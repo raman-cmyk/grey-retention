@@ -1346,6 +1346,45 @@ export type Database = {
           }
         ]
       }
+      brand_tokens: {
+        Row: {
+          domain: string
+          read_at: string
+          run_id: string
+          tenant_id: string
+          tokens: Json
+        }
+        Insert: {
+          domain: string
+          read_at?: string
+          run_id: string
+          tenant_id: string
+          tokens: Json
+        }
+        Update: {
+          domain?: string
+          read_at?: string
+          run_id?: string
+          tenant_id?: string
+          tokens?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'brand_tokens_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'brand_tokens_tenant_id_run_id_fkey'
+            columns: ['tenant_id', 'run_id']
+            isOneToOne: false
+            referencedRelation: 'job_runs'
+            referencedColumns: ['tenant_id', 'id']
+          }
+        ]
+      }
       brand_versions: {
         Row: {
           created_at: string
@@ -3314,6 +3353,10 @@ export type Database = {
           progress: Json
           push_key: string
           reference_id: string | null
+          restore_campaign_id: string | null
+          restore_email: Json | null
+          restore_push: Json | null
+          restore_version: string | null
           run_id: string
           sample_draft: boolean
           slot: number
@@ -3339,6 +3382,10 @@ export type Database = {
           progress?: Json
           push_key?: string
           reference_id?: string | null
+          restore_campaign_id?: string | null
+          restore_email?: Json | null
+          restore_push?: Json | null
+          restore_version?: string | null
           run_id: string
           sample_draft?: boolean
           slot: number
@@ -3364,6 +3411,10 @@ export type Database = {
           progress?: Json
           push_key?: string
           reference_id?: string | null
+          restore_campaign_id?: string | null
+          restore_email?: Json | null
+          restore_push?: Json | null
+          restore_version?: string | null
           run_id?: string
           sample_draft?: boolean
           slot?: number
@@ -3400,6 +3451,7 @@ export type Database = {
       }
       email_copies: {
         Row: {
+          blocks: string[] | null
           build_id: string
           cleaned_at: string | null
           created_at: string
@@ -3414,6 +3466,7 @@ export type Database = {
           upload_id: string | null
         }
         Insert: {
+          blocks?: string[] | null
           build_id: string
           cleaned_at?: string | null
           created_at?: string
@@ -3428,6 +3481,7 @@ export type Database = {
           upload_id?: string | null
         }
         Update: {
+          blocks?: string[] | null
           build_id?: string
           cleaned_at?: string | null
           created_at?: string
@@ -4182,6 +4236,86 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'tenants'
             referencedColumns: ['id']
+          }
+        ]
+      }
+      email_versions: {
+        Row: {
+          build_id: string
+          created_at: string
+          created_by: string | null
+          email: Json
+          failure: string | null
+          how: string
+          id: string
+          number: number
+          outcome: string | null
+          restored_from: number | null
+          run_id: string
+          slot: number
+          subject: string
+          tenant_id: string
+        }
+        Insert: {
+          build_id: string
+          created_at?: string
+          created_by?: string | null
+          email: Json
+          failure?: string | null
+          how: string
+          id?: string
+          number: number
+          outcome?: string | null
+          restored_from?: number | null
+          run_id: string
+          slot: number
+          subject: string
+          tenant_id: string
+        }
+        Update: {
+          build_id?: string
+          created_at?: string
+          created_by?: string | null
+          email?: Json
+          failure?: string | null
+          how?: string
+          id?: string
+          number?: number
+          outcome?: string | null
+          restored_from?: number | null
+          run_id?: string
+          slot?: number
+          subject?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'email_versions_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'email_versions_tenant_id_build_id_fkey'
+            columns: ['tenant_id', 'build_id']
+            isOneToOne: false
+            referencedRelation: 'email_builds'
+            referencedColumns: ['tenant_id', 'id']
+          },
+          {
+            foreignKeyName: 'email_versions_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'email_versions_tenant_id_run_id_fkey'
+            columns: ['tenant_id', 'run_id']
+            isOneToOne: false
+            referencedRelation: 'strategy_runs'
+            referencedColumns: ['tenant_id', 'id']
           }
         ]
       }
@@ -5512,6 +5646,198 @@ export type Database = {
           }
         ]
       }
+      library_block_hides: {
+        Row: {
+          block_id: string
+          hidden_at: string
+          hidden_by: string
+          tenant_id: string
+        }
+        Insert: {
+          block_id: string
+          hidden_at?: string
+          hidden_by: string
+          tenant_id: string
+        }
+        Update: {
+          block_id?: string
+          hidden_at?: string
+          hidden_by?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'library_block_hides_block_id_fkey'
+            columns: ['block_id']
+            isOneToOne: false
+            referencedRelation: 'library_blocks'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'library_block_hides_hidden_by_fkey'
+            columns: ['hidden_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'library_block_hides_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      library_block_sources: {
+        Row: {
+          block_id: string
+          brand: string | null
+          created_at: string
+          inbox_message_id: string | null
+          ordinal: number
+          upload_id: string | null
+        }
+        Insert: {
+          block_id: string
+          brand?: string | null
+          created_at?: string
+          inbox_message_id?: string | null
+          ordinal: number
+          upload_id?: string | null
+        }
+        Update: {
+          block_id?: string
+          brand?: string | null
+          created_at?: string
+          inbox_message_id?: string | null
+          ordinal?: number
+          upload_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'library_block_sources_block_id_fkey'
+            columns: ['block_id']
+            isOneToOne: false
+            referencedRelation: 'library_blocks'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'library_block_sources_inbox_message_id_fkey'
+            columns: ['inbox_message_id']
+            isOneToOne: false
+            referencedRelation: 'inbox_messages'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'library_block_sources_upload_id_fkey'
+            columns: ['upload_id']
+            isOneToOne: false
+            referencedRelation: 'email_uploads'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      library_blocks: {
+        Row: {
+          blueprint: Json
+          brands: number
+          created_at: string
+          email_types: string[]
+          facts: Json
+          failure: string | null
+          family: string | null
+          fingerprint: string
+          geometry_message: string | null
+          geometry_upload: string | null
+          id: string
+          industries: string[]
+          kind: string
+          layout: string | null
+          purpose: string | null
+          quality: string
+          roles: string[]
+          source: string
+          styles: string[] | null
+          tenant_id: string | null
+          updated_at: string
+          uses: number
+          version: number
+        }
+        Insert: {
+          blueprint: Json
+          brands?: number
+          created_at?: string
+          email_types?: string[]
+          facts: Json
+          failure?: string | null
+          family?: string | null
+          fingerprint: string
+          geometry_message?: string | null
+          geometry_upload?: string | null
+          id?: string
+          industries?: string[]
+          kind: string
+          layout?: string | null
+          purpose?: string | null
+          quality: string
+          roles: string[]
+          source: string
+          styles?: string[] | null
+          tenant_id?: string | null
+          updated_at?: string
+          uses?: number
+          version: number
+        }
+        Update: {
+          blueprint?: Json
+          brands?: number
+          created_at?: string
+          email_types?: string[]
+          facts?: Json
+          failure?: string | null
+          family?: string | null
+          fingerprint?: string
+          geometry_message?: string | null
+          geometry_upload?: string | null
+          id?: string
+          industries?: string[]
+          kind?: string
+          layout?: string | null
+          purpose?: string | null
+          quality?: string
+          roles?: string[]
+          source?: string
+          styles?: string[] | null
+          tenant_id?: string | null
+          updated_at?: string
+          uses?: number
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'library_blocks_geometry_message_fkey'
+            columns: ['geometry_message']
+            isOneToOne: false
+            referencedRelation: 'inbox_messages'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'library_blocks_geometry_upload_fkey'
+            columns: ['geometry_upload']
+            isOneToOne: false
+            referencedRelation: 'email_uploads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'library_blocks_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       notification_deliveries: {
         Row: {
           channel: string
@@ -5557,36 +5883,113 @@ export type Database = {
           }
         ]
       }
+      notification_events: {
+        Row: {
+          created_at: string
+          event_key: string
+          item_key: string
+          tenant_id: string
+        }
+        Insert: {
+          created_at?: string
+          event_key: string
+          item_key: string
+          tenant_id: string
+        }
+        Update: {
+          created_at?: string
+          event_key?: string
+          item_key?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'notification_events_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      notification_settings: {
+        Row: {
+          email_on: boolean
+          email_since: string | null
+          tenant_id: string
+          updated_at: string
+          updated_by: string
+        }
+        Insert: {
+          email_on?: boolean
+          email_since?: string | null
+          tenant_id: string
+          updated_at?: string
+          updated_by: string
+        }
+        Update: {
+          email_on?: boolean
+          email_since?: string | null
+          tenant_id?: string
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'notification_settings_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'notification_settings_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       notifications: {
         Row: {
           created_at: string
           entity_id: string | null
+          event_key: string | null
+          href: string | null
           id: string
           kind: string
           message: string
           read_at: string | null
           recipient_id: string
           tenant_id: string
+          updated_at: string
         }
         Insert: {
           created_at?: string
           entity_id?: string | null
+          event_key?: string | null
+          href?: string | null
           id?: string
           kind: string
           message: string
           read_at?: string | null
           recipient_id: string
           tenant_id: string
+          updated_at?: string
         }
         Update: {
           created_at?: string
           entity_id?: string | null
+          event_key?: string | null
+          href?: string | null
           id?: string
           kind?: string
           message?: string
           read_at?: string | null
           recipient_id?: string
           tenant_id?: string
+          updated_at?: string
         }
         Relationships: [
           {
@@ -7919,6 +8322,28 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_library_blocks: {
+        Args: never
+        Returns: {
+          attempt: number
+          blueprint: Json
+          id: string
+          lease_token: string
+          subject_key: string
+          tenant_id: string
+        }[]
+      }
+      claim_notification_emails: {
+        Args: { lim?: number }
+        Returns: {
+          href: string
+          kind: string
+          message: string
+          notification_id: string
+          recipient_id: string
+          tenant_id: string
+        }[]
+      }
       claim_platform_job: {
         Args: { kinds: string[]; subject?: string }
         Returns: {
@@ -8513,6 +8938,52 @@ export type Database = {
       }
       klaviyo_api_key: { Args: { t: string }; Returns: string }
       klaviyo_results_waiting: { Args: never; Returns: number }
+      known_library_blocks: {
+        Args: { prints: string[]; t: string }
+        Returns: string[]
+      }
+      library_block_counts: {
+        Args: never
+        Returns: {
+          blocks: number
+          kind: string
+          quality: string
+          reused: number
+          source: string
+          two_brands: number
+          uses: number
+        }[]
+      }
+      library_block_jobs_waiting: { Args: never; Returns: number }
+      library_blocks_check: {
+        Args: { blocks: string[]; t: string }
+        Returns: {
+          emails: Json
+          geometry_message: string
+          geometry_upload: string
+          id: string
+          tenant_id: string
+        }[]
+      }
+      library_blocks_for: {
+        Args: { t: string; with_hidden?: boolean }
+        Returns: {
+          brands: number
+          email_types: string[]
+          emails: Json
+          facts: Json
+          hidden: boolean
+          id: string
+          kind: string
+          tenant_id: string
+          uses: number
+          width: number
+        }[]
+      }
+      mark_notifications_read: {
+        Args: { ids?: string[]; t: string }
+        Returns: number
+      }
       my_pending_invites: {
         Args: never
         Returns: {
@@ -8526,6 +8997,10 @@ export type Database = {
         Returns: string
       }
       operator_diagnostics: { Args: never; Returns: Json }
+      park_email_copy: {
+        Args: { job: string; lease: string }
+        Returns: undefined
+      }
       pause_source_reading: {
         Args: { job: string; lease: string; reason: string; seconds?: number }
         Returns: undefined
@@ -8744,6 +9219,10 @@ export type Database = {
         }
         Returns: Json
       }
+      record_library_blocks: {
+        Args: { blocks: Json; job: string; lease: string }
+        Returns: Json
+      }
       record_never_words: {
         Args: { job: string; lease: string; words: Json }
         Returns: number
@@ -8822,6 +9301,10 @@ export type Database = {
         Args: { job: string; lease: string; photos: Json }
         Returns: boolean
       }
+      record_site_tokens: {
+        Args: { job: string; lease: string; tokens: Json }
+        Returns: boolean
+      }
       record_voice_samples: {
         Args: { job: string; lease: string; samples: Json }
         Returns: number
@@ -8855,6 +9338,14 @@ export type Database = {
         Args: { job: string; lease: string }
         Returns: undefined
       }
+      release_library_blocks: {
+        Args: { code?: string; job: string; lease: string }
+        Returns: undefined
+      }
+      renew_library_blocks: {
+        Args: { job: string; lease: string }
+        Returns: string
+      }
       reply_support: {
         Args: {
           body: string
@@ -8867,6 +9358,7 @@ export type Database = {
       }
       request_email_copy: {
         Args: {
+          blocks?: string[]
           build: string
           input: Json
           lease: string
@@ -8989,6 +9481,10 @@ export type Database = {
           result: string
           t: string
         }
+        Returns: number
+      }
+      restore_email_version: {
+        Args: { build: string; shown: number; t: string; version: number }
         Returns: number
       }
       retire_discount_code: { Args: { code_id: string }; Returns: undefined }
@@ -9204,6 +9700,10 @@ export type Database = {
         Args: { country: string; t: string }
         Returns: undefined
       }
+      set_library_block_hidden: {
+        Args: { block: string; hide: boolean; t: string }
+        Returns: boolean
+      }
       set_margin_floor: {
         Args: {
           expected_revision: number
@@ -9216,6 +9716,10 @@ export type Database = {
       set_max_discount: {
         Args: { expected_revision: number; percent: number; t: string }
         Returns: number
+      }
+      set_notification_email: {
+        Args: { t: string; turn_on: boolean }
+        Returns: boolean
       }
       set_planning_preferences: {
         Args: {

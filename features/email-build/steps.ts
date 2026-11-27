@@ -40,6 +40,8 @@ import {
 import type { Store } from './ports'
 import type { LibraryCopyPort } from './library-copy'
 import { libraryStep } from './library-step'
+import { reasonsFor } from './reasons'
+import { scratchStep } from './scratch-step'
 import { buildSteps, type BuildStep, type RoundStep } from './step-names'
 
 /**
@@ -164,7 +166,13 @@ const progressSaved = z.looseObject({})
 
 export type StepResult =
   | { ok: true; done: Exclude<BuildStep, 'design'>; output: object }
-  | { ok: true; done: 'design'; email: BuiltEmail }
+  | {
+      ok: true
+      done: 'design'
+      email: BuiltEmail
+      /** PICK-104: its design reasons could not be made (it has none). */
+      reasonsFailed?: true
+    }
   /**
    * REL-AI part 2b: the step ran what fitted in its time and saves its
    * rounds so far; the next claim goes on from them.
@@ -232,7 +240,7 @@ function storeWords(store: Store, code?: string | null) {
 }
 
 /** DST-005: the hard checks on an email as drawn, before it is stored. */
-const checksFor =
+export const checksFor =
   (store: Store, rules: SectionsOutput['rules']) =>
   (
     html: string,
@@ -303,16 +311,22 @@ function canonical(value: unknown): string {
  * timezone and the customers' words, since later steps use the ones the
  * steps before saved. A catalog read again between two steps with other
  * products, prices or pictures gives another hash.
+ * PICK-006: the brand's design tokens are left out too. No step before
+ * the design reads them, and the design step reads them fresh, so a build
+ * saved before tokens existed (the deploy) or before the owner corrected
+ * one goes on, drawn in the newest tokens, never `store_changed`.
  */
 export function storeFingerprint(store: Store) {
   const products = [...store.products].sort((a, b) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0
   )
+  const brand = { ...store.brand }
+  delete brand.tokens
   return createHash('sha256')
     .update(
       canonical({
         sample: store.sample,
-        brand: store.brand,
+        brand,
         industry: store.industry,
         facts: store.facts,
         products
@@ -329,8 +343,37 @@ export function storeFingerprint(store: Store) {
  * Settings, and a store that changed between sample and real data starts
  * over ("Try again"), as does one read again with other data since the
  * first step (REL-STO, `storeFingerprint`). Never throws for bad data.
+ *
+ * PICK-104: the email the design step made, whichever way it was drawn
+ * (coded, the studio, a library or upload copy, a letter), keeps its
+ * design reasons (`reasonsFor`): from the planned slot's facts and the
+ * saved steps, at the moment the choices are final. Fail-soft: reasons
+ * that cannot be made never fail or retry the step (it may have used paid
+ * AI); the email goes on without them, `reasonsFailed` for the worker's log.
  */
 export async function runBuildStep(
+  ...args: Parameters<typeof runStep>
+): Promise<StepResult> {
+  const made = await runStep(...args)
+  if (!made.ok || !('email' in made)) return made
+  const [, input, ctx] = args
+  try {
+    const reasons = reasonsFor({
+      planned: input.planned,
+      email: made.email,
+      progress: input.progress,
+      // A library or upload copy that did not pass is drawn coded.
+      copyFellBack: !!ctx.library && !made.email.library
+    })
+    return reasons.length
+      ? { ...made, email: { ...made.email, reasons } }
+      : made
+  } catch {
+    return { ...made, reasonsFailed: true }
+  }
+}
+
+async function runStep(
   step: string,
   input: {
     planned: PlannedEmail
@@ -524,6 +567,55 @@ export async function runBuildStep(
       attempts: 1,
       detail: {},
       dedupeKey: `design-library:${keyPart(ctx.callerKey)}:${keyPart(library.reasonCode)}`
+    })
+  }
+  // DES-ENGINE-004b: Scratch with the library on: the sections picked from
+  // the whole block library and drawn in the brand's look by the copying
+  // job; short of an email that passes, the coded blocks (or the studio),
+  // and the log says why (D16).
+  const scratchPorts =
+    !copyOf && !sections.reference ? ctx.library?.scratch : undefined
+  if (scratchPorts) {
+    const coded = draw(plain)
+    if (!coded.ok) return coded
+    const scratch = await scratchStep({
+      port: scratchPorts,
+      buildId: ctx.callerKey,
+      emailType: planned.emailType,
+      store,
+      draft: plain.draft,
+      rules: sections.rules,
+      coded: coded.email,
+      saved,
+      checks: checksOf
+    })
+    if (scratch.kind === 'waiting')
+      return {
+        ok: true,
+        waiting: 'design',
+        work: scratch.work,
+        seconds: scratch.seconds
+      }
+    if (scratch.kind === 'email')
+      return {
+        ok: true,
+        done: 'design',
+        email: withSubjectB(
+          scratch.email,
+          plain,
+          subjectBSafe(store, scratch.email)
+        )
+      }
+    await ctx.fallbacks.record({
+      tenantId: ctx.tenantId,
+      campaignId: ctx.campaignId ?? null,
+      agent: 'design-scratch',
+      reasonCode: scratch.reasonCode,
+      reason: clip(scratch.reason, 500),
+      fallback: 'Drew the email with its coded blocks.',
+      attempts: 1,
+      detail: {},
+      dedupeKey: `design-scratch:${keyPart(ctx.callerKey)}:${keyPart(scratch.reasonCode)}`
     })
   }
   if (studioPorts) {

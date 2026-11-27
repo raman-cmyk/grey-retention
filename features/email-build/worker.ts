@@ -5,6 +5,7 @@ import type { Database } from '@/lib/supabase/database.types'
 import { logger } from '@/lib/logger'
 import {
   fakeDraftPusher,
+  type DraftInput,
   type DraftPusher
 } from '@/lib/providers/klaviyo-draft'
 import { SupabaseOfferSource, type OfferSource } from '@/features/offers/source'
@@ -17,12 +18,16 @@ import {
   builtEmail,
   codeWorksNow,
   plannedEmail,
-  type BuildAgents
+  type BuildAgents,
+  type BuiltEmail
 } from './build'
 import { buildAgentsFor, emailAgentsReady } from './agents'
+import { fittedEmail } from './reasons'
+import { restoreRefusal, restoreUnread } from './restore-checks'
 import { buildSteps, runBuildStep, stepBudgetMs } from './steps'
 import { libraryCopyOn } from './library-copy'
 import { libraryPortsFor } from './library-copy-live'
+import { libraryScratchOn } from './scratch-switch'
 import { uploadCopyOn } from '@/features/email-uploads/switch'
 import { maxStepSaves, roundSteps, maxEmailBytes } from './step-names'
 import { buildCode, refusedCode, type BuildFailureCode } from './failure-words'
@@ -119,6 +124,8 @@ export async function runEmailBuilds(
      * Default: the owner's switch (`DESIGN_LIBRARY_COPY=on`).
      */
     library?: boolean
+    /** DES-ENGINE-004b: Scratch from the block library (`DESIGN_LIBRARY_SCRATCH=on`). */
+    scratch?: boolean
     /** DES-ENGINE-003b: copying uploads (`DESIGN_UPLOAD_COPY=on`). */
     uploads?: boolean
     /**
@@ -136,6 +143,30 @@ export async function runEmailBuilds(
       tenantId: string,
       pushKey: string
     ) => Promise<KlaviyoRefusal | null>
+    /**
+     * PICK-106: whether Klaviyo holds this planned email already (a push
+     * row of its key with a campaign, or a restore of a real draft) and
+     * whether the push is a restore. Default: `pushFactsOf(db)`.
+     */
+    pushFacts?: (
+      tenantId: string,
+      pushKey: string,
+      build: string
+    ) => Promise<PushFacts>
+    /**
+     * PICK-106: a restore's own checks, run here so no caller can skip
+     * them (`restoreRefusal`: never-overwrite, the code, the hard checks
+     * under today's rules, the owner's never-words). Null: it may go.
+     */
+    restoreCheck?: (
+      job: {
+        tenant_id: string
+        run_id: string
+        start_on: string
+        push_key: string
+      },
+      email: BuiltEmail
+    ) => Promise<string | null>
   } = {}
 ) {
   const pusher = deps.pusher ?? fakeDraftPusher()
@@ -150,6 +181,7 @@ export async function runEmailBuilds(
   const studio = deps.studio ?? designStudioOn(process.env)
   const library = deps.library ?? libraryCopyOn(process.env)
   const uploadOn = deps.uploads ?? uploadCopyOn(process.env)
+  const scratchOn = deps.scratch ?? libraryScratchOn(process.env)
   // The owner's click: every step, every save of the steps with rounds
   // (REL-AI part 2b) and the push. Its deadline, not this count, ends it.
   // DST-006b: a build claimed already is the only build this run runs.
@@ -270,6 +302,16 @@ export async function runEmailBuilds(
           job.step === 'design' && uploadOn
             ? await buildUpload(db, job)
             : undefined
+        // DES-ENGINE-004b: a Scratch email's design step, with the library
+        // on, picks its sections from the block library (a text email has
+        // no design to pick).
+        const scratch =
+          job.step === 'design' &&
+          scratchOn &&
+          !upload &&
+          planned.data.format !== 'text'
+            ? await buildIsScratch(db, job)
+            : false
         // DST-002b: the owner's Copy or Remix, for the step that plans it.
         // A text email is never copied or remixed (DST-002b1): no read.
         const reference =
@@ -303,13 +345,14 @@ export async function runEmailBuilds(
             ...(reference ? { reference } : {}),
             // DES-ENGINE-002b2: a Copy email's design copied for the brand;
             // DES-ENGINE-003b: or the workspace's own uploaded email.
-            ...((library || upload) && job.step === 'design'
+            ...((library || upload || scratch) && job.step === 'design'
               ? {
                   library: libraryPortsFor(db, {
                     tenant: job.tenant_id,
                     build: job.id,
                     lease: job.lease_token,
-                    ...(upload ? { upload } : {})
+                    ...(upload ? { upload } : {}),
+                    ...(scratch ? { scratch: true } : {})
                   })
                 }
               : {}),
@@ -469,19 +512,27 @@ export async function runEmailBuilds(
           ran++
           continue
         }
+        if ('reasonsFailed' in step && step.reasonsFailed)
+          logger.warn('Email design reasons not made', { build: job.id })
         const email = builtEmail.safeParse(step.email)
         if (!email.success) {
           await fail('built_email_invalid', true)
           continue
         }
-        if (Buffer.byteLength(JSON.stringify(email.data)) > maxEmailBytes) {
+        // PICK-104: an email too large with its reasons is kept without them.
+        const fitted = fittedEmail(email.data, maxEmailBytes)
+        if (!fitted) {
           await fail('email_too_large', true)
           continue
         }
+        if (fitted !== email.data)
+          logger.warn('Email design reasons dropped for size', {
+            build: job.id
+          })
         const done = await db.rpc('finish_email_build', {
           build: job.id,
           lease: job.lease_token,
-          result: email.data as never
+          result: fitted as never
         })
         if (done.error) {
           if (refused(done.error)) {
@@ -531,7 +582,7 @@ export async function runEmailBuilds(
             continue
           }
         }
-        const pushed = await pusher.createDraft({
+        const input: DraftInput = {
           tenantId: job.tenant_id,
           idempotencyKey: job.push_key,
           name: email.data.name,
@@ -566,7 +617,33 @@ export async function runEmailBuilds(
           ...(email.data.text !== undefined ? { text: email.data.text } : {}),
           // The live pusher saves its steps under this build's lease (PSH-001).
           lease: { build: job.id, token: job.lease_token }
-        })
+        }
+        // PICK-106: a planned email Klaviyo already holds (a real draft, or
+        // a key the live pusher put in Klaviyo) never goes to the fake
+        // pusher, which would leave that draft as it is and call this a
+        // sample draft: the push switch was turned off. A restore is
+        // checked here again, whoever queued it. Either refusal comes
+        // before anything is written: a restore goes back to its draft.
+        const facts = await (deps.pushFacts ?? pushFactsOf(db))(
+          job.tenant_id,
+          job.push_key,
+          job.id
+        )
+        if (pusher.fake?.(input) && facts.realDraft) {
+          await fail('push_switched_off', true)
+          continue
+        }
+        const refused = facts.restore
+          ? await (deps.restoreCheck ?? restoreCheckOf(db))(job, email.data)
+          : null
+        if (refused) {
+          // What it needs could not be read: tried again (after its last
+          // try, the draft is kept as it was); else refused for good.
+          const unread = restoreUnread.has(refused)
+          await fail(unread ? 'restore_unchecked' : 'restore_unsafe', !unread)
+          continue
+        }
+        const pushed = await pusher.createDraft(input)
         if (!pushed.ok) {
           // REL-084c: a refusal by the app's own checks keeps its reason,
           // on this build (an earlier try's push row may still say another).
@@ -638,6 +715,74 @@ export async function runEmailBuilds(
   return { ran }
 }
 
+/** PICK-106: what the push step knows of a planned email's draft. */
+export type PushFacts = {
+  /** Klaviyo holds it: a push row with a campaign, or a restore of a real draft. */
+  realDraft: boolean
+  /** This push is a restore ("Use this version"). */
+  restore: boolean
+}
+
+/**
+ * PICK-106: whether Klaviyo already holds this planned email (the live
+ * pusher made a campaign for its key, or the build is a restore of a real
+ * draft), and whether the push is a restore. A read that fails throws (the
+ * push waits for its next try).
+ */
+export const pushFactsOf =
+  (db: Db) =>
+  async (
+    tenantId: string,
+    pushKey: string,
+    build: string
+  ): Promise<PushFacts> => {
+    const [pushes, builds] = await Promise.all([
+      db
+        .from('klaviyo_draft_pushes')
+        .select('campaign_id')
+        .eq('tenant_id', tenantId)
+        .eq('push_key', pushKey),
+      db
+        .from('email_builds')
+        .select('sample_draft,restore_version')
+        .eq('tenant_id', tenantId)
+        .eq('id', build)
+    ])
+    if (pushes.error) throw pushes.error
+    if (builds.error) throw builds.error
+    const b = (builds.data ?? [])[0] as
+      { sample_draft: boolean; restore_version: string | null } | undefined
+    const restore = !!b && b.restore_version !== null
+    return {
+      realDraft:
+        (pushes.data ?? []).some(
+          (p) => (p as { campaign_id: string | null }).campaign_id !== null
+        ) ||
+        (restore && !b!.sample_draft),
+      restore
+    }
+  }
+
+/** PICK-106: a restore's checks, with the worker's own client and sources. */
+export const restoreCheckOf =
+  (db: Db) =>
+  (
+    job: {
+      tenant_id: string
+      run_id: string
+      start_on: string
+      push_key: string
+    },
+    email: BuiltEmail
+  ) =>
+    restoreRefusal(db, {
+      tenantId: job.tenant_id,
+      runId: job.run_id,
+      startOn: job.start_on,
+      pushKey: job.push_key,
+      email
+    })
+
 type ReferenceLoader = (
   tenantId: string,
   /** UI-USE: the email the owner chose, read even when it is not recent. */
@@ -703,6 +848,24 @@ export async function buildReference(
           )
         }
   } as const
+}
+
+/**
+ * DES-ENGINE-004b: whether a build is a Scratch email (mode `scratch`, no
+ * inspiration email chosen, no upload), the one the library builds.
+ */
+export async function buildIsScratch(
+  db: Db,
+  job: { id: string; tenant_id: string }
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('email_builds')
+    .select('mode,reference_id,upload_id')
+    .eq('id', job.id)
+    .eq('tenant_id', job.tenant_id)
+    .maybeSingle()
+  if (error) throw error
+  return data?.mode === 'scratch' && !data.reference_id && !data.upload_id
 }
 
 /** DES-ENGINE-003b: the upload a build copies (`email_builds.upload_id`), if any. */

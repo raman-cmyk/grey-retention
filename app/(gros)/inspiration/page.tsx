@@ -5,6 +5,7 @@ import {
   selectionOf
 } from '@/features/inspiration/read-model'
 import { uploadCopyOn } from '@/features/email-uploads/switch'
+import { libraryScratchOn } from '@/features/email-build/scratch-switch'
 import { InspirationScreen } from '@/features/inspiration/screen'
 
 export const metadata: Metadata = { title: 'Inspiration' }
@@ -32,6 +33,7 @@ export default async function InspirationPage({
       view={await inspirationReadModel(context, selectionOf(params))}
       timezone={context.timezone}
       uploads={uploadCopyOn(process.env)}
+      library={libraryScratchOn(process.env)}
     />
   )
 }
