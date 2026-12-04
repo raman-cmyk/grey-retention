@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { domainShape, trackedDomainOf } from '../inspirations/domain'
 import {
   classifyFormat,
+  emailFormat,
   filterLibrary,
   referenceHref,
   tabCounts,
@@ -25,6 +26,16 @@ const item = (over: Partial<LibraryItem>): LibraryItem => ({
 })
 
 describe('reference library model', () => {
+  it('uses the original format instead of a text placeholder, with human corrections first', () => {
+    const email = {
+      safe_html: '<pre>Text placeholder</pre>',
+      text_content: 'Text placeholder',
+      original_format: 'design' as const
+    }
+    expect(emailFormat(email)).toBe('design')
+    expect(emailFormat({ ...email, format_override: 'text' })).toBe('text')
+    expect(emailFormat({ ...email, format_override: 'design' })).toBe('design')
+  })
   it('tells Email Design from Email Text by images per word', () => {
     const words = (n: number) =>
       Array.from({ length: n }, () => 'word').join(' ')
