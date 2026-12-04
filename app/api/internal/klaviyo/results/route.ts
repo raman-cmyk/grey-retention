@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { cronAuthorized } from '@/features/cron/gate'
 import { learnFromRecentResults } from '@/features/learning/run'
-import { runResultsSync } from '@/features/results/live'
+import { runResultsSync } from '@/features/klaviyo/results/live'
 import { logger } from '@/lib/logger'
 import { createServiceClient } from '@/lib/supabase/service'
 export const runtime = 'nodejs'

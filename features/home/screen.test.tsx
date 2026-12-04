@@ -2,10 +2,10 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-vi.mock('@/features/strategy/actions', () => ({
+vi.mock('@/features/plan/strategy/actions', () => ({
   startPlan: vi.fn(async () => ({}))
 }))
-vi.mock('@/features/email-build/actions', () => ({
+vi.mock('@/features/email/build/actions', () => ({
   createEmail: vi.fn(async () => ({}))
 }))
 

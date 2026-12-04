@@ -10,7 +10,9 @@ const loaders = vi.hoisted(() => ({
   createClient: vi.fn()
 }))
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env }))
-vi.mock('@/features/offers/data', () => ({ offersPage: loaders.offersPage }))
+vi.mock('@/features/plan/offers/data', () => ({
+  offersPage: loaders.offersPage
+}))
 vi.mock('@/features/profile/data', () => ({
   profilePageData: loaders.profilePageData
 }))

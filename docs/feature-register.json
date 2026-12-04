@@ -1897,7 +1897,7 @@
       "status": "verified_fixture",
       "implementation_tasks": ["UIR-006"],
       "verification": [
-        "UIR-006 (2026-11-06): features/planner/model.test.ts, planner.test.tsx and features/klaviyo-detail/pages.test.tsx: workspace chips open /campaigns/:id; Klaviyo chips open /campaigns/klaviyo/:id (UIR-004) with from=planner, and Back returns to the same planner view (ids encoded)."
+        "UIR-006 (2026-11-06): features/planner/model.test.ts, planner.test.tsx and features/klaviyo/detail/pages.test.tsx: workspace chips open /campaigns/:id; Klaviyo chips open /campaigns/klaviyo/:id (UIR-004) with from=planner, and Back returns to the same planner view (ids encoded)."
       ]
     },
     {
@@ -2002,7 +2002,7 @@
       "status": "partial",
       "implementation_tasks": ["UIR-012"],
       "verification": [
-        "UIR-012 (2026-11-06): /holidays shows platform holidays for the next 90 days by country (US, UK, Australia, Canada, New Zealand, India, or shopping and gift days for other countries), computed in features/holidays/platform.ts; unit and browser tests."
+        "UIR-012 (2026-11-06): /holidays shows platform holidays for the next 90 days by country (US, UK, Australia, Canada, New Zealand, India, or shopping and gift days for other countries), computed in features/plan/holidays/platform.ts; unit and browser tests."
       ],
       "remaining": "Calendar and planner overlays (browser lane, spec §6) still need to read platformHolidays; moon-calendar dates are listed until 2030."
     },
@@ -2847,7 +2847,7 @@
       "acceptance": "Preview captured content without granting it authority to execute actions.",
       "status": "partial",
       "implementation_tasks": ["UIR-002"],
-      "verification": ["features/email-generation/preview-card.test.tsx"],
+      "verification": ["features/email/generation/preview-card.test.tsx"],
       "remaining": "Shared EmailPreviewCard shows sanitized HTML in an empty sandbox with links, scripts and outside loads removed. The competitor screen (§9) still has to use it."
     },
     {

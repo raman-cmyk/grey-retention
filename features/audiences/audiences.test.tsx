@@ -4,13 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({ klaviyoData: vi.fn() }))
-vi.mock('@/features/klaviyo-data/reader', () => ({
+vi.mock('@/features/klaviyo/data/reader', () => ({
   klaviyoData: mocks.klaviyoData
 }))
 
 import AudiencesError from '@/app/(gros)/audiences/error'
 import AudiencesLoading from '@/app/(gros)/audiences/loading'
-import type { KlaviyoData } from '@/features/klaviyo-data/reader'
+import type { KlaviyoData } from '@/features/klaviyo/data/reader'
 import { audiencesReadModel, audiencesView } from './read-model'
 import { AudiencesScreen } from './screen'
 

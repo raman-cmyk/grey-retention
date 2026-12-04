@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   role: 'owner' as 'owner' | 'staff',
   denied: false
 }))
-vi.mock('@/features/klaviyo-data/reader', () => ({
+vi.mock('@/features/klaviyo/data/reader', () => ({
   klaviyoData: mocks.klaviyoData
 }))
 vi.mock('@/features/auth/application/request-context', () => ({
@@ -38,7 +38,7 @@ import ListPage from '@/app/(gros)/audiences/lists/[listId]/page'
 import SegmentError from '@/app/(gros)/audiences/segments/[segmentId]/error'
 import SegmentLoading from '@/app/(gros)/audiences/segments/[segmentId]/loading'
 import SegmentPage from '@/app/(gros)/audiences/segments/[segmentId]/page'
-import type { KlaviyoData } from '@/features/klaviyo-data/reader'
+import type { KlaviyoData } from '@/features/klaviyo/data/reader'
 import { sampleKlaviyoSnapshot } from '@/lib/providers/fake-klaviyo-read'
 import { listView, segmentView } from './detail'
 

@@ -2,10 +2,10 @@ import type { Metadata, Route } from 'next'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { readUseUpload } from '@/features/email-uploads/use-read'
-import { readUseEmail } from '@/features/inspiration/use-read'
-import { UseEmailScreen } from '@/features/inspiration/use-screen'
-import { inspirationUseView } from '@/features/inspiration/use-view'
+import { readUseUpload } from '@/features/competitors/email-uploads/use-read'
+import { readUseEmail } from '@/features/competitors/inspiration/use-read'
+import { UseEmailScreen } from '@/features/competitors/inspiration/use-screen'
+import { inspirationUseView } from '@/features/competitors/inspiration/use-view'
 
 export const metadata: Metadata = { title: 'Use this design' }
 

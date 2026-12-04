@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import { listEmailResults, type EmailResult } from '@/features/results/read'
+import {
+  listEmailResults,
+  type EmailResult
+} from '@/features/klaviyo/results/read'
 import { ruleKey } from './patterns'
 import {
   learnFromRecentResults,

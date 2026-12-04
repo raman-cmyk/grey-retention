@@ -7,8 +7,8 @@ import {
   copyResult,
   finishCopy,
   runCopiedBuilds
-} from '@/features/email-build/copy-jobs'
-import { draftPusherFor } from '@/features/klaviyo-push/live'
+} from '@/features/email/build/copy-jobs'
+import { draftPusherFor } from '@/features/klaviyo/push/live'
 import { logger } from '@/lib/logger'
 import { createServiceClient } from '@/lib/supabase/service'
 export const runtime = 'nodejs'

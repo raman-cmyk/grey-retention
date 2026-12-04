@@ -12,17 +12,17 @@ vi.mock('server-only', () => ({}))
 vi.mock('@/features/auth/presentation/actions', () => ({
   signOut: vi.fn(async () => undefined)
 }))
-vi.mock('@/features/connections/actions', () => ({
+vi.mock('@/features/klaviyo/connections/actions', () => ({
   connectKlaviyo: vi.fn(async () => ({})),
   disconnectKlaviyo: vi.fn(async () => ({}))
 }))
-vi.mock('@/features/offers/actions', () => ({
+vi.mock('@/features/plan/offers/actions', () => ({
   saveMaxDiscount: vi.fn(async () => ({})),
   saveMarginFloor: vi.fn(async () => ({})),
   addDiscountCode: vi.fn(async () => ({})),
   retireDiscountCode: vi.fn(async () => ({}))
 }))
-vi.mock('@/features/goals/actions', () => ({
+vi.mock('@/features/plan/goals/actions', () => ({
   saveRevenueGoal: vi.fn(async () => ({})),
   clearRevenueGoal: vi.fn(async () => ({}))
 }))
@@ -43,7 +43,7 @@ vi.mock('./timezone-actions', () => ({
   switchToKlaviyoTimezone: vi.fn(async () => ({}))
 }))
 
-import { disconnectKlaviyo } from '@/features/connections/actions'
+import { disconnectKlaviyo } from '@/features/klaviyo/connections/actions'
 import type { SettingsView } from './page-model'
 import { SettingsScreen } from './screen'
 

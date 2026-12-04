@@ -10,7 +10,7 @@ Written 4 December 2026 at the owner's request ("the code base has become too co
 | B    | Done: the sample-data pipeline no longer runs every minute; its code, the old draft page and the sample tools on Brand assets are deleted. Old addresses redirect to Inspiration or the Plan. |
 | C    | Done (option 1): the design studio is deleted (decision D28). The design engine, coded blocks and the letter stay.                                                                            |
 | D    | Done: 11 old documents moved to `docs/archive/`, one reading order, the ledger cut from 5,157 to about 370 lines (the full one is archived).                                                  |
-| E    | See the end of this file.                                                                                                                                                                     |
+| E    | Done: `features/` went from 58 to 26 folders. Each group moved under one parent (`email/`, `competitors/`, `brand/`, `plan/`, `klaviyo/`, `learning/`); only paths changed.                   |
 | F    | Done: migration `20260914090115_drop_retired_functions.sql` drops 35 database functions only the deleted code used. Tables stay (D3). See the end of this file.                               |
 
 ## The short version
@@ -42,7 +42,7 @@ Each item below is dead today: no menu, link or job leads to it, or a rule alrea
 | A2  | Weekly approval                  | `features/approval/`                                                                                                                                                         | ~1,260 | D17: no weekly approval. No other code imports it. `proxy.ts` answers `/copy-review` with "Not found".  |
 | A3  | Two empty admin pages            | `app/(admin)/admin/prompts/`, `app/(admin)/admin/templates/`                                                                                                                 | ~45    | They only say "Not built yet". Admins never approve prompts or templates (D16).                         |
 | A4  | The "retired route" rules        | the designer and approval checks in `proxy.ts`, `features/designers/retired-paths.ts`, `features/approval/retired-paths.ts`                                                  | small  | Once the pages are gone, those addresses give "Not found" by themselves.                                |
-| A5  | Small pieces only the above used | e.g. `escape` in `features/rendering/renderer.ts` used by approval, designer parts of `features/assets/`, designer test accounts in `tests/e2e/accounts.ts`                  | small  | Removed together with A1 and A2.                                                                        |
+| A5  | Small pieces only the above used | e.g. `escape` in `features/rendering/renderer.ts` used by approval, designer parts of `features/brand/assets/`, designer test accounts in `tests/e2e/accounts.ts`            | small  | Removed together with A1 and A2.                                                                        |
 
 **What you will see afterwards:** nothing changes on any screen you use. The old designer and approval addresses still show "Not found".
 
@@ -54,15 +54,15 @@ Each item below is dead today: no menu, link or job leads to it, or a rule alrea
 
 This is the first version of the product. It makes fake copy, fake SVG pictures and a fake calendar with sample providers only. The scheduled job (`app/api/internal/jobs/route.ts` → `features/cron/scheduler.ts` → `runFixtureJobs`) still runs it **every minute in the live app**, for every workspace. The real work (Plan next 15 days, Create email, inbox reading, Klaviyo push) runs on its own paths and does not need it.
 
-| #   | What                             | Where                                                                                                                                            | Lines (with tests) |
-| --- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| B1  | The sample-data job runner       | `features/integrations/worker.ts`, `features/integrations/fixture-delivery.ts`; its call in `features/cron/scheduler.ts` and the jobs route      | ~900               |
-| B2  | Sample "optimizer"               | `features/optimizer/`                                                                                                                            | ~140               |
-| B3  | Sample report digest             | `features/reporting/`                                                                                                                            | ~125               |
-| B4  | Sample SVG pictures              | `features/rendering/`                                                                                                                            | ~510               |
-| B5  | Sample weekly planner            | `features/planning/` except `guards.ts`, which the real strategy still uses (move it into `features/strategy/`)                                  | ~400               |
-| B6  | Other sample job handlers        | `features/references/worker.ts`, `features/assets/worker.ts`, `features/ai/fixture-copy.ts`, `features/email-generation/worker.ts`               | ~600               |
-| B7  | The old draft flow's job buttons | `features/campaigns/workflow-actions.ts`, `workflow-data.ts` (the "generate copy / deliver / cancel" buttons on the old `/plan/draft/<id>` page) | ~300               |
+| #   | What                             | Where                                                                                                                                                | Lines (with tests) |
+| --- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| B1  | The sample-data job runner       | `features/integrations/worker.ts`, `features/integrations/fixture-delivery.ts`; its call in `features/cron/scheduler.ts` and the jobs route          | ~900               |
+| B2  | Sample "optimizer"               | `features/optimizer/`                                                                                                                                | ~140               |
+| B3  | Sample report digest             | `features/reporting/`                                                                                                                                | ~125               |
+| B4  | Sample SVG pictures              | `features/rendering/`                                                                                                                                | ~510               |
+| B5  | Sample weekly planner            | `features/planning/` except `guards.ts`, which the real strategy still uses (move it into `features/plan/strategy/`)                                 | ~400               |
+| B6  | Other sample job handlers        | `features/competitors/references/worker.ts`, `features/brand/assets/worker.ts`, `features/ai/fixture-copy.ts`, `features/email/generation/worker.ts` | ~600               |
+| B7  | The old draft flow's job buttons | `features/campaigns/workflow-actions.ts`, `workflow-data.ts` (the "generate copy / deliver / cancel" buttons on the old `/plan/draft/<id>` page)     | ~300               |
 
 **The one check:** the old draft page (`/plan/draft/<id>`, `features/drafts/`) and the brand screens still have buttons that start these sample jobs. Before deleting, I confirm in the running app which of those buttons you can still reach, and remove the buttons with the jobs. If one of them turns out to matter, I stop and ask.
 
@@ -74,12 +74,12 @@ This is the first version of the product. It makes fake copy, fake SVG pictures 
 
 Today four drawing methods live side by side:
 
-| Method                                                                                        | Folder                                   | Size (with tests) | State (to-do list, 27 Nov)                                                          |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------- | ----------------- | ----------------------------------------------------------------------------------- |
-| **Coded blocks:** every section is live HTML from a block                                     | `features/blocks/`, `features/assembly/` | ~7,900            | **On.** This makes every email today.                                               |
-| **Design studio:** AI designs each section, a browser turns it into a picture (D25, 15 Nov)   | `features/studio/` + 3 browser scripts   | ~16,700           | Off (`DESIGN_STUDIO`). The A vs B test has not started.                             |
-| **Design engine:** copy a layout 1:1 in the brand's look (25 Nov, "three ways on one engine") | `features/design-engine/`                | ~16,500           | Off (`DESIGN_LIBRARY_COPY`, `…_UPLOAD_COPY`, `…_SCRATCH`), several parts in review. |
-| **Text email (letter)** (D26)                                                                 | `features/letter/`                       | ~5,400            | On. Its own format; keep.                                                           |
+| Method                                                                                        | Folder                                               | Size (with tests) | State (to-do list, 27 Nov)                                                          |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------- |
+| **Coded blocks:** every section is live HTML from a block                                     | `features/email/blocks/`, `features/email/assembly/` | ~7,900            | **On.** This makes every email today.                                               |
+| **Design studio:** AI designs each section, a browser turns it into a picture (D25, 15 Nov)   | `features/studio/` + 3 browser scripts               | ~16,700           | Off (`DESIGN_STUDIO`). The A vs B test has not started.                             |
+| **Design engine:** copy a layout 1:1 in the brand's look (25 Nov, "three ways on one engine") | `features/email/design-engine/`                      | ~16,500           | Off (`DESIGN_LIBRARY_COPY`, `…_UPLOAD_COPY`, `…_SCRATCH`), several parts in review. |
+| **Text email (letter)** (D26)                                                                 | `features/email/letter/`                             | ~5,400            | On. Its own format; keep.                                                           |
 
 On 25 November you approved "three ways to design an email **on one engine**" (library copy, your own upload, scratch). That engine is the design engine. The design studio came 10 days earlier and does a similar job in a different way.
 
@@ -156,7 +156,18 @@ Every PR: `pnpm verify` passes, the browser journeys pass, the code reviewer run
 
 ## Where Parts E and F stand (4 December 2026)
 
-**Part E, the big merges (`email/`, `competitors/`, `brand/`, `plan/`, `klaviyo/`) wait.** Other sessions are working in those folders right now (the Inspiration work merged to `main` on 4 December touched them). Moving hundreds of files under them makes every open pull request conflict. Do them one folder per PR when those folders are quiet, before the Figma UI work starts.
+**Part E is done.** Moves only; no behaviour changed. Each old folder kept its files and became a subfolder of its new home, so code that was side by side stays side by side:
+
+| New folder              | Now holds                                                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `features/email/`       | `build` (was `email-build`), `assembly`, `copy-qa`, `release-qa`, `fallback`, `blocks`, `block-library`, `letter`, `design-engine`, `generation` (was `email-generation`) |
+| `features/competitors/` | `inbox`, `intelligence`, `inspiration`, `library`, `references`, `email-import`, `email-uploads`                                                                          |
+| `features/brand/`       | `profile` (was `brand-profile`), `assets`, `onboarding` (the brand readers, moved whole)                                                                                  |
+| `features/plan/`        | `strategy` (with `plan-guards.ts`), `goals`, `offers`, `holidays`                                                                                                         |
+| `features/klaviyo/`     | `data`, `detail`, `push` (were `klaviyo-data`, `-detail`, `-push`), `results`, `connections`                                                                              |
+| `features/learning/`    | the learning code plus the `learned-*` files                                                                                                                              |
+
+Every import, test path, workflow path filter and current document was rewritten; old migrations and `docs/archive/` keep the old paths as history. Checked: typecheck, lint, 4,475 unit tests, production build. Open pull requests that touch these folders will need their paths updated when they merge.
 
 **Part F is done.** `supabase/migrations/20260914090115_drop_retired_functions.sql` drops 35 functions that only the deleted code called (designer, design studio, render, approval note, and the sample-data jobs for onboarding, plan, optimizer, results, reminders and delivery). It drops without `cascade`, so if anything still depended on one, the migration would fail instead of removing something else.
 

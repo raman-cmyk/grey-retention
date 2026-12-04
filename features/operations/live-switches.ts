@@ -1,14 +1,14 @@
 import 'server-only'
 import { aiSetup } from '@/features/ai/setup'
-import { emailAgentsOn } from '@/features/email-build/agents'
-import { draftPushLive } from '@/features/klaviyo-push/live'
-import { klaviyoMode } from '@/features/connections/live-klaviyo'
-import { libraryCopyOn } from '@/features/email-build/library-copy'
-import { uploadCopyOn } from '@/features/email-uploads/switch'
-import { libraryScratchOn } from '@/features/email-build/scratch-switch'
-import { inboxConfig } from '@/features/inbox/config'
+import { emailAgentsOn } from '@/features/email/build/agents'
+import { draftPushLive } from '@/features/klaviyo/push/live'
+import { klaviyoMode } from '@/features/klaviyo/connections/live-klaviyo'
+import { libraryCopyOn } from '@/features/email/build/library-copy'
+import { uploadCopyOn } from '@/features/competitors/email-uploads/switch'
+import { libraryScratchOn } from '@/features/email/build/scratch-switch'
+import { inboxConfig } from '@/features/competitors/inbox/config'
 import { klaviyoWritesUnlocked } from '@/lib/env/server'
-import { strategyAgentsOn } from '@/features/strategy/agents'
+import { strategyAgentsOn } from '@/features/plan/strategy/agents'
 
 type Env = Record<string, string | undefined>
 

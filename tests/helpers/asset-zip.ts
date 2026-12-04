@@ -1,5 +1,5 @@
 import { deflateRawSync } from 'node:zlib'
-import { crc32 } from '../../features/assets/archive'
+import { crc32 } from '../../features/brand/assets/archive'
 export function assetZip(
   entries: {
     name: string

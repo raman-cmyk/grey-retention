@@ -1,10 +1,10 @@
 import type { Metadata, Route } from 'next'
 import { redirect } from 'next/navigation'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { setupReadModel } from '@/features/onboarding/flow'
-import { setupDestination } from '@/features/onboarding/flow-model'
-import { setupRivals } from '@/features/onboarding/rivals'
-import { SetupScreen } from '@/features/onboarding/setup-screen'
+import { setupReadModel } from '@/features/brand/onboarding/flow'
+import { setupDestination } from '@/features/brand/onboarding/flow-model'
+import { setupRivals } from '@/features/brand/onboarding/rivals'
+import { SetupScreen } from '@/features/brand/onboarding/setup-screen'
 
 export const metadata: Metadata = { title: 'Set up your store' }
 

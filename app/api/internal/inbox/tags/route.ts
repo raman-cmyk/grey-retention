@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { cronAuthorized } from '@/features/cron/gate'
-import { runTagging } from '@/features/inbox/tag-run'
+import { runTagging } from '@/features/competitors/inbox/tag-run'
 import { createServiceClient } from '@/lib/supabase/service'
 export const runtime = 'nodejs'
 export const maxDuration = 60

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
-import { brandPage } from '@/features/brand-profile/page-model'
-import { BrandScreen } from '@/features/brand-profile/screen'
+import { brandPage } from '@/features/brand/profile/page-model'
+import { BrandScreen } from '@/features/brand/profile/screen'
 
 // UI-BRAND-2: the Brand book rewrite runs after the owner's click on this
 // page (approve, a correction, Try again), within 25 s of the reply.

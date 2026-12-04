@@ -2,9 +2,9 @@ import type { Browser } from '@playwright/test'
 import type {
   LibraryCopyInput,
   LibraryCopyResult
-} from '../features/design-engine/library-copy'
-import type { PhotoTools } from '../features/design-engine/photos'
-import type { SectionOutcome } from '../features/design-engine/copy'
+} from '../features/email/design-engine/library-copy'
+import type { PhotoTools } from '../features/email/design-engine/photos'
+import type { SectionOutcome } from '../features/email/design-engine/copy'
 
 export const perRun: number
 export const runBudgetMs: number

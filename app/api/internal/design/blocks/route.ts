@@ -6,7 +6,7 @@ import {
   blockResult,
   blocksWaiting,
   finishBlocks
-} from '@/features/block-library/jobs'
+} from '@/features/email/block-library/jobs'
 import { logger } from '@/lib/logger'
 import { createServiceClient } from '@/lib/supabase/service'
 export const runtime = 'nodejs'

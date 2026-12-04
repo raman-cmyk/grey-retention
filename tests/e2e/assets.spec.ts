@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { readFileSync } from 'node:fs'
 import { login } from './accounts'
 import { assetZip } from '../helpers/asset-zip'
-import { fixtureGraphic } from '../../features/assets/fixture-adapters'
+import { fixtureGraphic } from '../../features/brand/assets/fixture-adapters'
 test('UC-01/02 private ZIP intake, replay and owner sorting persist', async ({
   page
 }, info) => {

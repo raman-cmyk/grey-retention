@@ -256,7 +256,7 @@ describe('CI workflows', () => {
 
   it('runs the design engine golden set in the browser and always keeps its pictures (DES-ENGINE-001)', () => {
     const text = read('design-engine.yml')
-    expect(pathFilters(text)).toContain('features/design-engine/**')
+    expect(pathFilters(text)).toContain('features/email/design-engine/**')
     for (const filter of pathFilters(text))
       expect(
         tracked.some((file) => matches(filter, file)),
@@ -271,10 +271,12 @@ describe('CI workflows', () => {
       'scripts/ts-register.mjs'
     ])
       expect(pathFilters(text)).toContain(path)
-    expect(text).toContain('run: pnpm exec vitest run features/design-engine\n')
+    expect(text).toContain(
+      'run: pnpm exec vitest run features/email/design-engine\n'
+    )
     // DES-ENGINE-002b2: the copies through the email's hard checks.
     expect(text).toContain(
-      'run: pnpm exec vitest run features/email-build/library-copy.browser.test.ts\n'
+      'run: pnpm exec vitest run features/email/build/library-copy.browser.test.ts\n'
     )
     expect(text).toContain("await import('./scripts/design-copies.mjs')")
     // The owner looks at the pictures whether the run passed or not.

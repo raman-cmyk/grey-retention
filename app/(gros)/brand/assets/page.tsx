@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
-import { onboardingWorkspace } from '@/features/onboarding/data'
-import { AssetsScreen } from '@/features/assets/screen'
-import { assetFilter, assetsView } from '@/features/assets/view'
+import { onboardingWorkspace } from '@/features/brand/onboarding/data'
+import { AssetsScreen } from '@/features/brand/assets/screen'
+import { assetFilter, assetsView } from '@/features/brand/assets/view'
 
 export const metadata: Metadata = { title: 'Brand assets' }
 

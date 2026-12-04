@@ -118,7 +118,7 @@ export async function signIn(
   // An owner whose setup is neither finished nor done lands on it (UI-ONBe).
   redirect(
     context?.kind === 'client'
-      ? await import('@/features/onboarding/landing').then((m) =>
+      ? await import('@/features/brand/onboarding/landing').then((m) =>
           m.setupLanding(context)
         )
       : landingBySurface[surface]

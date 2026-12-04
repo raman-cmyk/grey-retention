@@ -5,7 +5,7 @@ import { reportingJobKinds, runReportingJob } from '@/features/reporting/worker'
 import {
   referenceJobKinds,
   runReferenceJob
-} from '@/features/references/worker'
+} from '@/features/competitors/references/worker'
 import { classifyFailure } from './failures'
 
 /**

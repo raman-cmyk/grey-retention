@@ -24,7 +24,7 @@ vi.mock('../application/request-context', () => ({
   resolveRequestContext: () => resolveRequestContext()
 }))
 
-vi.mock('@/features/onboarding/landing', () => ({
+vi.mock('@/features/brand/onboarding/landing', () => ({
   setupLanding: (context: unknown) => setupLanding(context)
 }))
 
