@@ -30,7 +30,7 @@ import {
   rankReferences,
   referenceDna,
   type ReferenceEmail
-} from '@/features/studio/reference'
+} from './reference'
 import {
   lockContent,
   type ChangeKey,
@@ -269,7 +269,7 @@ export type SectionsOutput = {
   /**
    * DST-002b: the inbox email this one follows (Copy) or learns its
    * structure from (Remix), why it was picked in the owner's words, and
-   * what the design studio keeps from it. Missing: made from scratch.
+   * its sections' tones and heights. Missing: made from scratch.
    */
   reference?: {
     emailId: string

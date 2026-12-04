@@ -3,7 +3,6 @@ import { aiSetup } from '@/features/ai/setup'
 import { emailAgentsOn } from '@/features/email-build/agents'
 import { draftPushLive } from '@/features/klaviyo-push/live'
 import { klaviyoMode } from '@/features/connections/live-klaviyo'
-import { designStudioOn } from '@/features/studio/waits'
 import { libraryCopyOn } from '@/features/email-build/library-copy'
 import { uploadCopyOn } from '@/features/email-uploads/switch'
 import { libraryScratchOn } from '@/features/email-build/scratch-switch'
@@ -57,7 +56,6 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
               : 'Off: no GEMINI_API_KEY, so every agent uses the fake AI. Add a key with billing on.'
         }
   const agents = emailAgentsOn(env as NodeJS.ProcessEnv)
-  const studio = designStudioOn(env)
   const inbox = inboxConfig(env)
   const draftsAsked = env.KLAVIYO_DRAFT_PUSH === 'live'
   const planning = strategyAgentsOn(env as NodeJS.ProcessEnv)
@@ -105,24 +103,6 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
             label: planLabel,
             state: 'off',
             detail: 'Off: plans are made by code only. Set STRATEGY_AGENTS=on.'
-          },
-    studio && agents && live
-      ? {
-          label: 'Design studio',
-          state: 'on',
-          detail: 'On: designed emails are drawn by the design studio.'
-        }
-      : studio
-        ? {
-            label: 'Design studio',
-            state: 'attention',
-            detail:
-              'DESIGN_STUDIO=on, but it needs the AI team and real AI too: coded blocks are used.'
-          }
-        : {
-            label: 'Design studio',
-            state: 'off',
-            detail: 'Off: coded blocks only. Set DESIGN_STUDIO=on.'
           },
     // DES-ENGINE-002b2: Copy in "Use this design" copies the chosen design.
     libraryCopyOn(env)

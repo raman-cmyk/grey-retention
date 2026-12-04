@@ -21,7 +21,7 @@ import {
   type BuildAgents,
   type BuiltEmail
 } from './build'
-import { buildAgentsFor, emailAgentsReady } from './agents'
+import { buildAgentsFor } from './agents'
 import { fittedEmail } from './reasons'
 import { restoreRefusal, restoreUnread } from './restore-checks'
 import { buildSteps, runBuildStep, stepBudgetMs } from './steps'
@@ -36,27 +36,11 @@ import {
   type KlaviyoRefusal
 } from '@/features/results/never-overwrite'
 import { type SavedOffers, type StoreSource } from './ports'
-import type { ReferenceEmail } from '@/features/studio/reference'
-import {
-  readReferenceRows,
-  toReferences
-} from '@/features/studio/reference-source'
-import {
-  noPhotos,
-  studioPhotos,
-  emailPortsFor,
-  studioPortsFor,
-  studioStepMs
-} from '@/features/studio/live-ports'
-import {
-  designStudioOn,
-  waitForPictures,
-  type claimWaitingDesign
-} from '@/features/studio/waits'
+import type { ReferenceEmail } from './reference'
+import { readReferenceRows, toReferences } from './reference-source'
+import { waitForPictures } from './picture-wait'
 
 type Db = SupabaseClient<Database>
-/** A build claimed by the design studio (DST-006b), as `claim_email_build` returns one. */
-type ClaimedBuild = NonNullable<Awaited<ReturnType<typeof claimWaitingDesign>>>
 
 /**
  * Runs waiting "Create email" steps (EML-004 part 2, REL-081). Each step is
@@ -70,10 +54,9 @@ type ClaimedBuild = NonNullable<Awaited<ReturnType<typeof claimWaitingDesign>>>
  * never makes a second draft. A step that throws is tried again a minute
  * later, from the saved steps before it, at most 3 times; a busy Klaviyo
  * waits as long as it asks; bad data, a refused draft and a stored email or
- * step of the wrong shape fail at once. DST-006b: a design step may wait for
- * its pictures (`waiting`, saved with `wait_email_round`), and the design
- * studio's job hands in a build it claimed already (`first`), which runs
- * alone, as the click's build does.
+ * step of the wrong shape fail at once. A design step may wait for its
+ * pictures (`waiting`, saved with `wait_email_round`); the copy job runs it
+ * again when they are in (`runCopiedBuilds`).
  */
 export async function runEmailBuilds(
   db: Db,
@@ -103,17 +86,6 @@ export async function runEmailBuilds(
     agents?: BuildAgents | null
     /** Run only this build (the owner's click): its steps, then its push. */
     build?: string
-    /**
-     * DST-006b: `build` already claimed (the design studio's claim of a
-     * design step waiting for its pictures, `claimWaitingDesign`): it runs
-     * first, then its next steps as the click claims them.
-     */
-    first?: ClaimedBuild
-    /**
-     * DST-006c: the design studio in the design step. Default: the
-     * owner's switch (`DESIGN_STUDIO=on`); it runs only with the agents.
-     */
-    studio?: boolean
     /** Steps to run at most; the deadline bounds the sweep. */
     limit?: number
     /** Stop claiming after this time (ms since epoch). */
@@ -178,16 +150,12 @@ export async function runEmailBuilds(
   const saved = deps.saved ?? new SupabaseOfferSource(db)
   const now = deps.now ?? Date.now
   const agents = deps.agents === undefined ? buildAgentsFor(db) : deps.agents
-  const studio = deps.studio ?? designStudioOn(process.env)
   const library = deps.library ?? libraryCopyOn(process.env)
   const uploadOn = deps.uploads ?? uploadCopyOn(process.env)
   const scratchOn = deps.scratch ?? libraryScratchOn(process.env)
   // The owner's click: every step, every save of the steps with rounds
   // (REL-AI part 2b) and the push. Its deadline, not this count, ends it.
-  // DST-006b: a build claimed already is the only build this run runs.
-  if (deps.first && deps.build !== undefined && deps.build !== deps.first.id)
-    throw new Error('A claimed build runs alone')
-  const only = deps.build ?? deps.first?.id
+  const only = deps.build
   const limit = only
     ? buildSteps.length + 1 + roundSteps.length * maxStepSaves
     : (deps.limit ?? 25)
@@ -198,7 +166,6 @@ export async function runEmailBuilds(
    * takes it through its steps in one run, as the click does.
    */
   let moved: string | undefined
-  let first = deps.first
   const claim = async (target?: string) => {
     const claimed = await db.rpc('claim_email_build', target ? { target } : {})
     if (claimed.error) throw claimed.error
@@ -208,15 +175,9 @@ export async function runEmailBuilds(
     // An agent step can take most of a step's budget (3 tries of 15 s):
     // with the agents on, a new step is claimed only while a whole step
     // still fits before the deadline (REL-AI part 2).
-    if (
-      !first &&
-      deps.deadline &&
-      now() + (agents ? stepBudgetMs : 0) > deps.deadline
-    )
+    if (deps.deadline && now() + (agents ? stepBudgetMs : 0) > deps.deadline)
       break
-    // A build claimed already runs first: its lease is this job's.
-    let job = first ?? (await claim(only ?? moved))
-    first = undefined
+    let job = await claim(only ?? moved)
     if (!job && !only && moved) job = await claim()
     moved = undefined
     if (!job) break
@@ -286,11 +247,8 @@ export async function runEmailBuilds(
           deps.offers ??
           planOfferSource(saved, job.start_on, { sample: store.sample })
         const started = now()
-        // DST-006e: the studio's design step has longer (its critic's tries
-        // and the product's photo); the claims' own deadlines still bound it.
-        const studioStep = studio && agents && job.step === 'design'
         const until = Math.min(
-          started + (studioStep ? studioStepMs : stepBudgetMs),
+          started + stepBudgetMs,
           deps.deadline ?? Number.POSITIVE_INFINITY
         )
         // REL-AI: the copy step skips the subjects of the plan's other emails.
@@ -355,48 +313,6 @@ export async function runEmailBuilds(
                     ...(scratch ? { scratch: true } : {})
                   })
                 }
-              : {}),
-            // The owner's studio is on, but this claim has no agents (the
-            // sweep, after the click ran out of time): it says so (D16).
-            ...(studio &&
-            !agents &&
-            job.step === 'design' &&
-            emailAgentsReady(process.env)
-              ? { studioSkipped: true }
-              : {}),
-            ...(studioStep && agents
-              ? {
-                  studio: {
-                    ...studioPortsFor(db, {
-                      tenant: job.tenant_id,
-                      build: job.id,
-                      lease: job.lease_token,
-                      agents,
-                      fallbacks,
-                      callerKey: `email-build:${job.id}`,
-                      industry: store.industry ?? null,
-                      // A sample store's photos are never fetched.
-                      photos: store.sample ? noPhotos : studioPhotos,
-                      until,
-                      now
-                    }),
-                    // DST-006d: the email judged whole from its inbox views.
-                    email: emailPortsFor(db, {
-                      tenant: job.tenant_id,
-                      build: job.id,
-                      lease: job.lease_token,
-                      agents,
-                      fallbacks,
-                      callerKey: `email-build:${job.id}`,
-                      industry: store.industry ?? null,
-                      email: {
-                        emailType: planned.data.emailType,
-                        angle: planned.data.angle,
-                        brand: store.brand.name
-                      }
-                    })
-                  }
-                }
               : {})
           }
         )
@@ -418,9 +334,8 @@ export async function runEmailBuilds(
           continue
         }
         if ('waiting' in step) {
-          // DST-006b: only the design step waits for its pictures; the claim
-          // ends, and the design studio's job claims it again when they
-          // are there (nothing else does before its time is up).
+          // Only the design step waits for its pictures; the claim ends, and
+          // the copy job runs it again when they are in.
           if (job.step !== 'design') {
             await fail('step_output_invalid', true)
             continue

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { InMemoryMemoryStore } from '@/features/agents/memory'
 import { InMemoryRunLog, type AiCall } from '@/features/agents/runtime'
 import { memoryFallbackLog } from '@/features/fallback/log'
-import type { ReferenceEmail } from '@/features/studio/reference'
+import type { ReferenceEmail } from './reference'
 import { sectionsStep, type BuildCtx, type PlannedEmail } from './build'
 import { sampleOffers, sampleStoreSource } from './ports'
 

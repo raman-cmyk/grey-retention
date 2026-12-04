@@ -35,7 +35,7 @@ import {
  *
  * - `blueprint`: the chosen inspiration email only when the workspace may
  *   see it, on the terms Inspiration and the references use
- *   (`features/studio/reference-source.ts`): a brand it follows and has not
+ *   (`features/email-build/reference-source.ts`): a brand it follows and has not
  *   hidden, or a sample brand for a sample workspace. Then its stored
  *   blueprint's state (`inspirationBlueprint`), each in plain words.
  * - `copy`: asks for the copy under the build's lease

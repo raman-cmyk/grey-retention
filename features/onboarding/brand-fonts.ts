@@ -1,7 +1,6 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
-import type { DesignedSection } from '@/features/studio/section'
 import {
   latinFile,
   type FontKind,
@@ -12,18 +11,23 @@ import { hostOf } from './suggested-competitors'
 
 type Db = SupabaseClient<Database>
 
-/** One web font as a designed section loads it (`designedSection.fonts`). */
-export type SectionFont = NonNullable<DesignedSection['fonts']>[number]
+/** One web font file: its family, its https link, its weight and style. */
+export type SectionFont = {
+  family: string
+  url: string
+  weight?: number
+  italic?: boolean
+}
 export type BrandFont = {
   family: string
   roles: FontRole[]
   kind: FontKind
-  /** One file per weight and style, for the design studio (DST-003). */
+  /** One file per weight and style, for designed emails. */
   faces: SectionFont[]
 }
 
 /**
- * A family's faces as the design studio loads them: each weight and
+ * A family's faces as a designed email loads them: each weight and
  * style's first Latin file, in the Site reader's order (the section format
  * takes one file per font, one weight and no `unicode-range` yet). A
  * variable font's file is given at 400 and 700 where its range has them
@@ -47,9 +51,8 @@ export function studioFaces(font: SiteFont): SectionFont[] {
 /**
  * The brand's web fonts (FONT-SITE part b), heading fonts first, as the
  * Site reader kept them from its newest live read (`brand_fonts`), each
- * with its faces for the design studio. None from a website other than
- * the workspace's current one. The design studio (DST-003) passes the
- * member's own client, so the row rules decide what it reads; the worker's
+ * with its faces. None from a website other than the workspace's current
+ * one. A member's screen passes the member's own client, so the row rules decide what it reads; the worker's
  * client only after the caller checked the person may see this workspace.
  * A failed read throws.
  */

@@ -35,7 +35,7 @@ import {
  * the first (the send time, the offer rules then) and the second (the
  * Content locker locks the lead product and the offer, with every check a
  * designed email has); it skips the Section planner (AGENT_MAP §4: text
- * emails skip layer 1) and the design studio. The copy step writes the
+ * emails skip layer 1) and any designed layout. The copy step writes the
  * letter (the Letter writer with the agents, else the plain letter), the
  * design step draws it as a person's email with a real plain-text part,
  * and, in the job's saved steps (TXT-001d), the hard checks (width,

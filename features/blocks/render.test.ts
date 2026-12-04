@@ -15,7 +15,8 @@ import {
 } from './render'
 import { sampleBlocks, sampleBrand } from './samples'
 import type { BlockBrand } from './brand'
-import { designedHeight } from '@/features/studio/storyboard'
+/** A designed hero picture's height, CSS px at 600 wide (`studioPictureSchema`). */
+const designedHeight = { min: 200, max: 1_200 }
 
 const all = blockTypes.map((t) => sampleBlocks[t])
 const block = (type: Parameters<typeof parseBlock>[0], content: unknown) => {

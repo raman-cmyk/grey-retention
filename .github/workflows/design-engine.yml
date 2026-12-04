@@ -52,7 +52,6 @@ on:
       - 'scripts/design-uploads.mjs'
       - 'scripts/ts-hooks.mjs'
       - 'scripts/ts-register.mjs'
-      - 'scripts/section-render.mjs'
       - 'features/email-uploads/**'
       - 'features/email-build/library-copy.ts'
       - 'features/email-build/library-copy.browser.test.ts'

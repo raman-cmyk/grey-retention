@@ -1,8 +1,10 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
-import { fontFamily as fontName } from '@/features/studio/section'
 import { siteHosts } from './fetch-hosts'
 import { absolute, words } from './logos'
 import { publicHost } from './photos'
+
+/** A web font name the app takes: letters, digits, spaces and dashes. */
+const fontName = /^[A-Za-z0-9][A-Za-z0-9 -]{0,59}$/
 
 /**
  * The brand's real fonts, the site part (owner pick #3, FONT-SITE part a,

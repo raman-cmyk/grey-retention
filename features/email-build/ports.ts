@@ -2,7 +2,7 @@ import type { DesignTokens } from '@/features/design-engine/tokens'
 import type { FounderVoice } from '@/features/letter/voice/profile'
 import type { PastSubject } from './subject-traits'
 import type { BlockBrand } from '@/features/blocks/brand'
-import type { WebFont } from '@/features/studio/design-step'
+import type { SectionFont } from '@/features/onboarding/brand-fonts'
 import { sampleBrand } from '@/features/blocks/samples'
 import {
   unknownFacts,
@@ -18,6 +18,13 @@ import {
 } from '@/features/offers/source'
 import { sampleStore } from '@/features/strategy/sample'
 import { localTimeCandidates } from '@/lib/local-time'
+
+/** A web font of the brand, as `brandFonts` gives it. */
+export type WebFont = {
+  family: string
+  roles: readonly ('heading' | 'body')[]
+  faces: readonly SectionFont[]
+}
 
 /**
  * EML-004 part 2: the "Create email" build reads the store and hands the
@@ -103,7 +110,7 @@ export type Store = {
   /**
    * Pick #3: the brand's own web fonts, heading fonts first, as the Site
    * reader kept them from the workspace's current website (`brandFonts`),
-   * for the design studio and the library copy. Absent for the sample
+   * for the library copy. Absent for the sample
    * store and before a live site read kept any: the brand kit's font is
    * used, as before.
    */

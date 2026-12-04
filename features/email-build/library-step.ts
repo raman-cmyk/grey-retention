@@ -15,8 +15,7 @@ import type { Draft } from '@/features/assembly/assemble'
  * ("Use this design", Copy) with the library copy on
  * (`DESIGN_LIBRARY_COPY=on`). It reads the chosen email's stored blueprint
  * (only an email the workspace may see), asks the browser job for the
- * brand copy and waits for it like the design studio's pictures
- * (DST-006b); a done copy with no leak that passes the email's hard checks
+ * brand copy and waits for it (`waitForPictures`); a done copy with no leak that passes the email's hard checks
  * is the email, with each section's outcome kept for the email's page.
  * Anything else draws the coded blocks, and the owner's log says why in
  * plain words (D16: never silently, never stuck).

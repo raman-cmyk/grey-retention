@@ -18,17 +18,7 @@ import {
   type SectionsOutput
 } from './build'
 import type { LockedContent } from './content'
-import {
-  studioDesignStep,
-  type StudioStepPorts
-} from '@/features/studio/design-step'
 import { clip, keyPart } from '@/features/fallback/entry'
-import {
-  checkWholeEmail,
-  emailCheckReasons,
-  emailViewsMs,
-  viewKey
-} from '@/features/studio/email-check'
 import { hardProblems } from './hard-checks'
 import { spamScore, subjectBPasses } from './spam-score'
 import { letterSchema } from '@/features/letter/letter'
@@ -179,9 +169,9 @@ export type StepResult =
    */
   | { ok: true; saved: RoundStep; work: object }
   /**
-   * DST-006b: the design step asked for its sections to be drawn and waits
-   * for the pictures, at most `seconds` (then the sweep draws coded
-   * blocks); the design studio's job claims it again when they are there.
+   * The design step asked for its copy to be drawn and waits for the
+   * pictures, at most `seconds` (then the sweep draws coded blocks); the
+   * copy job runs it again when they are there.
    */
   | { ok: true; waiting: 'design'; work: object; seconds: number }
   | {
@@ -345,7 +335,7 @@ export function storeFingerprint(store: Store) {
  * first step (REL-STO, `storeFingerprint`). Never throws for bad data.
  *
  * PICK-104: the email the design step made, whichever way it was drawn
- * (coded, the studio, a library or upload copy, a letter), keeps its
+ * (coded, a library or upload copy, a letter), keeps its
  * design reasons (`reasonsFor`): from the planned slot's facts and the
  * saved steps, at the moment the choices are final. Fail-soft: reasons
  * that cannot be made never fail or retry the step (it may have used paid
@@ -384,14 +374,6 @@ async function runStep(
     taken?: readonly string[]
   },
   ctx: BuildCtx & {
-    /**
-     * DST-006c: the design studio's ports for this claim, only with the
-     * owner's switch on and the agents (the worker gives them); without,
-     * the design step draws coded blocks.
-     */
-    studio?: StudioStepPorts
-    /** DST-006e: the owner's studio is on but this claim cannot run it. */
-    studioSkipped?: boolean
     /**
      * DES-ENGINE-002b2: the library copy's ports, only with the owner's
      * switch on (`DESIGN_LIBRARY_COPY=on`); a Copy email's design step then
@@ -496,12 +478,7 @@ async function runStep(
     if (now === 'unsafe') return { ok: false, code: 'offer_unsafe' }
   }
   const plain = copy.data as unknown as CopyOutput
-  let drawn = plain
-  const saved = roundsOf(progress.data, 'design').work as
-    { studio?: unknown } | undefined
-  /** The studio's outcome once its pictures are in (DST-006d). */
-  let studioDone:
-    { work?: object; budget?: { until: number; waits: number } } | undefined
+  const saved = roundsOf(progress.data, 'design').work
   const draw = (from: CopyOutput) =>
     designStep({
       planned,
@@ -517,7 +494,6 @@ async function runStep(
   // DES-ENGINE-002b2: Copy with the library copy on. The chosen email's
   // design is copied 1:1 for the brand by the browser job; short of a copy
   // that passes, the coded blocks are drawn and the log says why (D16).
-  // The studio never redraws a library copy.
   // DES-ENGINE-003b: or the workspace's own uploaded email it copies.
   const uploadOf = ctx.library?.upload
   const copyOf = uploadOf
@@ -525,7 +501,6 @@ async function runStep(
     : ctx.library && sections.reference?.mode === 'copy'
       ? sections.reference.emailId
       : undefined
-  const studioPorts = copyOf ? undefined : ctx.studio
   if (copyOf && ctx.library) {
     const coded = draw(plain)
     if (!coded.ok) return coded
@@ -571,8 +546,8 @@ async function runStep(
   }
   // DES-ENGINE-004b: Scratch with the library on: the sections picked from
   // the whole block library and drawn in the brand's look by the copying
-  // job; short of an email that passes, the coded blocks (or the studio),
-  // and the log says why (D16).
+  // job; short of an email that passes, the coded blocks, and the log
+  // says why (D16).
   const scratchPorts =
     !copyOf && !sections.reference ? ctx.library?.scratch : undefined
   if (scratchPorts) {
@@ -618,168 +593,8 @@ async function runStep(
       dedupeKey: `design-scratch:${keyPart(ctx.callerKey)}:${keyPart(scratch.reasonCode)}`
     })
   }
-  if (studioPorts) {
-    // DST-006c: the designed heroes from the studio, the rest coded.
-    const locked = (progress.data.content as LockedContent | undefined)
-      ?.sections
-    const studio = await studioDesignStep(
-      {
-        slot: { emailType: planned.emailType, angle: planned.angle },
-        sections: (locked ?? []).map((s) => ({
-          family: s.family,
-          purpose: s.purpose,
-          products: (Array.isArray(s.products) ? s.products : []).flatMap(
-            (p) => (typeof p?.title === 'string' ? [{ title: p.title }] : [])
-          ),
-          ...(typeof s.source === 'number' ? { source: s.source } : {})
-        })),
-        blocks: drawn.draft.blocks,
-        brand: store.brand,
-        // Pick #3: the brand's real web fonts, when the Site reader kept any.
-        ...(store.fonts?.length ? { fonts: store.fonts } : {}),
-        saved,
-        // DST-002b: the inbox email the sections step picked, if any.
-        ...(sections.reference
-          ? {
-              reference: {
-                mode: sections.reference.mode,
-                // Only what the storyboard reads, never other saved keys.
-                reference: sections.reference.reference.map((r) => ({
-                  family: r.family,
-                  tone: r.tone,
-                  height: r.height
-                })),
-                refIndex: sections.reference.refIndex,
-                ...(sections.reference.images
-                  ? { images: sections.reference.images }
-                  : {})
-              }
-            }
-          : {})
-      },
-      studioPorts
-    )
-    if ('waiting' in studio)
-      return {
-        ok: true,
-        waiting: 'design',
-        work: studio.waiting.work,
-        seconds: studio.waiting.seconds
-      }
-    drawn = { ...drawn, draft: { ...drawn.draft, blocks: studio.blocks } }
-    studioDone = studio
-  }
-  // The studio's work without its ports (its time up, the switch turned
-  // off, or a try that threw), or the studio on with no agents for this
-  // claim: drawn coded, and the owner's log says so once (D16), after the
-  // email is drawn.
-  const coded =
-    !ctx.studio && saved?.studio
-      ? {
-          reasonCode: 'studio_not_finished',
-          reason: 'The design studio stopped before it finished.',
-          key: 'not-finished'
-        }
-      : !ctx.studio && ctx.studioSkipped && !copyOf
-        ? {
-            reasonCode: 'studio_no_time',
-            reason: 'The design studio had no time left for this email.',
-            key: 'no-time'
-          }
-        : null
-  let made = draw(drawn)
-  let problems = made.ok ? checksOf(made.email.html, made.email) : []
-  const pictured = drawn.draft.blocks.some(
-    (b) => (b?.content as { picture?: unknown } | undefined)?.picture
-  )
-  /** The studio's email, drawn and through the hard checks. */
-  const studioEmail =
-    made.ok && !problems.length && pictured ? made.email : null
-  if (made.ok && problems.length && pictured) {
-    // The studio's email failed one: its coded blocks instead (D16),
-    // logged once they pass.
-    const failed = problems
-    made = draw(plain)
-    problems = made.ok ? checksOf(made.email.html, made.email) : []
-    if (made.ok && !problems.length)
-      await ctx.fallbacks.record({
-        tenantId: ctx.tenantId,
-        campaignId: ctx.campaignId ?? null,
-        agent: 'email-checks',
-        reasonCode: `hard_check_${failed[0]!.check}`,
-        reason: failed[0]!.problem,
-        fallback: 'Drew the email with its coded blocks.',
-        attempts: 1,
-        detail: { checks: failed.map((p) => p.check) },
-        dedupeKey: `email-checks:${keyPart(ctx.callerKey)}:studio`
-      })
-  }
-  // DST-006d: the studio's email is judged whole, from its inbox views,
-  // before it is stored; short of a pass it is drawn with its coded blocks
-  // (D16), and the owner's log says why in fixed words (never the critic's
-  // own: it may read the email's words, a code among them).
-  const views = studioPorts?.email
-  if (studioEmail && views && studioDone?.work && studioDone.budget) {
-    // The views' own window, from when they were first asked for (kept in
-    // the work); the rounds' time is theirs.
-    const kept = (saved as { studio?: { views?: { until?: unknown } } })?.studio
-      ?.views?.until
-    const viewsUntil =
-      Number.isSafeInteger(kept) && (kept as number) > 0
-        ? (kept as number)
-        : studioPorts!.now() + emailViewsMs
-    const check = await checkWholeEmail(
-      {
-        html: studioEmail.html,
-        key: viewKey(studioEmail.html),
-        until: viewsUntil,
-        waits: studioDone.budget.waits
-      },
-      { ...views, fits: studioPorts!.fits, now: studioPorts!.now }
-    )
-    if ('wait' in check || 'paused' in check) {
-      // Saved as the studio's own waits are: one more of its 6.
-      const work = studioDone.work as {
-        studio: { rounds: { waits: number } & object }
-      }
-      return {
-        ok: true,
-        waiting: 'design',
-        work: {
-          studio: {
-            ...work.studio,
-            rounds: {
-              ...work.studio.rounds,
-              waits: work.studio.rounds.waits + 1
-            },
-            views: { until: viewsUntil }
-          }
-        },
-        seconds: 'wait' in check ? check.wait.seconds : check.paused.seconds
-      }
-    }
-    if (!check.pass) {
-      made = draw(plain)
-      problems = made.ok ? checksOf(made.email.html, made.email) : []
-      if (made.ok && !problems.length)
-        await ctx.fallbacks.record({
-          tenantId: ctx.tenantId,
-          campaignId: ctx.campaignId ?? null,
-          agent: 'design-studio',
-          reasonCode: `email_${check.reason}`,
-          reason: clip(
-            check.problem
-              ? `${emailCheckReasons[check.reason]} ${check.problem}`
-              : emailCheckReasons[check.reason],
-            500
-          ),
-          fallback: 'Drew the email with its coded blocks.',
-          attempts: 1,
-          detail: {},
-          dedupeKey: `design-studio:${keyPart(ctx.callerKey)}:email-check`
-        })
-    }
-  }
+  const made = draw(plain)
+  const problems = made.ok ? checksOf(made.email.html, made.email) : []
   if (made.ok && problems.length) {
     await ctx.fallbacks.record({
       tenantId: ctx.tenantId,
@@ -794,50 +609,6 @@ async function runStep(
     })
     return { ok: false, code: 'hard_check_failed' }
   }
-  // EML-AB (D21): the studio's email passed every check, so it goes as
-  // design B beside its coded blocks as design A (the same content and
-  // words, through the same hard checks), in one Klaviyo draft, half the
-  // audience each, no winner picked. Each is under Gmail's size (DST-005),
-  // so both fit what is stored. Short of A, B goes alone, logged.
-  const studioPassed = made.ok && !!studioEmail && made.email === studioEmail
-  if (made.ok && studioPassed) {
-    const a = draw(plain)
-    const codedHtml =
-      a.ok && !checksOf(a.email.html, a.email).length ? a.email.html : null
-    made = {
-      ok: true,
-      email: {
-        ...made.email,
-        approach: 'B',
-        ...(codedHtml ? { designA: codedHtml } : {})
-      }
-    }
-    if (!codedHtml)
-      await ctx.fallbacks.record({
-        tenantId: ctx.tenantId,
-        campaignId: ctx.campaignId ?? null,
-        agent: 'ab-test',
-        reasonCode: 'ab_no_coded',
-        reason: 'Its coded design did not pass the email checks.',
-        fallback:
-          'Only the designed email goes into Klaviyo as a draft, with no A/B test.',
-        attempts: 1,
-        detail: {},
-        dedupeKey: `ab-test:${keyPart(ctx.callerKey)}:no-coded`
-      })
-  }
-  if (made.ok && coded)
-    await ctx.fallbacks.record({
-      tenantId: ctx.tenantId,
-      campaignId: ctx.campaignId ?? null,
-      agent: 'design-studio',
-      reasonCode: coded.reasonCode,
-      reason: coded.reason,
-      fallback: 'Drew the email with its coded blocks.',
-      attempts: 1,
-      detail: {},
-      dedupeKey: `design-studio:${keyPart(ctx.callerKey)}:${coded.key}`
-    })
   return made.ok
     ? {
         ok: true,
@@ -882,7 +653,7 @@ function withSubjectB(
 /**
  * TXT-001d: a text email’s design step: its saved letter checked again,
  * its code still a working one (REL-OFF), drawn as a letter, then the
- * hard checks every email gets. No studio: a letter has no pictures.
+ * hard checks every email gets. A letter has no pictures.
  */
 async function letterDesign(
   input: {

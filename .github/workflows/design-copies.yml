@@ -33,7 +33,7 @@ name: Design copies
 # are free).
 on:
   schedule:
-    # Every 10 minutes, between the studio renders (5, 15, …) and the
+    # Every 10 minutes, between the other scheduled jobs and the
     # sweeps (3, 33): minutes 8, 18, … (the inbox screenshots run at 18 and
     # 48 in their own job).
     - cron: '8-58/10 * * * *'

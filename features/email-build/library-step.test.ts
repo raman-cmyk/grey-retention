@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { memoryFallbackLog } from '@/features/fallback/log'
-import type { ReferenceEmail } from '@/features/studio/reference'
+import type { ReferenceEmail } from './reference'
 import type { BuildCtx, BuiltEmail, PlannedEmail } from './build'
 import {
   copyWords,

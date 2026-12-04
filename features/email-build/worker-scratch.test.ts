@@ -61,7 +61,15 @@ function fakeDb(build: {
     lease_token: 'lease-1'
   }
   const reads: string[] = []
-  const rpc = vi.fn(async () => ({ data: [], error: null }))
+  // The build is claimed once, as the owner's click claims it.
+  let claimed = false
+  const rpc = vi.fn(async (name: string) => {
+    if (name === 'claim_email_build' && !claimed) {
+      claimed = true
+      return { data: [first], error: null }
+    }
+    return { data: [], error: null }
+  })
   const from = (table: string) => {
     const query: Record<string, unknown> = {
       select: (columns: string) => {
@@ -80,7 +88,7 @@ function fakeDb(build: {
     }
     return query
   }
-  return { db: { rpc, from } as never, first: first as never, reads }
+  return { db: { rpc, from } as never, reads }
 }
 
 const waits = { ok: true, waiting: 'design', work: {}, seconds: 900 }
@@ -95,7 +103,7 @@ describe('Scratch from the library in the worker (DES-ENGINE-004b)', () => {
     await runEmailBuilds(d.db, {
       agents: null,
       fallbacks: memoryFallbackLog(),
-      first: d.first,
+      build: 'build-1',
       scratch: false,
       library: false,
       uploads: false
@@ -110,7 +118,7 @@ describe('Scratch from the library in the worker (DES-ENGINE-004b)', () => {
     await runEmailBuilds(d.db, {
       agents: null,
       fallbacks: memoryFallbackLog(),
-      first: d.first,
+      build: 'build-1',
       scratch: true,
       library: false,
       uploads: false
@@ -133,7 +141,7 @@ describe('Scratch from the library in the worker (DES-ENGINE-004b)', () => {
     await runEmailBuilds(d.db, {
       agents: null,
       fallbacks: memoryFallbackLog(),
-      first: d.first,
+      build: 'build-1',
       scratch: true,
       library: true,
       uploads: false
@@ -147,7 +155,7 @@ describe('Scratch from the library in the worker (DES-ENGINE-004b)', () => {
     await runEmailBuilds(d.db, {
       agents: null,
       fallbacks: memoryFallbackLog(),
-      first: d.first,
+      build: 'build-1',
       scratch: true,
       library: false,
       uploads: true

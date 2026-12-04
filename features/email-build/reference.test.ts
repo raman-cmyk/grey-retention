@@ -1,21 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { blockTypes } from '@/features/blocks/catalog'
-import { copyPlan, seedVariants } from '@/features/email-build/sections'
 import {
+  copyKeepable,
   pickReference,
-  plannedReference,
-  rankReferences,
   isPicturePath,
   referenceDna,
   sectionTone,
   type ReferenceEmail
 } from './reference'
-import {
-  codeStoryboard,
-  copyKeepable,
-  storyboardProblems,
-  type StoryboardInput
-} from './storyboard'
 
 const now = Date.parse('2026-11-17T12:00:00Z')
 const followed = new Set(['pine'])
@@ -48,36 +39,6 @@ const pick = (
   mode: 'copy' | 'remix' = 'remix',
   s: Parameters<typeof pickReference>[1] = slot
 ) => pickReference(emails, s, { mode, now, followed })
-
-/** Copy all the way: the reference, the plan, code's storyboard. */
-function copyStoryboard(
-  e: ReferenceEmail,
-  allowed: readonly (typeof blockTypes)[number][] = blockTypes
-) {
-  const dna = referenceDna(e)
-  const plan = copyPlan({
-    mode: 'copy',
-    industry: 'home',
-    slot: { emailType: 'bestseller', angle: 'x', products: 4, offer: true },
-    allowed,
-    library: seedVariants,
-    competitor: dna.layout
-  })
-  const { reference, refs } = plannedReference(dna, plan.sections)
-  const input: StoryboardInput = {
-    mode: 'copy',
-    slot: { emailType: 'bestseller', angle: 'x' },
-    sections: plan.sections.map((s, i) => ({
-      id: `s${i + 1}`,
-      family: s.family,
-      purpose: s.purpose,
-      products: s.family.startsWith('product_grid') ? 2 : 0,
-      ...(refs[i] === undefined ? {} : { ref: refs[i] })
-    })),
-    reference
-  }
-  return { plan, input, board: codeStoryboard(input) }
-}
 
 describe('referenceDna', () => {
   it('turns tagged sections into the Copy layout and the Art director’s reference', () => {
@@ -214,96 +175,6 @@ describe('referenceDna', () => {
       })
     )
     expect(dna.reference.map((r) => r.tone)).toEqual(['dark', 'dark', 'light'])
-  })
-
-  it('feeds Copy all the way to a storyboard code can draw', () => {
-    const { plan, input, board } = copyStoryboard(email())
-    expect(plan.sections.map((s) => s.family)).toEqual([
-      'header_logo',
-      'hero_image',
-      'offer_banner',
-      'product_grid_2col',
-      'footer'
-    ])
-    // Each planned section knows its place in the competitor's email.
-    expect(plan.sections.map((s) => s.source)).toEqual([0, 1, 2, 3, undefined])
-    expect(board).not.toBeNull()
-    expect(storyboardProblems(board!, input)).toEqual([])
-    const hero = board!.sections.find((s) => s.render === 'designed')!
-    expect(hero.tone).toBe('dark')
-    expect(Math.abs(hero.height - 640)).toBeLessThanOrEqual(160)
-  })
-
-  it('keeps Copy drawable when an announcement bar sits on a dark hero, and the header is added', () => {
-    const { board, input } = copyStoryboard(
-      email({
-        sections: [
-          { blockType: 'announcement_bar', height: 40 },
-          { blockType: 'hero_image', height: 160, styles: ['dark'] },
-          { blockType: 'product_grid_2col', height: 700 }
-        ]
-      })
-    )
-    expect(board).not.toBeNull()
-    expect(storyboardProblems(board!, input)).toEqual([])
-  })
-
-  it('keeps Copy drawable when a stand-in puts a dark bar before a dark hero', () => {
-    // No offer to show: the offer banner's stand-in is the dark announcement bar.
-    const { plan, input, board } = copyStoryboard(
-      email({
-        sections: [
-          { blockType: 'offer_banner', height: 120, purpose: 'offer' },
-          { blockType: 'hero_image', height: 600, styles: ['dark'] },
-          { blockType: 'product_grid_2col', height: 700 }
-        ]
-      }),
-      blockTypes.filter((b) => b !== 'offer_banner')
-    )
-    expect(plan.sections.map((s) => s.family).slice(0, 3)).toEqual([
-      'header_logo',
-      'announcement_bar',
-      'hero_image'
-    ])
-    expect(input.reference?.[1].tone).toBe('accent')
-    expect(board).not.toBeNull()
-    expect(storyboardProblems(board!, input)).toEqual([])
-  })
-
-  it('keeps Copy drawable when a dark bar follows a dark hero', () => {
-    const { input, board } = copyStoryboard(
-      email({
-        sections: [
-          { blockType: 'header_logo', height: 80 },
-          { blockType: 'hero_image', height: 600, styles: ['dark'] },
-          { blockType: 'announcement_bar', height: 40 },
-          { blockType: 'product_grid_2col', height: 700 }
-        ]
-      })
-    )
-    expect(input.reference?.[1].tone).toBe('accent')
-    expect(board).not.toBeNull()
-    expect(storyboardProblems(board!, input)).toEqual([])
-  })
-
-  it('lets Copy try the next email when code cannot fit the whole first one', () => {
-    const tall = email({
-      id: 'tall',
-      winner: true,
-      sections: [
-        { blockType: 'hero_image', height: copyKeepable.max },
-        { blockType: 'hero_product', height: copyKeepable.max },
-        { blockType: 'product_grid_2col', height: 700 }
-      ]
-    })
-    const { picks } = rankReferences([tall, email({ id: 'fits' })], slot, {
-      mode: 'copy',
-      now,
-      followed
-    })
-    expect(picks.map((p) => p.email.id)).toEqual(['tall', 'fits'])
-    const drawable = picks.find((p) => copyStoryboard(p.email).board)
-    expect(drawable?.email.id).toBe('fits')
   })
 
   it('keeps an angle out when the email has none', () => {

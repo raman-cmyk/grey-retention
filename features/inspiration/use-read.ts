@@ -1,7 +1,7 @@
 import 'server-only'
 import { observerAllowed } from '@/features/inbox/observer-access'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import { maxAgeDays } from '@/features/studio/reference'
+import { maxAgeDays } from '@/features/email-build/reference'
 import { latestPlanRun } from '@/features/strategy/load'
 import { planScreen } from '@/features/strategy/plan-screen'
 import { createClient } from '@/lib/supabase/server'

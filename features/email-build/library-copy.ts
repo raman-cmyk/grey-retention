@@ -12,7 +12,7 @@ import {
   designTokensSchema,
   type DesignTokens
 } from '@/features/design-engine/tokens'
-import type { WebFont } from '@/features/studio/design-step'
+import type { WebFont } from './ports'
 import type { Store } from './ports'
 import type { LibraryBlock } from './scratch'
 

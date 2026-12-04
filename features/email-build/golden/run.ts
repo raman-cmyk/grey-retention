@@ -91,8 +91,8 @@ export async function runGolden(
         }
       )
       if (!made.ok) return done(made)
-      // The golden set runs without the design studio: a step that waits
-      // for pictures is wrong here (DST-006c adds the fake round trip).
+      // The golden set runs without the library copy: a step that waits
+      // for pictures is wrong here.
       if ('waiting' in made)
         return done({ ok: false, code: 'step_output_invalid' })
       if ('saved' in made) {

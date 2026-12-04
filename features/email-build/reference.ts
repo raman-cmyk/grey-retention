@@ -1,17 +1,10 @@
 import { oneLine } from '@/features/assembly/assemble'
 import type { CompetitorLayout } from '@/features/assembly/modes'
 import { isBlockType, type BlockType } from '@/features/blocks/catalog'
-import type { BuildMode } from '@/features/email-build/sections'
+import type { BuildMode } from './sections'
 import { layoutOf } from '@/features/inbox/winners'
 import type { EmailType as InboxEmailType } from '@/features/intelligence/taxonomy'
 import type { EmailType } from '@/features/strategy/plan'
-import {
-  copyKeepable,
-  designable,
-  liveTone,
-  type StoryboardInput,
-  type Tone
-} from './storyboard'
 
 /**
  * DST-002b (part a): the reference email for Copy and Remix, picked from
@@ -19,8 +12,26 @@ import {
  * take from it. Code only: the inbox's tagged sections (INB-003, CI-001)
  * are read by the build's worker (they are not a member's to read), and
  * this module turns them into the layout Copy follows (`CompetitorLayout`)
- * and the reference the storyboard keeps to (family, tone, height).
+ * and the reference sections with their tones and heights.
  */
+
+/** A section's tone in the email: light, dark, or an accent that stands out. */
+export type Tone = 'light' | 'dark' | 'accent'
+/** A reference section as a Copy build keeps it (CSS px at 600 wide). */
+export type ReferenceSlot = { family: BlockType; tone: Tone; height: number }
+/** Hero sections whose tone comes from the reference; every other keeps its block's. */
+const designable: readonly BlockType[] = ['hero_product', 'hero_image']
+/** The tone a live block always has (`features/blocks/render.ts`). */
+const liveTone = (f: BlockType): Tone =>
+  f === 'announcement_bar' ? 'dark' : f === 'offer_banner' ? 'accent' : 'light'
+/** A hero's height, CSS px at 600 wide, and how far a copy may be from it. */
+const heroHeight = { min: 200, max: 1_200 }
+const refSlack = 0.25
+/** The reference heights a copied hero can keep. */
+export const copyKeepable = {
+  min: Math.ceil(heroHeight.min / (1 + refSlack)),
+  max: Math.floor(heroHeight.max / (1 - refSlack))
+}
 
 /** One tagged section of an inbox email, top to bottom. */
 export type ReferenceSection = {
@@ -100,16 +111,16 @@ export function sectionTone(s: ReferenceSection): Tone {
  * tone, a live section its block's), and, for each layout section, its
  * place in that reference (null when it has none: an unnamed part, a
  * footer, an unknown height). A planned section's `source` (Copy) is its
- * layout index; `plannedReference` gives the storyboard what it keeps.
+ * layout index.
  */
 export function referenceDna(email: ReferenceEmail): {
   layout: CompetitorLayout
-  reference: NonNullable<StoryboardInput['reference']>
+  reference: ReferenceSlot[]
   refIndex: (number | null)[]
   /** DST-004b: each reference section's stored picture, or null. */
   images: (string | null)[]
 } {
-  const reference: NonNullable<StoryboardInput['reference']> = []
+  const reference: ReferenceSlot[] = []
   const refIndex: (number | null)[] = []
   const images: (string | null)[] = []
   const sections = email.sections.slice(0, 40)
@@ -140,52 +151,6 @@ export function referenceDna(email: ReferenceEmail): {
     refIndex,
     images
   }
-}
-
-/**
- * The reference as the storyboard of a Copy plan keeps it: each planned
- * section's `ref` (from its `source`), and the tones a storyboard can keep
- * next to the planned neighbours (a stand-in or a dropped section changes
- * them): a dark hero beside a dark section, before or after, stands out as
- * accent instead, since two dark sections never touch.
- */
-export function plannedReference(
-  dna: {
-    reference: NonNullable<StoryboardInput['reference']>
-    refIndex: readonly (number | null)[]
-  },
-  sections: readonly { family: BlockType; source?: number }[]
-): {
-  reference: NonNullable<StoryboardInput['reference']>
-  refs: (number | undefined)[]
-} {
-  const reference = dna.reference.map((r) => ({ ...r }))
-  // A saved reference is read back from the build: an index it does not
-  // hold follows nothing.
-  const refs = sections.map((s) => {
-    const r = s.source === undefined ? null : dna.refIndex[s.source]
-    return typeof r === 'number' && r >= 0 && r < reference.length
-      ? r
-      : undefined
-  })
-  const toneAt = (i: number): Tone => {
-    const r = refs[i]
-    return designable.includes(sections[i].family) && r !== undefined
-      ? reference[r].tone
-      : liveTone(sections[i].family)
-  }
-  sections.forEach((s, i) => {
-    const r = refs[i]
-    if (r === undefined || !designable.includes(s.family)) return
-    if (reference[r].tone !== 'dark') return
-    const before = i > 0 && toneAt(i - 1) === 'dark'
-    const after =
-      i + 1 < sections.length &&
-      !designable.includes(sections[i + 1].family) &&
-      liveTone(sections[i + 1].family) === 'dark'
-    if (before || after) reference[r].tone = 'accent'
-  })
-  return { reference, refs }
 }
 
 /** The fewest content sections a reference needs to be worth following. */
