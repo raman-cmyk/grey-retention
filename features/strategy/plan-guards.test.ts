@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { planningViolations, localWeek } from './guards'
+import { planningViolations, localWeek } from './plan-guards'
 describe('independent planning guards', () => {
   it('rejects excess discounts and distinct sitewide adjacency', () => {
     const c = {

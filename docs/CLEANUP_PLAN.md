@@ -153,3 +153,16 @@ Every PR: `pnpm verify` passes, the browser journeys pass, the code reviewer run
 - Anything you use today: Plan next 15 days, Create email, Inspiration, Brand, Results, Learned, Settings, Klaviyo drafts.
 - Strategic segmentation (`features/segments/`) and Grey Observer.
 - The old UI kit (`components/ui/`, still used by 35 screens) waits for the new Figma design instead of being deleted now.
+
+## Where Parts E and F stand (4 December 2026)
+
+**Part E, the big merges (`email/`, `competitors/`, `brand/`, `plan/`, `klaviyo/`) wait.** Other sessions are working in those folders right now (the Inspiration work merged to `main` on 4 December touched them). Moving hundreds of files under them makes every open pull request conflict. Do them one folder per PR when those folders are quiet, before the Figma UI work starts.
+
+**Part F is not done, on purpose.** Dropping a database function means also editing the 18 database test files that use it, and those tests can only run with Docker (blocked in the cleanup session). A migration merged to `main` goes to the live database at once, so it must not be written blind. The next session with a working local database (`pnpm supabase:start`, `supabase:reset`, `test:db`) should:
+
+1. Add one migration with the next free `2026091409xxxx` number that drops these functions, which only the deleted code called and no live database function calls:
+   `add_campaign_note`, `assign_campaign`, `assignable_designers`, `assignment_brief`, `claim_studio_build`, `create_delivery_package`, `design_escalation_operations`, `design_operations`, `enqueue_onboarding_job`, `escalate_design`, `fail_email_generation`, `fail_email_render`, `fail_section_render`, `finish_delivery_job`, `finish_onboarding_job`, `finish_optimizer_job`, `finish_plan_job`, `finish_reminder_job`, `finish_render_job`, `finish_result_job`, `fixture_delivery_command`, `fixture_fault_probe`, `fixture_optimizer_payload`, `fixture_result_payload`, `queue_ready_l1`, `record_design_upload`, `record_email_render`, `record_render_upload`, `record_section_render`, `request_email_render`, `request_section_render`, `resolve_design_escalation`, `resolve_designer_context`, `review_design`, `save_copy`, `submit_design`.
+2. Keep `approve_copy`, `enqueue_cancel`, `enqueue_delivery` and `fixture_copy_preference`: live database functions (for example `decide_chat_proposal` for GROS chat) still call them. Keep `search_block_variants` and `fail_email_file_import` until their features are decided.
+3. Remove or rewrite the database tests that use them: `rendering`, `email_previews`, `section_renders`, `render_grids`, `email_studio_waits`, `design_escalation`, `design_delivery`, `delivery_fidelity`, `optimizer_library`, `results_learning`, `email_generation`, `planning`, `core_campaigns`, `assets_onboarding`, `email_file_import`, `identity_rls`, `integration_acceptance`, `email_copies` (`supabase/tests/*.test.sql`).
+4. Regenerate the types (`pnpm supabase:types`, then `pnpm format`) and run the `rls-migration-reviewer`.
+5. Tables stay until the owner agrees to drop them (D3).

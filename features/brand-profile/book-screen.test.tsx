@@ -16,7 +16,7 @@ vi.mock('./actions', () => ({
   redoBrandSection: vi.fn(async () => ({})),
   redoAllBrandSections: vi.fn(async () => ({}))
 }))
-vi.mock('@/features/brand/actions', () => ({
+vi.mock('./brand-actions', () => ({
   brandAction: vi.fn(async () => ({}))
 }))
 vi.mock('@/features/onboarding/actions', () => ({

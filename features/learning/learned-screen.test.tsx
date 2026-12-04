@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-vi.mock('./actions', () => ({
+vi.mock('./learned-actions', () => ({
   pinRule: vi.fn(async () => ({})),
   retireRule: vi.fn(async () => ({
     message: 'Removed. GROS no longer uses this rule.'
@@ -18,8 +18,8 @@ vi.mock('./actions', () => ({
 
 import LearnedError from '@/app/(gros)/learned/error'
 import LearnedLoading from '@/app/(gros)/learned/loading'
-import type { LearnedItem, LearnedView } from './read-model'
-import { LearnedScreen } from './screen'
+import type { LearnedItem, LearnedView } from './learned-read-model'
+import { LearnedScreen } from './learned-screen'
 
 afterEach(cleanup)
 

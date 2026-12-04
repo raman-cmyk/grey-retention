@@ -12,7 +12,7 @@ import {
   learnedView,
   maxLearnedRows,
   type LearnedRow
-} from './read-model'
+} from './learned-read-model'
 
 // 10:00 in New York on Monday 16 November 2026.
 const now = new Date('2026-11-16T15:00:00Z')

@@ -11,7 +11,7 @@ vi.mock('@/lib/supabase/server', () => supabase)
 const writes = vi.hoisted(() => ({ rewriteBrandBookSoon: vi.fn() }))
 vi.mock('@/features/onboarding/brand-book-writes', () => writes)
 
-import { brandAction } from './actions'
+import { brandAction } from './brand-actions'
 
 /**
  * UI-BRAND: the Brand page's Approve brand, Add product and Save offer

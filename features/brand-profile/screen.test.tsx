@@ -8,14 +8,14 @@ vi.mock('./actions', () => ({
   redoBrandSection: vi.fn(async () => ({})),
   redoAllBrandSections: vi.fn(async () => ({}))
 }))
-vi.mock('@/features/brand/actions', () => ({
+vi.mock('./brand-actions', () => ({
   brandAction: vi.fn(async () => ({}))
 }))
 vi.mock('@/features/onboarding/actions', () => ({
   onboardingAction: vi.fn(async () => ({}))
 }))
 
-import { brandAction } from '@/features/brand/actions'
+import { brandAction } from './brand-actions'
 import { saveBrandSection } from './actions'
 import type { BrandPageView } from './page-model'
 import { BrandScreen } from './screen'

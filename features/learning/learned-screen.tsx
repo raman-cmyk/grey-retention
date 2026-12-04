@@ -4,8 +4,8 @@ import { Card } from '@/components/gros/card'
 import { ListRow, RowList } from '@/components/gros/list-row'
 import { AppPage, CardRow, defaultAssistant } from '@/components/gros/nav'
 import { EmptyState, ErrorState } from '@/components/gros/states'
-import { pinRule, retireRule } from './actions'
-import type { LearnedItem, LearnedView } from './read-model'
+import { pinRule, retireRule } from './learned-actions'
+import type { LearnedItem, LearnedView } from './learned-read-model'
 
 /**
  * Learned (UI-LRNb): the do's and don'ts the agents use for this store, in

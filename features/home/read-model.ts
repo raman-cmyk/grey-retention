@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import { learnedRows } from '@/features/learned/read-model'
+import { learnedRows } from '@/features/learning/learned-read-model'
 import { offersPage } from '@/features/offers/data'
 import type { ManagedOffers } from '@/features/offers/source'
 import {

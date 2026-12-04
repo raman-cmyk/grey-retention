@@ -8,7 +8,7 @@ vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => supabase)
 
 import { revalidatePath } from 'next/cache'
-import { pinRule, retireRule } from './actions'
+import { pinRule, retireRule } from './learned-actions'
 
 const tenant = '00000000-0000-4000-8000-000000000101'
 const rule = '00000000-0000-4000-8000-0000000000a1'
