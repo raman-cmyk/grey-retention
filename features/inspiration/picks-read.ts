@@ -1,9 +1,9 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { readInBatches } from '@/features/inbox/in-batches'
 import { observerAllowed } from '@/features/inbox/observer-access'
 import { observerEnabled } from '@/features/inbox/observer-sheet'
 import { isSampleDomain } from '@/features/library/inspirations/domain'
-import { toSafePreview } from '@/features/email-generation/to-safe-preview'
 import {
   emailFormat,
   type LibraryItem
@@ -56,25 +56,31 @@ export async function bestPicks(
     .limit(picksRead)
   if (picks.error) throw picks.error
   if (!picks.data.length) return []
-  const read = await service
-    .from('competitor_emails')
-    .select(
-      'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height,format_override'
-    )
-    .in(
-      'id',
-      picks.data.map((p) => p.email_id)
-    )
-    .is('removed_at', null)
-    .eq('synthetic', sample)
+  // Up to 200 ids: read 100 at a time, so the address stays short.
+  const read = await readInBatches(
+    picks.data.map((p) => p.email_id),
+    (ids) =>
+      service
+        .from('competitor_emails')
+        .select(
+          'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height,format_override'
+        )
+        .in('id', ids)
+        .is('removed_at', null)
+        .eq('synthetic', sample)
+  )
   if (read.error) throw read.error
   const hid = new Set(hidden.data.map((h) => h.capture_id))
   const shown = read.data.filter((e) => !hid.has(e.capture_id))
   if (!shown.length) return []
-  const captures = await service
-    .from('competitor_captures')
-    .select('id,domain,brand_name,synthetic')
-    .in('id', [...new Set(shown.map((e) => e.capture_id))])
+  const captures = await readInBatches(
+    [...new Set(shown.map((e) => e.capture_id))],
+    (ids) =>
+      service
+        .from('competitor_captures')
+        .select('id,domain,brand_name,synthetic')
+        .in('id', ids)
+  )
   if (captures.error) throw captures.error
   const brandOf = new Map(captures.data.map((c) => [c.id, c]))
   const emails = (
@@ -128,7 +134,8 @@ export async function bestPicks(
       domain: brand?.domain ?? null,
       from: brand?.brand_name?.trim() || brand?.domain || '',
       at: email.received_at,
-      preview: toSafePreview(email.safe_html),
+      // The grid shows the screenshot or the words, never the markup.
+      preview: null,
       text: email.text_content,
       sample: email.synthetic,
       note: noteOf.get(email.id) ?? '',

@@ -700,6 +700,20 @@ test('GROS-INS-003 the team reads the inbox, picks an email with why and removes
   await tile.getByRole('button', { name: /^Restore/ }).click()
   await expect(admin.getByText('Restored. Stores see it again.')).toBeVisible()
   await admin.close()
+
+  // Leave no test brand behind for later runs (a pick goes with its email).
+  expect(
+    (
+      await db
+        .from('competitor_emails')
+        .delete()
+        .eq('external_id', `e2e-pick-${unique}`)
+    ).error
+  ).toBeNull()
+  expect(
+    (await db.from('competitor_captures').delete().eq('id', capture.data!.id))
+      .error
+  ).toBeNull()
 })
 
 test('ONB-101 the owner starts a site read and the readers run stores what the sample site says', async ({

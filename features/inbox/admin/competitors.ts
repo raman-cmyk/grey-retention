@@ -6,6 +6,7 @@ import {
 } from '@/features/library/reference-library/model'
 import { createClient } from '@/lib/supabase/server'
 import { inboxConfig } from '../config'
+import { readInBatches } from '../in-batches'
 import { observerEnabled } from '../observer-sheet'
 
 /**
@@ -165,12 +166,13 @@ export async function competitorAdminData(
     .map((p) => p.email_id)
     .filter((id) => !emails.data.some((e) => e.id === id))
   const [picked, messages] = await Promise.all([
-    pickedOnly.length
-      ? db
-          .from('competitor_emails')
-          .select('id,capture_id,subject,synthetic')
-          .in('id', pickedOnly)
-      : { data: [], error: null },
+    // Up to 200 ids: read 100 at a time, so the address stays short.
+    readInBatches(pickedOnly, (ids) =>
+      db
+        .from('competitor_emails')
+        .select('id,capture_id,subject,synthetic')
+        .in('id', ids)
+    ),
     emails.data.some((e) => e.inbox_message_id)
       ? db
           .from('inbox_messages')
@@ -187,12 +189,9 @@ export async function competitorAdminData(
   const captureIds = [
     ...new Set([...emails.data, ...picked.data].map((e) => e.capture_id))
   ]
-  const captures = captureIds.length
-    ? await db
-        .from('competitor_captures')
-        .select('id,domain,brand_name')
-        .in('id', captureIds)
-    : { data: [], error: null }
+  const captures = await readInBatches(captureIds, (ids) =>
+    db.from('competitor_captures').select('id,domain,brand_name').in('id', ids)
+  )
   if (captures.error) return null
   const brandOf = new Map(captures.data.map((c) => [c.id, c]))
   const nameOf = (capture: string) => {

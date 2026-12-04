@@ -1,12 +1,15 @@
 begin;
-select plan(32);
+select plan(60);
 
 -- GROS-INS-003. Owner ...01 of workspace 101 (not a platform admin);
 -- platform admin ...02. One real brand with an Observer original (and its
--- email), followed by workspace 101.
+-- email), followed by workspace 101; a brand it stopped following and one
+-- nobody follows.
 insert into public.competitor_captures(domain, synthetic, alias_slug, brand_name, subscription_status)
 values ('picks-real.test', false, 'observer-picks-real', 'Picks Real', 'subscribed'),
-  ('picks-asked.test', false, 'observer-picks-asked', null, 'pending');
+  ('picks-asked.test', false, 'observer-picks-asked', null, 'pending'),
+  ('picks-stopped.test', false, 'observer-picks-stopped', null, 'subscribed'),
+  ('picks-lonely.test', false, 'observer-picks-lonely', null, 'subscribed');
 insert into public.inbox_mailboxes(key, transport) values ('gmail', 'gmail_imap') on conflict (key) do nothing;
 insert into public.inbox_messages(mailbox_id, message_key, uidvalidity, uid, transport_id, raw_path, raw_sha256, raw_bytes,
   received_at, synthetic, state, method, capture_id, from_domain)
@@ -18,14 +21,26 @@ insert into public.inbox_messages(mailbox_id, message_key, uidvalidity, uid, tra
 select m.id, repeat('d', 64), 998001, 998002, '998002', 'gmail/' || repeat('d', 64) || '.eml', repeat('d', 64), 100,
   '2026-11-21T10:00:00Z', false, 'unassigned', null, 'news.picks-real.test'
 from public.inbox_mailboxes m where m.key = 'gmail';
-insert into public.competitor_emails(capture_id, external_id, received_at, subject, text_content, safe_html, micro, synthetic, inbox_message_id)
-select c.id, 'msg:picks', '2026-11-20T10:00:00Z', 'Thirty percent off', 'Hello', '<p>Hello</p>', '{}'::jsonb, false, m.id
+-- A sender no brand has claimed yet.
+insert into public.inbox_messages(mailbox_id, message_key, uidvalidity, uid, transport_id, raw_path, raw_sha256, raw_bytes,
+  received_at, synthetic, state, method, from_domain)
+select m.id, repeat('e', 64), 998001, 998003, '998003', 'gmail/' || repeat('e', 64) || '.eml', repeat('e', 64), 100,
+  '2026-11-22T10:00:00Z', false, 'unassigned', null, 'mail.picks-nobody.test'
+from public.inbox_mailboxes m where m.key = 'gmail';
+insert into public.competitor_emails(capture_id, external_id, received_at, subject, text_content, safe_html, micro, synthetic, inbox_message_id,
+  screenshot_path, screenshot_width, screenshot_height)
+select c.id, 'msg:picks', '2026-11-20T10:00:00Z', 'Thirty percent off', 'Hello', '<p>Hello</p>', '{"strips": ["Hero", "CTA"]}'::jsonb, false, m.id,
+  'shot/00000000-0000-4000-8000-00000000c0de.jpg', 600, 900
 from public.competitor_captures c, public.inbox_messages m where c.domain = 'picks-real.test' and m.message_key = repeat('c', 64);
 select set_config('test.email', (select id::text from public.competitor_emails where external_id = 'msg:picks'), true);
+select set_config('test.message', (select id::text from public.inbox_messages where message_key = repeat('c', 64)), true);
 select set_config('test.store', (select name from public.tenants where id = '00000000-0000-4000-8000-000000000101'), true);
 insert into public.competitor_subscriptions(tenant_id, capture_id, label, created_by)
 select '00000000-0000-4000-8000-000000000101', c.id, c.domain, '00000000-0000-4000-8000-000000000001'
 from public.competitor_captures c where c.domain in ('picks-real.test', 'picks-asked.test');
+insert into public.competitor_subscriptions(tenant_id, capture_id, label, created_by, active)
+select '00000000-0000-4000-8000-000000000101', c.id, c.domain, '00000000-0000-4000-8000-000000000001', false
+from public.competitor_captures c where c.domain = 'picks-stopped.test';
 
 -- Grants.
 select ok(not bool_or(has_function_privilege('anon', f, 'execute')), 'anon cannot run the admin commands')
@@ -37,6 +52,9 @@ select ok(not bool_or(has_table_privilege(r, 'public.competitor_best_picks', p))
 select ok(not has_table_privilege('anon', 'public.competitor_best_picks', 'select'), 'anon cannot read best picks');
 select ok(not bool_or(has_column_privilege('authenticated', 'public.competitor_emails', c, 'update')), 'nobody corrects or removes an email from the browser')
   from unnest(array['format_override', 'removed_at', 'removed_by']) c;
+select ok(has_table_privilege('service_role', 'public.competitor_best_picks', 'select'), 'the server reads best picks for stores');
+select ok(not bool_or(has_table_privilege('service_role', 'public.competitor_best_picks', p)), 'but never writes them (only the admin commands do)')
+  from unnest(array['insert', 'update', 'delete', 'truncate']) p;
 
 -- A workspace owner is not a platform admin.
 set local role authenticated;
@@ -64,20 +82,66 @@ select is((select note || '/' || picked_by from public.competitor_best_picks whe
   'One offer, one button/00000000-0000-4000-8000-000000000002', 'with its reason, trimmed, and who picked it');
 select lives_ok($$select public.admin_set_best_pick(current_setting('test.email')::uuid, 'Clear hero')$$, 'picking again changes the reason');
 select is((select count(*)::int from public.competitor_best_picks where email_id = current_setting('test.email')::uuid), 1, 'and is still one pick');
+select lives_ok($$select public.admin_set_best_pick(current_setting('test.email')::uuid, E'One\tline,\n  please ')$$, 'a reason with tabs and line breaks is taken');
+select is((select note from public.competitor_best_picks where email_id = current_setting('test.email')::uuid), 'One line, please', 'on one line');
+select throws_ok($$select public.admin_set_best_pick(gen_random_uuid(), 'Clear hero')$$, 'PT409', null, 'only a stored email is picked');
+select lives_ok($$select public.admin_unset_best_pick(current_setting('test.email')::uuid)$$, 'the admin unpicks it');
+select is((select count(*)::int from public.competitor_best_picks where email_id = current_setting('test.email')::uuid), 0, 'and the pick is gone');
+select lives_ok($$select public.admin_unset_best_pick(current_setting('test.email')::uuid)$$, 'unpicking again does nothing');
+select lives_ok($$select public.admin_set_best_pick(current_setting('test.email')::uuid, 'Clear hero')$$, 'and it can be picked again');
 
 select lives_ok($$select public.admin_set_email_removed(current_setting('test.email')::uuid, true)$$, 'the admin removes the email');
 select is((select (removed_at is not null)::text || '/' || removed_by from public.competitor_emails where id = current_setting('test.email')::uuid),
   'true/00000000-0000-4000-8000-000000000002', 'it records when and who');
 select is((select count(*)::int from public.competitor_best_picks where email_id = current_setting('test.email')::uuid), 0, 'and drops its pick');
 select throws_ok($$select public.admin_set_best_pick(current_setting('test.email')::uuid, 'Clear hero')$$, 'PT409', null, 'a removed email is never picked');
+select throws_ok($$select public.admin_set_email_removed(current_setting('test.email')::uuid, null)$$, '23514', null, 'remove or restore is said');
+select throws_ok($$select public.admin_set_email_removed(gen_random_uuid(), true)$$, 'PT409', null, 'only a stored email is removed');
+reset role;
+update public.competitor_emails set removed_at = '2026-11-01T00:00:00Z' where id = current_setting('test.email')::uuid;
+set local role authenticated;
+select lives_ok($$select public.admin_set_email_removed(current_setting('test.email')::uuid, true)$$, 'removing again is fine');
+select is((select removed_at from public.competitor_emails where id = current_setting('test.email')::uuid), '2026-11-01T00:00:00Z'::timestamptz,
+  'and keeps the first time');
+
+-- A store that follows the brand: the removed email is out of its reach.
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
+select is((select count(*)::int from public.competitor_emails where id = current_setting('test.email')::uuid), 0, 'the store no longer reads a removed email');
+select ok(not private.inbox_asset_access('shot/00000000-0000-4000-8000-00000000c0de.jpg'), 'or its screenshot');
+select throws_ok($$select public.create_email_build('00000000-0000-4000-8000-000000000101', gen_random_uuid(), 0, 'copy', current_setting('test.email')::uuid)$$,
+  '22023', 'This inspiration email is not one you can use', 'Create email does not follow a removed email');
+reset role;
+select ok(not private.email_usable('00000000-0000-4000-8000-000000000101', current_setting('test.message')::uuid), 'no library block is offered from it');
+select throws_ok($$select public.draft_from_structure('00000000-0000-4000-8000-000000000101', 'reference_structure', current_setting('test.email')::uuid, '{"planned_at": "2020-01-01T00:00:00Z"}'::jsonb)$$,
+  '42501', null, 'and an older draft command refuses it');
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 select lives_ok($$select public.admin_set_email_removed(current_setting('test.email')::uuid, false)$$, 'the admin restores it');
 select is((select removed_at from public.competitor_emails where id = current_setting('test.email')::uuid), null, 'and it is back');
 
+-- Restored, the store has it again.
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
+select is((select count(*)::int from public.competitor_emails where id = current_setting('test.email')::uuid), 1, 'the store reads a restored email');
+select ok(private.inbox_asset_access('shot/00000000-0000-4000-8000-00000000c0de.jpg'), 'and its screenshot');
+select throws_ok($$select public.create_email_build('00000000-0000-4000-8000-000000000101', gen_random_uuid(), 0, 'copy', current_setting('test.email')::uuid)$$,
+  '42501', 'Plan unavailable', 'Create email accepts it (and stops at the unknown plan)');
+reset role;
+select ok(private.email_usable('00000000-0000-4000-8000-000000000101', current_setting('test.message')::uuid), 'library blocks may come from it');
+select throws_ok($$select public.draft_from_structure('00000000-0000-4000-8000-000000000101', 'reference_structure', current_setting('test.email')::uuid, '{"planned_at": "2020-01-01T00:00:00Z"}'::jsonb)$$,
+  '23514', null, 'and the older draft command takes its structure (and stops at the past date)');
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
+
 select is((select subscription_status || '/' || approved || '/' || (workspaces -> 0 ->> 'name') from public.admin_followed_brands() where domain = 'picks-real.test'),
   'subscribed/1/' || current_setting('test.store'), 'the admin sees which store follows a brand and its approved emails');
-select is((select domain from public.admin_followed_brands() limit 1), 'picks-asked.test', 'requests come first');
+select is((select domain from public.admin_followed_brands() where domain like 'picks-%.test' limit 1), 'picks-asked.test', 'requests come first');
+select ok(not exists (select 1 from public.admin_followed_brands()
+    where domain in ('picks-stopped.test', 'picks-lonely.test') or domain like '%.example'),
+  'brands no store follows now and sample brands are not listed');
 select is((select emails || '/' || waiting || '/' || array_to_string(brands, ',') from public.admin_inbox_senders() where sender = 'news.picks-real.test'),
   '2/1/Picks Real', 'the registry counts a sender''s emails, those waiting and their brands');
+select is((select (brands = '{}')::text || '/' || synthetic from public.admin_inbox_senders() where sender = 'mail.picks-nobody.test'),
+  'true/false', 'and lists a real sender no brand has claimed');
 
 -- A member reads no pick (stores get them from the server only).
 reset role;
@@ -87,6 +151,13 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
 select is((select count(*)::int from public.competitor_best_picks), 0, 'a workspace member cannot read best picks directly');
 reset role;
+
+-- Removed is recorded with who removed it, and an email's pick goes with it.
+select throws_ok($$update public.competitor_emails set removed_at = now() where id = current_setting('test.email')::uuid$$,
+  '23514', null, 'a removal records who');
+select lives_ok($$delete from public.competitor_emails where id = current_setting('test.email')::uuid$$,
+  'the inbox can delete a picked email (a flagged message)');
+select is((select count(*)::int from public.competitor_best_picks where email_id = current_setting('test.email')::uuid), 0, 'and its pick goes with it');
 
 select * from finish();
 rollback;

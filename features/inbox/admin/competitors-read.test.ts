@@ -147,11 +147,33 @@ describe('competitorAdminData (GROS-INS-003)', () => {
   it('is null when a read fails or there is no session', async () => {
     supabase.createClient.mockResolvedValue(null)
     expect(await competitorAdminData({})).toBeNull()
-    for (const failing of ['admin_followed_brands', 'competitor_best_picks']) {
+    for (const failing of [
+      'inbox_mailboxes',
+      'admin_followed_brands',
+      'admin_inbox_senders',
+      'competitor_emails',
+      'competitor_best_picks',
+      'inbox_messages',
+      'competitor_captures'
+    ]) {
       const all = answers()
       all[failing] = { data: null, error: { code: '42501' } }
       supabase.createClient.mockResolvedValue(client(all).db)
-      expect(await competitorAdminData({})).toBeNull()
+      expect(await competitorAdminData({}), failing).toBeNull()
     }
+    // The read of picks older than the latest emails.
+    const all = answers()
+    all.picked_emails = { data: null, error: { code: '42501' } }
+    const fake = client(all)
+    const from = fake.db.from
+    let emailReads = 0
+    fake.db.from = (table: string) =>
+      from(
+        table === 'competitor_emails' && emailReads++ === 1
+          ? 'picked_emails'
+          : table
+      )
+    supabase.createClient.mockResolvedValue(fake.db)
+    expect(await competitorAdminData({})).toBeNull()
   })
 })
