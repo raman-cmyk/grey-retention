@@ -19,6 +19,8 @@ import {
 } from './observer-sheet'
 
 export type ObserverImap = ImapClient & Pick<ImapFlow, 'list'>
+/** How long one listing searches Gmail for selected emails. */
+const listMs = 6000
 const refuse = () =>
   new InboundTransportError('protocol', 'observer_message_not_approved')
 const same = (a: ObserverEmail, b: ObserverEmail) =>
@@ -56,77 +58,129 @@ export function observerGmailTransport(
       let release: (() => void) | undefined
       try {
         if (rows.length) await client.connect()
-        const folders = rows.length
-          ? (await client.list())
-              .filter((f) =>
-                ['\\All', '\\Junk', '\\Trash'].includes(f.specialUse ?? '')
-              )
-              .map((f) => f.path)
-          : []
-        if (rows.length && !folders.length) throw refuse()
+        const special = rows.length ? await client.list() : []
+        const pathOf = (use: string) =>
+          special.find((f) => f.specialUse === use)?.path
+        // Gmail keeps every email except spam and trash in All Mail, and
+        // Observer's emails skip the inbox, so without All Mail over IMAP
+        // nothing can be found: say so instead of finding nothing.
+        const allMail = pathOf('\\All')
+        if (rows.length && !allMail)
+          throw new InboundTransportError(
+            'protocol',
+            'observer_all_mail_hidden'
+          )
+        const elsewhere = ['\\Junk', '\\Trash'].flatMap((use) => {
+          const path = pathOf(use)
+          return path ? [path] : []
+        })
+        let current: string | undefined
         const lock = async (folder: string) => {
+          if (current === folder && release) return
           release?.()
           release = undefined
+          current = undefined
           release = (await client.getMailboxLock(folder, { readOnly: true }))
             .release
+          current = folder
+        }
+        const search = async (entry: ObserverEmail) => {
+          const ids = await client.search(
+            /^[a-f0-9]{1,16}$/.test(entry.gmailId)
+              ? { emailId: BigInt('0x' + entry.gmailId).toString() }
+              : { gmailraw: 'rfc822msgid:' + entry.messageId },
+            { uid: true }
+          )
+          if (ids === false || ids.length > 1) throw refuse()
+          return ids[0]
         }
         const approved = async (entry: ObserverEmail) => {
-          const current = (await selection.read()).find(
-            (e) => e.id === entry.id
-          )
-          if (!current || !same(current, entry)) throw refuse()
+          const now = (await selection.read()).find((e) => e.id === entry.id)
+          if (!now || !same(now, entry)) throw refuse()
         }
         return {
           async list(cursor, limit) {
-            const start = cursor.uidValidity === version ? cursor.lastUid : 0,
-              messages = []
-            let scannedThrough = start
-            const until = Date.now() + 6000
-            for (
-              let i = start;
-              i < rows.length && messages.length < limit && Date.now() < until;
-              i++
-            ) {
-              scannedThrough = i + 1
-              const entry = rows[i]
-              let found: { folder: string; uid: number } | undefined
-              for (const folder of folders) {
+            const start = cursor.uidValidity === version ? cursor.lastUid : 0
+            const found = new Map<number, { folder: string; uid: number }>()
+            const began = Date.now()
+            // All Mail first, opened once, for as many rows as the listing's
+            // time allows, keeping room to search spam and trash (each
+            // opened once) for every row All Mail did not have.
+            let end = start,
+              searches = 0,
+              lacking = 0
+            if (start < rows.length) await lock(allMail!)
+            while (end < rows.length && found.size < limit) {
+              const spent = Date.now() - began,
+                each = searches ? spent / searches : 0
+              if (
+                spent + each * (1 + (lacking + 1) * elsewhere.length) >
+                listMs
+              )
+                break
+              const uid = await search(rows[end])
+              searches++
+              if (uid === undefined) lacking++
+              else found.set(end, { folder: allMail!, uid })
+              end++
+            }
+            // A row counts as checked only once every folder was searched.
+            let checked = end
+            for (const folder of elsewhere) {
+              const missing: number[] = []
+              for (let i = start; i < checked; i++)
+                if (!found.has(i)) missing.push(i)
+              if (!missing.length) break
+              await lock(folder)
+              for (const i of missing) {
+                if (Date.now() - began >= listMs) {
+                  checked = i
+                  break
+                }
+                const uid = await search(rows[i])
+                if (uid === undefined) continue
+                if (found.has(i)) throw refuse()
+                found.set(i, { folder, uid })
+              }
+            }
+            // Sizes and dates, folder by folder (the open one first).
+            const hits = [...found].filter(([i]) => i < checked)
+            const meta = new Map<number, { size: number; at: Date }>()
+            for (const folder of new Set([
+              current,
+              ...hits.map(([, hit]) => hit.folder)
+            ]))
+              for (const [i, hit] of hits) {
+                if (hit.folder !== folder) continue
                 await lock(folder)
-                const ids = await client.search(
-                  /^[a-f0-9]{1,16}$/.test(entry.gmailId)
-                    ? { emailId: BigInt('0x' + entry.gmailId).toString() }
-                    : { gmailraw: 'rfc822msgid:' + entry.messageId },
+                const info = await client.fetchOne(
+                  String(hit.uid),
+                  { size: true, internalDate: true },
                   { uid: true }
                 )
-                if (ids === false || ids.length > 1) throw refuse()
-                if (ids.length) {
-                  if (found) throw refuse()
-                  found = { folder, uid: ids[0] }
-                }
+                if (!info || !info.size) throw refuse()
+                meta.set(i, {
+                  size: info.size,
+                  at: new Date(info.internalDate ?? Date.now())
+                })
               }
-              if (!found) continue
-              await lock(found.folder)
-              const meta = await client.fetchOne(
-                String(found.uid),
-                { size: true, internalDate: true },
-                { uid: true }
-              )
-              if (!meta || !meta.size) throw refuse()
-              selected.set(i + 1, { entry, ...found })
-              messages.push({
-                uid: i + 1,
-                size: meta.size,
-                transportId: 'observer:' + entry.id,
-                internalDate: new Date(
-                  meta.internalDate ?? Date.now()
-                ).toISOString()
+            const messages = hits
+              .sort(([a], [b]) => a - b)
+              .map(([i, hit]) => {
+                selected.set(i + 1, { entry: rows[i], ...hit })
+                return {
+                  uid: i + 1,
+                  size: meta.get(i)!.size,
+                  transportId: 'observer:' + rows[i].id,
+                  internalDate: meta.get(i)!.at.toISOString()
+                }
               })
-            }
             return {
               uidValidity: version,
               messages,
-              scannedThrough,
-              more: scannedThrough < rows.length
+              scannedThrough: checked,
+              more: checked < rows.length,
+              notFound: checked - start - messages.length
             }
           },
           async fetchRaw(uid, maxBytes) {

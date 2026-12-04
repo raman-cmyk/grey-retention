@@ -16,6 +16,8 @@ export type InboundListing = {
   /** Selected sources can pass missing/deleted originals without starving later rows. */
   scannedThrough?: number
   more?: boolean
+  /** Selected sources: entries checked in this listing that the mailbox does not hold. */
+  notFound?: number
   /** Newer than the cursor, oldest first, at most the limit asked for. */
   messages: {
     uid: number

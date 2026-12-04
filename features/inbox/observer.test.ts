@@ -310,7 +310,10 @@ function fakeClient(raw: string) {
       return { release: vi.fn() }
     }),
     current: '',
-    search: vi.fn(async () => (client.current === 'Archive' ? [71] : [])),
+    search: vi.fn(async (...args: unknown[]): Promise<number[]> => {
+      void args
+      return client.current === 'Archive' ? [71] : []
+    }),
     fetchOne: vi.fn(async (_uid: string, query: { source?: unknown }) =>
       query.source
         ? { source: Buffer.from(raw) }
@@ -417,6 +420,100 @@ describe('Sheet-selected Gmail transport', () => {
       (await session.list({ uidValidity: null, lastUid: 0 }, 25)).messages
     ).toEqual([])
     await session.close()
+  })
+})
+describe('Sheet-selected Gmail listing (GROS-OBS-002)', () => {
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...entry,
+      id: `e${String(i).padStart(2, '0')}`,
+      gmailId: (i + 1).toString(16)
+    }))
+  const open = (
+    client: ReturnType<typeof fakeClient>,
+    rows: (typeof entry)[]
+  ) =>
+    observerGmailTransport(
+      { user: 'capture@gmail.com', password: 'a'.repeat(16) },
+      { read: async () => rows },
+      () => client as unknown as ObserverImap
+    ).open()
+
+  it('says so when Gmail does not show All Mail over IMAP, instead of finding nothing', async () => {
+    const client = fakeClient(mime())
+    client.list.mockImplementation(async () => [
+      { path: 'Spam', specialUse: '\\Junk' },
+      { path: 'Trash', specialUse: '\\Trash' }
+    ])
+    await expect(open(client, [entry])).rejects.toMatchObject({
+      code: 'observer_all_mail_hidden'
+    })
+    expect(client.logout).toHaveBeenCalled()
+  })
+
+  it('opens All Mail once for every row, then spam and trash once, only for the rows it lacked', async () => {
+    const rows = many(5)
+    const client = fakeClient(mime())
+    // All Mail holds rows 0 and 3, Trash holds row 1; rows 2 and 4 are gone.
+    const holds: Record<string, string[]> = {
+      Archive: [rows[0].gmailId, rows[3].gmailId],
+      Trash: [rows[1].gmailId]
+    }
+    client.search.mockImplementation(async (query: unknown) => {
+      const id = BigInt((query as { emailId: string }).emailId).toString(16)
+      return (holds[client.current] ?? []).includes(id)
+        ? [100 + parseInt(id, 16)]
+        : []
+    })
+    const session = await open(client, rows)
+    const listing = await session.list({ uidValidity: null, lastUid: 0 }, 25)
+    expect(listing.messages.map((m) => m.uid)).toEqual([1, 2, 4])
+    expect(listing).toMatchObject({
+      scannedThrough: 5,
+      more: false,
+      notFound: 2
+    })
+    const opened = client.getMailboxLock.mock.calls.map((c) => c[0])
+    // One open per folder while searching; the sizes are read in Trash
+    // (still open), then in All Mail once for both of its finds.
+    expect(opened).toEqual(['Archive', 'Spam', 'Trash', 'Archive'])
+    expect(client.search).toHaveBeenCalledTimes(5 + 3 + 3)
+    expect(session.captureDomain?.(2)).toBe(entry.domain)
+    await session.close()
+  })
+
+  it('continues where it stopped: a full listing hands back only the rows every folder checked', async () => {
+    const rows = many(4)
+    const client = fakeClient(mime())
+    client.search.mockImplementation(async () => [])
+    let now = 0
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    client.search.mockImplementation(async () => {
+      now += 1500
+      return []
+    })
+    try {
+      const session = await open(client, rows)
+      const first = await session.list({ uidValidity: null, lastUid: 0 }, 25)
+      // 6 s per listing and 1.5 s per search: All Mail stops where spam
+      // and trash could no longer be searched for its missing rows too.
+      expect(first).toMatchObject({
+        messages: [],
+        more: true,
+        notFound: first.scannedThrough
+      })
+      expect(first.scannedThrough).toBeGreaterThan(0)
+      expect(first.scannedThrough).toBeLessThan(rows.length)
+      now = 0
+      const next = await session.list(
+        { uidValidity: first.uidValidity, lastUid: first.scannedThrough! },
+        25
+      )
+      expect(next.scannedThrough).toBeGreaterThan(first.scannedThrough!)
+      await session.close()
+    } finally {
+      clock.mockRestore()
+    }
   })
 })
 describe('GROS display and use gates', () => {

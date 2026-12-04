@@ -265,6 +265,47 @@ describe('pollInbox', () => {
     expect(db.cursor).toMatchObject({ uidValidity: 11, lastUid: 50 })
     expect(raw).not.toHaveBeenCalled()
   })
+  it("saves a new selection's progress below the old mailbox cursor, and records what Gmail did not hold", async () => {
+    // Production on 4 Dec: the legacy scanner left UIDVALIDITY 1, last UID
+    // 137; the Sheet selection (a new UIDVALIDITY) restarts at 0, so its
+    // first rows were read again every run and its progress never saved.
+    const db = database({ cursor: { uidValidity: 1, lastUid: 137 } })
+    const transport: InboundCaptureTransport = {
+      kind: 'gmail_imap',
+      mailbox: 'gmail',
+      synthetic: false,
+      base: { local: 'capture', domain: 'gmail.com' },
+      open: async () => ({
+        list: async (cursor) => {
+          expect(cursor).toEqual({ uidValidity: 1, lastUid: 137 })
+          return {
+            uidValidity: 263854962358064,
+            messages: [],
+            scannedThrough: 4,
+            more: true,
+            notFound: 4
+          }
+        },
+        fetchRaw: vi.fn(),
+        markProcessed: async () => {},
+        close: async () => {}
+      })
+    }
+    await pollInbox(db as unknown as Db, transport)
+    expect(
+      db.calls.find((c) => c.name === 'advance_inbox_cursor')?.args
+    ).toMatchObject({ uid_validity: 263854962358064, last_seen: 4 })
+    expect(
+      db.calls.find((c) => c.name === 'finish_platform_job')?.args.outcome
+    ).toEqual({
+      recorded: 0,
+      duplicates: 0,
+      unassigned: 0,
+      skipped: 0,
+      more: true,
+      notFound: 4
+    })
+  })
   it('stores, records and assigns every new sample message once, moving the cursor each time', async () => {
     const db = database()
     const transport = fakeInboundTransport()

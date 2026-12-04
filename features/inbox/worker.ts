@@ -7,7 +7,13 @@ import {
   type InboundCaptureTransport,
   type InboundSession
 } from '@/lib/providers/inbound-capture'
-import { aliasSlug, messageKey, senderDomain, sha256 } from './addresses'
+import {
+  aliasSlug,
+  messageKey,
+  observerAlias,
+  senderDomain,
+  sha256
+} from './addresses'
 import { maxMessageBytes, readInboxMessage } from './mime'
 import { inboxSignal, type InboxSignal } from './signals'
 
@@ -200,8 +206,7 @@ export async function pollInbox(
             .maybeSingle()
           if (existing.error) throw existing.error
           selectedAlias =
-            existing.data?.alias_slug ??
-            'observer-' + sha256(selectedDomain).slice(0, 24)
+            existing.data?.alias_slug ?? observerAlias(selectedDomain)
           // GROS-INS-002: a brand with an approved Observer original is one
           // Observer is subscribed to (a request is fulfilled), so it counts
           // as subscribed for following and for "Your niche".
@@ -320,10 +325,17 @@ export async function pollInbox(
       if (moved.error) throw moved.error
       done.push(item.uid)
     }
+    // A listing under a new UIDVALIDITY (a new mailbox, or a changed
+    // Observer selection) starts again from 0, so the old cursor's last UID
+    // is no measure of its progress.
+    const startedAt =
+      listing.uidValidity === job.context.uidValidity
+        ? (job.context.lastUid ?? 0)
+        : 0
     if (
       done.length === listing.messages.length &&
       listing.scannedThrough != null &&
-      listing.scannedThrough > (done.at(-1) ?? job.context.lastUid ?? 0)
+      listing.scannedThrough > (done.at(-1) ?? startedAt)
     ) {
       const moved = await db.rpc('advance_inbox_cursor', {
         ...lease,
@@ -338,7 +350,11 @@ export async function pollInbox(
         listing.messages.length === limits.messagesPerPoll)
     const finished = await db.rpc('finish_platform_job', {
       ...lease,
-      outcome: { ...counts, more }
+      outcome: {
+        ...counts,
+        more,
+        ...(listing.notFound != null ? { notFound: listing.notFound } : {})
+      }
     })
     if (finished.error) throw finished.error
     return { state: 'done', ...counts, more }

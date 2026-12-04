@@ -74,3 +74,10 @@ export function messageKey(
 }
 
 export { sha256 }
+
+/**
+ * A Sheet-selected brand's +alias (GROS-OBS-001): 'observer-' and 24 hex
+ * of its domain's SHA-256, as the database's request command writes it.
+ */
+export const observerAlias = (domain: string) =>
+  'observer-' + sha256(domain).slice(0, 24)
