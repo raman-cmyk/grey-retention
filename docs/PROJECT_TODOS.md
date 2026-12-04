@@ -1,6 +1,6 @@
 # Project to-dos and owner decisions
 
-Updated: 27 November 2026. Canonical owner follow-up record for future project discussions. Technical implementation and verification history stays in [BUILD_LEDGER.md](BUILD_LEDGER.md).
+Updated: 4 December 2026. Canonical owner follow-up record for future project discussions. Technical implementation and verification history stays in [BUILD_LEDGER.md](BUILD_LEDGER.md).
 
 ## How to use
 
@@ -8,7 +8,9 @@ After each discussion, capture explicit owner to-dos here, deduplicate, and pres
 
 ## Confirmed direction
 
-- 27 Nov 2026 (approved, GROS-OBS-003): human brand ratings apply to existing and future newsletter emails, with explicit individual ratings overriding them. Brand ratings C:E are human-owned; only effective Exemplary plus the responsible reviewer enters GROS. The live workbook has the brand tab and repaired dropdowns. Observer v1.5.0 and the matching GROS reader still require deployment and live acceptance; software has assigned no brand ratings.
+- 4 Dec 2026 (approved, GROS-INS-003): competitors are a main moat. Clicking Inspiration opens the competitor page: request a brand (following one Observer does not collect yet; the request is visible to the team in Admin > Inbox with which stores asked), every email of brands of the store's niche, the store's own followed brands, and **GROS best picks**, which the platform team chooses by hand, each with why. **Brands are rated, not emails**: a store sees every email of a brand rated Exemplary in the Brand ratings tab, and an email's own rating no longer decides. The collector inbox's password stays in the server settings (Vercel); the admin page shows its address, last read and Sync now. The team can correct an email's Design or Text and remove an email from every store. Implemented in review; live acceptance (rating brands in the Sheet, picking emails) is pending.
+
+- 27 Nov 2026 (approved, GROS-OBS-003; **superseded 4 Dec 2026**: the brand rating alone decides, see GROS-INS-003 above): human brand ratings apply to existing and future newsletter emails, with explicit individual ratings overriding them. Brand ratings C:E are human-owned; only effective Exemplary plus the responsible reviewer enters GROS. The live workbook has the brand tab and repaired dropdowns. Observer v1.5.0 and the matching GROS reader still require deployment and live acceptance; software has assigned no brand ratings.
 
 - 26 Nov 2026 (Observer activation): the owner ran the Windows cloud update successfully (98 checks passed; deployment reported success), and Email review is now populated. Human ratings remain untouched. Production GROS and its Sheet read were verified in a manual scheduled job; Gmail import still requires an actual human Exemplary selection. GROS-OBS-002 fixes legacy display-name sender compatibility; its deployment is separate from the completed PC update.
 

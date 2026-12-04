@@ -5,7 +5,12 @@ import { toSafePreview } from '@/features/email-generation/to-safe-preview'
 import { summaryWindowDays } from '@/features/inbox/brand-summary'
 import { readPages } from '@/lib/db/read-pages'
 import { createClient } from '@/lib/supabase/server'
-import { classifyFormat, latestUploads, type LibraryItem } from './model'
+import {
+  classifyFormat,
+  emailFormat,
+  latestUploads,
+  type LibraryItem
+} from './model'
 
 /** A competitor domain the workspace tracks. */
 export type TrackedDomain = {
@@ -115,9 +120,11 @@ export async function referenceLibrary(
           db
             .from('competitor_emails')
             .select(
-              'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height'
+              'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height,format_override'
             )
             .eq('capture_id', id)
+            // GROS-INS-003: an email the team removed is not shown.
+            .is('removed_at', null)
             .order('received_at', { ascending: false })
             .order('id')
             .limit(latestPerDomain)
@@ -192,7 +199,7 @@ export async function referenceLibrary(
       id: email.id,
       tab: 'competitors',
       source: 'competitor',
-      format: classifyFormat(email.safe_html, email.text_content),
+      format: emailFormat(email),
       title: email.subject,
       domain: capture?.domain ?? null,
       from: labelByCapture.get(email.capture_id) ?? capture?.domain ?? '',

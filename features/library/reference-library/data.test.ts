@@ -58,6 +58,10 @@ vi.mock('@/lib/supabase/server', () => ({
             }
             chain.order = () => chain
             chain.not = () => chain
+            chain.is = (column: string, value: unknown) => {
+              call.filters.push([column, value])
+              return chain
+            }
             chain.gte = () => chain
             chain.limit = async (n: number) => {
               call.limit = n
@@ -128,6 +132,8 @@ describe('referenceLibrary', () => {
     const email = db.calls.find((c) => c.table === 'competitor_emails')!
     expect(email.limit).toBe(latestPerDomain)
     expect(email.filters).toContainEqual(['capture_id', 'c1'])
+    // GROS-INS-003: an email the team removed is not shown.
+    expect(email.filters).toContainEqual(['removed_at', null])
     for (const table of [
       'competitor_subscriptions',
       'reference_imports',

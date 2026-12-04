@@ -13,7 +13,8 @@ export const metadata: Metadata = { title: 'Inspiration' }
 /**
  * Inspiration (UI-INSa): replaces the old library of inspirations.
  * GROS-INS-002: ?source=niche lists the emails of brands like the store,
- * ?show=design or text one kind, and ?brand= one brand's.
+ * ?show=design or text one kind, and ?brand= one brand's. GROS-INS-003:
+ * ?source=picks lists GROS's best picks, and ?shown= how many emails.
  */
 export default async function InspirationPage({
   searchParams
@@ -22,6 +23,7 @@ export default async function InspirationPage({
     source?: string | string[]
     show?: string | string[]
     brand?: string | string[]
+    shown?: string | string[]
   }>
 }) {
   const [context, params] = await Promise.all([

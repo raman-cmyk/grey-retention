@@ -27,13 +27,15 @@ import { validTimezone } from '@/lib/brand-time'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { nicheEmails } from './niche-read'
+import { bestPicks } from './picks-read'
 
 /**
- * The latest emails shown, newest first: as many as the library reads of
- * the store's own uploads, so one followed brand's newsletters never crowd
- * out another's in a busy week (a "show more" comes with the polish).
+ * The emails listed at first, and how many more each "Show more" adds
+ * (GROS-INS-003): two, three or four whole rows of the grid.
  */
-export const latestEmails = 40
+export const emailsPerPage = 24
+/** The most emails one page lists, however often Show more is pressed. */
+export const mostEmails = 240
 
 export type InspirationSuggestion = CompetitorSuggestion & {
   /** This workspace can follow it now (a sample brand, or with Observer on). */
@@ -42,16 +44,18 @@ export type InspirationSuggestion = CompetitorSuggestion & {
 
 /**
  * Which emails the page lists (GROS-INS-002), kept in the address so a
- * link or Back shows the same list: the brands the workspace follows or
- * the brands of its niche, Email Design or Email Text or both, and one
- * brand or all.
+ * link or Back shows the same list: the brands the workspace follows, the
+ * brands of its niche or GROS's best picks (GROS-INS-003), Email Design or
+ * Email Text or both, one brand or all, and how many.
  */
-export type InspirationSource = 'competitors' | 'niche'
+export type InspirationSource = 'competitors' | 'niche' | 'picks'
 export type InspirationSelection = {
   source: InspirationSource
   show: ShowFilter
   /** A brand's website, or null for every brand. */
   brand: string | null
+  /** How many emails are listed; absent, the first `emailsPerPage`. */
+  shown?: number
 }
 export const allEmails: InspirationSelection = {
   source: 'competitors',
@@ -62,19 +66,33 @@ export const allEmails: InspirationSelection = {
 const one = (v: string | string[] | undefined) =>
   (Array.isArray(v) ? v[0] : v)?.trim().toLowerCase() ?? ''
 
+/** How many emails a selection lists. */
+export const shownOf = (selection: InspirationSelection) =>
+  selection.shown ?? emailsPerPage
+
 /** The selection from the page's address; anything unknown is "all". Pure. */
 export function selectionOf(params: {
   source?: string | string[]
   show?: string | string[]
   brand?: string | string[]
+  shown?: string | string[]
 }): InspirationSelection {
   const source = one(params.source)
   const show = one(params.show)
   const brand = one(params.brand)
+  // Whole pages only, up to the most; anything else is the first page.
+  const shown = /^\d{1,4}$/.test(one(params.shown))
+    ? Number(one(params.shown))
+    : 0
   return {
-    source: source === 'niche' ? 'niche' : 'competitors',
+    source: source === 'niche' || source === 'picks' ? source : 'competitors',
     show: show === 'design' || show === 'text' ? show : 'all',
-    brand: brand.length <= 200 && domainShape.test(brand) ? brand : null
+    brand: brand.length <= 200 && domainShape.test(brand) ? brand : null,
+    ...(shown > emailsPerPage &&
+    shown <= mostEmails &&
+    shown % emailsPerPage === 0
+      ? { shown }
+      : {})
   }
 }
 
@@ -84,13 +102,15 @@ export type InspirationBrand = { domain: string; name: string; emails: number }
 /**
  * Inspiration (master handoff section 11): the brands the workspace
  * follows, brands like the store it could follow or hide (REAL-01a), and
- * the emails to build from: those of the brands it follows, or of its
- * niche (GROS-INS-002). The library and the store's own rows are read
- * with the member's own client; only the inbox's brand list and the
- * niche's emails are read with the server's client, after the member's
- * own profile read (`readCompetitorSuggestions`), and never reach the
- * browser beyond a brand's name, website and reason, an email's preview
- * and subject (and, on the owner's page, the id its Hide sends back, which
+ * the emails to build from: those of the brands it follows, of its niche
+ * (GROS-INS-002), or GROS's best picks (GROS-INS-003). The library and the
+ * store's own rows are read with the member's own client; only the inbox's
+ * brand list, the niche's emails and the best picks are read with the
+ * server's client, after the member's own profile read
+ * (`readCompetitorSuggestions`, `bestPicks`), and never reach the browser
+ * beyond a brand's name, website and reason, an email's preview, subject
+ * and screenshot, a pick's note (and, on the owner's page, the id its Hide
+ * sends back, which
  * the database checks again). Each part that cannot be read is marked; the
  * others still show.
  */
@@ -108,11 +128,16 @@ export type InspirationView = {
   niche: string | null
   /** The brands of the chosen source that have emails, for the brand filter. */
   brands: InspirationBrand[]
-  /** The chosen source's emails after the filters, newest first. */
+  /**
+   * The chosen source's emails after the filters, newest first (best
+   * picks: brands near the store first, then the newest picks).
+   */
   emails: LibraryItem[]
+  /** How many more emails match the filters than are listed. */
+  more: number
   /** Websites the workspace follows: their emails can be used as designs. */
   followed: string[]
-  unread: ('library' | 'suggestions' | 'niche')[]
+  unread: ('library' | 'suggestions' | 'niche' | 'picks')[]
 }
 
 export type InspirationInput = {
@@ -121,6 +146,8 @@ export type InspirationInput = {
   suggestions: CompetitorSuggestion[] | null
   /** The niche's emails; null when they could not be read. */
   niche?: LibraryItem[] | null
+  /** GROS's best picks, in their order; null when they could not be read. */
+  picks?: LibraryItem[] | null
   selection?: InspirationSelection
   /** Real brands can be followed (the Observer source is on). */
   observer?: boolean
@@ -135,12 +162,15 @@ export function inspirationView(input: InspirationInput): InspirationView {
   if (!library) unread.push('library')
   if (!input.suggestions) unread.push('suggestions')
   if (selection.source === 'niche' && input.niche === null) unread.push('niche')
+  if (selection.source === 'picks' && input.picks === null) unread.push('picks')
   const tracked = library?.tracked ?? []
   const followed = new Set(tracked.map((t) => t.domain))
   const source =
     selection.source === 'niche'
       ? (input.niche ?? [])
-      : (library?.items ?? []).filter((i) => i.source !== 'template')
+      : selection.source === 'picks'
+        ? (input.picks ?? [])
+        : (library?.items ?? []).filter((i) => i.source !== 'template')
   const shown = source.filter(
     (i) => selection.show === 'all' || i.format === selection.show
   )
@@ -156,6 +186,13 @@ export function inspirationView(input: InspirationInput): InspirationView {
       perBrand.set(item.domain, brand)
     }
   const industry = input.suggestions?.[0]?.industry
+  const matching = shown.filter(
+    (i) => !selection.brand || i.domain === selection.brand
+  )
+  // Best picks keep the order they come in; the others, newest first.
+  if (selection.source !== 'picks')
+    matching.sort((a, b) => b.at.localeCompare(a.at))
+  const listed = Math.min(shownOf(selection), mostEmails)
   return {
     owner: input.context.tenantRole === 'owner',
     tracked,
@@ -179,14 +216,25 @@ export function inspirationView(input: InspirationInput): InspirationView {
       })),
     selection,
     niche: industry ? industryName(industry) : null,
-    brands: [...perBrand.values()].sort((a, b) => a.name.localeCompare(b.name)),
-    emails: shown
-      .filter((i) => !selection.brand || i.domain === selection.brand)
-      .sort((a, b) => b.at.localeCompare(a.at))
-      .slice(0, latestEmails),
+    brands: distinctNames([...perBrand.values()]).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    ),
+    emails: matching.slice(0, listed),
+    more: Math.max(0, Math.min(matching.length, mostEmails) - listed),
     followed: [...followed],
     unread
   }
+}
+
+/** Brands sharing a name are told apart by their website. */
+function distinctNames(brands: InspirationBrand[]) {
+  const named = new Map<string, number>()
+  for (const b of brands) named.set(b.name, (named.get(b.name) ?? 0) + 1)
+  return brands.map((b) =>
+    (named.get(b.name) ?? 0) > 1 && b.name !== b.domain
+      ? { ...b, name: `${b.name} (${b.domain})` }
+      : b
+  )
 }
 
 /** Inspiration for the signed-in member's workspace. */
@@ -195,10 +243,11 @@ export async function inspirationReadModel(
   selection: InspirationSelection = allEmails
 ): Promise<InspirationView> {
   const service = createServiceClient()
+  // A client that cannot be made only leaves its parts unread.
+  const db = await createClient().catch(() => null)
   const [library, suggestions] = await Promise.all([
     referenceLibrary(context.tenantId).catch(() => null),
     (async () => {
-      const db = await createClient()
       if (!db || !service) return null
       return readCompetitorSuggestions(db, context.tenantId, { service })
     })().catch(() => null)
@@ -218,11 +267,28 @@ export async function inspirationReadModel(
               name: s.name
             }))
           ).catch(() => null)
+  // Best picks are read only when asked for, after the member's own reads;
+  // the brands of its niche and those it follows come first.
+  const picks =
+    selection.source !== 'picks'
+      ? []
+      : !db || !service
+        ? null
+        : await bestPicks(
+            db,
+            service,
+            context.tenantId,
+            new Set([
+              ...(suggestions ?? []).map((s) => s.domain),
+              ...(library?.tracked ?? []).map((t) => t.domain)
+            ])
+          ).catch(() => null)
   return inspirationView({
     context,
     library,
     suggestions,
     niche,
+    picks,
     selection,
     observer: observerEnabled()
   })

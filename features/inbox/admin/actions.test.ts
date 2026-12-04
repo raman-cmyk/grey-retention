@@ -5,6 +5,14 @@ const auth = vi.hoisted(() => ({ requireRequestContext: vi.fn() }))
 const supabase = vi.hoisted(() => ({ createClient: vi.fn() }))
 vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => supabase)
+const sync = vi.hoisted(() => ({
+  runInboxStep: vi.fn(),
+  createServiceClient: vi.fn()
+}))
+vi.mock('../step', () => ({ runInboxStep: sync.runInboxStep }))
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: sync.createServiceClient
+}))
 
 import { revalidatePath } from 'next/cache'
 import { inboxAdminAction } from './actions'
@@ -210,5 +218,131 @@ describe('inboxAdminAction', () => {
       )
     ).toEqual({ error: 'Supabase authentication required.' })
     expect(rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('inboxAdminAction: competitor tools (GROS-INS-003)', () => {
+  const email = '00000000-0000-4000-8000-000000000e01'
+
+  it('reads the inbox now with the server’s client, only after the admin check', async () => {
+    const service = { service: true }
+    sync.createServiceClient.mockReturnValue(service)
+    sync.runInboxStep.mockResolvedValue({
+      transport: 'gmail_imap',
+      ready: true,
+      synthetic: false,
+      run: {
+        state: 'done',
+        recorded: 3,
+        duplicates: 0,
+        unassigned: 1,
+        skipped: 0,
+        more: false
+      },
+      assets: null,
+      labels: null,
+      variants: null,
+      confirms: null
+    })
+    expect(await inboxAdminAction({}, form({ kind: 'sync_now' }))).toEqual({
+      message:
+        'Read the inbox: 3 emails new. 1 email from senders with no brand yet (see the sender list).'
+    })
+    expect(sync.runInboxStep).toHaveBeenCalledWith(service)
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/inbox')
+    auth.requireRequestContext.mockRejectedValue(new Error('NEXT_REDIRECT'))
+    sync.runInboxStep.mockClear()
+    await expect(
+      inboxAdminAction({}, form({ kind: 'sync_now' }))
+    ).rejects.toThrow('NEXT_REDIRECT')
+    expect(sync.runInboxStep).not.toHaveBeenCalled()
+  })
+
+  it('corrects Design or Text, or puts the rule back', async () => {
+    expect(
+      await inboxAdminAction(
+        {},
+        form({ kind: 'email_format', email, format: 'text' })
+      )
+    ).toEqual({ message: 'Saved: stores see it as Text.' })
+    expect(rpc).toHaveBeenCalledWith('admin_set_email_format', {
+      email,
+      format: 'text'
+    })
+    expect(
+      await inboxAdminAction(
+        {},
+        form({ kind: 'email_format', email, format: 'rule' })
+      )
+    ).toEqual({ message: 'Back to the rule.' })
+    expect(rpc).toHaveBeenLastCalledWith('admin_set_email_format', {
+      email,
+      format: null
+    })
+    expect(
+      await inboxAdminAction(
+        {},
+        form({ kind: 'email_format', email, format: 'banner' })
+      )
+    ).toEqual({ error: 'Check the fields and try again.' })
+  })
+
+  it('picks an email with why, unpicks it, and needs the reason', async () => {
+    expect(
+      await inboxAdminAction(
+        {},
+        form({ kind: 'best_pick', email, note: '  One offer, one button.  ' })
+      )
+    ).toEqual({
+      message: 'Saved as a best pick. Every store sees it with your reason.'
+    })
+    expect(rpc).toHaveBeenCalledWith('admin_set_best_pick', {
+      email,
+      note: 'One offer, one button.'
+    })
+    for (const note of ['   ', 'x'.repeat(201)])
+      expect(
+        await inboxAdminAction({}, form({ kind: 'best_pick', email, note }))
+      ).toEqual({ error: 'Check the fields and try again.' })
+    expect(await inboxAdminAction({}, form({ kind: 'unpick', email }))).toEqual(
+      { message: 'No longer a best pick.' }
+    )
+    expect(rpc).toHaveBeenLastCalledWith('admin_unset_best_pick', { email })
+  })
+
+  it('removes an email and restores it, saying the database’s refusal in words', async () => {
+    expect(
+      await inboxAdminAction(
+        {},
+        form({ kind: 'email_removed', email, removed: '1' })
+      )
+    ).toEqual({
+      message: 'Removed. No store sees it and no email is built from it.'
+    })
+    expect(rpc).toHaveBeenCalledWith('admin_set_email_removed', {
+      email,
+      removed: true
+    })
+    expect(
+      await inboxAdminAction(
+        {},
+        form({ kind: 'email_removed', email, removed: '0' })
+      )
+    ).toEqual({ message: 'Restored. Stores see it again.' })
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: 'PT409',
+        message: 'This email was removed from Inspiration. Restore it first'
+      }
+    })
+    expect(
+      await inboxAdminAction(
+        {},
+        form({ kind: 'best_pick', email, note: 'Clear hero' })
+      )
+    ).toEqual({
+      error: 'This email was removed from Inspiration. Restore it first.'
+    })
   })
 })

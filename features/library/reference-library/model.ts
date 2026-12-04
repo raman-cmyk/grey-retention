@@ -42,6 +42,8 @@ export type LibraryItem = {
    * a signed link that works for an hour, and the picture's height.
    */
   screenshot?: { url: string; width: number; height: number } | null
+  /** GROS best picks (GROS-INS-003): the team's one sentence on why. */
+  note?: string
 }
 
 export type ShowFilter = 'all' | ReferenceFormat
@@ -63,6 +65,20 @@ export function classifyFormat(
   const words = text.split(/\s+/).filter(Boolean).length
   if (images === 0) return 'text'
   return words / images <= wordsPerImage ? 'design' : 'text'
+}
+
+/**
+ * A competitor email's Design or Text: the platform team's correction
+ * when it made one (GROS-INS-003), otherwise the rule above.
+ */
+export function emailFormat(email: {
+  safe_html: string | null
+  text_content: string
+  format_override?: string | null
+}): ReferenceFormat {
+  return email.format_override === 'design' || email.format_override === 'text'
+    ? email.format_override
+    : classifyFormat(email.safe_html, email.text_content)
 }
 
 export type LibraryQuery = {

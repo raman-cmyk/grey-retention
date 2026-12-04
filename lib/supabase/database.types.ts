@@ -2394,6 +2394,42 @@ export type Database = {
           }
         ]
       }
+      competitor_best_picks: {
+        Row: {
+          email_id: string
+          note: string
+          picked_at: string
+          picked_by: string
+        }
+        Insert: {
+          email_id: string
+          note: string
+          picked_at?: string
+          picked_by: string
+        }
+        Update: {
+          email_id?: string
+          note?: string
+          picked_at?: string
+          picked_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'competitor_best_picks_email_id_fkey'
+            columns: ['email_id']
+            isOneToOne: true
+            referencedRelation: 'competitor_emails'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'competitor_best_picks_picked_by_fkey'
+            columns: ['picked_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       competitor_captures: {
         Row: {
           alias_slug: string | null
@@ -2452,6 +2488,7 @@ export type Database = {
           external_id: string
           extraction_version: number | null
           facts: Json | null
+          format_override: string | null
           html_path: string | null
           id: string
           inbox_message_id: string | null
@@ -2466,6 +2503,8 @@ export type Database = {
           preview_text: string | null
           raw_path: string | null
           received_at: string
+          removed_at: string | null
+          removed_by: string | null
           safe_html: string
           screenshot_height: number | null
           screenshot_path: string | null
@@ -2484,6 +2523,7 @@ export type Database = {
           external_id: string
           extraction_version?: number | null
           facts?: Json | null
+          format_override?: string | null
           html_path?: string | null
           id?: string
           inbox_message_id?: string | null
@@ -2498,6 +2538,8 @@ export type Database = {
           preview_text?: string | null
           raw_path?: string | null
           received_at: string
+          removed_at?: string | null
+          removed_by?: string | null
           safe_html: string
           screenshot_height?: number | null
           screenshot_path?: string | null
@@ -2516,6 +2558,7 @@ export type Database = {
           external_id?: string
           extraction_version?: number | null
           facts?: Json | null
+          format_override?: string | null
           html_path?: string | null
           id?: string
           inbox_message_id?: string | null
@@ -2530,6 +2573,8 @@ export type Database = {
           preview_text?: string | null
           raw_path?: string | null
           received_at?: string
+          removed_at?: string | null
+          removed_by?: string | null
           safe_html?: string
           screenshot_height?: number | null
           screenshot_path?: string | null
@@ -2552,6 +2597,13 @@ export type Database = {
             columns: ['inbox_message_id']
             isOneToOne: true
             referencedRelation: 'inbox_messages'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'competitor_emails_removed_by_fkey'
+            columns: ['removed_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
             referencedColumns: ['id']
           }
         ]
@@ -7957,12 +8009,35 @@ export type Database = {
           workspace: string
         }[]
       }
+      admin_followed_brands: {
+        Args: never
+        Returns: {
+          approved: number
+          brand_name: string
+          capture_id: string
+          domain: string
+          pending_since: string
+          subscription_status: string
+          workspaces: Json
+        }[]
+      }
       admin_inbox_brand_counts: {
         Args: never
         Returns: {
           capture_id: string
           emails: number
           senders: string[]
+        }[]
+      }
+      admin_inbox_senders: {
+        Args: never
+        Returns: {
+          brands: string[]
+          emails: number
+          last_received_at: string
+          sender: string
+          synthetic: boolean
+          waiting: number
         }[]
       }
       admin_label_section: {
@@ -7979,6 +8054,19 @@ export type Database = {
         }
         Returns: string
       }
+      admin_set_best_pick: {
+        Args: { email: string; note: string }
+        Returns: undefined
+      }
+      admin_set_email_format: {
+        Args: { email: string; format: string }
+        Returns: undefined
+      }
+      admin_set_email_removed: {
+        Args: { email: string; removed: boolean }
+        Returns: undefined
+      }
+      admin_unset_best_pick: { Args: { email: string }; Returns: undefined }
       admit_email_file_upload: {
         Args: { input: Json; request_key: string; t: string }
         Returns: {

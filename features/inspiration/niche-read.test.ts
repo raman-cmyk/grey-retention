@@ -42,19 +42,23 @@ const row = (
 
 /** The server's client: emails per capture (newest first) and signing. */
 function service(emails: Row[], options: { error?: { message: string } } = {}) {
-  const asked: { capture: unknown; limit: unknown }[] = []
+  const asked: { capture: unknown; limit: unknown; removed?: unknown }[] = []
   const signed: string[][] = []
   const from = vi.fn(() => {
-    let capture: unknown
+    let capture: unknown, removed: unknown
     const chain = {
       select: () => chain,
       eq: (_: string, value: unknown) => {
         capture = value
         return chain
       },
+      is: (column: string, value: unknown) => {
+        if (column === 'removed_at') removed = value
+        return chain
+      },
       order: () => chain,
       limit: async (n: number) => {
-        asked.push({ capture, limit: n })
+        asked.push({ capture, limit: n, removed })
         if (options.error) return { data: null, error: options.error }
         return {
           data: emails
@@ -122,17 +126,18 @@ describe('nicheEmails (GROS-INS-002)', () => {
       row('r-unrated', 'real', false)
     ])
     const items = await nicheEmails(s.db, brands)
+    // GROS-INS-003: an email the team removed is not read.
     expect(s.asked).toEqual([
-      { capture: 'sample', limit: nicheReadPerBrand },
-      { capture: 'real', limit: nicheReadPerBrand }
+      { capture: 'sample', limit: nicheReadPerBrand, removed: null },
+      { capture: 'real', limit: nicheReadPerBrand, removed: null }
     ])
     expect(observer.allowed).toHaveBeenCalledOnce()
     expect(items.map((i) => i.id)).toEqual(['s1', 'r-rated'])
   })
 
-  it('shows the newest six per brand and signs only their screenshots', async () => {
+  it('shows the newest of each brand and signs only their screenshots', async () => {
     const many = Array.from({ length: nichePerBrand + 2 }, (_, i) =>
-      row(`s${i}`, 'sample', true, 20 - i, `shots/s${i}.png`)
+      row(`s${i}`, 'sample', true, 28 - i, `shots/s${i}.png`)
     )
     const s = service(many)
     const items = await nicheEmails(s.db, [brands[0]!])
