@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const cache = vi.hoisted(() => ({ revalidatePath: vi.fn() }))
 vi.mock('next/cache', () => cache)
-vi.mock('@/features/integrations/worker', () => ({ runFixtureJobs: vi.fn() }))
 const auth = vi.hoisted(() => ({ requireRequestContext: vi.fn() }))
 const supabase = vi.hoisted(() => ({ createClient: vi.fn() }))
 vi.mock('@/features/auth/application/request-context', () => auth)
@@ -18,8 +17,6 @@ const form = (values: Record<string, string>) => {
   for (const [k, v] of Object.entries(values)) data.set(k, v)
   return data
 }
-const status = (provider: string, value: string) =>
-  form({ kind: 'connection', provider, status: value, folder: '' })
 
 let rpc: ReturnType<typeof vi.fn>
 beforeEach(() => {
@@ -37,45 +34,16 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('onboardingAction with live Klaviyo (KLV-001)', () => {
-  it('never sets a sample status on Klaviyo, but still lets the owner disconnect it', async () => {
-    vi.stubEnv('KLAVIYO_MODE', 'live')
-    for (const value of ['connected', 'expired', 'error'])
-      expect(
-        (await onboardingAction({}, status('klaviyo', value))).error,
-        value
-      ).toMatch(/sample status cannot be changed/)
-    expect(rpc).not.toHaveBeenCalled()
-    await onboardingAction({}, status('klaviyo', 'disconnected'))
-    expect(rpc).toHaveBeenCalledWith(
-      'set_fixture_connection',
-      expect.objectContaining({ t: tenant, status: 'disconnected' })
-    )
-  })
-
-  it('keeps the sample tools for the other connections, and for Klaviyo in sample mode', async () => {
-    vi.stubEnv('KLAVIYO_MODE', 'live')
-    await onboardingAction({}, status('drive', 'connected'))
-    vi.stubEnv('KLAVIYO_MODE', '')
-    await onboardingAction({}, status('klaviyo', 'expired'))
-    expect(rpc.mock.calls.map((c) => c[1].provider)).toEqual([
-      'drive',
-      'klaviyo'
-    ])
-  })
-})
-
 describe('onboardingAction on Brand and Brand assets (UI-BRAND)', () => {
-  it('lets only the owner use the sample tools, the kit and corrections', async () => {
+  it('lets only the owner approve the kit, set stock and correct assets', async () => {
     for (const role of ['staff', 'manager', 'admin']) {
       auth.requireRequestContext.mockResolvedValue({
         tenantId: tenant,
         tenantRole: role
       })
       for (const values of [
-        { kind: 'run' },
         { kind: 'kit_approve', revision: '2' },
-        { kind: 'queue', job: 'assets.classify', sourceText: '' }
+        { kind: 'stock', product: tenant, stock: '3' }
       ] as Record<string, string>[])
         expect(
           (await onboardingAction({}, form(values))).error,
@@ -83,6 +51,16 @@ describe('onboardingAction on Brand and Brand assets (UI-BRAND)', () => {
         ).toMatch(/^Only the active owner/)
     }
     expect(supabase.createClient).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('no longer takes the old sample commands', async () => {
+    for (const values of [
+      { kind: 'run' },
+      { kind: 'queue', job: 'assets.classify', sourceText: '' },
+      { kind: 'connection', provider: 'drive', status: 'connected' }
+    ] as Record<string, string>[])
+      expect((await onboardingAction({}, form(values))).error).toBeTruthy()
     expect(rpc).not.toHaveBeenCalled()
   })
 

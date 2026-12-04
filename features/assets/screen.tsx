@@ -1,11 +1,10 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { Cog, FileImage, ListChecks } from 'lucide-react'
+import { FileImage } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink, buttonClasses } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
-import { Field } from '@/components/gros/input'
 import { ListRow, RowList } from '@/components/gros/list-row'
 import { AppPage, CardRow, defaultAssistant } from '@/components/gros/nav'
 import { ErrorState } from '@/components/gros/states'
@@ -16,10 +15,6 @@ import {
   assetCategories,
   assetFilters,
   filterWords,
-  connectionLine,
-  connectionStatuses,
-  connectionStatusWord,
-  jobWords,
   type AssetTile,
   type AssetsView
 } from './view'
@@ -113,7 +108,6 @@ export function AssetsScreen({
           </CardRow>
           <FilesCard view={view} />
           <UploadsCard view={view} />
-          {view.owner ? <SampleTools view={view} /> : null}
         </>
       )}
     </AppPage>
@@ -392,208 +386,5 @@ function UploadsCard({ view }: { view: Ready }) {
         <p className="type-caption text-[var(--stone)]">{view.importsLine}</p>
       </Stack>
     </Card>
-  )
-}
-
-/**
- * Names in the sample tools. The product fixture still uses the old
- * `shopify` provider row internally (its job needs it), but v2 is Klaviyo
- * only (BUILD_BRIEF D2), so the screen calls it the sample catalog.
- */
-const fixtureName = {
-  klaviyo: 'klaviyo',
-  shopify: 'sample catalog',
-  drive: 'drive'
-} as const
-/** Each sample connection's card title. */
-const fixtureTitle = {
-  klaviyo: 'Sample Klaviyo',
-  shopify: 'Sample catalog',
-  drive: 'Sample Drive folder'
-} as const
-
-/**
- * The sample data tools, for the owner only (the actions refuse anyone
- * else): the setup jobs, readiness, sample sorting and the sample
- * connections. With live Klaviyo on there is no sample Klaviyo tool, and
- * the action refuses a Klaviyo sample status (KLV-001).
- */
-function SampleTools({ view }: { view: Ready }) {
-  const providers = view.liveKlaviyo
-    ? (['shopify', 'drive'] as const)
-    : (['klaviyo', 'shopify', 'drive'] as const)
-  return (
-    <>
-      <CardRow>
-        <Card label="Setup jobs">
-          <Stack>
-            <ActionAnswers>
-              <Title text="Setup jobs" />
-              <p className="type-caption text-[var(--stone)]">
-                Sample data tools. They never contact Klaviyo or Google Drive.
-              </p>
-              {view.jobs.length === 0 ? (
-                <p className="type-body text-[var(--stone)]">
-                  No setup jobs yet.
-                </p>
-              ) : (
-                <RowList label="Setup jobs">
-                  {view.jobs.map((job) => {
-                    const words = jobWords(job)
-                    return (
-                      <ListRow
-                        key={job.id}
-                        thumbnail={<IconThumb icon={<Cog size={18} />} />}
-                        title={words.title}
-                        details={words.details}
-                        end={null}
-                      />
-                    )
-                  })}
-                </RowList>
-              )}
-              <ActionButton
-                action={onboardingAction}
-                label="Run queued setup jobs"
-                fields={{ kind: 'run' }}
-              />
-              <ActionButton
-                action={onboardingAction}
-                label="Queue synthetic classification"
-                kind="outline"
-                fields={{
-                  kind: 'queue',
-                  job: 'assets.classify',
-                  sourceText: ''
-                }}
-              />
-            </ActionAnswers>
-          </Stack>
-        </Card>
-      </CardRow>
-      <CardRow>
-        <Card label="Sample kit reader">
-          <Stack>
-            <ActionAnswers>
-              <Title text="Sample kit reader" />
-              <ActionButton
-                action={onboardingAction}
-                label="Queue fixture kit extraction"
-                fields={{ kind: 'queue', job: 'brand.extract' }}
-              >
-                <div className="flex flex-col gap-[var(--space-2)]">
-                  <label
-                    htmlFor="kit-text"
-                    className="gros-field-label text-[var(--ink)]"
-                  >
-                    Brand kit source text
-                  </label>
-                  <textarea
-                    id="kit-text"
-                    name="sourceText"
-                    rows={3}
-                    required
-                    maxLength={10000}
-                    aria-describedby="kit-text-help"
-                    className={`${control} py-[var(--space-3)]`}
-                  />
-                  <p
-                    id="kit-text-help"
-                    className="type-caption text-[var(--stone)]"
-                  >
-                    Sample reader: finds six-digit colors like #18302C and
-                    “font: Name”. It reads nothing else.
-                  </p>
-                </div>
-              </ActionButton>
-            </ActionAnswers>
-          </Stack>
-        </Card>
-        <Card label="Readiness">
-          <Stack>
-            <Title text="Readiness" />
-            <p className="type-caption text-[var(--stone)]">
-              Sample evidence only: sorting and connections are simulated.
-            </p>
-            <RowList label="Readiness">
-              {view.readiness.gates.map((gate) => (
-                <ListRow
-                  key={gate.name}
-                  wrap
-                  thumbnail={<IconThumb icon={<ListChecks size={18} />} />}
-                  title={gate.name}
-                  details={[gate.met ? 'Done' : 'To do', gate.detail]}
-                  end={null}
-                />
-              ))}
-            </RowList>
-          </Stack>
-        </Card>
-      </CardRow>
-      <CardRow columns={3}>
-        {providers.map((provider) => {
-          const c = view.connections.find((c) => c.provider === provider)
-          const name = fixtureName[provider]
-          const title = fixtureTitle[provider]
-          return (
-            <Card key={provider} size="small" label={title}>
-              <Stack>
-                <ActionAnswers>
-                  <Title text={title} />
-                  <p className="type-caption break-words text-[var(--stone)]">
-                    {connectionLine(c)}
-                  </p>
-                  <ActionButton
-                    key={c?.revision ?? 0}
-                    action={onboardingAction}
-                    label={`Save ${name} fixture`}
-                    kind="outline"
-                    fields={{
-                      kind: 'connection',
-                      provider,
-                      ...(provider === 'drive' ? {} : { folder: '' })
-                    }}
-                  >
-                    <Select
-                      id={`fixture-${provider}`}
-                      label={`${name} fixture status`}
-                      name="status"
-                      defaultValue={c?.status ?? 'connected'}
-                    >
-                      {connectionStatuses.map((s) => (
-                        <option key={s} value={s}>
-                          {connectionStatusWord(s)}
-                        </option>
-                      ))}
-                    </Select>
-                    {provider === 'drive' ? (
-                      <Field
-                        label="Read-only fixture folder"
-                        name="folder"
-                        defaultValue={c?.folder_id ?? 'fixture:brand-assets'}
-                        required
-                      />
-                    ) : null}
-                  </ActionButton>
-                  {provider !== 'klaviyo' && c?.status === 'connected' ? (
-                    <ActionButton
-                      action={onboardingAction}
-                      label={`Queue ${name} sync`}
-                      kind="outline"
-                      fields={{
-                        kind: 'queue',
-                        job:
-                          provider === 'drive' ? 'drive.sync' : 'commerce.sync',
-                        sourceText: ''
-                      }}
-                    />
-                  ) : null}
-                </ActionAnswers>
-              </Stack>
-            </Card>
-          )
-        })}
-      </CardRow>
-    </>
   )
 }

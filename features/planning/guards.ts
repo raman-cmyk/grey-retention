@@ -1,19 +1,5 @@
-import { z } from 'zod'
+/** The plan's cadence, discount-share and sitewide-spacing checks, per audience and local week. */
 import { developmentPolicy } from '@/features/workflow/domain/policy'
-export const plannedEntrySchema = z.object({
-  title: z.string().min(2).max(200),
-  goal: z.string().max(5000),
-  plannedAt: z.iso.datetime(),
-  audienceId: z.uuid(),
-  productId: z.uuid().nullable(),
-  offerId: z.uuid().nullable(),
-  channel: z.enum(['email_design', 'email_text']),
-  sequenceKey: z.string().max(100).nullable(),
-  sequencePosition: z.number().int().min(1).max(10).nullable(),
-  holidayId: z.uuid().nullable().optional(),
-  referenceNotes: z.string().max(5000)
-})
-export type PlannedEntry = z.infer<typeof plannedEntrySchema>
 export type PlanGuardRow = {
   id: string
   audienceId: string
@@ -82,49 +68,4 @@ export function planningViolations(
   )
     errors.push('sitewide_spacing')
   return errors
-}
-export function copyClaimErrors(input: {
-  text: string
-  allowedDiscount: number | null
-  deadline: string | null
-  forbiddenPhrases: string[]
-}) {
-  const errors: string[] = []
-  for (const m of input.text.matchAll(/(\d+(?:\.\d+)?)\s*%/g))
-    if (input.allowedDiscount === null || Number(m[1]) > input.allowedDiscount)
-      errors.push('unverified_discount')
-  for (const m of input.text.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g))
-    if (input.deadline !== m[0]) errors.push('unverified_deadline')
-  if (
-    input.forbiddenPhrases.some(
-      (p) => p && input.text.toLowerCase().includes(p.toLowerCase())
-    )
-  )
-    errors.push('owner_prohibition')
-  if (/\b(cure|guaranteed results|clinically proven)\b/i.test(input.text))
-    errors.push('unsupported_claim')
-  return [...new Set(errors)]
-}
-export function silenceDecision(input: {
-  now: string
-  createdAt: string
-  seenRevision: number
-  currentRevision: number
-  conditionalPolicy: boolean
-  eligible: boolean
-  rejected: boolean
-  designApproved: boolean
-}) {
-  const approveCopy =
-    input.conditionalPolicy &&
-    input.eligible &&
-    !input.rejected &&
-    input.seenRevision === input.currentRevision &&
-    Date.parse(input.now) >=
-      Date.parse(input.createdAt) + developmentPolicy.silenceHours * 3600000
-  return {
-    approveCopy,
-    schedule: approveCopy && input.designApproved,
-    productionEnabled: false as const
-  }
 }

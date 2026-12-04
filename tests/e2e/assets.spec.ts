@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { login } from './accounts'
 import { assetZip } from '../helpers/asset-zip'
 import { fixtureGraphic } from '../../features/assets/fixture-adapters'
-test('UC-01/02 private ZIP intake, replay, classification and owner correction persist', async ({
+test('UC-01/02 private ZIP intake, replay and owner sorting persist', async ({
   page
 }, info) => {
   const name = `synthetic-logo-${info.project.name}-${Date.now()}.png`,
@@ -44,7 +44,7 @@ test('UC-01/02 private ZIP intake, replay, classification and owner correction p
   await page.getByRole('button', { name: 'Import private assets' }).click()
   await expect(
     page.getByText(
-      'Import persisted: 1 stored, 1 duplicates, 1 failed. Queue fixture classification; tags require owner review.',
+      'Import persisted: 1 stored, 1 duplicates, 1 failed. Sort each file with Review.',
       { exact: true }
     )
   ).toBeVisible()
@@ -56,25 +56,13 @@ test('UC-01/02 private ZIP intake, replay, classification and owner correction p
   await page.getByRole('button', { name: 'Import private assets' }).click()
   await expect(
     page.getByText(
-      'Import persisted: 0 stored, 2 duplicates, 1 failed. Queue fixture classification; tags require owner review.',
+      'Import persisted: 0 stored, 2 duplicates, 1 failed. Sort each file with Review.',
       { exact: true }
     )
   ).toBeVisible()
-  await page
-    .getByRole('button', { name: 'Queue synthetic classification' })
-    .click()
-  await expect(
-    page.getByText(
-      'Fixture intent queued. Run queued setup jobs to process it.'
-    )
-  ).toBeVisible()
-  await page.getByRole('button', { name: 'Run queued setup jobs' }).click()
   const card = page
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name, exact: true }) })
-  await expect(
-    card.getByText('Logo · v2 · Sample sort', { exact: true })
-  ).toBeVisible()
   await expect(
     card.getByLabel(`Category for ${name}`, { exact: true })
   ).toBeHidden()
@@ -87,17 +75,9 @@ test('UC-01/02 private ZIP intake, replay, classification and owner correction p
   await card
     .getByRole('button', { name: `Save owner correction: ${name}` })
     .click()
-  await expect(
-    card.getByText('Proof · v3 · Your correction', {
-      exact: true
-    })
-  ).toBeVisible()
+  await expect(card.getByText(/^Proof · v\d+ · Your correction/)).toBeVisible()
   await page.reload()
-  await expect(
-    card.getByText('Proof · v3 · Your correction', {
-      exact: true
-    })
-  ).toBeVisible()
+  await expect(card.getByText(/^Proof · v\d+ · Your correction/)).toBeVisible()
   const signedSrc = await card
     .getByRole('img', { name, exact: true })
     .getAttribute('src')

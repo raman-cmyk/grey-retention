@@ -2,10 +2,6 @@ import type { Metadata, Route } from 'next'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { firstDraftWorkspace } from '@/features/drafts/data'
-import { startDraftPath } from '@/features/drafts/href'
-import { UseDesignScreen } from '@/features/drafts/use-screen'
-import { draftStartView } from '@/features/drafts/use-view'
 import { readUseUpload } from '@/features/email-uploads/use-read'
 import { readUseEmail } from '@/features/inspiration/use-read'
 import { UseEmailScreen } from '@/features/inspiration/use-screen'
@@ -22,10 +18,8 @@ export const maxDuration = 120
  * "Use this design". With an Inspiration email chosen (`reference`, UI-USE,
  * owner decision of 24 Nov): which planned email of the current plan to
  * make with it, Copy or Remix, and Create email, which opens the email's
- * own page. Otherwise (an email the owner added, `imported`, or none: the
- * old `/first-draft`, which redirects here) the GROS draft form of UI-OLDc:
- * the page first gets its own request key in the address, so a reload or
- * a second click saves the same draft once.
+ * own page. With one of the workspace's own uploads (`upload`), the same.
+ * Anything else opens Inspiration.
  */
 export default async function UseDesignPage({
   searchParams
@@ -33,16 +27,13 @@ export default async function UseDesignPage({
   searchParams: Promise<{
     reference?: string | string[]
     upload?: string | string[]
-    imported?: string | string[]
-    attempt?: string | string[]
   }>
 }) {
   const params = await searchParams
   const reference = id.safeParse(params.reference).data
   const upload = id.safeParse(params.upload).data
-  const imported = id.safeParse(params.imported).data
   // DES-ENGINE-003b: one of the workspace's own uploaded emails.
-  if (upload && !reference && !imported) {
+  if (upload && !reference) {
     const context = await requireRequestContext('client')
     const chosen = z.uuid().safeParse(upload)
     return (
@@ -54,7 +45,7 @@ export default async function UseDesignPage({
       />
     )
   }
-  if (reference && !imported) {
+  if (reference) {
     const context = await requireRequestContext('client')
     const chosen = z.uuid().safeParse(reference)
     return (
@@ -66,34 +57,7 @@ export default async function UseDesignPage({
       />
     )
   }
-  const attempt = z.uuid().safeParse(params.attempt)
-  const workspace = await firstDraftWorkspace(imported)
-  if (!attempt.success) {
-    const query = new URLSearchParams({ attempt: workspace.requestKey })
-    if (imported) query.set('imported', imported)
-    redirect(`${startDraftPath}?${query}` as Route)
-  }
-  const { context, data } = workspace
-  return (
-    <UseDesignScreen
-      view={draftStartView(
-        {
-          owner: context.tenantRole === 'owner',
-          // The chosen email's own list must have been read to find it.
-          readable: !!data && !(imported && workspace.importError),
-          references: [],
-          imported: workspace.imported,
-          requestKey: attempt.data,
-          brandName: data?.brand?.brand_name ?? context.tenantName,
-          defaultDate: workspace.defaultDate,
-          timezone: context.timezone,
-          audiences: (data?.audiences ?? []).map((a) => ({
-            id: a.id,
-            label: a.label
-          }))
-        },
-        { imported }
-      )}
-    />
-  )
+  // Anything else (no email chosen, or an old link to the draft form):
+  // Inspiration, where the owner picks an email to use.
+  redirect('/inspiration' as Route)
 }

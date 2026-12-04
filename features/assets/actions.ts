@@ -141,6 +141,6 @@ export async function importAssets(
   if (done.error)
     return { error: 'Files were processed, but import completion needs retry.' }
   return {
-    message: `Import persisted: ${stored} stored, ${duplicates} duplicates, ${failed} failed. Queue fixture classification; tags require owner review.`
+    message: `Import persisted: ${stored} stored, ${duplicates} duplicates, ${failed} failed. Sort each file with Review.`
   }
 }

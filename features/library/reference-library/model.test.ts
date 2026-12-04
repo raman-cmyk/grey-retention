@@ -83,13 +83,11 @@ describe('reference library model', () => {
     ).toEqual({ competitors: 1, yours: 1, best: 0 })
   })
 
-  it('starts a draft from a competitor email or an upload', () => {
+  it('uses a competitor email; anything else opens Inspiration', () => {
     expect(referenceHref({ id: 'e1', source: 'competitor' })).toBe(
       '/inspiration/use?reference=e1'
     )
-    expect(referenceHref({ id: 'i1', source: 'import' })).toBe(
-      '/inspiration/use?imported=i1'
-    )
+    expect(referenceHref({ id: 'i1', source: 'import' })).toBe('/inspiration')
     expect(referenceHref({ id: 't1', source: 'template' })).toBe('/inspiration')
   })
 

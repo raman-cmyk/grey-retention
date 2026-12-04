@@ -4,26 +4,7 @@ import { z } from 'zod'
 import type { FormResult } from '@/components/ui/action-form'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
-import { runFixtureJobs } from '@/features/integrations/worker'
-import { klaviyoMode } from '@/features/connections/live-klaviyo'
 const commands = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('connection'),
-    provider: z.enum(['klaviyo', 'shopify', 'drive']),
-    status: z.enum(['connected', 'disconnected', 'expired', 'error']),
-    folder: z.string().max(80)
-  }),
-  z.object({
-    kind: z.literal('queue'),
-    job: z.enum([
-      'assets.classify',
-      'drive.sync',
-      'commerce.sync',
-      'brand.extract'
-    ]),
-    sourceText: z.string().max(10000)
-  }),
-  z.object({ kind: z.literal('run') }),
   z.object({
     kind: z.literal('kit_approve'),
     revision: z.coerce.number().int().positive()
@@ -49,8 +30,7 @@ export async function onboardingAction(
   const context = await requireRequestContext('client')
   if (context.tenantRole !== 'owner')
     return {
-      error:
-        'Only the active owner may change onboarding evidence or fixture connections.'
+      error: 'Only the active owner may approve the kit or correct assets.'
     }
   const parsed = commands.safeParse(Object.fromEntries(form))
   if (!parsed.success)
@@ -61,33 +41,6 @@ export async function onboardingAction(
   try {
     const v = parsed.data
     let result: { error: { code?: string; message: string } | null } | undefined
-    // With live Klaviyo on, a sample status never changes the Klaviyo
-    // connection: "connected" after "expired" would hand a live key out
-    // again without a check. Disconnecting stays allowed: it deletes the key.
-    if (
-      v.kind === 'connection' &&
-      v.provider === 'klaviyo' &&
-      v.status !== 'disconnected' &&
-      klaviyoMode() === 'live'
-    )
-      return {
-        error:
-          'Klaviyo is checked with Klaviyo itself now, so its sample status cannot be changed. Paste a key on the Klaviyo card instead.'
-      }
-    if (v.kind === 'connection')
-      result = await db.rpc('set_fixture_connection', {
-        t: context.tenantId,
-        provider: v.provider,
-        status: v.status,
-        folder: v.folder || undefined
-      })
-    if (v.kind === 'queue')
-      result = await db.rpc('enqueue_onboarding_job', {
-        t: context.tenantId,
-        kind: v.job,
-        input: { sourceText: v.sourceText }
-      })
-    if (v.kind === 'run') await runFixtureJobs(db, context.tenantId)
     if (v.kind === 'kit_approve')
       result = await db.rpc('approve_brand_kit', {
         t: context.tenantId,
@@ -116,18 +69,8 @@ export async function onboardingAction(
       }
     for (const path of ['/brand', '/brand/assets', '/settings', '/plan'])
       revalidatePath(path)
-    return {
-      message:
-        v.kind === 'queue'
-          ? 'Fixture intent queued. Run queued setup jobs to process it.'
-          : v.kind === 'run'
-            ? 'Fixture job pass completed. Inspect persisted outcomes.'
-            : 'Saved. Refresh retains this evidence.'
-    }
+    return { message: 'Saved. Refresh retains this evidence.' }
   } catch {
-    return {
-      error:
-        'Fixture processing unavailable. Inspect job state and retry safely.'
-    }
+    return { error: 'This could not be saved. Try again.' }
   }
 }

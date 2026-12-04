@@ -9,8 +9,9 @@ import nextConfig from '@/next.config'
  * address to show the old design.
  */
 const expected: Record<string, string> = {
-  '/first-draft': '/inspiration/use',
-  '/campaigns/:campaignId': '/plan/draft/:campaignId',
+  '/first-draft': '/inspiration',
+  '/campaigns/:campaignId': '/plan',
+  '/plan/draft/:campaignId': '/plan',
   '/connections': '/settings',
   '/reports': '/results',
   '/competitor-agent': '/inspiration',

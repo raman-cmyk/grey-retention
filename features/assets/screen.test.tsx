@@ -96,15 +96,12 @@ const setup: SetupInput = {
     ]
   }
 }
-const ready = (
-  over: { owner?: boolean; filter?: string; live?: boolean } = {}
-) =>
+const ready = (over: { owner?: boolean; filter?: string } = {}) =>
   assetsView({
     owner: over.owner ?? true,
     filter: assetFilter(over.filter),
     setup,
-    products: [product],
-    liveKlaviyo: over.live ?? false
+    products: [product]
   })
 const card = (name: string) => screen.getByRole('region', { name })
 const formOf = (el: HTMLElement) =>
@@ -156,8 +153,7 @@ describe('assets view', () => {
         owner: true,
         filter: 'all',
         setup: null,
-        products: null,
-        liveKlaviyo: false
+        products: null
       }).state
     ).toBe('error')
   })
@@ -245,97 +241,30 @@ describe('AssetsScreen', () => {
     expect(
       formOf(within(kit).getByRole('button', { name: 'Approve kit v2' }))
     ).toEqual({ kind: 'kit_approve', revision: '2' })
-    // The fixture kit reader is a sample tool, not part of the kit.
-    expect(
-      within(kit).queryByRole('button', {
-        name: 'Queue fixture kit extraction'
-      })
-    ).toBeNull()
-    expect(
-      formOf(
-        within(card('Sample kit reader')).getByRole('button', {
-          name: 'Queue fixture kit extraction'
-        })
-      )
-    ).toEqual({ kind: 'queue', job: 'brand.extract', sourceText: '' })
   })
 
-  it('gives the sample data tools to the owner only', () => {
+  it('shows no sample data tools, and keeps the kit for the owner only', () => {
     render(<AssetsScreen view={ready()} />)
-    expect(
-      formOf(
-        within(card('Setup jobs')).getByRole('button', {
-          name: 'Run queued setup jobs'
-        })
-      )
-    ).toEqual({ kind: 'run' })
-    expect(
-      within(card('Readiness')).getByText('Classified usable assets')
-    ).toBeVisible()
-    expect(card('Readiness')).toHaveTextContent('Done')
-    // Setup jobs and connections in the owner's words, never raw states.
-    const jobs = card('Setup jobs')
-    expect(jobs).toHaveTextContent('Sort the sample filesDone · Try 1 of 4')
-    expect(jobs).not.toHaveTextContent(/assets\.classify|succeeded/)
-    for (const name of [
-      'Sample Klaviyo',
-      'Sample catalog',
-      'Sample Drive folder'
-    ])
-      expect(card(name)).toBeInTheDocument()
-    const drive = card('Sample Drive folder')
-    expect(drive).toHaveTextContent(
-      'Connected · Last read Nov 20, 2026, 10:00 AM UTC'
-    )
-    expect(card('Sample Klaviyo')).toHaveTextContent(
-      'Not connected · Not read yet'
-    )
-    expect(
-      within(drive).getByRole('option', { name: 'Stopped working' })
-    ).toHaveValue('error')
-    expect(
-      formOf(
-        within(card('Sample Drive folder')).getByRole('button', {
-          name: 'Save drive fixture'
-        })
-      )
-    ).toEqual({
-      kind: 'connection',
-      provider: 'drive',
-      status: 'connected',
-      folder: 'fixture:brand-assets'
-    })
-    expect(
-      formOf(
-        within(card('Sample Drive folder')).getByRole('button', {
-          name: 'Queue drive sync'
-        })
-      )
-    ).toEqual({ kind: 'queue', job: 'drive.sync', sourceText: '' })
-    cleanup()
-    render(<AssetsScreen view={ready({ owner: false })} />)
     for (const name of [
       'Setup jobs',
       'Readiness',
       'Sample kit reader',
+      'Sample Klaviyo',
+      'Sample catalog',
       'Sample Drive folder'
     ])
       expect(screen.queryByRole('region', { name })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: /Queue|Run queued|fixture/ })
+    ).toBeNull()
+    cleanup()
+    render(<AssetsScreen view={ready({ owner: false })} />)
     expect(screen.queryByText(/Review classification/)).toBeNull()
     expect(screen.queryByRole('button', { name: /^Approve kit/ })).toBeNull()
-    expect(
-      screen.queryByRole('button', { name: 'Queue fixture kit extraction' })
-    ).toBeNull()
     // Every member can still upload, as before.
     expect(
       screen.getByRole('button', { name: 'Import private assets' })
     ).toBeVisible()
-  })
-
-  it('offers no sample Klaviyo with live Klaviyo on', () => {
-    render(<AssetsScreen view={ready({ live: true })} />)
-    expect(screen.queryByRole('region', { name: 'Sample Klaviyo' })).toBeNull()
-    expect(card('Sample catalog')).toBeInTheDocument()
   })
 
   it('says plainly when the files cannot be read', () => {
@@ -345,8 +274,7 @@ describe('AssetsScreen', () => {
           owner: true,
           filter: 'all',
           setup: null,
-          products: null,
-          liveKlaviyo: false
+          products: null
         })}
       />
     )
