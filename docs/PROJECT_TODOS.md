@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 5 Dec 2026 (approved, GROS-OBS-004): verify the existing Observer Gmail configuration, sync the human-approved originals and assign imported brands their niches. Live diagnostics show successful login but no ingestion progress; fix the worker before reporting completion. Never copy credentials into the repository.
+
 Updated: 4 December 2026. Canonical owner follow-up record for future project discussions. Technical implementation and verification history stays in [BUILD_LEDGER.md](BUILD_LEDGER.md).
 
 ## How to use

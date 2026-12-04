@@ -37,6 +37,8 @@ Not blocking anything: built without it, and it would add to what already works.
 
 ### Observer integration
 
+GROS-OBS-004 — review, codex/fix-observer-import: prevent discovery from starving original ingestion, reset selected-set gap checkpoints and preserve pending-page status. No schema or provider credential changes.
+
 | ID           | Workstream                                                                                                                       | Status | Verification                                                                                                                                                                 |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GROS-OBS-001 | Human-rated Sheet selection, exact Gmail intake, real-brand follow and Inspiration/use gates                                     | review | 4,637 tests passed; 23 existing skips; types/lint and webpack production build passed. Database suite requires CI (Docker unavailable locally). Live activation remains off. |
@@ -5170,3 +5172,14 @@ Verification: full Vitest suite 4,637 passed, 23 skipped; new source/transport/s
 - Verification run: after the review fixes, `pnpm verify` (format, lint, typecheck, unit tests 487 files: 5,239 passed, 35 skipped; production build). Local Supabase reset then `pnpm test:db`: 92 files, 4,694 checks, all pass (gros_operations and integration_acceptance included, which caught a first draft of `090114` built from the migration files instead of the live definitions). Playwright: `inspirations.spec` 4 passed, 2 skipped (mobile-only); `scheduled-sweep.spec` INB-004 and the GROS-INS-003 journey (admin syncs, sets Text, picks with why, owner sees it under Best picks, admin removes it, owner no longer sees it, restore, then the test deletes its brand) 2 passed. Independent code and migration reviews: no blocking findings; their should-fix items are done. Fake providers only; no live inbox, Sheet or AI.
 - Known issues: (1) With the brand-only rule, nothing real reaches stores until the team rates brands Exemplary in the Brand ratings tab. (2) Sync now runs the whole inbox step (labels and images too, like the sweep); in production that may call the configured AI for tagging, as the scheduled sweep does. (3) Best picks are global (one list for every store), ordered niche and followed brands first; there is no per-niche pick list. (4) Admin > Inbox shows the latest 30 emails only (no search or paging yet). (5) The admin lists cut at 500 brands and 300 senders without saying so, and `admin_inbox_senders` counts every inbox message on each page load (fine now; it grows with the inbox).
 - Next consumer: owner acceptance on the live Sheet (rate a brand Exemplary, pick an email, check it on a real store's Inspiration); a design pass of the admin page (it is long).
+
+### 2026-12-05 — GROS-OBS-004 — Unblock Observer original ingestion
+
+- Status: review
+- Branch/worktree: `codex/fix-observer-import`
+- Commit(s): this change
+- Changed contracts: no API or database contract changes. Observer discovery yields after two seconds rather than six, preserving time for MIME approval checks and storage. A poll always attempts its first listed original, then applies its existing time budget to further messages. Gap checkpoints compare against zero when the selected-set version changed, rather than the preceding mailbox cursor. Unprocessed listed originals always keep `more` true, including the last source page. All exact identity, human approval and read-only Gmail checks remain in place.
+- Migrations: none.
+- Verification run: regression tests reproduced both the stale cursor and zero-progress poll before the fix; inbox suites 300 passed; typecheck, focused lint, formatting, diff check and webpack production build passed. Full Vitest: 5,241 passed, 35 skipped; one unrelated existing photo transport test timed out waiting for a loopback TCP connection in this execution environment. GitHub CI remains the full-suite gate.
+- Known issues: first-original processing may cross the soft eight-second budget after slow discovery; the surrounding eighteen-second step still bounds the sweep response. Live Gmail acceptance follows deployment; no credentials are changed by this patch.
+- Next consumer: production sync and niche assignment using the existing collector configuration.

@@ -332,6 +332,40 @@ function fakeClient(raw: string) {
 const mime = (to = entry.alias) =>
   `From: ${entry.sender}\r\nTo: ${to}\r\nMessage-ID: ${entry.messageId}\r\nSubject: A newsletter\r\nContent-Type: text/plain\r\n\r\nHello`
 describe('Sheet-selected Gmail transport', () => {
+  it('leaves time for storage and resumes discovery from its selected-set cursor', async () => {
+    let clock = 0
+    const time = vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    try {
+      const rows = [
+        entry,
+        { ...entry, id: 'email-2' },
+        { ...entry, id: 'email-3' }
+      ]
+      const client = fakeClient(mime())
+      client.search.mockImplementation(async () => {
+        clock += 400
+        return client.current === 'Archive' ? [71] : []
+      })
+      const session = await observerGmailTransport(
+        { user: 'capture@gmail.com', password: 'a'.repeat(16) },
+        { read: async () => rows },
+        () => client as unknown as ObserverImap
+      ).open()
+      const page = await session.list({ uidValidity: 1, lastUid: 137 }, 25)
+      expect(page.messages.map((m) => m.uid)).toEqual([1, 2])
+      expect(page).toMatchObject({ scannedThrough: 2, more: true })
+      const next = await session.list(
+        { uidValidity: page.uidValidity, lastUid: 2 },
+        25
+      )
+      expect(next.messages.map((m) => m.uid)).toEqual([3])
+      expect(next).toMatchObject({ scannedThrough: 3, more: false })
+      await session.close()
+    } finally {
+      time.mockRestore()
+    }
+  })
+
   it('imports a legacy display-name row by Message-ID and still refuses another sender', async () => {
     const legacy = row()
     legacy[4] = 'Northwind News <NEWS@northwind.example>'
