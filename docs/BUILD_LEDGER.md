@@ -5173,7 +5173,6 @@ Verification: full Vitest suite 4,637 passed, 23 skipped; new source/transport/s
 - Known issues: (1) With the brand-only rule, nothing real reaches stores until the team rates brands Exemplary in the Brand ratings tab. (2) Sync now runs the whole inbox step (labels and images too, like the sweep); in production that may call the configured AI for tagging, as the scheduled sweep does. (3) Best picks are global (one list for every store), ordered niche and followed brands first; there is no per-niche pick list. (4) Admin > Inbox shows the latest 30 emails only (no search or paging yet). (5) The admin lists cut at 500 brands and 300 senders without saying so, and `admin_inbox_senders` counts every inbox message on each page load (fine now; it grows with the inbox).
 - Next consumer: owner acceptance on the live Sheet (rate a brand Exemplary, pick an email, check it on a real store's Inspiration); a design pass of the admin page (it is long).
 
-
 ### 2026-12-05 — GROS-OBS-004 — Unblock Observer original ingestion
 
 - Status: review
