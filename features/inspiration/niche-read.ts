@@ -5,13 +5,16 @@ import { observerEnabled } from '@/features/inbox/observer-sheet'
 import { isSampleDomain } from '@/features/library/inspirations/domain'
 import { toSafePreview } from '@/features/email-generation/to-safe-preview'
 import {
-  classifyFormat,
+  emailFormat,
   type LibraryItem
 } from '@/features/library/reference-library/model'
 import type { Database } from '@/lib/supabase/database.types'
 
-/** The latest emails shown per brand of the niche... */
-export const nichePerBrand = 6
+/**
+ * The latest emails shown per brand of the niche (as many as of a brand
+ * the store follows; GROS-INS-003 lists them all, a page at a time)...
+ */
+export const nichePerBrand = 20
 /**
  * ...out of this many of its latest stored ones, so newer emails no person
  * rated Exemplary do not hide its older approved ones.
@@ -45,9 +48,11 @@ export async function nicheEmails(
       service
         .from('competitor_emails')
         .select(
-          'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height'
+          'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height,format_override'
         )
         .eq('capture_id', b.captureId)
+        // GROS-INS-003: an email the team removed is not shown.
+        .is('removed_at', null)
         .order('received_at', { ascending: false })
         .order('id')
         .limit(nicheReadPerBrand)
@@ -90,7 +95,7 @@ export async function nicheEmails(
       id: email.id,
       tab: 'competitors',
       source: 'competitor',
-      format: classifyFormat(email.safe_html, email.text_content),
+      format: emailFormat(email),
       title: email.subject,
       domain: brand?.domain ?? null,
       from: brand?.name ?? brand?.domain ?? '',

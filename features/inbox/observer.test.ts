@@ -77,7 +77,7 @@ const brandRow = (rating: unknown = 'Exemplary', reviewer = 'Reviewer') => [
   'observer-brand-review-v1'
 ]
 
-describe('brand defaults with email overrides', () => {
+describe('brand ratings decide (GROS-INS-003)', () => {
   it('inherits a named brand rating for existing and newly collected emails', () => {
     const inherited = row('', '')
     const newer = [...inherited]
@@ -89,7 +89,7 @@ describe('brand defaults with email overrides', () => {
       )
     ).toEqual([entry, { ...entry, id: 'email-new' }])
   })
-  it('lets explicit ratings override either direction, without borrowing the brand reviewer', () => {
+  it('admits every email of an Exemplary brand, whatever its own rating says', () => {
     for (const rating of [
       'Good',
       'Unreviewed',
@@ -100,23 +100,27 @@ describe('brand defaults with email overrides', () => {
     ])
       expect(
         selectedObserverRows([headers, row(rating)], [brandHeaders, brandRow()])
-      ).toEqual([])
+      ).toEqual([entry])
     const invalid = row()
     ;(invalid as unknown[])[12] = 46086
     expect(
       selectedObserverRows([headers, invalid], [brandHeaders, brandRow()])
-    ).toEqual([])
+    ).toEqual([entry])
+    // The brand's reviewer is the one that counts, not the email's.
     expect(
       selectedObserverRows(
         [headers, row('Exemplary', '')],
         [brandHeaders, brandRow()]
       )
-    ).toEqual([])
-    expect(
-      selectedObserverRows([headers, row()], [brandHeaders, brandRow('Good')])
     ).toEqual([entry])
   })
-  it('withdraws inherited approvals on downgrade/deletion, preserving explicit Exemplary', () => {
+  it('never admits an email rated Exemplary on its own when its brand is not', () => {
+    expect(
+      selectedObserverRows([headers, row()], [brandHeaders, brandRow('Good')])
+    ).toEqual([])
+    expect(selectedObserverRows([headers, row()], [brandHeaders])).toEqual([])
+  })
+  it('withdraws every email of a brand downgraded or no longer rated', () => {
     expect(
       selectedObserverRows(
         [headers, row('', '')],
@@ -126,9 +130,10 @@ describe('brand defaults with email overrides', () => {
     expect(
       selectedObserverRows([headers, row('', '')], [brandHeaders])
     ).toEqual([])
-    expect(selectedObserverRows([headers, row()], [brandHeaders])).toEqual([
-      entry
-    ])
+  })
+  it('keeps the earlier email-by-email mode for a workbook without the Brand ratings tab', () => {
+    expect(selectedObserverRows([headers, row()])).toEqual([entry])
+    expect(selectedObserverRows([headers, row('Good')])).toEqual([])
   })
   it('rejects unnamed, mismatched, duplicate and malformed brand defaults', () => {
     const other = brandRow()

@@ -17,9 +17,11 @@ const mocks = vi.hoisted(() => ({
   createServiceClient: vi.fn(),
   requireRequestContext: vi.fn(),
   revalidatePath: vi.fn(),
-  nicheEmails: vi.fn()
+  nicheEmails: vi.fn(),
+  bestPicks: vi.fn()
 }))
 vi.mock('./niche-read', () => ({ nicheEmails: mocks.nicheEmails }))
+vi.mock('./picks-read', () => ({ bestPicks: mocks.bestPicks }))
 vi.mock('@/features/library/reference-library/data', async (original) => ({
   ...(await original<
     typeof import('@/features/library/reference-library/data')
@@ -49,8 +51,10 @@ import { stopTracking } from '@/features/library/inspirations/actions'
 import type { ReferenceLibraryData } from '@/features/library/reference-library/data'
 import { hideBrand } from './actions'
 import {
+  emailsPerPage,
   inspirationReadModel,
   inspirationView,
+  mostEmails,
   selectionOf,
   type InspirationInput
 } from './read-model'
@@ -907,7 +911,7 @@ describe('Inspiration sources and filters (GROS-INS-002)', () => {
       />
     )
     expect(region('Latest emails')).toHaveTextContent(
-      'No emails from brands like yours yet. As our team adds brands in Pet and rates their emails Exemplary, they appear here.'
+      'No emails from brands like yours yet. As our team adds brands in Pet and rates them Exemplary, their emails appear here.'
     )
     cleanup()
     render(
@@ -922,6 +926,217 @@ describe('Inspiration sources and filters (GROS-INS-002)', () => {
     )
     expect(region('Latest emails')).toHaveTextContent(
       'No emails match these choices. Choose All to see every email.'
+    )
+  })
+})
+
+describe('GROS best picks and Show more (GROS-INS-003)', () => {
+  const picks = [
+    // Brands near the store first, then the newest picks: kept as read.
+    item('p-old', '2026-10-01T10:00:00Z', {
+      tab: 'best',
+      domain: 'bark.example',
+      from: 'Bark Co',
+      note: 'One offer, one button, nothing else.'
+    }),
+    item('p-new', '2026-11-20T10:00:00Z', {
+      tab: 'best',
+      note: 'A clear countdown in the first screen.'
+    })
+  ]
+  const pickSelection = { source: 'picks', show: 'all', brand: null } as const
+
+  it('reads best picks only when asked, after the member’s own client, brands near the store first', async () => {
+    const db = { member: true }
+    const service = { service: true }
+    mocks.createClient.mockResolvedValue(db)
+    mocks.createServiceClient.mockReturnValue(service)
+    mocks.referenceLibrary.mockResolvedValue(library())
+    mocks.readCompetitorSuggestions.mockResolvedValue(suggestions)
+    mocks.bestPicks.mockResolvedValue(picks)
+    await inspirationReadModel(context)
+    expect(mocks.bestPicks).not.toHaveBeenCalled()
+    const view = await inspirationReadModel(context, pickSelection)
+    expect(mocks.bestPicks).toHaveBeenCalledWith(
+      db,
+      service,
+      'tenant-1',
+      new Set(['bark.example', 'wild.test', 'northwind.example'])
+    )
+    expect(view.emails.map((e) => e.id)).toEqual(['p-old', 'p-new'])
+    mocks.bestPicks.mockRejectedValue(new Error('down'))
+    expect((await inspirationReadModel(context, pickSelection)).unread).toEqual(
+      ['picks']
+    )
+    mocks.createServiceClient.mockReturnValue(null)
+    expect((await inspirationReadModel(context, pickSelection)).unread).toEqual(
+      ['suggestions', 'picks']
+    )
+  })
+
+  it('reads the source and how many from the address, whole pages only', () => {
+    expect(selectionOf({ source: 'PICKS', shown: '48' })).toEqual({
+      source: 'picks',
+      show: 'all',
+      brand: null,
+      shown: 48
+    })
+    for (const shown of [
+      '24',
+      '30',
+      '0',
+      '-48',
+      '4.8e1',
+      String(mostEmails + 24)
+    ])
+      expect(selectionOf({ shown })).toEqual({
+        source: 'competitors',
+        show: 'all',
+        brand: null
+      })
+    expect(selectionHref({ ...pickSelection, shown: 72 })).toBe(
+      '/inspiration?source=picks&shown=72'
+    )
+  })
+
+  it('tells brands sharing a name apart by their website', () => {
+    const view = inspirationView(
+      input({
+        picks: [
+          item('p1', '2026-11-01T10:00:00Z', {
+            domain: 'one.example',
+            from: 'Studio'
+          }),
+          item('p2', '2026-11-02T10:00:00Z', {
+            domain: 'two.example',
+            from: 'Studio'
+          })
+        ],
+        selection: pickSelection
+      })
+    )
+    expect(view.brands.map((b) => b.name)).toEqual([
+      'Studio (one.example)',
+      'Studio (two.example)'
+    ])
+  })
+
+  it('lists one page, says how many more, and never passes the most', () => {
+    const many = Array.from({ length: 30 }, (_, i) =>
+      item(`e${i}`, `2026-11-${String(i + 1).padStart(2, '0')}T10:00:00Z`)
+    )
+    const first = inspirationView(input({ library: library({ items: many }) }))
+    expect(first.emails).toHaveLength(emailsPerPage)
+    expect(first.emails[0]?.id).toBe('e29')
+    expect(first.more).toBe(30 - emailsPerPage)
+    const all = inspirationView(
+      input({
+        library: library({ items: many }),
+        selection: { ...pickSelection, source: 'competitors', shown: 48 }
+      })
+    )
+    expect(all.emails).toHaveLength(30)
+    expect(all.more).toBe(0)
+  })
+
+  it('shows each pick with why, Follow for a brand not followed and Use this design for one followed', () => {
+    render(
+      <InspirationScreen
+        view={inspirationView(input({ picks, selection: pickSelection }))}
+        timezone="UTC"
+      />
+    )
+    const emails = region('Latest emails')
+    expect(
+      within(
+        within(emails).getByRole('navigation', { name: 'Whose emails' })
+      ).getByRole('link', { name: 'GROS best picks' })
+    ).toHaveAttribute('aria-current', 'true')
+    expect(emails).toHaveTextContent(
+      'Emails our team picked by hand as the best of other brands, each with why.'
+    )
+    const cards = within(emails).getAllByRole('listitem')
+    expect(cards[0]).toHaveTextContent(
+      'Why we picked it: One offer, one button, nothing else.'
+    )
+    expect(
+      within(cards[0]!).getByRole('button', { name: 'Follow: Bark Co' })
+    ).toBeInTheDocument()
+    expect(
+      within(cards[1]!).getByRole('link', { name: 'Use this design' })
+    ).toHaveAttribute('href', '/inspiration/use?reference=p-new')
+    // Staff see the picks and why, without the owner's actions.
+    cleanup()
+    render(
+      <InspirationScreen
+        view={inspirationView(
+          input({
+            context: { ...context, tenantRole: 'staff' },
+            picks,
+            selection: pickSelection
+          })
+        )}
+        timezone="UTC"
+      />
+    )
+    expect(region('Latest emails')).toHaveTextContent('Why we picked it')
+    expect(screen.queryByRole('button', { name: /Follow/ })).toBeNull()
+  })
+
+  it('shows the email’s picture large, or the start of its words without one', () => {
+    render(<InspirationScreen view={inspirationView(input())} timezone="UTC" />)
+    const cards = within(region('Latest emails')).getAllByRole('listitem')
+    expect(
+      within(cards[2]!).getByRole('img', { name: 'Screenshot of Email a' })
+    ).toHaveAttribute('src', 'https://cdn.example/a.jpg')
+    expect(cards[0]).toHaveTextContent('Hello')
+  })
+
+  it('offers Show more with how many, keeping the choices, and says when there are no picks', () => {
+    const many = Array.from({ length: 30 }, (_, i) =>
+      item(`p${i}`, '2026-11-01T10:00:00Z', { tab: 'best', note: 'Clear.' })
+    )
+    render(
+      <InspirationScreen
+        view={inspirationView(
+          input({
+            picks: many,
+            selection: { ...pickSelection, show: 'design' }
+          })
+        )}
+        timezone="UTC"
+      />
+    )
+    expect(
+      within(region('Latest emails')).getByRole('link', {
+        name: 'Show more (6 more)'
+      })
+    ).toHaveAttribute('href', '/inspiration?source=picks&show=design&shown=48')
+    // A new choice starts again at the first page.
+    cleanup()
+    render(
+      <InspirationScreen
+        view={inspirationView(
+          input({ picks: many, selection: { ...pickSelection, shown: 48 } })
+        )}
+        timezone="UTC"
+      />
+    )
+    expect(
+      within(region('Latest emails')).getByRole('link', { name: 'Text' })
+    ).toHaveAttribute('href', '/inspiration?source=picks&show=text')
+    expect(
+      within(region('Latest emails')).queryByRole('link', { name: /Show more/ })
+    ).toBeNull()
+    cleanup()
+    render(
+      <InspirationScreen
+        view={inspirationView(input({ picks: [], selection: pickSelection }))}
+        timezone="UTC"
+      />
+    )
+    expect(region('Latest emails')).toHaveTextContent(
+      'No best picks yet. Our team picks the best emails by hand, and they appear here.'
     )
   })
 })

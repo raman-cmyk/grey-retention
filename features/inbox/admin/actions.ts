@@ -4,6 +4,9 @@ import { z } from 'zod'
 import type { FormResult } from '@/components/ui/action-form'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
+import { runInboxStep } from '../step'
+import { syncWords } from './sync-words'
 
 const domain = z
   .string()
@@ -40,6 +43,24 @@ const schema = z.discriminatedUnion('kind', [
     name: z.string().trim().min(1).max(120),
     niche: z.string().trim().min(1).max(60),
     senders: z.string().trim().max(2000).optional()
+  }),
+  // GROS-INS-003: the collector inbox and the competitor emails.
+  z.object({ kind: z.literal('sync_now') }),
+  z.object({
+    kind: z.literal('email_format'),
+    email: z.uuid(),
+    format: z.enum(['design', 'text', 'rule'])
+  }),
+  z.object({
+    kind: z.literal('best_pick'),
+    email: z.uuid(),
+    note: z.string().trim().min(1).max(200)
+  }),
+  z.object({ kind: z.literal('unpick'), email: z.uuid() }),
+  z.object({
+    kind: z.literal('email_removed'),
+    email: z.uuid(),
+    removed: z.enum(['1', '0'])
   })
 ])
 
@@ -53,9 +74,11 @@ function refusal(error: { code?: string; message?: string }) {
 
 /**
  * The admin inbox page's actions (INB-004): resolve or dismiss a task,
- * assign an email or a whole sender to a brand, add or edit a brand. A
- * platform admin session is checked here, and every command checks again
- * in the database.
+ * assign an email or a whole sender to a brand, add or edit a brand; and
+ * (GROS-INS-003) read the inbox now, correct an email's Design or Text,
+ * pick or unpick a best email, remove one or put it back. A platform admin
+ * session is checked here, and every command checks again in the
+ * database (Sync now runs with the server's client after that check).
  */
 export async function inboxAdminAction(
   _: FormResult,
@@ -68,6 +91,15 @@ export async function inboxAdminAction(
   if (!db || process.env.AUTH_MODE === 'demo')
     return { error: 'Supabase authentication required.' }
   const x = parsed.data
+  if (x.kind === 'sync_now') {
+    // The scheduled sweep's own inbox step, now: the same lease keeps two
+    // reads from overlapping, and it never takes more than 18 seconds.
+    const service = createServiceClient()
+    if (!service) return { error: 'Server configuration unavailable.' }
+    const result = syncWords(await runInboxStep(service))
+    revalidatePath('/admin/inbox')
+    return result
+  }
   let message = ''
   let error: { code?: string; message?: string } | null = null
   if (x.kind === 'resolve_task') {
@@ -92,6 +124,38 @@ export async function inboxAdminAction(
     })
     error = r.error
     message = 'Assigned.'
+  } else if (x.kind === 'email_format') {
+    const r = await db.rpc('admin_set_email_format', {
+      email: x.email,
+      // Null puts the rule back (the generated type cannot say null).
+      format: (x.format === 'rule' ? null : x.format) as string
+    })
+    error = r.error
+    message =
+      x.format === 'rule'
+        ? 'Back to the rule.'
+        : `Saved: stores see it as ${x.format === 'design' ? 'Design' : 'Text'}.`
+  } else if (x.kind === 'best_pick') {
+    const r = await db.rpc('admin_set_best_pick', {
+      email: x.email,
+      note: x.note
+    })
+    error = r.error
+    message = 'Saved as a best pick. Every store sees it with your reason.'
+  } else if (x.kind === 'unpick') {
+    const r = await db.rpc('admin_unset_best_pick', { email: x.email })
+    error = r.error
+    message = 'No longer a best pick.'
+  } else if (x.kind === 'email_removed') {
+    const r = await db.rpc('admin_set_email_removed', {
+      email: x.email,
+      removed: x.removed === '1'
+    })
+    error = r.error
+    message =
+      x.removed === '1'
+        ? 'Removed. No store sees it and no email is built from it.'
+        : 'Restored. Stores see it again.'
   } else {
     const senders = (x.senders ?? '')
       .split(/[\s,]+/)

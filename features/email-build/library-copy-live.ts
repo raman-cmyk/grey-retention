@@ -69,6 +69,8 @@ export async function visibleEmail(
     .from('competitor_emails')
     .select('id,capture_id,external_id,inbox_message_id,synthetic')
     .eq('id', competitorEmailId)
+    // GROS-INS-003: an email the team removed is never copied from.
+    .is('removed_at', null)
     .maybeSingle()
   if (email.error) throw email.error
   if (!email.data || !(await observerAllowed([email.data])).length)

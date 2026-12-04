@@ -234,6 +234,7 @@ describe('the plan’s guidance from the workspace’s own data (PICK-WIRE)', ()
           eq: (...a: unknown[]) => (asked.push([table, ...a]), chain),
           in: answer,
           not: () => chain,
+          is: (...a: unknown[]) => (asked.push([table, 'is', ...a]), chain),
           gte: () => chain,
           order: () => chain,
           limit: answer,
@@ -267,6 +268,13 @@ describe('the plan’s guidance from the workspace’s own data (PICK-WIRE)', ()
     ])
       expect(asked).toContainEqual([table, 'tenant_id', tenantId])
     expect(asked).toContainEqual(['competitor_emails', 'capture_id', 'cap-1'])
+    // GROS-INS-003: an email the team removed teaches nothing.
+    expect(asked).toContainEqual([
+      'competitor_emails',
+      'is',
+      'removed_at',
+      null
+    ])
 
     // Nothing readable: no guidance, and no throw.
     const broken = {

@@ -33,6 +33,10 @@ class Query implements PromiseLike<{ data: never[]; error: null }> {
     this.request.filters[key] = value
     return this
   }
+  is(key: string, value: null) {
+    this.request.filters[key] = value
+    return this
+  }
   order() {
     return this
   }
@@ -76,8 +80,13 @@ it('scopes recent and selected rendering sources to current active tenant subscr
     { id: selectedId, subject: 'Permitted older structure' }
   ])
   expect(requests[0]?.filters).toEqual({ tenant_id: tenantId, active: true })
-  for (const request of requests.filter((r) => r.table === 'competitor_emails'))
+  for (const request of requests.filter(
+    (r) => r.table === 'competitor_emails'
+  )) {
     expect(request.filters.capture_id).toEqual([captureId])
+    // GROS-INS-003: an email the team removed is never a source.
+    expect(request.filters).toHaveProperty('removed_at', null)
+  }
   expect(requests.find((r) => r.single)?.filters.id).toBe(selectedId)
 })
 

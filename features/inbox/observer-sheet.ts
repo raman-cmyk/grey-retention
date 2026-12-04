@@ -88,8 +88,12 @@ export function selectedObserverRows(
       sender = bareAddress(String(r[4] ?? '')),
       gmailId = String(r[7] ?? ''),
       messageId = String(r[8] ?? '')
+    // GROS-INS-003 (owner decision, 4 Dec 2026): with the Brand ratings
+    // tab, a brand's named rating alone decides; an email's own rating no
+    // longer overrides it either way. A workbook without that tab keeps
+    // the earlier mode, where each email's own rating decides.
     const brand = brands.get(String(r[1] ?? '')),
-      override = r[12] !== '' && r[12] != null,
+      override = !brandValues && r[12] !== '' && r[12] != null,
       matchingBrand = brand?.domain === domain ? brand : undefined,
       rating = override ? r[12] : matchingBrand?.rating,
       reviewer = override ? String(r[13] ?? '').trim() : matchingBrand?.reviewer

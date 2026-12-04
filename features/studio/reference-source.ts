@@ -221,6 +221,8 @@ export async function readReferenceRows(
       .eq('labels_state', 'tagged')
       .gte('received_at', since)
       .not('inbox_message_id', 'is', null)
+      // GROS-INS-003: an email the team removed is never followed.
+      .is('removed_at', null)
   const [own, samples, picked] = await Promise.all([
     followed.length
       ? recent()

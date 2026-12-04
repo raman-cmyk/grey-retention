@@ -607,6 +607,115 @@ test('INB-004 an admin works the inbox queue and keeps the brand directory', asy
   await adminPage.close()
 })
 
+test('GROS-INS-003 the team reads the inbox, picks an email with why and removes it; a store sees the pick, then not', async ({
+  browser,
+  page
+}) => {
+  requireLocal()
+  test.setTimeout(120_000)
+  // A sample brand no store follows, with one newsletter that arrived now,
+  // so it is the newest of the admin's latest emails.
+  const db = serviceClient()
+  const unique = randomUUID().slice(0, 8)
+  const capture = await db
+    .from('competitor_captures')
+    .insert({
+      domain: `picks-${unique}.example`,
+      synthetic: true,
+      brand_name: 'Picks Studio',
+      subscription_status: 'subscribed',
+      status: 'live'
+    })
+    .select('id')
+    .single()
+  expect(capture.error).toBeNull()
+  const subject = `A pick worth copying ${unique}`
+  const stored = await db.from('competitor_emails').insert({
+    capture_id: capture.data!.id,
+    external_id: `e2e-pick-${unique}`,
+    received_at: new Date().toISOString(),
+    subject,
+    text_content: 'One offer and one button.',
+    safe_html: '<p>One offer and one button.</p>',
+    micro: {},
+    synthetic: true
+  })
+  expect(stored.error).toBeNull()
+
+  const admin = await browser.newPage()
+  await login(admin, 'admin')
+  await admin.goto('/admin/inbox')
+  // The collector inbox: which inbox, never its login, and Sync now.
+  const collector = admin.getByRole('region', { name: 'Collector inbox' })
+  await expect(collector).toContainText('The sample inbox')
+  await collector.getByRole('button', { name: 'Sync now' }).click()
+  await expect(collector).toContainText(/Read the inbox|being read right now/, {
+    timeout: 30_000
+  })
+  const tile = admin
+    .getByRole('list', { name: 'Competitor emails' })
+    .getByRole('listitem')
+    .filter({ hasText: subject })
+  await tile.getByLabel('Design or Text').selectOption('text')
+  await tile.getByRole('button', { name: /^Save type/ }).click()
+  await expect(admin.getByText('Saved: stores see it as Text.')).toBeVisible()
+  const why = 'One offer and one button, nothing else.'
+  await tile.getByText('Make it a best pick', { exact: true }).click()
+  await tile.getByLabel('Why it is a best pick (one sentence)').fill(why)
+  await tile.getByRole('button', { name: /^Save best pick/ }).click()
+  await expect(
+    admin.getByText(
+      'Saved as a best pick. Every store sees it with your reason.'
+    )
+  ).toBeVisible()
+  await admin.reload()
+  await expect(
+    admin
+      .getByRole('list', { name: 'Best picks' })
+      .getByRole('listitem')
+      .filter({ hasText: subject })
+  ).toContainText(`Why: ${why}`)
+
+  // A sample store sees the pick with why, as Text, from a brand it may
+  // follow first.
+  await login(page, 'owner')
+  await page.goto('/inspiration?source=picks')
+  const picks = page.getByRole('region', { name: 'Latest emails' })
+  const pick = picks.getByRole('listitem').filter({ hasText: subject })
+  await expect(pick).toContainText(`Why we picked it: ${why}`)
+  await expect(pick).toContainText('Picks Studio · Text')
+  await expect(pick.getByRole('link', { name: 'Use this design' })).toHaveCount(
+    0
+  )
+
+  // Removed: no store sees it, and its pick is gone; Restore brings the
+  // email back (without the pick).
+  admin.once('dialog', (dialog) => dialog.accept())
+  await tile.getByRole('button', { name: /^Remove from Inspiration/ }).click()
+  await expect(
+    admin.getByText('Removed. No store sees it and no email is built from it.')
+  ).toBeVisible()
+  await page.reload()
+  await expect(picks).not.toContainText(subject)
+  await tile.getByRole('button', { name: /^Restore/ }).click()
+  await expect(admin.getByText('Restored. Stores see it again.')).toBeVisible()
+  await admin.close()
+
+  // Leave no test brand behind for later runs (a pick goes with its email).
+  expect(
+    (
+      await db
+        .from('competitor_emails')
+        .delete()
+        .eq('external_id', `e2e-pick-${unique}`)
+    ).error
+  ).toBeNull()
+  expect(
+    (await db.from('competitor_captures').delete().eq('id', capture.data!.id))
+      .error
+  ).toBeNull()
+})
+
 test('ONB-101 the owner starts a site read and the readers run stores what the sample site says', async ({
   request
 }) => {
