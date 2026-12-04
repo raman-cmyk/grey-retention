@@ -17,6 +17,7 @@ import {
   type LibraryItem
 } from '@/features/library/reference-library/model'
 import { hideBrand } from './actions'
+import { OriginalEmailPreview } from './original-email-preview'
 import { FollowForm } from './follow-form'
 import {
   emailsPerPage,
@@ -502,7 +503,9 @@ function EmailCard({
   ) : null
   return (
     <li className="flex flex-col gap-[var(--space-3)]">
-      {item.screenshot ? (
+      {item.original ? (
+        <OriginalEmailPreview html={item.original.html} title={item.title} />
+      ) : item.screenshot ? (
         // The email's full width from its top: a long one is cut at the
         // bottom, a short one is never cropped at the sides.
         <div className="h-[24rem] w-full overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)]">

@@ -149,3 +149,7 @@ Built, not yet approved (DES-ENGINE-003a, behind DESIGN_UPLOAD_COPY, off): the G
 ### 25 November 2026 (email design and Brand)
 
 Owner answered the nine questions of the email design plan and the Brand rebuild (all listed under Confirmed direction). He took every suggestion except two Brand ones: Brand goes in the main menu, and he wants to correct the Brand book directly rather than through the Brand page.
+
+### 5 December 2026 (original inbox previews)
+
+GROS-OBS-005 — implemented, in review: show the emails as received, with their original design, images and full-length view. Owner pointed to the direct HTML previews at demo.gravtyretention.com and confirmed that previews must not depend on downloading image archives or screenshot processing. Preserve current workspace visibility and human approval gates.
