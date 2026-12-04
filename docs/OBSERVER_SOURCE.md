@@ -2,13 +2,15 @@
 
 The Observer Sheet is authoritative for human email ratings. In selected-source mode GROS reads only effective exact **Exemplary** approvals with a named reviewer. Good, explicitly unreviewed, duplicate-ID, malformed, identified confirmation and transactional rows are excluded. Models do not decide admission.
 
-## Brand defaults and individual overrides
+## Brand ratings decide (GROS-INS-003)
 
-Owner decision, 27 November 2026: a named human brand rating applies to existing and future collected newsletter emails, unless an individual email has a nonblank rating. The new Brand ratings tab uses schema `observer-brand-review-v1`, with header row 6 and records from row 7: A Brand ID, B Domain, C Brand rating, D Reviewer, E Review notes, F Collected emails, G Open brand emails, H Data issue, I Schema version. C:E are human-owned. Observer appends stable brand identities without overwriting these cells.
+Owner decision, 4 December 2026: **brands are rated, not emails.** With the Brand ratings tab present, a brand's named human rating alone decides: every collected newsletter email of a brand rated Exemplary (with a reviewer) is admitted, whatever its own Email review rating says, and no email of a brand rated anything else, or not rated, is admitted, even one rated Exemplary on its own. The Email review tab's M/N cells no longer decide anything in this mode. The platform team can still take one email out of every store's Inspiration with **Remove** on Admin → Inbox (see below).
 
-The server joins by both immutable Brand ID and exact domain, rejects duplicate IDs/domains and malformed schemas, and independently computes effective approval. A nonblank email rating always takes precedence, including Good, Unreviewed or an invalid legacy input. An explicit Exemplary override needs its own reviewer and may qualify even when the brand default is Good. A blank email rating inherits the brand rating and its reviewer; an unrelated email reviewer cell does not create an override. Missing brand tabs preserve the earlier explicit-email mode; a present but unreadable/malformed source fails closed. Source values are read fresh before/after Gmail retrieval and on display/reuse. Only grid bounds are reused per source instance to reduce API requests; email and brand values are batched and never cached across source reads.
+The earlier rule (owner decision, 27 November 2026, superseded): a named human brand rating applied to existing and future collected newsletter emails, unless an individual email had a nonblank rating. The new Brand ratings tab uses schema `observer-brand-review-v1`, with header row 6 and records from row 7: A Brand ID, B Domain, C Brand rating, D Reviewer, E Review notes, F Collected emails, G Open brand emails, H Data issue, I Schema version. C:E are human-owned. Observer appends stable brand identities without overwriting these cells.
 
-Downgrading/deleting a brand approval withdraws its inherited emails, while explicit human Exemplary exceptions remain eligible. Identified confirmation/transactional rows are excluded in either mode. Unclassified does not establish message type or quality; approving a brand delegates admission of otherwise eligible unclassified newsletter records. It is not a conversion-performance verdict.
+The server joins by both immutable Brand ID and exact domain, rejects duplicate IDs/domains and malformed schemas, and independently computes effective approval: an email takes its brand's rating and reviewer, and an email whose brand row is missing, duplicated or names another domain is not admitted. Missing brand tabs preserve the earlier explicit-email mode (each email's own Exemplary with its reviewer); a present but unreadable/malformed source fails closed. Source values are read fresh before/after Gmail retrieval and on display/reuse. Only grid bounds are reused per source instance to reduce API requests; email and brand values are batched and never cached across source reads.
+
+Downgrading/deleting a brand approval withdraws all its emails. Identified confirmation/transactional rows are excluded in either mode. Unclassified does not establish message type or quality; approving a brand delegates admission of otherwise eligible unclassified newsletter records. It is not a conversion-performance verdict.
 
 Observer v1.5.0 exports and repairs derived Effective rating, Rating source, Effective reviewer and Review issue in Email review W:Z and uses them for the Sheet's derived queue. Original A:V schema headers remain compatible. The server uses original inputs, never these formulas. Dropdowns and body formatting are restored after atomic appends, avoiding inherited header styling and missing validation. Existing invalid inputs are preserved and flagged, not silently mapped to ratings.
 
@@ -42,7 +44,7 @@ No live secret, deployment, mailbox or paid AI setting is changed by this PR. Au
 
 ## Brand requests, niches and filters (GROS-INS-002)
 
-In this section, as everywhere in GROS, _Exemplary_ means effectively Exemplary as defined above: an email's own nonblank human rating, or else its brand's named rating (Brand defaults and individual overrides). Requests, Your niche and the filters admit nothing else; every list, Use this design and reference read goes through the same recheck.
+In this section, as everywhere in GROS, _Exemplary_ means effectively Exemplary as defined above: its brand's named rating (Brand ratings decide), or, in a workbook without the Brand ratings tab, the email's own. Requests, Your niche and the filters admit nothing else; every list, Use this design and reference read goes through the same recheck.
 
 A workspace owner may follow a real brand Grey Observer does not collect yet. GROS records it as a **request** (the brand shows "Requested: we are subscribing to its emails") instead of refusing it. Only a real store (its brand profile is not a sample) can ask; at most 10 new requests per workspace in 24 hours. A real brand that holds any email which did not come through Observer's human rating (the earlier inbox) can never be followed, because following lets a workspace read a brand's stored emails. Observer stays the only system that subscribes; its requests never raise the admin's "still not subscribed after 7 days" task.
 
@@ -55,3 +57,21 @@ A workspace owner may follow a real brand Grey Observer does not collect yet. GR
 **Niches.** In Admin → Inbox → Brand directory, choose each brand's niche from the fixed industry list and press Save niche. A chosen niche decides the brand's industry (it outranks the labels of its emails). A store's **Your niche** list shows the Exemplary emails of brands of its own industry that it does not follow and has not hidden; the store's industry comes from onboarding. Real brands appear there only with `OBSERVER_SOURCE=sheet`.
 
 **Filters.** Inspiration lists **Your competitors** (brands followed) or **Your niche**, **All / Design / Text**, and **All brands** or one brand, kept in the page address (`?source=niche&show=design&brand=brand.com`). Design or Text is the existing rule: an email whose images carry it (60 words or fewer per image) is Design; one without images, or mostly words, is Text. Use this design works on emails of followed brands; a niche email offers Follow first.
+
+## Best picks, Design or Text, Remove and the admin tools (GROS-INS-003)
+
+Owner request of 4 December 2026: clicking Inspiration opens the competitor page, with requests, the emails of the store's niche, the store's own followed brands and **GROS best picks**.
+
+**Inspiration.** "Whose emails" has three choices: **Your competitors**, **Your niche** and **GROS best picks** (`?source=picks`). The emails show as a grid of large screenshots (or the start of the words, when there is no picture), 24 at first; **Show more** adds 24 at a time, up to 240 (`?shown=48`). Your niche now shows up to 20 emails per brand.
+
+**GROS best picks** are chosen by hand by the platform team (owner decision: "your team chooses"), each with one sentence on why, shown to every store under the email. A store sees a pick only if it is of the store's kind (real or sample), not of a brand it hid, not removed, and (for a real brand) only with `OBSERVER_SOURCE=sheet` and while Observer's people rate the brand Exemplary. Brands of the store's niche or that it follows come first, then the newest picks. A pick of a brand the store does not follow offers Follow; Use this design comes after following.
+
+**Admin → Inbox** adds:
+
+- **Collector inbox**: which inbox the sweep reads (the Gmail address, never its app password, which stays in Vercel as `INBOX_IMAP_USER` and `INBOX_IMAP_APP_PASSWORD`; owner decision), whether the Observer Sheet decides, the last read and its error or pause, and **Sync now** (the scheduled sweep's inbox step, now; the same lease stops two reads overlapping; at most 18 seconds).
+- **Brands stores asked for**: every real brand a store follows or asked for, requests first, with which stores and since when, and how many emails Observer's people approved.
+- **Latest competitor emails** (30): correct **Design or Text** (or put the rule back), **Make best pick** with its reason, **Unpick**, and **Remove from Inspiration** / **Restore**. A removed email disappears from every store's Inspiration, Your niche and best picks, from Use this design, the GROS chat's reference choices, the build's reference and library-copy reads, rendering sources and plan guidance; it stays stored (sections, blueprints and library blocks point at it) and loses its best pick.
+- **GROS best picks**: every pick with its reason, and Unpick.
+- **Senders**: every sender domain the inbox has seen ("mailed-by"), its emails, those waiting for a brand (Assign), and the brands its emails went to.
+
+Every one of these is a platform admin's only: the page checks the admin session, and each database command checks again (`42501` otherwise). Members cannot read best picks directly; stores get them from the server.

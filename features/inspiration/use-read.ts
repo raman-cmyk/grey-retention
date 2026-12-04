@@ -31,6 +31,8 @@ export async function readUseEmail(
             'id,capture_id,external_id,synthetic,subject,safe_html,received_at,labels_state,inbox_message_id'
           )
           .eq('id', reference)
+          // GROS-INS-003: an email the team removed is never built from.
+          .is('removed_at', null)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     latestPlanRun(context.tenantId, context.timezone)

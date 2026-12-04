@@ -23,6 +23,7 @@ export async function conversationReferenceChoices(
     .from('competitor_emails')
     .select('id,subject')
     .in('capture_id', captureIds)
+    .is('removed_at', null)
     .order('received_at', { ascending: false })
     .order('id')
     .limit(20)

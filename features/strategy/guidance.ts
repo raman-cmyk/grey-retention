@@ -221,6 +221,8 @@ async function followedBrands(
         .select('facts')
         .eq('capture_id', s.capture_id)
         .not('facts', 'is', null)
+        // GROS-INS-003: an email the team removed teaches nothing.
+        .is('removed_at', null)
         .gte('received_at', since)
         .order('received_at', { ascending: false })
         .limit(emailsPerBrand)

@@ -315,7 +315,7 @@ describe('what "Use this design" reads (UI-USE)', () => {
           const call = { table, ops: [] as unknown[][] }
           seen.push(call)
           const chain: Record<string, unknown> = {}
-          for (const op of ['select', 'eq'])
+          for (const op of ['select', 'eq', 'is'])
             chain[op] = (...a: unknown[]) => {
               call.ops.push([op, ...a])
               return chain
@@ -374,6 +374,10 @@ describe('what "Use this design" reads (UI-USE)', () => {
       plan: { kind: 'empty' }
     })
     expect(mocks.latestPlanRun).toHaveBeenCalledWith('tenant-1', 'UTC')
+    // GROS-INS-003: an email the team removed is never built from.
+    expect(
+      seen.find((c) => c.table === 'competitor_emails')!.ops
+    ).toContainEqual(['is', 'removed_at', null])
     const follow = seen.find((c) => c.table === 'competitor_subscriptions')!
     expect(follow.ops).toEqual(
       expect.arrayContaining([

@@ -37,6 +37,7 @@ export async function renderData(
       .from('competitor_emails')
       .select('id,subject')
       .in('capture_id', captureIds)
+      .is('removed_at', null)
       .order('received_at', { ascending: false })
       .order('id')
       .limit(20)
@@ -52,6 +53,7 @@ export async function renderData(
       .select('id,subject')
       .eq('id', structureId)
       .in('capture_id', captureIds)
+      .is('removed_at', null)
       .maybeSingle()
     if (selected.error) return null
     if (selected.data) references.data?.push(selected.data)

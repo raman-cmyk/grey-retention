@@ -4,12 +4,7 @@ import type { ReactNode } from 'react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink, buttonClasses } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
-import {
-  EmailThumb,
-  ListRow,
-  RowList,
-  TextThumb
-} from '@/components/gros/list-row'
+import { ListRow, RowList } from '@/components/gros/list-row'
 import { AppPage, CardRow } from '@/components/gros/nav'
 import { ErrorState } from '@/components/gros/states'
 import {
@@ -17,10 +12,18 @@ import {
   trackDomain
 } from '@/features/library/inspirations/actions'
 import type { TrackedDomain } from '@/features/library/reference-library/data'
-import { referenceHref } from '@/features/library/reference-library/model'
+import {
+  referenceHref,
+  type LibraryItem
+} from '@/features/library/reference-library/model'
 import { hideBrand } from './actions'
 import { FollowForm } from './follow-form'
-import type { InspirationSelection, InspirationView } from './read-model'
+import {
+  emailsPerPage,
+  shownOf,
+  type InspirationSelection,
+  type InspirationView
+} from './read-model'
 
 /**
  * Inspiration (UI-INSa): the brands the workspace follows, brands like the
@@ -279,9 +282,11 @@ function arrived(iso: string, timezone: string) {
 /** The page's address for a selection; the defaults are left out. */
 export function selectionHref(selection: InspirationSelection): Route {
   const params = new URLSearchParams()
-  if (selection.source === 'niche') params.set('source', 'niche')
+  if (selection.source !== 'competitors') params.set('source', selection.source)
   if (selection.show !== 'all') params.set('show', selection.show)
   if (selection.brand) params.set('brand', selection.brand)
+  if (selection.shown && selection.shown > emailsPerPage)
+    params.set('shown', String(selection.shown))
   const query = params.toString()
   return (query ? `${inspirationHref}?${query}` : inspirationHref) as Route
 }
@@ -318,6 +323,19 @@ function Filters({ label, children }: { label: string; children: ReactNode }) {
 const formatWord = { design: 'Design', text: 'Text' } as const
 const showWords = { all: 'All', design: 'Design', text: 'Text' } as const
 
+/** A choice of a filter starts again at the first page. */
+const choose = (
+  selection: InspirationSelection,
+  change: Partial<InspirationSelection>
+) => selectionHref({ ...selection, ...change, shown: undefined })
+
+/** Whose emails: in words, for the filter and the empty list. */
+const sourceWords = (view: InspirationView) => ({
+  competitors: 'Your competitors',
+  niche: view.niche ? `Your niche: ${view.niche}` : 'Your niche',
+  picks: 'GROS best picks'
+})
+
 function EmailsCard({
   view,
   timezone
@@ -327,44 +345,36 @@ function EmailsCard({
 }) {
   const title = 'Latest emails'
   const { selection } = view
-  const niche = selection.source === 'niche'
   const filtered = selection.show !== 'all' || !!selection.brand
-  const followed = new Set(view.followed)
-  const unread = niche
-    ? view.unread.includes('niche') || view.unread.includes('suggestions')
-    : view.unread.includes('library')
+  const words = sourceWords(view)
+  const unread =
+    selection.source === 'niche'
+      ? view.unread.includes('niche') || view.unread.includes('suggestions')
+      : selection.source === 'picks'
+        ? view.unread.includes('picks')
+        : view.unread.includes('library')
   return (
     <Card label={title}>
       <div className="flex flex-col gap-[var(--space-5)]">
-        {/* Follow's answer stays when the row leaves. */}
+        {/* Follow's answer stays when the email leaves. */}
         <ActionAnswers>
           <h2 className="type-heading">{title}</h2>
-          {/* GROS-INS-002: whose emails, which kind, which brand. */}
+          {/* GROS-INS-002/003: whose emails, which kind, which brand. */}
           <Filters label="Whose emails">
-            <FilterLink
-              href={selectionHref({
-                ...selection,
-                source: 'competitors',
-                brand: null
-              })}
-              label="Your competitors"
-              current={!niche}
-            />
-            <FilterLink
-              href={selectionHref({
-                ...selection,
-                source: 'niche',
-                brand: null
-              })}
-              label={view.niche ? `Your niche: ${view.niche}` : 'Your niche'}
-              current={niche}
-            />
+            {(['competitors', 'niche', 'picks'] as const).map((source) => (
+              <FilterLink
+                key={source}
+                href={choose(selection, { source, brand: null })}
+                label={words[source]}
+                current={selection.source === source}
+              />
+            ))}
           </Filters>
           <Filters label="Kind of email">
             {(['all', 'design', 'text'] as const).map((show) => (
               <FilterLink
                 key={show}
-                href={selectionHref({ ...selection, show })}
+                href={choose(selection, { show })}
                 label={showWords[show]}
                 current={selection.show === show}
               />
@@ -373,19 +383,25 @@ function EmailsCard({
           {view.brands.length > 1 || selection.brand ? (
             <Filters label="Brand">
               <FilterLink
-                href={selectionHref({ ...selection, brand: null })}
+                href={choose(selection, { brand: null })}
                 label="All brands"
                 current={!selection.brand}
               />
               {view.brands.map((b) => (
                 <FilterLink
                   key={b.domain}
-                  href={selectionHref({ ...selection, brand: b.domain })}
+                  href={choose(selection, { brand: b.domain })}
                   label={b.name}
                   current={selection.brand === b.domain}
                 />
               ))}
             </Filters>
+          ) : null}
+          {selection.source === 'picks' ? (
+            <p className="type-body text-[var(--stone)]">
+              Emails our team picked by hand as the best of other brands, each
+              with why. Brands like yours come first.
+            </p>
           ) : null}
           {unread ? (
             <p className="type-body text-[var(--stone)]">
@@ -396,76 +412,130 @@ function EmailsCard({
             <p className="type-body text-[var(--stone)]">
               {filtered
                 ? 'No emails match these choices. Choose All to see every email.'
-                : niche
-                  ? `No emails from brands like yours yet. As our team adds brands${view.niche ? ` in ${view.niche}` : ' of your industry'} and rates their emails Exemplary, they appear here.`
-                  : // Only the owner follows brands.
-                    view.owner
-                    ? 'No emails yet. Follow a brand and its emails arrive here.'
-                    : 'No emails yet.'}
+                : selection.source === 'niche'
+                  ? `No emails from brands like yours yet. As our team adds brands${view.niche ? ` in ${view.niche}` : ' of your industry'} and rates them Exemplary, their emails appear here.`
+                  : selection.source === 'picks'
+                    ? 'No best picks yet. Our team picks the best emails by hand, and they appear here.'
+                    : // Only the owner follows brands.
+                      view.owner
+                      ? 'No emails yet. Follow a brand and its emails arrive here.'
+                      : 'No emails yet.'}
             </p>
           ) : (
-            <RowList label={title}>
-              {view.emails.map((item) => {
-                const usable =
-                  item.source === 'competitor' &&
-                  (!niche || (!!item.domain && followed.has(item.domain)))
-                return (
-                  <ListRow
+            <>
+              <ul
+                aria-label={title}
+                className="grid grid-cols-1 gap-[var(--space-5)] md:grid-cols-2 xl:grid-cols-3"
+              >
+                {view.emails.map((item) => (
+                  <EmailCard
                     key={`${item.source}-${item.id}`}
-                    thumbnail={
-                      item.screenshot ? (
-                        <EmailThumb
-                          src={item.screenshot.url}
-                          alt={`Screenshot of ${item.title}`}
-                        />
-                      ) : (
-                        <TextThumb />
-                      )
-                    }
-                    title={item.title}
-                    // A long subject and its sender show whole, on a phone too.
-                    wrap
-                    details={[
-                      item.from,
-                      formatWord[item.format],
-                      arrived(item.at, timezone),
-                      item.source === 'import' ? 'Added by you' : '',
-                      item.sample ? 'Sample' : ''
-                    ]}
-                    end={
-                      // UI-USE: Create email follows an email of a brand the
-                      // workspace follows (its tagged sections); an email the
-                      // owner added has none, so it gets no button here. A
-                      // niche brand is followed first (GROS-INS-002).
-                      !view.owner ? (
-                        <span />
-                      ) : usable ? (
-                        <ButtonLink
-                          href={referenceHref(item) as Route}
-                          label="Use this design"
-                          kind="outline"
-                          size="row"
-                        />
-                      ) : niche && item.domain && view.slotsLeft > 0 ? (
-                        <ActionButton
-                          action={trackDomain}
-                          label="Follow"
-                          kind="outline"
-                          size="row"
-                          spokenLabel={`Follow: ${item.from || item.domain}`}
-                          fields={{ domain: item.domain }}
-                        />
-                      ) : (
-                        <span />
-                      )
-                    }
+                    item={item}
+                    view={view}
+                    timezone={timezone}
                   />
-                )
-              })}
-            </RowList>
+                ))}
+              </ul>
+              {view.more > 0 ? (
+                <div>
+                  {/* The page stays where it is; the next emails follow. */}
+                  <Link
+                    href={selectionHref({
+                      ...selection,
+                      shown: shownOf(selection) + emailsPerPage
+                    })}
+                    scroll={false}
+                    className={buttonClasses('outline', 'row')}
+                  >
+                    {`Show more (${view.more} more)`}
+                  </Link>
+                </div>
+              ) : null}
+            </>
           )}
         </ActionAnswers>
       </div>
     </Card>
+  )
+}
+
+/**
+ * One email of the grid (GROS-INS-003): the top of its picture, large; or,
+ * without one, the start of its words. Then its subject, who sent it, Design
+ * or Text, when, a best pick's reason, and its one action.
+ */
+function EmailCard({
+  item,
+  view,
+  timezone
+}: {
+  item: LibraryItem
+  view: InspirationView
+  timezone: string
+}) {
+  const followed = view.followed.includes(item.domain ?? '')
+  // UI-USE: Create email follows an email of a brand the workspace follows
+  // (its tagged sections); an email the owner added has none, so it gets no
+  // button here. A brand of the niche or a best pick is followed first
+  // (GROS-INS-002).
+  const usable =
+    item.source === 'competitor' &&
+    (view.selection.source === 'competitors' || followed)
+  const action = !view.owner ? null : usable ? (
+    <ButtonLink
+      href={referenceHref(item) as Route}
+      label="Use this design"
+      kind="outline"
+      size="row"
+    />
+  ) : view.selection.source !== 'competitors' &&
+    item.domain &&
+    view.slotsLeft > 0 ? (
+    <ActionButton
+      action={trackDomain}
+      label="Follow"
+      kind="outline"
+      size="row"
+      spokenLabel={`Follow: ${item.from || item.domain}`}
+      fields={{ domain: item.domain }}
+    />
+  ) : null
+  return (
+    <li className="flex flex-col gap-[var(--space-3)]">
+      {item.screenshot ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a signed, stored picture, sized by CSS
+        <img
+          src={item.screenshot.url}
+          alt={`Screenshot of ${item.title}`}
+          loading="lazy"
+          className="h-[24rem] w-full rounded-[var(--radius-md)] bg-[var(--white)] object-cover object-top"
+        />
+      ) : (
+        <div
+          aria-hidden
+          className="type-caption h-[24rem] w-full overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)] p-[var(--space-4)] break-words whitespace-pre-line text-[var(--ink-soft)]"
+        >
+          {item.text.slice(0, 900)}
+        </div>
+      )}
+      <div className="flex flex-col gap-[var(--space-1)]">
+        <p className="type-body-strong break-words">{item.title}</p>
+        <p className="type-caption break-words text-[var(--stone)]">
+          {[
+            item.from,
+            formatWord[item.format],
+            arrived(item.at, timezone),
+            item.source === 'import' ? 'Added by you' : '',
+            item.sample ? 'Sample' : ''
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {item.note ? (
+          <p className="type-caption break-words">{`Why we picked it: ${item.note}`}</p>
+        ) : null}
+      </div>
+      {action ? <div>{action}</div> : null}
+    </li>
   )
 }
