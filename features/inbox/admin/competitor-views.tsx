@@ -171,7 +171,6 @@ const typeWords = (email: AdminEmail) =>
  * best pick's reason opens only when asked for (a native disclosure).
  */
 function EmailTile({ email }: { email: AdminEmail }) {
-  const name = `“${email.subject}”`
   return (
     <li className="gros-tile flex flex-col gap-[var(--space-4)] rounded-[var(--radius-md)] bg-[var(--mist)]">
       <div className="flex flex-col gap-[var(--space-1)]">
@@ -192,6 +191,16 @@ function EmailTile({ email }: { email: AdminEmail }) {
           <p className="type-caption break-words">{`Best pick: ${email.pick}`}</p>
         ) : null}
       </div>
+      <EmailActions email={email} />
+    </li>
+  )
+}
+
+/** Email tools shared by the curated and legacy diagnostic views. */
+export function EmailActions({ email }: { email: AdminEmail }) {
+  const name = `“${email.subject}”`
+  return (
+    <>
       <div className="flex flex-wrap items-end gap-[var(--space-5)]">
         <ActionButton
           action={inboxAdminAction}
@@ -275,7 +284,7 @@ function EmailTile({ email }: { email: AdminEmail }) {
           </div>
         </details>
       )}
-    </li>
+    </>
   )
 }
 

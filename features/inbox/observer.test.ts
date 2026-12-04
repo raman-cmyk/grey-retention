@@ -6,6 +6,7 @@ const service = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: service }))
 import {
   selectedObserverRows,
+  selectedObserverBrands,
   observerSelection,
   selectionVersion,
   type ObserverEmail
@@ -78,6 +79,21 @@ const brandRow = (rating: unknown = 'Exemplary', reviewer = 'Reviewer') => [
 ]
 
 describe('brand ratings decide (GROS-INS-003)', () => {
+  it('lists an Exemplary brand before any email exists, and removes it when approval changes', () => {
+    expect(selectedObserverBrands([brandHeaders, brandRow()])).toEqual([
+      { id: 'brand-1', domain: entry.domain }
+    ])
+    expect(selectedObserverBrands([brandHeaders, brandRow('Good')])).toEqual([])
+    expect(
+      selectedObserverBrands([brandHeaders, brandRow('Exemplary', ' ')])
+    ).toEqual([])
+    expect(
+      selectedObserverBrands([brandHeaders, brandRow(), brandRow()])
+    ).toEqual([])
+    expect(() => selectedObserverBrands([[]])).toThrow(
+      'observer_sheet_unavailable'
+    )
+  })
   it('inherits a named brand rating for existing and newly collected emails', () => {
     const inherited = row('', '')
     const newer = [...inherited]
@@ -242,7 +258,8 @@ describe('Observer human selection', () => {
       },
       urls: string[] = [],
       claims: unknown[] = []
-    let brandRating = 'Exemplary'
+    let brandRating = 'Exemplary',
+      includeEmail = true
     const request = vi.fn(
       async (url: string | URL | Request, init?: RequestInit) => {
         urls.push(String(url))
@@ -275,7 +292,7 @@ describe('Observer human selection', () => {
         expect(decodeURIComponent(String(url))).toContain('A6:V1000')
         return Response.json({
           valueRanges: [
-            { values: [headers, row('', '')] },
+            { values: includeEmail ? [headers, row('', '')] : [headers] },
             { values: [brandHeaders, brandRow(brandRating)] }
           ]
         })
@@ -283,9 +300,20 @@ describe('Observer human selection', () => {
     )
     const source = observerSelection(env, request as typeof fetch)
     expect(await source.read()).toEqual([entry])
+    expect(await source.readCatalog()).toEqual({
+      emails: [entry],
+      brands: [{ id: 'brand-1', domain: entry.domain }]
+    })
+    includeEmail = false
+    expect(await source.readCatalog()).toEqual({
+      emails: [],
+      brands: [{ id: 'brand-1', domain: entry.domain }]
+    })
+    includeEmail = true
     expect(await source.read()).toEqual([entry])
     brandRating = 'Good'
     expect(await source.read()).toEqual([])
+    expect(await source.readCatalog()).toEqual({ emails: [], brands: [] })
     expect(urls.filter((u) => u.includes('fields=sheets'))).toHaveLength(1)
     expect(urls.filter((u) => u.includes('oauth2.'))).toHaveLength(1)
     expect(claims[0]).toMatchObject({

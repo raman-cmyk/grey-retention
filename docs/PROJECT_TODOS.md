@@ -153,3 +153,7 @@ Owner answered the nine questions of the email design plan and the Brand rebuild
 ### 5 December 2026 (original inbox previews)
 
 GROS-OBS-005 — implemented, in review: show the emails as received, with their original design, images and full-length view. Owner pointed to the direct HTML previews at demo.gravtyretention.com and confirmed that previews must not depend on downloading image archives or screenshot processing. Preserve current workspace visibility and human approval gates.
+
+### 5 December 2026 (clean competitor admin)
+
+GROS-ADM-006 — implemented, in review: rethink Admin → Inbox around automatically listed Exemplary brands from the Sheet, immediate niche selection, and their original emails. Clear unrelated sender backlog from the main experience. Keep one compact sync status, brand/email/request views and only relevant actions; move legacy setup and processing details out of the main flow.
