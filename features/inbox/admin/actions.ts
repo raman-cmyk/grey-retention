@@ -5,7 +5,13 @@ import type { FormResult } from '@/components/ui/action-form'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { runInboxStep } from '../step'
+import { inboxConfig } from '../config'
+import {
+  pollWhileMore,
+  runInboxStep,
+  syncNowPollMs,
+  syncNowStepMs
+} from '../step'
 import { syncWords } from './sync-words'
 
 const domain = z
@@ -93,10 +99,17 @@ export async function inboxAdminAction(
   const x = parsed.data
   if (x.kind === 'sync_now') {
     // The scheduled sweep's own inbox step, now: the same lease keeps two
-    // reads from overlapping, and it never takes more than 18 seconds.
+    // reads from overlapping. It reads again while more emails are waiting
+    // (up to 30 seconds), so a backlog of approved emails comes in with a
+    // few presses instead of one email a press.
     const service = createServiceClient()
     if (!service) return { error: 'Server configuration unavailable.' }
-    const result = syncWords(await runInboxStep(service))
+    const result = syncWords(
+      await runInboxStep(service, inboxConfig(), {
+        timeoutMs: syncNowStepMs,
+        poll: (d, t) => pollWhileMore(d, t, Date.now() + syncNowPollMs)
+      })
+    )
     revalidatePath('/admin/inbox')
     return result
   }

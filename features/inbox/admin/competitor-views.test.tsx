@@ -7,10 +7,13 @@ import {
   BestPicks,
   BrandRequests,
   CollectorCard,
+  ObserverBrands,
   RecentEmails,
   SenderRegistry,
-  collectorWords
+  collectorWords,
+  missingWords
 } from './competitor-views'
+import type { ObserverBrandRow } from './observer-brands'
 import type { DirectoryBrand } from './data'
 
 afterEach(cleanup)
@@ -297,5 +300,82 @@ describe('GROS best picks and senders (GROS-INS-003)', () => {
     ).toEqual(['Choose a brand', 'Northwind Outdoor (northwind.com)'])
     expect(mapped).toHaveTextContent('Goes to Northwind Outdoor')
     expect(within(mapped!).queryByRole('button')).toBeNull()
+  })
+})
+
+describe('ObserverBrands (owner request, 4 Dec 2026)', () => {
+  const held: ObserverBrandRow = {
+    domain: 'skincare.example',
+    name: 'Skincare Example',
+    approved: 29,
+    collected: 29,
+    niche: 'beauty',
+    aliasSlug: 'observer-abc',
+    inGros: true
+  }
+  const waiting: ObserverBrandRow = {
+    domain: 'bags.example',
+    name: 'bags.example',
+    approved: 10,
+    collected: 0,
+    niche: null,
+    aliasSlug: 'observer-def',
+    inGros: false
+  }
+
+  it('lists each Exemplary brand with its approved and read emails and a niche to save', () => {
+    render(
+      <ObserverBrands data={{ state: 'ready', brands: [held, waiting] }} />
+    )
+    const card = region('Brands rated Exemplary in the Observer Sheet')
+    expect(
+      within(card).getByRole('heading', {
+        name: 'Brands rated Exemplary in the Observer Sheet (2)'
+      })
+    ).toBeTruthy()
+    expect(
+      within(card).getByText(/29 emails approved in the Sheet/)
+    ).toBeTruthy()
+    expect(within(card).getByText(/Not in GROS yet/)).toBeTruthy()
+    expect(within(card).getByText(/0 read by GROS/)).toBeTruthy()
+    // One niche picker per brand, saved with its domain and +alias.
+    expect(
+      within(card).getByRole('button', { name: 'Save niche: bags.example' })
+    ).toBeTruthy()
+    expect(
+      within(card).getByRole('button', { name: 'Save niche: Skincare Example' })
+    ).toBeTruthy()
+    // The 10 emails not read yet, and what to do.
+    expect(
+      within(card).getByText(/10 approved emails are not read by GROS yet/)
+    ).toBeTruthy()
+  })
+
+  it('says how many approved emails are missing, or nothing when all are in', () => {
+    expect(missingWords({ state: 'ready', brands: [held] })).toBeNull()
+    expect(
+      missingWords({ state: 'ready', brands: [{ ...held, collected: 28 }] })
+    ).toMatch(
+      /^1 approved email is not read by GROS yet\..*Grey Observer’s Gmail\.$/
+    )
+    expect(missingWords({ state: 'off' })).toBeNull()
+    expect(missingWords(null)).toBeNull()
+  })
+
+  it('says when the Observer source is off, or the Sheet or database cannot be read', () => {
+    render(<ObserverBrands data={{ state: 'off' }} />)
+    expect(screen.getByText(/OBSERVER_SOURCE=sheet/)).toBeTruthy()
+    cleanup()
+    render(<ObserverBrands data={{ state: 'unavailable' }} />)
+    expect(screen.getByText(/could not be read just now/)).toBeTruthy()
+    cleanup()
+    render(<ObserverBrands data={{ state: 'ready', brands: [] }} />)
+    expect(screen.getByText(/No brand is rated Exemplary/)).toBeTruthy()
+    cleanup()
+    // The database could not be read: no list, and how to try again.
+    render(<ObserverBrands data={null} />)
+    expect(
+      screen.getByText(/What GROS holds of these brands could not be read/)
+    ).toBeTruthy()
   })
 })

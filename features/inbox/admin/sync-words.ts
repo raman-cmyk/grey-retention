@@ -27,7 +27,9 @@ export function syncWords(step: InboxStep): FormResult {
       run.unassigned
         ? `${emails(run.unassigned)} from senders with no brand yet (see the sender list).`
         : '',
-      run.more ? 'More are waiting; they come in the next read.' : ''
+      run.more
+        ? 'More are waiting: press Sync now again, or they come in the next scheduled read.'
+        : ''
     ]
       .filter(Boolean)
       .join(' ')

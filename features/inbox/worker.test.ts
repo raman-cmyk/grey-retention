@@ -90,8 +90,12 @@ function database(
         case 'advance_inbox_cursor':
           if (options.advanceError)
             return { data: null, error: options.advanceError }
+          // As in SQL: a new validity starts the position again.
+          cursor.lastUid =
+            cursor.uidValidity === Number(args.uid_validity)
+              ? Math.max(cursor.lastUid, Number(args.last_seen))
+              : Number(args.last_seen)
           cursor.uidValidity = Number(args.uid_validity)
-          cursor.lastUid = Math.max(cursor.lastUid, Number(args.last_seen))
           return { data: null, error: null }
         default:
           return { data: null, error: null }
@@ -480,6 +484,68 @@ describe('pollInbox', () => {
     })
     expect(run).toMatchObject({ state: 'done', more: true })
     expect(db.cursor.lastUid).toBe(1)
+  })
+
+  it('still reads the first listed message when the listing alone used the time', async () => {
+    let t = 0
+    const db = database()
+    const run = await pollInbox(db as unknown as Db, fakeInboundTransport(), {
+      now: () => (t += 30_000),
+      limits: { budgetMs: 20_000 }
+    })
+    expect(run).toMatchObject({ state: 'done', more: true })
+    expect(db.cursor.lastUid).toBe(1)
+  })
+
+  it('says there is more while listed messages wait, even when the listing said no more', async () => {
+    let t = 0
+    const db = database()
+    const inner = fakeInboundTransport()
+    const transport: InboundCaptureTransport = {
+      ...inner,
+      async open() {
+        const session = await inner.open()
+        return {
+          ...session,
+          async list(cursor, limit) {
+            return { ...(await session.list(cursor, limit)), more: false }
+          }
+        }
+      }
+    }
+    const run = await pollInbox(db as unknown as Db, transport, {
+      now: () => (t += 15_000),
+      limits: { budgetMs: 20_000 }
+    })
+    expect(run).toMatchObject({ state: 'done', more: true })
+    expect(db.cursor.lastUid).toBe(1)
+  })
+
+  it('starts the cursor again when the validity changed and nothing new was listed', async () => {
+    // e.g. the Observer selection changed: its old position means nothing.
+    const db = database({ cursor: { uidValidity: 7, lastUid: 500 } })
+    const transport: InboundCaptureTransport = {
+      kind: 'gmail_imap',
+      mailbox: 'gmail',
+      synthetic: false,
+      base: { local: 'capture', domain: 'gmail.com' },
+      open: async () => ({
+        list: async () => ({
+          uidValidity: 8,
+          messages: [],
+          scannedThrough: 300,
+          more: false
+        }),
+        fetchRaw: vi.fn(),
+        markProcessed: async () => {},
+        close: async () => {}
+      })
+    }
+    expect(await pollInbox(db as unknown as Db, transport)).toMatchObject({
+      state: 'done',
+      more: false
+    })
+    expect(db.cursor).toEqual({ uidValidity: 8, lastUid: 300 })
   })
 
   it('keeps a message the database refuses for a person and goes on to the next', async () => {

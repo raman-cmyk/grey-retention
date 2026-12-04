@@ -7,7 +7,13 @@ import {
   type InboundCaptureTransport,
   type InboundSession
 } from '@/lib/providers/inbound-capture'
-import { aliasSlug, messageKey, senderDomain, sha256 } from './addresses'
+import {
+  aliasSlug,
+  messageKey,
+  observerAliasSlug,
+  senderDomain,
+  sha256
+} from './addresses'
 import { maxMessageBytes, readInboxMessage } from './mime'
 import { inboxSignal, type InboxSignal } from './signals'
 
@@ -118,8 +124,10 @@ export async function pollInbox(
           synthetic: transport.synthetic
         }
       })
-    for (const item of listing.messages) {
-      if (now() - started >= limits.budgetMs) break
+    for (const [index, item] of listing.messages.entries()) {
+      // The first listed message always starts, so a slow listing still
+      // moves the cursor and a poll that says "more" makes progress.
+      if (now() - started >= limits.budgetMs && index > 0) break
       // Without its bytes an oversized message is keyed by the server's id.
       let msg: Record<string, unknown> = {
         kind: 'too_large',
@@ -200,8 +208,7 @@ export async function pollInbox(
             .maybeSingle()
           if (existing.error) throw existing.error
           selectedAlias =
-            existing.data?.alias_slug ??
-            'observer-' + sha256(selectedDomain).slice(0, 24)
+            existing.data?.alias_slug ?? observerAliasSlug(selectedDomain)
           // GROS-INS-002: a brand with an approved Observer original is one
           // Observer is subscribed to (a request is fulfilled), so it counts
           // as subscribed for following and for "Your niche".
@@ -320,10 +327,16 @@ export async function pollInbox(
       if (moved.error) throw moved.error
       done.push(item.uid)
     }
+    // After a validity change the old position means nothing: the
+    // cursor starts again from the beginning of the new listing.
+    const sameValidity =
+      (job.context.uidValidity ?? null) === listing.uidValidity
+    const position =
+      done.at(-1) ?? (sameValidity ? (job.context.lastUid ?? 0) : 0)
     if (
       done.length === listing.messages.length &&
       listing.scannedThrough != null &&
-      listing.scannedThrough > (done.at(-1) ?? job.context.lastUid ?? 0)
+      listing.scannedThrough > position
     ) {
       const moved = await db.rpc('advance_inbox_cursor', {
         ...lease,
@@ -332,10 +345,11 @@ export async function pollInbox(
       })
       if (moved.error) throw moved.error
     }
+    // Listed messages left for later are always "more", whatever the
+    // listing said about the mailbox beyond them.
     const more =
-      listing.more ??
-      (done.length < listing.messages.length ||
-        listing.messages.length === limits.messagesPerPoll)
+      done.length < listing.messages.length ||
+      (listing.more ?? listing.messages.length === limits.messagesPerPoll)
     const finished = await db.rpc('finish_platform_job', {
       ...lease,
       outcome: { ...counts, more }

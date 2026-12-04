@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
+import type { InboundCaptureTransport } from '@/lib/providers/inbound-capture'
 import { logger } from '@/lib/logger'
 import { keepInboxImages, type AssetsRun } from './assets'
 import { inboxConfig, type InboxConfig } from './config'
@@ -18,6 +19,50 @@ import { pollInbox, type InboxRun } from './worker'
 
 /** The longest the sweep waits for the inbox before the workspace jobs. */
 export const inboxStepMs = 18_000
+/**
+ * Sync now (Admin → Inbox) reads again while more emails are waiting, for
+ * up to this long, and waits at most `syncNowStepMs` for the whole step:
+ * well inside the page's 60-second limit.
+ */
+export const syncNowPollMs = 20_000
+export const syncNowStepMs = 40_000
+
+/**
+ * Polls the inbox again while it says more is waiting and `until` has not
+ * passed, adding up what the polls did. An answer other than done (busy,
+ * paused, failed or thrown) ends it: that answer when nothing was read
+ * yet, or else the sum so far with more still waiting.
+ */
+export async function pollWhileMore(
+  db: SupabaseClient<Database>,
+  transport: InboundCaptureTransport,
+  until: number,
+  poll: typeof pollInbox = pollInbox,
+  now: () => number = Date.now
+): Promise<InboxRun> {
+  let total: Extract<InboxRun, { state: 'done' }> | null = null
+  do {
+    let run: InboxRun
+    try {
+      run = await poll(db, transport)
+    } catch (error) {
+      if (!total) throw error
+      return { ...total, more: true }
+    }
+    if (run.state !== 'done') return total ? { ...total, more: true } : run
+    total = total
+      ? {
+          state: 'done',
+          recorded: total.recorded + run.recorded,
+          duplicates: total.duplicates + run.duplicates,
+          unassigned: total.unassigned + run.unassigned,
+          skipped: total.skipped + run.skipped,
+          more: run.more
+        }
+      : run
+  } while (total.more && now() < until)
+  return total
+}
 /** No new email's images are started after this long into the step. */
 export const assetsUntilMs = 15_000
 

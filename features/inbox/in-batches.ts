@@ -4,19 +4,23 @@
  * does, `observer-access.ts`).
  */
 export const idsPerRead = 100
+/** Observer transport ids are up to 89 characters: half as many a read. */
+export const transportIdsPerRead = 50
 
 /**
- * The rows whose ids are in `ids`, read `idsPerRead` at a time (each with
- * `read`) and joined in batch order. The first failed read fails the whole
- * read. No ids, no read.
+ * The rows whose ids are in `ids`, read `size` (default `idsPerRead`) at a
+ * time (each with `read`) and joined in batch order. Long ids (Observer's
+ * `observer:` transport ids) take a smaller size. The first failed read
+ * fails the whole read. No ids, no read.
  */
 export async function readInBatches<T, E>(
   ids: readonly string[],
-  read: (batch: string[]) => PromiseLike<{ data: T[] | null; error: E | null }>
+  read: (batch: string[]) => PromiseLike<{ data: T[] | null; error: E | null }>,
+  size: number = idsPerRead
 ): Promise<{ data: T[]; error: null } | { data: null; error: E }> {
   const batches: string[][] = []
-  for (let i = 0; i < ids.length; i += idsPerRead)
-    batches.push(ids.slice(i, i + idsPerRead))
+  for (let i = 0; i < ids.length; i += size)
+    batches.push(ids.slice(i, i + size))
   const results = await Promise.all(batches.map((batch) => read(batch)))
   for (const result of results)
     if (result.error) return { data: null, error: result.error }
