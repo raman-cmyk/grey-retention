@@ -503,13 +503,19 @@ function EmailCard({
   return (
     <li className="flex flex-col gap-[var(--space-3)]">
       {item.screenshot ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a signed, stored picture, sized by CSS
-        <img
-          src={item.screenshot.url}
-          alt={`Screenshot of ${item.title}`}
-          loading="lazy"
-          className="h-[24rem] w-full rounded-[var(--radius-md)] bg-[var(--white)] object-cover object-top"
-        />
+        // The email's full width from its top: a long one is cut at the
+        // bottom, a short one is never cropped at the sides.
+        <div className="h-[24rem] w-full overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)]">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a signed, stored picture, sized by CSS */}
+          <img
+            src={item.screenshot.url}
+            alt={`Screenshot of ${item.title}`}
+            loading="lazy"
+            width={item.screenshot.width}
+            height={item.screenshot.height}
+            className="block h-auto w-full"
+          />
+        </div>
       ) : (
         <div
           aria-hidden
