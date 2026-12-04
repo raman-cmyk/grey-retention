@@ -7,7 +7,13 @@ import {
   type InboundCaptureTransport,
   type InboundSession
 } from '@/lib/providers/inbound-capture'
-import { aliasSlug, messageKey, senderDomain, sha256 } from './addresses'
+import {
+  aliasSlug,
+  messageKey,
+  observerAliasSlug,
+  senderDomain,
+  sha256
+} from './addresses'
 import { maxMessageBytes, readInboxMessage } from './mime'
 import { inboxSignal, type InboxSignal } from './signals'
 
@@ -200,8 +206,7 @@ export async function pollInbox(
             .maybeSingle()
           if (existing.error) throw existing.error
           selectedAlias =
-            existing.data?.alias_slug ??
-            'observer-' + sha256(selectedDomain).slice(0, 24)
+            existing.data?.alias_slug ?? observerAliasSlug(selectedDomain)
           // GROS-INS-002: a brand with an approved Observer original is one
           // Observer is subscribed to (a request is fulfilled), so it counts
           // as subscribed for following and for "Your niche".

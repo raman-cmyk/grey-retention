@@ -7,9 +7,17 @@ vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => supabase)
 const sync = vi.hoisted(() => ({
   runInboxStep: vi.fn(),
-  createServiceClient: vi.fn()
+  pollWhileMore: vi.fn(),
+  createServiceClient: vi.fn(),
+  config: { ready: true, transport: { kind: 'gmail_imap' } }
 }))
-vi.mock('../step', () => ({ runInboxStep: sync.runInboxStep }))
+vi.mock('../step', () => ({
+  runInboxStep: sync.runInboxStep,
+  pollWhileMore: sync.pollWhileMore,
+  syncNowPollMs: 30_000,
+  syncNowStepMs: 50_000
+}))
+vi.mock('../config', () => ({ inboxConfig: () => sync.config }))
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: sync.createServiceClient
 }))
@@ -248,7 +256,18 @@ describe('inboxAdminAction: competitor tools (GROS-INS-003)', () => {
       message:
         'Read the inbox: 3 emails new. 1 email from senders with no brand yet (see the sender list).'
     })
-    expect(sync.runInboxStep).toHaveBeenCalledWith(service)
+    expect(sync.runInboxStep).toHaveBeenCalledWith(service, sync.config, {
+      timeoutMs: 50_000,
+      poll: expect.any(Function)
+    })
+    // Its poll reads again while more is waiting, for up to 30 seconds.
+    const poll = sync.runInboxStep.mock.calls[0][2].poll
+    const before = Date.now()
+    await poll('db', 'transport')
+    const [d, t, until] = sync.pollWhileMore.mock.calls[0]
+    expect([d, t]).toEqual(['db', 'transport'])
+    expect(until).toBeGreaterThanOrEqual(before + 30_000)
+    expect(until).toBeLessThanOrEqual(Date.now() + 30_000)
     expect(revalidatePath).toHaveBeenCalledWith('/admin/inbox')
     auth.requireRequestContext.mockRejectedValue(new Error('NEXT_REDIRECT'))
     sync.runInboxStep.mockClear()

@@ -12,6 +12,12 @@ export type ObserverEmail = {
   messageId: string
 }
 export type ObserverSelection = { read(): Promise<ObserverEmail[]> }
+/** A brand Observer's people rate Exemplary, and its approved emails. */
+export type ObserverBrand = { domain: string; emails: number }
+export type ObserverOverview = {
+  emails: ObserverEmail[]
+  brands: ObserverBrand[]
+}
 const schema = 'observer-email-review-v1'
 const idShape = /^[a-zA-Z0-9_-]{1,80}$/
 const domainShape = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/
@@ -51,6 +57,27 @@ function brandRatings(values?: unknown[][]) {
   }
   return out
 }
+/**
+ * The brands rated Exemplary with a reviewer in the Brand ratings tab (even
+ * before any email of theirs is approved), each with how many of `emails`
+ * (the approved ones) are its; without that tab, the brands of the approved
+ * emails. By domain. Pure.
+ */
+export function approvedObserverBrands(
+  emails: readonly ObserverEmail[],
+  brandValues?: unknown[][]
+): ObserverBrand[] {
+  const counts = new Map<string, number>()
+  for (const e of emails) counts.set(e.domain, (counts.get(e.domain) ?? 0) + 1)
+  const domains = new Set(counts.keys())
+  if (brandValues)
+    for (const b of brandRatings(brandValues).values())
+      if (b.rating === 'Exemplary' && b.reviewer) domains.add(b.domain)
+  return [...domains]
+    .sort()
+    .map((domain) => ({ domain, emails: counts.get(domain) ?? 0 }))
+}
+
 export const observerEnabled = (
   env: Record<string, string | undefined> = process.env
 ) => !!env.OBSERVER_SOURCE?.trim() && env.OBSERVER_SOURCE.trim() !== 'off'
@@ -137,7 +164,7 @@ export function selectedObserverRows(
 export function observerSelection(
   env: Record<string, string | undefined> = process.env,
   request: typeof fetch = fetch
-): ObserverSelection {
+): ObserverSelection & { overview(): Promise<ObserverOverview> } {
   if (env.OBSERVER_SOURCE?.trim() && env.OBSERVER_SOURCE.trim() !== 'sheet')
     throw failed()
   let credential: { client_email: string; private_key: string }
@@ -204,68 +231,76 @@ export function observerSelection(
       throw failed()
     }
   }
+  /** Both tabs' values, read fresh (the brand tab only when present). */
+  const tabs = async () => {
+    const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + sheet
+    metadataRead ??= read(
+      base + '?fields=sheets(properties(title,gridProperties))'
+    ).catch((error) => {
+      metadataRead = undefined
+      throw error
+    })
+    const metadata = await metadataRead
+    const grid = metadata.sheets?.find(
+      (s: { properties: { title: string } }) =>
+        s.properties.title === 'Email review'
+    )?.properties.gridProperties
+    if (!grid || grid.columnCount < 22 || grid.rowCount < 6) throw failed()
+    const brandGrid = metadata.sheets?.find(
+      (s: { properties: { title: string } }) =>
+        s.properties.title === 'Brand ratings'
+    )?.properties.gridProperties
+    if (brandGrid && (brandGrid.columnCount < 9 || brandGrid.rowCount < 6))
+      throw failed()
+    const values: unknown[][] = [],
+      brands: unknown[][] = [],
+      pages: { range: string; brand: boolean }[] = []
+    for (const spec of [
+      { title: 'Email review', grid, last: 'V', brand: false },
+      ...(brandGrid
+        ? [
+            {
+              title: 'Brand ratings',
+              grid: brandGrid,
+              last: 'I',
+              brand: true
+            }
+          ]
+        : [])
+    ])
+      for (let first = 6; first <= spec.grid.rowCount; first += 5000)
+        pages.push({
+          range: `'${spec.title}'!A${first}:${spec.last}${Math.min(first + 4999, spec.grid.rowCount)}`,
+          brand: spec.brand
+        })
+    for (let i = 0; i < pages.length; i += 4) {
+      const batch = pages.slice(i, i + 4),
+        response = await read(
+          base +
+            '/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&' +
+            batch.map((p) => 'ranges=' + encodeURIComponent(p.range)).join('&')
+        )
+      if (
+        !Array.isArray(response.valueRanges) ||
+        response.valueRanges.length !== batch.length
+      )
+        throw failed()
+      for (let j = 0; j < batch.length; j++)
+        (batch[j].brand ? brands : values).push(
+          ...(response.valueRanges[j].values ?? [])
+        )
+    }
+    return { values, brands: brandGrid ? brands : undefined }
+  }
   return {
     async read() {
-      const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + sheet
-      metadataRead ??= read(
-        base + '?fields=sheets(properties(title,gridProperties))'
-      ).catch((error) => {
-        metadataRead = undefined
-        throw error
-      })
-      const metadata = await metadataRead
-      const grid = metadata.sheets?.find(
-        (s: { properties: { title: string } }) =>
-          s.properties.title === 'Email review'
-      )?.properties.gridProperties
-      if (!grid || grid.columnCount < 22 || grid.rowCount < 6) throw failed()
-      const brandGrid = metadata.sheets?.find(
-        (s: { properties: { title: string } }) =>
-          s.properties.title === 'Brand ratings'
-      )?.properties.gridProperties
-      if (brandGrid && (brandGrid.columnCount < 9 || brandGrid.rowCount < 6))
-        throw failed()
-      const values: unknown[][] = [],
-        brands: unknown[][] = [],
-        pages: { range: string; brand: boolean }[] = []
-      for (const spec of [
-        { title: 'Email review', grid, last: 'V', brand: false },
-        ...(brandGrid
-          ? [
-              {
-                title: 'Brand ratings',
-                grid: brandGrid,
-                last: 'I',
-                brand: true
-              }
-            ]
-          : [])
-      ])
-        for (let first = 6; first <= spec.grid.rowCount; first += 5000)
-          pages.push({
-            range: `'${spec.title}'!A${first}:${spec.last}${Math.min(first + 4999, spec.grid.rowCount)}`,
-            brand: spec.brand
-          })
-      for (let i = 0; i < pages.length; i += 4) {
-        const batch = pages.slice(i, i + 4),
-          response = await read(
-            base +
-              '/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&' +
-              batch
-                .map((p) => 'ranges=' + encodeURIComponent(p.range))
-                .join('&')
-          )
-        if (
-          !Array.isArray(response.valueRanges) ||
-          response.valueRanges.length !== batch.length
-        )
-          throw failed()
-        for (let j = 0; j < batch.length; j++)
-          (batch[j].brand ? brands : values).push(
-            ...(response.valueRanges[j].values ?? [])
-          )
-      }
-      return selectedObserverRows(values, brandGrid ? brands : undefined)
+      const { values, brands } = await tabs()
+      return selectedObserverRows(values, brands)
+    },
+    async overview() {
+      const { values, brands } = await tabs()
+      const emails = selectedObserverRows(values, brands)
+      return { emails, brands: approvedObserverBrands(emails, brands) }
     }
   }
 }

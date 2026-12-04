@@ -74,3 +74,10 @@ export function messageKey(
 }
 
 export { sha256 }
+
+/**
+ * The +alias GROS gives a brand it first meets through Grey Observer (its
+ * first approved email, or its niche saved on Admin → Inbox). Pure.
+ */
+export const observerAliasSlug = (domain: string) =>
+  'observer-' + sha256(domain).slice(0, 24)

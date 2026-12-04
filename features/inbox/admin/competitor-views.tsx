@@ -13,6 +13,8 @@ import type {
   InboxSender
 } from './competitors'
 import type { DirectoryBrand } from './data'
+import type { ObserverBrandsData } from './observer-brands'
+import { NichePicker, nicheWords } from './views'
 
 /** A day and time in words, in UTC: 4 Dec 2026, 14:05. */
 const when = (iso: string | null) =>
@@ -434,6 +436,85 @@ export function SenderRegistry({
             </RowList>
           )}
         </ActionAnswers>
+      </div>
+    </Card>
+  )
+}
+
+/**
+ * The approved emails GROS does not hold yet, and what to do, in words.
+ * Null when every approved email is in. Pure, for tests.
+ */
+export function missingWords(data: ObserverBrandsData) {
+  if (data.state !== 'ready') return null
+  const missing = data.brands.reduce(
+    (n, b) => n + Math.max(0, b.approved - b.collected),
+    0
+  )
+  return missing
+    ? `${count(missing, 'approved email is', 'approved emails are')} not in GROS yet. Press Sync now (Collector inbox) to bring them in. If Sync now brings in none, the server reads a Gmail that does not hold them: INBOX_IMAP_USER in Vercel must be Grey Observer’s Gmail.`
+    : null
+}
+
+/**
+ * Every brand Grey Observer's people rate Exemplary, straight from the
+ * Sheet (owner request, 4 Dec 2026), even before GROS holds any of its
+ * emails: how many emails the Sheet approves and how many GROS holds, and
+ * its niche. Saving a niche adds the brand to GROS if it is not there yet;
+ * stores of that niche then see its emails under Your niche.
+ */
+export function ObserverBrands({ data }: { data: ObserverBrandsData }) {
+  const brands = data.state === 'ready' ? data.brands : []
+  const label = 'Brands rated Exemplary in the Observer Sheet'
+  const title = data.state === 'ready' ? `${label} (${brands.length})` : label
+  const missing = missingWords(data)
+  return (
+    <Card label={label}>
+      <div className="flex flex-col gap-[var(--space-5)]">
+        <h2 className="type-heading">{title}</h2>
+        {data.state === 'off' ? (
+          <p className="type-body text-[var(--stone)]">
+            Grey Observer’s Sheet is off, so no real brand reaches stores. Turn
+            it on in Vercel with OBSERVER_SOURCE=sheet.
+          </p>
+        ) : data.state === 'unavailable' ? (
+          <p className="type-body text-[var(--stone)]">
+            The Observer Sheet could not be read just now. Reload the page to
+            try again.
+          </p>
+        ) : (
+          <>
+            <p className="type-body text-[var(--stone)]">
+              Choose each brand’s niche. Stores in that niche see its emails
+              under Your niche; stores that follow it see them under Your
+              competitors.
+            </p>
+            {missing ? <p className="type-body">{missing}</p> : null}
+            {brands.length === 0 ? (
+              <p className="type-body text-[var(--stone)]">
+                No brand is rated Exemplary in the Sheet yet.
+              </p>
+            ) : (
+              <RowList label="Exemplary brands">
+                {brands.map((b) => (
+                  <ListRow
+                    key={b.domain}
+                    thumbnail={null}
+                    title={b.name}
+                    wrap
+                    details={[
+                      b.name === b.domain ? '' : b.domain,
+                      `${count(b.approved, 'email', 'emails')} approved in the Sheet`,
+                      `${b.collected} in GROS`,
+                      b.inGros ? nicheWords(b.niche) : 'Not in GROS yet'
+                    ]}
+                    end={<NichePicker brand={b} />}
+                  />
+                ))}
+              </RowList>
+            )}
+          </>
+        )}
       </div>
     </Card>
   )

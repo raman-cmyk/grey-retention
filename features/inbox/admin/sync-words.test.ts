@@ -40,7 +40,7 @@ describe('syncWords (GROS-INS-003)', () => {
       )
     ).toEqual({
       message:
-        'Read the inbox: 1 email new. More are waiting; they come in the next read.'
+        'Read the inbox: 1 email new. More are waiting: press Sync now again, or they come in the next scheduled read.'
     })
     expect(syncWords(step({ state: 'busy' }))).toEqual({
       message: 'The inbox is being read right now. Reload in a minute.'

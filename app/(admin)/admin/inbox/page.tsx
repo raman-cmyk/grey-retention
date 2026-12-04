@@ -11,10 +11,12 @@ import {
   BestPicks,
   BrandRequests,
   CollectorCard,
+  ObserverBrands,
   RecentEmails,
   SenderRegistry
 } from '@/features/inbox/admin/competitor-views'
 import { inboxAdminData } from '@/features/inbox/admin/data'
+import { observerBrandsData } from '@/features/inbox/admin/observer-brands'
 import { createClient } from '@/lib/supabase/server'
 import {
   AddBrand,
@@ -23,21 +25,23 @@ import {
 } from '@/features/inbox/admin/views'
 
 export const metadata: Metadata = { title: 'Inspiration inbox' }
-/** Sync now reads the inbox in this page's action (at most 18 seconds). */
+/** Sync now reads the inbox in this page's action (at most 50 seconds). */
 export const maxDuration = 60
 
 /**
  * The inbox ops queue and the competitor brand directory (INB-004), the
  * block library's count (DES-ENGINE-004), and the competitor tools
- * (GROS-INS-003): the collector inbox with Sync now, the brands stores
+ * (GROS-INS-003): the collector inbox with Sync now, the brands rated
+ * Exemplary in the Observer Sheet with their niche, the brands stores
  * asked for, the latest emails to correct, pick or remove, the best picks
  * and every sender.
  */
 export default async function InboxAdminPage() {
   await requireRequestContext('admin')
-  const [data, competitors, member, blocks] = await Promise.all([
+  const [data, competitors, observer, member, blocks] = await Promise.all([
     inboxAdminData(),
     competitorAdminData().catch(() => null),
+    observerBrandsData().catch(() => null),
     adminAlsoMember(),
     createClient()
       .then((db) => (db ? readBlockLibraryCount(db) : null))
@@ -56,6 +60,7 @@ export default async function InboxAdminPage() {
           {competitors ? (
             <CollectorCard collector={competitors.collector} />
           ) : null}
+          <ObserverBrands data={observer ?? { state: 'unavailable' }} />
           <OpsQueue tasks={data.tasks} brands={data.brands} />
           {competitors ? (
             <>

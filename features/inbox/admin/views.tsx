@@ -250,7 +250,7 @@ const chosenNiche = (niche: string | null): Industry | null => {
 }
 
 /** A brand's niche in words: Supplements, or "Niche not set". */
-const nicheWords = (niche: string | null) => {
+export const nicheWords = (niche: string | null) => {
   const chosen = chosenNiche(niche)
   return chosen
     ? `Niche ${industryName(chosen)}`
@@ -265,7 +265,11 @@ const nicheWords = (niche: string | null) => {
  * (it outranks what its emails' labels say). Saved with the brand's own
  * website, +alias and name, so nothing else about the brand changes.
  */
-export function NichePicker({ brand }: { brand: DirectoryBrand }) {
+export function NichePicker({
+  brand
+}: {
+  brand: Pick<DirectoryBrand, 'domain' | 'aliasSlug' | 'name' | 'niche'>
+}) {
   return (
     <ActionButton
       action={inboxAdminAction}

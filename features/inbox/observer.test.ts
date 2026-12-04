@@ -5,12 +5,17 @@ vi.mock('server-only', () => ({}))
 const service = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: service }))
 import {
+  approvedObserverBrands,
   selectedObserverRows,
   observerSelection,
   selectionVersion,
   type ObserverEmail
 } from './observer-sheet'
-import { observerGmailTransport, type ObserverImap } from './observer-transport'
+import {
+  importedObserverIds,
+  observerGmailTransport,
+  type ObserverImap
+} from './observer-transport'
 import { observerAllowed } from './observer-access'
 import { messageKey } from './addresses'
 import { inboxConfig } from './config'
@@ -164,6 +169,56 @@ describe('brand ratings decide (GROS-INS-003)', () => {
   })
 })
 
+describe('the Exemplary brands of the Sheet (owner request, 4 Dec 2026)', () => {
+  const other = (id: string, domain: string, rating: string) => [
+    id,
+    domain,
+    rating,
+    'Reviewer',
+    '',
+    '',
+    '',
+    '',
+    'observer-brand-review-v1'
+  ]
+  it('lists every brand rated Exemplary with a reviewer, even with no approved email yet', () => {
+    const brands = [
+      brandHeaders,
+      brandRow(),
+      other('brand-2', 'later.example', 'Exemplary'),
+      other('brand-3', 'good.example', 'Good'),
+      [
+        'brand-4',
+        'unnamed.example',
+        'Exemplary',
+        ' ',
+        '',
+        '',
+        '',
+        '',
+        'observer-brand-review-v1'
+      ]
+    ]
+    const emails = selectedObserverRows([headers, row('', '')], brands)
+    expect(approvedObserverBrands(emails, brands)).toEqual([
+      { domain: 'later.example', emails: 0 },
+      { domain: entry.domain, emails: 1 }
+    ])
+  })
+  it('without the Brand ratings tab, lists the brands of the approved emails', () => {
+    const second = { ...entry, id: 'email-2' }
+    expect(
+      approvedObserverBrands([
+        entry,
+        second,
+        { ...entry, id: 'x', domain: 'a.example' }
+      ])
+    ).toEqual([
+      { domain: 'a.example', emails: 1 },
+      { domain: entry.domain, emails: 2 }
+    ])
+  })
+})
 describe('Observer human selection', () => {
   it('normalizes a legacy display-name sender without weakening human approval', () => {
     const legacy = row()
@@ -284,8 +339,14 @@ describe('Observer human selection', () => {
     const source = observerSelection(env, request as typeof fetch)
     expect(await source.read()).toEqual([entry])
     expect(await source.read()).toEqual([entry])
+    // Admin → Inbox lists the Exemplary brands with their approved emails.
+    expect(await source.overview()).toEqual({
+      emails: [entry],
+      brands: [{ domain: entry.domain, emails: 1 }]
+    })
     brandRating = 'Good'
     expect(await source.read()).toEqual([])
+    expect(await source.overview()).toEqual({ emails: [], brands: [] })
     expect(urls.filter((u) => u.includes('fields=sheets'))).toHaveLength(1)
     expect(urls.filter((u) => u.includes('oauth2.'))).toHaveLength(1)
     expect(claims[0]).toMatchObject({
@@ -422,6 +483,118 @@ describe('Sheet-selected Gmail transport', () => {
       (await session.list({ uidValidity: null, lastUid: 0 }, 25)).messages
     ).toEqual([])
     await session.close()
+  })
+})
+describe('emails GROS already holds (owner report, 4 Dec 2026)', () => {
+  const second: ObserverEmail = {
+    ...entry,
+    id: 'email-2',
+    gmailId: '1a20e93c8659942f'
+  }
+  it('passes over an approved email already collected without asking Gmail', async () => {
+    const client = fakeClient(mime()),
+      imported = vi.fn(async () => new Set(['observer:' + entry.id]))
+    const session = await observerGmailTransport(
+      { user: 'capture@gmail.com', password: 'a'.repeat(16) },
+      { read: async () => [second, entry] },
+      () => client as unknown as ObserverImap,
+      imported
+    ).open()
+    expect(imported).toHaveBeenCalledWith([
+      'observer:' + entry.id,
+      'observer:' + second.id
+    ])
+    const listing = await session.list({ uidValidity: null, lastUid: 0 }, 25)
+    // Only the email not yet held is looked up and listed.
+    expect(client.search).not.toHaveBeenCalledWith(
+      { emailId: BigInt('0x' + entry.gmailId).toString() },
+      { uid: true }
+    )
+    expect(client.search).toHaveBeenCalledWith(
+      { emailId: BigInt('0x' + second.gmailId).toString() },
+      { uid: true }
+    )
+    expect(listing.messages.map((m) => m.transportId)).toEqual([
+      'observer:' + second.id
+    ])
+    expect(listing).toMatchObject({ scannedThrough: 2, more: false })
+    await session.close()
+  })
+  it('looks in All Mail first and stops at a Gmail ID it found; a Message-ID is checked in every folder', async () => {
+    for (const legacy of [false, true]) {
+      const client = fakeClient(mime())
+      // Gmail may list the folders in any order.
+      client.list.mockImplementation(async () => [
+        { path: 'Trash', specialUse: '\\Trash' },
+        { path: 'Spam', specialUse: '\\Junk' },
+        { path: 'Archive', specialUse: '\\All' }
+      ])
+      const session = await observerGmailTransport(
+        { user: 'capture@gmail.com', password: 'a'.repeat(16) },
+        { read: async () => [legacy ? { ...entry, gmailId: '' } : entry] },
+        () => client as unknown as ObserverImap,
+        async () => new Set()
+      ).open()
+      const listing = await session.list({ uidValidity: null, lastUid: 0 }, 25)
+      expect(listing.messages).toHaveLength(1)
+      expect(client.getMailboxLock.mock.calls[0][0]).toBe('Archive')
+      expect(client.search).toHaveBeenCalledTimes(legacy ? 3 : 1)
+      await session.fetchRaw(1, 10000)
+      // The same folder is not locked again for its size or its download.
+      expect(client.getMailboxLock).toHaveBeenCalledTimes(legacy ? 4 : 1)
+      await session.close()
+    }
+  })
+  it('does not open Gmail when every approved email is already held', async () => {
+    const client = fakeClient(mime())
+    const session = await observerGmailTransport(
+      { user: 'capture@gmail.com', password: 'a'.repeat(16) },
+      { read: async () => [entry] },
+      () => client as unknown as ObserverImap,
+      async () => new Set(['observer:' + entry.id])
+    ).open()
+    expect(
+      await session.list({ uidValidity: null, lastUid: 0 }, 25)
+    ).toMatchObject({ messages: [], scannedThrough: 1, more: false })
+    expect(client.connect).not.toHaveBeenCalled()
+    expect(client.search).not.toHaveBeenCalled()
+    await session.close()
+  })
+  it('reads what is held 100 ids at a time with the server client, and fails the poll when that read fails', async () => {
+    const ids = Array.from({ length: 150 }, (_, i) => 'observer:e' + i)
+    const asked: string[][] = []
+    let fail = false
+    service.mockReturnValue({
+      from: (table: string) => {
+        expect(table).toBe('inbox_messages')
+        return {
+          select: () => ({
+            in: async (_column: string, batch: string[]) => {
+              asked.push(batch)
+              return fail
+                ? { data: null, error: { message: 'down' } }
+                : {
+                    data: batch
+                      .filter((id) => id.endsWith('7'))
+                      .map((transport_id) => ({ transport_id })),
+                    error: null
+                  }
+            }
+          })
+        }
+      }
+    })
+    const held = await importedObserverIds(ids)
+    expect(asked.map((b) => b.length)).toEqual([100, 50])
+    expect(held.size).toBe(15)
+    expect(held.has('observer:e7')).toBe(true)
+    fail = true
+    await expect(importedObserverIds(ids)).rejects.toThrow(
+      'observer_imported_unavailable'
+    )
+    // Without the server's client nothing is skipped.
+    service.mockReturnValue(null)
+    expect(await importedObserverIds(ids)).toEqual(new Set())
   })
 })
 describe('GROS display and use gates', () => {

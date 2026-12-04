@@ -6,7 +6,7 @@ const live = vi.hoisted(() => ({ inboxTagging: vi.fn() }))
 vi.mock('@/features/intelligence/live', () => live)
 import { sampleAsk } from '@/features/intelligence/passes'
 import { fakeInboundTransport } from './fake-transport'
-import { runInboxStep } from './step'
+import { pollWhileMore, runInboxStep } from './step'
 import type { pollInbox } from './worker'
 
 type Db = Parameters<typeof runInboxStep>[0]
@@ -226,5 +226,67 @@ describe('runInboxStep', () => {
       run: { state: 'busy' },
       assets: { state: 'failed', code: 'PGRST000' }
     })
+  })
+})
+
+describe('pollWhileMore (Sync now)', () => {
+  const done = (recorded: number, more: boolean) => ({
+    state: 'done' as const,
+    recorded,
+    duplicates: 1,
+    unassigned: 0,
+    skipped: 0,
+    more
+  })
+  const db = {} as never,
+    transport = fakeInboundTransport()
+
+  it('reads again while more is waiting, adding up what each read did', async () => {
+    const poll = vi
+      .fn()
+      .mockResolvedValueOnce(done(3, true))
+      .mockResolvedValueOnce(done(2, true))
+      .mockResolvedValueOnce(done(1, false))
+    expect(await pollWhileMore(db, transport, Infinity, poll)).toEqual({
+      state: 'done',
+      recorded: 6,
+      duplicates: 3,
+      unassigned: 0,
+      skipped: 0,
+      more: false
+    })
+    expect(poll).toHaveBeenCalledTimes(3)
+    expect(poll).toHaveBeenCalledWith(db, transport)
+  })
+
+  it('stops when its time is up, saying more is waiting', async () => {
+    let clock = 0
+    const poll = vi.fn(async () => {
+      clock += 20_000
+      return done(1, true)
+    })
+    expect(
+      await pollWhileMore(db, transport, 30_000, poll, () => clock)
+    ).toMatchObject({ recorded: 2, more: true })
+    expect(poll).toHaveBeenCalledTimes(2)
+  })
+
+  it('ends at a busy, paused or failed read: that answer first, else the sum so far', async () => {
+    const failed = { state: 'failed' as const, code: 'imap_auth_failed' }
+    expect(
+      await pollWhileMore(
+        db,
+        transport,
+        Infinity,
+        vi.fn(async () => failed)
+      )
+    ).toEqual(failed)
+    const poll = vi
+      .fn()
+      .mockResolvedValueOnce(done(4, true))
+      .mockResolvedValueOnce({ state: 'busy' })
+    expect(await pollWhileMore(db, transport, Infinity, poll)).toEqual(
+      done(4, true)
+    )
   })
 })
