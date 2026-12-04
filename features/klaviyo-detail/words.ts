@@ -4,7 +4,7 @@ import type {
   KlaviyoList
 } from '@/lib/providers/klaviyo-read'
 
-/** Plain-English sign-up method (no raw `single_opt_in`, OWNER_JOURNEYS §4). */
+/** Plain-English sign-up method (no raw `single_opt_in`, docs/archive/OWNER_JOURNEYS.md §4). */
 export function optInWords(optIn: KlaviyoList['optIn']) {
   return optIn === 'double'
     ? {
@@ -83,7 +83,7 @@ export function flowSteps(flow: KlaviyoFlow): FlowStep[] {
 
 /**
  * A LIVE flow can still hold emails that are off; say so, because owners
- * read LIVE as "everything is on" (OWNER_JOURNEYS §4 fix).
+ * read LIVE as "everything is on" (docs/archive/OWNER_JOURNEYS.md §4 fix).
  */
 export function liveEmailsLine(flow: KlaviyoFlow) {
   const off = flow.messages.filter((m) => m.status !== 'live').length

@@ -1,6 +1,17 @@
 # Cleanup plan: what to delete, what to merge
 
-Written 4 December 2026 at the owner's request ("the code base has become too complicated and heavy"). **This is a proposal. Nothing here is done yet.** The owner approves each part, and then it is done one small PR at a time.
+Written 4 December 2026 at the owner's request ("the code base has become too complicated and heavy"). The owner then asked to "clean the whole app up", so the plan below was carried out on branch `claude/amazing-keller-r297yu`, including the recommendation in Part C (retire the design studio).
+
+## Status
+
+| Part | State                                                                                                                                                                                         |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A    | Done: designer workspace, weekly approval, empty admin pages and the old sidebar deleted.                                                                                                     |
+| B    | Done: the sample-data pipeline no longer runs every minute; its code, the old draft page and the sample tools on Brand assets are deleted. Old addresses redirect to Inspiration or the Plan. |
+| C    | Done (option 1): the design studio is deleted (decision D28). The design engine, coded blocks and the letter stay.                                                                            |
+| D    | Done: 11 old documents moved to `docs/archive/`, one reading order, the ledger cut from 5,157 to about 370 lines (the full one is archived).                                                  |
+| E    | See the end of this file.                                                                                                                                                                     |
+| F    | See the end of this file.                                                                                                                                                                     |
 
 ## The short version
 

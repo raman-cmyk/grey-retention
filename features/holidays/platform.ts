@@ -1,5 +1,5 @@
 /**
- * Platform holidays & events (docs/UI_REBUILD_SPEC.md §12, OWNER_JOURNEYS
+ * Platform holidays & events (docs/archive/UI_REBUILD_SPEC.md §12, docs/archive/OWNER_JOURNEYS.md
  * §18 decision 20): computed per country, never stored. Dates are plain
  * calendar dates (YYYY-MM-DD); the brand's own timezone decides "today".
  *

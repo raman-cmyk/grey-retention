@@ -1,5 +1,5 @@
 /**
- * Brand-mismatch guard (OWNER_JOURNEYS §0.1 and §18 decision 6): the old
+ * Brand-mismatch guard (docs/archive/OWNER_JOURNEYS.md §0.1 and §18 decision 6): the old
  * workspace ran on another brand's data for months. Warn when the Brand
  * profile does not look like the connected Klaviyo account or Shopify store.
  * It is a warning only: the owner decides, and can ignore it when both are

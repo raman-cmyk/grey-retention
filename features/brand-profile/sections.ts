@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /**
- * The editable Brand profile (OWNER_JOURNEYS §18 decision 5). Section field
+ * The editable Brand profile (docs/archive/OWNER_JOURNEYS.md §18 decision 5). Section field
  * keys and limits mirror the latest `private.brand_section_fields`
  * (migration 20260914090019); `sections.test.ts` keeps them in step.
  *

@@ -2,7 +2,7 @@ import type { Route } from 'next'
 import type { SafePreview } from '@/features/email-generation/safe-preview'
 
 /**
- * The ONE reference library (UIR-022, OWNER_JOURNEYS §18 decision 12): the
+ * The ONE reference library (UIR-022, docs/archive/OWNER_JOURNEYS.md §18 decision 12): the
  * same tabs, counts, search and cards on the Inspiration page, in New draft
  * and in the editor's design picker.
  */
@@ -52,7 +52,7 @@ const wordsPerImage = 60
 /**
  * Email Design or Email Text from the markup itself: an email whose images
  * carry it (few words per image) is a design; one without images is text.
- * The old app tagged image-rich emails TEXT (OWNER_JOURNEYS §9).
+ * The old app tagged image-rich emails TEXT (docs/archive/OWNER_JOURNEYS.md §9).
  */
 export function classifyFormat(
   html: string | null,
