@@ -59,8 +59,7 @@ const workspaceSchema = z.object({
 
 const landingBySurface: Record<AuthSurface, Route> = {
   client: '/home',
-  admin: '/admin/dashboard',
-  designer: '/designer/dashboard'
+  admin: '/admin/dashboard'
 }
 
 type AuthError = { code?: string; status?: number } | null

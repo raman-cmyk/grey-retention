@@ -44,11 +44,6 @@ export async function shellIdentity(context: RequestContext) {
     .map((part) => part[0])
     .join('')
     .toUpperCase()
-  const role =
-    context.kind === 'client'
-      ? context.tenantRole
-      : context.kind === 'admin'
-        ? 'Platform admin'
-        : 'Designer'
+  const role = context.kind === 'client' ? context.tenantRole : 'Platform admin'
   return { name, initials, email, role }
 }

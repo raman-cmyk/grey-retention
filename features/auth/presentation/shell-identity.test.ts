@@ -56,15 +56,15 @@ describe('sessionEmail', () => {
 describe('shellIdentity without a database session', () => {
   it('falls back to "Your account" with no email', async () => {
     const identity = await shellIdentity({
-      kind: 'designer',
+      kind: 'admin',
       userId: 'u1',
-      designerId: 'd1'
+      adminRole: 'admin'
     } as never)
     expect(identity).toEqual({
       name: 'Your account',
       initials: 'YA',
       email: null,
-      role: 'Designer'
+      role: 'Platform admin'
     })
   })
 })

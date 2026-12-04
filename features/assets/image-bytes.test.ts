@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { validateDesignBytes } from './uploads'
+import { validateDesignBytes } from './image-bytes'
 it('rejects executable/mislabeled/oversized submission content before Storage', () => {
   expect(() =>
     validateDesignBytes(

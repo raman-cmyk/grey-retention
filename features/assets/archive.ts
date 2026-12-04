@@ -2,7 +2,7 @@ import { crc32 } from '@/lib/binary'
 import { validateRaster } from './raster'
 export { crc32 } from '@/lib/binary'
 import { inflateRawSync } from 'node:zlib'
-import { validateDesignBytes } from '@/features/designers/uploads'
+import { validateDesignBytes } from './image-bytes'
 export const intakeLimits = {
   files: 100,
   compressed: 10 * 1024 * 1024,
