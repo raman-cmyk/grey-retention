@@ -12,6 +12,11 @@ export type ObserverEmail = {
   messageId: string
 }
 export type ObserverSelection = { read(): Promise<ObserverEmail[]> }
+export type ObserverBrand = { id: string; domain: string }
+export type ObserverCatalog = {
+  brands: ObserverBrand[]
+  emails: ObserverEmail[]
+}
 const schema = 'observer-email-review-v1'
 const idShape = /^[a-zA-Z0-9_-]{1,80}$/
 const domainShape = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/
@@ -50,6 +55,15 @@ function brandRatings(values?: unknown[][]) {
       out.set(id, { domain, rating: r[2], reviewer: String(r[3] ?? '').trim() })
   }
   return out
+}
+
+/** Brand approval is independent of receiving the first usable email. */
+export function selectedObserverBrands(values: unknown[][]): ObserverBrand[] {
+  return [...brandRatings(values)].flatMap(([id, brand]) =>
+    brand.rating === 'Exemplary' && brand.reviewer
+      ? [{ id, domain: brand.domain }]
+      : []
+  )
 }
 export const observerEnabled = (
   env: Record<string, string | undefined> = process.env
@@ -137,7 +151,7 @@ export function selectedObserverRows(
 export function observerSelection(
   env: Record<string, string | undefined> = process.env,
   request: typeof fetch = fetch
-): ObserverSelection {
+): ObserverSelection & { readCatalog(): Promise<ObserverCatalog> } {
   if (env.OBSERVER_SOURCE?.trim() && env.OBSERVER_SOURCE.trim() !== 'sheet')
     throw failed()
   let credential: { client_email: string; private_key: string }
@@ -204,68 +218,79 @@ export function observerSelection(
       throw failed()
     }
   }
-  return {
-    async read() {
-      const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + sheet
-      metadataRead ??= read(
-        base + '?fields=sheets(properties(title,gridProperties))'
-      ).catch((error) => {
-        metadataRead = undefined
-        throw error
-      })
-      const metadata = await metadataRead
-      const grid = metadata.sheets?.find(
-        (s: { properties: { title: string } }) =>
-          s.properties.title === 'Email review'
-      )?.properties.gridProperties
-      if (!grid || grid.columnCount < 22 || grid.rowCount < 6) throw failed()
-      const brandGrid = metadata.sheets?.find(
-        (s: { properties: { title: string } }) =>
-          s.properties.title === 'Brand ratings'
-      )?.properties.gridProperties
-      if (brandGrid && (brandGrid.columnCount < 9 || brandGrid.rowCount < 6))
-        throw failed()
-      const values: unknown[][] = [],
-        brands: unknown[][] = [],
-        pages: { range: string; brand: boolean }[] = []
-      for (const spec of [
-        { title: 'Email review', grid, last: 'V', brand: false },
-        ...(brandGrid
-          ? [
-              {
-                title: 'Brand ratings',
-                grid: brandGrid,
-                last: 'I',
-                brand: true
-              }
-            ]
-          : [])
-      ])
-        for (let first = 6; first <= spec.grid.rowCount; first += 5000)
-          pages.push({
-            range: `'${spec.title}'!A${first}:${spec.last}${Math.min(first + 4999, spec.grid.rowCount)}`,
-            brand: spec.brand
-          })
-      for (let i = 0; i < pages.length; i += 4) {
-        const batch = pages.slice(i, i + 4),
-          response = await read(
-            base +
-              '/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&' +
-              batch
-                .map((p) => 'ranges=' + encodeURIComponent(p.range))
-                .join('&')
-          )
-        if (
-          !Array.isArray(response.valueRanges) ||
-          response.valueRanges.length !== batch.length
+  const readCatalog = async (): Promise<ObserverCatalog> => {
+    const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + sheet
+    metadataRead ??= read(
+      base + '?fields=sheets(properties(title,gridProperties))'
+    ).catch((error) => {
+      metadataRead = undefined
+      throw error
+    })
+    const metadata = await metadataRead
+    const grid = metadata.sheets?.find(
+      (s: { properties: { title: string } }) =>
+        s.properties.title === 'Email review'
+    )?.properties.gridProperties
+    if (!grid || grid.columnCount < 22 || grid.rowCount < 6) throw failed()
+    const brandGrid = metadata.sheets?.find(
+      (s: { properties: { title: string } }) =>
+        s.properties.title === 'Brand ratings'
+    )?.properties.gridProperties
+    if (brandGrid && (brandGrid.columnCount < 9 || brandGrid.rowCount < 6))
+      throw failed()
+    const values: unknown[][] = [],
+      brands: unknown[][] = [],
+      pages: { range: string; brand: boolean }[] = []
+    for (const spec of [
+      { title: 'Email review', grid, last: 'V', brand: false },
+      ...(brandGrid
+        ? [
+            {
+              title: 'Brand ratings',
+              grid: brandGrid,
+              last: 'I',
+              brand: true
+            }
+          ]
+        : [])
+    ])
+      for (let first = 6; first <= spec.grid.rowCount; first += 5000)
+        pages.push({
+          range: `'${spec.title}'!A${first}:${spec.last}${Math.min(first + 4999, spec.grid.rowCount)}`,
+          brand: spec.brand
+        })
+    for (let i = 0; i < pages.length; i += 4) {
+      const batch = pages.slice(i, i + 4),
+        response = await read(
+          base +
+            '/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&' +
+            batch.map((p) => 'ranges=' + encodeURIComponent(p.range)).join('&')
         )
-          throw failed()
-        for (let j = 0; j < batch.length; j++)
-          (batch[j].brand ? brands : values).push(
-            ...(response.valueRanges[j].values ?? [])
-          )
-      }
-      return selectedObserverRows(values, brandGrid ? brands : undefined)
+      if (
+        !Array.isArray(response.valueRanges) ||
+        response.valueRanges.length !== batch.length
+      )
+        throw failed()
+      for (let j = 0; j < batch.length; j++)
+        (batch[j].brand ? brands : values).push(
+          ...(response.valueRanges[j].values ?? [])
+        )
+    }
+    const emails = selectedObserverRows(values, brandGrid ? brands : undefined)
+    return {
+      emails,
+      brands: brandGrid
+        ? selectedObserverBrands(brands)
+        : [...new Set(emails.map((e) => e.domain))].map((domain) => ({
+            id: domain,
+            domain
+          }))
+    }
+  }
+  return {
+    readCatalog,
+    async read() {
+      return (await readCatalog()).emails
     }
   }
 }
