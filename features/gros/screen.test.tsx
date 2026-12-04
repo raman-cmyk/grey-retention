@@ -122,7 +122,7 @@ describe('Ask GROS (UI-ASK)', () => {
     ).toEqual(['Share chat', 'Send'])
   })
 
-  it('lets the composer ask for a goal change or a reference, and owners for more', async () => {
+  it('lets the composer ask for a goal change or a reference', async () => {
     const user = userEvent.setup()
     render(<AskScreen view={ready()} />)
     const request = screen.getByLabelText('Request')
@@ -130,14 +130,7 @@ describe('Ask GROS (UI-ASK)', () => {
       within(request)
         .getAllByRole('option')
         .map((o) => o.getAttribute('value'))
-    ).toEqual([
-      'explain',
-      'edit_goal',
-      'select_reference',
-      'schedule',
-      'cancel',
-      'request_assignment'
-    ])
+    ).toEqual(['explain', 'edit_goal', 'select_reference'])
     expect(screen.getByLabelText('Campaign')).toBeRequired()
     expect(screen.getByLabelText('Your question')).toBeRequired()
     expect(screen.queryByLabelText('New goal')).toBeNull()
@@ -152,7 +145,7 @@ describe('Ask GROS (UI-ASK)', () => {
     ).toHaveValue('ref-1')
   })
 
-  it('offers staff only questions and goal changes, and no reference without one', () => {
+  it('offers no reference without one', () => {
     render(<AskScreen view={ready({ owner: false, references: [] })} />)
     expect(
       within(screen.getByLabelText('Request'))

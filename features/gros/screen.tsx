@@ -78,7 +78,6 @@ export function AskScreen({
                       assistant={assistant}
                       campaigns={view.campaigns}
                       references={view.references}
-                      owner={view.owner}
                     />
                     {view.open.proposals.length ? (
                       <ProposalsCard proposals={view.open.proposals} />
@@ -189,14 +188,12 @@ function ChatCard({
   chat,
   assistant,
   campaigns,
-  references,
-  owner
+  references
 }: {
   chat: OpenChat
   assistant: string
   campaigns: readonly { id: string; title: string }[]
   references: readonly { id: string; subject: string }[]
-  owner: boolean
 }) {
   return (
     <Card label={chat.title}>
@@ -277,7 +274,6 @@ function ChatCard({
               chat={chat.id}
               campaigns={campaigns}
               references={references}
-              owner={owner}
             />
           ) : (
             <div className="flex flex-col items-start gap-[var(--space-3)]">

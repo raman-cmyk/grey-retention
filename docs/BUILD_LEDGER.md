@@ -390,3 +390,14 @@ Append entries using this exact shape:
 - Verification run: typecheck, lint, unit tests (422 files: 4,475 passed, 35 skipped), production build. Browser journeys not run here (they need the local Supabase stack); CI runs them on the PR.
 - Known issues: open branches that touch the moved folders must update their paths when they merge.
 - Next consumer: everyone; new code goes in the grouped folders.
+
+### 2026-12-04 — CLEANUP-REVIEW — Fixes from the pre-PR code review
+
+- Status: review
+- Branch/worktree: `claude/amazing-keller-r297yu`
+- Commit(s): this change
+- Changed contracts: the GROS chat no longer offers "Schedule the campaign", "Cancel the campaign" or "Ask for an assignment" (their jobs no longer run; scheduling happens in Klaviyo, D17; designers are retired, D3). Old proposals of those kinds still show with their labels. `Composer` and the chat card lose the `owner` prop.
+- Migrations: none.
+- Verification run: typecheck, lint, unit tests. The STAB-001 sweep journeys (`tests/e2e/scheduled-sweep.spec.ts`) now queue their own health-check jobs instead of the retired `copy.generate` jobs; run on the PR's browser job.
+- Known issues: merging applies `090115` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
+- Next consumer: CI on the PR.

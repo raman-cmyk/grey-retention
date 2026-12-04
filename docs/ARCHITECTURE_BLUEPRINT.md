@@ -84,8 +84,7 @@ Pin exact versions in the lockfile during FND-001. Subsequent tasks must not rep
 │  │  ├─ login/
 │  │  ├─ forgot-password/
 │  │  ├─ signup/
-│  │  ├─ admin/login/
-│  │  └─ designer/login/
+│  │  └─ admin/login/
 │  ├─ (client)/
 │  │  ├─ dashboard/
 │  │  ├─ brand/

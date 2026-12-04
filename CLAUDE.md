@@ -20,17 +20,16 @@ Read `docs/DESIGN_RESET.md` and `docs/PROJECT_TODOS.md` with the build brief. Ta
 
 ## Where code lives
 
-| Path                   | Holds                                                                      |
-| ---------------------- | -------------------------------------------------------------------------- |
-| `app/(client)/`        | Brand owner and staff screens (calendar, campaigns, GROS chat, reports …)  |
-| `app/(admin)/admin/`   | Platform admin surfaces (clients, prompts, templates, designers, ops)      |
-| `app/(designer)/`      | Designer assignment workspace                                              |
-| `app/api/`             | Health, internal job dispatch, Klaviyo webhook (fails closed), `v1/me`     |
-| `features/<domain>/`   | Business logic per domain — routes stay thin and call into here            |
-| `lib/`                 | Shared contracts: `result`, `errors`, `env`, `jobs`, `providers`, `db`     |
-| `lib/providers/`       | Typed adapters for Klaviyo, Shopify, AI, email — each has a fake           |
-| `supabase/migrations/` | Schema, RLS, RPC commands — numbered by domain range (see below)           |
-| `docs/`                | Brief, agent map, to-dos, architecture, ledger, ADRs; `archive/` = history |
+| Path                   | Holds                                                                       |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `app/(gros)/`          | Brand owner and staff screens (plan, emails, inspiration, brand, GROS chat) |
+| `app/(admin)/admin/`   | Platform admin surfaces (clients, dashboard, inbox, operations)             |
+| `app/api/`             | Health, internal job dispatch, Klaviyo webhook (fails closed), `v1/me`      |
+| `features/<domain>/`   | Business logic per domain — routes stay thin and call into here             |
+| `lib/`                 | Shared contracts: `result`, `errors`, `env`, `jobs`, `providers`, `db`      |
+| `lib/providers/`       | Typed adapters for Klaviyo, Shopify, AI, email — each has a fake            |
+| `supabase/migrations/` | Schema, RLS, RPC commands — numbered by domain range (see below)            |
+| `docs/`                | Brief, agent map, to-dos, architecture, ledger, ADRs; `archive/` = history  |
 
 ## Commands
 

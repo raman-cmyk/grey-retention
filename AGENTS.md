@@ -42,7 +42,7 @@ For screens, read `docs/DESIGN_RULES.md` and `docs/DESIGN_RESET.md` first. The h
 - Integrations: jobs/queues, provider adapters, Klaviyo/Shopify, dashboard sync, `2026091403xxxx` migrations.
 - Campaigns: campaign/calendar/audience/content state, `2026091404xxxx` migrations.
 - References: template/reference/competitor domains, `2026091405xxxx` migrations.
-- Designers: assignment/submission/review workflow, `2026091406xxxx` migrations.
+- Designers: retired (D3); the code is deleted and the tables stay. No new `2026091406xxxx` migrations.
 - Support: team/settings/holidays/support/feedback/notifications, `2026091407xxxx` migrations.
 - Operations: packages, reports, admin operations and provider status, `2026091408xxxx` migrations.
 - Final integration: cross-domain fixes and `2026091409xxxx` migrations.
