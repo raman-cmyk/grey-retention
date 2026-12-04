@@ -1,5 +1,5 @@
 begin;
-select plan(60);
+select plan(63);
 
 -- GROS-INS-003. Owner ...01 of workspace 101 (not a platform admin);
 -- platform admin ...02. One real brand with an Observer original (and its
@@ -59,6 +59,11 @@ select ok(not bool_or(has_table_privilege('service_role', 'public.competitor_bes
 -- A workspace owner is not a platform admin.
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
+-- Before any removal, the owner's GROS chat proposes the email as a reference.
+select set_config('test.chat', public.create_conversation('00000000-0000-4000-8000-000000000101', 'Picks chat', 'shared')::text, true);
+select set_config('test.refproposal', public.ask_fixture_gros('00000000-0000-4000-8000-000000000101', current_setting('test.chat')::uuid,
+  '00000000-0000-4000-8000-000000000601', 'Use this one', 'select_reference', current_setting('test.email'))::text, true);
+select set_config('test.refhash', (select payload_hash from public.chat_proposals where id = current_setting('test.refproposal')::uuid), true);
 select throws_ok($$select public.admin_set_best_pick(current_setting('test.email')::uuid, 'Clear offer')$$, '42501', null, 'an owner cannot pick');
 select throws_ok($$select public.admin_unset_best_pick(current_setting('test.email')::uuid)$$, '42501', null, 'or unpick');
 select throws_ok($$select public.admin_set_email_format(current_setting('test.email')::uuid, 'text')$$, '42501', null, 'or correct Design or Text');
@@ -113,8 +118,14 @@ select throws_ok($$select public.create_email_build('00000000-0000-4000-8000-000
 reset role;
 select ok(not private.email_usable('00000000-0000-4000-8000-000000000101', current_setting('test.message')::uuid), 'no library block is offered from it');
 select throws_ok($$select public.draft_from_structure('00000000-0000-4000-8000-000000000101', 'reference_structure', current_setting('test.email')::uuid, '{"planned_at": "2020-01-01T00:00:00Z"}'::jsonb)$$,
-  '42501', null, 'and an older draft command refuses it');
+  '42501', 'Structure unavailable in this tenant', 'and an older draft command refuses it');
 set local role authenticated;
+select throws_ok($$select public.ask_fixture_gros('00000000-0000-4000-8000-000000000101', current_setting('test.chat')::uuid,
+  '00000000-0000-4000-8000-000000000601', 'Use this one', 'select_reference', current_setting('test.email'))$$,
+  '42501', 'Subscribed reference required', 'the GROS chat does not propose it');
+select throws_ok($$select public.decide_chat_proposal('00000000-0000-4000-8000-000000000101', current_setting('test.refproposal')::uuid,
+  current_setting('test.refhash'), 'confirmed')$$,
+  '42501', 'Reference visibility changed', 'or confirm a proposal made before the removal');
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 select lives_ok($$select public.admin_set_email_removed(current_setting('test.email')::uuid, false)$$, 'the admin restores it');
 select is((select removed_at from public.competitor_emails where id = current_setting('test.email')::uuid), null, 'and it is back');
@@ -130,6 +141,9 @@ select ok(private.email_usable('00000000-0000-4000-8000-000000000101', current_s
 select throws_ok($$select public.draft_from_structure('00000000-0000-4000-8000-000000000101', 'reference_structure', current_setting('test.email')::uuid, '{"planned_at": "2020-01-01T00:00:00Z"}'::jsonb)$$,
   '23514', null, 'and the older draft command takes its structure (and stops at the past date)');
 set local role authenticated;
+select lives_ok($$select public.ask_fixture_gros('00000000-0000-4000-8000-000000000101', current_setting('test.chat')::uuid,
+  '00000000-0000-4000-8000-000000000601', 'Use this one', 'select_reference', current_setting('test.email'))$$,
+  'the GROS chat proposes it again');
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 
 select is((select subscription_status || '/' || approved || '/' || (workspaces -> 0 ->> 'name') from public.admin_followed_brands() where domain = 'picks-real.test'),
