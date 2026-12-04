@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(13);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 select is((select count(*)::integer from public.campaigns),1,'owner only sees own tenant');
@@ -9,7 +9,6 @@ select is((select count(*)::integer from public.campaign_approvals),1,'approval 
 select throws_ok($$select public.approve_calendar('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000601',0)$$,'PT409','Stale calendar revision','stale approval rejected');
 select throws_ok($$select public.approve_calendar('00000000-0000-4000-8000-000000000102','00000000-0000-4000-8000-000000000602',1)$$,'42501','Access denied','cross-tenant approve denied');
 select throws_ok($$select public.save_campaign('00000000-0000-4000-8000-000000000101',null,0,'{"title":"Foreign audience","goal":"test","channel":"email_design","planned_at":"2030-01-01T00:00:00Z","audience_id":"00000000-0000-4000-8000-000000000502"}')$$,'23503',null,'composite FK blocks foreign audience');
-select lives_ok($$select public.add_campaign_note('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000601','Persisted synthetic note')$$,'notes persist');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000005',true);
 select throws_ok($$select public.approve_calendar('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000601',1)$$,'42501','Access denied','staff cannot approve');
 select throws_ok($$select public.save_campaign('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000601',1,'{}')$$,'42501','Only owner may revise approved entry','staff cannot revise approved entry');

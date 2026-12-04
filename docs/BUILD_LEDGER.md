@@ -339,7 +339,7 @@ New migrations after the hosted project reached `20260914090016` use the next `2
 Use a valid 14-digit Supabase migration version inside the assigned UTC-hour namespace, for example `20260914010000_create_tenants.sql`, then increment seconds monotonically. The namespace is an ordering device, not a claim about wall-clock creation time.
 
 No numbers are reserved (D24): GEM-002 and GEM-003 merged as `090046` and `090047`; the `090060`/`090061` reservation they once had is void.
-Open: `090113` and `090114` (GROS-INS-003, `20260914090113_competitor_best_picks.sql`, `20260914090114_competitor_removal_guards.sql`), after main's newest, `090112` (#686, `f2228b8`); renamed at merge, in order, if another migration lands first (D24).
+On `main`: `090113`–`090114` (GROS-INS-003). Open: `090115` (CLEANUP-F, `20260914090115_drop_retired_functions.sql`), after main's newest, `090114`; renamed at merge if another migration lands first (D24).
 
 ## Handoff log
 
@@ -368,3 +368,14 @@ Append entries using this exact shape:
 - Verification run: after the review fixes, `pnpm verify` (format, lint, typecheck, unit tests 487 files: 5,239 passed, 35 skipped; production build). Local Supabase reset then `pnpm test:db`: 92 files, 4,694 checks, all pass (gros_operations and integration_acceptance included, which caught a first draft of `090114` built from the migration files instead of the live definitions). Playwright: `inspirations.spec` 4 passed, 2 skipped (mobile-only); `scheduled-sweep.spec` INB-004 and the GROS-INS-003 journey (admin syncs, sets Text, picks with why, owner sees it under Best picks, admin removes it, owner no longer sees it, restore, then the test deletes its brand) 2 passed. Independent code and migration reviews: no blocking findings; their should-fix items are done. Fake providers only; no live inbox, Sheet or AI.
 - Known issues: (1) With the brand-only rule, nothing real reaches stores until the team rates brands Exemplary in the Brand ratings tab. (2) Sync now runs the whole inbox step (labels and images too, like the sweep); in production that may call the configured AI for tagging, as the scheduled sweep does. (3) Best picks are global (one list for every store), ordered niche and followed brands first; there is no per-niche pick list. (4) Admin > Inbox shows the latest 30 emails only (no search or paging yet). (5) The admin lists cut at 500 brands and 300 senders without saying so, and `admin_inbox_senders` counts every inbox message on each page load (fine now; it grows with the inbox).
 - Next consumer: owner acceptance on the live Sheet (rate a brand Exemplary, pick an email, check it on a real store's Inspiration); a design pass of the admin page (it is long).
+
+### 2026-12-04 — CLEANUP-F — Drop database functions only the deleted code used
+
+- Status: review
+- Branch/worktree: `claude/amazing-keller-r297yu`
+- Commit(s): this change
+- Changed contracts: 35 `public` functions are dropped (list in `docs/CLEANUP_PLAN.md`, Part F). No live code, script or database function calls them. Tables are unchanged (D3).
+- Migrations: `20260914090115_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
+- Verification run: local Postgres 16 with a Supabase shim (no Docker here): all migrations apply; pgTAP 83 files, 4,382 checks, all pass except `brand_timezone` 21 (PG16 timezone names; fails the same without this migration). New `retired_tables.test.sql` (48: privacy rules of the kept tables, the live digest and learning finishers). Ten test files deleted, `email_studio_waits` → `picture_waits`, six edited (`core_campaigns`, `identity_rls`, `integration_acceptance`, `email_copies`, `assets_onboarding`, `email_file_import`).
+- Known issues: `database.types.ts` still lists the dropped functions until `pnpm supabase:types` runs with Docker. The old email rewrite and first-draft functions (`claim_email_generation`, `create_first_draft`, `enqueue_copy` …) are now used only by two CI scripts; a later cleanup can drop them with those scripts. The `rls-migration-reviewer` found nothing blocking; its leftover-functions list is in `docs/CLEANUP_PLAN.md` Part F.
+- Next consumer: CI `test:db` on the PR; regenerate the types in a session with Docker.

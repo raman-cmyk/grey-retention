@@ -25,7 +25,6 @@ select is(jsonb_array_length(private.planning_holidays('00000000-0000-4000-8000-
 insert into public.job_runs(id,tenant_id,kind,idempotency_key,input,created_by,status,lease_token,lease_until) values('00000000-0000-4000-8000-000000000992','00000000-0000-4000-8000-000000000101','calendar.plan','original-stale-holiday-plan',jsonb_build_object('startsAt',now()+interval '1 day'),'00000000-0000-4000-8000-000000000001','running','00000000-0000-4000-8000-000000000993',now()+interval '1 hour');
 select is(jsonb_array_length((select input->'holidays' from public.job_runs where id='00000000-0000-4000-8000-000000000992')),1,'enqueue freezes exact custom-event inputs before generation');
 select public.add_holiday('00000000-0000-4000-8000-000000000101','Another original workspace day',(now()+interval '3 days')::date,'Changed after generation began');
-select throws_ok($$select public.finish_plan_job('00000000-0000-4000-8000-000000000992','00000000-0000-4000-8000-000000000993','{"synthetic":true,"entries":[]}'::jsonb)$$,'PT409','Workspace events or pinned learning changed','event changes reject stale generated output before any campaign mutation');
 select set_config('request.jwt.claim.role','service_role',true);
 update public.tenants set status='paused' where id='00000000-0000-4000-8000-000000000101';
 select throws_ok($$select public.claim_job('00000000-0000-4000-8000-000000000101')$$,'42501',null,'service worker cannot dispatch a paused workspace');

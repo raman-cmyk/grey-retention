@@ -1,5 +1,5 @@
 begin;
-select plan(66);
+select plan(65);
 
 -- DES-ENGINE-002b2: "Use this design" with Copy. The design step asks for
 -- a library copy of the chosen inspiration email; a browser job outside
@@ -124,23 +124,21 @@ select is((select tenant_id::text || ':' || (input->'brand'->>'name') || ':' || 
 select throws_ok($$select pg_temp.ask(message => current_setting('test.bare')::uuid)$$, 'PT409', 'This build copies another email',
   'a build copies one email');
 
--- It waits for its copy; the design studio's claim never takes it meanwhile.
+-- It waits for its copy; no claim takes it meanwhile.
 select public.wait_email_round(current_setting('test.build')::uuid, current_setting('test.lease')::uuid, '{"library":{"waits":1}}', 1800);
-select is((select count(*)::int from public.claim_studio_build(current_setting('test.build')::uuid)), 0,
-  'the design studio never takes a step waiting for its copy');
-select is((select count(*)::int from public.claim_email_build(current_setting('test.build')::uuid)), 0, 'nor does the sweep before its time');
+select is((select count(*)::int from public.claim_email_build(current_setting('test.build')::uuid)), 0, 'the sweep never takes a step waiting for its copy');
 
--- Waiting for its blueprint (no copy yet): the studio waits too, until its time is up.
+-- Waiting for its blueprint (no copy yet): it waits too, until its time is up.
 select set_config('test.lease3', pg_temp.to_design(current_setting('test.build3')::uuid)::text, true);
 select public.wait_email_round(current_setting('test.build3')::uuid, current_setting('test.lease3')::uuid, '{"library":{"waits":1}}', 1800);
-select is((select count(*)::int from public.claim_studio_build(current_setting('test.build3')::uuid)), 0,
-  'the design studio never takes a step waiting for its blueprint');
+select is((select count(*)::int from public.claim_email_build(current_setting('test.build3')::uuid)), 0,
+  'no claim takes a step waiting for its blueprint');
 reset role;
 update public.email_builds set not_before = now() - interval '1 second', updated_at = now() - interval '2 minutes'
   where id = current_setting('test.build3')::uuid;
 set local role service_role;
-select is((select count(*)::int from public.claim_studio_build(current_setting('test.build3')::uuid)), 1,
-  'once its time is up, it takes it as before');
+select is((select count(*)::int from public.claim_email_build(current_setting('test.build3')::uuid)), 1,
+  'once its time is up, the claim takes it');
 
 -- Members read their own workspace's copies; platform admins every copy.
 reset role;
@@ -233,8 +231,8 @@ select throws_ok($$select public.record_email_copy(current_setting('test.job')::
 reset role;
 update public.email_builds set updated_at = now() - interval '2 minutes' where id = current_setting('test.build')::uuid;
 set local role service_role;
-select set_config('test.lease', (select c.lease_token::text from public.claim_studio_build(current_setting('test.build')::uuid) c), true);
-select ok(current_setting('test.lease') <> '', 'once its copy is done, the design studio takes it as before');
+select set_config('test.lease', (select c.lease_token::text from public.claim_email_build(current_setting('test.build')::uuid) c), true);
+select ok(current_setting('test.lease') <> '', 'once its copy is done, the claim takes it');
 select is(pg_temp.ask()->>'state', 'done', 'and reads the done copy');
 select lives_ok($$select public.clean_email_copy(current_setting('test.build')::uuid)$$, 'its photos'' removal is marked');
 select ok((select cleaned_at is not null from public.email_copies where build_id = current_setting('test.build')::uuid), 'once');

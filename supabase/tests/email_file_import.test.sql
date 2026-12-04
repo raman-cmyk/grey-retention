@@ -107,7 +107,6 @@ set local role authenticated;
 select is((select count(*) from public.claim_job(current_setting('test.t')::uuid) where kind='email.import'),0::bigint,'legacy claim still ignores file work');
 select is((select status from public.job_runs where id=(current_setting('test.claim')::jsonb->>'job_id')::uuid),'running','generic expired-lease sweep leaves file leases alone');
 select throws_ok($$select public.fail_job((current_setting('test.claim')::jsonb->>'job_id')::uuid,(current_setting('test.claim')::jsonb->>'lease_token')::uuid,'transient')$$,'42501',null,'legacy fail_job refuses file work');
-select throws_ok($$select public.finish_onboarding_job((current_setting('test.claim')::jsonb->>'job_id')::uuid,(current_setting('test.claim')::jsonb->>'lease_token')::uuid,'{"synthetic":true}')$$,'42501',null,'legacy fixture finishers refuse file work');
 reset role;
 -- Expired lease (worker restart) is recovered by the trusted claim, bounded by attempts.
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
