@@ -17,8 +17,9 @@ export const inboxLimits = {
   /** Messages read per poll; the next poll continues from the cursor. */
   messagesPerPoll: 25,
   /**
-   * No new message is started after this long. The step around the poll
-   * also stops waiting after 15 seconds, so the sweep keeps its minute.
+   * Stop starting further messages after this long. Always attempt the
+   * first listed original so slow discovery cannot starve the cursor.
+   * The surrounding step also bounds how long the sweep waits.
    */
   budgetMs: 8_000
 }
@@ -119,7 +120,7 @@ export async function pollInbox(
         }
       })
     for (const item of listing.messages) {
-      if (now() - started >= limits.budgetMs) break
+      if (now() - started >= limits.budgetMs && done.length) break
       // Without its bytes an oversized message is keyed by the server's id.
       let msg: Record<string, unknown> = {
         kind: 'too_large',
@@ -323,7 +324,11 @@ export async function pollInbox(
     if (
       done.length === listing.messages.length &&
       listing.scannedThrough != null &&
-      listing.scannedThrough > (done.at(-1) ?? job.context.lastUid ?? 0)
+      listing.scannedThrough >
+        (done.at(-1) ??
+          (job.context.uidValidity === listing.uidValidity
+            ? (job.context.lastUid ?? 0)
+            : 0))
     ) {
       const moved = await db.rpc('advance_inbox_cursor', {
         ...lease,
@@ -333,9 +338,8 @@ export async function pollInbox(
       if (moved.error) throw moved.error
     }
     const more =
-      listing.more ??
-      (done.length < listing.messages.length ||
-        listing.messages.length === limits.messagesPerPoll)
+      done.length < listing.messages.length ||
+      (listing.more ?? listing.messages.length === limits.messagesPerPoll)
     const finished = await db.rpc('finish_platform_job', {
       ...lease,
       outcome: { ...counts, more }
