@@ -57,7 +57,9 @@ end $$;
 create function public.gros_turn_status(t uuid, turn uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare g public.gros_turns;
 begin
- perform private.require_member(t);
+ -- PostgREST executes STABLE RPCs in a read-only transaction. The mutation
+ -- guard locks tenants; status reads use the same membership predicate only.
+ if not private.is_active_member(t) then raise exception 'Access denied' using errcode='42501'; end if;
  select * into g from public.gros_turns where tenant_id=t and id=turn;
  if not found or not private.chat_visible(t,g.conversation_id) then raise exception 'Conversation unavailable' using errcode='42501'; end if;
  return jsonb_build_object('id',g.id,'chat',g.conversation_id,'status',g.status,'progress',g.progress,

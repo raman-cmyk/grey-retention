@@ -28,3 +28,5 @@ Production build, formatting, lint and typecheck pass locally. Hosted CI and dat
 - Composer parity is not claimed. Broader live comparisons were blocked by the account’s weekly limit.
 
 The owner explicitly approved publishing to `raman-cmyk/grey-retention` and deploying after hosted checks in the continuation of this task (5 December 2026). Publication and hosted verification are now in progress.
+
+Hosted polling diagnosis: SQLSTATE `25006` in PostgREST's read-only transaction for STABLE RPCs. The shared mutation guard acquires a tenant row lock. Both new status RPCs now check the same active membership through the non-locking predicate; explicit read-only-transaction tests cover saved turns, privacy refusals and MCP status. Chat navigation also avoids competing replace/refresh operations. Final hosted confirmation is pending.

@@ -86,7 +86,7 @@ end $$;
 
 create function public.klaviyo_mcp_status(t uuid) returns boolean language plpgsql stable security definer set search_path='' as $$
 begin
- perform private.require_member(t);
+ if not private.is_active_member(t) then raise exception 'Access denied' using errcode='42501'; end if;
  return exists(select 1 from public.klaviyo_mcp_connections c join public.klaviyo_credentials k on k.tenant_id=c.tenant_id and k.klaviyo_account_id=c.account_id and k.status='active'
  join public.workspace_connections w on w.tenant_id=k.tenant_id and w.provider='klaviyo' and w.mode='live' and w.status='connected' where c.tenant_id=t);
 end $$;
