@@ -50,6 +50,43 @@ function database(claim: unknown = turn) {
 }
 beforeEach(() => vi.clearAllMocks())
 describe('durable GROS investigation', () => {
+  it('retains a slow model’s pending tools across a time slice without buying the same decision again', async () => {
+    const tool = { name: 'workspace' as const, question: null, id: null }
+    let clock = 0
+    const first = database()
+    m.agent.mockImplementationOnce(async () => {
+      clock = 70000
+      return decision([tool], 'Checking the brand')
+    })
+    const execute = vi.fn(async () => ({
+      tool,
+      label: 'Brand and workspace',
+      data: { brand: 'Saved brand' }
+    }))
+    await runGrosTurn(first.db, id, {
+      ai: vi.fn(),
+      tools: { execute },
+      now: () => clock
+    })
+    expect(execute).not.toHaveBeenCalled()
+    const saves = first.rpc.mock.calls.filter(
+      (c) => c[0] === 'save_gros_turn'
+    ) as unknown as [string, Record<string, unknown>][]
+    const saved = saves.at(-1)![1]
+    expect(saved.release).toBe(true)
+    expect(saved.checkpoint).toMatchObject({ steps: 1, pendingTools: [tool] })
+    const resumed = database({ ...turn, checkpoint: saved.checkpoint })
+    m.agent.mockResolvedValueOnce(decision())
+    await runGrosTurn(resumed.db, id, {
+      ai: vi.fn(),
+      tools: { execute },
+      now: () => 0
+    })
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(m.agent).toHaveBeenCalledTimes(2)
+    expect(m.agent.mock.calls[1]![1].checkpoint.pendingTools).toEqual([])
+    expect(m.agent.mock.calls[1]![1].checkpoint.observations).toHaveLength(1)
+  })
   it('uses follow-up context, checkpoints tool intent and persists the final sourced reply', async () => {
     const { db, rpc } = database()
     const tool = {
