@@ -128,6 +128,7 @@ describe('Conversational Ask GROS', () => {
       'Reading saved workspace data'
     )
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    expect(screen.getByLabelText('Your question')).toHaveValue('')
     expect(askWorkspace).toHaveBeenCalledWith(
       expect.objectContaining({
         chat: null,

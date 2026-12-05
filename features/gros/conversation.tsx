@@ -124,6 +124,7 @@ export function Conversation({
       request.current.campaign !== campaign
     )
       request.current = { text, campaign, id: crypto.randomUUID() }
+    setQuestion('')
     setWorking(true)
     setHistoryOpen(false)
     setError('')
@@ -137,6 +138,7 @@ export function Conversation({
       })
       if (!active.current) return
       if ('error' in result) {
+        setQuestion(text)
         setError(result.error)
         setOptimistic(null)
       } else {
@@ -151,6 +153,7 @@ export function Conversation({
         router.refresh()
       }
     } catch {
+      setQuestion(text)
       setError('Your message could not be sent. Try again.')
       setOptimistic(null)
     } finally {
@@ -457,7 +460,6 @@ export function Conversation({
                     </Link>
                   ) : null}
                   {proposals}
-                  <div ref={bottom} />
                 </div>
                 <div className="sticky bottom-0 z-10 bg-white px-6 pt-3 pb-5 sm:px-10">
                   <div className="mx-auto w-full max-w-[760px]">
@@ -487,6 +489,7 @@ export function Conversation({
             ) : null}
           </>
         )}
+        <div ref={bottom} />
       </section>
     </div>
   )
