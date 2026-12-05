@@ -35,6 +35,8 @@ export default async function AskPage({
       'Klaviyo MCP is connected. Your assistant can now use its account tools.',
     'mcp-failed':
       'Klaviyo MCP could not connect. Try again from Workspace context. Your existing Klaviyo API connection is still available.',
+    'mcp-cancelled':
+      'Klaviyo MCP authorization was cancelled. Your existing connections are unchanged.',
     'mcp-account-mismatch':
       'Choose the same Klaviyo account already connected to this workspace, then try again.',
     'klaviyo-required':

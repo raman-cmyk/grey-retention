@@ -12,9 +12,15 @@ import {
   oauthCookie,
   permittedOrigin
 } from '@/features/gros/mcp-connection'
+import {
+  mcpReturnSource,
+  mcpReturnUrl,
+  oauthReturnCookie
+} from '@/features/connections/mcp-state'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 export async function GET(request: NextRequest) {
+  const returnTo = mcpReturnSource(request.nextUrl.searchParams.get('from'))
   const ctx = await resolveRequestContext('client')
   if (!ctx || ctx.kind !== 'client')
     return NextResponse.redirect(new URL('/login', request.url))
@@ -34,15 +40,29 @@ export async function GET(request: NextRequest) {
       { error: 'Connection unavailable.' },
       { status: 503 }
     )
-  const identity = await db
-    .from('klaviyo_credentials')
-    .select('klaviyo_account_id')
-    .eq('tenant_id', ctx.tenantId)
-    .eq('status', 'active')
-    .maybeSingle()
-  if (identity.error || !identity.data)
+  const [identity, connection] = await Promise.all([
+    db
+      .from('klaviyo_credentials')
+      .select('klaviyo_account_id')
+      .eq('tenant_id', ctx.tenantId)
+      .eq('status', 'active')
+      .maybeSingle(),
+    db
+      .from('workspace_connections')
+      .select('mode,status')
+      .eq('tenant_id', ctx.tenantId)
+      .eq('provider', 'klaviyo')
+      .maybeSingle()
+  ])
+  if (
+    identity.error ||
+    !identity.data ||
+    connection.error ||
+    connection.data?.mode !== 'live' ||
+    connection.data.status !== 'connected'
+  )
     return NextResponse.redirect(
-      new URL('/gros?connection=klaviyo-required', request.url)
+      mcpReturnUrl(request.url, returnTo, 'klaviyo-required')
     )
   try {
     const redirectUri = new URL(
@@ -60,7 +80,8 @@ export async function GET(request: NextRequest) {
         client_id: registration.client_id,
         verifier,
         redirectUri,
-        account: identity.data.klaviyo_account_id
+        account: identity.data.klaviyo_account_id,
+        returnTo
       }
     })
     if (saved.error) throw new Error('session_unavailable')
@@ -82,11 +103,18 @@ export async function GET(request: NextRequest) {
       maxAge: 600,
       path: '/api/v1/klaviyo-mcp'
     })
+    response.cookies.set(oauthReturnCookie, returnTo, {
+      httpOnly: true,
+      secure: request.nextUrl.protocol === 'https:',
+      sameSite: 'lax',
+      maxAge: 600,
+      path: '/api/v1/klaviyo-mcp'
+    })
     response.headers.set('cache-control', 'no-store')
     return response
   } catch {
     return NextResponse.redirect(
-      new URL('/gros?connection=mcp-failed', request.url)
+      mcpReturnUrl(request.url, returnTo, 'mcp-failed')
     )
   }
 }
