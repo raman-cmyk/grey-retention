@@ -6,7 +6,17 @@ import {
   within
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi
+} from 'vitest'
+
+import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'
 
 vi.mock('server-only', () => ({}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -71,6 +81,7 @@ const render = (ui: Parameters<typeof renderPage>[0]) => {
   return result
 }
 
+beforeAll(installDialogPolyfill)
 afterEach(cleanup)
 beforeEach(() => vi.resetAllMocks())
 
@@ -1240,4 +1251,32 @@ describe('Customer discovery journey (GROS-INS-007)', () => {
     for (const link of screen.getAllByRole('link', { name: 'Clear filters' }))
       expect(link).toHaveAttribute('href', '/inspiration?source=niche')
   })
+})
+
+it('explains unavailable follow information without inventing a full brand limit', async () => {
+  renderPage(
+    <InspirationScreen
+      view={inspirationView(
+        input({
+          library: null,
+          niche: [item('n1', '2026-11-20', { domain: 'bark.example' })],
+          selection: { source: 'niche', show: 'all', brand: null }
+        })
+      )}
+      timezone="UTC"
+    />
+  )
+  await userEvent.click(
+    screen.getByRole('button', { name: 'View full email: Email n1' })
+  )
+  const viewer = screen.getByRole('dialog')
+  expect(
+    within(viewer).getByText(
+      'We could not check your followed brands. Reopen Inspiration in a minute.'
+    )
+  ).toBeInTheDocument()
+  expect(viewer).not.toHaveTextContent('You follow 10 brands')
+  expect(
+    within(viewer).queryByRole('button', { name: /Follow brand/ })
+  ).toBeNull()
 })

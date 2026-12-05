@@ -24,6 +24,7 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
   const [selected, setSelected] = useState<number | null>(null)
   const [device, setDevice] = useState<'desktop' | 'phone'>('desktop')
   const dialog = useRef<HTMLDialogElement>(null)
+  const previewPane = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const chosen = selected === null ? null : items[selected]
   useEffect(() => {
@@ -32,6 +33,9 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
     if (chosen && !el.open) el.showModal()
     else if (!chosen && el.open) el.close()
   }, [chosen])
+  useEffect(() => {
+    if (previewPane.current) previewPane.current.scrollTop = 0
+  }, [chosen?.email.id, chosen?.email.source])
   const move = (by: number) =>
     setSelected((index) =>
       index === null
@@ -49,7 +53,6 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
             <Thumbnail
               email={email}
               open={() => {
-                setDevice('desktop')
                 setSelected(index)
               }}
             />
@@ -107,7 +110,7 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
       >
         {chosen ? (
           <>
-            <header className="flex items-center justify-between gap-4 border-b border-[var(--line)] px-5 py-3">
+            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-5 py-3">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -165,7 +168,10 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
               </button>
             </header>
             <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_18rem] lg:overflow-hidden">
-              <div className="min-h-[50dvh] bg-[var(--mist)] px-3 py-4 lg:min-h-0 lg:overflow-y-auto">
+              <div
+                ref={previewPane}
+                className="min-h-[50dvh] bg-[var(--mist)] px-3 py-4 lg:min-h-0 lg:overflow-y-auto"
+              >
                 <div
                   key={`${chosen.email.source}-${chosen.email.id}`}
                   className="mx-auto h-full min-h-[50dvh] max-w-full bg-white"

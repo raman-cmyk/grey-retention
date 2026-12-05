@@ -69,7 +69,7 @@ export function BrowseFilters({
           />
         </span>
       </label>
-      <label className="min-w-[12rem]">
+      <label className="max-w-full min-w-[min(100%,12rem)]">
         <span className="type-caption mb-2 block text-[var(--stone)]">
           Brand
         </span>

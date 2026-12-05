@@ -93,10 +93,19 @@ it('reads originals in a protected viewer, switches widths, moves between result
   ).toBeDisabled()
   fireEvent.keyDown(viewer, { key: 'ArrowLeft' })
   expect(screen.getByRole('dialog', { name: 'Collection a' })).toBe(viewer)
+  expect(
+    within(viewer).getByTitle('Full email: Collection a').parentElement
+  ).toHaveStyle({ width: '375px' })
   pressEscapeOn(viewer as HTMLDialogElement)
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.queryByTitle('Full email: Collection a')).toBeNull()
   expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  await user.click(
+    screen.getByRole('button', { name: 'View full email: Collection a' })
+  )
+  expect(
+    screen.getByTitle('Full email: Collection a').parentElement
+  ).toHaveStyle({ width: '375px' })
 })
 
 it('opens every fallback from its subject, retains the device while moving, and closes explicitly', async () => {

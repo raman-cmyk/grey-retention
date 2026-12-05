@@ -529,15 +529,17 @@ function galleryItem(
   ) : null
   const help = !view.owner
     ? 'Only the workspace owner can follow brands and create emails.'
-    : usable
-      ? 'Choose a planned campaign next. GROS adapts this design to your brand.'
-      : email.source === 'import'
-        ? 'Manage your uploaded emails from Add your own email.'
-        : followed
-          ? null
-          : view.slotsLeft > 0
-            ? 'Follow this brand to use its email designs. Your collection updates automatically.'
-            : `You follow ${view.limit} brands. Stop one in Manage brands to follow another.`
+    : view.unread.includes('library')
+      ? 'We could not check your followed brands. Reopen Inspiration in a minute.'
+      : usable
+        ? 'Choose a planned campaign next. GROS adapts this design to your brand.'
+        : email.source === 'import'
+          ? 'Manage your uploaded emails from Add your own email.'
+          : followed
+            ? null
+            : view.slotsLeft > 0
+              ? 'Follow this brand to use its email designs. Your collection updates automatically.'
+              : `You follow ${view.limit} brands. Stop one in Manage brands to follow another.`
   return {
     email,
     date: arrived(email.at, timezone),
