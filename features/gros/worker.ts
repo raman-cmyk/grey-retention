@@ -67,7 +67,14 @@ export async function runGrosTurn(
         // Leave time to persist a slow model's decision before the slice ends.
         if (now() + 65000 >= until) break
         const result = await runAgent(
-          grosAgent,
+          {
+            ...grosAgent,
+            // Account evidence needs interpretation; simple drafting keeps
+            // the faster minimum-reasoning path.
+            reasoningEffort: checkpoint.observations.length
+              ? 'low'
+              : grosAgent.reasoningEffort
+          },
           {
             question: turn.question,
             history: turn.history,
