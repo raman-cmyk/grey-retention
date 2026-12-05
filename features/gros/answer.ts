@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { draftSchema, workflowSchema } from './agent-contract'
 
 const short = z.string().max(500)
 const link = z.object({
@@ -52,7 +53,15 @@ export const answerSchema = z.object({
     .min(1)
     .max(12),
   followUps: z.array(z.string().max(200)).max(3).optional(),
-  source: z.string().max(500)
+  source: z.string().max(500),
+  draft: draftSchema.optional(),
+  work: z
+    .array(
+      z.object({ label: z.string().max(200), detail: z.string().max(350) })
+    )
+    .max(12)
+    .optional(),
+  actions: z.array(workflowSchema).max(2).optional()
 })
 export type RichAnswer = z.infer<typeof answerSchema>
 
@@ -98,6 +107,11 @@ export function answerPlainText(body: string) {
           return b.items.map((i) => `${i.label}: ${i.href}`).join('\n')
       }
     }),
+    ...(answer.draft
+      ? [
+          `${answer.draft.title}\nSubject: ${answer.draft.subject}\nPreview: ${answer.draft.preview}\n\n${answer.draft.body}`
+        ]
+      : []),
     answer.source
   ].join('\n\n')
 }

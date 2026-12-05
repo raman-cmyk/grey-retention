@@ -26,6 +26,7 @@ export type KlaviyoScope =
   | 'catalogs:read'
   | 'events:read'
   | 'flows:read'
+  | 'forms:read'
   | 'lists:read'
   | 'metrics:read'
   | 'profiles:read'
@@ -112,7 +113,8 @@ export const reportQuestionPaths: readonly string[] = Object.freeze([
   // The flow report (ONB-103 history).
   '/api/flow-values-reports',
   // A metric's counts (LRN-001's link clicks).
-  '/api/metric-aggregates'
+  '/api/metric-aggregates',
+  '/api/ksql-ask'
 ])
 
 /** Klaviyo's origin, exactly (https, its host, the default port, no user). */

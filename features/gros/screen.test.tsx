@@ -6,13 +6,22 @@ import {
   within
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi
+} from 'vitest'
 import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'
 
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() })
+  useRouter: () => router
 }))
-vi.mock('./reply-action', () => ({ askWorkspace: vi.fn() }))
+vi.mock('./agent-action', () => ({ askAssistant: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('./actions', () => ({
   grosAction: vi.fn(async () => ({
@@ -24,13 +33,21 @@ vi.mock('./actions', () => ({
 import AskError from '@/app/(gros)/gros/error'
 import AskLoading from '@/app/(gros)/gros/loading'
 import type { AskView, ChatProposal, OpenChat } from './read-model'
-import { askWorkspace } from './reply-action'
+import { askAssistant } from './agent-action'
 import { grosAction } from './actions'
 import { plainAnswer } from './gros-button'
 import { AskScreen } from './screen'
 
 beforeAll(installDialogPolyfill)
-afterEach(cleanup)
+beforeEach(() => {
+  router.replace.mockClear()
+  router.refresh.mockClear()
+  vi.mocked(askAssistant).mockReset()
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const chatA = '00000000-0000-4000-8000-00000000000a'
 const chatB = '00000000-0000-4000-8000-00000000000b'
@@ -79,6 +96,106 @@ const ready = (
 })
 
 describe('Conversational Ask GROS', () => {
+  it('shows a completed follow-up while refreshed messages still contain its placeholder', async () => {
+    const firstTurn = '00000000-0000-4000-8000-000000000101'
+    const secondTurn = '00000000-0000-4000-8000-000000000102'
+    const priorMessages = [
+      { id: 'm1', fromGros: false, byYou: true, body: 'First question' },
+      {
+        id: 'm2',
+        fromGros: true,
+        byYou: false,
+        body: 'First completed reply',
+        turn: firstTurn
+      }
+    ]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => ({
+        ok: true,
+        json: async () => ({
+          id: url.endsWith(firstTurn) ? firstTurn : secondTurn,
+          chat: chatA,
+          status: 'succeeded',
+          progress: 'Reply ready',
+          body: url.endsWith(firstTurn)
+            ? 'First completed reply'
+            : 'Second completed reply',
+          canResume: false
+        })
+      }))
+    )
+    vi.mocked(askAssistant).mockResolvedValueOnce({
+      chat: chatA,
+      turn: secondTurn
+    })
+    const { rerender } = render(
+      <AskScreen view={ready({ open: open({ messages: priorMessages }) })} />
+    )
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
+    const user = userEvent.setup()
+    await user.type(
+      screen.getByLabelText('Your question'),
+      'Follow-up question'
+    )
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() =>
+      expect(screen.getByText('Second completed reply')).toBeVisible()
+    )
+    rerender(
+      <AskScreen
+        view={ready({
+          open: open({
+            messages: [
+              ...priorMessages,
+              {
+                id: 'm3',
+                fromGros: false,
+                byYou: true,
+                body: 'Follow-up question'
+              },
+              {
+                id: 'm4',
+                fromGros: true,
+                byYou: false,
+                body: 'Reading your question…',
+                turn: secondTurn
+              }
+            ]
+          })
+        })}
+      />
+    )
+    expect(screen.getByText('Second completed reply')).toBeVisible()
+    expect(screen.queryByText('Reading your question…')).toBeNull()
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+  it('opens a newly saved chat without racing a refresh of the old address', async () => {
+    vi.mocked(askAssistant).mockResolvedValueOnce({
+      chat: chatA,
+      turn: '00000000-0000-4000-8000-000000000101'
+    })
+    const fetch = vi.fn(async (url: string) => ({
+      ok: false,
+      json: async () => ({ url })
+    }))
+    vi.stubGlobal('fetch', fetch)
+    render(<AskScreen view={ready({ chats: [], open: null })} />)
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Your question'), 'A new question')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith(`/gros?chat=${chatA}`, {
+        scroll: false
+      })
+    )
+    expect(router.refresh).not.toHaveBeenCalled()
+    expect(
+      fetch.mock.calls.some(([url]) =>
+        String(url).startsWith('/api/v1/gros/turns/')
+      )
+    ).toBe(false)
+  })
   it('starts with a prompt and task starters without requiring a chat name or campaign', async () => {
     render(<AskScreen view={ready({ chats: [], open: null, campaigns: [] })} />)
     expect(
@@ -89,10 +206,10 @@ describe('Conversational Ask GROS', () => {
     expect(screen.getByLabelText('Your question')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
     await userEvent.click(
-      screen.getByRole('button', { name: /Review my emails/ })
+      screen.getByRole('button', { name: /Find opportunities/ })
     )
     expect(screen.getByLabelText('Your question')).toHaveValue(
-      'Show my campaign status'
+      'Analyze my account and identify the three strongest retention opportunities. Show your evidence and what we should do first.'
     )
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
   })
@@ -114,7 +231,7 @@ describe('Conversational Ask GROS', () => {
   it('sends the first message without a campaign, shows progress immediately and keeps failed input', async () => {
     const user = userEvent.setup()
     let settle!: (r: { error: string }) => void
-    vi.mocked(askWorkspace).mockImplementationOnce(
+    vi.mocked(askAssistant).mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           settle = resolve
@@ -127,11 +244,11 @@ describe('Conversational Ask GROS', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Reading saved workspace data'
+      'Reading your question'
     )
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
     expect(screen.getByLabelText('Your question')).toHaveValue('')
-    expect(askWorkspace).toHaveBeenCalledWith(
+    expect(askAssistant).toHaveBeenCalledWith(
       expect.objectContaining({
         chat: null,
         campaign: null,
@@ -147,19 +264,19 @@ describe('Conversational Ask GROS', () => {
     )
   })
   it('uses the same request id after a failed attempt and Shift Enter does not submit', async () => {
-    vi.mocked(askWorkspace)
+    vi.mocked(askAssistant)
       .mockClear()
       .mockResolvedValue({ error: 'Try again' })
     const user = userEvent.setup()
     render(<AskScreen view={ready()} />)
     await user.type(screen.getByLabelText('Your question'), 'Show status')
     await user.keyboard('{Shift>}{Enter}{/Shift}')
-    expect(askWorkspace).not.toHaveBeenCalled()
+    expect(askAssistant).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
-    const first = vi.mocked(askWorkspace).mock.calls[0]![0]
+    const first = vi.mocked(askAssistant).mock.calls[0]![0]
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    expect(vi.mocked(askWorkspace).mock.calls[1]![0]).toEqual(first)
+    expect(vi.mocked(askAssistant).mock.calls[1]![0]).toEqual(first)
   })
   it('keeps campaign actions out of the normal prompt and role limited', async () => {
     render(<AskScreen view={ready({ owner: false, references: [] })} />)

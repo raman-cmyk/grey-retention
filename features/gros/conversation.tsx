@@ -14,34 +14,62 @@ import {
   MessageCircle,
   Plus,
   Route as RouteIcon,
+  Users,
+  Search,
+  FileText,
   X
 } from 'lucide-react'
 import type { AskView } from './read-model'
 import { AnswerBody } from './answer-body'
 import { answerPlainText, readAnswer } from './answer'
-import { askWorkspace } from './reply-action'
+import { askAssistant } from './agent-action'
+import type { TurnStatus } from './agent-contract'
 import { Composer } from './composer'
 import { GrosButton } from './gros-button'
 
 type Ready = Extract<AskView, { kind: 'ready' }>
 const starters = [
   {
-    title: 'Review my emails',
-    detail: 'See what’s ready and what needs attention.',
-    prompt: 'Show my campaign status',
+    title: 'Find opportunities',
+    detail: 'Investigate what could improve retention.',
+    prompt:
+      'Analyze my account and identify the three strongest retention opportunities. Show your evidence and what we should do first.',
     icon: Mail
   },
   {
     title: 'Understand results',
-    detail: 'Compare clicks and revenue from sent emails.',
-    prompt: 'Show my saved performance',
+    detail: 'Ask a question and explore the numbers.',
+    prompt:
+      'Compare revenue and repeat purchases for the last two complete months. Explain how you calculated them.',
     icon: ChartNoAxesCombined
   },
   {
-    title: 'Map the next step',
-    detail: 'See how an idea becomes a sent email.',
-    prompt: 'Explain the email workflow',
+    title: 'Plan my campaigns',
+    detail: 'Turn brand context into the next 15 days.',
+    prompt:
+      'Draft a 15-day campaign plan for my brand using our products, approved offers and past performance.',
     icon: RouteIcon
+  },
+  {
+    title: 'Write an email',
+    detail: 'Create a draft, then refine it together.',
+    prompt:
+      'Help me write an email for my brand. Look at our products and brand context, then propose a useful angle and draft the email.',
+    icon: FileText
+  },
+  {
+    title: 'Explore my audience',
+    detail: 'Understand customers and buying patterns.',
+    prompt:
+      'Which customer groups should we focus on for repeat purchases? Analyze the account and propose clear segment rules.',
+    icon: Users
+  },
+  {
+    title: 'Audit my flows',
+    detail: 'Find gaps and prioritize the next fixes.',
+    prompt:
+      'Review my active Klaviyo flows. Identify gaps and what we should investigate or improve first.',
+    icon: Search
   }
 ]
 
@@ -88,7 +116,13 @@ export function Conversation({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [campaign, setCampaign] = useState('')
-  const [working, setWorking] = useState(false)
+  const [sending, setWorking] = useState(false)
+  const [turnId, setTurnId] = useState<string | null>(
+    view.open?.messages.findLast((m) => m.fromGros)?.turn ?? null
+  )
+  const [turnState, setTurnState] = useState<TurnStatus | null>(null)
+  const working =
+    sending || !!(turnState && ['queued', 'running'].includes(turnState.status))
   const [error, setError] = useState('')
   const [optimistic, setOptimistic] = useState<{
     question: string
@@ -111,6 +145,43 @@ export function Conversation({
   const latest = chat?.messages.findLast((m) => m.fromGros)
   const followUps = latest ? readAnswer(latest.body)?.followUps : undefined
   useEffect(() => {
+    if (!turnId) return
+    let disposed = false
+    let timer: ReturnType<typeof setTimeout>
+    async function poll() {
+      try {
+        const response = await fetch(`/api/v1/gros/turns/${turnId}`, {
+          cache: 'no-store'
+        })
+        if (!response.ok) throw new Error('reply_unavailable')
+        const state = (await response.json()) as TurnStatus
+        if (disposed) return
+        setTurnState(state)
+        setError('')
+        if (state.status === 'succeeded' || state.status === 'failed') {
+          setOptimistic((prior) =>
+            prior ? { ...prior, body: state.body ?? undefined } : null
+          )
+          router.refresh()
+          return
+        }
+        if (state.canResume)
+          await fetch(`/api/v1/gros/turns/${turnId}`, { method: 'POST' })
+      } catch {
+        if (!disposed)
+          setError(
+            'The connection was interrupted. Your question is saved; reconnecting…'
+          )
+      }
+      if (!disposed) timer = setTimeout(poll, 2000)
+    }
+    void poll()
+    return () => {
+      disposed = true
+      clearTimeout(timer)
+    }
+  }, [turnId, router])
+  useEffect(() => {
     if (optimistic)
       bottom.current?.scrollIntoView?.({ block: 'end', behavior: 'instant' })
   }, [optimistic])
@@ -130,7 +201,7 @@ export function Conversation({
     setError('')
     setOptimistic({ question: text, baseCount: chat?.messages.length ?? 0 })
     try {
-      const result = await askWorkspace({
+      const result = await askAssistant({
         chat: chat?.id ?? null,
         question: text,
         campaign: campaign || null,
@@ -146,11 +217,27 @@ export function Conversation({
         setOptimistic({
           question: text,
           baseCount: chat?.messages.length ?? 0,
-          body: result.body
+          body: undefined
+        })
+        setTurnState({
+          id: result.turn,
+          chat: result.chat,
+          status: 'queued',
+          progress: 'Reading your question',
+          body: null,
+          canResume: false
         })
         request.current = null
-        router.replace(`/gros?chat=${result.chat}` as Route, { scroll: false })
-        router.refresh()
+        if (chat?.id === result.chat) {
+          setTurnId(result.turn)
+          router.refresh()
+        } else {
+          // The new chat mounts its own poller. Refreshing this old address
+          // or polling before navigation can race and discard the new view.
+          router.replace(`/gros?chat=${result.chat}` as Route, {
+            scroll: false
+          })
+        }
       }
     } catch {
       setQuestion(text)
@@ -310,6 +397,7 @@ export function Conversation({
                   working={working}
                   campaign={campaign}
                   onCampaign={setCampaign}
+                  mcpConnected={view.mcpConnected}
                 />
                 <div className="mt-8 grid gap-3 sm:grid-cols-3">
                   {starters.map(({ icon: Icon, ...s }) => (
@@ -390,8 +478,35 @@ export function Conversation({
                             <p className="mb-3 text-xs font-semibold text-[var(--forest)]">
                               {assistant}
                             </p>
-                            <AnswerBody body={m.body} />
-                            <CopyAnswer body={m.body} />
+                            {m.turn === turnId &&
+                            turnState &&
+                            ['queued', 'running'].includes(turnState.status) ? (
+                              <p
+                                role="status"
+                                className="py-3 text-sm text-[var(--stone)]"
+                              >
+                                {turnState.progress}…
+                              </p>
+                            ) : (
+                              <>
+                                <AnswerBody
+                                  owner={view.owner}
+                                  chat={chat?.id}
+                                  body={
+                                    m.turn === turnId && turnState?.body
+                                      ? turnState.body
+                                      : m.body
+                                  }
+                                />
+                                <CopyAnswer
+                                  body={
+                                    m.turn === turnId && turnState?.body
+                                      ? turnState.body
+                                      : m.body
+                                  }
+                                />
+                              </>
+                            )}
                           </>
                         ) : (
                           <>
@@ -419,7 +534,11 @@ export function Conversation({
                           </p>
                           {optimistic.body ? (
                             <>
-                              <AnswerBody body={optimistic.body} />
+                              <AnswerBody
+                                body={optimistic.body}
+                                owner={view.owner}
+                                chat={chat?.id}
+                              />
                               <CopyAnswer body={optimistic.body} />
                             </>
                           ) : (
@@ -427,7 +546,7 @@ export function Conversation({
                               role="status"
                               className="py-3 text-sm text-[var(--stone)]"
                             >
-                              Reading saved workspace data…
+                              {turnState?.progress ?? 'Reading your question'}…
                             </p>
                           )}
                         </li>
@@ -474,6 +593,7 @@ export function Conversation({
                       working={working}
                       campaign={campaign}
                       onCampaign={setCampaign}
+                      mcpConnected={view.mcpConnected}
                     />
                   </div>
                 </div>

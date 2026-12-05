@@ -1,0 +1,160 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/supabase/database.types'
+import {
+  SupabaseMemoryStore,
+  SupabaseRunLog
+} from '@/features/agents/supabase-stores'
+import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
+import { runAi } from '@/features/ai/run'
+import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
+import { runAgent, type AiCall } from '@/features/agents/runtime'
+import { localDateTime } from '@/lib/local-time'
+import { finalAnswer, grosAgent } from './agent'
+import { checkpointSchema, emptyCheckpoint } from './agent-contract'
+import { databaseGrosTools, toolLabels, type GrosTools } from './tools'
+import { turnRpc, claimedTurnSchema, saveTurn } from './turn-store'
+
+export async function runGrosTurn(
+  db: SupabaseClient<Database>,
+  id: string,
+  options: { ai?: AiCall; tools?: GrosTools; now?: () => number } = {}
+) {
+  const now = options.now ?? Date.now
+  const until = now() + 100000
+  const claim = await turnRpc(db)('claim_gros_turn', { turn: id })
+  if (claim.error || !claim.data) return
+  const turn = claimedTurnSchema.parse(claim.data)
+  let checkpoint =
+    checkpointSchema.safeParse(turn.checkpoint).data ?? emptyCheckpoint()
+  const finishError = async (message: string) =>
+    saveTurn(db, turn, checkpoint, 'Reply paused', {
+      answer: JSON.stringify({
+        format: 'gros-answer-v1',
+        blocks: [{ type: 'text', text: message }],
+        source: 'No account changes were made.'
+      }),
+      failed: true
+    })
+  try {
+    const setup = aiSetup('plan')
+    if (!options.ai && (!setup.ready || setup.provider === 'fake')) {
+      await finishError(
+        'The AI assistant is not connected to a model yet. Your question is saved. Ask your workspace administrator to finish the AI connection, then send it again.'
+      )
+      return
+    }
+    const tenant = await db
+      .from('tenants')
+      .select('timezone')
+      .eq('id', turn.tenant)
+      .single()
+    if (tenant.error) throw new Error('workspace_unavailable')
+    const timezone = tenant.data.timezone || 'UTC'
+    const ledger = new SupabaseBudgetLedger(db)
+    const ai =
+      options.ai ??
+      ((call) =>
+        runAi(call, {
+          ledger,
+          env: cappedAiEnv(call.purpose, process.env, 25000)
+        }))
+    const tools = options.tools ?? databaseGrosTools(db, turn.tenant)
+    while (checkpoint.steps < 8 && now() + 30000 < until) {
+      const result = await runAgent(
+        grosAgent,
+        {
+          question: turn.question,
+          history: turn.history,
+          localTime: localDateTime(new Date(now()).toISOString(), timezone),
+          timezone,
+          checkpoint,
+          campaign: turn.campaign
+        },
+        {
+          tenantId: turn.tenant,
+          industry: null,
+          callerKey: `turn:${turn.id}:${checkpoint.steps}`,
+          memory: new SupabaseMemoryStore(db),
+          log: new SupabaseRunLog(db),
+          ai
+        }
+      )
+      if (!result.ok) {
+        await finishError(
+          result.code === 'cap_reached'
+            ? 'Your workspace’s AI allowance has been reached. This question is saved; you can continue when the allowance is available.'
+            : 'The assistant could not finish this reply just now. Your question is saved. Try again in a new message.'
+        )
+        return
+      }
+      checkpoint = { ...checkpoint, steps: checkpoint.steps + 1 }
+      const decision = result.output
+      if (!decision.tools.length || checkpoint.steps === 8) {
+        if (decision.tools.length) {
+          await finishError(
+            'This investigation needs more work than fits in one reply. Try narrowing the date range or ask about one campaign, flow or metric.'
+          )
+          return
+        }
+        await saveTurn(db, turn, checkpoint, 'Reply ready', {
+          answer: JSON.stringify(finalAnswer(decision, checkpoint))
+        })
+        return
+      }
+      for (const tool of decision.tools) {
+        const prior = checkpoint.observations.find(
+          (o) => JSON.stringify(o.tool) === JSON.stringify(tool)
+        )
+        if (prior) continue
+        if (checkpoint.observations.length >= 12) break
+        if (now() + 40000 >= until) {
+          await saveTurn(db, turn, checkpoint, 'Continuing the investigation', {
+            release: true
+          })
+          return
+        }
+        if (tool.name === 'analytics') {
+          if (checkpoint.analyticsCalls >= 2) {
+            checkpoint.observations.push({
+              tool,
+              label: 'Klaviyo analytics limit',
+              data: {
+                error:
+                  'Two analytics questions have already run. Answer using available evidence or ask a focused follow-up.'
+              }
+            })
+            continue
+          }
+          checkpoint.analyticsCalls++
+        }
+        // Persist intent before a billable tool call. A lost response is not
+        // replayed automatically after recovery (read-only may still cost).
+        const index = checkpoint.observations.length
+        checkpoint.observations.push({
+          tool,
+          label: toolLabels[tool.name],
+          data: {
+            error:
+              'The previous request outcome is unknown. Do not repeat this tool automatically.'
+          }
+        })
+        await saveTurn(
+          db,
+          turn,
+          checkpoint,
+          `Checking ${toolLabels[tool.name].toLowerCase()}`
+        )
+        checkpoint.observations[index] = await tools.execute(tool)
+        await saveTurn(db, turn, checkpoint, 'Reviewing the findings')
+      }
+    }
+    await saveTurn(db, turn, checkpoint, 'Continuing the investigation', {
+      release: true
+    })
+  } catch {
+    await finishError(
+      'The assistant lost access to part of this investigation. Your question and completed work are saved. Send a new message to try again.'
+    ).catch(() => undefined)
+  }
+}

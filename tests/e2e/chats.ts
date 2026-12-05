@@ -12,6 +12,9 @@ export async function startChat(
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page).toHaveURL(/\/gros\?chat=/)
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  await expect(
+    page.getByText(/AI assistant is not connected to a model yet/)
+  ).toBeVisible()
   if (who === 'shared') {
     page.once('dialog', (dialog) => dialog.accept())
     await page.getByRole('button', { name: 'Share chat', exact: true }).click()
@@ -66,6 +69,10 @@ export async function ask(
     await dialog.getByRole('button', { name: 'Done', exact: true }).click()
   } else {
     await (await context(page)).selectOption(campaign)
+    const replies = page.getByText(
+      /AI assistant is not connected to a model yet/
+    )
+    const previousReplies = await replies.count()
     await page.getByLabel('Your question', { exact: true }).fill(question)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(
@@ -76,5 +83,6 @@ export async function ask(
     await expect(page.getByLabel('Your question', { exact: true })).toHaveValue(
       ''
     )
+    await expect(replies).toHaveCount(previousReplies + 1)
   }
 }
