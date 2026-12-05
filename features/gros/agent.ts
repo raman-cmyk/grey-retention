@@ -58,11 +58,11 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-05.1',
-  purpose: 'plan',
+  version: '2026-12-05.2',
+  purpose: 'copy',
   instructions: grosInstructions,
   usesBrandBook: true,
-  reasoningEffort: 'low',
+  reasoningEffort: 'none',
   task: (input) =>
     JSON.stringify({
       ...input,
