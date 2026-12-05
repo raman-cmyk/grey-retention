@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { readInBatches } from '@/features/competitors/inbox/in-batches'
 import { observerAllowed } from '@/features/competitors/inbox/observer-access'
+import { originalPreviews } from '@/features/competitors/inbox/original-previews'
 import { observerEnabled } from '@/features/competitors/inbox/observer-sheet'
 import { isSampleDomain } from '@/features/competitors/library/inspirations/domain'
 import {
@@ -123,13 +124,17 @@ export async function bestPicks(
       s.path && s.signedUrl && !s.error ? [[s.path, s.signedUrl] as const] : []
     )
   )
+  const originals = await originalPreviews(ordered)
   return ordered.map((email) => {
     const brand = brandOf.get(email.capture_id)
     return {
       id: email.id,
       tab: 'best',
       source: 'competitor',
-      format: emailFormat(email),
+      format: emailFormat({
+        ...email,
+        original_format: originals.get(email.inbox_message_id ?? '')?.format
+      }),
       title: email.subject,
       domain: brand?.domain ?? null,
       from: brand?.brand_name?.trim() || brand?.domain || '',
@@ -138,6 +143,7 @@ export async function bestPicks(
       preview: null,
       text: email.text_content,
       sample: email.synthetic,
+      original: originals.get(email.inbox_message_id ?? '') ?? null,
       note: noteOf.get(email.id) ?? '',
       screenshot:
         email.screenshot_path && shotUrl.has(email.screenshot_path)

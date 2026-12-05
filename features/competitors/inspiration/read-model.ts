@@ -56,6 +56,8 @@ export type InspirationSelection = {
   brand: string | null
   /** How many emails are listed; absent, the first `emailsPerPage`. */
   shown?: number
+  /** Search words in the subject, sender and readable email body. */
+  q?: string
 }
 export const allEmails: InspirationSelection = {
   source: 'competitors',
@@ -76,10 +78,15 @@ export function selectionOf(params: {
   show?: string | string[]
   brand?: string | string[]
   shown?: string | string[]
+  q?: string | string[]
 }): InspirationSelection {
   const source = one(params.source)
   const show = one(params.show)
   const brand = one(params.brand)
+  const q = (Array.isArray(params.q) ? params.q[0] : params.q)
+    ?.replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200)
   // Whole pages only, up to the most; anything else is the first page.
   const shown = /^\d{1,4}$/.test(one(params.shown))
     ? Number(one(params.shown))
@@ -88,6 +95,7 @@ export function selectionOf(params: {
     source: source === 'niche' || source === 'picks' ? source : 'competitors',
     show: show === 'design' || show === 'text' ? show : 'all',
     brand: brand.length <= 200 && domainShape.test(brand) ? brand : null,
+    ...(q ? { q } : {}),
     ...(shown > emailsPerPage &&
     shown <= mostEmails &&
     shown % emailsPerPage === 0
@@ -135,6 +143,8 @@ export type InspirationView = {
   emails: LibraryItem[]
   /** How many more emails match the filters than are listed. */
   more: number
+  /** All matching results, including those beyond the current page. */
+  total: number
   /** Websites the workspace follows: their emails can be used as designs. */
   followed: string[]
   unread: ('library' | 'suggestions' | 'niche' | 'picks')[]
@@ -186,9 +196,17 @@ export function inspirationView(input: InspirationInput): InspirationView {
       perBrand.set(item.domain, brand)
     }
   const industry = input.suggestions?.[0]?.industry
-  const matching = shown.filter(
-    (i) => !selection.brand || i.domain === selection.brand
-  )
+  const searchWords = (selection.q ?? '')
+    .toLocaleLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+  const matching = shown.filter((i) => {
+    if (selection.brand && i.domain !== selection.brand) return false
+    if (!searchWords.length) return true
+    const text =
+      `${i.title} ${i.from} ${i.domain ?? ''} ${i.text}`.toLocaleLowerCase()
+    return searchWords.every((word) => text.includes(word))
+  })
   // Best picks keep the order they come in; the others, newest first.
   if (selection.source !== 'picks')
     matching.sort((a, b) => b.at.localeCompare(a.at))
@@ -221,6 +239,7 @@ export function inspirationView(input: InspirationInput): InspirationView {
     ),
     emails: matching.slice(0, listed),
     more: Math.max(0, Math.min(matching.length, mostEmails) - listed),
+    total: matching.length,
     followed: [...followed],
     unread
   }

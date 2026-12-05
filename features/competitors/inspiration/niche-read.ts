@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { observerAllowed } from '@/features/competitors/inbox/observer-access'
+import { originalPreviews } from '@/features/competitors/inbox/original-previews'
 import { observerEnabled } from '@/features/competitors/inbox/observer-sheet'
 import { isSampleDomain } from '@/features/competitors/library/inspirations/domain'
 import { toSafePreview } from '@/features/email/generation/to-safe-preview'
@@ -89,13 +90,17 @@ export async function nicheEmails(
       s.path && s.signedUrl && !s.error ? [[s.path, s.signedUrl] as const] : []
     )
   )
+  const originals = await originalPreviews(kept)
   return kept.map((email) => {
     const brand = brandOf.get(email.capture_id)
     return {
       id: email.id,
       tab: 'competitors',
       source: 'competitor',
-      format: emailFormat(email),
+      format: emailFormat({
+        ...email,
+        original_format: originals.get(email.inbox_message_id ?? '')?.format
+      }),
       title: email.subject,
       domain: brand?.domain ?? null,
       from: brand?.name ?? brand?.domain ?? '',
@@ -103,6 +108,7 @@ export async function nicheEmails(
       preview: toSafePreview(email.safe_html),
       text: email.text_content,
       sample: email.synthetic,
+      original: originals.get(email.inbox_message_id ?? '') ?? null,
       screenshot:
         email.screenshot_path && shotUrl.has(email.screenshot_path)
           ? {

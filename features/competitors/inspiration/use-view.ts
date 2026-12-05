@@ -26,6 +26,8 @@ export type ChosenEmail = {
   at: string
   /** The email's stored, sanitized markup. */
   html: string
+  /** Already sanitized original, only read after membership and approval. */
+  original?: string
   /**
    * The build cannot follow it (yet): the inbox is still reading it, or it
    * is over a year old. The email is then made from scratch.

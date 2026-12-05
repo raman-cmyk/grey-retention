@@ -81,7 +81,9 @@ export function observerGmailTransport(
             const start = cursor.uidValidity === version ? cursor.lastUid : 0,
               messages = []
             let scannedThrough = start
-            const until = Date.now() + 6000
+            // Leave most of the worker's eight-second budget for fetching,
+            // approval rechecks and storage rather than locating originals.
+            const until = Date.now() + 2000
             for (
               let i = start;
               i < rows.length && messages.length < limit && Date.now() < until;

@@ -42,6 +42,8 @@ export type LibraryItem = {
    * a signed link that works for an hour, and the picture's height.
    */
   screenshot?: { url: string; width: number; height: number } | null
+  /** Original HTML for direct, sandboxed display; pictures load in the browser. */
+  original?: { html: string } | null
   /** GROS best picks (GROS-INS-003): the team's one sentence on why. */
   note?: string
 }
@@ -50,6 +52,14 @@ export type ShowFilter = 'all' | ReferenceFormat
 
 /** More than this many words per image makes it a text email. */
 const wordsPerImage = 60
+
+/** Same rule for the original email's stored section measurements. */
+export function formatFromCounts(
+  words: number,
+  images: number
+): ReferenceFormat {
+  return images > 0 && words / images <= wordsPerImage ? 'design' : 'text'
+}
 
 /**
  * Email Design or Email Text from the markup itself: an email whose images
@@ -63,8 +73,7 @@ export function classifyFormat(
   if (!html) return 'text'
   const images = (html.match(/<img\b/gi) ?? []).length
   const words = text.split(/\s+/).filter(Boolean).length
-  if (images === 0) return 'text'
-  return words / images <= wordsPerImage ? 'design' : 'text'
+  return formatFromCounts(words, images)
 }
 
 /**
@@ -75,10 +84,12 @@ export function emailFormat(email: {
   safe_html: string | null
   text_content: string
   format_override?: string | null
+  original_format?: ReferenceFormat
 }): ReferenceFormat {
   return email.format_override === 'design' || email.format_override === 'text'
     ? email.format_override
-    : classifyFormat(email.safe_html, email.text_content)
+    : (email.original_format ??
+        classifyFormat(email.safe_html, email.text_content))
 }
 
 export type LibraryQuery = {

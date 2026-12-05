@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 5 Dec 2026 (approved, GROS-OBS-004): verify the existing Observer Gmail configuration, sync the human-approved originals and assign imported brands their niches. Live diagnostics show successful login but no ingestion progress; fix the worker before reporting completion. Never copy credentials into the repository.
+
 Updated: 4 December 2026. Canonical owner follow-up record for future project discussions. Technical implementation and verification history stays in [BUILD_LEDGER.md](BUILD_LEDGER.md).
 
 ## How to use
@@ -147,3 +149,15 @@ Built, not yet approved (DES-ENGINE-003a, behind DESIGN_UPLOAD_COPY, off): the G
 ### 25 November 2026 (email design and Brand)
 
 Owner answered the nine questions of the email design plan and the Brand rebuild (all listed under Confirmed direction). He took every suggestion except two Brand ones: Brand goes in the main menu, and he wants to correct the Brand book directly rather than through the Brand page.
+
+### 5 December 2026 (original inbox previews)
+
+GROS-OBS-005 — implemented, in review: show the emails as received, with their original design, images and full-length view. Owner pointed to the direct HTML previews at demo.gravtyretention.com and confirmed that previews must not depend on downloading image archives or screenshot processing. Preserve current workspace visibility and human approval gates.
+
+### 5 December 2026 (clean competitor admin)
+
+GROS-ADM-006 — implemented, in review: rethink Admin → Inbox around automatically listed Exemplary brands from the Sheet, immediate niche selection, and their original emails. Clear unrelated sender backlog from the main experience. Keep one compact sync status, brand/email/request views and only relevant actions; move legacy setup and processing details out of the main flow.
+
+### 5 December 2026 (Inspiration customer journey)
+
+[GROS-INS-007](handoffs/GROS-INS-007.md) — implemented, in review: rebuild Inspiration around finding an email, reading its original design and starting a campaign. Prioritize browsing, searchable collections, useful filters, full previews and clear next steps. Brand setup and secondary tools should no longer push the emails below the fold.

@@ -6,6 +6,7 @@ const service = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: service }))
 import {
   selectedObserverRows,
+  selectedObserverBrands,
   observerSelection,
   selectionVersion,
   type ObserverEmail
@@ -78,6 +79,21 @@ const brandRow = (rating: unknown = 'Exemplary', reviewer = 'Reviewer') => [
 ]
 
 describe('brand ratings decide (GROS-INS-003)', () => {
+  it('lists an Exemplary brand before any email exists, and removes it when approval changes', () => {
+    expect(selectedObserverBrands([brandHeaders, brandRow()])).toEqual([
+      { id: 'brand-1', domain: entry.domain }
+    ])
+    expect(selectedObserverBrands([brandHeaders, brandRow('Good')])).toEqual([])
+    expect(
+      selectedObserverBrands([brandHeaders, brandRow('Exemplary', ' ')])
+    ).toEqual([])
+    expect(
+      selectedObserverBrands([brandHeaders, brandRow(), brandRow()])
+    ).toEqual([])
+    expect(() => selectedObserverBrands([[]])).toThrow(
+      'observer_sheet_unavailable'
+    )
+  })
   it('inherits a named brand rating for existing and newly collected emails', () => {
     const inherited = row('', '')
     const newer = [...inherited]
@@ -242,7 +258,8 @@ describe('Observer human selection', () => {
       },
       urls: string[] = [],
       claims: unknown[] = []
-    let brandRating = 'Exemplary'
+    let brandRating = 'Exemplary',
+      includeEmail = true
     const request = vi.fn(
       async (url: string | URL | Request, init?: RequestInit) => {
         urls.push(String(url))
@@ -275,7 +292,7 @@ describe('Observer human selection', () => {
         expect(decodeURIComponent(String(url))).toContain('A6:V1000')
         return Response.json({
           valueRanges: [
-            { values: [headers, row('', '')] },
+            { values: includeEmail ? [headers, row('', '')] : [headers] },
             { values: [brandHeaders, brandRow(brandRating)] }
           ]
         })
@@ -283,9 +300,20 @@ describe('Observer human selection', () => {
     )
     const source = observerSelection(env, request as typeof fetch)
     expect(await source.read()).toEqual([entry])
+    expect(await source.readCatalog()).toEqual({
+      emails: [entry],
+      brands: [{ id: 'brand-1', domain: entry.domain }]
+    })
+    includeEmail = false
+    expect(await source.readCatalog()).toEqual({
+      emails: [],
+      brands: [{ id: 'brand-1', domain: entry.domain }]
+    })
+    includeEmail = true
     expect(await source.read()).toEqual([entry])
     brandRating = 'Good'
     expect(await source.read()).toEqual([])
+    expect(await source.readCatalog()).toEqual({ emails: [], brands: [] })
     expect(urls.filter((u) => u.includes('fields=sheets'))).toHaveLength(1)
     expect(urls.filter((u) => u.includes('oauth2.'))).toHaveLength(1)
     expect(claims[0]).toMatchObject({
@@ -332,6 +360,40 @@ function fakeClient(raw: string) {
 const mime = (to = entry.alias) =>
   `From: ${entry.sender}\r\nTo: ${to}\r\nMessage-ID: ${entry.messageId}\r\nSubject: A newsletter\r\nContent-Type: text/plain\r\n\r\nHello`
 describe('Sheet-selected Gmail transport', () => {
+  it('leaves time for storage and resumes discovery from its selected-set cursor', async () => {
+    let clock = 0
+    const time = vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    try {
+      const rows = [
+        entry,
+        { ...entry, id: 'email-2' },
+        { ...entry, id: 'email-3' }
+      ]
+      const client = fakeClient(mime())
+      client.search.mockImplementation(async () => {
+        clock += 400
+        return client.current === 'Archive' ? [71] : []
+      })
+      const session = await observerGmailTransport(
+        { user: 'capture@gmail.com', password: 'a'.repeat(16) },
+        { read: async () => rows },
+        () => client as unknown as ObserverImap
+      ).open()
+      const page = await session.list({ uidValidity: 1, lastUid: 137 }, 25)
+      expect(page.messages.map((m) => m.uid)).toEqual([1, 2])
+      expect(page).toMatchObject({ scannedThrough: 2, more: true })
+      const next = await session.list(
+        { uidValidity: page.uidValidity, lastUid: 2 },
+        25
+      )
+      expect(next.messages.map((m) => m.uid)).toEqual([3])
+      expect(next).toMatchObject({ scannedThrough: 3, more: false })
+      await session.close()
+    } finally {
+      time.mockRestore()
+    }
+  })
+
   it('imports a legacy display-name row by Message-ID and still refuses another sender', async () => {
     const legacy = row()
     legacy[4] = 'Northwind News <NEWS@northwind.example>'

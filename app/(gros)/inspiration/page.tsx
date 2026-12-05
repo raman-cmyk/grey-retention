@@ -24,6 +24,7 @@ export default async function InspirationPage({
     show?: string | string[]
     brand?: string | string[]
     shown?: string | string[]
+    q?: string | string[]
   }>
 }) {
   const [context, params] = await Promise.all([

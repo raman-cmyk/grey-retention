@@ -5,6 +5,15 @@ const observer = vi.hoisted(() => ({
   enabled: vi.fn(() => false),
   allowed: vi.fn(async (rows: unknown[]) => rows)
 }))
+const originals = vi.hoisted(() =>
+  vi.fn(async (rows: unknown[]) => {
+    void rows
+    return new Map<string, { html: string; format: 'design' | 'text' }>()
+  })
+)
+vi.mock('@/features/competitors/inbox/original-previews', () => ({
+  originalPreviews: originals
+}))
 vi.mock('@/features/competitors/inbox/observer-sheet', () => ({
   observerEnabled: observer.enabled
 }))
@@ -17,6 +26,7 @@ afterEach(() => {
   vi.clearAllMocks()
   observer.enabled.mockReturnValue(false)
   observer.allowed.mockImplementation(async (rows: unknown[]) => rows)
+  originals.mockResolvedValue(new Map())
 })
 
 type Row = {
@@ -66,7 +76,7 @@ function service(emails: Row[], options: { error?: { message: string } } = {}) {
             .map((e) => ({
               ...e,
               external_id: `msg:${e.id}`,
-              inbox_message_id: null,
+              inbox_message_id: e.id,
               subject: `Subject ${e.id}`,
               text_content: 'Hello',
               safe_html: '<p>Hello</p>',
@@ -103,6 +113,26 @@ const brands = [
 ]
 
 describe('nicheEmails (GROS-INS-002)', () => {
+  it('loads original designs only after the human gate, replacing the placeholder format', async () => {
+    observer.enabled.mockReturnValue(true)
+    observer.allowed.mockImplementation(async (rows: unknown[]) =>
+      (rows as Row[]).filter((e) => e.id !== 'unapproved')
+    )
+    originals.mockResolvedValue(
+      new Map([
+        ['approved', { html: '<p>Original design</p>', format: 'design' }]
+      ])
+    )
+    const s = service([
+      row('approved', 'real', false),
+      row('unapproved', 'real', false)
+    ])
+    const got = await nicheEmails(s.db, brands)
+    expect(originals.mock.calls[0][0]).toMatchObject([{ id: 'approved' }])
+    expect(got.map((e) => [e.id, e.format, e.original?.html])).toEqual([
+      ['approved', 'design', '<p>Original design</p>']
+    ])
+  })
   it('reads no real brand while the Observer source is off', async () => {
     const s = service([row('s1', 'sample', true), row('r1', 'real', false)])
     const items = await nicheEmails(s.db, brands)

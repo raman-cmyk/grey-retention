@@ -1,5 +1,6 @@
 import 'server-only'
 import { observerAllowed } from '@/features/competitors/inbox/observer-access'
+import { originalPreviews } from '@/features/competitors/inbox/original-previews'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { maxAgeDays } from '@/features/email/build/reference'
 import { latestPlanRun } from '@/features/plan/strategy/load'
@@ -65,6 +66,11 @@ export async function readUseEmail(
   if (followed.error || hidden.error) return { ok: false }
   if (!followed.data || hidden.data)
     return { ok: true, owner, email: null, plan }
+  // Keep the original design through the next step, after both gates.
+  const originals = await originalPreviews([row]).catch(() => new Map())
+  const original = row.inbox_message_id
+    ? originals.get(row.inbox_message_id)?.html
+    : undefined
   return {
     ok: true,
     owner,
@@ -74,6 +80,7 @@ export async function readUseEmail(
       from: followed.data.label,
       at: row.received_at,
       html: row.safe_html,
+      ...(original ? { original } : {}),
       unready: unready(row, now)
     },
     plan

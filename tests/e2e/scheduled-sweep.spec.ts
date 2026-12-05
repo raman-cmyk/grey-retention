@@ -482,6 +482,7 @@ test('INB-002 a sample inbox email keeps its images and its 600px screenshot sho
   // (the last 90 days) shows how often it sends, on its row in Brands you
   // follow (UI-INSa).
   await page.reload()
+  await page.getByText('Manage brands', { exact: true }).click()
   const northwind = page
     .getByRole('list', { name: 'Brands you follow' })
     .getByRole('listitem')

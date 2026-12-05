@@ -220,7 +220,7 @@ function Chosen({ email, timezone }: { email: ChosenEmail; timezone: string }) {
           sandbox=""
           referrerPolicy="no-referrer"
           // Sanitized again on the server: links removed, a strict CSP.
-          srcDoc={toSafePreview(email.html)?.html ?? ''}
+          srcDoc={email.original ?? toSafePreview(email.html)?.html ?? ''}
           className="h-[28rem] w-full max-w-[600px] rounded-[var(--radius-md)] bg-[var(--white)]"
         />
       </div>
