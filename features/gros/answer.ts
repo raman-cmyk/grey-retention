@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { draftSchema, workflowSchema } from './agent-contract'
+import { workRefSchema } from './work-contract'
 
 const short = z.string().max(500)
 const link = z.object({
@@ -55,6 +56,7 @@ export const answerSchema = z.object({
   followUps: z.array(z.string().max(200)).max(3).optional(),
   source: z.string().max(500),
   draft: draftSchema.optional(),
+  artifacts: z.array(workRefSchema).max(1).optional(),
   work: z
     .array(
       z.object({ label: z.string().max(200), detail: z.string().max(350) })
@@ -112,6 +114,9 @@ export function answerPlainText(body: string) {
           `${answer.draft.title}\nSubject: ${answer.draft.subject}\nPreview: ${answer.draft.preview}\n\n${answer.draft.body}`
         ]
       : []),
+    ...(answer.artifacts?.map(
+      (w) => `Saved ${w.kind}: ${w.title} (work ID: ${w.id})`
+    ) ?? []),
     answer.source
   ].join('\n\n')
 }

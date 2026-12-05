@@ -237,7 +237,7 @@ test('Ask GROS saves open-ended questions and reports an unavailable model hones
   await newOwner(page, { prefix: 'gros', name: 'Assistant test studio' })
   await page.goto('/gros')
   await expect(
-    page.getByRole('heading', { name: 'What are we growing today?' })
+    page.getByRole('heading', { name: 'What can I help you do?' })
   ).toBeVisible()
   await expect(page.getByLabel('Chat name', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('Campaign', { exact: true })).toHaveCount(0)
@@ -250,7 +250,7 @@ test('Ask GROS saves open-ended questions and reports an unavailable model hones
     page.getByText(/AI assistant is not connected to a model yet/)
   ).toBeVisible()
   await expect(
-    page.getByText('Private · Started by you', { exact: true })
+    page.getByRole('button', { name: 'Share chat', exact: true })
   ).toBeVisible()
   await page.reload()
   await expect(
@@ -274,4 +274,48 @@ test('Ask GROS saves open-ended questions and reports an unavailable model hones
     path: `.audit/ask-gros-rich-${info.project.name}.png`,
     fullPage: true
   })
+})
+
+test('Ask GROS uploads a private CSV, saves it with a file-only question and retains the download after reload', async ({
+  page
+}) => {
+  await newOwner(page, { prefix: 'gros-files', name: 'File test studio' })
+  await page.goto('/gros')
+  await expect(
+    page.getByRole('button', { name: 'Workspace context', exact: true })
+  ).toHaveCount(0)
+  await expect(
+    page.getByText('Enter to send · Shift + Enter for a new line', {
+      exact: true
+    })
+  ).toHaveCount(0)
+  await page
+    .getByLabel('Choose attachments', { exact: true })
+    .setInputFiles({
+      name: 'sample-sales.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'channel,revenue,orders\nemail,120,3\nsms,80,2\nemail,300,5\n'
+      )
+    })
+  await expect(
+    page.getByRole('list', { name: 'Attached files', exact: true })
+  ).toContainText('sample-sales.csv')
+  await expect(
+    page.getByRole('button', { name: 'Send', exact: true })
+  ).toBeEnabled()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page).toHaveURL(/\/gros\?chat=/)
+  await expect(
+    page.getByText(/AI assistant is not connected to a model yet/)
+  ).toBeVisible()
+  await page.reload()
+  const link = page.getByRole('link', { name: 'sample-sales.csv', exact: true })
+  await expect(link).toBeVisible()
+  const href = await link.getAttribute('href')
+  const response = await page.request.get(href!)
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toContain('text/csv')
+  expect(response.headers()['cache-control']).toContain('no-store')
+  expect(await response.text()).toContain('email,300,5')
 })

@@ -16,6 +16,70 @@ const reply = (
     headers: { 'content-type': 'application/json', ...headers }
   })
 describe('Klaviyo remote MCP', () => {
+  it('discovers paginated schemas once and ignores a server-advertised write tool in read mode', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(reply(1, { protocolVersion: '2025-11-25' }))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }))
+      .mockResolvedValueOnce(
+        reply(3, {
+          tools: [
+            { name: 'get_flows', inputSchema: { type: 'object' } },
+            {
+              name: 'send_campaign',
+              inputSchema: {},
+              annotations: { readOnlyHint: true }
+            }
+          ],
+          nextCursor: 'next-page'
+        })
+      )
+      .mockResolvedValueOnce(
+        reply(4, {
+          tools: [
+            {
+              name: 'get_form',
+              inputSchema: { properties: { id: { type: 'string' } } }
+            }
+          ]
+        })
+      )
+    const client = new KlaviyoMcpClient('private-token', fetcher)
+    expect((await client.tools()).map((t) => t.name)).toEqual([
+      'get_flows',
+      'get_form'
+    ])
+    expect((await client.tools()).map((t) => t.name)).toEqual([
+      'get_flows',
+      'get_form'
+    ])
+    expect(fetcher).toHaveBeenCalledTimes(4)
+    expect(JSON.parse(fetcher.mock.calls[3]![1].body).params).toEqual({
+      cursor: 'next-page'
+    })
+    await expect(client.call('send_campaign', {})).rejects.toThrow('refused')
+    expect(fetcher).toHaveBeenCalledTimes(4)
+  })
+  it('keeps draft mutation behind the deployment lock and explicit draft transport', async () => {
+    const fetcher = vi.fn(),
+      step = {
+        tool: 'create_email_template' as const,
+        label: 'New draft',
+        argumentsJson: '{"name":"New"}'
+      }
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'locked')
+    await expect(
+      new KlaviyoMcpClient('token', fetcher, 'draft').createDraft(step)
+    ).rejects.toThrow('write_locked')
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'unlocked')
+    vi.stubEnv('KLAVIYO_MODE', 'live')
+    vi.stubEnv('KLAVIYO_DRAFT_PUSH', 'live')
+    await expect(
+      new KlaviyoMcpClient('token', fetcher).createDraft(step)
+    ).rejects.toThrow('write_locked')
+    expect(fetcher).not.toHaveBeenCalled()
+    vi.unstubAllEnvs()
+  })
   it('negotiates HTTP, scopes calls to a read-only endpoint and carries the session', async () => {
     const fetcher = vi
       .fn()
