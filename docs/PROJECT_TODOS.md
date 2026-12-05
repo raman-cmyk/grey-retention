@@ -165,3 +165,7 @@ GROS-ADM-006 — implemented, in review: rethink Admin → Inbox around automati
 ### 5 December 2026 (live Inspiration verification)
 
 [GROS-INS-008](handoffs/GROS-INS-008.md) — implemented, in review: production walkthrough found the brand dropdown resetting; fix immediate selection and verify it on the live app. Other verified steps: search/recovery, original previews, phone width, next/previous, retained filters and campaign handoff.
+
+### 5 December 2026 (denser email browsing)
+
+[GROS-INS-009](handoffs/GROS-INS-009.md) — implemented, in review: show six emails per desktop row, with proportional 600 by 1500 previews of the original email. Keep full-length viewing available on click and reduce columns for smaller screens.

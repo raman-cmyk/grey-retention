@@ -46,7 +46,7 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
     <>
       <ul
         aria-label="Latest emails"
-        className="grid grid-cols-1 gap-x-6 gap-y-9 md:grid-cols-2 xl:grid-cols-3"
+        className="grid grid-cols-1 gap-x-4 gap-y-7 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
       >
         {items.map(({ email, date, action }, index) => (
           <li key={`${email.source}-${email.id}`} className="min-w-0">
@@ -290,6 +290,7 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
   )
 }
 
+/** Browse the first 1500px at its original 600px width, scaled to the card. */
 function Thumbnail({ email, open }: { email: LibraryItem; open: () => void }) {
   const container = useRef<HTMLButtonElement>(null)
   const [scale, setScale] = useState(0.5)
@@ -310,7 +311,7 @@ function Thumbnail({ email, open }: { email: LibraryItem; open: () => void }) {
       type="button"
       aria-label={`View full email: ${email.title}`}
       onClick={open}
-      className="group relative block h-[24rem] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4"
+      className="group relative block aspect-[2/5] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4"
     >
       {email.original ? (
         <iframe
@@ -322,7 +323,7 @@ function Thumbnail({ email, open }: { email: LibraryItem; open: () => void }) {
           tabIndex={-1}
           aria-hidden
           width={600}
-          height={Math.ceil(384 / scale)}
+          height={1500}
           style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
           className="pointer-events-none absolute top-0 left-0 border-0 bg-white"
         />
