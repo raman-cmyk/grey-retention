@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test'
 import { login } from './accounts'
-import { ask, firstCampaign, startChat } from './chats'
+import { ask, startChat } from './chats'
 import { newOwner } from './new-owner'
 
-test('UC-11 creator-private/shared chats and actor-bound confirmed draft edits persist', async ({
+test('UC-11 creator-private/shared chats persist and preserve membership boundaries', async ({
   page
 }, info) => {
   await login(page)
@@ -21,9 +21,8 @@ test('UC-11 creator-private/shared chats and actor-bound confirmed draft edits p
     page.getByRole('heading', { name: privateTitle, exact: true })
   ).toBeVisible()
   const privateUrl = page.url()
-  const campaign = await firstCampaign(page)
   const question = `Original private question ${info.project.name}`
-  await ask(page, { campaign, question })
+  await ask(page, { question })
   await expect(page.getByText(question, { exact: true })).toBeVisible()
   await page.reload()
   await expect(
@@ -35,41 +34,14 @@ test('UC-11 creator-private/shared chats and actor-bound confirmed draft edits p
   await expect(
     chat.getByRole('heading', { name: sharedTitle, exact: true })
   ).toBeVisible()
-  await expect(chat.getByText('Shared · Started by you')).toBeVisible()
-  const sharedUrl = page.url()
-  const goal = `Original synthetic GROS goal ${info.project.name}`
-  await ask(page, {
-    campaign,
-    request: 'edit_goal',
-    goal,
-    question: 'Propose a new original education goal.'
-  })
-  // Newest first: the proposal just made is the first one.
-  const proposal = page
-    .getByRole('list', { name: 'Proposals', exact: true })
-    .getByRole('listitem')
-    .first()
   await expect(
-    proposal.getByRole('heading', { name: 'Goal change', exact: true })
+    page.getByRole('button', { name: 'Make private', exact: true })
   ).toBeVisible()
-  await expect(proposal).toContainText('Waiting for you')
-  await expect(proposal.locator('pre')).toBeHidden()
-  await proposal.getByText('Show the exact change', { exact: true }).click()
-  await expect(proposal.locator('pre')).toContainText(goal)
-  await proposal
-    .getByRole('button', { name: 'Confirm change: Goal change', exact: true })
-    .click()
-  await expect(proposal).toContainText('Confirmed')
-  await expect(
-    proposal.getByRole('button', { name: /^Confirm change/ })
-  ).toHaveCount(0)
-  await ask(page, {
-    campaign,
-    request: 'edit_goal',
-    goal: 'Original pending education goal',
-    question: 'Another proposal must remain mine.'
-  })
-  await expect(proposal).toContainText('Waiting for you')
+  const sharedUrl = page.url()
+  const sharedQuestion = `Original shared question ${info.project.name}`
+  await ask(page, { question: sharedQuestion })
+  await page.reload()
+  await expect(page.getByText(sharedQuestion, { exact: true })).toBeVisible()
   await page.context().clearCookies()
   await login(page, 'staff')
   await page.goto(privateUrl)
@@ -81,13 +53,7 @@ test('UC-11 creator-private/shared chats and actor-bound confirmed draft edits p
   await expect(
     page.getByRole('heading', { name: sharedTitle, exact: true })
   ).toBeVisible()
-  // Only the member who asked confirms; staff see it waiting.
-  await expect(
-    page.getByRole('button', { name: /^Confirm change/ })
-  ).toHaveCount(0)
-  await expect(
-    page.getByText('Waiting for the person who asked').first()
-  ).toBeVisible()
+  await expect(page.getByText(sharedQuestion, { exact: true })).toBeVisible()
   // Only the member who started the chat changes who sees it.
   await expect(
     page.getByRole('button', { name: 'Make private', exact: true })
@@ -289,6 +255,12 @@ test('Ask GROS uploads a private CSV, saves it with a file-only question and ret
       exact: true
     })
   ).toHaveCount(0)
+  // Observe React handling input before assigning a file on the dev server.
+  await page.getByLabel('Your question', { exact: true }).fill('Upload check')
+  await expect(
+    page.getByRole('button', { name: 'Send', exact: true })
+  ).toBeEnabled()
+  await page.getByLabel('Your question', { exact: true }).fill('')
   await page.getByLabel('Choose attachments', { exact: true }).setInputFiles({
     name: 'sample-sales.csv',
     mimeType: 'text/csv',

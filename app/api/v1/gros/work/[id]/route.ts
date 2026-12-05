@@ -1,3 +1,4 @@
+import { sameGrosOrigin } from '@/features/gros/request-origin'
 import { after, NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
@@ -49,7 +50,7 @@ export async function GET(_request: NextRequest, params: Params) {
   return r.response ?? NextResponse.json(r.data, { headers })
 }
 export async function POST(request: NextRequest, params: Params) {
-  if (request.headers.get('origin') !== request.nextUrl.origin)
+  if (!sameGrosOrigin(request))
     return NextResponse.json(
       { error: 'Origin refused.' },
       { status: 403, headers }

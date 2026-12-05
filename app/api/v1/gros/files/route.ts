@@ -1,3 +1,4 @@
+import { sameGrosOrigin } from '@/features/gros/request-origin'
 import { randomUUID } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
@@ -8,7 +9,7 @@ import { fileRpc, publicFileSchema } from '@/features/gros/file-store'
 export const runtime = 'nodejs'
 const headers = { 'cache-control': 'no-store' }
 export async function POST(request: NextRequest) {
-  if (request.headers.get('origin') !== request.nextUrl.origin)
+  if (!sameGrosOrigin(request))
     return NextResponse.json(
       { error: 'Origin refused.' },
       { status: 403, headers }
