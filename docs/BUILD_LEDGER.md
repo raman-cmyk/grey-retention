@@ -35,6 +35,8 @@ Not blocking anything: built without it, and it would add to what already works.
 
 ## Current state
 
+GROS-INS-010 — review, codex/manage-followed-brands: remove Brands like yours from Manage brands and replace the panel with a compact followed-brand list, email links, explicit Unfollow actions and one Add a brand form. Owns Inspiration screen/form and their existing checks. No data/permission/provider changes.
+
 GROS-PERF-002 — review, codex/inspiration-page-performance: colocate server compute with the existing database (Mumbai), prepare only the visible collection/page, and mount email frames as they enter the viewport. Owns Inspiration readers/gallery, scoped original-preview deferral, Sheet read batching and vercel region configuration. No database migration or new service.
 
 GROS-PERF-001 — review, codex/gros-click-performance: immediate pending feedback for navigation and actions, bounded reuse of sanitized original previews after fresh authorization, and parallel niche reads. Owns shared GROS links/action feedback, original-preview reader/cache, Inspiration orchestration and tests; no database or provider-setting changes.
@@ -5236,3 +5238,8 @@ Verification: full Vitest suite 4,637 passed, 23 skipped; new source/transport/s
 - Observer: one bounded range per validated Sheet grid avoids separate requests for preallocated empty row blocks. Current rating values and all approval checks remain fresh. Empty email lists do not request approval data. No schema, dependency, provider credential or paid service changes.
 - Regression evidence: a 200-email collection downloads only its 24 displayed originals after search; exact Design/Text filtering does not download another collection; metadata is available while original downloads remain unresolved; only six initial original frames mount in the observer test until another enters range; a 60,000/40,000-row Sheet allocation uses one values batch per fresh read. Format/lint/typecheck pass; full local suite: 5,299 pass, 35 existing skips, the unchanged local loopback HTTPS test times out. Default production build passes after the streaming change.
 - Release verification still required: CI, production readiness, bom1 origin headers, and signed-in browsing/search/preview checks. No measured production page-speed improvement is claimed before that verification.
+
+### 2026-12-05 — GROS-INS-010 — Focused brand management
+
+- Replaced the suggestion/followed split with a compact followed-brand list, email-count links, owner-only Unfollow and one compact Add a brand form. Brands like yours is removed from this panel. See `docs/handoffs/GROS-INS-010.md` for scope and checks. No data, provider or permission changes.
+- Verification: 46 focused screen/form tests pass, typecheck and focused lint pass. Existing action/server gates stay unchanged; relevant browser selectors updated. Build, CI and live section review follow publication.

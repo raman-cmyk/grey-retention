@@ -177,3 +177,7 @@ Owner request: make GROS react promptly after clicks. Implemented in `codex/gros
 ### GROS-PERF-002 — Inspiration remains slow (5 Dec 2026)
 
 Owner reports the whole page is still slow. Implemented in `codex/inspiration-page-performance`: compute next to the existing Mumbai database, page-bounded original downloads, streaming controls before previews, one Sheet batch per fresh read, and viewport-based original-frame mounting. Local formatting/lint/types/build pass; 5,299 tests pass with one unchanged local HTTPS timeout. CI and live region/journey verification follow publication.
+
+### GROS-INS-010 — Simplify Manage brands (5 Dec 2026)
+
+Owner requested removal of Brands like yours and a redesign of this specific section. Implemented in `codex/manage-followed-brands`: one followed-brand list with email counts/links, status, Unfollow, and a compact website form. Existing niche discovery remains in its email collection. See `handoffs/GROS-INS-010.md`; publication and live review follow verification.

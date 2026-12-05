@@ -13,7 +13,7 @@ import { trackDomain } from '@/features/library/inspirations/actions'
  * which brands this workspace may follow and says why it refuses one; a
  * success says what happens next.
  */
-export function FollowForm() {
+export function FollowForm({ compact = false }: { compact?: boolean }) {
   const [state, dispatch] = useActionState<ActionResult, FormData>(
     trackDomain,
     {}
@@ -34,7 +34,13 @@ export function FollowForm() {
       onReset={(event) => event.preventDefault()}
       className="flex flex-col gap-[var(--space-3)]"
     >
-      <div className="flex flex-wrap items-end gap-[var(--space-3)]">
+      <div
+        className={
+          compact
+            ? 'flex flex-col items-start gap-3'
+            : 'flex flex-wrap items-end gap-[var(--space-3)]'
+        }
+      >
         <Field
           label="Brand website"
           name="domain"
@@ -42,9 +48,13 @@ export function FollowForm() {
           autoComplete="off"
           error={state.error ?? null}
           // Room for a whole website: on a phone Follow goes under the field.
-          className="min-w-[min(100%,calc(var(--space-12)*5))] flex-1"
+          className={
+            compact
+              ? 'w-full min-w-0'
+              : 'min-w-[min(100%,calc(var(--space-12)*5))] flex-1'
+          }
         />
-        <Submit />
+        <Submit compact={compact} />
       </div>
       {/*
         Always in the page (never display: none), so screen readers hear a
@@ -57,7 +67,7 @@ export function FollowForm() {
   )
 }
 
-function Submit() {
+function Submit({ compact }: { compact: boolean }) {
   // Keeps its word while working, and waits for the page's JavaScript.
   const { pending } = useFormStatus()
   const hydrated = useHydrated()
@@ -65,7 +75,7 @@ function Submit() {
     <button
       type="submit"
       disabled={pending || !hydrated}
-      className={buttonClasses('main', 'app')}
+      className={buttonClasses('main', compact ? 'row' : 'app')}
     >
       Follow
     </button>
