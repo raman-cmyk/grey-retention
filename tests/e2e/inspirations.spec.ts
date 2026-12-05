@@ -105,6 +105,15 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
     .first()
     .click()
   await expect(emails).toHaveCount(10)
+  await page
+    .getByRole('combobox', { name: 'Brand', exact: true })
+    .selectOption(domain)
+  await expect(page).toHaveURL(/brand=/)
+  await expect(
+    page.getByRole('combobox', { name: 'Brand', exact: true })
+  ).toHaveValue(domain)
+  await page.getByRole('link', { name: 'Clear filters', exact: true }).click()
+  await expect(page).toHaveURL(/\/inspiration$/)
   await emails
     .first()
     .getByRole('button', { name: /^View full email:/ })
