@@ -17,7 +17,7 @@ test('UC-11 creator-private/shared chats and actor-bound confirmed draft edits p
   const privateTitle = `Synthetic private ${info.project.name}`
   await startChat(page, privateTitle)
   await expect(
-    page.getByRole('heading', { name: 'No messages yet', exact: true })
+    page.getByRole('heading', { name: privateTitle, exact: true })
   ).toBeVisible()
   const privateUrl = page.url()
   const campaign = await firstCampaign(page)
@@ -226,4 +226,41 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
   await expect(support.getByText('Reply sent.')).toBeVisible()
   await expect(question).toContainText('Thanks, that answers it.')
   await expect(question).toContainText('Open')
+})
+
+test('Ask GROS prompt creates a private conversation with rich answers that survive refresh', async ({
+  page
+}, info) => {
+  await login(page)
+  await page.goto('/gros')
+  await expect(
+    page.getByRole('heading', { name: 'What are we growing today?' })
+  ).toBeVisible()
+  await expect(page.getByLabel('Chat name', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('Campaign', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: /Review my emails/ }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page).toHaveURL(/\/gros\?chat=/)
+  await expect(page.getByRole('table')).toBeVisible()
+  await expect(
+    page.getByText('Private · Started by you', { exact: true })
+  ).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('table')).toBeVisible()
+  await page
+    .getByLabel('Your question', { exact: true })
+    .fill('Explain the email workflow')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(
+    page.getByText('From idea to results', { exact: true })
+  ).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth
+    )
+  ).toBe(true)
+  await page.screenshot({
+    path: `.audit/ask-gros-rich-${info.project.name}.png`,
+    fullPage: true
+  })
 })

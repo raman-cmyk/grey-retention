@@ -174,6 +174,10 @@ GROS-ADM-006 — implemented, in review: rethink Admin → Inbox around automati
 
 Owner request: make GROS react promptly after clicks. Implemented in `codex/gros-click-performance`: immediate navigation/action feedback, bounded reuse of authorized sanitized original previews, and parallel niche reads. Format/lint/types/build pass; full suite has 5,288 passing tests and one unchanged local HTTPS test timeout. CI and live response verification remain pending.
 
+### 5 December 2026 — Ask GROS conversation (GROS-CHAT-010)
+
+Approved owner direction: replace the form-like Ask GROS screen with a conversation inspired by the supplied references: spacious prompt, task starters, unobtrusive history and context, persistent composer, rich inline text, metrics, tables and diagrams. Implement against authorized saved workspace data; keep campaign mutations and sharing explicit. Implemented, in review: [GROS-CHAT-010](handoffs/GROS-CHAT-010.md). No production rollout claimed.
+
 ### GROS-PERF-002 — Inspiration remains slow (5 Dec 2026)
 
 Owner reports the whole page is still slow. Implemented in `codex/inspiration-page-performance`: compute next to the existing Mumbai database, page-bounded original downloads, streaming controls before previews, one Sheet batch per fresh read, and viewport-based original-frame mounting. Local formatting/lint/types/build pass; 5,299 tests pass with one unchanged local HTTPS timeout. CI and live region/journey verification follow publication.

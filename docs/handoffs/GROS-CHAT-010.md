@@ -1,0 +1,15 @@
+# GROS-CHAT-010 — Conversational Ask GROS
+
+Status: implemented, in review. Owner/task: Codex Ask GROS.
+
+The owner asked for a conversation inspired by the supplied references, replacing the form-led Ask GROS screen. `/gros` now opens a spacious prompt with task starters. The first message creates a private conversation named from that message. History, campaign context and campaign mutation controls are disclosed on demand; explicit chat links reopen existing conversations. The conversation has a persistent composer, immediate pending message, plain loading feedback, preserved failed input, keyboard submission, follow-up starters and copyable answers.
+
+Rich answers are a validated `gros-answer-v1` display contract in `chat_messages.body`: text, metric summaries, comparison tables, bar charts, process steps and permitted internal links. Existing plain replies render with safe React Markdown elements. HTML is never executed. The read action uses the signed-in tenant and RLS, bounds campaign/result reads, excludes sample and unsent results from performance totals, preserves unknown revenue, and states source, sample scope and incomplete data. These are deterministic saved-data answers; general AI reasoning, live refresh, freeform campaign building and email-preview generation are not added by this change.
+
+`save_gros_read_reply` atomically creates or opens a permitted conversation and saves the question and response. Request IDs and an actor-scoped transaction lock prevent duplicates; retries return the original persisted snapshot. Private/shared permissions, active conversation checks, input bounds and a 120-question/minute actor limit are enforced in the database. Answer content is display data and never authority to execute a campaign command. Existing proposals retain actor/revision-bound confirmation and explicit sharing. No external provider write, paid AI call, dependency or production setting change.
+
+Verification: hosted CI passes formatting, lint, types, production build and 5,302 unit tests (35 skipped). Hosted database checks pass 4,707 assertions. Hosted browser journeys pass on desktop and phone: 153 passed, 26 skipped, with one phone-history timing retry recovered. The native campaign-actions dialog fixes phone clipping; composer input clears on submission and failed drafts remain retryable. The latest main was integrated after its separate Inspiration performance release; only additive documentation records conflicted, and both are preserved. Ask GROS application and migration files remain identical to the fully tested commit. Production rollout and signed-in live verification follow merge.
+
+Migration: `20260914090115_gros_read_replies.sql`; confirm it is still the next number on main before merge. No destructive schema change. Rollback: revert application changes; the additive RPC/indexes can remain unused.
+
+Publishing status: the owner explicitly approved pushing and deploying this redesign on 5 December 2026. Publishing through the connected repository; hosted checks and production verification are required before completion.
