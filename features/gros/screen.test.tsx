@@ -199,17 +199,17 @@ describe('Conversational Ask GROS', () => {
   it('starts with a prompt and task starters without requiring a chat name or campaign', async () => {
     render(<AskScreen view={ready({ chats: [], open: null, campaigns: [] })} />)
     expect(
-      screen.getByRole('heading', { name: 'What are we growing today?' })
+      screen.getByRole('heading', { name: 'What can I help you do?' })
     ).toBeInTheDocument()
     expect(screen.queryByLabelText('Chat name')).toBeNull()
     expect(screen.queryByLabelText('Request')).toBeNull()
     expect(screen.getByLabelText('Your question')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
     await userEvent.click(
-      screen.getByRole('button', { name: /Find opportunities/ })
+      screen.getByRole('button', { name: /Understand results/ })
     )
     expect(screen.getByLabelText('Your question')).toHaveValue(
-      'Analyze my account and identify the three strongest retention opportunities. Show your evidence and what we should do first.'
+      'Compare revenue and repeat purchases for the last two complete months. Explain how you calculated them.'
     )
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
   })
@@ -278,31 +278,60 @@ describe('Conversational Ask GROS', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(vi.mocked(askAssistant).mock.calls[1]![0]).toEqual(first)
   })
-  it('keeps campaign actions out of the normal prompt and role limited', async () => {
+  it('keeps the input focused on attachments and sending, with settings and hints removed', () => {
     render(<AskScreen view={ready({ owner: false, references: [] })} />)
-    await userEvent.click(screen.getByText('Campaign actions'))
+    const form = within(screen.getByRole('form', { name: 'Message GROS' }))
     expect(
-      within(screen.getByLabelText('Request'))
-        .getAllByRole('option')
-        .map((o) => o.getAttribute('value'))
-    ).toEqual(['edit_goal'])
-    expect(screen.getByLabelText('New goal')).toBeRequired()
-  })
-  it('opens campaign actions in a dialog and returns to the chat when done', async () => {
-    const user = userEvent.setup()
-    render(<AskScreen view={ready()} />)
-    await user.click(screen.getByRole('button', { name: 'Campaign actions' }))
-    const dialog = screen.getByRole('dialog', {
-      name: 'Propose a campaign change'
-    })
+      form.getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+    ).toEqual(['Attach files', 'Send'])
+    expect(screen.queryByText('Workspace context')).toBeNull()
     expect(
-      within(dialog).getByRole('button', { name: 'Propose change' })
-    ).toBeVisible()
-    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
-    expect(
-      screen.queryByRole('dialog', { name: 'Propose a campaign change' })
+      screen.queryByText('Enter to send · Shift + Enter for a new line')
     ).toBeNull()
-    expect(screen.getByLabelText('Your question')).toBeVisible()
+    expect(screen.queryByText('Campaign actions')).toBeNull()
+  })
+  it('uploads a CSV, permits a file-only question and retains the attachment after a failed send', async () => {
+    const user = userEvent.setup(),
+      id = '00000000-0000-4000-8000-000000000110'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          id,
+          name: 'sales.csv',
+          mediaType: 'text/csv',
+          bytes: 10
+        })
+      }))
+    )
+    vi.mocked(askAssistant).mockResolvedValueOnce({ error: 'Try again' })
+    render(<AskScreen view={ready({ open: null, chats: [] })} />)
+    await user.upload(
+      screen.getByLabelText('Choose attachments'),
+      new File(['a,b\n1,2'], 'sales.csv', { type: 'text/csv' })
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+    )
+    expect(screen.getByText('sales.csv')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() =>
+      expect(askAssistant).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attachments: [id],
+          question: 'Analyze the attached files.'
+        })
+      )
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Try again')
+    )
+    expect(
+      screen.getByRole('list', { name: 'Attached files' })
+    ).toHaveTextContent('sales.csv')
+    await user.click(screen.getByRole('button', { name: 'Remove sales.csv' }))
+    expect(screen.queryByRole('list', { name: 'Attached files' })).toBeNull()
   })
 
   it('pages messages and retains the newest and earlier links', () => {

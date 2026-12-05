@@ -12,7 +12,8 @@ const inputSchema = z
     chat: z.uuid().nullable(),
     request: z.uuid(),
     question: z.string().trim().min(1).max(5000),
-    campaign: z.uuid().nullable()
+    campaign: z.uuid().nullable(),
+    attachments: z.array(z.uuid()).max(5).default([])
   })
   .strict()
 export type AgentReply = { error: string } | { chat: string; turn: string }
@@ -26,13 +27,17 @@ export async function askAssistant(input: unknown): Promise<AgentReply> {
   if (!db || process.env.AUTH_MODE === 'demo')
     return { error: 'Sign in to save your conversation.' }
   const v = parsed.data
-  const r = await turnRpc(db)('begin_gros_turn', {
-    t: ctx.tenantId,
-    request: v.request,
-    question: v.question,
-    chat: v.chat ?? undefined,
-    campaign: v.campaign ?? undefined
-  })
+  const r = await turnRpc(db)(
+    v.attachments.length ? 'begin_gros_turn_with_files' : 'begin_gros_turn',
+    {
+      t: ctx.tenantId,
+      request: v.request,
+      question: v.question,
+      chat: v.chat ?? undefined,
+      campaign: v.campaign ?? undefined,
+      ...(v.attachments.length ? { files: v.attachments } : {})
+    }
+  )
   const result = z.object({ id: z.uuid(), chat: z.uuid() }).safeParse(r.data)
   if (r.error || !result.success)
     return {

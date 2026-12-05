@@ -5,13 +5,11 @@ import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowUpRight,
   ChartNoAxesCombined,
   Check,
   Copy,
   History,
   Mail,
-  MessageCircle,
   Plus,
   Route as RouteIcon,
   Users,
@@ -21,10 +19,16 @@ import {
 } from 'lucide-react'
 import type { AskView } from './read-model'
 import { AnswerBody } from './answer-body'
-import { answerPlainText, readAnswer } from './answer'
+import { answerPlainText } from './answer'
 import { askAssistant } from './agent-action'
 import type { TurnStatus } from './agent-contract'
-import { Composer } from './composer'
+import { Composer, type QueuedChatFile } from './composer'
+import {
+  attachmentLimit,
+  attachmentMaxBytes,
+  attachmentTotalBytes,
+  type ChatAttachment
+} from './files'
 import { GrosButton } from './gros-button'
 
 type Ready = Extract<AskView, { kind: 'ready' }>
@@ -98,7 +102,7 @@ function CopyAnswer({ body }: { body: string }) {
         ? 'Copied'
         : state === 'failed'
           ? 'Copy unavailable'
-          : 'Copy'}
+          : null}
     </button>
   )
 }
@@ -115,7 +119,8 @@ export function Conversation({
   const router = useRouter()
   const [historyOpen, setHistoryOpen] = useState(false)
   const [question, setQuestion] = useState('')
-  const [campaign, setCampaign] = useState('')
+  const [files, setFiles] = useState<QueuedChatFile[]>([])
+  const removedFiles = useRef(new Set<string>())
   const [sending, setWorking] = useState(false)
   const [turnId, setTurnId] = useState<string | null>(
     view.open?.messages.findLast((m) => m.fromGros)?.turn ?? null
@@ -128,8 +133,9 @@ export function Conversation({
     question: string
     baseCount: number
     body?: string
+    files?: ChatAttachment[]
   } | null>(null)
-  const request = useRef<{ text: string; campaign: string; id: string } | null>(
+  const request = useRef<{ text: string; fileKey: string; id: string } | null>(
     null
   )
   const bottom = useRef<HTMLDivElement>(null)
@@ -142,8 +148,87 @@ export function Conversation({
   }, [])
   const chat = view.open
   const hasMessages = !!chat?.messages.length || !!chat?.paged || !!optimistic
-  const latest = chat?.messages.findLast((m) => m.fromGros)
-  const followUps = latest ? readAnswer(latest.body)?.followUps : undefined
+  async function upload(file: QueuedChatFile) {
+    setFiles((prior) =>
+      prior.map((f) =>
+        f.local === file.local ? { ...f, uploading: true, error: undefined } : f
+      )
+    )
+    try {
+      const form = new FormData()
+      form.set('file', file.file)
+      const r = await fetch('/api/v1/gros/files', {
+        method: 'POST',
+        body: form
+      })
+      const data = (await r.json()) as ChatAttachment & { error?: string }
+      if (!r.ok || data.error)
+        throw new Error(data.error ?? 'The file could not be uploaded.')
+      if (removedFiles.current.has(file.local)) {
+        void fetch(`/api/v1/gros/files/${data.id}`, { method: 'DELETE' })
+        return
+      }
+      if (!active.current) return
+      setFiles((prior) =>
+        prior.map((f) =>
+          f.local === file.local ? { ...f, ...data, uploading: false } : f
+        )
+      )
+    } catch (error) {
+      if (active.current) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'The file could not be uploaded.'
+        setFiles((prior) =>
+          prior.map((f) =>
+            f.local === file.local
+              ? { ...f, uploading: false, error: message }
+              : f
+          )
+        )
+        setError(message)
+      }
+    }
+  }
+  function addFiles(picked: File[]) {
+    if (working) return
+    if (files.length + picked.length > attachmentLimit) {
+      setError('Attach up to five files per message.')
+      return
+    }
+    if (
+      files.reduce((n, f) => n + f.bytes, 0) +
+        picked.reduce((n, f) => n + f.size, 0) >
+      attachmentTotalBytes
+    ) {
+      setError('Use at most 6 MB of attachments per message.')
+      return
+    }
+    if (picked.some((f) => f.size > attachmentMaxBytes || !f.size)) {
+      setError('Choose files up to 3 MB each.')
+      return
+    }
+    const added = picked.map((file) => ({
+      local: crypto.randomUUID(),
+      name: file.name,
+      bytes: file.size,
+      mediaType: file.type,
+      uploading: true,
+      file
+    }))
+    setFiles((prior) => [...prior, ...added])
+    setError('')
+    for (const file of added) void upload(file)
+  }
+  function removeFile(local: string) {
+    removedFiles.current.add(local)
+    setError('')
+    const file = files.find((f) => f.local === local)
+    setFiles((prior) => prior.filter((f) => f.local !== local))
+    if (file?.id)
+      void fetch(`/api/v1/gros/files/${file.id}`, { method: 'DELETE' })
+  }
   useEffect(() => {
     if (!turnId) return
     let disposed = false
@@ -187,24 +272,43 @@ export function Conversation({
   }, [optimistic])
 
   async function send() {
-    if (working || !question.trim()) return
-    const text = question.trim()
+    if (
+      working ||
+      files.some((f) => f.uploading || f.error) ||
+      (!question.trim() && !files.length)
+    )
+      return
+    const text = question.trim() || 'Analyze the attached files.'
+    const attached = files.flatMap((f) =>
+      f.id
+        ? [{ id: f.id, name: f.name, bytes: f.bytes, mediaType: f.mediaType }]
+        : []
+    )
+    const fileKey = attached
+      .map((f) => f.id)
+      .sort()
+      .join(',')
     if (
       !request.current ||
       request.current.text !== text ||
-      request.current.campaign !== campaign
+      request.current.fileKey !== fileKey
     )
-      request.current = { text, campaign, id: crypto.randomUUID() }
+      request.current = { text, fileKey, id: crypto.randomUUID() }
     setQuestion('')
     setWorking(true)
     setHistoryOpen(false)
     setError('')
-    setOptimistic({ question: text, baseCount: chat?.messages.length ?? 0 })
+    setOptimistic({
+      question: text,
+      baseCount: chat?.messages.length ?? 0,
+      files: attached
+    })
     try {
       const result = await askAssistant({
         chat: chat?.id ?? null,
         question: text,
-        campaign: campaign || null,
+        campaign: null,
+        attachments: attached.map((f) => f.id),
         request: request.current.id
       })
       if (!active.current) return
@@ -214,10 +318,12 @@ export function Conversation({
         setOptimistic(null)
       } else {
         setQuestion('')
+        setFiles([])
         setOptimistic({
           question: text,
           baseCount: chat?.messages.length ?? 0,
-          body: undefined
+          body: undefined,
+          files: attached
         })
         setTurnState({
           id: result.turn,
@@ -249,7 +355,7 @@ export function Conversation({
   }
 
   return (
-    <div className="relative flex min-h-[calc(100dvh-155px)] overflow-clip rounded-[28px] bg-white">
+    <div className="gros-chat relative flex min-h-[calc(100dvh-155px)] overflow-clip rounded-[20px] bg-white text-[var(--ink)]">
       {historyOpen ? (
         <aside
           aria-label="Chats"
@@ -292,6 +398,12 @@ export function Conversation({
               Your conversations will appear here after your first message.
             </p>
           ) : null}
+          <Link
+            href={'/gros/work' as Route}
+            className="mt-6 block border-t border-[var(--line)] pt-5 text-sm font-semibold"
+          >
+            Saved work
+          </Link>
         </aside>
       ) : null}
       <section
@@ -312,14 +424,10 @@ export function Conversation({
             {chat ? (
               <div className="min-w-0">
                 <h2 className="truncate text-sm font-medium">{chat.title}</h2>
-                <span className="text-[11px] text-[var(--stone)]">
-                  {chat.shared ? 'Shared' : 'Private'} ·{' '}
-                  {chat.mine ? 'Started by you' : 'Started by a teammate'}
-                </span>
               </div>
             ) : (
-              <span className="text-sm text-[var(--stone)]">
-                Your growth workspace
+              <span className="text-sm font-semibold text-[var(--forest)]">
+                Ask GROS
               </span>
             )}
           </div>
@@ -349,7 +457,7 @@ export function Conversation({
                   return
                 }
                 setQuestion('')
-                setCampaign('')
+                for (const file of files) removeFile(file.local)
                 setError('')
                 setOptimistic(null)
                 request.current = null
@@ -377,77 +485,47 @@ export function Conversation({
           <>
             {!hasMessages ? (
               <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-center px-6 pt-10 pb-12 sm:px-10">
-                <div className="mb-7 flex size-12 items-center justify-center rounded-2xl bg-[var(--lime-soft)] text-[var(--forest)]">
-                  <MessageCircle size={24} strokeWidth={1.6} aria-hidden />
-                </div>
                 <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
-                  What are we growing today?
+                  What can I help you do?
                 </h2>
-                <p className="mt-3 mb-7 text-[15px] text-[var(--stone)]">
-                  Your emails, your results, your next move. Ask {assistant}.
-                </p>
+                <div className="mb-7" />
                 <Composer
-                  chat={chat?.id ?? null}
-                  campaigns={view.campaigns}
-                  references={view.references}
-                  owner={view.owner}
                   question={question}
                   onQuestion={setQuestion}
                   onSend={send}
                   working={working}
-                  campaign={campaign}
-                  onCampaign={setCampaign}
-                  mcpConnected={view.mcpConnected}
+                  files={files}
+                  onFiles={addFiles}
+                  onRemove={removeFile}
+                  onRetry={(local) => {
+                    const file = files.find((f) => f.local === local)
+                    if (file) void upload(file)
+                  }}
                 />
-                <div className="mt-8 grid gap-3 sm:grid-cols-3">
-                  {starters.map(({ icon: Icon, ...s }) => (
-                    <button
-                      type="button"
-                      key={s.title}
-                      onClick={() => {
-                        setQuestion(s.prompt)
-                        document.getElementById('gros-message')?.focus()
-                      }}
-                      className="group rounded-2xl bg-[#f7f8f4] p-4 text-left hover:bg-[var(--lime-soft)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
-                    >
-                      <Icon
-                        aria-hidden
-                        size={20}
-                        strokeWidth={1.6}
-                        className="mb-5 text-[var(--forest)]"
-                      />
-                      <span className="block text-sm font-medium">
-                        {s.title}
-                      </span>
-                      <span className="mt-1 block text-xs leading-5 text-[var(--stone)]">
-                        {s.detail}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--stone)]">
-                  <span>Start creating:</span>
-                  <Link
-                    href="/plan"
-                    className="inline-flex items-center gap-1 hover:text-[var(--forest)]"
-                  >
-                    Build an email
-                    <ArrowUpRight size={13} />
-                  </Link>
-                  <Link
-                    href="/inspiration"
-                    className="inline-flex items-center gap-1 hover:text-[var(--forest)]"
-                  >
-                    Find inspiration
-                    <ArrowUpRight size={13} />
-                  </Link>
-                  <Link
-                    href="/audiences"
-                    className="inline-flex items-center gap-1 hover:text-[var(--forest)]"
-                  >
-                    Choose an audience
-                    <ArrowUpRight size={13} />
-                  </Link>
+                <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                  {[starters[1]!, starters[3]!, starters[5]!].map(
+                    ({ icon: Icon, ...s }) => (
+                      <button
+                        type="button"
+                        key={s.title}
+                        onClick={() => {
+                          setQuestion(s.prompt)
+                          document.getElementById('gros-message')?.focus()
+                        }}
+                        className="group flex items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--mist)] px-4 py-3 text-left hover:bg-[var(--lime-soft)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+                      >
+                        <Icon
+                          aria-hidden
+                          size={20}
+                          strokeWidth={1.6}
+                          className="shrink-0 text-[var(--forest)]"
+                        />
+                        <span className="block text-sm font-medium">
+                          {s.title}
+                        </span>
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
             ) : (
@@ -470,7 +548,7 @@ export function Conversation({
                         className={
                           m.fromGros
                             ? 'min-w-0'
-                            : 'ml-auto max-w-[85%] rounded-[20px] bg-[#f2f3ee] px-5 py-3'
+                            : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
                         }
                       >
                         {m.fromGros ? (
@@ -516,6 +594,7 @@ export function Conversation({
                             <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
                               {m.body}
                             </p>
+                            <MessageFiles files={m.files} />
                           </>
                         )}
                       </li>
@@ -523,10 +602,11 @@ export function Conversation({
                     {optimistic &&
                     (chat?.messages.length ?? 0) <= optimistic.baseCount ? (
                       <>
-                        <li className="ml-auto max-w-[85%] rounded-[20px] bg-[#f2f3ee] px-5 py-3">
+                        <li className="ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white">
                           <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
                             {optimistic.question}
                           </p>
+                          <MessageFiles files={optimistic.files} />
                         </li>
                         <li className="min-w-0">
                           <p className="mb-3 text-xs font-semibold text-[var(--forest)]">
@@ -553,23 +633,6 @@ export function Conversation({
                       </>
                     ) : null}
                   </ol>
-                  {followUps && !working ? (
-                    <div className="mt-5 flex flex-wrap gap-2">
-                      {followUps.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => {
-                            setQuestion(s)
-                            document.getElementById('gros-message')?.focus()
-                          }}
-                          className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs text-[var(--stone)] hover:bg-[var(--mist)]"
-                        >
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
                   {chat?.paged ? (
                     <Link
                       href={`/gros?chat=${chat.id}` as Route}
@@ -583,17 +646,17 @@ export function Conversation({
                 <div className="sticky bottom-0 z-10 bg-white px-6 pt-3 pb-5 sm:px-10">
                   <div className="mx-auto w-full max-w-[760px]">
                     <Composer
-                      chat={chat?.id ?? null}
-                      campaigns={view.campaigns}
-                      references={view.references}
-                      owner={view.owner}
                       question={question}
                       onQuestion={setQuestion}
                       onSend={send}
                       working={working}
-                      campaign={campaign}
-                      onCampaign={setCampaign}
-                      mcpConnected={view.mcpConnected}
+                      files={files}
+                      onFiles={addFiles}
+                      onRemove={removeFile}
+                      onRetry={(local) => {
+                        const file = files.find((f) => f.local === local)
+                        if (file) void upload(file)
+                      }}
                     />
                   </div>
                 </div>
@@ -612,5 +675,25 @@ export function Conversation({
         <div ref={bottom} />
       </section>
     </div>
+  )
+}
+
+function MessageFiles({ files }: { files?: readonly ChatAttachment[] }) {
+  if (!files?.length) return null
+  return (
+    <ul aria-label="Message attachments" className="mt-3 flex flex-wrap gap-2">
+      {files.map((file) => (
+        <li key={file.id}>
+          <a
+            href={`/api/v1/gros/files/${file.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block max-w-full rounded-lg border border-white/60 px-3 py-2 text-sm font-medium break-all underline underline-offset-2"
+          >
+            {file.name}
+          </a>
+        </li>
+      ))}
+    </ul>
   )
 }

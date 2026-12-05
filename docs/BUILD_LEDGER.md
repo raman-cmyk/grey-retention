@@ -37,6 +37,8 @@ Not blocking anything: built without it, and it would add to what already works.
 
 GROS-INS-011 — review, codex/inspiration-hover-scroll: scroll long email thumbnails upward while hovered, reset on leave, preserve click-to-open and lazy frames, honor reduced motion. Owns Inspiration gallery, isolated scrolling helper and regression checks.
 
+GROS-CHAT-013 — in progress, codex/gros-complete-workflows, Codex: complete the central chat's account investigation and saved-work journey, with discoverable typed Klaviyo tools, persistent editable proposals and owner-confirmed draft creation. Owns features/gros, the MCP adapter, scoped routes and an additive leased work-item migration. Existing sending policy and global write lock remain authoritative.
+
 GROS-CHAT-012 — done, codex/gros-table-values, Codex: preserve literal pipes and all data in assistant table cells; regression tests passed and the saved-answer rendering fix is deployed.
 
 GROS-CONN-001 — done, codex/klaviyo-mcp-connections, Codex: owner-authorized Klaviyo MCP connection management in Settings/Connections; API and MCP status, scoped OAuth return, reconnect and race-safe local disconnect.
@@ -5301,3 +5303,13 @@ Status: in review; Codex, codex/klaviyo-mcp-connections. Groups Klaviyo API and 
 ### 2026-12-05 — GROS-CHAT-012 — Preserve table values
 
 Status: done; Codex, codex/gros-table-values. A flow-list reply exposed names containing literal pipes being split into extra table cells; the renderer discarded cells beyond the header count. The parser now handles escaped pipes and code spans, and malformed overflow rows retain every value in one spanning cell instead of guessing column assignments. The assistant is instructed to escape literal pipes. Two rendering regressions cover correct cell/status alignment and lossless overflow. No database, permission or provider-default change. PR #710 is merged and deployed. Formatting, lint, TypeScript, 5,371 unit tests and the production build passed. Reloading a saved reply confirmed complete table values without regenerating the answer. The broader browser workflow is tracked in the PR validation record.
+
+### 2026-12-05 — GROS-CHAT-013 — Saved work, account tools and attachments
+
+Status: in review; Codex, codex/gros-complete-workflows. The owner requested completing the chat capability upgrade, then explicitly asked for a simpler page with stronger contrast, no Workspace context control or keyboard-hint footer, and image/file/CSV attachments.
+
+Changed contracts: discover only curated Klaviyo read and new-draft tools, inspect their actual input schemas, and preserve bounded JSON with explicit omissions. Read tools cannot execute writes. Saved work is separate from chat display JSON, with private/shared conversation visibility, immutable revisions, owner/version-bound confirmation, leased draft execution and intent checkpoints before every mutation. Unknown external outcomes stop without replay. New objects only: existing/live resources, sending, scheduling, publishing and customer changes remain outside this executor. Existing deployment write locks remain authoritative. Native API account reads and analytics remain available alongside MCP.
+
+Attachments use a private service-only bucket, actor-bound pending metadata and atomic binding to a saved turn. Submitted files follow conversation visibility. Text and CSV inputs are validated; CSV queries compute aggregates over every parsed row with explicit grouping/row limits and units. Images and bounded, unencrypted PDFs are model inputs. The existing AiImage transport also permits application/pdf with a bounded page estimate for spend reservation; no global provider/model default changes. Uploaded content remains untrusted data. The UI removes redundant controls and uses the existing semantic palette with clearer borders and dark message bubbles. Saved work is reachable from chat history.
+
+Focused unit/UI/provider checks passed. The full local unit run passed all changed-feature checks; one unrelated local HTTPS test timed out, and the new pages' title check was corrected. Hosted CI/build, SQL privacy/state tests, browser journeys and production verification follow publication. See docs/handoffs/GROS-CHAT-013.md. No actual customer send or live-object edit is part of verification.

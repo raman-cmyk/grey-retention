@@ -45,7 +45,8 @@ export const mcpPayload = z.object({
 
 export async function connectedMcp(
   db: SupabaseClient<Database>,
-  tenant: string
+  tenant: string,
+  mode: 'read' | 'draft' = 'read'
 ): Promise<KlaviyoMcpClient | null> {
   const r = await mcpRpc(db)('read_klaviyo_mcp_connection', { t: tenant })
   if (r.error || !r.data) return null
@@ -79,35 +80,53 @@ export async function connectedMcp(
     })
     if (saved.error) return null
   }
-  return new KlaviyoMcpClient(tokens.access_token)
+  return new KlaviyoMcpClient(tokens.access_token, fetch, mode)
 }
 
 export async function executeMcpRead(
   client: KlaviyoMcpClient,
   tool: ChatTool
 ): Promise<unknown | null> {
+  const available = await client.tools()
+  const call = async (name: string, id?: string) => {
+    const found = available.find((t) => t.name === name)
+    if (!found) return null
+    const properties = (found.inputSchema.properties ?? {}) as Record<
+      string,
+      unknown
+    >
+    const args: Record<string, unknown> = {}
+    if (id) {
+      const resource = name.replace(/^get_/, '')
+      const key = ['id', `${resource}_id`].find((k) => k in properties)
+      if (!key) return null
+      args[key] = id
+      if (name === 'get_flow' && 'additional_fields_flow' in properties)
+        args.additional_fields_flow = ['definition']
+    }
+    return client.call(name, args)
+  }
   switch (tool.name) {
     case 'analytics':
-      return tool.question
+      return tool.question &&
+        available.some((t) => t.name === 'ask_analytics_question')
         ? client.call('ask_analytics_question', { question: tool.question })
         : null
     case 'campaigns':
-      return client.call('get_campaigns', {})
+      return call('get_campaigns')
     case 'flows':
-      return client.call('get_flows', {})
+      return call('get_flows')
     case 'audiences':
       return {
-        lists: await client.call('get_lists', {}),
-        segments: await client.call('get_segments', {})
+        lists: await call('get_lists'),
+        segments: await call('get_segments')
       }
     case 'metrics':
-      return client.call('get_metrics', {})
+      return call('get_metrics')
     case 'campaign_detail':
-      return tool.id
-        ? client.call('get_campaign', { campaign_id: tool.id })
-        : null
+      return tool.id ? call('get_campaign', tool.id) : null
     case 'flow_detail':
-      return tool.id ? client.call('get_flow', { flow_id: tool.id }) : null
+      return tool.id ? call('get_flow', tool.id) : null
     default:
       return null
   }

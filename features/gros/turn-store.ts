@@ -12,6 +12,7 @@ import {
 type Rpc = (
   name:
     | 'begin_gros_turn'
+    | 'begin_gros_turn_with_files'
     | 'gros_turn_status'
     | 'claim_gros_turn'
     | 'save_gros_turn',
@@ -27,6 +28,7 @@ export const claimedTurnSchema = z.object({
   campaign: z.uuid().nullable(),
   question: z.string(),
   lease: z.uuid(),
+  hasFiles: z.boolean().optional(),
   checkpoint: z.unknown(),
   history: z.array(z.object({ role: z.string(), body: z.string() })).max(12)
 })
