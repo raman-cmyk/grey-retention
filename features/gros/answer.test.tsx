@@ -1,0 +1,169 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { AnswerBody } from './answer-body'
+import { answerPlainText, readAnswer } from './answer'
+import { workspaceAnswer, type AnswerContext } from './workspace-answer'
+import type { ResultLine } from '@/features/klaviyo/results/read-model'
+
+afterEach(cleanup)
+const context: AnswerContext = {
+  campaigns: [
+    {
+      id: 'c1',
+      title: 'Winter sale',
+      goal: 'Introduce the winter range',
+      copy_state: 'draft',
+      calendar_state: 'proposed',
+      delivery_state: 'not_ready'
+    }
+  ],
+  results: [],
+  currency: 'USD',
+  checkedAt: null,
+  selected: null
+}
+const result = (over: Partial<ResultLine> = {}): ResultLine => ({
+  buildId: 'b1',
+  subject: 'Winter favorites',
+  plannedDay: '2026-12-05',
+  emailType: 'offer',
+  status: 'sent',
+  statusText: 'Sent',
+  edited: false,
+  scheduledFor: null,
+  sendStrategy: null,
+  sentAt: '2026-12-05',
+  final: true,
+  complete: true,
+  sample: false,
+  ab: null,
+  topSection: null,
+  totals: {
+    recipients: 100,
+    opens: 30,
+    clicks: 5,
+    orders: 2,
+    revenue: 60,
+    openRate: 0.3,
+    clickRate: 0.05
+  },
+  ...over
+})
+
+describe('Rich GROS replies', () => {
+  it('renders actual numbers, a comparison table and an accessible bar chart', () => {
+    const body = JSON.stringify(
+      workspaceAnswer('Show performance', { ...context, results: [result()] })
+    )
+    render(<AnswerBody body={body} />)
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.getByText('$60.00', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.getByText('5.00%')).toBeInTheDocument()
+    expect(screen.getByText('5 clicks')).toBeInTheDocument()
+    expect(screen.getByText(/saved workspace data/)).toBeInTheDocument()
+    expect(answerPlainText(body)).toContain(
+      'Winter favorites | 100 | 5 | 5.00% | $60.00'
+    )
+  })
+  it('does not turn missing revenue into zero or mix sample or unsent figures with real sends', () => {
+    const real = result({ totals: { ...result().totals!, revenue: null } })
+    const reply = workspaceAnswer('Revenue', {
+      ...context,
+      results: [real, result({ sample: true }), result({ status: 'draft' })]
+    })
+    const plain = answerPlainText(JSON.stringify(reply))
+    expect(plain).toContain('1 sent email')
+    expect(plain).toContain('Attributed revenue: Unavailable')
+    expect(plain).not.toContain('$0')
+  })
+  it('states when results are absent, unread, or incomplete', () => {
+    expect(
+      answerPlainText(JSON.stringify(workspaceAnswer('Results', context)))
+    ).toContain('no saved results')
+    expect(
+      answerPlainText(
+        JSON.stringify(
+          workspaceAnswer('Results', { ...context, results: null })
+        )
+      )
+    ).toContain('couldn’t read')
+    expect(
+      answerPlainText(
+        JSON.stringify(
+          workspaceAnswer('Results', {
+            ...context,
+            results: [result({ complete: false })]
+          })
+        )
+      )
+    ).toContain('incomplete')
+  })
+  it('shows a scoped campaign table and process diagram without taking action', () => {
+    const reply = workspaceAnswer('Show my campaign status', context)
+    render(<AnswerBody body={JSON.stringify(reply)} />)
+    expect(
+      screen.getByRole('cell', { name: 'Winter sale' })
+    ).toBeInTheDocument()
+    cleanup()
+    render(
+      <AnswerBody
+        body={JSON.stringify(workspaceAnswer('Explain the workflow', context))}
+      />
+    )
+    expect(screen.getByRole('list')).toBeInTheDocument()
+    expect(screen.getByText('Klaviyo draft')).toBeInTheDocument()
+  })
+  it('keeps unsupported questions honest and never interprets them as mutations', () => {
+    const plain = answerPlainText(
+      JSON.stringify(workspaceAnswer('Delete everything', context))
+    )
+    expect(plain).toContain('general-purpose AI')
+    expect(plain).toContain('/plan')
+  })
+  it('renders Markdown headings, emphasis, lists and tables with no HTML execution', () => {
+    const { container } = render(
+      <AnswerBody
+        body={
+          '## Results\n**Great** news\n- A\n- B\n\n| Email | Clicks |\n| --- | --- |\n| Winter | 5 |\n<script>alert(1)</script>'
+        }
+      />
+    )
+    expect(screen.getByRole('heading', { name: 'Results' })).toBeInTheDocument()
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(container.querySelector('script')).toBeNull()
+    expect(container.querySelector('strong')).toHaveTextContent('Great')
+  })
+  it('rejects untrusted rich payloads, unsafe links, nonfinite charts, and malformed JSON', () => {
+    expect(readAnswer('{bad')).toBeNull()
+    expect(
+      readAnswer(
+        JSON.stringify({
+          format: 'gros-answer-v1',
+          source: 'test',
+          blocks: [
+            {
+              type: 'links',
+              items: [{ label: 'bad', href: 'javascript:alert(1)' }]
+            }
+          ]
+        })
+      )
+    ).toBeNull()
+    expect(
+      readAnswer(
+        JSON.stringify({
+          format: 'gros-answer-v1',
+          source: 'test',
+          blocks: [
+            {
+              type: 'bars',
+              title: 'test',
+              unit: 'clicks',
+              items: [{ label: 'bad', value: -1 }]
+            }
+          ]
+        })
+      )
+    ).toBeNull()
+  })
+})

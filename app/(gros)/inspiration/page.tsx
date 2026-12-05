@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import {
-  inspirationReadModel,
+  prepareInspiration,
   selectionOf
 } from '@/features/competitors/inspiration/read-model'
 import { uploadCopyOn } from '@/features/competitors/email-uploads/switch'
@@ -31,9 +31,14 @@ export default async function InspirationPage({
     requireRequestContext('client'),
     searchParams
   ])
+  const { view, emails } = await prepareInspiration(
+    context,
+    selectionOf(params)
+  )
   return (
     <InspirationScreen
-      view={await inspirationReadModel(context, selectionOf(params))}
+      view={view}
+      previews={emails}
       timezone={context.timezone}
       uploads={uploadCopyOn(process.env)}
       library={libraryScratchOn(process.env)}

@@ -1,5 +1,6 @@
 import {
   cleanup,
+  act,
   fireEvent,
   render,
   screen,
@@ -13,7 +14,9 @@ import {
   pressEscapeOn
 } from '@/tests/helpers/dialog-polyfill'
 import type { LibraryItem } from '@/features/competitors/library/reference-library/model'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
+import { hoverPreviewMessage } from './hover-preview'
 
 beforeAll(installDialogPolyfill)
 afterEach(cleanup)
@@ -37,6 +40,138 @@ const entry = (email: LibraryItem): GalleryEmail => ({
   action: <a href="/inspiration/use?reference=example">Use this design</a>,
   help: 'Choose a planned campaign next.',
   brandHref: '/inspiration?brand=cedar.example'
+})
+
+it('scrolls the isolated original on hover without replacing it, resets on leave and still opens the script-free viewer', async () => {
+  const html = originalPreviewHtml('<p>Long original</p>')
+  render(
+    <EmailGallery items={[entry(item('hover', { original: { html } }))]} />
+  )
+  const card = screen.getByRole('button', {
+    name: 'View full email: Collection hover'
+  })
+  const frame = screen.getByTitle<HTMLIFrameElement>(
+    'Preview: Collection hover'
+  )
+  const srcdoc = frame.getAttribute('srcdoc')
+  const post = vi.spyOn(frame.contentWindow!, 'postMessage')
+  fireEvent.pointerEnter(card, { pointerType: 'mouse' })
+  expect(post).toHaveBeenLastCalledWith(
+    { type: hoverPreviewMessage, active: true },
+    '*'
+  )
+  fireEvent.load(frame)
+  expect(post).toHaveBeenLastCalledWith(
+    { type: hoverPreviewMessage, active: true },
+    '*'
+  )
+  fireEvent.pointerLeave(card)
+  expect(post).toHaveBeenLastCalledWith(
+    { type: hoverPreviewMessage, active: false },
+    '*'
+  )
+  expect(frame).toHaveAttribute('srcdoc', srcdoc)
+  expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+  fireEvent.click(card)
+  const full = screen.getByTitle('Full email: Collection hover')
+  expect(full).toHaveAttribute('sandbox', '')
+  expect(full).toHaveAttribute('srcdoc', html)
+  post.mockRestore()
+})
+
+it('scrolls screenshot fallbacks once on hover and cancels on leave, reduced motion and unmount', () => {
+  const cancel = vi.fn()
+  const animate = vi.fn(() => ({ cancel }))
+  let reduced = false
+  vi.stubGlobal('matchMedia', () => ({
+    matches: reduced,
+    addEventListener() {},
+    removeEventListener() {}
+  }))
+  try {
+    const { unmount } = render(
+      <EmailGallery
+        items={[
+          entry(
+            item('shot-hover', {
+              screenshot: {
+                url: 'https://cdn.example/long.jpg',
+                width: 600,
+                height: 3000
+              }
+            })
+          )
+        ]}
+      />
+    )
+    const card = screen.getByRole('button', {
+      name: 'View full email: Collection shot-hover'
+    })
+    const content = screen.getByRole('img').parentElement!
+    Object.defineProperties(card, {
+      clientWidth: { value: 200 },
+      clientHeight: { value: 500 }
+    })
+    Object.defineProperties(content, {
+      scrollHeight: { value: 1000 },
+      animate: { value: animate }
+    })
+    fireEvent.pointerEnter(card)
+    expect(animate).toHaveBeenCalledWith(
+      [{ transform: 'translateY(0)' }, { transform: 'translateY(-500px)' }],
+      { duration: (500 / 30) * 1000, easing: 'linear', fill: 'forwards' }
+    )
+    fireEvent.pointerLeave(card)
+    expect(cancel).toHaveBeenCalledOnce()
+    reduced = true
+    fireEvent.pointerEnter(card)
+    expect(animate).toHaveBeenCalledOnce()
+    fireEvent.pointerLeave(card)
+    reduced = false
+    fireEvent.pointerEnter(card)
+    expect(animate).toHaveBeenCalledTimes(2)
+    unmount()
+    expect(cancel).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('mounts only the first six original frames until another preview approaches the viewport', async () => {
+  const callbacks: IntersectionObserverCallback[] = []
+  const disconnect = vi.fn()
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        callbacks.push(callback)
+      }
+      observe() {}
+      disconnect = disconnect
+    }
+  )
+  try {
+    render(
+      <EmailGallery
+        items={Array.from({ length: 12 }, (_, i) =>
+          entry(item(String(i), { original: { html: '<p>Original</p>' } }))
+        )}
+      />
+    )
+    expect(document.querySelectorAll('iframe')).toHaveLength(6)
+    expect(screen.queryByTitle('Preview: Collection 6')).toBeNull()
+    await act(async () =>
+      callbacks[0]!(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver
+      )
+    )
+    expect(screen.getByTitle('Preview: Collection 6')).toBeInTheDocument()
+    expect(document.querySelectorAll('iframe')).toHaveLength(7)
+    expect(disconnect).toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('reads originals in a protected viewer, switches widths, moves between results and returns with Escape', async () => {

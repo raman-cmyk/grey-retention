@@ -1,8 +1,7 @@
 import { parse, serialize, type DefaultTreeAdapterTypes as T } from 'parse5'
+import { originalPreviewPolicy } from './original-preview-policy'
 
-/** An opaque sandbox: original email CSS, HTTPS pictures and fonts only. */
-export const originalPreviewPolicy =
-  "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src https: data:; font-src https: data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; sandbox"
+export { originalPreviewPolicy } from './original-preview-policy'
 
 const blocked = new Set([
   'script',

@@ -89,15 +89,18 @@ beforeEach(() => {
 })
 
 describe('askReadModel (UI-ASK)', () => {
-  it('opens the newest chat when none is asked for, oldest message first', async () => {
+  it('opens an explicitly chosen chat, oldest message first', async () => {
     const { db, calls } = database({
-      conversations: {
-        data: [
-          conversation(chatA),
-          conversation(chatB, { creator_id: 'u2', visibility: 'shared' })
-        ],
-        error: null
-      },
+      conversations: [
+        {
+          data: [
+            conversation(chatA),
+            conversation(chatB, { creator_id: 'u2', visibility: 'shared' })
+          ],
+          error: null
+        },
+        { data: conversation(chatA), error: null }
+      ],
       campaigns: { data: [{ id: 'c1', title: 'Winter sale' }], error: null },
       chat_messages: {
         data: [
@@ -121,7 +124,7 @@ describe('askReadModel (UI-ASK)', () => {
       chat_proposals: { data: [proposal()], error: null }
     })
     mocks.createClient.mockResolvedValue(db)
-    const view = await askReadModel(context, {}, now)
+    const view = await askReadModel(context, { chat: chatA }, now)
     expect(view).toMatchObject({
       kind: 'ready',
       owner: true,
@@ -235,7 +238,7 @@ describe('askReadModel (UI-ASK)', () => {
     }
   })
 
-  it('ignores a page cursor without a chat (the newest chat opens at its latest)', async () => {
+  it('opens a new conversation when no chat is selected, without loading old messages', async () => {
     const { db, calls } = database({
       conversations: { data: [conversation(chatA)], error: null },
       campaigns: { data: [], error: null },
@@ -245,11 +248,9 @@ describe('askReadModel (UI-ASK)', () => {
     mocks.createClient.mockResolvedValue(db)
     expect(await askReadModel(context, { before: 51 }, now)).toMatchObject({
       missing: false,
-      open: { id: chatA, paged: false }
+      open: null
     })
-    expect(
-      calls.find((c) => c.table === 'chat_messages')!.steps
-    ).toContainEqual(['lt', 'message_index', Number.MAX_SAFE_INTEGER])
+    expect(calls.some((c) => c.table === 'chat_messages')).toBe(false)
   })
 
   it('cannot read without a sign-in or when a read fails', async () => {

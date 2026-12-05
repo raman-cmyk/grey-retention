@@ -34,6 +34,12 @@ Not blocking anything: built without it, and it would add to what already works.
 
 Every task row from the old ledger that is not `complete`. Allowed statuses: `ready`, `in_progress`, `blocked`, `review`, `complete`. Taken out on 4 December 2026, because the cleanup deleted their code or they were the first plan's placeholders: AI-001, APR-001, APR-002, CAM-001, DSG-001, DST-001, DST-001a, DST-001b, DST-001c, DST-002, DST-002a, DST-002b, DST-002b1, DST-002b2a, DST-002b2b, DST-002b2c, DST-002c1, DST-002c2, DST-003, DST-003a, DST-003b, DST-004a, DST-004b, DST-004b1, DST-004b2a, DST-004b2b, DST-004b2c, DST-004b2d, DST-004c, DST-005, DST-005b, DST-006a, DST-006b, DST-006c, DST-006d, DST-006e, DST-007, EML-004, EML-005, EML-AB, INT-001, OPS-001, PIC-11, PIC-13, PIC-16, PIC-WAIT, QUA-001, REF-001, RET-001, RET-002, SUP-001, UI-001, UIR-025. Their rows are in the archived ledger.
 
+GROS-INS-011 — review, codex/inspiration-hover-scroll: scroll long email thumbnails upward while hovered, reset on leave, preserve click-to-open and lazy frames, honor reduced motion. Owns Inspiration gallery, isolated scrolling helper and regression checks.
+
+GROS-INS-010 — review, codex/manage-followed-brands: remove Brands like yours from Manage brands and replace the panel with a compact followed-brand list, email links, explicit Unfollow actions and one Add a brand form. Owns Inspiration screen/form and their existing checks. No data/permission/provider changes.
+
+GROS-PERF-002 — review, codex/inspiration-page-performance: colocate server compute with the existing database (Mumbai), prepare only the visible collection/page, and mount email frames as they enter the viewport. Owns Inspiration readers/gallery, scoped original-preview deferral, Sheet read batching and vercel region configuration. No database migration or new service.
+
 GROS-PERF-001 — review, codex/gros-click-performance: immediate pending feedback for navigation and actions, bounded reuse of sanitized original previews after fresh authorization, and parallel niche reads. Owns shared GROS links/action feedback, original-preview reader/cache, Inspiration orchestration and tests; no database or provider-setting changes.
 
 GROS-ADM-006 — review, codex/clean-competitor-admin: brand-first inbox sourced from current Exemplary Sheet ratings, immediate niche choice before first email, scoped originals and compact sync status. Legacy sender and processing diagnostics leave the main view. Owns inbox admin, additive Observer catalog read, tests and notes; no schema changes planned.
@@ -327,6 +333,8 @@ PLN-040b — review, Claude Code (offer ladder memory, after PICK-WIRE-PLAN): a 
 - GROS-ADM-006 (5 Dec 2026, owner instruction): Admin → Inbox is managed from the current named Exemplary Brand ratings, independently of whether an email has arrived. `observerSelection.readCatalog()` adds a validated brand catalog alongside the unchanged selected-email contract. Missing niches are chosen directly in the brand row, checked again against fresh approval on save; the existing admin RPC preserves established aliases, names and subscriptions. The main live view contains Brands, Emails and Requests; legacy sender, setup and processing diagnostics are separate. No schema or credential changes.
 - GROS-OBS-005 (5 Dec 2026, owner correction): Inspiration displays original email HTML directly in an empty-sandbox frame, as observed in the old demo, without waiting for image archival or screenshots. Optional `LibraryItem.original` is a server-derived display document after existing workspace and Observer gates. HTTPS pictures load at their source; scripts, embedded pages, forms and navigation are disabled. Existing screenshot/analysis workers retain their separate roles. No SQL contract changes.
 - GROS-PERF-001 (5 Dec 2026): reuse only sanitized immutable original previews in a bounded warm-server cache (5 minutes, 200 entries, 16 MiB). Current Sheet approval, membership/follow/hide/removal and original metadata are always checked before reuse. No authority, signed URL or tenant response is cached. Niche reads may run alongside the followed-brand library once their own suggestions are authorized.
+- GROS-CHAT-010 (5 Dec 2026): Ask GROS rich answers use the validated `gros-answer-v1` display contract in existing message bodies. The additive `save_gros_read_reply` RPC atomically stores a private first conversation or an authorized follow-up with an actor-scoped request ID. This display contract carries no campaign execution authority; existing proposal confirmation and RLS stay authoritative.
+- GROS-PERF-002 (5 Dec 2026): production read-only diagnostics found the database in ap-south-1, the app origin in iad1, small SQL execution times and roughly 600 ms median data/storage origin requests. Use the single bom1 compute region to colocate the app with its data, retaining global static/CDN delivery and all existing jobs. Inspiration registers authorized original locators per request and hydrates only its filtered page when browsing All; Design/Text measures only its chosen collection to preserve exact format filtering. No authority, ratings, private inbox locators or signed URL is placed in a cross-request cache or browser payload.
 
 ## Migration allocation
 
@@ -350,7 +358,7 @@ New migrations after the hosted project reached `20260914090016` use the next `2
 Use a valid 14-digit Supabase migration version inside the assigned UTC-hour namespace, for example `20260914010000_create_tenants.sql`, then increment seconds monotonically. The namespace is an ordering device, not a claim about wall-clock creation time.
 
 No numbers are reserved (D24): GEM-002 and GEM-003 merged as `090046` and `090047`; the `090060`/`090061` reservation they once had is void.
-On `main`: `090113`–`090114` (GROS-INS-003). Open: `090115` (CLEANUP-F, `20260914090115_drop_retired_functions.sql`), after main's newest, `090114`; renamed at merge if another migration lands first (D24).
+On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010, `20260914090115_gros_read_replies.sql`). Open: `090116` (CLEANUP-F, `20260914090116_drop_retired_functions.sql`), after main's newest, `090115`; renamed at merge if another migration lands first (D24).
 
 ## Handoff log
 
@@ -386,7 +394,7 @@ Append entries using this exact shape:
 - Branch/worktree: `claude/amazing-keller-r297yu`
 - Commit(s): this change
 - Changed contracts: 35 `public` functions are dropped (list in `docs/CLEANUP_PLAN.md`, Part F). No live code, script or database function calls them. Tables are unchanged (D3).
-- Migrations: `20260914090115_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
+- Migrations: `20260914090116_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
 - Verification run: local Postgres 16 with a Supabase shim (no Docker here): all migrations apply; pgTAP 83 files, 4,382 checks, all pass except `brand_timezone` 21 (PG16 timezone names; fails the same without this migration). New `retired_tables.test.sql` (48: privacy rules of the kept tables, the live digest and learning finishers). Ten test files deleted, `email_studio_waits` → `picture_waits`, six edited (`core_campaigns`, `identity_rls`, `integration_acceptance`, `email_copies`, `assets_onboarding`, `email_file_import`).
 - Known issues: `database.types.ts` still lists the dropped functions until `pnpm supabase:types` runs with Docker. The old email rewrite and first-draft functions (`claim_email_generation`, `create_first_draft`, `enqueue_copy` …) are now used only by two CI scripts; a later cleanup can drop them with those scripts. The `rls-migration-reviewer` found nothing blocking; its leftover-functions list is in `docs/CLEANUP_PLAN.md` Part F.
 - Next consumer: CI `test:db` on the PR; regenerate the types in a session with Docker.
@@ -410,7 +418,7 @@ Append entries using this exact shape:
 - Changed contracts: the GROS chat no longer offers "Schedule the campaign", "Cancel the campaign" or "Ask for an assignment" (their jobs no longer run; scheduling happens in Klaviyo, D17; designers are retired, D3). Old proposals of those kinds still show with their labels. `Composer` and the chat card lose the `owner` prop.
 - Migrations: none.
 - Verification run: typecheck, lint, unit tests. The STAB-001 sweep journeys (`tests/e2e/scheduled-sweep.spec.ts`) now queue their own health-check jobs instead of the retired `copy.generate` jobs; run on the PR's browser job.
-- Known issues: merging applies `090115` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
+- Known issues: merging applies `090116` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
 - Next consumer: CI on the PR.
 
 ### 2026-12-05 — GROS-OBS-004 — Unblock Observer original ingestion
@@ -449,3 +457,32 @@ Append entries using this exact shape:
 - Performance: original previews no longer download and parse again on every warm-server filter request. Only successful sanitized originals are reused, with request coalescing, LRU eviction, five-minute expiry, 200 entries and a 16 MiB memory budget. Fresh membership, Sheet approval, hidden/removed state and original metadata remain outside the cache. Niche reads start after their own suggestions instead of waiting for the followed-brand library's originals.
 - Contracts: no migration, dependency, credential, provider setting, sending or scheduling change. Cache loss on a cold server falls back to the existing Storage read. No measured production latency claim yet.
 - Verification: formatting, lint, typecheck and default Turbopack production build pass; all 54 static pages generated. Focused shared-UI/feature suites passed (184 before the additional regression cases; 53 tests in the final cache/navigation/Inspiration regression run). Full suite: 5,288 passed, 35 skipped, one unchanged pre-existing loopback HTTPS-connect timeout in `features/email/design-engine/photos.test.ts`, also reproduced in isolation. Pending-link selectors are present in the production CSS. CI and post-deploy browser checks remain the release verification.
+
+### 2026-12-05 — GROS-CHAT-010 — Conversational Ask GROS
+
+Status: implemented, in review. Owner/task: Codex Ask GROS.
+
+Approved scope: a prompt-led conversation with collapsed history and context, automatic private chat creation, rich inline answers from authorized saved workspace data, and existing confirmed campaign actions. Owns features/gros, the reply persistence RPC and tests. No new dependency, paid AI, or provider write.
+
+Handoff: [GROS-CHAT-010](handoffs/GROS-CHAT-010.md). Changed contracts: validated rich display payloads in existing message bodies and additive atomic read-reply RPC; no campaign execution changes. Verification: hosted CI passes formatting, lint, types, build and 5,302 unit tests (35 skipped); database checks pass all 4,707 assertions. Browser journeys pass on desktop and phone: 153 passed, 26 skipped, with one phone-history timing retry recovered. The native campaign-actions dialog fixes phone clipping. Integrated the separately merged GROS-PERF-002 changes, preserving both documentation records; Ask GROS application and migration files remain identical to the tested commit.
+
+### 2026-12-05 — GROS-PERF-002 — Inspiration read path and region
+
+- Branch: `codex/inspiration-page-performance`.
+- Trigger: owner reports Inspiration is still slow after the first click-feedback/cache change.
+- Read-only evidence: the existing database is in ap-south-1, while production response headers show an iad1 compute origin. Recent data/storage edge requests have roughly 600 ms median origin times; relevant database SQL averages are mostly single-digit to 20 ms. A signed-in browser walkthrough showed 20 original email frames mounted with only six visible, and about 702k original-markup characters. No private content is copied into this record.
+- Changes: use one bom1 function region, beside the existing database; keep the CDN and all cron routes. Authorized readers accept an optional original-preview adapter, preserving their eager behavior for all other consumers. Inspiration registers original provenance inside the current request, chooses/searches/sorts/paginates its collection before hydrating originals for All, and never hydrates followed-brand originals when showing the niche or picks. Design/Text still uses exact original formats for the selected collection, with manual corrections first. No inbox locators are added to browser items.
+- Rendering: `prepareInspiration` returns metadata plus the original-preview promise. The page streams its controls/counts before the six-column preview grid resolves. First-row originals mount immediately; remaining original frames mount near the viewport, retaining full-length viewing and device controls. No decorative animation is added.
+- Observer: one bounded range per validated Sheet grid avoids separate requests for preallocated empty row blocks. Current rating values and all approval checks remain fresh. Empty email lists do not request approval data. No schema, dependency, provider credential or paid service changes.
+- Regression evidence: a 200-email collection downloads only its 24 displayed originals after search; exact Design/Text filtering does not download another collection; metadata is available while original downloads remain unresolved; only six initial original frames mount in the observer test until another enters range; a 60,000/40,000-row Sheet allocation uses one values batch per fresh read. Format/lint/typecheck pass; full local suite: 5,299 pass, 35 existing skips, the unchanged local loopback HTTPS test times out. Default production build passes after the streaming change.
+- Release verification still required: CI, production readiness, bom1 origin headers, and signed-in browsing/search/preview checks. No measured production page-speed improvement is claimed before that verification.
+
+### 2026-12-05 — GROS-INS-010 — Focused brand management
+
+- Replaced the suggestion/followed split with a compact followed-brand list, email-count links, owner-only Unfollow and one compact Add a brand form. Brands like yours is removed from this panel. See `docs/handoffs/GROS-INS-010.md` for scope and checks. No data, provider or permission changes.
+- Verification: 46 focused screen/form tests pass, typecheck and focused lint pass. Existing action/server gates stay unchanged; relevant browser selectors updated. Build, CI and live section review follow publication.
+
+### 2026-12-05 — GROS-INS-011 — Hover to read long emails
+
+- Owner-requested upward scrolling inside hovered email thumbnails, with reset on leave and unchanged click-to-open. Covers originals, screenshots and text; preserves lazy frame mounting and reduced-motion behavior.
+- Original thumbnails retain opaque sandbox isolation and allow only the fixed helper through an exact CSP hash; full viewing remains script-free. No data/provider/schema changes. See `docs/handoffs/GROS-INS-011.md` for scope and verification.

@@ -1,6 +1,7 @@
 import 'server-only'
 import { observerAllowed } from '@/features/competitors/inbox/observer-access'
 import { originalPreviews } from '@/features/competitors/inbox/original-previews'
+import type { OriginalPreviewReader } from '@/features/competitors/inbox/deferred-previews'
 import { sourceFormat } from '@/features/email/generation/html'
 import { toSafePreview } from '@/features/email/generation/to-safe-preview'
 import { summaryWindowDays } from '@/features/competitors/inbox/brand-summary'
@@ -87,7 +88,8 @@ export const statusOf = (
  * database cannot be read.
  */
 export async function referenceLibrary(
-  tenantId: string
+  tenantId: string,
+  options: { originals?: OriginalPreviewReader } = {}
 ): Promise<ReferenceLibraryData | null> {
   const db = await createClient()
   if (!db || process.env.AUTH_MODE === 'demo') return null
@@ -189,7 +191,7 @@ export async function referenceLibrary(
     )
   )
   const perCapture = new Map<string, number>()
-  const originals = await originalPreviews(emails.data)
+  const originals = await (options.originals ?? originalPreviews)(emails.data)
   const items: LibraryItem[] = []
   for (const email of emails.data) {
     perCapture.set(

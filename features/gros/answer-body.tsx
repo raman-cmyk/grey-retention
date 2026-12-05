@@ -1,0 +1,274 @@
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import type { Route } from 'next'
+import { ArrowUpRight } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { readAnswer } from './answer'
+
+/** Plain React text only: neither stored answers nor Markdown can inject HTML. */
+function inline(text: string): ReactNode {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
+    part.startsWith('**') ? (
+      <strong key={i}>{part.slice(2, -2)}</strong>
+    ) : part.startsWith('`') ? (
+      <code
+        key={i}
+        className="rounded bg-[var(--mist)] px-1 py-0.5 text-[0.9em]"
+      >
+        {part.slice(1, -1)}
+      </code>
+    ) : (
+      part
+    )
+  )
+}
+
+function DataTable({
+  title,
+  columns,
+  rows
+}: {
+  title?: string
+  columns: string[]
+  rows: string[][]
+}) {
+  return (
+    <div className="my-5 min-w-0">
+      {title ? <h3 className="mb-3 text-sm font-semibold">{title}</h3> : null}
+      <div
+        role="region"
+        aria-label={title ?? 'Answer table'}
+        tabIndex={0}
+        className="overflow-x-auto rounded-xl border border-[var(--line)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+      >
+        <table className="w-full border-collapse text-left text-sm">
+          <thead className="bg-[var(--mist)]">
+            <tr>
+              {columns.map((c, i) => (
+                <th
+                  scope="col"
+                  key={i}
+                  className="px-4 py-3 font-semibold whitespace-nowrap"
+                >
+                  {inline(c)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i} className="border-t border-[var(--line)]">
+                {columns.map((_, j) => (
+                  <td key={j} className="px-4 py-3 align-top">
+                    {inline(r[j] ?? '—')}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+export function MarkdownText({ text }: { text: string }) {
+  const lines = text.split('\n')
+  const parts: ReactNode[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    if (!line.trim()) continue
+    if (line.startsWith('```')) {
+      const code: string[] = []
+      while (++i < lines.length && !lines[i]!.startsWith('```'))
+        code.push(lines[i]!)
+      parts.push(
+        <pre
+          key={i}
+          className="my-4 overflow-x-auto rounded-xl bg-[var(--mist)] p-4 text-sm"
+        >
+          <code>{code.join('\n')}</code>
+        </pre>
+      )
+    } else if (
+      line.includes('|') &&
+      /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] ?? '')
+    ) {
+      const cells = (v: string) =>
+        v
+          .trim()
+          .replace(/^\||\|$/g, '')
+          .split('|')
+          .map((c) => c.trim())
+      const columns = cells(line),
+        rows: string[][] = []
+      i += 2
+      while (i < lines.length && lines[i]!.includes('|')) {
+        rows.push(cells(lines[i]!))
+        i++
+      }
+      i--
+      parts.push(<DataTable key={i} columns={columns} rows={rows} />)
+    } else if (/^#{1,3} /.test(line)) {
+      parts.push(
+        <h3 key={i} className="mt-6 mb-3 text-lg font-semibold">
+          {inline(line.replace(/^#+ /, ''))}
+        </h3>
+      )
+    } else if (/^[-*] /.test(line)) {
+      const items: string[] = [line.slice(2)]
+      while (/^[-*] /.test(lines[i + 1] ?? '')) items.push(lines[++i]!.slice(2))
+      parts.push(
+        <ul key={i} className="my-3 list-disc space-y-2 pl-5">
+          {items.map((v, j) => (
+            <li key={j}>{inline(v)}</li>
+          ))}
+        </ul>
+      )
+    } else if (/^\d+\. /.test(line)) {
+      const items = [line.replace(/^\d+\. /, '')]
+      while (/^\d+\. /.test(lines[i + 1] ?? ''))
+        items.push(lines[++i]!.replace(/^\d+\. /, ''))
+      parts.push(
+        <ol key={i} className="my-3 list-decimal space-y-2 pl-5">
+          {items.map((v, j) => (
+            <li key={j}>{inline(v)}</li>
+          ))}
+        </ol>
+      )
+    } else {
+      parts.push(
+        <p key={i} className="my-2 whitespace-pre-wrap">
+          {inline(line)}
+        </p>
+      )
+    }
+  }
+  return <>{parts}</>
+}
+
+export function AnswerBody({ body }: { body: string }) {
+  const answer = readAnswer(body)
+  if (!answer)
+    return (
+      <div className="min-w-0 text-[15px] leading-7 break-words">
+        <MarkdownText text={body} />
+      </div>
+    )
+  return (
+    <div className="min-w-0 text-[15px] leading-7 break-words">
+      {answer.blocks.map((block, index) => {
+        switch (block.type) {
+          case 'text':
+            return <MarkdownText key={index} text={block.text} />
+          case 'metrics':
+            return (
+              <dl
+                key={index}
+                className="my-6 grid grid-cols-2 gap-6 sm:grid-cols-3"
+              >
+                {block.items.map((item, i) => (
+                  <div key={i}>
+                    <dt className="text-xs text-[var(--stone)]">
+                      {item.label}
+                    </dt>
+                    <dd className="mt-1 text-3xl font-medium tracking-tight tabular-nums">
+                      {item.value}
+                    </dd>
+                    {item.note ? (
+                      <dd className="mt-1 text-xs text-[var(--stone)]">
+                        {item.note}
+                      </dd>
+                    ) : null}
+                  </div>
+                ))}
+              </dl>
+            )
+          case 'table':
+            return <DataTable key={index} {...block} />
+          case 'bars': {
+            const max = Math.max(...block.items.map((i) => i.value), 1)
+            return (
+              <figure key={index} className="my-6">
+                <figcaption className="mb-4 text-sm font-semibold">
+                  {block.title}
+                </figcaption>
+                <ul className="space-y-3">
+                  {block.items.map((item, i) => (
+                    <li
+                      key={i}
+                      className="grid grid-cols-[minmax(80px,1fr)_2fr_auto] items-center gap-3 text-xs"
+                    >
+                      <span className="truncate" title={item.label}>
+                        {item.label}
+                      </span>
+                      <span
+                        aria-hidden
+                        className="h-2.5 overflow-hidden rounded-full bg-[var(--mist)]"
+                      >
+                        <span
+                          className="block h-full rounded-full bg-[var(--forest)]"
+                          style={{ width: `${(item.value / max) * 100}%` }}
+                        />
+                      </span>
+                      <span className="tabular-nums">
+                        {item.value.toLocaleString()} {block.unit}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </figure>
+            )
+          }
+          case 'steps':
+            return (
+              <figure key={index} className="my-6">
+                <figcaption className="mb-4 text-sm font-semibold">
+                  {block.title}
+                </figcaption>
+                <ol className="space-y-0">
+                  {block.items.map((item, i) => (
+                    <li key={i} className="relative flex gap-4 pb-5 last:pb-0">
+                      <span
+                        aria-hidden
+                        className="mt-1.5 size-2.5 shrink-0 rounded-full bg-[var(--forest)]"
+                      />
+                      {i < block.items.length - 1 ? (
+                        <span
+                          aria-hidden
+                          className="absolute top-5 bottom-0 left-1 w-px bg-[var(--line)]"
+                        />
+                      ) : null}
+                      <div>
+                        <p className="text-sm font-medium">{item.label}</p>
+                        <p className="text-sm text-[var(--stone)]">
+                          {item.detail}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </figure>
+            )
+          case 'links':
+            return (
+              <div key={index} className="my-4 flex flex-wrap gap-3">
+                {block.items.map((item, i) => (
+                  <Link
+                    key={i}
+                    href={item.href as Route}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-medium hover:bg-[var(--mist)]"
+                  >
+                    {item.label}
+                    <ArrowUpRight size={15} aria-hidden />
+                  </Link>
+                ))}
+              </div>
+            )
+        }
+      })}
+      <p className="mt-5 text-xs leading-5 text-[var(--stone)]">
+        {answer.source}
+      </p>
+    </div>
+  )
+}

@@ -1,9 +1,9 @@
 import type { Route } from 'next'
+import { Suspense } from 'react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { ChevronDown, Users } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink, buttonClasses } from '@/components/gros/button'
-import { ListRow, RowList } from '@/components/gros/list-row'
 import { AppPage } from '@/components/gros/nav'
 import { ErrorState } from '@/components/gros/states'
 import {
@@ -15,7 +15,6 @@ import {
   referenceHref,
   type LibraryItem
 } from '@/features/competitors/library/reference-library/model'
-import { hideBrand } from './actions'
 import { FollowForm } from './follow-form'
 import { BrowseFilters } from './browse-filters'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
@@ -33,12 +32,14 @@ export function InspirationScreen({
   view,
   timezone,
   uploads = false,
-  library = false
+  library = false,
+  previews
 }: {
   view: InspirationView
   timezone: string
   uploads?: boolean
   library?: boolean
+  previews?: Promise<LibraryItem[]>
 }) {
   return (
     <AppPage current="inspiration" title="Inspiration">
@@ -98,28 +99,15 @@ export function InspirationScreen({
                   className="ml-auto group-open:rotate-180"
                 />
               </summary>
-              <div className="grid grid-cols-1 gap-8 pt-7 lg:grid-cols-2">
+              <div className="mt-3 border-t border-[var(--line)] pt-6 pb-3">
                 <FollowedCard view={view} />
-                <SuggestionsCard view={view} />
               </div>
             </details>
           </div>
-          <EmailsCard view={view} timezone={timezone} />
+          <EmailsCard view={view} timezone={timezone} previews={previews} />
         </>
       )}
     </AppPage>
-  )
-}
-
-/** A brand's first letter in a thumbnail-sized tile (it has no picture). */
-function BrandThumb({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden
-      className="gros-thumb type-heading flex shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--mist)] text-[var(--stone)]"
-    >
-      {name.trim().charAt(0).toUpperCase() || '?'}
-    </span>
   )
 }
 
@@ -133,135 +121,101 @@ const followWords: Record<TrackedDomain['status'], string> = {
   subscribed: 'Subscribed: waiting for an email our team rates Exemplary'
 }
 
-const perWeek = (n: number) =>
-  n < 1 ? 'less than one a week' : `${Math.round(n)} a week`
-
+/** A compact management list, with one website entry point for owners. */
 function FollowedCard({ view }: { view: InspirationView }) {
   const title = 'Brands you follow'
+  const unread = view.unread.includes('library')
+  const canManage = view.owner && !unread
   return (
     <section aria-label={title}>
-      <div className="flex flex-col gap-[var(--space-5)]">
-        {/* Stop's answer stays when its row leaves (ActionAnswers). */}
-        <ActionAnswers>
-          <h2 className="type-heading">{title}</h2>
-          {view.unread.includes('library') ? (
-            <p className="type-body text-[var(--stone)]">
-              The brands you follow could not be read just now. Open Inspiration
-              again in a minute.
-            </p>
-          ) : view.tracked.length === 0 ? (
-            <p className="type-body text-[var(--stone)]">
-              No brands followed yet.
-            </p>
-          ) : (
-            <RowList label={title}>
-              {view.tracked.map((t) => {
-                const summary = view.summaries[t.domain]
-                return (
-                  <ListRow
-                    key={t.subscriptionId}
-                    thumbnail={<BrandThumb name={t.label} />}
-                    title={t.label}
-                    wrap
-                    details={[
-                      t.label === t.domain ? '' : t.domain,
-                      t.emails === 1 ? '1 email' : `${t.emails} emails`,
-                      summary ? `Sends ${perWeek(summary.perWeek)}` : '',
-                      // In words, for everyone: these are not email statuses.
-                      followWords[t.status],
-                      t.sample ? 'Sample' : ''
-                    ]}
-                    end={
-                      view.owner ? (
-                        <ActionButton
-                          action={stopTracking}
-                          label="Stop"
-                          kind="outline"
-                          size="row"
-                          fields={{
-                            subscription: t.subscriptionId,
-                            revision: String(t.revision),
-                            domain: t.domain
-                          }}
-                        />
-                      ) : null
-                    }
-                  />
-                )
-              })}
-            </RowList>
-          )}
-          {view.owner && !view.unread.includes('library') ? (
-            view.slotsLeft > 0 ? (
-              <FollowForm />
-            ) : (
-              <p className="type-caption text-[var(--stone)]">
-                You follow {view.limit} brands, the most at a time. Stop one to
-                follow another.
+      <ActionAnswers>
+        <div
+          className={
+            canManage ? 'grid gap-7 lg:grid-cols-[minmax(0,1fr)_20rem]' : ''
+          }
+        >
+          <div className="min-w-0">
+            <h2 className="type-body-strong mb-3">{title}</h2>
+            {unread ? (
+              <p className="type-body text-[var(--stone)]">
+                The brands you follow could not be read just now. Open
+                Inspiration again in a minute.
               </p>
-            )
+            ) : view.tracked.length === 0 ? (
+              <p className="type-body py-4 text-[var(--stone)]">
+                No brands followed yet.
+              </p>
+            ) : (
+              <ul
+                aria-label={title}
+                className="max-h-80 divide-y divide-[var(--line)] overflow-y-auto"
+              >
+                {view.tracked.map((brand) => (
+                  <li
+                    key={brand.subscriptionId}
+                    className="flex flex-wrap items-center gap-x-5 gap-y-3 py-4 first:pt-1"
+                  >
+                    <div className="min-w-0 flex-1 basis-44">
+                      <p className="type-body-strong break-words">
+                        {brand.label}
+                      </p>
+                      <p className="type-caption mt-1 break-words text-[var(--stone)]">
+                        {[
+                          brand.label === brand.domain ? '' : brand.domain,
+                          followWords[brand.status],
+                          brand.sample ? 'Sample' : ''
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    </div>
+                    <Link
+                      href={selectionHref({
+                        source: 'competitors',
+                        show: 'all',
+                        brand: brand.domain
+                      })}
+                      aria-label={`View ${brand.emails === 1 ? '1 email' : `${brand.emails} emails`} from ${brand.label}`}
+                      className="type-caption inline-flex min-h-11 items-center text-[var(--forest)] underline underline-offset-4"
+                    >
+                      {brand.emails === 1
+                        ? '1 email'
+                        : `${brand.emails} emails`}
+                    </Link>
+                    {view.owner ? (
+                      <ActionButton
+                        action={stopTracking}
+                        label="Unfollow"
+                        spokenLabel={brand.label}
+                        kind="quiet"
+                        size="row"
+                        fields={{
+                          subscription: brand.subscriptionId,
+                          revision: String(brand.revision),
+                          domain: brand.domain
+                        }}
+                      />
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {canManage ? (
+            <div className="border-t border-[var(--line)] pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7">
+              <h2 className="type-body-strong mb-3">Add a brand</h2>
+              {view.slotsLeft > 0 ? (
+                <FollowForm compact />
+              ) : (
+                <p className="type-caption text-[var(--stone)]">
+                  You follow {view.limit} brands, the most at a time. Unfollow
+                  one to add another.
+                </p>
+              )}
+            </div>
           ) : null}
-        </ActionAnswers>
-      </div>
-    </section>
-  )
-}
-
-function SuggestionsCard({ view }: { view: InspirationView }) {
-  const title = 'Brands like yours'
-  return (
-    <section aria-label={title}>
-      <div className="flex flex-col gap-[var(--space-5)]">
-        {/* Hide's and Follow's answers stay when the row leaves. */}
-        <ActionAnswers>
-          <h2 className="type-heading">{title}</h2>
-          {view.unread.includes('suggestions') ? (
-            <p className="type-body text-[var(--stone)]">
-              Suggestions could not be read just now. Open Inspiration again in
-              a minute.
-            </p>
-          ) : view.suggestions.length === 0 ? (
-            <p className="type-body text-[var(--stone)]">
-              No suggestions yet. They come from brands of your industry that
-              send newsletters.
-            </p>
-          ) : (
-            <RowList label={title}>
-              {view.suggestions.map((s) => (
-                <ListRow
-                  key={s.captureId}
-                  thumbnail={<BrandThumb name={s.name} />}
-                  title={s.name}
-                  wrap
-                  details={[s.domain, s.reason]}
-                  end={
-                    view.owner ? (
-                      <div className="flex flex-wrap items-center gap-[var(--space-2)]">
-                        {s.followable && view.slotsLeft > 0 ? (
-                          <ActionButton
-                            action={trackDomain}
-                            label="Follow"
-                            kind="outline"
-                            size="row"
-                            fields={{ domain: s.domain }}
-                          />
-                        ) : null}
-                        <ActionButton
-                          action={hideBrand}
-                          label="Hide"
-                          kind="quiet"
-                          size="row"
-                          fields={{ capture: s.captureId, name: s.name }}
-                        />
-                      </div>
-                    ) : null
-                  }
-                />
-              ))}
-            </RowList>
-          )}
-        </ActionAnswers>
-      </div>
+        </div>
+      </ActionAnswers>
     </section>
   )
 }
@@ -302,10 +256,12 @@ const choose = (
 
 function EmailsCard({
   view,
-  timezone
+  timezone,
+  previews
 }: {
   view: InspirationView
   timezone: string
+  previews?: Promise<LibraryItem[]>
 }) {
   const { selection } = view
   const filtered =
@@ -411,12 +367,25 @@ function EmailsCard({
         <EmptyResults view={view} filtered={filtered} />
       ) : (
         <>
-          <EmailGallery
-            key={selectionHref(selection)}
-            items={view.emails.map((email) =>
-              galleryItem(email, view, timezone)
-            )}
-          />
+          {previews ? (
+            <Suspense
+              key={selectionHref(selection)}
+              fallback={<PreviewsLoading count={view.emails.length} />}
+            >
+              <ResolvedGallery
+                view={view}
+                timezone={timezone}
+                previews={previews}
+              />
+            </Suspense>
+          ) : (
+            <EmailGallery
+              key={selectionHref(selection)}
+              items={view.emails.map((email) =>
+                galleryItem(email, view, timezone)
+              )}
+            />
+          )}
           {view.more > 0 ? (
             <div className="flex justify-center pt-2">
               <Link
@@ -438,6 +407,42 @@ function EmailsCard({
         </>
       )}
     </section>
+  )
+}
+
+async function ResolvedGallery({
+  view,
+  timezone,
+  previews
+}: {
+  view: InspirationView
+  timezone: string
+  previews: Promise<LibraryItem[]>
+}) {
+  const emails = await previews
+  return (
+    <EmailGallery
+      items={emails.map((email) => galleryItem(email, view, timezone))}
+    />
+  )
+}
+
+function PreviewsLoading({ count }: { count: number }) {
+  return (
+    <div role="status" aria-label="Loading email previews">
+      <p className="sr-only">Loading email previews…</p>
+      <div
+        aria-hidden
+        className="grid grid-cols-1 gap-x-4 gap-y-9 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+      >
+        {Array.from({ length: count }, (_, index) => (
+          <div
+            key={index}
+            className="aspect-[2/5] rounded-[var(--radius-md)] bg-[var(--white)]"
+          />
+        ))}
+      </div>
+    </div>
   )
 }
 

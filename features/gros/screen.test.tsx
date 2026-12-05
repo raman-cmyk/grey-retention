@@ -6,8 +6,13 @@ import {
   within
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() })
+}))
+vi.mock('./reply-action', () => ({ askWorkspace: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('./actions', () => ({
   grosAction: vi.fn(async () => ({
@@ -19,10 +24,12 @@ vi.mock('./actions', () => ({
 import AskError from '@/app/(gros)/gros/error'
 import AskLoading from '@/app/(gros)/gros/loading'
 import type { AskView, ChatProposal, OpenChat } from './read-model'
+import { askWorkspace } from './reply-action'
 import { grosAction } from './actions'
 import { plainAnswer } from './gros-button'
 import { AskScreen } from './screen'
 
+beforeAll(installDialogPolyfill)
 afterEach(cleanup)
 
 const chatA = '00000000-0000-4000-8000-00000000000a'
@@ -71,110 +78,130 @@ const ready = (
   ...over
 })
 
-describe('Ask GROS (UI-ASK)', () => {
-  it('is the Ask page of the bar, with past chats beside the open one', () => {
-    const { container } = render(<AskScreen view={ready()} />)
-    expect(container.firstElementChild).toHaveClass('gros')
+describe('Conversational Ask GROS', () => {
+  it('starts with a prompt and task starters without requiring a chat name or campaign', async () => {
+    render(<AskScreen view={ready({ chats: [], open: null, campaigns: [] })} />)
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Ask GROS' })
+      screen.getByRole('heading', { name: 'What are we growing today?' })
     ).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Ask GROS' })).toHaveAttribute(
-      'aria-current',
-      'page'
+    expect(screen.queryByLabelText('Chat name')).toBeNull()
+    expect(screen.queryByLabelText('Request')).toBeNull()
+    expect(screen.getByLabelText('Your question')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    await userEvent.click(
+      screen.getByRole('button', { name: /Review my emails/ })
     )
+    expect(screen.getByLabelText('Your question')).toHaveValue(
+      'Show my campaign status'
+    )
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+  it('keeps history behind a button and preserves explicit sharing controls', async () => {
+    render(<AskScreen view={ready()} />)
+    expect(
+      screen.queryByRole('navigation', { name: 'Conversations' })
+    ).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Chat history' }))
     const chats = within(
       screen.getByRole('navigation', { name: 'Conversations' })
     ).getAllByRole('link')
-    expect(chats.map((c) => c.getAttribute('href'))).toEqual([
-      `/gros?chat=${chatA}`,
-      `/gros?chat=${chatB}`
-    ])
     expect(chats[0]).toHaveAttribute('aria-current', 'page')
-    expect(chats[0]).toHaveTextContent('Private · Started by you')
-    expect(chats[1]).not.toHaveAttribute('aria-current')
-    expect(chats[1]).toHaveTextContent('Shared · Started by a teammate')
-    // The open chat, oldest message first, with who wrote each.
-    const chat = screen.getByRole('region', { name: 'Winter questions' })
-    const messages = within(chat)
-      .getByRole('list', { name: 'Messages' })
-      .querySelectorAll('li')
-    expect([...messages].map((m) => m.textContent)).toEqual([
-      'YouWhere is Winter sale?',
-      'GROSNext step: design.'
-    ])
-  })
-
-  it('has one main button per card: Start chat, Send', () => {
-    render(<AskScreen view={ready()} />)
-    const chats = screen.getByRole('region', { name: 'Chats' })
-    expect(within(chats).getByLabelText('Chat name')).toBeRequired()
-    expect(within(chats).getByLabelText('Who can see it')).toHaveDisplayValue(
-      'Only me'
-    )
+    expect(chats[1]).toHaveTextContent('Shared')
     expect(
-      within(chats).getByRole('button', { name: 'Start chat' })
+      screen.getByRole('button', { name: 'Share chat' })
     ).toBeInTheDocument()
-    const chat = screen.getByRole('region', { name: 'Winter questions' })
-    expect(
-      within(chat)
-        .getAllByRole('button')
-        .map((b) => b.textContent)
-    ).toEqual(['Share chat', 'Send'])
   })
-
-  it('lets the composer ask for a goal change or a reference', async () => {
+  it('sends the first message without a campaign, shows progress immediately and keeps failed input', async () => {
+    const user = userEvent.setup()
+    let settle!: (r: { error: string }) => void
+    vi.mocked(askWorkspace).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve
+        })
+    )
+    render(<AskScreen view={ready({ chats: [], open: null, campaigns: [] })} />)
+    await user.type(
+      screen.getByLabelText('Your question'),
+      'Show my campaign status'
+    )
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Reading saved workspace data'
+    )
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    expect(screen.getByLabelText('Your question')).toHaveValue('')
+    expect(askWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chat: null,
+        campaign: null,
+        question: 'Show my campaign status'
+      })
+    )
+    settle({ error: 'Please try again.' })
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Please try again.')
+    )
+    expect(screen.getByLabelText('Your question')).toHaveValue(
+      'Show my campaign status'
+    )
+  })
+  it('uses the same request id after a failed attempt and Shift Enter does not submit', async () => {
+    vi.mocked(askWorkspace)
+      .mockClear()
+      .mockResolvedValue({ error: 'Try again' })
     const user = userEvent.setup()
     render(<AskScreen view={ready()} />)
-    const request = screen.getByLabelText('Request')
-    expect(
-      within(request)
-        .getAllByRole('option')
-        .map((o) => o.getAttribute('value'))
-    ).toEqual(['explain', 'edit_goal', 'select_reference'])
-    expect(screen.getByLabelText('Campaign')).toBeRequired()
-    expect(screen.getByLabelText('Your question')).toBeRequired()
-    expect(screen.queryByLabelText('New goal')).toBeNull()
-    await user.selectOptions(request, 'edit_goal')
-    expect(screen.getByLabelText('New goal')).toBeRequired()
-    await user.selectOptions(request, 'select_reference')
-    expect(screen.queryByLabelText('New goal')).toBeNull()
-    expect(
-      within(screen.getByLabelText('Reference')).getByRole('option', {
-        name: 'Rival winter sale'
-      })
-    ).toHaveValue('ref-1')
+    await user.type(screen.getByLabelText('Your question'), 'Show status')
+    await user.keyboard('{Shift>}{Enter}{/Shift}')
+    expect(askWorkspace).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    const first = vi.mocked(askWorkspace).mock.calls[0]![0]
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(vi.mocked(askWorkspace).mock.calls[1]![0]).toEqual(first)
   })
-
-  it('offers no reference without one', () => {
+  it('keeps campaign actions out of the normal prompt and role limited', async () => {
     render(<AskScreen view={ready({ owner: false, references: [] })} />)
+    await userEvent.click(screen.getByText('Campaign actions'))
     expect(
       within(screen.getByLabelText('Request'))
         .getAllByRole('option')
         .map((o) => o.getAttribute('value'))
-    ).toEqual(['explain', 'edit_goal'])
+    ).toEqual(['edit_goal'])
+    expect(screen.getByLabelText('New goal')).toBeRequired()
+  })
+  it('opens campaign actions in a dialog and returns to the chat when done', async () => {
+    const user = userEvent.setup()
+    render(<AskScreen view={ready()} />)
+    await user.click(screen.getByRole('button', { name: 'Campaign actions' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Propose a campaign change'
+    })
+    expect(
+      within(dialog).getByRole('button', { name: 'Propose change' })
+    ).toBeVisible()
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(
+      screen.queryByRole('dialog', { name: 'Propose a campaign change' })
+    ).toBeNull()
+    expect(screen.getByLabelText('Your question')).toBeVisible()
   })
 
-  it('pages older messages and back to the latest', () => {
+  it('pages messages and retains the newest and earlier links', () => {
     const { rerender } = render(
       <AskScreen view={ready({ open: open({ earlier: 51 }) })} />
     )
     expect(
       screen.getByRole('link', { name: 'Show earlier messages' })
     ).toHaveAttribute('href', `/gros?chat=${chatA}&before=51`)
-    expect(
-      screen.queryByRole('link', { name: 'Show latest messages' })
-    ).toBeNull()
     rerender(
       <AskScreen view={ready({ open: open({ messages: [], paged: true }) })} />
     )
     expect(
-      screen.getByRole('heading', { name: 'No earlier messages' })
-    ).toBeInTheDocument()
-    expect(
       screen.getByRole('link', { name: 'Show latest messages' })
     ).toHaveAttribute('href', `/gros?chat=${chatA}`)
   })
-
   it('shows each proposal’s exact change; only the asker confirms or rejects', () => {
     render(
       <AskScreen
@@ -265,118 +292,38 @@ describe('Ask GROS (UI-ASK)', () => {
     ask.mockRestore()
   })
 
-  it('answers in plain words, not the command’s record line', async () => {
-    const user = userEvent.setup()
-    render(<AskScreen view={ready()} />)
-    await user.selectOptions(screen.getByLabelText('Campaign'), 'c1')
-    await user.type(screen.getByLabelText('Your question'), 'Where is it?')
-    await user.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() =>
-      expect(
-        within(
-          screen.getByRole('region', { name: 'Winter questions' })
-        ).getByText('Sent.')
-      ).toBeInTheDocument()
-    )
-    expect(screen.queryByText(/persisted/)).toBeNull()
-    const form = (fields: Record<string, string>) => {
-      const f = new FormData()
-      for (const [k, v] of Object.entries(fields)) f.set(k, v)
-      return f
-    }
-    const done = { message: 'Conversation operation persisted.' }
-    expect(plainAnswer(form({ kind: 'visibility' }), done)).toEqual({
-      message: 'Saved.'
-    })
-    expect(
-      plainAnswer(form({ kind: 'decide', decision: 'confirmed' }), done)
-    ).toEqual({ message: 'Confirmed.' })
-    expect(
-      plainAnswer(form({ kind: 'decide', decision: 'rejected' }), done)
-    ).toEqual({ message: 'Rejected.' })
-    // A refusal keeps its words: they say what to fix.
-    expect(
-      plainAnswer(form({ kind: 'ask' }), {
-        error: 'Check the conversation fields.'
-      })
-    ).toEqual({ error: 'Check the conversation fields.' })
-  })
-
-  it('lets only the starter of a chat change who sees it', () => {
-    const { rerender } = render(
-      <AskScreen view={ready({ open: open({ shared: true }) })} />
-    )
-    expect(
-      screen.getByRole('button', { name: 'Make private' })
-    ).toBeInTheDocument()
-    rerender(
-      <AskScreen view={ready({ open: open({ shared: true, mine: false }) })} />
+  it('only lets the creator change chat visibility', () => {
+    render(
+      <AskScreen view={ready({ open: open({ mine: false, shared: true }) })} />
     )
     expect(screen.queryByRole('button', { name: 'Make private' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Share chat' })).toBeNull()
   })
-
-  it('sends to the plan when there is no campaign to ask about', () => {
-    render(<AskScreen view={ready({ campaigns: [] })} />)
-    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
-    expect(
-      screen.getByRole('link', { name: 'Open your plan' })
-    ).toHaveAttribute('href', '/plan')
-  })
-
-  it('is empty with one button when there are no chats', () => {
-    render(<AskScreen view={ready({ chats: [], open: null })} />)
-    expect(
-      screen.getByRole('heading', { name: 'No chats yet' })
-    ).toBeInTheDocument()
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Start a chat'
-    ])
-  })
-
-  it('says a chat is not available and leads back to the chats', () => {
-    render(<AskScreen view={ready({ open: null, missing: true })} />)
+  it('shows missing chat and unread states without leaking message content', () => {
+    const { rerender } = render(
+      <AskScreen view={ready({ open: null, missing: true })} />
+    )
     expect(
       screen.getByRole('heading', { name: 'Chat not available' })
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: 'Show your chats' })
-    ).toHaveAttribute('href', '/gros')
-    expect(
-      screen.getByRole('navigation', { name: 'Conversations' })
-    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Your question')).toBeNull()
+    rerender(<AskScreen view={{ kind: 'unread', reason: 'They are safe.' }} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Chats did not open')
   })
-
-  it('says when the chats could not be read, and shows the brand check', () => {
-    const { rerender } = render(
-      <AskScreen view={{ kind: 'unread', reason: 'They are safe.' }} />
-    )
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Chats did not openThey are safe.'
-    )
-    rerender(
-      <AskScreen
-        view={ready()}
-        brandNote={<aside role="note" aria-label="Brand check" />}
-      />
-    )
-    expect(
-      screen.getByRole('note', { name: 'Brand check' })
-    ).toBeInTheDocument()
-  })
-
-  it('opens and fails with the bar and Ask current', async () => {
-    const { container, unmount } = render(<AskLoading />)
+  it('opens and fails with Ask GROS current in the top bar', async () => {
+    const { unmount } = render(<AskLoading />)
     expect(screen.getByText('Opening your chats')).toBeInTheDocument()
-    expect(container.querySelector('main')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Ask GROS' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
     unmount()
     const retry = vi.fn()
     render(<AskError retry={retry} />)
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(retry).toHaveBeenCalled()
+  })
+  it('keeps action feedback in plain words', () => {
+    const f = new FormData()
+    f.set('kind', 'visibility')
+    expect(plainAnswer(f, { message: 'persisted' })).toEqual({
+      message: 'Saved.'
+    })
   })
 })

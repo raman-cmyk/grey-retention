@@ -7953,6 +7953,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      save_gros_read_reply: {
+        Args: {
+          t: string
+          request: string
+          question: string
+          answer: string
+          title: string
+          chat?: string
+        }
+        Returns: string
+      }
+
       accept_team_invite: { Args: { invite: string }; Returns: string }
       add_campaign_note: {
         Args: { body: string; t: string; target_id: string }
