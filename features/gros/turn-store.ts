@@ -2,7 +2,11 @@ import 'server-only'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
-import type { ChatCheckpoint } from './agent-contract'
+import {
+  checkpointSchema,
+  type ChatCheckpoint,
+  type ToolObservation
+} from './agent-contract'
 
 /** Exact additive RPC contracts until schema tooling regenerates Database. */
 type Rpc = (
@@ -27,6 +31,61 @@ export const claimedTurnSchema = z.object({
   history: z.array(z.object({ role: z.string(), body: z.string() })).max(12)
 })
 export type ClaimedTurn = z.infer<typeof claimedTurnSchema>
+type EvidenceDatabase = Database & {
+  public: {
+    Tables: {
+      gros_turns: {
+        Row: {
+          id: string
+          tenant_id: string
+          conversation_id: string
+          checkpoint: Json
+          status: string
+          created_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+    }
+  }
+}
+export type PriorEvidence = { checkedAt: string; observation: ToolObservation }
+/** Follow-ups need the actual evidence, not only the previous prose summary.
+ * Always scope service-role reads to the claimed tenant and conversation. */
+export async function priorGrosEvidence(
+  db: SupabaseClient<Database>,
+  turn: ClaimedTurn
+): Promise<PriorEvidence[]> {
+  const r = await (db as unknown as SupabaseClient<EvidenceDatabase>)
+    .from('gros_turns')
+    .select('checkpoint,created_at')
+    .eq('tenant_id', turn.tenant)
+    .eq('conversation_id', turn.chat)
+    .neq('id', turn.id)
+    .eq('status', 'succeeded')
+    .order('created_at', { ascending: false })
+    .limit(3)
+  if (r.error) return []
+  const evidence: PriorEvidence[] = []
+  const seen = new Set<string>()
+  let size = 0
+  for (const row of r.data ?? []) {
+    const parsed = checkpointSchema.safeParse(row.checkpoint)
+    if (!parsed.success) continue
+    for (const observation of parsed.data.observations.toReversed()) {
+      const identity = JSON.stringify(observation.tool)
+      if (seen.has(identity)) continue
+      seen.add(identity)
+      const item = { checkedAt: row.created_at, observation }
+      const bytes = JSON.stringify(item).length
+      if (size + bytes > 16000 || evidence.length >= 6) continue
+      evidence.push(item)
+      size += bytes
+    }
+  }
+  return evidence
+}
 export const turnStatusSchema = z.object({
   id: z.uuid(),
   chat: z.uuid(),

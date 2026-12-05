@@ -13,7 +13,12 @@ import { localDateTime } from '@/lib/local-time'
 import { finalAnswer, grosAgent } from './agent'
 import { checkpointSchema, emptyCheckpoint } from './agent-contract'
 import { databaseGrosTools, toolLabels, type GrosTools } from './tools'
-import { turnRpc, claimedTurnSchema, saveTurn } from './turn-store'
+import {
+  turnRpc,
+  claimedTurnSchema,
+  saveTurn,
+  priorGrosEvidence
+} from './turn-store'
 
 export async function runGrosTurn(
   db: SupabaseClient<Database>,
@@ -29,11 +34,7 @@ export async function runGrosTurn(
     checkpointSchema.safeParse(turn.checkpoint).data ?? emptyCheckpoint()
   const finishError = async (message: string) =>
     saveTurn(db, turn, checkpoint, 'Reply paused', {
-      answer: JSON.stringify({
-        format: 'gros-answer-v1',
-        blocks: [{ type: 'text', text: message }],
-        source: 'No account changes were made.'
-      }),
+      answer: message,
       failed: true
     })
   try {
@@ -62,6 +63,7 @@ export async function runGrosTurn(
     const tools =
       options.tools ??
       databaseGrosTools(db, turn.tenant, { question: turn.question })
+    const priorEvidence = await priorGrosEvidence(db, turn)
     while (checkpoint.steps < 8 && now() + 30000 < until) {
       if (!checkpoint.pendingTools.length) {
         // Leave time to persist a slow model's decision before the slice ends.
@@ -71,9 +73,10 @@ export async function runGrosTurn(
             ...grosAgent,
             // Account evidence needs interpretation; simple drafting keeps
             // the faster minimum-reasoning path.
-            reasoningEffort: checkpoint.observations.length
-              ? 'low'
-              : grosAgent.reasoningEffort
+            reasoningEffort:
+              checkpoint.observations.length || priorEvidence.length
+                ? 'low'
+                : grosAgent.reasoningEffort
           },
           {
             question: turn.question,
@@ -81,6 +84,7 @@ export async function runGrosTurn(
             localTime: localDateTime(new Date(now()).toISOString(), timezone),
             timezone,
             checkpoint,
+            priorEvidence,
             campaign: turn.campaign
           },
           {
@@ -93,6 +97,20 @@ export async function runGrosTurn(
           }
         )
         if (!result.ok) {
+          if (
+            ['unavailable', 'timeout'].includes(result.code) &&
+            checkpoint.steps < 7
+          ) {
+            checkpoint.steps++
+            await saveTurn(
+              db,
+              turn,
+              checkpoint,
+              'The AI provider is busy; retrying with saved findings',
+              { release: true }
+            )
+            return
+          }
           await finishError(
             result.code === 'cap_reached'
               ? 'Your workspace’s AI allowance has been reached. This question is saved; you can continue when the allowance is available.'
@@ -110,7 +128,18 @@ export async function runGrosTurn(
             return
           }
           await saveTurn(db, turn, checkpoint, 'Reply ready', {
-            answer: JSON.stringify(finalAnswer(decision, checkpoint))
+            answer: JSON.stringify(
+              finalAnswer(decision, {
+                ...checkpoint,
+                observations: [
+                  ...priorEvidence.map(({ checkedAt, observation }) => ({
+                    ...observation,
+                    label: `${observation.label} (checked ${checkedAt.slice(0, 10)})`
+                  })),
+                  ...checkpoint.observations
+                ].slice(-12)
+              })
+            )
           })
           return
         }
