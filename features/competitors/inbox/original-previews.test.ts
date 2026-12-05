@@ -1,9 +1,14 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const service = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: service }))
-import { originalPreviews } from './original-previews'
+let originalPreviews: typeof import('./original-previews').originalPreviews
+
+beforeEach(async () => {
+  vi.resetModules()
+  originalPreviews = (await import('./original-previews')).originalPreviews
+})
 
 afterEach(() => vi.resetAllMocks())
 function database(originals: Record<string, string | null>, error = false) {
@@ -94,5 +99,17 @@ describe('original previews for authorized rows', () => {
     expect(service).not.toHaveBeenCalled()
     service.mockReturnValue(null)
     expect((await originalPreviews([{ inbox_message_id: 'a' }])).size).toBe(0)
+  })
+  it('reuses a warm original, but still reads metadata and only returns requested rows', async () => {
+    const db = database({ a: '<p>First</p>', b: '<p>Second</p>' })
+    await originalPreviews([{ inbox_message_id: 'a' }])
+    await originalPreviews([{ inbox_message_id: 'a' }])
+    expect(db.download).toHaveBeenCalledTimes(1)
+    expect(db.ids).toEqual([['a'], ['a']])
+    const second = await originalPreviews([{ inbox_message_id: 'b' }])
+    expect([...second.keys()]).toEqual(['b'])
+    const failed = database({ a: '<p>First</p>' }, true)
+    expect((await originalPreviews([{ inbox_message_id: 'a' }])).size).toBe(0)
+    expect(failed.download).not.toHaveBeenCalled()
   })
 })

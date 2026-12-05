@@ -248,6 +248,11 @@ export function ActionButton({
         size={size}
         describedBy={describedBy}
       />
+      {pending ? (
+        <p role="status" className="type-caption text-[var(--stone)]">
+          Working…
+        </p>
+      ) : null}
       {area ? null : <AnswerLine id={own} answer={answer} />}
     </form>
   )

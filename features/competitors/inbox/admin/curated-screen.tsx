@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { Route } from 'next'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { Button, buttonClasses } from '@/components/gros/button'

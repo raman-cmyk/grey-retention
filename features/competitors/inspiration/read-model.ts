@@ -264,44 +264,52 @@ export async function inspirationReadModel(
   const service = createServiceClient()
   // A client that cannot be made only leaves its parts unread.
   const db = await createClient().catch(() => null)
-  const [library, suggestions] = await Promise.all([
-    referenceLibrary(context.tenantId).catch(() => null),
-    (async () => {
-      if (!db || !service) return null
-      return readCompetitorSuggestions(db, context.tenantId, { service })
-    })().catch(() => null)
+  const libraryRead = referenceLibrary(context.tenantId).catch(() => null)
+  const suggestionsRead = (async () => {
+    if (!db || !service) return null
+    return readCompetitorSuggestions(db, context.tenantId, { service })
+  })().catch(() => null)
+  // Start the niche as soon as its own authorization/suggestions are ready;
+  // it does not depend on downloading followed brands' original previews.
+  const nicheRead =
+    selection.source === 'niche'
+      ? suggestionsRead
+          .then((suggestions) => {
+            if (!suggestions || !service) return null
+            return nicheEmails(
+              service,
+              suggestions.map((s) => ({
+                captureId: s.captureId,
+                domain: s.domain,
+                name: s.name
+              }))
+            )
+          })
+          .catch(() => null)
+      : Promise.resolve([])
+  const picksRead =
+    selection.source === 'picks'
+      ? Promise.all([libraryRead, suggestionsRead])
+          .then(([library, suggestions]) => {
+            if (!db || !service) return null
+            return bestPicks(
+              db,
+              service,
+              context.tenantId,
+              new Set([
+                ...(suggestions ?? []).map((s) => s.domain),
+                ...(library?.tracked ?? []).map((t) => t.domain)
+              ])
+            )
+          })
+          .catch(() => null)
+      : Promise.resolve([])
+  const [library, suggestions, niche, picks] = await Promise.all([
+    libraryRead,
+    suggestionsRead,
+    nicheRead,
+    picksRead
   ])
-  // The niche's emails are read only when its list is asked for; its
-  // brands are the workspace's own suggestions, so none without them.
-  const niche =
-    selection.source !== 'niche'
-      ? []
-      : !suggestions || !service
-        ? null
-        : await nicheEmails(
-            service,
-            suggestions.map((s) => ({
-              captureId: s.captureId,
-              domain: s.domain,
-              name: s.name
-            }))
-          ).catch(() => null)
-  // Best picks are read only when asked for, after the member's own reads;
-  // the brands of its niche and those it follows come first.
-  const picks =
-    selection.source !== 'picks'
-      ? []
-      : !db || !service
-        ? null
-        : await bestPicks(
-            db,
-            service,
-            context.tenantId,
-            new Set([
-              ...(suggestions ?? []).map((s) => s.domain),
-              ...(library?.tracked ?? []).map((t) => t.domain)
-            ])
-          ).catch(() => null)
   return inspirationView({
     context,
     library,

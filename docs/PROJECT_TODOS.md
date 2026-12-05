@@ -169,3 +169,7 @@ GROS-ADM-006 — implemented, in review: rethink Admin → Inbox around automati
 ### 5 December 2026 (denser email browsing)
 
 [GROS-INS-009](handoffs/GROS-INS-009.md) — implemented, in review: show six emails per desktop row, with proportional 600 by 1500 previews of the original email. Keep full-length viewing available on click and reduce columns for smaller screens.
+
+### GROS-PERF-001 — Click responsiveness (5 Dec 2026)
+
+Owner request: make GROS react promptly after clicks. Implemented in `codex/gros-click-performance`: immediate navigation/action feedback, bounded reuse of authorized sanitized original previews, and parallel niche reads. Format/lint/types/build pass; full suite has 5,288 passing tests and one unchanged local HTTPS test timeout. CI and live response verification remain pending.

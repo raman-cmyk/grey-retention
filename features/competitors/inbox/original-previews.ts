@@ -3,12 +3,15 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { readInBatches } from './in-batches'
 import { sectionEmail } from './sections'
 import { originalPreviewHtml } from './original-preview-html'
+import { createOriginalPreviewCache } from './original-preview-cache'
 import {
   formatFromCounts,
   type ReferenceFormat
 } from '@/features/competitors/library/reference-library/model'
 
 export type OriginalPreview = { html: string; format: ReferenceFormat }
+
+const previewCache = createOriginalPreviewCache()
 
 /**
  * Call ONLY with rows already authorized by workspace/follow/niche/pick AND
@@ -42,16 +45,24 @@ export async function originalPreviews(
         const row = read.data[next++]!
         if (!row.html_path) continue
         try {
-          const got = await db.storage.from('inbox-raw').download(row.html_path)
-          if (got.error || !got.data || got.data.size > 2_000_000) continue
-          const html = await got.data.text()
-          const sections = sectionEmail(html).sections
-          const words = sections.reduce((n, s) => n + s.words, 0)
-          const images = sections.reduce((n, s) => n + s.images, 0)
-          previews.set(row.id, {
-            html: originalPreviewHtml(html),
-            format: formatFromCounts(words, images)
-          })
+          const path = row.html_path
+          const preview = await previewCache.read(
+            `${process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''}:${row.id}:${path}`,
+            async () => {
+              const got = await db.storage.from('inbox-raw').download(path)
+              if (got.error || !got.data || got.data.size > 2_000_000)
+                return null
+              const html = await got.data.text()
+              const sections = sectionEmail(html).sections
+              const words = sections.reduce((n, s) => n + s.words, 0)
+              const images = sections.reduce((n, s) => n + s.images, 0)
+              return {
+                html: originalPreviewHtml(html),
+                format: formatFromCounts(words, images)
+              }
+            }
+          )
+          if (preview) previews.set(row.id, preview)
         } catch {
           /* One unavailable original does not hide other emails. */
         }
