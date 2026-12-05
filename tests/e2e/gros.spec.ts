@@ -289,15 +289,13 @@ test('Ask GROS uploads a private CSV, saves it with a file-only question and ret
       exact: true
     })
   ).toHaveCount(0)
-  await page
-    .getByLabel('Choose attachments', { exact: true })
-    .setInputFiles({
-      name: 'sample-sales.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(
-        'channel,revenue,orders\nemail,120,3\nsms,80,2\nemail,300,5\n'
-      )
-    })
+  await page.getByLabel('Choose attachments', { exact: true }).setInputFiles({
+    name: 'sample-sales.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'channel,revenue,orders\nemail,120,3\nsms,80,2\nemail,300,5\n'
+    )
+  })
   await expect(
     page.getByRole('list', { name: 'Attached files', exact: true })
   ).toContainText('sample-sales.csv')

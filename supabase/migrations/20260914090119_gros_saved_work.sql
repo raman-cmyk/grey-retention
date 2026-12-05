@@ -42,7 +42,7 @@ language plpgsql security definer set search_path='' as $$
 declare g public.gros_turns;w public.gros_work_items;
 begin
  perform private.require_service();
- perform 1 from public.tenants where id=(select g.tenant_id from public.gros_turns g where g.id=turn) for share;
+ perform 1 from public.tenants where id=(select leased_turn.tenant_id from public.gros_turns leased_turn where leased_turn.id=turn) for share;
  select * into g from public.gros_turns where id=turn for update;
  if not found or g.status<>'running' or g.lease_token is distinct from lease or g.lease_until<=now()
  then raise exception 'Lease expired' using errcode='PT409';end if;
