@@ -1,0 +1,69 @@
+import { after, NextResponse, type NextRequest } from 'next/server'
+import { z } from 'zod'
+import { resolveRequestContext } from '@/features/auth/application/request-context'
+import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
+import { turnRpc, turnStatusSchema } from '@/features/gros/turn-store'
+import { runGrosTurn } from '@/features/gros/worker'
+export const maxDuration = 120
+export const runtime = 'nodejs'
+const headers = { 'cache-control': 'no-store' }
+type Params = { params: Promise<{ id: string }> }
+async function status({ params }: Params) {
+  const ctx = await resolveRequestContext('client')
+  if (!ctx || ctx.kind !== 'client')
+    return {
+      response: NextResponse.json(
+        { error: 'Sign in to continue.' },
+        { status: 401, headers }
+      )
+    }
+  const { id } = await params
+  if (!z.uuid().safeParse(id).success)
+    return {
+      response: NextResponse.json(
+        { error: 'Reply not found.' },
+        { status: 404, headers }
+      )
+    }
+  const db = await createClient()
+  if (!db)
+    return {
+      response: NextResponse.json(
+        { error: 'Connection unavailable.' },
+        { status: 503, headers }
+      )
+    }
+  const r = await turnRpc(db)('gros_turn_status', { t: ctx.tenantId, turn: id })
+  const parsed = turnStatusSchema.safeParse(r.data)
+  if (r.error || !parsed.success)
+    return {
+      response: NextResponse.json(
+        { error: 'Reply unavailable.' },
+        { status: 404, headers }
+      )
+    }
+  return { data: parsed.data }
+}
+export async function GET(_request: NextRequest, params: Params) {
+  const r = await status(params)
+  return r.response ?? NextResponse.json(r.data, { headers })
+}
+export async function POST(request: NextRequest, params: Params) {
+  // This cookie-authenticated resume endpoint may start metered work.
+  if (request.headers.get('origin') !== request.nextUrl.origin)
+    return NextResponse.json(
+      { error: 'Origin refused.' },
+      { status: 403, headers }
+    )
+  const r = await status(params)
+  if (r.response) return r.response
+  if (r.data?.canResume) {
+    const id = r.data.id
+    after(async () => {
+      const service = createServiceClient()
+      if (service) await runGrosTurn(service, id)
+    })
+  }
+  return NextResponse.json(r.data, { headers })
+}

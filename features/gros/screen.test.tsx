@@ -12,7 +12,7 @@ import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() })
 }))
-vi.mock('./reply-action', () => ({ askWorkspace: vi.fn() }))
+vi.mock('./agent-action', () => ({ askAssistant: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('./actions', () => ({
   grosAction: vi.fn(async () => ({
@@ -24,7 +24,7 @@ vi.mock('./actions', () => ({
 import AskError from '@/app/(gros)/gros/error'
 import AskLoading from '@/app/(gros)/gros/loading'
 import type { AskView, ChatProposal, OpenChat } from './read-model'
-import { askWorkspace } from './reply-action'
+import { askAssistant } from './agent-action'
 import { grosAction } from './actions'
 import { plainAnswer } from './gros-button'
 import { AskScreen } from './screen'
@@ -89,10 +89,10 @@ describe('Conversational Ask GROS', () => {
     expect(screen.getByLabelText('Your question')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
     await userEvent.click(
-      screen.getByRole('button', { name: /Review my emails/ })
+      screen.getByRole('button', { name: /Find opportunities/ })
     )
     expect(screen.getByLabelText('Your question')).toHaveValue(
-      'Show my campaign status'
+      'Analyze my account and identify the three strongest retention opportunities. Show your evidence and what we should do first.'
     )
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
   })
@@ -114,7 +114,7 @@ describe('Conversational Ask GROS', () => {
   it('sends the first message without a campaign, shows progress immediately and keeps failed input', async () => {
     const user = userEvent.setup()
     let settle!: (r: { error: string }) => void
-    vi.mocked(askWorkspace).mockImplementationOnce(
+    vi.mocked(askAssistant).mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           settle = resolve
@@ -127,11 +127,11 @@ describe('Conversational Ask GROS', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Reading saved workspace data'
+      'Reading your question'
     )
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
     expect(screen.getByLabelText('Your question')).toHaveValue('')
-    expect(askWorkspace).toHaveBeenCalledWith(
+    expect(askAssistant).toHaveBeenCalledWith(
       expect.objectContaining({
         chat: null,
         campaign: null,
@@ -147,19 +147,19 @@ describe('Conversational Ask GROS', () => {
     )
   })
   it('uses the same request id after a failed attempt and Shift Enter does not submit', async () => {
-    vi.mocked(askWorkspace)
+    vi.mocked(askAssistant)
       .mockClear()
       .mockResolvedValue({ error: 'Try again' })
     const user = userEvent.setup()
     render(<AskScreen view={ready()} />)
     await user.type(screen.getByLabelText('Your question'), 'Show status')
     await user.keyboard('{Shift>}{Enter}{/Shift}')
-    expect(askWorkspace).not.toHaveBeenCalled()
+    expect(askAssistant).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
-    const first = vi.mocked(askWorkspace).mock.calls[0]![0]
+    const first = vi.mocked(askAssistant).mock.calls[0]![0]
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    expect(vi.mocked(askWorkspace).mock.calls[1]![0]).toEqual(first)
+    expect(vi.mocked(askAssistant).mock.calls[1]![0]).toEqual(first)
   })
   it('keeps campaign actions out of the normal prompt and role limited', async () => {
     render(<AskScreen view={ready({ owner: false, references: [] })} />)

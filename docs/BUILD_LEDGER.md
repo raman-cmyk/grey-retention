@@ -37,6 +37,8 @@ Not blocking anything: built without it, and it would add to what already works.
 
 GROS-INS-011 — review, codex/inspiration-hover-scroll: scroll long email thumbnails upward while hovered, reset on leave, preserve click-to-open and lazy frames, honor reduced motion. Owns Inspiration gallery, isolated scrolling helper and regression checks.
 
+GROS-CHAT-011 — review, codex/ask-gros-agent, Codex: replace fixed saved-data replies with durable, metered tool-using conversations, native Klaviyo analytics, conversation context and inspectable drafts. Owner requested Composer testing and broad chat redesign. Owns features/gros, scoped provider adapters, chat routes, additive queue RPCs and regression tests. Existing write locks and revision-bound actions remain authoritative.
+
 GROS-INS-010 — review, codex/manage-followed-brands: remove Brands like yours from Manage brands and replace the panel with a compact followed-brand list, email links, explicit Unfollow actions and one Add a brand form. Owns Inspiration screen/form and their existing checks. No data/permission/provider changes.
 
 GROS-PERF-002 — review, codex/inspiration-page-performance: colocate server compute with the existing database (Mumbai), prepare only the visible collection/page, and mount email frames as they enter the viewport. Owns Inspiration readers/gallery, scoped original-preview deferral, Sheet read batching and vercel region configuration. No database migration or new service.
@@ -412,6 +414,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 | STR-LIVE-001 | Connect existing strategy agents to owner-started planning behind an off-by-default switch | STR-003, ONB-057b | review | Codex takeover | Full verify: 4,118 tests; reviewer ready | No live switch or provider change. Keep cron and sample planning code-only. |
 
 ## Global decisions
+
+- GROS-CHAT-011 (5 Dec 2026): durable assistant turns and optional per-workspace MCP OAuth extend Ask GROS. Rich answers may carry drafts, source/work details and suggested existing workflow buttons; display data is not execution authority. The exact read-only Klaviyo report allowlist adds the beta semantic analytics endpoint. Account matching, actor privacy, leases, metering and the existing campaign write lock remain authoritative.
 
 - GROS-CHAT-010 (5 Dec 2026): Ask GROS rich answers use the validated `gros-answer-v1` display contract in existing message bodies. The additive `save_gros_read_reply` RPC atomically stores a private first conversation or an authorized follow-up with an actor-scoped request ID. This display contract carries no campaign execution authority; existing proposal confirmation and RLS stay authoritative.
 
@@ -5260,3 +5264,9 @@ Handoff: [GROS-CHAT-010](handoffs/GROS-CHAT-010.md). Changed contracts: validate
 
 - Owner-requested upward scrolling inside hovered email thumbnails, with reset on leave and unchanged click-to-open. Covers originals, screenshots and text; preserves lazy frame mounting and reduced-motion behavior.
 - Original thumbnails retain opaque sandbox isolation and allow only the fixed helper through an exact CSP hash; full viewing remains script-free. No data/provider/schema changes. See `docs/handoffs/GROS-INS-011.md` for scope and verification.
+
+### 2026-12-05 — GROS-CHAT-011 — Tool-using Ask GROS
+
+Status: in review; Codex, codex/ask-gros-agent. Replaces fixed read replies in the main chat with durable metered agent work, follow-up history, account analytics/tools, source details, draft artifacts and existing owner workflow buttons. Adds optional account-matched MCP OAuth with PKCE, Vault storage and read-only tool allowlists. See [handoff](handoffs/GROS-CHAT-011.md). Focused assistant/provider and registry checks pass (74); production build, formatting, lint and typecheck pass locally. Hosted SQL/browser verification awaits publication approval. Live MCP consent remains an owner action; no full Composer parity is claimed.
+
+GROS-CHAT-011 release checkpoint: the owner explicitly approved the push to raman-cmyk/grey-retention and deployment after hosted checks on 5 December 2026. Publishing and hosted verification are in progress; local files include the final follow-up-history fix.

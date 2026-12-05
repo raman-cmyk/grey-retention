@@ -3,6 +3,7 @@ import type { Route } from 'next'
 import { ArrowUpRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { readAnswer } from './answer'
+import { WorkflowActions } from './workflow-actions'
 
 /** Plain React text only: neither stored answers nor Markdown can inject HTML. */
 function inline(text: string): ReactNode {
@@ -146,7 +147,15 @@ export function MarkdownText({ text }: { text: string }) {
   return <>{parts}</>
 }
 
-export function AnswerBody({ body }: { body: string }) {
+export function AnswerBody({
+  body,
+  chat,
+  owner = false
+}: {
+  body: string
+  chat?: string
+  owner?: boolean
+}) {
   const answer = readAnswer(body)
   if (!answer)
     return (
@@ -266,6 +275,50 @@ export function AnswerBody({ body }: { body: string }) {
             )
         }
       })}
+      {answer.draft ? (
+        <section
+          aria-label="Email draft"
+          className="my-6 rounded-xl border border-[var(--line)] p-5"
+        >
+          <p className="mb-2 text-xs text-[var(--stone)]">Email draft</p>
+          <h3 className="text-lg font-semibold">{answer.draft.title}</h3>
+          <dl className="my-4 space-y-2 text-sm">
+            <div>
+              <dt className="inline font-medium">Subject: </dt>
+              <dd className="inline">{answer.draft.subject}</dd>
+            </div>
+            <div>
+              <dt className="inline font-medium">Preview: </dt>
+              <dd className="inline">{answer.draft.preview}</dd>
+            </div>
+          </dl>
+          <div className="border-t border-[var(--line)] pt-3">
+            <MarkdownText text={answer.draft.body} />
+          </div>
+          <p className="mt-4 text-xs text-[var(--stone)]">
+            Ask for changes to refine this draft. It has not been sent to
+            Klaviyo.
+          </p>
+        </section>
+      ) : null}
+      {answer.actions?.length ? (
+        <WorkflowActions actions={answer.actions} chat={chat} owner={owner} />
+      ) : null}
+      {answer.work?.length ? (
+        <details className="mt-5 text-xs text-[var(--stone)]">
+          <summary className="cursor-pointer">
+            Show sources and work ({answer.work.length})
+          </summary>
+          <ul className="mt-3 space-y-2">
+            {answer.work.map((step, i) => (
+              <li key={i}>
+                <span className="font-medium">{step.label}</span> ·{' '}
+                {step.detail}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       <p className="mt-5 text-xs leading-5 text-[var(--stone)]">
         {answer.source}
       </p>
