@@ -6,11 +6,20 @@ import {
   within
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi
+} from 'vitest'
 import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'
 
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() })
+  useRouter: () => router
 }))
 vi.mock('./agent-action', () => ({ askAssistant: vi.fn() }))
 vi.mock('server-only', () => ({}))
@@ -30,7 +39,15 @@ import { plainAnswer } from './gros-button'
 import { AskScreen } from './screen'
 
 beforeAll(installDialogPolyfill)
-afterEach(cleanup)
+beforeEach(() => {
+  router.replace.mockClear()
+  router.refresh.mockClear()
+  vi.mocked(askAssistant).mockReset()
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const chatA = '00000000-0000-4000-8000-00000000000a'
 const chatB = '00000000-0000-4000-8000-00000000000b'
@@ -79,6 +96,106 @@ const ready = (
 })
 
 describe('Conversational Ask GROS', () => {
+  it('shows a completed follow-up while refreshed messages still contain its placeholder', async () => {
+    const firstTurn = '00000000-0000-4000-8000-000000000101'
+    const secondTurn = '00000000-0000-4000-8000-000000000102'
+    const priorMessages = [
+      { id: 'm1', fromGros: false, byYou: true, body: 'First question' },
+      {
+        id: 'm2',
+        fromGros: true,
+        byYou: false,
+        body: 'First completed reply',
+        turn: firstTurn
+      }
+    ]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => ({
+        ok: true,
+        json: async () => ({
+          id: url.endsWith(firstTurn) ? firstTurn : secondTurn,
+          chat: chatA,
+          status: 'succeeded',
+          progress: 'Reply ready',
+          body: url.endsWith(firstTurn)
+            ? 'First completed reply'
+            : 'Second completed reply',
+          canResume: false
+        })
+      }))
+    )
+    vi.mocked(askAssistant).mockResolvedValueOnce({
+      chat: chatA,
+      turn: secondTurn
+    })
+    const { rerender } = render(
+      <AskScreen view={ready({ open: open({ messages: priorMessages }) })} />
+    )
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
+    const user = userEvent.setup()
+    await user.type(
+      screen.getByLabelText('Your question'),
+      'Follow-up question'
+    )
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() =>
+      expect(screen.getByText('Second completed reply')).toBeVisible()
+    )
+    rerender(
+      <AskScreen
+        view={ready({
+          open: open({
+            messages: [
+              ...priorMessages,
+              {
+                id: 'm3',
+                fromGros: false,
+                byYou: true,
+                body: 'Follow-up question'
+              },
+              {
+                id: 'm4',
+                fromGros: true,
+                byYou: false,
+                body: 'Reading your question…',
+                turn: secondTurn
+              }
+            ]
+          })
+        })}
+      />
+    )
+    expect(screen.getByText('Second completed reply')).toBeVisible()
+    expect(screen.queryByText('Reading your question…')).toBeNull()
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+  it('opens a newly saved chat without racing a refresh of the old address', async () => {
+    vi.mocked(askAssistant).mockResolvedValueOnce({
+      chat: chatA,
+      turn: '00000000-0000-4000-8000-000000000101'
+    })
+    const fetch = vi.fn(async (url: string) => ({
+      ok: false,
+      json: async () => ({ url })
+    }))
+    vi.stubGlobal('fetch', fetch)
+    render(<AskScreen view={ready({ chats: [], open: null })} />)
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Your question'), 'A new question')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith(`/gros?chat=${chatA}`, {
+        scroll: false
+      })
+    )
+    expect(router.refresh).not.toHaveBeenCalled()
+    expect(
+      fetch.mock.calls.some(([url]) =>
+        String(url).startsWith('/api/v1/gros/turns/')
+      )
+    ).toBe(false)
+  })
   it('starts with a prompt and task starters without requiring a chat name or campaign', async () => {
     render(<AskScreen view={ready({ chats: [], open: null, campaigns: [] })} />)
     expect(

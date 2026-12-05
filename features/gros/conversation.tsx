@@ -219,7 +219,6 @@ export function Conversation({
           baseCount: chat?.messages.length ?? 0,
           body: undefined
         })
-        setTurnId(result.turn)
         setTurnState({
           id: result.turn,
           chat: result.chat,
@@ -229,8 +228,16 @@ export function Conversation({
           canResume: false
         })
         request.current = null
-        router.replace(`/gros?chat=${result.chat}` as Route, { scroll: false })
-        router.refresh()
+        if (chat?.id === result.chat) {
+          setTurnId(result.turn)
+          router.refresh()
+        } else {
+          // The new chat mounts its own poller. Refreshing this old address
+          // or polling before navigation can race and discard the new view.
+          router.replace(`/gros?chat=${result.chat}` as Route, {
+            scroll: false
+          })
+        }
       }
     } catch {
       setQuestion(text)
