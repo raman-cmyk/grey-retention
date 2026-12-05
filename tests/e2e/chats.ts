@@ -7,6 +7,7 @@ export async function startChat(
   who: 'private' | 'shared' = 'private'
 ) {
   await page.getByRole('link', { name: 'New chat', exact: true }).click()
+  await expect(page).toHaveURL(/\/gros$/)
   await page.getByLabel('Your question', { exact: true }).fill(name)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page).toHaveURL(/\/gros\?chat=/)
@@ -65,7 +66,11 @@ export async function ask(
     await (await context(page)).selectOption(campaign)
     await page.getByLabel('Your question', { exact: true }).fill(question)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
-    await expect(page.getByText(question, { exact: true })).toBeVisible()
+    await expect(
+      page
+        .getByRole('list', { name: 'Messages', exact: true })
+        .getByText(question, { exact: true })
+    ).toBeVisible()
     await expect(page.getByLabel('Your question', { exact: true })).toHaveValue(
       ''
     )
