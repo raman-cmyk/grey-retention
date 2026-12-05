@@ -278,18 +278,19 @@ describe('Observer human selection', () => {
               {
                 properties: {
                   title: 'Email review',
-                  gridProperties: { rowCount: 1000, columnCount: 22 }
+                  gridProperties: { rowCount: 60000, columnCount: 22 }
                 }
               },
               {
                 properties: {
                   title: 'Brand ratings',
-                  gridProperties: { rowCount: 1000, columnCount: 9 }
+                  gridProperties: { rowCount: 40000, columnCount: 9 }
                 }
               }
             ]
           })
-        expect(decodeURIComponent(String(url))).toContain('A6:V1000')
+        expect(decodeURIComponent(String(url))).toContain('A6:V60000')
+        expect(decodeURIComponent(String(url))).toContain('A6:I40000')
         return Response.json({
           valueRanges: [
             { values: includeEmail ? [headers, row('', '')] : [headers] },
@@ -316,6 +317,7 @@ describe('Observer human selection', () => {
     expect(await source.readCatalog()).toEqual({ emails: [], brands: [] })
     expect(urls.filter((u) => u.includes('fields=sheets'))).toHaveLength(1)
     expect(urls.filter((u) => u.includes('oauth2.'))).toHaveLength(1)
+    expect(urls.filter((u) => u.includes('/values:batchGet'))).toHaveLength(6)
     expect(claims[0]).toMatchObject({
       scope: 'https://www.googleapis.com/auth/spreadsheets.readonly'
     })
@@ -487,6 +489,13 @@ describe('Sheet-selected Gmail transport', () => {
   })
 })
 describe('GROS display and use gates', () => {
+  it('does not read the Sheet when there are no emails to authorize', async () => {
+    const read = vi.fn(async () => {
+      throw Error('should not request the Sheet')
+    })
+    expect(await observerAllowed([], { read })).toEqual([])
+    expect(read).not.toHaveBeenCalled()
+  })
   it('keeps only current Exemplary originals, preserving explicitly synthetic examples', async () => {
     const approved = {
         id: 'approved',

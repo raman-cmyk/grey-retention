@@ -1,4 +1,5 @@
 import type { Route } from 'next'
+import { Suspense } from 'react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { ChevronDown, Users } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
@@ -33,12 +34,14 @@ export function InspirationScreen({
   view,
   timezone,
   uploads = false,
-  library = false
+  library = false,
+  previews
 }: {
   view: InspirationView
   timezone: string
   uploads?: boolean
   library?: boolean
+  previews?: Promise<LibraryItem[]>
 }) {
   return (
     <AppPage current="inspiration" title="Inspiration">
@@ -104,7 +107,7 @@ export function InspirationScreen({
               </div>
             </details>
           </div>
-          <EmailsCard view={view} timezone={timezone} />
+          <EmailsCard view={view} timezone={timezone} previews={previews} />
         </>
       )}
     </AppPage>
@@ -302,10 +305,12 @@ const choose = (
 
 function EmailsCard({
   view,
-  timezone
+  timezone,
+  previews
 }: {
   view: InspirationView
   timezone: string
+  previews?: Promise<LibraryItem[]>
 }) {
   const { selection } = view
   const filtered =
@@ -411,12 +416,25 @@ function EmailsCard({
         <EmptyResults view={view} filtered={filtered} />
       ) : (
         <>
-          <EmailGallery
-            key={selectionHref(selection)}
-            items={view.emails.map((email) =>
-              galleryItem(email, view, timezone)
-            )}
-          />
+          {previews ? (
+            <Suspense
+              key={selectionHref(selection)}
+              fallback={<PreviewsLoading count={view.emails.length} />}
+            >
+              <ResolvedGallery
+                view={view}
+                timezone={timezone}
+                previews={previews}
+              />
+            </Suspense>
+          ) : (
+            <EmailGallery
+              key={selectionHref(selection)}
+              items={view.emails.map((email) =>
+                galleryItem(email, view, timezone)
+              )}
+            />
+          )}
           {view.more > 0 ? (
             <div className="flex justify-center pt-2">
               <Link
@@ -438,6 +456,42 @@ function EmailsCard({
         </>
       )}
     </section>
+  )
+}
+
+async function ResolvedGallery({
+  view,
+  timezone,
+  previews
+}: {
+  view: InspirationView
+  timezone: string
+  previews: Promise<LibraryItem[]>
+}) {
+  const emails = await previews
+  return (
+    <EmailGallery
+      items={emails.map((email) => galleryItem(email, view, timezone))}
+    />
+  )
+}
+
+function PreviewsLoading({ count }: { count: number }) {
+  return (
+    <div role="status" aria-label="Loading email previews">
+      <p className="sr-only">Loading email previews…</p>
+      <div
+        aria-hidden
+        className="grid grid-cols-1 gap-x-4 gap-y-9 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+      >
+        {Array.from({ length: count }, (_, index) => (
+          <div
+            key={index}
+            className="aspect-[2/5] rounded-[var(--radius-md)] bg-[var(--white)]"
+          />
+        ))}
+      </div>
+    </div>
   )
 }
 

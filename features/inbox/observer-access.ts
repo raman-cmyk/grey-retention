@@ -30,6 +30,7 @@ export async function observerAllowed<T extends Row>(
   rows: T[],
   source?: ObserverSelection
 ): Promise<T[]> {
+  if (!rows.length) return rows
   if (!source && !observerEnabled()) return rows
   const selected = await (source ? source.read() : currentSelection())
   const ids = new Set(selected.map((r) => 'observer:' + r.id))
