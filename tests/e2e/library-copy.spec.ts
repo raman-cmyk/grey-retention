@@ -50,6 +50,7 @@ test('Use this design with Copy copies the chosen email for the brand, says whic
   await newOwner(page, { prefix: 'copy', name: 'Copy studio' })
   // Follow a brand from Inspiration.
   await page.goto('/inspiration')
+  await page.getByText('Manage brands', { exact: true }).click()
   const domain = sampleDomain('copying')
   await page.getByLabel('Brand website', { exact: true }).fill(domain)
   await page.getByRole('button', { name: 'Follow', exact: true }).click()

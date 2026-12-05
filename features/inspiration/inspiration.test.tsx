@@ -1,6 +1,6 @@
 import {
   cleanup,
-  render,
+  render as renderPage,
   screen,
   waitFor,
   within
@@ -9,6 +9,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+
 const mocks = vi.hoisted(() => ({
   referenceLibrary: vi.fn(),
   readCompetitorSuggestions: vi.fn(),
@@ -59,6 +61,15 @@ import {
   type InspirationInput
 } from './read-model'
 import { InspirationScreen, selectionHref } from './screen'
+
+// The existing brand-action cases exercise the expanded management panel.
+const render = (ui: Parameters<typeof renderPage>[0]) => {
+  const result = renderPage(ui)
+  result.container.querySelectorAll('details').forEach((el) => {
+    el.open = true
+  })
+  return result
+}
 
 afterEach(cleanup)
 beforeEach(() => vi.resetAllMocks())
@@ -418,7 +429,8 @@ describe('Inspiration screen (UI-INSa)', () => {
         timezone="UTC"
       />
     )
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
     expect(screen.queryByLabelText('Brand website')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Use this design' })).toBeNull()
     // Following is not an email: no status pill, for staff either.
@@ -585,7 +597,7 @@ describe('Inspiration states (UI-INSb)', () => {
       )
     render(<InspirationScreen view={empty('staff')} timezone="UTC" />)
     // GROS-INS-002: the filters show too; staff get no Follow hint.
-    expect(region('Latest emails')).toHaveTextContent(/No emails yet\.$/)
+    expect(region('Latest emails')).toHaveTextContent('No emails yet.')
     expect(region('Latest emails')).not.toHaveTextContent('Follow a brand')
     cleanup()
     render(<InspirationScreen view={empty('owner')} timezone="UTC" />)
@@ -873,7 +885,7 @@ describe('Inspiration sources and filters (GROS-INS-002)', () => {
       name: 'Whose emails'
     })
     expect(
-      within(whose).getByRole('link', { name: 'Your niche: Pet' })
+      within(whose).getByRole('link', { name: 'Your niche' })
     ).toHaveAttribute('aria-current', 'true')
     expect(
       within(whose).getByRole('link', { name: 'Your competitors' })
@@ -883,15 +895,15 @@ describe('Inspiration sources and filters (GROS-INS-002)', () => {
         .getByRole('navigation', { name: 'Kind of email' })
         .querySelectorAll('a')
     ).toHaveLength(3)
-    expect(
-      within(emails).getByRole('link', { name: 'Bark Co' })
-    ).toHaveAttribute('href', '/inspiration?source=niche&brand=bark.example')
+    expect(within(emails).getByRole('option', { name: /Bark Co/ })).toHaveValue(
+      'bark.example'
+    )
     const rows = within(emails).getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('Design')
     expect(rows[1]).toHaveTextContent('Text')
     // Not followed: Follow first, never Use this design.
     expect(
-      within(rows[0]).getByRole('button', { name: 'Follow: Bark Co' })
+      within(rows[0]).getByRole('button', { name: 'Follow brand: Bark Co' })
     ).toBeInTheDocument()
     expect(
       within(emails).queryByRole('link', { name: 'Use this design' })
@@ -925,7 +937,7 @@ describe('Inspiration sources and filters (GROS-INS-002)', () => {
       />
     )
     expect(region('Latest emails')).toHaveTextContent(
-      'No emails match these choices. Choose All to see every email.'
+      'Try fewer search words or clear your filters to see the full collection.'
     )
   })
 })
@@ -1053,14 +1065,14 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
       ).getByRole('link', { name: 'GROS best picks' })
     ).toHaveAttribute('aria-current', 'true')
     expect(emails).toHaveTextContent(
-      'Emails our team picked by hand as the best of other brands, each with why.'
+      'Picked by our team, with a reason for each.'
     )
     const cards = within(emails).getAllByRole('listitem')
     expect(cards[0]).toHaveTextContent(
       'Why we picked it: One offer, one button, nothing else.'
     )
     expect(
-      within(cards[0]!).getByRole('button', { name: 'Follow: Bark Co' })
+      within(cards[0]!).getByRole('button', { name: 'Follow brand: Bark Co' })
     ).toBeInTheDocument()
     expect(
       within(cards[1]!).getByRole('link', { name: 'Use this design' })
@@ -1138,5 +1150,94 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
     expect(region('Latest emails')).toHaveTextContent(
       'No best picks yet. Our team picks the best emails by hand, and they appear here.'
     )
+  })
+})
+
+describe('Customer discovery journey (GROS-INS-007)', () => {
+  it('starts with emails and keeps brand management collapsed until requested', () => {
+    const { container } = renderPage(
+      <InspirationScreen view={inspirationView(input())} timezone="UTC" />
+    )
+    expect(container.querySelector('details')).not.toHaveAttribute('open')
+    expect(
+      screen.getByRole('list', { name: 'Latest emails' })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('searchbox')).toBeInTheDocument()
+  })
+  it('validates bounded search, preserves case and escapes it in filter URLs', () => {
+    expect(
+      selectionOf({ q: ['  New   & sale  ', 'ignored'], shown: '48' })
+    ).toMatchObject({ q: 'New & sale', shown: 48 })
+    expect(selectionOf({ q: 'x'.repeat(201) }).q).toHaveLength(200)
+    expect(selectionOf({ q: '   ' })).not.toHaveProperty('q')
+    expect(
+      selectionHref({
+        source: 'niche',
+        show: 'text',
+        brand: null,
+        q: 'New & sale'
+      })
+    ).toBe('/inspiration?source=niche&show=text&q=New+%26+sale')
+  })
+  it('searches every matching authorized result before pagination and combines all words with format and brand', () => {
+    const items = Array.from({ length: 50 }, (_, index) =>
+      item(String(index), '2026-11-12T10:00:00Z', {
+        title: index === 49 ? 'A new holiday collection' : 'Regular newsletter',
+        text: 'A useful gift',
+        format: 'text'
+      })
+    )
+    const view = inspirationView(
+      input({
+        library: library({ items }),
+        selection: {
+          source: 'competitors',
+          show: 'text',
+          brand: 'northwind.example',
+          q: 'HOLIDAY gift'
+        }
+      })
+    )
+    expect(view.emails.map((e) => e.id)).toEqual(['49'])
+    expect(view.total).toBe(1)
+    expect(view.more).toBe(0)
+    const outside = inspirationView(
+      input({
+        library: library({ items }),
+        niche: [
+          item('private-to-other-source', '2026-11-20', { title: 'Holiday' })
+        ],
+        selection: {
+          source: 'competitors',
+          show: 'all',
+          brand: null,
+          q: 'private-to-other-source'
+        }
+      })
+    )
+    expect(outside.total).toBe(0)
+  })
+  it('offers a clear recovery from an empty search while retaining its source', () => {
+    renderPage(
+      <InspirationScreen
+        view={inspirationView(
+          input({
+            niche: [],
+            selection: {
+              source: 'niche',
+              show: 'design',
+              brand: null,
+              q: 'nothing'
+            }
+          })
+        )}
+        timezone="UTC"
+      />
+    )
+    expect(
+      screen.getByRole('heading', { name: 'No matching emails' })
+    ).toBeInTheDocument()
+    for (const link of screen.getAllByRole('link', { name: 'Clear filters' }))
+      expect(link).toHaveAttribute('href', '/inspiration?source=niche')
   })
 })

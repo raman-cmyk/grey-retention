@@ -157,3 +157,7 @@ GROS-OBS-005 — implemented, in review: show the emails as received, with their
 ### 5 December 2026 (clean competitor admin)
 
 GROS-ADM-006 — implemented, in review: rethink Admin → Inbox around automatically listed Exemplary brands from the Sheet, immediate niche selection, and their original emails. Clear unrelated sender backlog from the main experience. Keep one compact sync status, brand/email/request views and only relevant actions; move legacy setup and processing details out of the main flow.
+
+### 5 December 2026 (Inspiration customer journey)
+
+[GROS-INS-007](handoffs/GROS-INS-007.md) — implemented, in review: rebuild Inspiration around finding an email, reading its original design and starting a campaign. Prioritize browsing, searchable collections, useful filters, full previews and clear next steps. Brand setup and secondary tools should no longer push the emails below the fold.

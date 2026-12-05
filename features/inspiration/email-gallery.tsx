@@ -1,0 +1,346 @@
+'use client'
+
+import Link from 'next/link'
+import type { Route } from 'next'
+import { ChevronLeft, ChevronRight, Monitor, Smartphone, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { buttonClasses } from '@/components/gros/button'
+import { ActionAnswers } from '@/components/gros/action'
+import type { LibraryItem } from '@/features/library/reference-library/model'
+
+export type GalleryEmail = {
+  email: LibraryItem
+  date: string
+  action: ReactNode
+  help: string | null
+  brandHref: Route | null
+}
+
+const iconButton =
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-30 disabled:cursor-not-allowed'
+
+/** One viewer for the visible results: reading never loses the collection. */
+export function EmailGallery({ items }: { items: GalleryEmail[] }) {
+  const [selected, setSelected] = useState<number | null>(null)
+  const [device, setDevice] = useState<'desktop' | 'phone'>('desktop')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const chosen = selected === null ? null : items[selected]
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return
+    if (chosen && !el.open) el.showModal()
+    else if (!chosen && el.open) el.close()
+  }, [chosen])
+  const move = (by: number) =>
+    setSelected((index) =>
+      index === null
+        ? null
+        : Math.min(items.length - 1, Math.max(0, index + by))
+    )
+  return (
+    <>
+      <ul
+        aria-label="Latest emails"
+        className="grid grid-cols-1 gap-x-6 gap-y-9 md:grid-cols-2 xl:grid-cols-3"
+      >
+        {items.map(({ email, date, action }, index) => (
+          <li key={`${email.source}-${email.id}`} className="min-w-0">
+            <Thumbnail
+              email={email}
+              open={() => {
+                setDevice('desktop')
+                setSelected(index)
+              }}
+            />
+            <div className="mt-4 flex flex-col items-start gap-2">
+              <button
+                type="button"
+                onClick={() => setSelected(index)}
+                className="type-body-strong min-h-11 cursor-pointer text-left break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
+              >
+                {email.title}
+              </button>
+              <p className="type-caption break-words text-[var(--stone)]">
+                {[
+                  email.from,
+                  email.format === 'design' ? 'Design' : 'Text',
+                  date,
+                  email.source === 'import' ? 'Added by you' : '',
+                  email.sample ? 'Sample' : ''
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {email.note ? (
+                <p className="type-caption break-words">
+                  Why we picked it: {email.note}
+                </p>
+              ) : null}
+              {action ? <ActionAnswers>{action}</ActionAnswers> : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <dialog
+        ref={dialog}
+        aria-labelledby={titleId}
+        onCancel={(event) => {
+          event.preventDefault()
+          setSelected(null)
+        }}
+        onClose={() => setSelected(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setSelected(null)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowLeft') {
+            event.preventDefault()
+            move(-1)
+          }
+          if (event.key === 'ArrowRight') {
+            event.preventDefault()
+            move(1)
+          }
+        }}
+        className="m-auto h-[90dvh] max-h-[60rem] w-[calc(100%_-_2rem)] max-w-[70rem] flex-col overflow-hidden rounded-[var(--radius-md)] border-0 bg-[var(--white)] p-0 text-[var(--ink)] shadow-xl backdrop:bg-black/40 open:flex"
+      >
+        {chosen ? (
+          <>
+            <header className="flex items-center justify-between gap-4 border-b border-[var(--line)] px-5 py-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className={iconButton}
+                  aria-label="Previous email"
+                  disabled={selected === 0}
+                  onClick={() => move(-1)}
+                >
+                  <ChevronLeft size={20} aria-hidden />
+                </button>
+                <p className="type-caption tabular-nums" aria-live="polite">
+                  {selected! + 1} of {items.length}
+                </p>
+                <button
+                  type="button"
+                  className={iconButton}
+                  aria-label="Next email"
+                  disabled={selected === items.length - 1}
+                  onClick={() => move(1)}
+                >
+                  <ChevronRight size={20} aria-hidden />
+                </button>
+              </div>
+              <div
+                role="group"
+                aria-label="Preview width"
+                className="flex items-center gap-1"
+              >
+                <button
+                  type="button"
+                  aria-pressed={device === 'desktop'}
+                  onClick={() => setDevice('desktop')}
+                  className={`${iconButton} ${device === 'desktop' ? 'bg-[var(--mist)]' : ''}`}
+                  aria-label="Desktop preview"
+                >
+                  <Monitor size={19} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={device === 'phone'}
+                  onClick={() => setDevice('phone')}
+                  className={`${iconButton} ${device === 'phone' ? 'bg-[var(--mist)]' : ''}`}
+                  aria-label="Phone preview"
+                >
+                  <Smartphone size={19} aria-hidden />
+                </button>
+              </div>
+              <button
+                type="button"
+                className={iconButton}
+                aria-label="Close email"
+                onClick={() => setSelected(null)}
+              >
+                <X size={20} aria-hidden />
+              </button>
+            </header>
+            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_18rem] lg:overflow-hidden">
+              <div className="min-h-[50dvh] bg-[var(--mist)] px-3 py-4 lg:min-h-0 lg:overflow-y-auto">
+                <div
+                  key={`${chosen.email.source}-${chosen.email.id}`}
+                  className="mx-auto h-full min-h-[50dvh] max-w-full bg-white"
+                  style={{ width: device === 'phone' ? 375 : 600 }}
+                >
+                  {chosen.email.original ? (
+                    <iframe
+                      title={`Full email: ${chosen.email.title}`}
+                      sandbox=""
+                      referrerPolicy="no-referrer"
+                      srcDoc={chosen.email.original.html}
+                      className="block h-full min-h-[50dvh] w-full border-0 bg-white"
+                    />
+                  ) : chosen.email.screenshot ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- private stored screenshot, no image optimization required
+                    <img
+                      src={chosen.email.screenshot.url}
+                      alt={`Screenshot of ${chosen.email.title}`}
+                      width={chosen.email.screenshot.width}
+                      height={chosen.email.screenshot.height}
+                      className="block h-auto w-full"
+                    />
+                  ) : (
+                    <div className="type-body p-7 break-words whitespace-pre-wrap">
+                      {chosen.email.text}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <aside
+                className="flex flex-col items-start gap-5 p-6 lg:overflow-y-auto"
+                aria-label="Email details"
+              >
+                <div>
+                  <p className="type-caption mb-2 break-words text-[var(--stone)]">
+                    {chosen.email.from}
+                  </p>
+                  <h2 id={titleId} className="type-heading break-words">
+                    {chosen.email.title}
+                  </h2>
+                </div>
+                <dl className="type-caption grid gap-3 text-[var(--stone)]">
+                  <div>
+                    <dt>Received</dt>
+                    <dd className="mt-1 text-[var(--ink)]">
+                      {chosen.date || 'Date unavailable'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Format</dt>
+                    <dd className="mt-1 text-[var(--ink)]">
+                      {chosen.email.format === 'design'
+                        ? 'Designed email'
+                        : 'Text email'}
+                    </dd>
+                  </div>
+                  {chosen.email.sample ? (
+                    <div>
+                      <dt>Source</dt>
+                      <dd>Sample email</dd>
+                    </div>
+                  ) : null}
+                </dl>
+                {chosen.email.note ? (
+                  <div>
+                    <h3 className="type-body-strong">Why we picked it</h3>
+                    <p className="type-body mt-2 break-words text-[var(--stone)]">
+                      {chosen.email.note}
+                    </p>
+                  </div>
+                ) : null}
+                {chosen.action ? (
+                  <div className="flex flex-col items-start gap-3">
+                    <ActionAnswers key={chosen.email.id}>
+                      {chosen.action}
+                    </ActionAnswers>
+                    {chosen.help ? (
+                      <p className="type-caption text-[var(--stone)]">
+                        {chosen.help}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : chosen.help ? (
+                  <p className="type-caption text-[var(--stone)]">
+                    {chosen.help}
+                  </p>
+                ) : null}
+                {chosen.brandHref ? (
+                  <Link
+                    href={chosen.brandHref}
+                    className="type-caption text-[var(--forest)] underline underline-offset-4"
+                  >
+                    More from this brand
+                  </Link>
+                ) : null}
+                {!chosen.email.original ? (
+                  <p className="type-caption text-[var(--stone)]">
+                    {chosen.email.screenshot
+                      ? 'Showing the captured email.'
+                      : 'Original design unavailable. Showing its saved text.'}
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  className={`${buttonClasses('quiet', 'row')} mt-auto`}
+                  onClick={() => setSelected(null)}
+                >
+                  Back to results
+                </button>
+              </aside>
+            </div>
+          </>
+        ) : null}
+      </dialog>
+    </>
+  )
+}
+
+function Thumbnail({ email, open }: { email: LibraryItem; open: () => void }) {
+  const container = useRef<HTMLButtonElement>(null)
+  const [scale, setScale] = useState(0.5)
+  useEffect(() => {
+    const el = container.current
+    if (!el || !email.original) return
+    const resize = () =>
+      setScale(Math.max(0.1, Math.min(1, el.clientWidth / 600)))
+    resize()
+    if (typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(resize)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [email.original])
+  return (
+    <button
+      ref={container}
+      type="button"
+      aria-label={`View full email: ${email.title}`}
+      onClick={open}
+      className="group relative block h-[24rem] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4"
+    >
+      {email.original ? (
+        <iframe
+          title={`Preview: ${email.title}`}
+          sandbox=""
+          referrerPolicy="no-referrer"
+          srcDoc={email.original.html}
+          loading="lazy"
+          tabIndex={-1}
+          aria-hidden
+          width={600}
+          height={Math.ceil(384 / scale)}
+          style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
+          className="pointer-events-none absolute top-0 left-0 border-0 bg-white"
+        />
+      ) : email.screenshot ? (
+        // eslint-disable-next-line @next/next/no-img-element -- private stored screenshot, no image optimization required
+        <img
+          src={email.screenshot.url}
+          alt={`Screenshot of ${email.title}`}
+          loading="lazy"
+          width={email.screenshot.width}
+          height={email.screenshot.height}
+          className="block h-auto w-full"
+        />
+      ) : (
+        <div className="type-body h-full overflow-hidden p-7 break-words whitespace-pre-line text-[var(--ink-soft)]">
+          {email.text.slice(0, 900)}
+        </div>
+      )}
+      <span
+        aria-hidden
+        className="type-caption absolute right-3 bottom-3 rounded-full bg-[var(--forest)] px-4 py-2 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+      >
+        Open email
+      </span>
+    </button>
+  )
+}

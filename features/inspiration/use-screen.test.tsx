@@ -6,13 +6,17 @@ const mocks = vi.hoisted(() => ({
   createEmailFromInspiration: vi.fn(async () => ({})),
   startPlan: vi.fn(async () => ({})),
   createClient: vi.fn(),
-  latestPlanRun: vi.fn()
+  latestPlanRun: vi.fn(),
+  originalPreviews: vi.fn(async () => new Map())
 }))
 vi.mock('@/features/email-build/actions', () => ({
   createEmailFromInspiration: mocks.createEmailFromInspiration
 }))
 vi.mock('@/features/strategy/actions', () => ({ startPlan: mocks.startPlan }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
+vi.mock('@/features/inbox/original-previews', () => ({
+  originalPreviews: mocks.originalPreviews
+}))
 vi.mock('@/features/strategy/load', () => ({
   latestPlanRun: mocks.latestPlanRun
 }))
@@ -360,6 +364,10 @@ describe('what "Use this design" reads (UI-USE)', () => {
     })
     mocks.createClient.mockResolvedValue(client)
     mocks.latestPlanRun.mockResolvedValue({ ok: true, run: null })
+    const original = '<p style="color:blue">Original layout</p>'
+    mocks.originalPreviews.mockResolvedValueOnce(
+      new Map([[row.inbox_message_id, { html: original }]])
+    )
     const read = await readUseEmail(context, email.id, now)
     expect(read).toMatchObject({
       ok: true,
@@ -369,10 +377,12 @@ describe('what "Use this design" reads (UI-USE)', () => {
         from: 'Pine & Co',
         subject: 'The cedar sale',
         html: '<p>Hello</p>',
+        original,
         unready: null
       },
       plan: { kind: 'empty' }
     })
+    expect(mocks.originalPreviews).toHaveBeenCalledWith([row])
     expect(mocks.latestPlanRun).toHaveBeenCalledWith('tenant-1', 'UTC')
     // GROS-INS-003: an email the team removed is never built from.
     expect(
@@ -414,6 +424,7 @@ describe('what "Use this design" reads (UI-USE)', () => {
       email: null
     })
     expect(await readUseEmail(context, null)).toMatchObject({ email: null })
+    expect(mocks.originalPreviews).not.toHaveBeenCalled()
   })
 
   it('is an error when a read fails', async () => {
@@ -430,4 +441,19 @@ describe('what "Use this design" reads (UI-USE)', () => {
     mocks.createClient.mockResolvedValue(null)
     expect(await readUseEmail(context, email.id)).toEqual({ ok: false })
   })
+})
+
+it('keeps the authorized original design visible when the customer starts using it', () => {
+  const original =
+    '<html><body><p style="color:blue">Original layout</p></body></html>'
+  render(
+    <UseEmailScreen
+      view={{ kind: 'staff', email: { ...email, original } }}
+      timezone="UTC"
+    />
+  )
+  const frame = screen.getByTitle(`The email: ${email.subject}`)
+  expect(frame).toHaveAttribute('srcdoc', original)
+  expect(frame).toHaveAttribute('sandbox', '')
+  expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer')
 })
