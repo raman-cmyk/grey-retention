@@ -5,6 +5,7 @@ const m = vi.hoisted(() => ({ agent: vi.fn() }))
 vi.mock('@/features/agents/runtime', () => ({ runAgent: m.agent }))
 import { runGrosTurn } from './worker'
 import { emptyCheckpoint } from './agent-contract'
+import { priorGrosEvidence, claimedTurnSchema } from './turn-store'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 const id = '00000000-0000-4000-8000-000000000101'
@@ -28,28 +29,142 @@ const decision = (
   ok: true,
   output: { message, tools, followUps: [], draft: null, actions: [] }
 })
-function database(claim: unknown = turn) {
+function database(claim: unknown = turn, prior: unknown[] = []) {
   const rpc = vi.fn(async (name: string) => ({
     data: name === 'claim_gros_turn' ? claim : null,
     error: null
   }))
+  const evidenceQuery = {
+    select: vi.fn(() => evidenceQuery),
+    eq: vi.fn(() => evidenceQuery),
+    neq: vi.fn(() => evidenceQuery),
+    order: vi.fn(() => evidenceQuery),
+    limit: vi.fn(async () => ({ data: prior, error: null }))
+  }
   const db = {
     rpc,
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          single: async () => ({
-            data: { timezone: 'Asia/Kathmandu' },
-            error: null
-          })
-        })
-      })
-    })
+    from: (table: string) =>
+      table === 'gros_turns'
+        ? evidenceQuery
+        : {
+            select: () => ({
+              eq: () => ({
+                single: async () => ({
+                  data: { timezone: 'Asia/Kathmandu' },
+                  error: null
+                })
+              })
+            })
+          }
   }
-  return { db: db as unknown as SupabaseClient<Database>, rpc }
+  return { db: db as unknown as SupabaseClient<Database>, rpc, evidenceQuery }
 }
 beforeEach(() => vi.clearAllMocks())
 describe('durable GROS investigation', () => {
+  it('keeps the newest resource evidence and bounds history without cutting a JSON result', async () => {
+    const observation = {
+      tool: { name: 'flow_detail', question: null, id: 'flow123' },
+      label: 'Flow',
+      data: { steps: 11 }
+    }
+    const { db } = database(turn, [
+      {
+        checkpoint: { ...emptyCheckpoint(), observations: [observation] },
+        created_at: '2026-12-05T10:00:00Z'
+      },
+      {
+        checkpoint: {
+          ...emptyCheckpoint(),
+          observations: [
+            { ...observation, data: { steps: 4 } },
+            {
+              ...observation,
+              tool: { ...observation.tool, id: 'huge' },
+              data: { text: 'x'.repeat(17000) }
+            }
+          ]
+        },
+        created_at: '2026-12-04T10:00:00Z'
+      }
+    ])
+    const result = await priorGrosEvidence(db, claimedTurnSchema.parse(turn))
+    expect(result).toHaveLength(1)
+    expect(result[0]!.observation.data).toEqual({ steps: 11 })
+  })
+  it('retains the full prior flow evidence across follow-ups and scopes the history read', async () => {
+    const evidence = {
+      tool: { name: 'flow_detail' as const, question: null, id: 'flow123' },
+      label: 'Klaviyo flow detail',
+      data: {
+        actions: Array.from({ length: 11 }, (_, index) => ({ step: index + 1 }))
+      }
+    }
+    const { db, rpc, evidenceQuery } = database(turn, [
+      {
+        checkpoint: { ...emptyCheckpoint(), observations: [evidence] },
+        created_at: '2026-12-05T10:00:00Z'
+      }
+    ])
+    m.agent.mockResolvedValueOnce(
+      decision([], 'The definition has eleven steps.')
+    )
+    await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute: vi.fn() } })
+    expect(m.agent.mock.calls[0]![1].priorEvidence[0].observation).toEqual(
+      evidence
+    )
+    expect(m.agent.mock.calls[0]![0].reasoningEffort).toBe('low')
+    expect(evidenceQuery.eq).toHaveBeenCalledWith('tenant_id', turn.tenant)
+    expect(evidenceQuery.eq).toHaveBeenCalledWith('conversation_id', turn.chat)
+    expect(evidenceQuery.neq).toHaveBeenCalledWith('id', turn.id)
+    const saved = rpc.mock.calls.filter(
+      (c) => c[0] === 'save_gros_turn'
+    ) as unknown as [string, { answer: string }][]
+    expect(JSON.parse(saved.at(-1)![1].answer).source).toContain(
+      'checked 2026-12-05'
+    )
+  })
+  it('retries a temporary model failure with saved findings without repeating analytics', async () => {
+    const tool = {
+      name: 'analytics' as const,
+      question: 'Customer lifetime value',
+      id: null
+    }
+    const first = database()
+    m.agent
+      .mockResolvedValueOnce(decision([tool]))
+      .mockResolvedValueOnce({ ok: false, code: 'unavailable' })
+    const execute = vi.fn(async () => ({
+      tool,
+      label: 'Klaviyo analytics',
+      data: { answer: 'Current CLV' }
+    }))
+    await runGrosTurn(first.db, id, { ai: vi.fn(), tools: { execute } })
+    const saves = first.rpc.mock.calls.filter(
+      (c) => c[0] === 'save_gros_turn'
+    ) as unknown as [string, Record<string, unknown>][]
+    const saved = saves.at(-1)![1]
+    expect(saved.release).toBe(true)
+    const resumed = database({ ...turn, checkpoint: saved.checkpoint })
+    m.agent.mockResolvedValueOnce(decision([], 'Here is the current CLV.'))
+    await runGrosTurn(resumed.db, id, { ai: vi.fn(), tools: { execute } })
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(
+      m.agent.mock.calls[2]![1].checkpoint.observations[0].data.answer
+    ).toBe('Current CLV')
+  })
+  it('stores failure text directly so an error cannot flash as a JSON payload', async () => {
+    const { db, rpc } = database()
+    m.agent.mockResolvedValueOnce({ ok: false, code: 'cap_reached' })
+    await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute: vi.fn() } })
+    const saved = rpc.mock.calls.filter(
+      (c) => c[0] === 'save_gros_turn'
+    ) as unknown as [string, { answer: string; failed: boolean }][]
+    expect(saved.at(-1)![1]).toMatchObject({
+      failed: true,
+      answer: expect.stringContaining('allowance')
+    })
+    expect(saved.at(-1)![1].answer.startsWith('{')).toBe(false)
+  })
   it('retains a slow model’s pending tools across a time slice without buying the same decision again', async () => {
     const tool = { name: 'workspace' as const, question: null, id: null }
     let clock = 0
