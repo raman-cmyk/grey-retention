@@ -5,11 +5,14 @@ This repository is a clean-room implementation derived from observed product beh
 Before changing code, read completely:
 
 1. `docs/BUILD_BRIEF.md` (start here: what we build now, which document wins, owner decisions, lanes)
-2. `docs/VISION.md` (the owner's v2 product brief: the source of truth for product rules, steps and gates)
-3. `docs/ARCHITECTURE_BLUEPRINT.md` and `docs/SYSTEM_ARCHITECTURE.md` (code structure)
-4. `docs/BUILD_LEDGER.md`
+2. `docs/AGENT_MAP.md` (the AI agents and how an email is built; its decisions override older ones)
+3. `docs/PROJECT_TODOS.md` (the owner's open to-dos and what is verified)
+4. `docs/ARCHITECTURE_BLUEPRINT.md` and `docs/SYSTEM_ARCHITECTURE.md` (code structure)
+5. `docs/BUILD_LEDGER.md` (current tasks, blockers, decisions in force)
 
-For screens, read `docs/DESIGN_RULES.md` and `docs/DESIGN_RESET.md` first. The hard anti-decoration and minimal-motion rules apply to every design/prototype/UI change; current design scope is desktop/laptop first. The old-app 1:1 rebuild and current visual direction are superseded. Use `docs/UI_REBUILD_SPEC.md`, `docs/DESIGN.md` and `docs/OWNER_JOURNEYS.md` only as historical/functional references, never replacement layout requirements. Capture explicit owner to-dos in `docs/PROJECT_TODOS.md` after each discussion; distinguish proposals, approved decisions and verified implementation. Use `GREY_RETENTION_DISCOVERY.md` for behavioral reference only. Old plans live in `docs/archive/`; don't follow them. The architecture blueprint wins when the original product exhibits a defect or contradiction.
+`docs/VISION.md` is the owner's original v2 brief: read the parts a task touches; where it disagrees with the build brief or the agent map, they win.
+
+For screens, read `docs/DESIGN_RULES.md` and `docs/DESIGN_RESET.md` first. The hard anti-decoration and minimal-motion rules apply to every design/prototype/UI change; current design scope is desktop/laptop first. The old-app 1:1 rebuild and current visual direction are superseded. Everything in `docs/archive/` (the old UI spec, owner journeys, design language, discovery audit and earlier plans) is history: use it for detail only, never as requirements, and don't follow it. Capture explicit owner to-dos in `docs/PROJECT_TODOS.md` after each discussion; distinguish proposals, approved decisions and verified implementation. The architecture blueprint wins when the original product exhibits a defect or contradiction.
 
 ## Working rules
 
@@ -39,7 +42,7 @@ For screens, read `docs/DESIGN_RULES.md` and `docs/DESIGN_RESET.md` first. The h
 - Integrations: jobs/queues, provider adapters, Klaviyo/Shopify, dashboard sync, `2026091403xxxx` migrations.
 - Campaigns: campaign/calendar/audience/content state, `2026091404xxxx` migrations.
 - References: template/reference/competitor domains, `2026091405xxxx` migrations.
-- Designers: assignment/submission/review workflow, `2026091406xxxx` migrations.
+- Designers: retired (D3); the code is deleted and the tables stay. No new `2026091406xxxx` migrations.
 - Support: team/settings/holidays/support/feedback/notifications, `2026091407xxxx` migrations.
 - Operations: packages, reports, admin operations and provider status, `2026091408xxxx` migrations.
 - Final integration: cross-domain fixes and `2026091409xxxx` migrations.

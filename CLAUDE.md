@@ -6,7 +6,7 @@ The rules above are shared with every coding agent working in this repository (C
 
 ## What this product is
 
-Grey Retention (the AI team inside it is called GROS) lets a small Klaviyo store owner set a max discount and real discount codes, then click "Plan next 15 days" or "Create email" whenever he wants; a team of AI agents understands the brand, plans, writes, designs, checks its own work and learns do's and don'ts from results and competitors' emails. No human loop and no weekly approval (decisions D16–D24). Read `docs/AGENT_MAP.md` after the build brief. Klaviyo only (no Shopify), no designer. **Start with `docs/BUILD_BRIEF.md`**, then `docs/VISION.md` (source of truth). Build state lives in `docs/BUILD_LEDGER.md`; old plans are in `docs/archive/`.
+Grey Retention (the AI team inside it is called GROS) lets a small Klaviyo store owner set a max discount and real discount codes, then click "Plan next 15 days" or "Create email" whenever he wants; a team of AI agents understands the brand, plans, writes, designs, checks its own work and learns do's and don'ts from results and competitors' emails. No human loop and no weekly approval (decisions D16–D24). Klaviyo only (no Shopify), no designer. Reading order (also in `AGENTS.md`): **`docs/BUILD_BRIEF.md`** → `docs/AGENT_MAP.md` → `docs/PROJECT_TODOS.md` → `docs/ARCHITECTURE_BLUEPRINT.md` → `docs/BUILD_LEDGER.md`. `docs/VISION.md` is the original brief; the brief and the agent map win over it. `docs/archive/` is history only.
 
 ## Current owner corrections
 
@@ -20,18 +20,16 @@ Read `docs/DESIGN_RESET.md` and `docs/PROJECT_TODOS.md` with the build brief. Ta
 
 ## Where code lives
 
-| Path                          | Holds                                                                     |
-| ----------------------------- | ------------------------------------------------------------------------- |
-| `app/(client)/`               | Brand owner and staff screens (calendar, campaigns, GROS chat, reports …) |
-| `app/(admin)/admin/`          | Platform admin surfaces (clients, prompts, templates, designers, ops)     |
-| `app/(designer)/`             | Designer assignment workspace                                             |
-| `app/api/`                    | Health, internal job dispatch, Klaviyo webhook (fails closed), `v1/me`    |
-| `features/<domain>/`          | Business logic per domain — routes stay thin and call into here           |
-| `lib/`                        | Shared contracts: `result`, `errors`, `env`, `jobs`, `providers`, `db`    |
-| `lib/providers/`              | Typed adapters for Klaviyo, Shopify, AI, email — each has a fake          |
-| `supabase/migrations/`        | Schema, RLS, RPC commands — numbered by domain range (see below)          |
-| `docs/`                       | Plans, architecture, ledger, ADRs, use cases                              |
-| `GREY_RETENTION_DISCOVERY.md` | Behavioral reference from the original product audit                      |
+| Path                   | Holds                                                                       |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `app/(gros)/`          | Brand owner and staff screens (plan, emails, inspiration, brand, GROS chat) |
+| `app/(admin)/admin/`   | Platform admin surfaces (clients, dashboard, inbox, operations)             |
+| `app/api/`             | Health, internal job dispatch, Klaviyo webhook (fails closed), `v1/me`      |
+| `features/<domain>/`   | Business logic per domain — routes stay thin and call into here             |
+| `lib/`                 | Shared contracts: `result`, `errors`, `env`, `jobs`, `providers`, `db`      |
+| `lib/providers/`       | Typed adapters for Klaviyo, Shopify, AI, email — each has a fake            |
+| `supabase/migrations/` | Schema, RLS, RPC commands — numbered by domain range (see below)            |
+| `docs/`                | Brief, agent map, to-dos, architecture, ledger, ADRs; `archive/` = history  |
 
 ## Commands
 

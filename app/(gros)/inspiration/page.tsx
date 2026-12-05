@@ -3,10 +3,10 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import {
   prepareInspiration,
   selectionOf
-} from '@/features/inspiration/read-model'
-import { uploadCopyOn } from '@/features/email-uploads/switch'
-import { libraryScratchOn } from '@/features/email-build/scratch-switch'
-import { InspirationScreen } from '@/features/inspiration/screen'
+} from '@/features/competitors/inspiration/read-model'
+import { uploadCopyOn } from '@/features/competitors/email-uploads/switch'
+import { libraryScratchOn } from '@/features/email/build/scratch-switch'
+import { InspirationScreen } from '@/features/competitors/inspiration/screen'
 
 export const metadata: Metadata = { title: 'Inspiration' }
 

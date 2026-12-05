@@ -1,7 +1,7 @@
 import 'server-only'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import { klaviyoData, type KlaviyoData } from '@/features/klaviyo-data/reader'
-import { sourceLine } from '@/features/klaviyo-detail/source'
+import { klaviyoData, type KlaviyoData } from '@/features/klaviyo/data/reader'
+import { sourceLine } from '@/features/klaviyo/detail/source'
 import { validTimezone } from '@/lib/brand-time'
 
 /**

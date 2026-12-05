@@ -7,9 +7,9 @@ import { DayStrip } from '@/components/gros/day-strip'
 import { ListRow, RowList, TextThumb } from '@/components/gros/list-row'
 import { AppPage, CardRow, defaultAssistant } from '@/components/gros/nav'
 import { Status } from '@/components/gros/status'
-import { createEmail } from '@/features/email-build/actions'
-import { startPlan } from '@/features/strategy/actions'
-import { ModePick } from '@/features/strategy/mode-pick'
+import { createEmail } from '@/features/email/build/actions'
+import { startPlan } from '@/features/plan/strategy/actions'
+import { ModePick } from '@/features/plan/strategy/mode-pick'
 import type { HomeSlot, HomeView } from './read-model'
 
 /**

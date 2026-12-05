@@ -3,8 +3,8 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import {
   loadKlaviyoResults,
   loadResultsScreen
-} from '@/features/results/results-screen-load'
-import { ResultsScreen } from '@/features/results/screen'
+} from '@/features/klaviyo/results/results-screen-load'
+import { ResultsScreen } from '@/features/klaviyo/results/screen'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Results' }

@@ -141,9 +141,9 @@ export async function run({
     copy && engine && tools
       ? null
       : await Promise.all([
-          import('../features/design-engine/library-copy.ts'),
-          import('../features/design-engine/photos.ts'),
-          import('../features/design-engine/stored.ts')
+          import('../features/email/design-engine/library-copy.ts'),
+          import('../features/email/design-engine/photos.ts'),
+          import('../features/email/design-engine/stored.ts')
         ])
   let browser = first
   const copyFor = copy ?? engineMods[0].libraryCopy

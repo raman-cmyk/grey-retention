@@ -28,18 +28,6 @@ export const adminAreas: { built: Area[]; planned: Area[] } = {
       details: ['Workspaces, their stores and usage'],
       href: '/admin/clients',
       label: 'Open clients'
-    },
-    {
-      title: 'Prompts',
-      details: ['Prompt versions and model settings'],
-      href: '/admin/prompts',
-      label: 'Open prompts'
-    },
-    {
-      title: 'Templates',
-      details: ['Platform templates and categories'],
-      href: '/admin/templates',
-      label: 'Open templates'
     }
   ]
 }

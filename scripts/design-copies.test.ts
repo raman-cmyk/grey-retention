@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from '@playwright/test'
-import type { LibraryCopyInput } from '@/features/design-engine/library-copy'
-import type { PhotoTools } from '@/features/design-engine/photos'
+import type { LibraryCopyInput } from '@/features/email/design-engine/library-copy'
+import type { PhotoTools } from '@/features/email/design-engine/photos'
 import {
   claimUntil,
   copyBudgetMs,

@@ -41,9 +41,10 @@ const securityHeaders = [
  * opens the closest one (the bill optimizer, the old reports).
  */
 const oldClientPages: [source: string, destination: string][] = [
-  // "Use this design" and the draft it saves.
-  ['/first-draft', '/inspiration/use'],
-  ['/campaigns/:campaignId', '/plan/draft/:campaignId'],
+  // "Use this design" starts on Inspiration; old drafts open the Plan.
+  ['/first-draft', '/inspiration'],
+  ['/campaigns/:campaignId', '/plan'],
+  ['/plan/draft/:campaignId', '/plan'],
   // The Klaviyo key is on Settings.
   ['/connections', '/settings'],
   // Results replaces "Results & learning".

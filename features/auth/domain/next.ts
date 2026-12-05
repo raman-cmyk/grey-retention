@@ -7,16 +7,12 @@ const authPages = [
   '/forgot-password',
   '/reset-password',
   '/admin/login',
-  '/designer/login',
   '/auth/'
 ]
 
 const inArea = (surface: AuthSurface, path: string) => {
   const admin = path === '/admin' || path.startsWith('/admin/')
-  const designer = path === '/designer' || path.startsWith('/designer/')
-  if (surface === 'admin') return admin
-  if (surface === 'designer') return designer
-  return !admin && !designer
+  return surface === 'admin' ? admin : !admin
 }
 
 /**

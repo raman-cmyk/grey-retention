@@ -1,4 +1,4 @@
-import { KlaviyoLoading } from '@/features/klaviyo-detail/page-states'
+import { KlaviyoLoading } from '@/features/klaviyo/detail/page-states'
 
 /** One flow email's page is opening: the bar at once, the cards when read. */
 export default function FlowEmailLoading() {

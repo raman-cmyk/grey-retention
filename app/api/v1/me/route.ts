@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
 import { createId } from '@/lib/id'
 
-const surfaceSchema = z.enum(['client', 'admin', 'designer'])
+const surfaceSchema = z.enum(['client', 'admin'])
 
 export async function GET(request: NextRequest) {
   const requestId = createId()

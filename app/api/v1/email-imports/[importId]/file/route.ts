@@ -1,10 +1,10 @@
 import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
-import { originalFile } from '@/features/email-import/data'
+import { originalFile } from '@/features/competitors/email-import/data'
 import {
   jsonError,
   originalFileResponse
-} from '@/features/email-import/download'
+} from '@/features/competitors/email-import/download'
 
 // Exact uploaded bytes, as an attachment only. Tenant-filtered server read plus
 // Storage RLS (workspace owner/admin); anything else is an indistinguishable 404.

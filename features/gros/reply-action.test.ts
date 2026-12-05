@@ -11,7 +11,9 @@ vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.auth
 }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.db }))
-vi.mock('@/features/results/read', () => ({ listEmailResults: mocks.results }))
+vi.mock('@/features/klaviyo/results/read', () => ({
+  listEmailResults: mocks.results
+}))
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }))
 import { askWorkspace } from './reply-action'
 const tenant = '00000000-0000-4000-8000-000000000101'

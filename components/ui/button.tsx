@@ -4,12 +4,12 @@ import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
 
 /**
- * Buttons from docs/DESIGN.md:
+ * Buttons from docs/archive/DESIGN.md:
  * - primary: solid ink (black) — the main action of a section;
  * - accent: solid electric blue — the ONE key action on a screen;
  * - secondary: light grey fill — alternatives such as Cancel or Preview;
  * - outline: white with a 1px border — page-header actions such as Refresh
- *   (docs/UI_REBUILD_SPEC.md §2), usually with `shape="pill"`;
+ *   (docs/archive/UI_REBUILD_SPEC.md §2), usually with `shape="pill"`;
  * - quiet: text-only with a hover fill — low-emphasis actions;
  * - danger: muted red — destructive actions that confirm their exact scope.
  * For navigation-like actions use `TextLink` (text with an arrow).

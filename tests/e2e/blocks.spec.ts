@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { blockTypes, parseBlock } from '../../features/blocks/catalog'
-import { renderEmail } from '../../features/blocks/render'
-import { sampleBlocks, sampleBrand } from '../../features/blocks/samples'
+import { blockTypes, parseBlock } from '../../features/email/blocks/catalog'
+import { renderEmail } from '../../features/email/blocks/render'
+import { sampleBlocks, sampleBrand } from '../../features/email/blocks/samples'
 
 // BLK-001: every block, rendered as a real email, at desktop email width and
 // on a 375px phone. No server or sign-in is needed: the HTML is loaded

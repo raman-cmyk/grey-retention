@@ -65,7 +65,7 @@ export async function run({
   const stored =
     measure && engine
       ? null
-      : await import('../features/design-engine/stored.ts')
+      : await import('../features/email/design-engine/stored.ts')
   const measureFor = measure ?? stored.measureForStorage
   // The app tries a job again when it runs another engine version.
   const version = engine ?? stored.ENGINE_VERSION

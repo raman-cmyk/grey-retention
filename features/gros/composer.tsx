@@ -185,13 +185,9 @@ export function Composer({
                             label: 'Use a reference'
                           }
                         ]
-                      : []),
-                    ...(owner
-                      ? [
-                          { value: 'schedule', label: 'Schedule the campaign' },
-                          { value: 'cancel', label: 'Cancel the campaign' }
-                        ]
                       : [])
+                    // Scheduling and cancelling happen in Klaviyo (D17):
+                    // their jobs no longer run here.
                   ]}
                 />
                 {intent === 'edit_goal' ? (

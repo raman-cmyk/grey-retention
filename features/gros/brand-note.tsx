@@ -1,7 +1,7 @@
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { Status } from '@/components/gros/status'
-import { brandGuard } from '@/features/brand-profile/data'
+import { brandGuard } from '@/features/brand/profile/data'
 
 /**
  * The brand check before GROS answers (UIR-021, as BrandCheck on the old

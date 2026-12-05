@@ -15,11 +15,7 @@ describe('the admin Dashboard (UI-ADM)', () => {
       ['Open operations', '/admin/operations'],
       ['Open inbox', '/admin/inbox']
     ])
-    expect(links('Not built yet')).toEqual([
-      ['Open clients', '/admin/clients'],
-      ['Open prompts', '/admin/prompts'],
-      ['Open templates', '/admin/templates']
-    ])
+    expect(links('Not built yet')).toEqual([['Open clients', '/admin/clients']])
     // No main (forest) button: every row is a second action.
     for (const link of screen.getAllByRole('link'))
       expect(link.className).not.toContain('bg-[var(--forest)]')

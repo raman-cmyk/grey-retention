@@ -3,9 +3,9 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { ErrorState } from '@/components/gros/states'
 import { ButtonLink } from '@/components/gros/button'
 import { AppPage } from '@/components/gros/nav'
-import { latestPlanRun } from '@/features/strategy/load'
-import { planScreen } from '@/features/strategy/plan-screen'
-import { PlanScreen } from '@/features/strategy/screen'
+import { latestPlanRun } from '@/features/plan/strategy/load'
+import { planScreen } from '@/features/plan/strategy/plan-screen'
+import { PlanScreen } from '@/features/plan/strategy/screen'
 
 export const metadata: Metadata = { title: 'Plan' }
 // The "Create email" click builds the email after its reply (REL-AI part 2).
