@@ -37,7 +37,7 @@ export async function runGrosTurn(
       failed: true
     })
   try {
-    const setup = aiSetup('plan')
+    const setup = aiSetup(grosAgent.purpose)
     if (!options.ai && (!setup.ready || setup.provider === 'fake')) {
       await finishError(
         'The AI assistant is not connected to a model yet. Your question is saved. Ask your workspace administrator to finish the AI connection, then send it again.'
