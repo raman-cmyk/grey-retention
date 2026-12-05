@@ -196,4 +196,4 @@ Approved: test Composer, replace the narrow canned replies, support analytics an
 
 ### 5 December 2026 — Klaviyo MCP in Connections
 
-Approved: add a Klaviyo MCP connection system alongside API access in Connections/Settings, with owner authorization, connection status and management. GROS-CONN-001 is in progress; deployment and live verification are not yet claimed.
+Approved: add a Klaviyo MCP connection system alongside API access in Connections/Settings, with owner authorization, connection status and management. GROS-CONN-001 is deployed in PR #709; the live authorization callback and matched-account status are verified. A verification follow-up, GROS-CHAT-012, fixes literal pipes in assistant table values under the existing chat-upgrade scope.
