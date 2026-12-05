@@ -511,16 +511,22 @@ test('INB-002 a sample inbox email keeps its images and its 600px screenshot sho
     )
   }
 
-  // The sample newsletter was sent a few days ago, so the brand's summary
-  // (the last 90 days) shows how often it sends, on its row in Brands you
-  // follow (UI-INSa).
+  // Manage brands shows the saved email count and opens that collection.
   await page.reload()
   await page.getByText('Manage brands', { exact: true }).click()
   const northwind = page
     .getByRole('list', { name: 'Brands you follow' })
     .getByRole('listitem')
     .filter({ hasText: 'northwind.example' })
-  await expect(northwind).toContainText(/Sends (?:less than one|\d+) a week/)
+  const collection = northwind.getByRole('link', {
+    name: 'View 1 email from northwind.example',
+    exact: true
+  })
+  await expect(collection).toHaveText('1 email')
+  await expect(collection).toHaveAttribute(
+    'href',
+    '/inspiration?brand=northwind.example'
+  )
   await expect(northwind).toContainText('Sample')
 
   // Another workspace cannot read it.
