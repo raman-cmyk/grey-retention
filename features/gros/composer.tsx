@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { ArrowUp, ChevronDown, SlidersHorizontal } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
 import { GrosButton } from './gros-button'
 import { Choice, TextBox } from './fields'
 
@@ -29,6 +30,7 @@ export function Composer({
   onCampaign: (id: string) => void
 }) {
   const [intent, setIntent] = useState('edit_goal')
+  const [actionsOpen, setActionsOpen] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   return (
@@ -123,17 +125,23 @@ export function Composer({
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-2 text-[11px] text-[var(--stone)]">
         <span>Saved data · Enter to send · Shift + Enter for a new line</span>
         {chat && campaigns.length ? (
-          <details className="group relative">
-            <summary className="cursor-pointer list-none rounded px-1 py-1 hover:text-[var(--ink)]">
+          <>
+            <button
+              type="button"
+              onClick={() => setActionsOpen(true)}
+              className="rounded px-1 py-1 hover:text-[var(--ink)]"
+              aria-haspopup="dialog"
+            >
               Campaign actions
-            </summary>
-            <div className="absolute right-0 bottom-8 z-20 max-h-[65vh] w-[min(350px,80vw)] overflow-y-auto rounded-2xl border border-[var(--line)] bg-white p-5 shadow-lg">
-              <h3 className="mb-2 text-sm font-semibold text-[var(--ink)]">
-                Propose a campaign change
-              </h3>
-              <p className="mb-4 text-xs leading-5">
-                Inspect the proposal before confirming it.
-              </p>
+            </button>
+            <Modal
+              open={actionsOpen}
+              onClose={() => setActionsOpen(false)}
+              title="Propose a campaign change"
+              subtitle="Inspect the proposal before confirming it."
+              size="sm"
+              cancelLabel="Done"
+            >
               <GrosButton label="Propose change" fields={{ kind: 'ask', chat }}>
                 <Choice
                   id="action-campaign"
@@ -202,8 +210,8 @@ export function Composer({
                   rows={2}
                 />
               </GrosButton>
-            </div>
-          </details>
+            </Modal>
+          </>
         ) : null}
       </div>
     </div>

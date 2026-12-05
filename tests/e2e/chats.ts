@@ -47,21 +47,23 @@ export async function ask(
   }: { campaign: string; question: string; request?: string; goal?: string }
 ) {
   if (request && request !== 'explain') {
-    const details = page
-      .locator('details')
-      .filter({ has: page.getByText('Campaign actions', { exact: true }) })
-    if ((await details.getAttribute('open')) === null)
-      await page.getByText('Campaign actions', { exact: true }).click()
-    await page.getByLabel('Campaign', { exact: true }).selectOption(campaign)
-    await page.getByLabel('Request', { exact: true }).selectOption(request)
-    if (goal !== undefined)
-      await page.getByLabel('New goal', { exact: true }).fill(goal)
-    await page.getByLabel('Change request', { exact: true }).fill(question)
     await page
+      .getByRole('button', { name: 'Campaign actions', exact: true })
+      .click()
+    const dialog = page.getByRole('dialog', {
+      name: 'Propose a campaign change',
+      exact: true
+    })
+    await dialog.getByLabel('Campaign', { exact: true }).selectOption(campaign)
+    await dialog.getByLabel('Request', { exact: true }).selectOption(request)
+    if (goal !== undefined)
+      await dialog.getByLabel('New goal', { exact: true }).fill(goal)
+    await dialog.getByLabel('Change request', { exact: true }).fill(question)
+    await dialog
       .getByRole('button', { name: 'Propose change', exact: true })
       .click()
-    await expect(page.getByText('Sent.', { exact: true })).toBeVisible()
-    await page.getByText('Campaign actions', { exact: true }).click()
+    await expect(dialog.getByText('Sent.', { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Done', exact: true }).click()
   } else {
     await (await context(page)).selectOption(campaign)
     await page.getByLabel('Your question', { exact: true }).fill(question)

@@ -6,7 +6,8 @@ import {
   within
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() })
@@ -28,6 +29,7 @@ import { grosAction } from './actions'
 import { plainAnswer } from './gros-button'
 import { AskScreen } from './screen'
 
+beforeAll(installDialogPolyfill)
 afterEach(cleanup)
 
 const chatA = '00000000-0000-4000-8000-00000000000a'
@@ -169,6 +171,23 @@ describe('Conversational Ask GROS', () => {
     ).toEqual(['edit_goal'])
     expect(screen.getByLabelText('New goal')).toBeRequired()
   })
+  it('opens campaign actions in a dialog and returns to the chat when done', async () => {
+    const user = userEvent.setup()
+    render(<AskScreen view={ready()} />)
+    await user.click(screen.getByRole('button', { name: 'Campaign actions' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Propose a campaign change'
+    })
+    expect(
+      within(dialog).getByRole('button', { name: 'Propose change' })
+    ).toBeVisible()
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(
+      screen.queryByRole('dialog', { name: 'Propose a campaign change' })
+    ).toBeNull()
+    expect(screen.getByLabelText('Your question')).toBeVisible()
+  })
+
   it('pages messages and retains the newest and earlier links', () => {
     const { rerender } = render(
       <AskScreen view={ready({ open: open({ earlier: 51 }) })} />
