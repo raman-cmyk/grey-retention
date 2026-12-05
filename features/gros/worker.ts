@@ -57,57 +57,68 @@ export async function runGrosTurn(
       ((call) =>
         runAi(call, {
           ledger,
-          env: cappedAiEnv(call.purpose, process.env, 25000)
+          env: cappedAiEnv(call.purpose, process.env, 60000)
         }))
     const tools = options.tools ?? databaseGrosTools(db, turn.tenant)
     while (checkpoint.steps < 8 && now() + 30000 < until) {
-      const result = await runAgent(
-        grosAgent,
-        {
-          question: turn.question,
-          history: turn.history,
-          localTime: localDateTime(new Date(now()).toISOString(), timezone),
-          timezone,
-          checkpoint,
-          campaign: turn.campaign
-        },
-        {
-          tenantId: turn.tenant,
-          industry: null,
-          callerKey: `turn:${turn.id}:${checkpoint.steps}`,
-          memory: new SupabaseMemoryStore(db),
-          log: new SupabaseRunLog(db),
-          ai
-        }
-      )
-      if (!result.ok) {
-        await finishError(
-          result.code === 'cap_reached'
-            ? 'Your workspace’s AI allowance has been reached. This question is saved; you can continue when the allowance is available.'
-            : 'The assistant could not finish this reply just now. Your question is saved. Try again in a new message.'
+      if (!checkpoint.pendingTools.length) {
+        // Leave time to persist a slow model's decision before the slice ends.
+        if (now() + 65000 >= until) break
+        const result = await runAgent(
+          grosAgent,
+          {
+            question: turn.question,
+            history: turn.history,
+            localTime: localDateTime(new Date(now()).toISOString(), timezone),
+            timezone,
+            checkpoint,
+            campaign: turn.campaign
+          },
+          {
+            tenantId: turn.tenant,
+            industry: null,
+            callerKey: `turn:${turn.id}:${checkpoint.steps}`,
+            memory: new SupabaseMemoryStore(db),
+            log: new SupabaseRunLog(db),
+            ai
+          }
         )
-        return
-      }
-      checkpoint = { ...checkpoint, steps: checkpoint.steps + 1 }
-      const decision = result.output
-      if (!decision.tools.length || checkpoint.steps === 8) {
-        if (decision.tools.length) {
+        if (!result.ok) {
           await finishError(
-            'This investigation needs more work than fits in one reply. Try narrowing the date range or ask about one campaign, flow or metric.'
+            result.code === 'cap_reached'
+              ? 'Your workspace’s AI allowance has been reached. This question is saved; you can continue when the allowance is available.'
+              : 'The assistant could not finish this reply just now. Your question is saved. Try again in a new message.'
           )
           return
         }
-        await saveTurn(db, turn, checkpoint, 'Reply ready', {
-          answer: JSON.stringify(finalAnswer(decision, checkpoint))
-        })
-        return
+        checkpoint = { ...checkpoint, steps: checkpoint.steps + 1 }
+        const decision = result.output
+        if (!decision.tools.length || checkpoint.steps === 8) {
+          if (decision.tools.length) {
+            await finishError(
+              'This investigation needs more work than fits in one reply. Try narrowing the date range or ask about one campaign, flow or metric.'
+            )
+            return
+          }
+          await saveTurn(db, turn, checkpoint, 'Reply ready', {
+            answer: JSON.stringify(finalAnswer(decision, checkpoint))
+          })
+          return
+        }
+        checkpoint.pendingTools = [...decision.tools]
       }
-      for (const tool of decision.tools) {
+      for (const tool of [...checkpoint.pendingTools]) {
         const prior = checkpoint.observations.find(
           (o) => JSON.stringify(o.tool) === JSON.stringify(tool)
         )
-        if (prior) continue
-        if (checkpoint.observations.length >= 12) break
+        if (prior) {
+          checkpoint.pendingTools.shift()
+          continue
+        }
+        if (checkpoint.observations.length >= 12) {
+          checkpoint.pendingTools = []
+          break
+        }
         if (now() + 40000 >= until) {
           await saveTurn(db, turn, checkpoint, 'Continuing the investigation', {
             release: true
@@ -124,6 +135,7 @@ export async function runGrosTurn(
                   'Two analytics questions have already run. Answer using available evidence or ask a focused follow-up.'
               }
             })
+            checkpoint.pendingTools.shift()
             continue
           }
           checkpoint.analyticsCalls++
@@ -139,6 +151,7 @@ export async function runGrosTurn(
               'The previous request outcome is unknown. Do not repeat this tool automatically.'
           }
         })
+        checkpoint.pendingTools.shift()
         await saveTurn(
           db,
           turn,

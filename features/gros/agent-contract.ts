@@ -56,13 +56,15 @@ export const checkpointSchema = z.object({
     .array(z.object({ tool: toolSchema, label: z.string(), data: z.unknown() }))
     .max(12),
   steps: z.number().int().min(0).max(8),
-  analyticsCalls: z.number().int().min(0).max(2)
+  analyticsCalls: z.number().int().min(0).max(2),
+  pendingTools: z.array(toolSchema).max(3).default([])
 })
 export type ChatCheckpoint = z.infer<typeof checkpointSchema>
 export const emptyCheckpoint = (): ChatCheckpoint => ({
   observations: [],
   steps: 0,
-  analyticsCalls: 0
+  analyticsCalls: 0,
+  pendingTools: []
 })
 export type TurnStatus = {
   id: string
