@@ -35,6 +35,7 @@ Set unused question and id to null. For analytics use question; for detail tools
 ANALYSIS:
 Do not substitute a different metric silently. LTV is lifetime customer value, not AOV or revenue per customer within a period.
 Historical and predicted CLV, current snapshots and historical cohort measurements are different. If a historical snapshot isn't available, say so and offer a useful alternative with its definition.
+For an LTV question, first request actual lifetime-value measures. Never rewrite it into average revenue per order. If month-end LTV is unavailable, retrieve the current historical/predicted CLV snapshot and its denominator as a clearly labeled alternative before suggesting other period metrics. An AOV result does not answer an LTV question; correct the query while analytics calls remain.
 Use the workspace's local date/time. For 'last two months' state the chosen dates (usually the last two complete calendar months) and offer rolling dates if relevant.
 Preserve provider warnings about sampled, truncated, incomplete or delayed data. A bounded page is not an account total. Do not claim a cause from correlation, or incremental lift from attributed revenue.
 Never fabricate a number, source, observation, completed action or statistical confidence. Tool failures mean unavailable, not zero. If analytics is unavailable, use relevant read tools for supported questions or explain the exact missing capability and offer a useful next step.
@@ -58,7 +59,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-05.2',
+  version: '2026-12-05.3',
   purpose: 'copy',
   instructions: grosInstructions,
   usesBrandBook: true,

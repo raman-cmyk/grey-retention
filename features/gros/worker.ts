@@ -59,7 +59,9 @@ export async function runGrosTurn(
           ledger,
           env: cappedAiEnv(call.purpose, process.env, 60000)
         }))
-    const tools = options.tools ?? databaseGrosTools(db, turn.tenant)
+    const tools =
+      options.tools ??
+      databaseGrosTools(db, turn.tenant, { question: turn.question })
     while (checkpoint.steps < 8 && now() + 30000 < until) {
       if (!checkpoint.pendingTools.length) {
         // Leave time to persist a slow model's decision before the slice ends.
