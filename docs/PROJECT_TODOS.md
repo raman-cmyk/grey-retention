@@ -173,3 +173,7 @@ GROS-ADM-006 — implemented, in review: rethink Admin → Inbox around automati
 ### GROS-PERF-001 — Click responsiveness (5 Dec 2026)
 
 Owner request: make GROS react promptly after clicks. Implemented in `codex/gros-click-performance`: immediate navigation/action feedback, bounded reuse of authorized sanitized original previews, and parallel niche reads. Format/lint/types/build pass; full suite has 5,288 passing tests and one unchanged local HTTPS test timeout. CI and live response verification remain pending.
+
+### GROS-PERF-002 — Inspiration remains slow (5 Dec 2026)
+
+Owner reports the whole page is still slow. Implemented in `codex/inspiration-page-performance`: compute next to the existing Mumbai database, page-bounded original downloads, streaming controls before previews, one Sheet batch per fresh read, and viewport-based original-frame mounting. Local formatting/lint/types/build pass; 5,299 tests pass with one unchanged local HTTPS timeout. CI and live region/journey verification follow publication.

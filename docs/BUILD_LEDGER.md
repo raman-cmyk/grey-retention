@@ -35,6 +35,8 @@ Not blocking anything: built without it, and it would add to what already works.
 
 ## Current state
 
+GROS-PERF-002 — review, codex/inspiration-page-performance: colocate server compute with the existing database (Mumbai), prepare only the visible collection/page, and mount email frames as they enter the viewport. Owns Inspiration readers/gallery, scoped original-preview deferral, Sheet read batching and vercel region configuration. No database migration or new service.
+
 GROS-PERF-001 — review, codex/gros-click-performance: immediate pending feedback for navigation and actions, bounded reuse of sanitized original previews after fresh authorization, and parallel niche reads. Owns shared GROS links/action feedback, original-preview reader/cache, Inspiration orchestration and tests; no database or provider-setting changes.
 
 ### Observer integration
@@ -406,6 +408,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 | STR-LIVE-001 | Connect existing strategy agents to owner-started planning behind an off-by-default switch | STR-003, ONB-057b | review | Codex takeover | Full verify: 4,118 tests; reviewer ready | No live switch or provider change. Keep cron and sample planning code-only. |
 
 ## Global decisions
+
+- GROS-PERF-002 (5 Dec 2026): production read-only diagnostics found the database in ap-south-1, the app origin in iad1, small SQL execution times and roughly 600 ms median data/storage origin requests. Use the single bom1 compute region to colocate the app with its data, retaining global static/CDN delivery and all existing jobs. Inspiration registers authorized original locators per request and hydrates only its filtered page when browsing All; Design/Text measures only its chosen collection to preserve exact format filtering. No authority, ratings, private inbox locators or signed URL is placed in a cross-request cache or browser payload.
 
 - GROS-PERF-001 (5 Dec 2026): reuse only sanitized immutable original previews in a bounded warm-server cache (5 minutes, 200 entries, 16 MiB). Current Sheet approval, membership/follow/hide/removal and original metadata are always checked before reuse. No authority, signed URL or tenant response is cached. Niche reads may run alongside the followed-brand library once their own suggestions are authorized.
 
@@ -5221,3 +5225,14 @@ Verification: full Vitest suite 4,637 passed, 23 skipped; new source/transport/s
 - Performance: original previews no longer download and parse again on every warm-server filter request. Only successful sanitized originals are reused, with request coalescing, LRU eviction, five-minute expiry, 200 entries and a 16 MiB memory budget. Fresh membership, Sheet approval, hidden/removed state and original metadata remain outside the cache. Niche reads start after their own suggestions instead of waiting for the followed-brand library's originals.
 - Contracts: no migration, dependency, credential, provider setting, sending or scheduling change. Cache loss on a cold server falls back to the existing Storage read. No measured production latency claim yet.
 - Verification: formatting, lint, typecheck and default Turbopack production build pass; all 54 static pages generated. Focused shared-UI/feature suites passed (184 before the additional regression cases; 53 tests in the final cache/navigation/Inspiration regression run). Full suite: 5,288 passed, 35 skipped, one unchanged pre-existing loopback HTTPS-connect timeout in `features/design-engine/photos.test.ts`, also reproduced in isolation. Pending-link selectors are present in the production CSS. CI and post-deploy browser checks remain the release verification.
+
+### 2026-12-05 — GROS-PERF-002 — Inspiration read path and region
+
+- Branch: `codex/inspiration-page-performance`.
+- Trigger: owner reports Inspiration is still slow after the first click-feedback/cache change.
+- Read-only evidence: the existing database is in ap-south-1, while production response headers show an iad1 compute origin. Recent data/storage edge requests have roughly 600 ms median origin times; relevant database SQL averages are mostly single-digit to 20 ms. A signed-in browser walkthrough showed 20 original email frames mounted with only six visible, and about 702k original-markup characters. No private content is copied into this record.
+- Changes: use one bom1 function region, beside the existing database; keep the CDN and all cron routes. Authorized readers accept an optional original-preview adapter, preserving their eager behavior for all other consumers. Inspiration registers original provenance inside the current request, chooses/searches/sorts/paginates its collection before hydrating originals for All, and never hydrates followed-brand originals when showing the niche or picks. Design/Text still uses exact original formats for the selected collection, with manual corrections first. No inbox locators are added to browser items.
+- Rendering: `prepareInspiration` returns metadata plus the original-preview promise. The page streams its controls/counts before the six-column preview grid resolves. First-row originals mount immediately; remaining original frames mount near the viewport, retaining full-length viewing and device controls. No decorative animation is added.
+- Observer: one bounded range per validated Sheet grid avoids separate requests for preallocated empty row blocks. Current rating values and all approval checks remain fresh. Empty email lists do not request approval data. No schema, dependency, provider credential or paid service changes.
+- Regression evidence: a 200-email collection downloads only its 24 displayed originals after search; exact Design/Text filtering does not download another collection; metadata is available while original downloads remain unresolved; only six initial original frames mount in the observer test until another enters range; a 60,000/40,000-row Sheet allocation uses one values batch per fresh read. Format/lint/typecheck pass; full local suite: 5,299 pass, 35 existing skips, the unchanged local loopback HTTPS test times out. Default production build passes after the streaming change.
+- Release verification still required: CI, production readiness, bom1 origin headers, and signed-in browsing/search/preview checks. No measured production page-speed improvement is claimed before that verification.

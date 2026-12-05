@@ -5,6 +5,7 @@ import {
   type TrackedSummary
 } from '@/features/inbox/brand-summary'
 import { observerEnabled } from '@/features/inbox/observer-sheet'
+import { deferredPreviews } from '@/features/inbox/deferred-previews'
 import {
   domainShape,
   isSampleDomain
@@ -257,14 +258,18 @@ function distinctNames(brands: InspirationBrand[]) {
 }
 
 /** Inspiration for the signed-in member's workspace. */
-export async function inspirationReadModel(
+export async function prepareInspiration(
   context: ClientRequestContext,
   selection: InspirationSelection = allEmails
-): Promise<InspirationView> {
+): Promise<{ view: InspirationView; emails: Promise<LibraryItem[]> }> {
   const service = createServiceClient()
   // A client that cannot be made only leaves its parts unread.
   const db = await createClient().catch(() => null)
-  const libraryRead = referenceLibrary(context.tenantId).catch(() => null)
+  const previews = deferredPreviews()
+  const originalOptions = { originals: previews.collect }
+  const libraryRead = referenceLibrary(context.tenantId, originalOptions).catch(
+    () => null
+  )
   const suggestionsRead = (async () => {
     if (!db || !service) return null
     return readCompetitorSuggestions(db, context.tenantId, { service })
@@ -282,7 +287,8 @@ export async function inspirationReadModel(
                 captureId: s.captureId,
                 domain: s.domain,
                 name: s.name
-              }))
+              })),
+              originalOptions
             )
           })
           .catch(() => null)
@@ -299,18 +305,32 @@ export async function inspirationReadModel(
               new Set([
                 ...(suggestions ?? []).map((s) => s.domain),
                 ...(library?.tracked ?? []).map((t) => t.domain)
-              ])
+              ]),
+              originalOptions
             )
           })
           .catch(() => null)
       : Promise.resolve([])
-  const [library, suggestions, niche, picks] = await Promise.all([
+  const [readLibrary, suggestions, readNiche, readPicks] = await Promise.all([
     libraryRead,
     suggestionsRead,
     nicheRead,
     picksRead
   ])
-  return inspirationView({
+  let library = readLibrary,
+    niche = readNiche,
+    picks = readPicks
+  // Design/Text needs the original format for correct matching and counts.
+  // Only that selected collection is measured; other collections stay light.
+  if (selection.show !== 'all') {
+    if (selection.source === 'competitors' && library)
+      library = { ...library, items: await previews.hydrate(library.items) }
+    else if (selection.source === 'niche' && niche)
+      niche = await previews.hydrate(niche)
+    else if (selection.source === 'picks' && picks)
+      picks = await previews.hydrate(picks)
+  }
+  const view = inspirationView({
     context,
     library,
     suggestions,
@@ -319,4 +339,22 @@ export async function inspirationReadModel(
     selection,
     observer: observerEnabled()
   })
+  // All-emails browsing filters/searches/sorts before any original download.
+  // No off-page original and no other collection is needed for this response.
+  return {
+    view,
+    emails:
+      selection.show === 'all'
+        ? previews.hydrate(view.emails)
+        : Promise.resolve(view.emails)
+  }
+}
+
+/** Fully resolved view for consumers that do not stream their preview grid. */
+export async function inspirationReadModel(
+  context: ClientRequestContext,
+  selection: InspirationSelection = allEmails
+): Promise<InspirationView> {
+  const { view, emails } = await prepareInspiration(context, selection)
+  return { ...view, emails: await emails }
 }

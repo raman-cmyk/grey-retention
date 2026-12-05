@@ -52,6 +52,7 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
           <li key={`${email.source}-${email.id}`} className="min-w-0">
             <Thumbnail
               email={email}
+              eager={index < 6}
               open={() => {
                 setSelected(index)
               }}
@@ -291,9 +292,38 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
 }
 
 /** Browse the first 1500px at its original 600px width, scaled to the card. */
-function Thumbnail({ email, open }: { email: LibraryItem; open: () => void }) {
+function Thumbnail({
+  email,
+  open,
+  eager
+}: {
+  email: LibraryItem
+  open: () => void
+  eager: boolean
+}) {
   const container = useRef<HTMLButtonElement>(null)
   const [scale, setScale] = useState(0.5)
+  const [visible, setVisible] = useState(eager)
+  useEffect(() => {
+    if (visible) return
+    const el = container.current
+    if (!el) return
+    if (typeof IntersectionObserver !== 'function') {
+      const frame = requestAnimationFrame(() => setVisible(true))
+      return () => cancelAnimationFrame(frame)
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '200px' }
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [visible])
   useEffect(() => {
     const el = container.current
     if (!el || !email.original) return
@@ -313,7 +343,11 @@ function Thumbnail({ email, open }: { email: LibraryItem; open: () => void }) {
       onClick={open}
       className="group relative block aspect-[2/5] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4"
     >
-      {email.original ? (
+      {!visible && email.original ? (
+        <span className="type-caption block p-4 text-[var(--stone)]">
+          Loading preview…
+        </span>
+      ) : email.original ? (
         <iframe
           title={`Preview: ${email.title}`}
           sandbox=""

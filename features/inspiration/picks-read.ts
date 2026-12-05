@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { readInBatches } from '@/features/inbox/in-batches'
 import { observerAllowed } from '@/features/inbox/observer-access'
 import { originalPreviews } from '@/features/inbox/original-previews'
+import type { OriginalPreviewReader } from '@/features/inbox/deferred-previews'
 import { observerEnabled } from '@/features/inbox/observer-sheet'
 import { isSampleDomain } from '@/features/library/inspirations/domain'
 import {
@@ -34,7 +35,8 @@ export async function bestPicks(
   db: Db,
   service: Db,
   tenantId: string,
-  near: ReadonlySet<string>
+  near: ReadonlySet<string>,
+  options: { originals?: OriginalPreviewReader } = {}
 ): Promise<LibraryItem[]> {
   const [profile, hidden] = await Promise.all([
     db
@@ -124,7 +126,7 @@ export async function bestPicks(
       s.path && s.signedUrl && !s.error ? [[s.path, s.signedUrl] as const] : []
     )
   )
-  const originals = await originalPreviews(ordered)
+  const originals = await (options.originals ?? originalPreviews)(ordered)
   return ordered.map((email) => {
     const brand = brandOf.get(email.capture_id)
     return {
