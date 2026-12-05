@@ -35,6 +35,8 @@ Not blocking anything: built without it, and it would add to what already works.
 
 ## Current state
 
+GROS-PERF-001 — review, codex/gros-click-performance: immediate pending feedback for navigation and actions, bounded reuse of sanitized original previews after fresh authorization, and parallel niche reads. Owns shared GROS links/action feedback, original-preview reader/cache, Inspiration orchestration and tests; no database or provider-setting changes.
+
 ### Observer integration
 
 GROS-ADM-006 — review, codex/clean-competitor-admin: brand-first inbox sourced from current Exemplary Sheet ratings, immediate niche choice before first email, scoped originals and compact sync status. Legacy sender and processing diagnostics leave the main view. Owns inbox admin, additive Observer catalog read, tests and notes; no schema changes planned.
@@ -404,6 +406,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 | STR-LIVE-001 | Connect existing strategy agents to owner-started planning behind an off-by-default switch | STR-003, ONB-057b | review | Codex takeover | Full verify: 4,118 tests; reviewer ready | No live switch or provider change. Keep cron and sample planning code-only. |
 
 ## Global decisions
+
+- GROS-PERF-001 (5 Dec 2026): reuse only sanitized immutable original previews in a bounded warm-server cache (5 minutes, 200 entries, 16 MiB). Current Sheet approval, membership/follow/hide/removal and original metadata are always checked before reuse. No authority, signed URL or tenant response is cached. Niche reads may run alongside the followed-brand library once their own suggestions are authorized.
 
 - GROS-ADM-006 (5 Dec 2026, owner instruction): Admin → Inbox is managed from the current named Exemplary Brand ratings, independently of whether an email has arrived. `observerSelection.readCatalog()` adds a validated brand catalog alongside the unchanged selected-email contract. Missing niches are chosen directly in the brand row, checked again against fresh approval on save; the existing admin RPC preserves established aliases, names and subscriptions. The main live view contains Brands, Emails and Requests; legacy sender, setup and processing diagnostics are separate. No schema or credential changes.
 
@@ -5208,3 +5212,12 @@ Verification: full Vitest suite 4,637 passed, 23 skipped; new source/transport/s
 - Niche save: platform-admin context required, fixed taxonomy validated, brand approval re-read before the existing admin command runs. A newly approved brand gets the ingestion worker's deterministic alias, so its niche can be saved before its first email. Existing alias/name/sender registrations and subscription state are preserved. The later original importer uses that established record.
 - Email tools: original HTML previews, brand filter, search, page navigation, Best picks and Removed filters. Format/pick/remove controls open under Manage email rather than occupying the main page. Pending store requests remain separate. Legacy setup, unknown-sender tasks, sender registry and block-processing details are available under Sync diagnostics; unrelated Gmail messages were not deleted or unsubscribed. Sample/source-off operation retains its existing behavior.
 - Verification: focused inbox, Inspiration and reference suites 397/397 pass; typecheck, focused lint, full formatting and webpack production build pass. Full local suite: 5,268 passed, 35 skipped, one pre-existing loopback HTTPS-connect timeout in design-engine/photos.test.ts (the same environment limitation seen before this task). No SQL migration, dependency, credential or provider-setting changes. Publication is authorized by the owner's existing push instruction; live brand/niche/gallery checks follow deployment.
+
+### 2026-12-05 — GROS-PERF-001 — Click responsiveness
+
+- Branch: `codex/gros-click-performance`.
+- Owner request: GROS should react promptly when links and actions are clicked.
+- Changes: shared GROS navigation, button links, notification links, Inspiration filters and admin inbox links acknowledge pending navigation immediately, with a visible outline and accessible opening status. Server-action buttons retain their labels and show Working while duplicate submission is disabled.
+- Performance: original previews no longer download and parse again on every warm-server filter request. Only successful sanitized originals are reused, with request coalescing, LRU eviction, five-minute expiry, 200 entries and a 16 MiB memory budget. Fresh membership, Sheet approval, hidden/removed state and original metadata remain outside the cache. Niche reads start after their own suggestions instead of waiting for the followed-brand library's originals.
+- Contracts: no migration, dependency, credential, provider setting, sending or scheduling change. Cache loss on a cold server falls back to the existing Storage read. No measured production latency claim yet.
+- Verification: formatting, lint, typecheck and default Turbopack production build pass; all 54 static pages generated. Focused shared-UI/feature suites passed (184 before the additional regression cases; 53 tests in the final cache/navigation/Inspiration regression run). Full suite: 5,288 passed, 35 skipped, one unchanged pre-existing loopback HTTPS-connect timeout in `features/design-engine/photos.test.ts`, also reproduced in isolation. Pending-link selectors are present in the production CSS. CI and post-deploy browser checks remain the release verification.
