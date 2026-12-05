@@ -15,14 +15,24 @@ import {
   mcpIssuer,
   mcpResource
 } from '@/lib/providers/klaviyo/mcp'
+import {
+  mcpReturnSource,
+  mcpReturnUrl,
+  oauthReturnCookie
+} from '@/features/connections/mcp-state'
 export const runtime = 'nodejs'
 export const maxDuration = 120
 export async function GET(request: NextRequest) {
+  let returnTo = mcpReturnSource(request.cookies.get(oauthReturnCookie)?.value)
   const done = (state: string) => {
     const response = NextResponse.redirect(
-      new URL(`/gros?connection=${state}`, request.url)
+      mcpReturnUrl(request.url, returnTo, state)
     )
     response.cookies.set(oauthCookie, '', {
+      maxAge: 0,
+      path: '/api/v1/klaviyo-mcp'
+    })
+    response.cookies.set(oauthReturnCookie, '', {
       maxAge: 0,
       path: '/api/v1/klaviyo-mcp'
     })
@@ -46,9 +56,7 @@ export async function GET(request: NextRequest) {
     !/^[A-Za-z0-9_-]{43}$/.test(state) ||
     !/^[A-Za-z0-9_-]{43}$/.test(cookie) ||
     !timingSafeEqual(Buffer.from(state), Buffer.from(cookie)) ||
-    !code ||
-    code.length > 5000 ||
-    request.nextUrl.searchParams.has('error')
+    (code !== null && code.length > 5000)
   )
     return done('mcp-failed')
   const issuer = request.nextUrl.searchParams.get('iss')
@@ -66,11 +74,16 @@ export async function GET(request: NextRequest) {
         client_id: z.string(),
         verifier: z.string(),
         redirectUri: z.string().url(),
-        account: z.string()
+        account: z.string(),
+        generation: z.uuid(),
+        returnTo: z.enum(['gros', 'connections']).default('gros')
       })
       .parse(consumed.data)
+    returnTo = session.returnTo
     if (new URL(session.redirectUri).origin !== request.nextUrl.origin)
       return done('mcp-failed')
+    if (request.nextUrl.searchParams.has('error')) return done('mcp-cancelled')
+    if (!code) return done('mcp-failed')
     const tokens = await exchangeMcpToken(
       new URLSearchParams({
         grant_type: 'authorization_code',
@@ -89,7 +102,11 @@ export async function GET(request: NextRequest) {
       t: ctx.tenantId,
       actor: ctx.userId,
       account,
-      payload: { ...tokens, client_id: session.client_id },
+      payload: {
+        ...tokens,
+        client_id: session.client_id,
+        generation: session.generation
+      },
       expires: new Date(Date.now() + tokens.expires_in * 1000).toISOString()
     })
     return done(saved.error ? 'mcp-failed' : 'mcp-connected')

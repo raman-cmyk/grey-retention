@@ -15,7 +15,9 @@ type McpRpc = (
     | 'consume_klaviyo_mcp_oauth'
     | 'save_klaviyo_mcp_connection'
     | 'read_klaviyo_mcp_connection'
-    | 'klaviyo_mcp_status',
+    | 'klaviyo_mcp_status'
+    | 'klaviyo_mcp_connection_status'
+    | 'disconnect_klaviyo_mcp',
   args: Record<string, Json | undefined>
 ) => PromiseLike<{ data: Json | null; error: unknown }>
 export const mcpRpc = (db: SupabaseClient<Database>) =>
@@ -36,6 +38,7 @@ export function permittedOrigin(origin: string) {
 }
 export const mcpPayload = z.object({
   client_id: z.string(),
+  generation: z.uuid().optional(),
   access_token: z.string(),
   refresh_token: z.string().optional()
 })
