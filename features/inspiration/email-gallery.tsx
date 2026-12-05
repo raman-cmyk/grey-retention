@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { Route } from 'next'
 import { ChevronLeft, ChevronRight, Monitor, Smartphone, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
