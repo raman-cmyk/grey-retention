@@ -51,6 +51,7 @@ export type SettingsView = {
   /** Owner pick #33: this month's and next month's revenue goals. */
   goal: GoalSettings | null
   klaviyo: KlaviyoState | null
+  mcp?: SettingsReadModel['mcp']
   /** A key is checked with Klaviyo itself (KLAVIYO_MODE=live), else its format only. */
   liveKeys: boolean
   timezone: {
@@ -113,6 +114,7 @@ export function settingsView(input: SettingsInput): SettingsView {
     offers: read?.offers ?? null,
     goal: read?.goal ?? null,
     klaviyo: read?.klaviyo ?? null,
+    mcp: read?.mcp ?? null,
     liveKeys: input.liveKeys,
     timezone: zone
       ? {

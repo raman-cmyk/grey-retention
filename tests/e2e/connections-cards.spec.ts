@@ -28,6 +28,13 @@ test('UIR-013 owner connects a sample Klaviyo account on Settings; there is no S
   // The old address opens Settings.
   await page.goto('/connections')
   await expect(page).toHaveURL(/\/settings$/)
+  const mcp = page.getByRole('region', { name: 'Klaviyo MCP', exact: true })
+  await expect(
+    page.getByRole('region', { name: 'Connections', exact: true })
+  ).toBeVisible()
+  await expect(
+    mcp.getByRole('button', { name: 'Connect Klaviyo MCP', exact: true })
+  ).toBeDisabled()
 
   // A wrong key is explained and changes nothing.
   let card = await connectKlaviyo(page, 'AbC123')
@@ -66,4 +73,14 @@ test('UIR-013 owner connects a sample Klaviyo account on Settings; there is no S
   // The full keys never reach the page.
   const html = await page.content()
   for (const secret of [first, second]) expect(html).not.toContain(secret)
+  await page.goto('/settings?connection=mcp-cancelled#connections')
+  await expect(mcp.getByRole('status')).toContainText(
+    'authorization was cancelled'
+  )
+  await expect(
+    card.getByText(`Key ${second.slice(0, 8)}`, { exact: false })
+  ).toBeVisible()
+  await expect(
+    mcp.getByRole('button', { name: 'Connect Klaviyo MCP', exact: true })
+  ).toBeDisabled()
 })

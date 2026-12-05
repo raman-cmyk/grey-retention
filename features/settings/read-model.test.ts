@@ -19,7 +19,7 @@ vi.mock('@/features/profile/data', () => ({
 vi.mock('@/features/team/data', () => ({ teamPage: loaders.teamPage }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: loaders.createClient }))
 
-import { klaviyoState, settingsReadModel } from './read-model'
+import { klaviyoState, klaviyoMcpState, settingsReadModel } from './read-model'
 
 const tenant = '00000000-0000-4000-8000-000000000101'
 const context = {
@@ -114,6 +114,30 @@ beforeEach(() => {
 })
 
 describe('the Klaviyo connection for Settings', () => {
+  it('reads tenant-scoped MCP metadata and strips anything outside the safe status contract', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: {
+        configured: true,
+        matched: true,
+        authorizedAt: '2026-12-05T10:00:00Z',
+        expiresAt: null,
+        access_token: 'must-not-render'
+      },
+      error: null
+    })
+    const result = await klaviyoMcpState({ rpc } as never, tenant)
+    expect(rpc).toHaveBeenCalledWith('klaviyo_mcp_connection_status', {
+      t: tenant
+    })
+    expect(result).toEqual({
+      configured: true,
+      matched: true,
+      authorizedAt: '2026-12-05T10:00:00Z',
+      expiresAt: null
+    })
+    rpc.mockResolvedValueOnce({ data: null, error: { code: '42501' } })
+    expect(await klaviyoMcpState({ rpc } as never, tenant)).toBeNull()
+  })
   it('is "none" before anything is connected', async () => {
     const { db } = database({})
     expect(await klaviyoState(db, tenant)).toEqual({

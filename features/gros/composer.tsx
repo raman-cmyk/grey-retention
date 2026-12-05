@@ -10,22 +10,26 @@ export function Composer({
   chat,
   campaigns,
   references,
+  owner,
   question,
   onQuestion,
   onSend,
   working,
   campaign,
-  onCampaign
+  onCampaign,
+  mcpConnected = false
 }: {
   chat: string | null
   campaigns: readonly { id: string; title: string }[]
   references: readonly { id: string; subject: string }[]
+  owner: boolean
   question: string
   onQuestion: (text: string) => void
   onSend: () => void
   working: boolean
   campaign: string
   onCampaign: (id: string) => void
+  mcpConnected?: boolean
 }) {
   const [intent, setIntent] = useState('edit_goal')
   const [actionsOpen, setActionsOpen] = useState(false)
@@ -48,7 +52,7 @@ export function Composer({
           ref={input}
           id="gros-message"
           name="question"
-          placeholder="Ask about your emails, results, or next move…"
+          placeholder="Ask anything about your brand, analyze results, or create something…"
           value={question}
           maxLength={5000}
           rows={2}
@@ -117,11 +121,25 @@ export function Composer({
                 </option>
               ))}
             </select>
+            <div className="mt-3 text-xs text-[var(--stone)]">
+              {mcpConnected ? (
+                'Klaviyo MCP connected'
+              ) : owner ? (
+                <a
+                  className="text-[var(--forest)] underline"
+                  href="/api/v1/klaviyo-mcp/connect"
+                >
+                  Connect Klaviyo MCP
+                </a>
+              ) : (
+                'Your workspace owner can connect additional Klaviyo tools.'
+              )}
+            </div>
           </div>
         ) : null}
       </form>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-2 text-[11px] text-[var(--stone)]">
-        <span>Saved data · Enter to send · Shift + Enter for a new line</span>
+        <span>Enter to send · Shift + Enter for a new line</span>
         {chat && campaigns.length ? (
           <>
             <button

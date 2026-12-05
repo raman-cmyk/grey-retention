@@ -14,6 +14,11 @@ import {
 import { getServerEnvironment } from '@/lib/env/server'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
+import { mcpRpc } from '@/features/gros/mcp-connection'
+import {
+  mcpStatusSchema,
+  type McpConnectionStatus
+} from '@/features/klaviyo/connections/mcp-state'
 import { listChangeHistory, mergeChanges, type Change } from './change-history'
 
 type Db = SupabaseClient<Database>
@@ -47,6 +52,7 @@ export type SettingsReadModel = {
   /** Owner pick #33: this month's and next month's revenue goals. */
   goal: GoalSettings | null
   klaviyo: KlaviyoState | null
+  mcp?: McpConnectionStatus | null
   /**
    * Active members, invites not yet expired (null for staff, who do not see
    * invites, or when they could not be read), and whether this person may
@@ -154,12 +160,13 @@ export async function settingsReadModel(
       unstable_rethrow(error)
       return null
     })
-  const [offers, goal, klaviyo, team, account] = await Promise.all([
+  const [offers, goal, klaviyo, team, account, mcp] = await Promise.all([
     settle(offersPage(context)),
     settle(goalSettings(db, context)),
     settle(klaviyoState(db, context.tenantId)),
     settle(teamPage(context)),
-    settle(profilePageData())
+    settle(profilePageData()),
+    settle(klaviyoMcpState(db, context.tenantId))
   ])
   const teamReady = team && team.state === 'ready' ? team : null
   // Who changed what is for the owner and managers only: staff read none.
@@ -178,6 +185,7 @@ export async function settingsReadModel(
     offers,
     goal,
     klaviyo,
+    mcp,
     team: teamReady
       ? {
           members: teamReady.members.filter((m) => m.status === 'active')
@@ -198,4 +206,11 @@ export async function settingsReadModel(
     changes: manager ? mergeChanges(history, teamReady?.events ?? null) : null,
     brandKit
   }
+}
+
+/** Authorization metadata only; credentials never enter the page model. */
+export async function klaviyoMcpState(db: Db, tenantId: string) {
+  const r = await mcpRpc(db)('klaviyo_mcp_connection_status', { t: tenantId })
+  if (r.error) return null
+  return mcpStatusSchema.safeParse(r.data).data ?? null
 }

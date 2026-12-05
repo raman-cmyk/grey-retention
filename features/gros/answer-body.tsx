@@ -3,6 +3,7 @@ import type { Route } from 'next'
 import { ArrowUpRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { readAnswer } from './answer'
+import { WorkflowActions } from './workflow-actions'
 
 /** Plain React text only: neither stored answers nor Markdown can inject HTML. */
 function inline(text: string): ReactNode {
@@ -57,11 +58,17 @@ function DataTable({
           <tbody>
             {rows.map((r, i) => (
               <tr key={i} className="border-t border-[var(--line)]">
-                {columns.map((_, j) => (
-                  <td key={j} className="px-4 py-3 align-top">
-                    {inline(r[j] ?? '—')}
+                {r.length > columns.length ? (
+                  <td colSpan={columns.length} className="px-4 py-3 align-top">
+                    {inline(r.join(' | '))}
                   </td>
-                ))}
+                ) : (
+                  columns.map((_, j) => (
+                    <td key={j} className="px-4 py-3 align-top">
+                      {inline(r[j] ?? '—')}
+                    </td>
+                  ))
+                )}
               </tr>
             ))}
           </tbody>
@@ -69,6 +76,31 @@ function DataTable({
       </div>
     </div>
   )
+}
+
+/** Pipes in resource names are data, including escaped pipes and code spans. */
+function tableCells(line: string) {
+  let body = line.trim().replace(/^\|/, '')
+  let escapes = 0
+  for (let i = body.length - 2; i >= 0 && body[i] === '\\'; i--) escapes++
+  if (body.endsWith('|') && escapes % 2 === 0) body = body.slice(0, -1)
+  const cells: string[] = []
+  let cell = '',
+    code = false
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i]!
+    if (c === '\\' && (body[i + 1] === '|' || body[i + 1] === '\\')) {
+      cell += body[++i]
+    } else if (c === '`') {
+      code = !code
+      cell += c
+    } else if (c === '|' && !code) {
+      cells.push(cell.trim())
+      cell = ''
+    } else cell += c
+  }
+  cells.push(cell.trim())
+  return cells
 }
 
 export function MarkdownText({ text }: { text: string }) {
@@ -93,17 +125,11 @@ export function MarkdownText({ text }: { text: string }) {
       line.includes('|') &&
       /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] ?? '')
     ) {
-      const cells = (v: string) =>
-        v
-          .trim()
-          .replace(/^\||\|$/g, '')
-          .split('|')
-          .map((c) => c.trim())
-      const columns = cells(line),
+      const columns = tableCells(line),
         rows: string[][] = []
       i += 2
       while (i < lines.length && lines[i]!.includes('|')) {
-        rows.push(cells(lines[i]!))
+        rows.push(tableCells(lines[i]!))
         i++
       }
       i--
@@ -146,7 +172,15 @@ export function MarkdownText({ text }: { text: string }) {
   return <>{parts}</>
 }
 
-export function AnswerBody({ body }: { body: string }) {
+export function AnswerBody({
+  body,
+  chat,
+  owner = false
+}: {
+  body: string
+  chat?: string
+  owner?: boolean
+}) {
   const answer = readAnswer(body)
   if (!answer)
     return (
@@ -266,6 +300,50 @@ export function AnswerBody({ body }: { body: string }) {
             )
         }
       })}
+      {answer.draft ? (
+        <section
+          aria-label="Email draft"
+          className="my-6 rounded-xl border border-[var(--line)] p-5"
+        >
+          <p className="mb-2 text-xs text-[var(--stone)]">Email draft</p>
+          <h3 className="text-lg font-semibold">{answer.draft.title}</h3>
+          <dl className="my-4 space-y-2 text-sm">
+            <div>
+              <dt className="inline font-medium">Subject: </dt>
+              <dd className="inline">{answer.draft.subject}</dd>
+            </div>
+            <div>
+              <dt className="inline font-medium">Preview: </dt>
+              <dd className="inline">{answer.draft.preview}</dd>
+            </div>
+          </dl>
+          <div className="border-t border-[var(--line)] pt-3">
+            <MarkdownText text={answer.draft.body} />
+          </div>
+          <p className="mt-4 text-xs text-[var(--stone)]">
+            Ask for changes to refine this draft. It has not been sent to
+            Klaviyo.
+          </p>
+        </section>
+      ) : null}
+      {answer.actions?.length ? (
+        <WorkflowActions actions={answer.actions} chat={chat} owner={owner} />
+      ) : null}
+      {answer.work?.length ? (
+        <details className="mt-5 text-xs text-[var(--stone)]">
+          <summary className="cursor-pointer">
+            Show sources and work ({answer.work.length})
+          </summary>
+          <ul className="mt-3 space-y-2">
+            {answer.work.map((step, i) => (
+              <li key={i}>
+                <span className="font-medium">{step.label}</span> ·{' '}
+                {step.detail}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       <p className="mt-5 text-xs leading-5 text-[var(--stone)]">
         {answer.source}
       </p>

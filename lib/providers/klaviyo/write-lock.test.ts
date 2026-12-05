@@ -174,7 +174,8 @@ describe('while Klaviyo is locked (the default)', () => {
       { method: 'GET', url: `${host}/api/campaigns?page[cursor]=x` },
       { method: 'POST', url: `${host}/api/campaign-values-reports` },
       { method: 'POST', url: `${host}/api/flow-values-reports` },
-      { method: 'POST', url: `${host}/api/metric-aggregates` }
+      { method: 'POST', url: `${host}/api/metric-aggregates` },
+      { method: 'POST', url: `${host}/api/ksql-ask` }
     ])
   })
 
@@ -245,11 +246,12 @@ const otherMethods = [
 ]
 
 describe('the lock’s exact allowlist, against tricky addresses and methods', () => {
-  it('lets through only an exact GET on Klaviyo and an exact POST of the three reports', () => {
+  it('lets through only an exact GET on Klaviyo and an exact POST of the read-only reports', () => {
     expect(reportQuestionPaths).toEqual([
       '/api/campaign-values-reports',
       '/api/flow-values-reports',
-      '/api/metric-aggregates'
+      '/api/metric-aggregates',
+      '/api/ksql-ask'
     ])
     for (const path of reportQuestionPaths) {
       expect(readOnlyRequest('POST', `${host}${path}`)).toBe(true)
@@ -327,7 +329,7 @@ describe('the lock’s exact allowlist, against tricky addresses and methods', (
     // Reads still go out.
     await send('GET', `${host}/api/accounts`)
     for (const path of reportQuestionPaths) await send('POST', `${host}${path}`)
-    expect(fetch).toHaveBeenCalledTimes(4)
+    expect(fetch).toHaveBeenCalledTimes(5)
   })
 })
 

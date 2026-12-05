@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { login } from './accounts'
 import { ask, firstCampaign, startChat } from './chats'
+import { newOwner } from './new-owner'
 
 test('UC-11 creator-private/shared chats and actor-bound confirmed draft edits persist', async ({
   page
@@ -25,7 +26,9 @@ test('UC-11 creator-private/shared chats and actor-bound confirmed draft edits p
   await ask(page, { campaign, question })
   await expect(page.getByText(question, { exact: true })).toBeVisible()
   await page.reload()
-  await expect(page.getByText(/Next step:/)).toBeVisible()
+  await expect(
+    page.getByText(/AI assistant is not connected to a model yet/).last()
+  ).toBeVisible()
   const sharedTitle = `Synthetic shared ${info.project.name}`
   await startChat(page, sharedTitle, 'shared')
   const chat = page.getByRole('region', { name: sharedTitle, exact: true })
@@ -228,31 +231,39 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
   await expect(question).toContainText('Open')
 })
 
-test('Ask GROS prompt creates a private conversation with rich answers that survive refresh', async ({
+test('Ask GROS saves open-ended questions and reports an unavailable model honestly across refresh', async ({
   page
 }, info) => {
-  await login(page)
+  await newOwner(page, { prefix: 'gros', name: 'Assistant test studio' })
   await page.goto('/gros')
   await expect(
     page.getByRole('heading', { name: 'What are we growing today?' })
   ).toBeVisible()
   await expect(page.getByLabel('Chat name', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('Campaign', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: /Review my emails/ }).click()
+  await page
+    .getByLabel('Your question', { exact: true })
+    .fill('What was the LTV of the last two months?')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page).toHaveURL(/\/gros\?chat=/)
-  await expect(page.getByRole('table')).toBeVisible()
+  await expect(
+    page.getByText(/AI assistant is not connected to a model yet/)
+  ).toBeVisible()
   await expect(
     page.getByText('Private · Started by you', { exact: true })
   ).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('table')).toBeVisible()
+  await expect(
+    page.getByText(/AI assistant is not connected to a model yet/)
+  ).toBeVisible()
   await page
     .getByLabel('Your question', { exact: true })
-    .fill('Explain the email workflow')
+    .fill('Compare that with the previous period')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(
-    page.getByText('From idea to results', { exact: true })
+    page
+      .getByRole('list', { name: 'Messages', exact: true })
+      .getByText('Compare that with the previous period', { exact: true })
   ).toBeVisible()
   expect(
     await page.evaluate(

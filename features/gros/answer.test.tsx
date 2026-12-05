@@ -1,5 +1,6 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+vi.mock('./workflow-actions', () => ({ WorkflowActions: () => null }))
 import { AnswerBody } from './answer-body'
 import { answerPlainText, readAnswer } from './answer'
 import { workspaceAnswer, type AnswerContext } from './workspace-answer'
@@ -132,6 +133,39 @@ describe('Rich GROS replies', () => {
     expect(screen.getByRole('table')).toBeInTheDocument()
     expect(container.querySelector('script')).toBeNull()
     expect(container.querySelector('strong')).toHaveTextContent('Great')
+  })
+  it('keeps escaped and code-span pipes inside flow names without shifting their status', () => {
+    render(
+      <AnswerBody
+        body={
+          '| Flow | Status |\n| --- | --- |\n| Sample \\| Welcome | Live |\n| `Sample | Recovery` | Draft |'
+        }
+      />
+    )
+    const rows = screen.getAllByRole('row')
+    expect(
+      within(rows[1]!)
+        .getAllByRole('cell')
+        .map((c) => c.textContent)
+    ).toEqual(['Sample | Welcome', 'Live'])
+    expect(
+      within(rows[2]!)
+        .getAllByRole('cell')
+        .map((c) => c.textContent)
+    ).toEqual(['Sample | Recovery', 'Draft'])
+  })
+  it('preserves every value when a generated row contains unescaped extra separators', () => {
+    render(
+      <AnswerBody
+        body={
+          '| Flow | Status |\n| --- | --- |\n| Sample | Email | Welcome | Live |'
+        }
+      />
+    )
+    const cells = within(screen.getAllByRole('row')[1]!).getAllByRole('cell')
+    expect(cells).toHaveLength(1)
+    expect(cells[0]).toHaveAttribute('colspan', '2')
+    expect(cells[0]).toHaveTextContent('Sample | Email | Welcome | Live')
   })
   it('rejects untrusted rich payloads, unsafe links, nonfinite charts, and malformed JSON', () => {
     expect(readAnswer('{bad')).toBeNull()

@@ -189,3 +189,11 @@ Owner requested removal of Brands like yours and a redesign of this specific sec
 ### GROS-INS-011 — Hover to read long emails (5 Dec 2026)
 
 Owner requests automatic upward movement of email previews on hover. Implemented in `codex/inspiration-hover-scroll`: card-contained scroll that resets on leave, retains click-to-open and respects reduced motion. Originals, screenshots and text are covered without reloading source documents. See `handoffs/GROS-INS-011.md`; release checks and live review follow verification.
+
+### 5 December 2026 — Ask GROS capability upgrade
+
+Approved: test Composer, replace the narrow canned replies, support analytics and follow-ups, and design the chat around useful work. GROS-CHAT-011 implements the assistant and tools. Composer testing: one LTV prompt completed; the account then reached its weekly limit. Full Composer invocation is not a verified public capability. Klaviyo MCP OAuth still requires the account owner to authorize it.
+
+### 5 December 2026 — Klaviyo MCP in Connections
+
+Approved: add a Klaviyo MCP connection system alongside API access in Connections/Settings, with owner authorization, connection status and management. GROS-CONN-001 is deployed in PR #709; the live authorization callback and matched-account status are verified. A verification follow-up, GROS-CHAT-012, fixes literal pipes in assistant table values under the existing chat-upgrade scope.

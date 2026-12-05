@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import { validChatId } from './params'
 import { conversationReferenceChoices } from './reference-choices'
+import { mcpRpc } from './mcp-connection'
 
 /**
  * What Ask GROS shows (UI-ASK): the chats this member may see (their own
@@ -27,6 +28,7 @@ export type ChatMessage = {
   /** A member's message: written by this member. */
   byYou: boolean
   body: string
+  turn?: string
 }
 
 export type ProposalStatus = 'pending' | 'confirmed' | 'rejected' | 'expired'
@@ -74,6 +76,7 @@ export type AskView =
       missing: boolean
       campaigns: { id: string; title: string }[]
       references: { id: string; subject: string }[]
+      mcpConnected?: boolean
     }
 
 type Conversation = Pick<
@@ -82,7 +85,7 @@ type Conversation = Pick<
 >
 type MessageRow = Pick<
   Database['public']['Tables']['chat_messages']['Row'],
-  'id' | 'role' | 'actor_id' | 'body' | 'message_index'
+  'id' | 'role' | 'actor_id' | 'body' | 'message_index' | 'evidence'
 >
 type ProposalRow = Pick<
   Database['public']['Tables']['chat_proposals']['Row'],
@@ -212,7 +215,7 @@ export async function askReadModel(
       const [messages, proposals] = await Promise.all([
         db
           .from('chat_messages')
-          .select('id,role,actor_id,body,message_index')
+          .select('id,role,actor_id,body,message_index,evidence')
           .eq('tenant_id', tenant)
           .eq('conversation_id', active.id)
           .lt('message_index', before ?? Number.MAX_SAFE_INTEGER)
@@ -238,7 +241,14 @@ export async function askReadModel(
           id: m.id,
           fromGros: m.role === 'assistant',
           byYou: m.role !== 'assistant' && m.actor_id === context.userId,
-          body: m.body
+          body: m.body,
+          ...(m.evidence &&
+          typeof m.evidence === 'object' &&
+          !Array.isArray(m.evidence) &&
+          m.evidence.source === 'gros_agent' &&
+          validChatId(m.evidence.turn)
+            ? { turn: validChatId(m.evidence.turn)! }
+            : {})
         })),
         earlier:
           oldest && oldest.message_index > 1 ? oldest.message_index : null,
@@ -248,6 +258,11 @@ export async function askReadModel(
         )
       }
     }
+    let mcpConnected = false
+    try {
+      const mcp = await mcpRpc(db)('klaviyo_mcp_status', { t: tenant })
+      mcpConnected = !mcp.error && mcp.data === true
+    } catch {}
     return {
       kind: 'ready',
       owner: context.tenantRole === 'owner',
@@ -261,7 +276,8 @@ export async function askReadModel(
       references: (references.data ?? []).map((r) => ({
         id: r.id,
         subject: r.subject
-      }))
+      })),
+      ...(mcpConnected ? { mcpConnected: true } : {})
     }
   } catch {
     return { kind: 'unread', reason: unreadReason }

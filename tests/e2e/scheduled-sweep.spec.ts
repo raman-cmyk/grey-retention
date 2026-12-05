@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { test, expect, type APIRequestContext } from '@playwright/test'
@@ -30,33 +30,50 @@ async function signIn(email: string, password: string) {
   return { db, tenant: context.data[0].tenant_id as string }
 }
 
-/**
- * A queued health check of its own, so each proof job is distinct (the
- * daily one is one per workspace and day). The sweep runs it through the
- * same lease, retry and finish path as every workspace job.
- */
-async function queueJob({
+async function queueCopy({
   db,
   tenant
 }: {
   db: SupabaseClient
   tenant: string
 }) {
-  const user = await db.auth.getUser()
-  expect(user.error).toBeNull()
-  const inserted = await serviceClient()
-    .from('job_runs')
-    .insert({
-      tenant_id: tenant,
-      kind: 'ops.health',
-      idempotency_key: `sweep-proof:${randomUUID()}`,
-      input: { date: new Date().toISOString().slice(0, 10) },
-      created_by: user.data.user!.id
-    })
+  const audience = await db
+    .from('audiences')
     .select('id')
+    .eq('tenant_id', tenant)
+    .limit(1)
     .single()
-  expect(inserted.error).toBeNull()
-  return { job: inserted.data!.id as string }
+  expect(audience.error).toBeNull()
+  const saved = await db.rpc('save_campaign', {
+    t: tenant,
+    input: {
+      title: `Scheduled sweep proof ${randomUUID()}`,
+      goal: 'Original synthetic scheduler evidence. No offer or factual claim.',
+      // Each proof campaign in its own far-future week, so retries never
+      // hit the workspace's weekly send cap (5 per audience).
+      planned_at: new Date(
+        Date.now() + (400 + 7 * randomInt(0, 300)) * 86400000
+      ).toISOString(),
+      channel: 'email_text',
+      audience_id: audience.data!.id,
+      reference_notes: ''
+    }
+  })
+  expect(saved.error).toBeNull()
+  const campaign = saved.data as string
+  const approved = await db.rpc('approve_calendar', {
+    t: tenant,
+    target_id: campaign,
+    expected_revision: 1
+  })
+  expect(approved.error).toBeNull()
+  const job = await db.rpc('enqueue_copy', {
+    t: tenant,
+    campaign,
+    expected_revision: 1
+  })
+  expect(job.error).toBeNull()
+  return { campaign, job: job.data as string }
 }
 
 const sweep = (request: APIRequestContext, authorization?: string) =>
@@ -132,15 +149,15 @@ test('STAB-001 scheduled sweep finishes queued work once per job across workspac
   expect((await sweep(request, 'Bearer not-the-secret')).status()).toBe(401)
   expect((await sweep(request, `Basic ${secret}`)).status()).toBe(401)
 
-  // Two real workspaces with queued jobs.
+  // Two real workspaces with queued copy jobs.
   const owner = await signIn(accounts.owner!.email, accounts.owner!.password)
   const other = await signIn(accounts.other!.email, accounts.other!.password)
   expect(owner.tenant).not.toBe(other.tenant)
   await drain(request, secret)
   const jobs = [
-    await queueJob(owner),
-    await queueJob(owner),
-    await queueJob(other)
+    await queueCopy(owner),
+    await queueCopy(owner),
+    await queueCopy(other)
   ]
 
   // A paused workspace keeps its queued work untouched.
@@ -224,17 +241,17 @@ test('STAB-001 scheduled sweep finishes queued work once per job across workspac
   }
   expect(inboxStates).toContain('done')
 
-  for (const { job } of jobs) {
-    const run = await admin
-      .from('job_runs')
-      .select('status,attempt,checkpoint')
-      .eq('id', job)
-      .single()
-    expect(run.data).toMatchObject({
-      status: 'succeeded',
-      attempt: 1,
-      checkpoint: { synthetic: true }
-    })
+  for (const { job, campaign } of jobs) {
+    const [run, content] = await Promise.all([
+      admin.from('job_runs').select('status,attempt').eq('id', job).single(),
+      admin
+        .from('campaign_content')
+        .select('id', { count: 'exact', head: true })
+        .eq('campaign_id', campaign)
+        .eq('revision', 2)
+    ])
+    expect(run.data).toEqual({ status: 'succeeded', attempt: 1 })
+    expect(content.count).toBe(1)
   }
   const pausedJobs = await admin
     .from('job_runs')
@@ -260,9 +277,9 @@ test('STAB-001 scheduled sweep retries failed jobs and recovers crashed workers'
   const secret = localSecret()
   const owner = await signIn(accounts.owner!.email, accounts.owner!.password)
   await drain(request, secret)
-  const retried = await queueJob(owner),
-    crashed = await queueJob(owner),
-    exhausted = await queueJob(owner)
+  const retried = await queueCopy(owner),
+    crashed = await queueCopy(owner),
+    exhausted = await queueCopy(owner)
   const past = new Date(Date.now() - 60_000).toISOString()
   const setJob = async (id: string, values: Record<string, unknown>) =>
     expect(
@@ -295,26 +312,42 @@ test('STAB-001 scheduled sweep retries failed jobs and recovers crashed workers'
   expect(response.status()).toBe(200)
   expect(await response.json()).toMatchObject({ failed: 0 })
 
-  const state = async ({ job }: { job: string }) =>
-    (
-      await admin
+  const state = async ({
+    job,
+    campaign
+  }: {
+    job: string
+    campaign: string
+  }) => {
+    const [run, content] = await Promise.all([
+      admin
         .from('job_runs')
         .select('status,attempt,error_code')
         .eq('id', job)
-        .single()
-    ).data
+        .single(),
+      admin
+        .from('campaign_content')
+        .select('id', { count: 'exact', head: true })
+        .eq('campaign_id', campaign)
+        .eq('revision', 2)
+    ])
+    return { ...run.data, versions: content.count }
+  }
   expect(await state(retried)).toMatchObject({
     status: 'succeeded',
-    attempt: 2
+    attempt: 2,
+    versions: 1
   })
   expect(await state(crashed)).toMatchObject({
     status: 'succeeded',
-    attempt: 2
+    attempt: 2,
+    versions: 1
   })
   expect(await state(exhausted)).toEqual({
     status: 'failed',
     attempt: 4,
-    error_code: 'stale_lease'
+    error_code: 'stale_lease',
+    versions: 0
   })
 })
 
@@ -478,16 +511,22 @@ test('INB-002 a sample inbox email keeps its images and its 600px screenshot sho
     )
   }
 
-  // The sample newsletter now counts as one of the brand's emails, on its
-  // row in Brands you follow (GROS-INS-010 shows the count, not how often
-  // it sends).
+  // Manage brands shows the saved email count and opens that collection.
   await page.reload()
   await page.getByText('Manage brands', { exact: true }).click()
   const northwind = page
     .getByRole('list', { name: 'Brands you follow' })
     .getByRole('listitem')
     .filter({ hasText: 'northwind.example' })
-  await expect(northwind).toContainText(/[1-9]\d* emails?/)
+  const collection = northwind.getByRole('link', {
+    name: 'View 1 email from northwind.example',
+    exact: true
+  })
+  await expect(collection).toHaveText('1 email')
+  await expect(collection).toHaveAttribute(
+    'href',
+    '/inspiration?brand=northwind.example'
+  )
   await expect(northwind).toContainText('Sample')
 
   // Another workspace cannot read it.
