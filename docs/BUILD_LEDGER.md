@@ -37,7 +37,9 @@ Not blocking anything: built without it, and it would add to what already works.
 
 GROS-INS-011 — review, codex/inspiration-hover-scroll: scroll long email thumbnails upward while hovered, reset on leave, preserve click-to-open and lazy frames, honor reduced motion. Owns Inspiration gallery, isolated scrolling helper and regression checks.
 
-GROS-CONN-001 — in progress, codex/klaviyo-mcp-connections, Codex: owner-authorized Klaviyo MCP connection management in Settings/Connections; API and MCP status, scoped OAuth return, reconnect and race-safe local disconnect.
+GROS-CHAT-012 — in progress, codex/gros-table-values, Codex: preserve literal pipes and all data in assistant table cells; a live MCP authorization verification exposed flow names being split and clipped.
+
+GROS-CONN-001 — done, codex/klaviyo-mcp-connections, Codex: owner-authorized Klaviyo MCP connection management in Settings/Connections; API and MCP status, scoped OAuth return, reconnect and race-safe local disconnect.
 
 GROS-CHAT-011 — review, codex/ask-gros-agent, Codex: replace fixed saved-data replies with durable, metered tool-using conversations, native Klaviyo analytics, conversation context and inspectable drafts. Owner requested Composer testing and broad chat redesign. Owns features/gros, scoped provider adapters, chat routes, additive queue RPCs and regression tests. Existing write locks and revision-bound actions remain authoritative.
 
@@ -5295,3 +5297,7 @@ GROS-CHAT-011 follow-up evidence/recovery: PR #707 is deployed as `784005e` afte
 ### 2026-12-05 — GROS-CONN-001 — Klaviyo MCP in Connections
 
 Status: in review; Codex, codex/klaviyo-mcp-connections. Groups Klaviyo API and MCP in Settings Connections, with authorization status, live-API prerequisite, owner connect/reconnect/disconnect, provider cancellation/account-mismatch notices and a bounded internal OAuth return. Adds an owner-only disconnect RPC, non-locking safe metadata read, and authorization-generation guards against late OAuth callbacks and refreshes overwriting a reconnect. Existing grants are preserved and bound to a generation; tokens stay in Vault. Migration 118 is selected after main 117 and is rechecked at merge. See handoff `docs/handoffs/GROS-CONN-001.md`. Hosted SQL/browser verification and live consent review follow publication.
+
+### 2026-12-05 — GROS-CHAT-012 — Preserve table values
+
+Status: in review; Codex, codex/gros-table-values. Live MCP activation completed, but a read-only flow-list check exposed names containing literal pipes being split into extra table cells; the renderer discarded cells beyond the header count. The parser now handles escaped pipes and code spans, and malformed overflow rows retain every value in one spanning cell instead of guessing column assignments. The assistant is instructed to escape literal pipes. Two rendering regressions cover correct cell/status alignment and lossless overflow. No database, permission or provider-default change. Hosted checks and production display verification follow publication.

@@ -58,11 +58,17 @@ function DataTable({
           <tbody>
             {rows.map((r, i) => (
               <tr key={i} className="border-t border-[var(--line)]">
-                {columns.map((_, j) => (
-                  <td key={j} className="px-4 py-3 align-top">
-                    {inline(r[j] ?? '—')}
+                {r.length > columns.length ? (
+                  <td colSpan={columns.length} className="px-4 py-3 align-top">
+                    {inline(r.join(' | '))}
                   </td>
-                ))}
+                ) : (
+                  columns.map((_, j) => (
+                    <td key={j} className="px-4 py-3 align-top">
+                      {inline(r[j] ?? '—')}
+                    </td>
+                  ))
+                )}
               </tr>
             ))}
           </tbody>
@@ -70,6 +76,31 @@ function DataTable({
       </div>
     </div>
   )
+}
+
+/** Pipes in resource names are data, including escaped pipes and code spans. */
+function tableCells(line: string) {
+  let body = line.trim().replace(/^\|/, '')
+  let escapes = 0
+  for (let i = body.length - 2; i >= 0 && body[i] === '\\'; i--) escapes++
+  if (body.endsWith('|') && escapes % 2 === 0) body = body.slice(0, -1)
+  const cells: string[] = []
+  let cell = '',
+    code = false
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i]!
+    if (c === '\\' && (body[i + 1] === '|' || body[i + 1] === '\\')) {
+      cell += body[++i]
+    } else if (c === '`') {
+      code = !code
+      cell += c
+    } else if (c === '|' && !code) {
+      cells.push(cell.trim())
+      cell = ''
+    } else cell += c
+  }
+  cells.push(cell.trim())
+  return cells
 }
 
 export function MarkdownText({ text }: { text: string }) {
@@ -94,17 +125,11 @@ export function MarkdownText({ text }: { text: string }) {
       line.includes('|') &&
       /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] ?? '')
     ) {
-      const cells = (v: string) =>
-        v
-          .trim()
-          .replace(/^\||\|$/g, '')
-          .split('|')
-          .map((c) => c.trim())
-      const columns = cells(line),
+      const columns = tableCells(line),
         rows: string[][] = []
       i += 2
       while (i < lines.length && lines[i]!.includes('|')) {
-        rows.push(cells(lines[i]!))
+        rows.push(tableCells(lines[i]!))
         i++
       }
       i--
