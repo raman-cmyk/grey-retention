@@ -92,4 +92,53 @@ describe('GROS assistant contracts', () => {
     expect(answer.length).toBeLessThanOrEqual(8000)
     expect(readAnswer(answer)).not.toBeNull()
   })
+  it('accounts for JSON escaping and workflow proposals when saving a long draft', () => {
+    const draft = {
+      title: 'A customer note',
+      subject: 'A useful idea',
+      preview: 'One thing to try',
+      body: 'A complete draft.\n'.repeat(190)
+    }
+    const answer = JSON.stringify(
+      finalAnswer(
+        {
+          message: 'A quoted explanation: "try this".\n'.repeat(145),
+          tools: [],
+          followUps: Array.from({ length: 3 }, () => 'f'.repeat(200)),
+          draft,
+          actions: Array.from({ length: 2 }, () => ({
+            kind: 'change_goal' as const,
+            campaign: '00000000-0000-4000-8000-000000000001',
+            run: null,
+            slot: null,
+            value: 'g'.repeat(1000)
+          }))
+        },
+        emptyCheckpoint()
+      )
+    )
+    expect(answer.length).toBeLessThanOrEqual(8000)
+    expect(readAnswer(answer)?.draft).toEqual(draft)
+  })
+  it('saves a valid answer even when every draft field needs JSON escaping', () => {
+    const answer = JSON.stringify(
+      finalAnswer(
+        {
+          message: 'A draft for you.',
+          tools: [],
+          followUps: [],
+          actions: [],
+          draft: {
+            title: '"'.repeat(120),
+            subject: '"'.repeat(200),
+            preview: '"'.repeat(250),
+            body: '"'.repeat(3500)
+          }
+        },
+        emptyCheckpoint()
+      )
+    )
+    expect(answer.length).toBeLessThanOrEqual(8000)
+    expect(readAnswer(answer)?.draft?.body).toContain('Draft shortened')
+  })
 })

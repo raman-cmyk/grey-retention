@@ -128,7 +128,43 @@ export function finalAnswer(
       }
     ]
   }
+  // Escaped quotes/newlines and action payloads also consume stored space.
+  // Drop optional suggestions before shortening the requested work itself.
+  const fits = () => JSON.stringify(answer).length <= 7900
+  if (!fits()) delete answer.work
+  if (!fits()) delete answer.followUps
+  if (!fits()) delete answer.actions
+  if (!fits()) {
+    const message = answer.blocks[0]
+    if (message.type === 'text')
+      fitText(message.text, (text) => (message.text = text), fits)
+  }
+  if (!fits() && answer.draft) {
+    const draft = answer.draft
+    fitText(
+      draft.body,
+      (text) => (draft.body = text),
+      fits,
+      '\n\n[Draft shortened. Ask me to continue.]'
+    )
+  }
   return answerSchema.parse(answer)
+}
+function fitText(
+  original: string,
+  assign: (text: string) => void,
+  fits: () => boolean,
+  suffix = '\n\n[Answer shortened. Ask me to continue.]'
+) {
+  let low = 0,
+    high = original.length
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2)
+    assign(original.slice(0, middle) + suffix)
+    if (fits()) low = middle
+    else high = middle - 1
+  }
+  assign(low ? original.slice(0, low) + suffix : '')
 }
 function toolDetail(value: unknown) {
   if (
