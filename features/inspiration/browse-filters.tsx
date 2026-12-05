@@ -17,6 +17,24 @@ export function BrowseFilters({
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  const navigate = (data: FormData) => {
+    const params = new URLSearchParams()
+    for (const key of ['source', 'show', 'brand', 'q']) {
+      const value = String(data.get(key) ?? '').trim()
+      if (
+        value &&
+        !(key === 'source' && value === 'competitors') &&
+        !(key === 'show' && value === 'all')
+      )
+        params.set(key, value)
+    }
+    const query = params.toString()
+    startTransition(() =>
+      router.push((query ? `/inspiration?${query}` : '/inspiration') as Route, {
+        scroll: false
+      })
+    )
+  }
   return (
     <form
       role="search"
@@ -25,24 +43,7 @@ export function BrowseFilters({
       aria-busy={pending}
       onSubmit={(event) => {
         event.preventDefault()
-        const data = new FormData(event.currentTarget)
-        const params = new URLSearchParams()
-        for (const key of ['source', 'show', 'brand', 'q']) {
-          const value = String(data.get(key) ?? '').trim()
-          if (
-            value &&
-            !(key === 'source' && value === 'competitors') &&
-            !(key === 'show' && value === 'all')
-          )
-            params.set(key, value)
-        }
-        const query = params.toString()
-        startTransition(() =>
-          router.push(
-            (query ? `/inspiration?${query}` : '/inspiration') as Route,
-            { scroll: false }
-          )
-        )
+        navigate(new FormData(event.currentTarget))
       }}
       className="flex flex-wrap items-end gap-3"
     >
@@ -75,8 +76,22 @@ export function BrowseFilters({
         </span>
         <select
           name="brand"
-          value={selection.brand ?? ''}
-          onChange={(event) => event.currentTarget.form?.requestSubmit()}
+          key={[
+            selection.source,
+            selection.show,
+            selection.brand ?? '',
+            selection.q ?? ''
+          ].join(':')}
+          defaultValue={selection.brand ?? ''}
+          onChange={(event) => {
+            const select = event.currentTarget
+            if (!select.form) return
+            const data = new FormData(select.form)
+            // Capture the choice in this event instead of depending on a
+            // second submit event and a controlled select being restored.
+            data.set('brand', select.value)
+            navigate(data)
+          }}
           className="type-body h-[var(--control-sm)] w-full max-w-[18rem] rounded-[var(--radius-sm)] bg-[var(--mist)] px-3"
         >
           <option value="">All brands</option>

@@ -65,3 +65,82 @@ it('restores the visible search when navigation supplies a new selection, includ
   )
   expect(screen.getByRole('searchbox')).toHaveValue('')
 })
+
+it('keeps a newly chosen brand visible while the navigation is pending and restores it on Back', async () => {
+  const user = userEvent.setup()
+  const selection = {
+    source: 'niche' as const,
+    show: 'design' as const,
+    brand: null
+  }
+  const { rerender } = render(
+    <BrowseFilters selection={selection} brands={brands} />
+  )
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Brand' }),
+    'cedar.example'
+  )
+  expect(screen.getByRole('combobox', { name: 'Brand' })).toHaveValue(
+    'cedar.example'
+  )
+  expect(mocks.push).toHaveBeenCalledWith(
+    '/inspiration?source=niche&show=design&brand=cedar.example',
+    { scroll: false }
+  )
+  rerender(
+    <BrowseFilters
+      selection={{ ...selection, brand: 'cedar.example' }}
+      brands={brands}
+    />
+  )
+  rerender(<BrowseFilters selection={selection} brands={brands} />)
+  expect(screen.getByRole('combobox', { name: 'Brand' })).toHaveValue('')
+})
+
+it('clears the brand immediately while keeping the typed search and collection', async () => {
+  const user = userEvent.setup()
+  render(
+    <BrowseFilters
+      selection={{
+        source: 'niche',
+        show: 'text',
+        brand: 'cedar.example',
+        shown: 48
+      }}
+      brands={brands}
+    />
+  )
+  await user.type(screen.getByRole('searchbox'), 'gift ideas')
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Brand' }), '')
+  expect(mocks.push).toHaveBeenCalledWith(
+    '/inspiration?source=niche&show=text&q=gift+ideas',
+    { scroll: false }
+  )
+  expect(screen.getByRole('combobox', { name: 'Brand' })).toHaveValue('')
+})
+
+it('does not retain a pending brand choice when the customer switches collections', async () => {
+  const user = userEvent.setup()
+  const selection = {
+    source: 'niche' as const,
+    show: 'all' as const,
+    brand: null
+  }
+  const { rerender } = render(
+    <BrowseFilters selection={selection} brands={brands} />
+  )
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Brand' }),
+    'cedar.example'
+  )
+  expect(screen.getByRole('combobox', { name: 'Brand' })).toHaveValue(
+    'cedar.example'
+  )
+  rerender(
+    <BrowseFilters
+      selection={{ ...selection, source: 'picks' }}
+      brands={brands}
+    />
+  )
+  expect(screen.getByRole('combobox', { name: 'Brand' })).toHaveValue('')
+})

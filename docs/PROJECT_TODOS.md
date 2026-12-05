@@ -161,3 +161,7 @@ GROS-ADM-006 — implemented, in review: rethink Admin → Inbox around automati
 ### 5 December 2026 (Inspiration customer journey)
 
 [GROS-INS-007](handoffs/GROS-INS-007.md) — implemented, in review: rebuild Inspiration around finding an email, reading its original design and starting a campaign. Prioritize browsing, searchable collections, useful filters, full previews and clear next steps. Brand setup and secondary tools should no longer push the emails below the fold.
+
+### 5 December 2026 (live Inspiration verification)
+
+[GROS-INS-008](handoffs/GROS-INS-008.md) — implemented, in review: production walkthrough found the brand dropdown resetting; fix immediate selection and verify it on the live app. Other verified steps: search/recovery, original previews, phone width, next/previous, retained filters and campaign handoff.
