@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { login } from './accounts'
 import { ask, firstCampaign, startChat } from './chats'
+import { newOwner } from './new-owner'
 
 test('UC-11 creator-private/shared chats and actor-bound confirmed draft edits persist', async ({
   page
@@ -26,7 +27,7 @@ test('UC-11 creator-private/shared chats and actor-bound confirmed draft edits p
   await expect(page.getByText(question, { exact: true })).toBeVisible()
   await page.reload()
   await expect(
-    page.getByText(/AI assistant is not connected to a model yet/)
+    page.getByText(/AI assistant is not connected to a model yet/).last()
   ).toBeVisible()
   const sharedTitle = `Synthetic shared ${info.project.name}`
   await startChat(page, sharedTitle, 'shared')
@@ -233,7 +234,7 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
 test('Ask GROS saves open-ended questions and reports an unavailable model honestly across refresh', async ({
   page
 }, info) => {
-  await login(page)
+  await newOwner(page, { prefix: 'gros', name: 'Assistant test studio' })
   await page.goto('/gros')
   await expect(
     page.getByRole('heading', { name: 'What are we growing today?' })

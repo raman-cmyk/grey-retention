@@ -16,7 +16,7 @@ The optional remote Klaviyo MCP connection uses OAuth with dynamic registration 
 
 ## Validation
 
-Production build, formatting, lint and typecheck pass locally. Full unit run: 5,325 passed and 35 existing skips, with the pre-existing loopback HTTPS timeout and one new agent-name registry failure. The missing display name is fixed and its focused suite passes with the assistant/provider checks (74 tests). SQL privacy, idempotency, lease and OAuth tests are included and require hosted CI because Docker is unavailable. Final CI/browser evidence will be appended before release.
+Production build, formatting, lint and typecheck pass locally. Hosted CI and database checks passed on revision `2529434`; the first hosted unit run passed 5,334 tests with 35 existing skips. Focused assistant/provider checks (74 tests) and the final escaped-answer/worker regression suite (17 tests) pass locally. The browser run caught an ambiguous assertion matching two valid replies; retries then hit the admission limit. The existing history journey also sent 51 metered questions. The corrected journeys wait for completed replies, isolate the open-ended test in a fresh local workspace, and seed pagination history only on the disposable loopback database. A SQL assertion verifies that the seventh metered question within a minute is rejected. Final hosted verification is pending; Docker is unavailable locally.
 
 ## Practical limits
 

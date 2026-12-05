@@ -25,6 +25,8 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001'
 select is(public.gros_turn_status('00000000-0000-4000-8000-000000000101',(current_setting('test.turn')::jsonb->>'id')::uuid)->>'status','succeeded','creator sees completed reply');
 select is(public.gros_turn_status('00000000-0000-4000-8000-000000000101',(current_setting('test.turn')::jsonb->>'id')::uuid)->>'body','A supported, explained answer','answer replaces the placeholder');
 select lives_ok($$select public.begin_gros_turn('00000000-0000-4000-8000-000000000101','22222222-2222-4222-8222-222222222222','Compare revenue instead',(current_setting('test.turn')::jsonb->>'chat')::uuid)$$,'follow-up continues after completion');
+select public.begin_gros_turn('00000000-0000-4000-8000-000000000101',gen_random_uuid(),'Another permitted question') from generate_series(1,4);
+select throws_ok($$select public.begin_gros_turn('00000000-0000-4000-8000-000000000101',gen_random_uuid(),'Seventh question')$$,'23514',null,'the seventh metered question in a minute is refused');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',true);
 select throws_ok($$select public.gros_turn_status('00000000-0000-4000-8000-000000000101',(current_setting('test.turn')::jsonb->>'id')::uuid)$$,'42501',null,'other tenants cannot poll replies');
 set local role anon;
