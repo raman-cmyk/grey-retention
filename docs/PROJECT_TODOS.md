@@ -165,3 +165,7 @@ GROS-ADM-006 — implemented, in review: rethink Admin → Inbox around automati
 ### 5 December 2026 (live Inspiration verification)
 
 [GROS-INS-008](handoffs/GROS-INS-008.md) — implemented, in review: production walkthrough found the brand dropdown resetting; fix immediate selection and verify it on the live app. Other verified steps: search/recovery, original previews, phone width, next/previous, retained filters and campaign handoff.
+
+### GROS-PERF-001 — Click responsiveness (5 Dec 2026)
+
+Owner request: make GROS react promptly after clicks. Implemented in `codex/gros-click-performance`: immediate navigation/action feedback, bounded reuse of authorized sanitized original previews, and parallel niche reads. Format/lint/types/build pass; full suite has 5,288 passing tests and one unchanged local HTTPS test timeout. CI and live response verification remain pending.

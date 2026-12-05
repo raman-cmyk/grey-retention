@@ -248,6 +248,27 @@ describe('inspirationReadModel: Your niche (GROS-INS-002)', () => {
 })
 
 describe('inspirationReadModel (UI-INSa)', () => {
+  it('starts authorized niche emails without waiting for the followed-brand library', async () => {
+    let finish!: (value: ReferenceLibraryData) => void
+    mocks.createClient.mockResolvedValue({})
+    mocks.createServiceClient.mockReturnValue({})
+    mocks.referenceLibrary.mockReturnValue(
+      new Promise<ReferenceLibraryData>((resolve) => {
+        finish = resolve
+      })
+    )
+    mocks.readCompetitorSuggestions.mockResolvedValue(suggestions)
+    mocks.nicheEmails.mockResolvedValue([])
+    const reading = inspirationReadModel(context, {
+      source: 'niche',
+      show: 'all',
+      brand: null
+    })
+    await waitFor(() => expect(mocks.nicheEmails).toHaveBeenCalledOnce())
+    finish(library())
+    expect((await reading).unread).toEqual([])
+  })
+
   it('reads the library for the session’s workspace and the suggestions after its own profile read', async () => {
     const db = { member: true }
     const service = { service: true }

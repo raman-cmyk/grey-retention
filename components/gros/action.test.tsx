@@ -35,8 +35,10 @@ describe('ActionButton (UI-HOMEb)', () => {
     // While it runs: the same words, and it cannot be pressed again.
     await waitFor(() => expect(button).toBeDisabled())
     expect(button).toHaveTextContent('Create email')
+    expect(screen.getByRole('status')).toHaveTextContent('Working…')
     finish({ error: 'Only this workspace’s owner creates emails.' })
     await waitFor(() => expect(button).toBeEnabled())
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(button).toHaveAccessibleDescription(
       'Only this workspace’s owner creates emails.'
     )
