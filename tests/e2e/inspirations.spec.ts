@@ -50,6 +50,9 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   ).toBeVisible()
   await expect(page.locator('details')).not.toHaveAttribute('open')
   await page.getByText('Manage brands', { exact: true }).click()
+  await expect(
+    page.getByRole('region', { name: 'Brands like yours' })
+  ).toHaveCount(0)
   const followed = page.getByRole('region', { name: 'Brands you follow' })
   await expect(followed.getByText('No brands followed yet.')).toBeVisible()
   await expect(
@@ -134,7 +137,7 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   await page.getByText('Manage brands', { exact: true }).click()
 
   // Stop: its emails leave the library.
-  await brands.getByRole('button', { name: 'Stop' }).click()
+  await brands.getByRole('button', { name: /^Unfollow:/ }).click()
   await expect(followed.getByText('No brands followed yet.')).toBeVisible()
   // The answer stays in the card after the row has gone (UI-INSb review).
   await expect(
@@ -164,7 +167,7 @@ test('UI-INSa staff see Inspiration but cannot follow, stop, hide or build', asy
     page.getByRole('heading', { name: 'Inspiration', level: 1 })
   ).toBeVisible()
   await expect(page.getByLabel('Brand website', { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Unfollow:/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Hide' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Use this design' })).toHaveCount(
     0
