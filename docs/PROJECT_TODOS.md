@@ -185,3 +185,7 @@ Owner reports the whole page is still slow. Implemented in `codex/inspiration-pa
 ### GROS-INS-010 — Simplify Manage brands (5 Dec 2026)
 
 Owner requested removal of Brands like yours and a redesign of this specific section. Implemented in `codex/manage-followed-brands`: one followed-brand list with email counts/links, status, Unfollow, and a compact website form. Existing niche discovery remains in its email collection. See `handoffs/GROS-INS-010.md`; publication and live review follow verification.
+
+### GROS-INS-011 — Hover to read long emails (5 Dec 2026)
+
+Owner requests automatic upward movement of email previews on hover. Implemented in `codex/inspiration-hover-scroll`: card-contained scroll that resets on leave, retains click-to-open and respects reduced motion. Originals, screenshots and text are covered without reloading source documents. See `handoffs/GROS-INS-011.md`; release checks and live review follow verification.

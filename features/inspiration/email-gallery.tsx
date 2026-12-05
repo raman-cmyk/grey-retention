@@ -3,10 +3,18 @@
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { Route } from 'next'
 import { ChevronLeft, ChevronRight, Monitor, Smartphone, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { buttonClasses } from '@/components/gros/button'
 import { ActionAnswers } from '@/components/gros/action'
 import type { LibraryItem } from '@/features/library/reference-library/model'
+import { hoverPreview, hoverPreviewMessage } from './hover-preview'
 
 export type GalleryEmail = {
   email: LibraryItem
@@ -291,7 +299,7 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
   )
 }
 
-/** Browse the first 1500px at its original 600px width, scaled to the card. */
+/** Browse at 600 × 1500; hover reveals the rest without opening the viewer. */
 function Thumbnail({
   email,
   open,
@@ -302,8 +310,72 @@ function Thumbnail({
   eager: boolean
 }) {
   const container = useRef<HTMLButtonElement>(null)
+  const frame = useRef<HTMLIFrameElement>(null)
+  const fallback = useRef<HTMLDivElement>(null)
+  const hovered = useRef(false)
+  const animation = useRef<Animation | null>(null)
   const [scale, setScale] = useState(0.5)
   const [visible, setVisible] = useState(eager)
+  const original = useMemo(
+    () => (email.original ? hoverPreview(email.original.html) : null),
+    [email.original]
+  )
+  const startPreview = () => {
+    if (!hovered.current) return
+    frame.current?.contentWindow?.postMessage(
+      { type: hoverPreviewMessage, active: true },
+      '*'
+    )
+    const content = fallback.current
+    const card = container.current
+    if (
+      !content ||
+      !card ||
+      animation.current ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    )
+      return
+    const distance = Math.max(0, content.scrollHeight - card.clientHeight)
+    if (!distance || typeof content.animate !== 'function') return
+    const speed = email.screenshot
+      ? 90 * (card.clientWidth / email.screenshot.width)
+      : 30
+    animation.current = content.animate(
+      [
+        { transform: 'translateY(0)' },
+        { transform: `translateY(-${distance}px)` }
+      ],
+      {
+        duration: (distance / speed) * 1000,
+        easing: 'linear',
+        fill: 'forwards'
+      }
+    )
+  }
+  const stopPreview = () => {
+    hovered.current = false
+    animation.current?.cancel()
+    animation.current = null
+    frame.current?.contentWindow?.postMessage(
+      { type: hoverPreviewMessage, active: false },
+      '*'
+    )
+  }
+  useEffect(() => {
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const stop = () => {
+      hovered.current = false
+      animation.current?.cancel()
+      animation.current = null
+    }
+    motion?.addEventListener('change', stop)
+    document.addEventListener('visibilitychange', stop)
+    return () => {
+      stop()
+      motion?.removeEventListener('change', stop)
+      document.removeEventListener('visibilitychange', stop)
+    }
+  }, [])
   useEffect(() => {
     if (visible) return
     const el = container.current
@@ -340,19 +412,31 @@ function Thumbnail({
       ref={container}
       type="button"
       aria-label={`View full email: ${email.title}`}
-      onClick={open}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'touch') return
+        hovered.current = true
+        setVisible(true)
+        startPreview()
+      }}
+      onPointerLeave={stopPreview}
+      onClick={() => {
+        stopPreview()
+        open()
+      }}
       className="group relative block aspect-[2/5] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4"
     >
       {!visible && email.original ? (
         <span className="type-caption block p-4 text-[var(--stone)]">
           Loading preview…
         </span>
-      ) : email.original ? (
+      ) : original ? (
         <iframe
+          ref={frame}
           title={`Preview: ${email.title}`}
-          sandbox=""
+          sandbox={original.sandbox}
           referrerPolicy="no-referrer"
-          srcDoc={email.original.html}
+          srcDoc={original.html}
+          onLoad={startPreview}
           loading="lazy"
           tabIndex={-1}
           aria-hidden
@@ -361,19 +445,24 @@ function Thumbnail({
           style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
           className="pointer-events-none absolute top-0 left-0 border-0 bg-white"
         />
-      ) : email.screenshot ? (
-        // eslint-disable-next-line @next/next/no-img-element -- private stored screenshot, no image optimization required
-        <img
-          src={email.screenshot.url}
-          alt={`Screenshot of ${email.title}`}
-          loading="lazy"
-          width={email.screenshot.width}
-          height={email.screenshot.height}
-          className="block h-auto w-full"
-        />
       ) : (
-        <div className="type-body h-full overflow-hidden p-7 break-words whitespace-pre-line text-[var(--ink-soft)]">
-          {email.text.slice(0, 900)}
+        <div ref={fallback} className="pointer-events-none">
+          {email.screenshot ? (
+            // eslint-disable-next-line @next/next/no-img-element -- private stored screenshot, no image optimization required
+            <img
+              src={email.screenshot.url}
+              alt={`Screenshot of ${email.title}`}
+              loading="lazy"
+              width={email.screenshot.width}
+              height={email.screenshot.height}
+              onLoad={startPreview}
+              className="block h-auto w-full"
+            />
+          ) : (
+            <div className="type-body p-7 break-words whitespace-pre-line text-[var(--ink-soft)]">
+              {email.text}
+            </div>
+          )}
         </div>
       )}
       <span

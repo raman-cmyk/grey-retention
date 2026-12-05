@@ -1,0 +1,9 @@
+# GROS-INS-011 — Hover to read long emails
+
+Owner request: when hovering an email in Inspiration, move the email upward to reveal its lower sections. The movement stays inside the thumbnail. Leaving resets to the top; clicking still opens the full viewer. The first six original frames remain eager and later frames remain viewport-mounted.
+
+Original thumbnails use a derived sanitized document with one fixed scrolling helper permitted by an exact CSP script hash. The sandbox allows this helper but keeps an opaque origin: no same-origin access, forms, navigation, outgoing messages or network requests from the helper. Existing original sanitization removes all source scripts/event handlers; the helper refuses noncanonical documents. Full-email viewing retains its original empty sandbox and script-free CSP. No server data contract, permission, schema or provider changes. The policy constant is extracted into a lightweight shared module without changing the default policy.
+
+The helper accepts only a boolean hover command from its parent and plays one linear animation to the measured end. It cancels on leave, hidden documents and reduced-motion changes. Screenshot/text fallbacks use the same bounded behavior through the browser animation API. Short emails remain still. Touch does not start an animation. No timers, animation loops, source reloads or new dependencies.
+
+Validation: helper tests cover exact CSP hash, sanitizer isolation, sender/type validation, short emails, cancellation, reduced motion and hidden documents. Gallery tests cover original hover/load/leave without replacing srcdoc, script-free full viewing, screenshot scrolling/cancellation and existing lazy mounting/viewer behavior. Relevant tests, typecheck, lint and production build run before publication; CI and signed-in live hover review complete release verification.
