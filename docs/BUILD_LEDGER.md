@@ -37,7 +37,7 @@ Not blocking anything: built without it, and it would add to what already works.
 
 GROS-INS-011 — review, codex/inspiration-hover-scroll: scroll long email thumbnails upward while hovered, reset on leave, preserve click-to-open and lazy frames, honor reduced motion. Owns Inspiration gallery, isolated scrolling helper and regression checks.
 
-GROS-CHAT-012 — in progress, codex/gros-table-values, Codex: preserve literal pipes and all data in assistant table cells; a live MCP authorization verification exposed flow names being split and clipped.
+GROS-CHAT-012 — done, codex/gros-table-values, Codex: preserve literal pipes and all data in assistant table cells; regression tests passed and the saved-answer rendering fix is deployed.
 
 GROS-CONN-001 — done, codex/klaviyo-mcp-connections, Codex: owner-authorized Klaviyo MCP connection management in Settings/Connections; API and MCP status, scoped OAuth return, reconnect and race-safe local disconnect.
 
@@ -5300,4 +5300,4 @@ Status: in review; Codex, codex/klaviyo-mcp-connections. Groups Klaviyo API and 
 
 ### 2026-12-05 — GROS-CHAT-012 — Preserve table values
 
-Status: in review; Codex, codex/gros-table-values. Live MCP activation completed, but a read-only flow-list check exposed names containing literal pipes being split into extra table cells; the renderer discarded cells beyond the header count. The parser now handles escaped pipes and code spans, and malformed overflow rows retain every value in one spanning cell instead of guessing column assignments. The assistant is instructed to escape literal pipes. Two rendering regressions cover correct cell/status alignment and lossless overflow. No database, permission or provider-default change. Hosted checks and production display verification follow publication.
+Status: done; Codex, codex/gros-table-values. A flow-list reply exposed names containing literal pipes being split into extra table cells; the renderer discarded cells beyond the header count. The parser now handles escaped pipes and code spans, and malformed overflow rows retain every value in one spanning cell instead of guessing column assignments. The assistant is instructed to escape literal pipes. Two rendering regressions cover correct cell/status alignment and lossless overflow. No database, permission or provider-default change. PR #710 is merged and deployed. Formatting, lint, TypeScript, 5,371 unit tests and the production build passed. Reloading a saved reply confirmed complete table values without regenerating the answer. The broader browser workflow is tracked in the PR validation record.
