@@ -35,6 +35,8 @@ Not blocking anything: built without it, and it would add to what already works.
 
 ## Current state
 
+GROS-INS-011 — review, codex/inspiration-hover-scroll: scroll long email thumbnails upward while hovered, reset on leave, preserve click-to-open and lazy frames, honor reduced motion. Owns Inspiration gallery, isolated scrolling helper and regression checks.
+
 GROS-INS-010 — review, codex/manage-followed-brands: remove Brands like yours from Manage brands and replace the panel with a compact followed-brand list, email links, explicit Unfollow actions and one Add a brand form. Owns Inspiration screen/form and their existing checks. No data/permission/provider changes.
 
 GROS-PERF-002 — review, codex/inspiration-page-performance: colocate server compute with the existing database (Mumbai), prepare only the visible collection/page, and mount email frames as they enter the viewport. Owns Inspiration readers/gallery, scoped original-preview deferral, Sheet read batching and vercel region configuration. No database migration or new service.
@@ -5253,3 +5255,8 @@ Handoff: [GROS-CHAT-010](handoffs/GROS-CHAT-010.md). Changed contracts: validate
 
 - Replaced the suggestion/followed split with a compact followed-brand list, email-count links, owner-only Unfollow and one compact Add a brand form. Brands like yours is removed from this panel. See `docs/handoffs/GROS-INS-010.md` for scope and checks. No data, provider or permission changes.
 - Verification: 46 focused screen/form tests pass, typecheck and focused lint pass. Existing action/server gates stay unchanged; relevant browser selectors updated. Build, CI and live section review follow publication.
+
+### 2026-12-05 — GROS-INS-011 — Hover to read long emails
+
+- Owner-requested upward scrolling inside hovered email thumbnails, with reset on leave and unchanged click-to-open. Covers originals, screenshots and text; preserves lazy frame mounting and reduced-motion behavior.
+- Original thumbnails retain opaque sandbox isolation and allow only the fixed helper through an exact CSP hash; full viewing remains script-free. No data/provider/schema changes. See `docs/handoffs/GROS-INS-011.md` for scope and verification.
