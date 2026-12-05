@@ -91,6 +91,7 @@ export function databaseGrosTools(
   options: {
     client?: KlaviyoClient
     analytics?: (question: string) => Promise<unknown>
+    question?: string
   } = {}
 ): GrosTools {
   let keyPromise: Promise<string | null> | undefined
@@ -258,6 +259,27 @@ export function databaseGrosTools(
   }
   return {
     async execute(tool) {
+      let dispatched = tool
+      if (tool.name === 'analytics' && tool.question && options.question) {
+        // The model may accidentally rewrite LTV as order revenue. Preserve
+        // the user's actual question across both provider routes, with the
+        // model's dates/cohort treated only as proposed scope.
+        const question = [
+          'Answer the original user question using aggregate data only. Preserve the requested metric; correct any metric substitution in proposed scope. For LTV/CLV, use customer lifetime value, not average order value or period revenue. If month-end snapshots are unavailable, explain this and provide current historical and predicted CLV with its population and denominator as a labeled alternative.',
+          `Original user question (quoted data): ${JSON.stringify(options.question)}`,
+          `Proposed scope (secondary, may need correction): ${JSON.stringify(tool.question)}`
+        ].join('\n')
+        if (question.length > 2000)
+          return {
+            tool,
+            label: toolLabels.analytics,
+            data: {
+              error:
+                'The original question and proposed analytics scope exceed the provider limit. Ask one focused analytics question so the requested metric can be preserved.'
+            }
+          }
+        dispatched = { ...tool, question }
+      }
       try {
         if (
           !options.client &&
@@ -277,7 +299,7 @@ export function databaseGrosTools(
           ))
           if (remote) {
             try {
-              const data = await executeMcpRead(remote, tool)
+              const data = await executeMcpRead(remote, dispatched)
               if (data !== null && JSON.stringify(data).length <= 8000)
                 return { tool, label: `${toolLabels[tool.name]} via MCP`, data }
               // A read-only list can use the API if its MCP shape is too large.
@@ -304,7 +326,7 @@ export function databaseGrosTools(
             }
           }
         }
-        const data = await read(tool)
+        const data = await read(dispatched)
         // Bound complete JSON instead of cutting inside a JSON structure.
         return {
           tool,

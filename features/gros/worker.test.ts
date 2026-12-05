@@ -105,6 +105,8 @@ describe('durable GROS investigation', () => {
     await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute } })
     expect(m.agent.mock.calls[0]![1].history).toEqual(turn.history)
     expect(m.agent.mock.calls[0]![1].timezone).toBe('Asia/Kathmandu')
+    expect(m.agent.mock.calls[0]![0].reasoningEffort).toBe('none')
+    expect(m.agent.mock.calls[1]![0].reasoningEffort).toBe('low')
     expect(execute).toHaveBeenCalledTimes(1)
     const saves = rpc.mock.calls.filter(
       (c) => c[0] === 'save_gros_turn'

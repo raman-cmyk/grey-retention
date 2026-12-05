@@ -59,13 +59,22 @@ export async function runGrosTurn(
           ledger,
           env: cappedAiEnv(call.purpose, process.env, 60000)
         }))
-    const tools = options.tools ?? databaseGrosTools(db, turn.tenant)
+    const tools =
+      options.tools ??
+      databaseGrosTools(db, turn.tenant, { question: turn.question })
     while (checkpoint.steps < 8 && now() + 30000 < until) {
       if (!checkpoint.pendingTools.length) {
         // Leave time to persist a slow model's decision before the slice ends.
         if (now() + 65000 >= until) break
         const result = await runAgent(
-          grosAgent,
+          {
+            ...grosAgent,
+            // Account evidence needs interpretation; simple drafting keeps
+            // the faster minimum-reasoning path.
+            reasoningEffort: checkpoint.observations.length
+              ? 'low'
+              : grosAgent.reasoningEffort
+          },
           {
             question: turn.question,
             history: turn.history,
