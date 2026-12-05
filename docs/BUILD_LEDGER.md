@@ -407,6 +407,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 
 ## Global decisions
 
+- GROS-CHAT-010 (5 Dec 2026): Ask GROS rich answers use the validated `gros-answer-v1` display contract in existing message bodies. The additive `save_gros_read_reply` RPC atomically stores a private first conversation or an authorized follow-up with an actor-scoped request ID. This display contract carries no campaign execution authority; existing proposal confirmation and RLS stay authoritative.
+
 - GROS-PERF-001 (5 Dec 2026): reuse only sanitized immutable original previews in a bounded warm-server cache (5 minutes, 200 entries, 16 MiB). Current Sheet approval, membership/follow/hide/removal and original metadata are always checked before reuse. No authority, signed URL or tenant response is cached. Niche reads may run alongside the followed-brand library once their own suggestions are authorized.
 
 - GROS-ADM-006 (5 Dec 2026, owner instruction): Admin → Inbox is managed from the current named Exemplary Brand ratings, independently of whether an email has arrived. `observerSelection.readCatalog()` adds a validated brand catalog alongside the unchanged selected-email contract. Missing niches are chosen directly in the brand row, checked again against fresh approval on save; the existing admin RPC preserves established aliases, names and subscriptions. The main live view contains Brands, Emails and Requests; legacy sender, setup and processing diagnostics are separate. No schema or credential changes.
@@ -5221,3 +5223,11 @@ Verification: full Vitest suite 4,637 passed, 23 skipped; new source/transport/s
 - Performance: original previews no longer download and parse again on every warm-server filter request. Only successful sanitized originals are reused, with request coalescing, LRU eviction, five-minute expiry, 200 entries and a 16 MiB memory budget. Fresh membership, Sheet approval, hidden/removed state and original metadata remain outside the cache. Niche reads start after their own suggestions instead of waiting for the followed-brand library's originals.
 - Contracts: no migration, dependency, credential, provider setting, sending or scheduling change. Cache loss on a cold server falls back to the existing Storage read. No measured production latency claim yet.
 - Verification: formatting, lint, typecheck and default Turbopack production build pass; all 54 static pages generated. Focused shared-UI/feature suites passed (184 before the additional regression cases; 53 tests in the final cache/navigation/Inspiration regression run). Full suite: 5,288 passed, 35 skipped, one unchanged pre-existing loopback HTTPS-connect timeout in `features/design-engine/photos.test.ts`, also reproduced in isolation. Pending-link selectors are present in the production CSS. CI and post-deploy browser checks remain the release verification.
+
+### 2026-12-05 — GROS-CHAT-010 — Conversational Ask GROS
+
+Status: implemented, in review. Owner/task: Codex Ask GROS.
+
+Approved scope: a prompt-led conversation with collapsed history and context, automatic private chat creation, rich inline answers from authorized saved workspace data, and existing confirmed campaign actions. Owns features/gros, the reply persistence RPC and tests. No new dependency, paid AI, or provider write.
+
+Handoff: [GROS-CHAT-010](handoffs/GROS-CHAT-010.md). Changed contracts: validated rich display payloads in existing message bodies and additive atomic read-reply RPC; no campaign execution changes. Verification: 42 focused tests, focused lint/format, typecheck and production build pass; full suite has 5,300 passing tests and the unchanged local HTTPS-connect timeout; hosted database/browser checks pending.

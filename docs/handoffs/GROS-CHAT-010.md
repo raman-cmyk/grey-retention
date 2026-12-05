@@ -1,0 +1,15 @@
+# GROS-CHAT-010 — Conversational Ask GROS
+
+Status: implemented, in review. Owner/task: Codex Ask GROS.
+
+The owner asked for a conversation inspired by the supplied references, replacing the form-led Ask GROS screen. `/gros` now opens a spacious prompt with task starters. The first message creates a private conversation named from that message. History, campaign context and campaign mutation controls are disclosed on demand; explicit chat links reopen existing conversations. The conversation has a persistent composer, immediate pending message, plain loading feedback, preserved failed input, keyboard submission, follow-up starters and copyable answers.
+
+Rich answers are a validated `gros-answer-v1` display contract in `chat_messages.body`: text, metric summaries, comparison tables, bar charts, process steps and permitted internal links. Existing plain replies render with safe React Markdown elements. HTML is never executed. The read action uses the signed-in tenant and RLS, bounds campaign/result reads, excludes sample and unsent results from performance totals, preserves unknown revenue, and states source, sample scope and incomplete data. These are deterministic saved-data answers; general AI reasoning, live refresh, freeform campaign building and email-preview generation are not added by this change.
+
+`save_gros_read_reply` atomically creates or opens a permitted conversation and saves the question and response. Request IDs and an actor-scoped transaction lock prevent duplicates; retries return the original persisted snapshot. Private/shared permissions, active conversation checks, input bounds and a 120-question/minute actor limit are enforced in the database. Answer content is display data and never authority to execute a campaign command. Existing proposals retain actor/revision-bound confirmation and explicit sharing. No external provider write, paid AI call, dependency or production setting change.
+
+Verification: 95 focused Ask GROS and shared interface tests pass; focused lint, formatting, typecheck and webpack and default Turbopack production builds pass. Full unit suite: 5,300 tests pass, 35 are skipped, and the unchanged local HTTPS-connect test in features/design-engine/photos.test.ts times out (also recorded on main in GROS-PERF-001). Added pgTAP isolation, private/shared, retry, validation and archive checks, and adapted the desktop/phone conversation journeys. Local database/browser integration checks cannot run: Docker is absent and the browser cannot reach the local preview server. Hosted CI remains required before production rollout.
+
+Migration: `20260914090115_gros_read_replies.sql`; confirm it is still the next number on main before merge. No destructive schema change. Rollback: revert application changes; the additive RPC/indexes can remain unused.
+
+Publishing status: the owner explicitly approved pushing and deploying this redesign on 5 December 2026. Publishing through the connected repository; hosted checks and production verification are required before completion.

@@ -68,7 +68,7 @@ export type AskView =
       /** Owners may also propose scheduling, cancelling and assignment. */
       owner: boolean
       chats: ChatItem[]
-      /** The chat asked for, else the newest one. */
+      /** The chat explicitly asked for; otherwise the new-conversation screen. */
       open: OpenChat | null
       /** A chat was asked for that this member may not see. */
       missing: boolean
@@ -189,8 +189,8 @@ export async function askReadModel(
         .select('id,title')
         .eq('tenant_id', tenant)
         .is('superseded_by_plan', null)
-        .order('planned_at')
-        .limit(100),
+        .order('created_at', { ascending: false })
+        .limit(25),
       chatId
         ? db
             .from('conversations')
@@ -206,7 +206,7 @@ export async function askReadModel(
     const list = (chats.data ?? []) as Conversation[]
     const active = asked
       ? ((selected.data as Conversation | null) ?? null)
-      : (list[0] ?? null)
+      : null
     let open: OpenChat | null = null
     if (active) {
       const [messages, proposals] = await Promise.all([
