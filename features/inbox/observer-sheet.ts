@@ -254,11 +254,12 @@ export function observerSelection(
           ]
         : [])
     ])
-      for (let first = 6; first <= spec.grid.rowCount; first += 5000)
-        pages.push({
-          range: `'${spec.title}'!A${first}:${spec.last}${Math.min(first + 4999, spec.grid.rowCount)}`,
-          brand: spec.brand
-        })
+      // Values responses omit trailing empty cells. Read each validated grid
+      // in one range instead of paying for batches of preallocated empty rows.
+      pages.push({
+        range: `'${spec.title}'!A6:${spec.last}${spec.grid.rowCount}`,
+        brand: spec.brand
+      })
     for (let i = 0; i < pages.length; i += 4) {
       const batch = pages.slice(i, i + 4),
         response = await read(

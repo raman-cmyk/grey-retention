@@ -1,5 +1,6 @@
 import {
   cleanup,
+  act,
   fireEvent,
   render,
   screen,
@@ -37,6 +38,43 @@ const entry = (email: LibraryItem): GalleryEmail => ({
   action: <a href="/inspiration/use?reference=example">Use this design</a>,
   help: 'Choose a planned campaign next.',
   brandHref: '/inspiration?brand=cedar.example'
+})
+
+it('mounts only the first six original frames until another preview approaches the viewport', async () => {
+  const callbacks: IntersectionObserverCallback[] = []
+  const disconnect = vi.fn()
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        callbacks.push(callback)
+      }
+      observe() {}
+      disconnect = disconnect
+    }
+  )
+  try {
+    render(
+      <EmailGallery
+        items={Array.from({ length: 12 }, (_, i) =>
+          entry(item(String(i), { original: { html: '<p>Original</p>' } }))
+        )}
+      />
+    )
+    expect(document.querySelectorAll('iframe')).toHaveLength(6)
+    expect(screen.queryByTitle('Preview: Collection 6')).toBeNull()
+    await act(async () =>
+      callbacks[0]!(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver
+      )
+    )
+    expect(screen.getByTitle('Preview: Collection 6')).toBeInTheDocument()
+    expect(document.querySelectorAll('iframe')).toHaveLength(7)
+    expect(disconnect).toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('reads originals in a protected viewer, switches widths, moves between results and returns with Escape', async () => {

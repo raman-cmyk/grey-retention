@@ -30,7 +30,11 @@ const mocks = vi.hoisted(() => ({
   requireRequestContext: vi.fn(),
   revalidatePath: vi.fn(),
   nicheEmails: vi.fn(),
-  bestPicks: vi.fn()
+  bestPicks: vi.fn(),
+  originalPreviews: vi.fn()
+}))
+vi.mock('@/features/inbox/original-previews', () => ({
+  originalPreviews: mocks.originalPreviews
 }))
 vi.mock('./niche-read', () => ({ nicheEmails: mocks.nicheEmails }))
 vi.mock('./picks-read', () => ({ bestPicks: mocks.bestPicks }))
@@ -64,6 +68,7 @@ import type { ReferenceLibraryData } from '@/features/library/reference-library/
 import { hideBrand } from './actions'
 import {
   emailsPerPage,
+  prepareInspiration,
   inspirationReadModel,
   inspirationView,
   mostEmails,
@@ -226,7 +231,8 @@ describe('inspirationReadModel: Your niche (GROS-INS-002)', () => {
         captureId: s.captureId,
         domain: s.domain,
         name: s.name
-      }))
+      })),
+      { originals: expect.any(Function) }
     )
     expect(view.emails.map((e) => e.id)).toEqual(['n1'])
   })
@@ -248,6 +254,113 @@ describe('inspirationReadModel: Your niche (GROS-INS-002)', () => {
 })
 
 describe('inspirationReadModel (UI-INSa)', () => {
+  it('makes controls and counts ready while original previews are still downloading', async () => {
+    mocks.createClient.mockResolvedValue({})
+    mocks.createServiceClient.mockReturnValue({})
+    mocks.readCompetitorSuggestions.mockResolvedValue(suggestions)
+    mocks.referenceLibrary.mockImplementation(async (_tenant, options) => {
+      await options.originals([{ id: 'one', inbox_message_id: 'original-one' }])
+      return library({ items: [item('one', '2026-12-05')] })
+    })
+    let finish!: (
+      value: Map<string, { html: string; format: 'design' }>
+    ) => void
+    mocks.originalPreviews.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    const prepared = await prepareInspiration(context)
+    expect(prepared.view.total).toBe(1)
+    expect(prepared.view.emails[0]?.original).toBeUndefined()
+    finish(
+      new Map([['original-one', { html: '<p>Loaded</p>', format: 'design' }]])
+    )
+    expect((await prepared.emails)[0]?.original?.html).toBe('<p>Loaded</p>')
+  })
+
+  it('downloads only the selected page, after search, and never another collection', async () => {
+    mocks.createClient.mockResolvedValue({})
+    mocks.createServiceClient.mockReturnValue({})
+    mocks.readCompetitorSuggestions.mockResolvedValue(suggestions)
+    const items = Array.from({ length: 200 }, (_, i) =>
+      item(String(i), String(i).padStart(4, '0'), {
+        text: i < 30 ? 'findme' : 'other'
+      })
+    )
+    mocks.referenceLibrary.mockImplementation(async (_tenant, options) => {
+      await options.originals(
+        items.map((i) => ({ id: i.id, inbox_message_id: `message-${i.id}` }))
+      )
+      return library({ items })
+    })
+    mocks.originalPreviews.mockImplementation(
+      async (rows) =>
+        new Map(
+          rows.map((r: { inbox_message_id: string }) => [
+            r.inbox_message_id,
+            { html: '<p>Original</p>', format: 'design' }
+          ])
+        )
+    )
+    const view = await inspirationReadModel(context, {
+      source: 'competitors',
+      show: 'all',
+      brand: null,
+      q: 'findme'
+    })
+    expect(view.total).toBe(30)
+    expect(view.emails).toHaveLength(emailsPerPage)
+    expect(mocks.originalPreviews.mock.calls[0][0]).toHaveLength(emailsPerPage)
+    expect(
+      mocks.originalPreviews.mock.calls[0][0].map((r: { id: string }) => r.id)
+    ).toEqual(view.emails.map((i) => i.id))
+    expect(view.emails.every((i) => i.format === 'design' && i.original)).toBe(
+      true
+    )
+    expect(mocks.nicheEmails).not.toHaveBeenCalled()
+    expect(mocks.bestPicks).not.toHaveBeenCalled()
+  })
+
+  it('uses exact original formats for Design/Text without downloading followed-brand originals for the niche', async () => {
+    mocks.createClient.mockResolvedValue({})
+    mocks.createServiceClient.mockReturnValue({})
+    mocks.readCompetitorSuggestions.mockResolvedValue(suggestions)
+    mocks.referenceLibrary.mockImplementation(async (_tenant, options) => {
+      await options.originals([
+        { id: 'followed', inbox_message_id: 'private-followed' }
+      ])
+      return library()
+    })
+    mocks.nicheEmails.mockImplementation(async (_db, _brands, options) => {
+      await options.originals([
+        { id: 'design', inbox_message_id: 'design-original' },
+        { id: 'letter', inbox_message_id: 'letter-original' }
+      ])
+      return [
+        item('design', '2026-12-05', { format: 'text' }),
+        item('letter', '2026-12-04', { format: 'text' })
+      ]
+    })
+    mocks.originalPreviews.mockResolvedValue(
+      new Map([
+        ['design-original', { html: '<p>Design</p>', format: 'design' }],
+        ['letter-original', { html: '<p>Letter</p>', format: 'text' }]
+      ])
+    )
+    const view = await inspirationReadModel(context, {
+      source: 'niche',
+      show: 'design',
+      brand: null
+    })
+    expect(view.emails.map((i) => i.id)).toEqual(['design'])
+    expect(view.total).toBe(1)
+    expect(
+      mocks.originalPreviews.mock.calls[0][0].map((r: { id: string }) => r.id)
+    ).toEqual(['design', 'letter'])
+  })
+
   it('starts authorized niche emails without waiting for the followed-brand library', async () => {
     let finish!: (value: ReferenceLibraryData) => void
     mocks.createClient.mockResolvedValue({})
@@ -277,7 +390,9 @@ describe('inspirationReadModel (UI-INSa)', () => {
     mocks.referenceLibrary.mockResolvedValue(library())
     mocks.readCompetitorSuggestions.mockResolvedValue(suggestions)
     const view = await inspirationReadModel(context)
-    expect(mocks.referenceLibrary).toHaveBeenCalledWith('tenant-1')
+    expect(mocks.referenceLibrary).toHaveBeenCalledWith('tenant-1', {
+      originals: expect.any(Function)
+    })
     expect(mocks.readCompetitorSuggestions).toHaveBeenCalledWith(
       db,
       'tenant-1',
@@ -1005,7 +1120,8 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
       db,
       service,
       'tenant-1',
-      new Set(['bark.example', 'wild.test', 'northwind.example'])
+      new Set(['bark.example', 'wild.test', 'northwind.example']),
+      { originals: expect.any(Function) }
     )
     expect(view.emails.map((e) => e.id)).toEqual(['p-old', 'p-new'])
     mocks.bestPicks.mockRejectedValue(new Error('down'))
