@@ -14,6 +14,16 @@ import { resultLine } from '@/features/klaviyo/results/read-model'
 import { conversationReferenceChoices } from './reference-choices'
 import type { ChatTool, ToolObservation } from './agent-contract'
 import { connectedMcp, executeMcpRead } from './mcp-connection'
+import {
+  mcpArguments,
+  mcpReadGroups,
+  mcpReadNames
+} from '@/lib/providers/klaviyo/mcp-policy'
+import { boundedMcpResult } from './mcp-summary'
+import { workRpc } from './work-store'
+import { queryGrosFile } from './file-store'
+import { toolSchemaView } from './tool-schema'
+import { draftToolNames } from '@/lib/providers/klaviyo/mcp-policy'
 
 type Db = SupabaseClient<Database>
 export interface GrosTools {
@@ -33,7 +43,11 @@ export const toolLabels: Record<ChatTool['name'], string> = {
   form_detail: 'Klaviyo signup form detail',
   inspiration: 'Followed-brand inspiration',
   plan: 'Saved email plan',
-  results: 'Saved GROS results'
+  results: 'Saved GROS results',
+  capabilities: 'Available Klaviyo tools',
+  klaviyo_read: 'Klaviyo account inspection',
+  work_item: 'Saved work',
+  file_query: 'Uploaded CSV calculation'
 }
 
 function providerFailure(error: unknown) {
@@ -92,6 +106,7 @@ export function databaseGrosTools(
     client?: KlaviyoClient
     analytics?: (question: string) => Promise<unknown>
     question?: string
+    chat?: string
   } = {}
 ): GrosTools {
   let keyPromise: Promise<string | null> | undefined
@@ -110,6 +125,92 @@ export function databaseGrosTools(
   }
   const read = async (tool: ChatTool): Promise<unknown> => {
     switch (tool.name) {
+      case 'file_query': {
+        if (!tool.id || !tool.question)
+          return {
+            error: 'Choose an attached CSV and specify its aggregate query.'
+          }
+        return queryGrosFile(
+          db,
+          tenant,
+          options.chat,
+          tool.id,
+          JSON.parse(tool.question)
+        )
+      }
+      case 'capabilities': {
+        const remote = await connectedMcp(db, tenant, 'draft')
+        if (!remote)
+          return {
+            error:
+              'Connect Klaviyo MCP in Settings → Connections to use these additional account tools.'
+          }
+        const tools = await remote.tools()
+        if (tool.id) {
+          const found = tools.find((t) => t.name === tool.id)
+          return found
+            ? {
+                name: found.name,
+                description: found.description?.slice(0, 600),
+                ...toolSchemaView(found.inputSchema, tool.question)
+              }
+            : {
+                error:
+                  'This tool is not available to this account. Choose a listed capability.'
+              }
+        }
+        const group =
+          tool.question === 'drafts'
+            ? draftToolNames
+            : tool.question && tool.question in mcpReadGroups
+              ? (mcpReadGroups[
+                  tool.question as keyof typeof mcpReadGroups
+                ] as readonly string[])
+              : null
+        return {
+          tools: tools
+            .filter((t) => !group || group.includes(t.name))
+            .map((t) => ({
+              name: t.name,
+              description: t.description?.slice(0, 160)
+            })),
+          note: 'Read the exact input schema with capabilities.id before using an unfamiliar tool. Creation tools only prepare proposals and require owner confirmation; deployment write locks may block execution.'
+        }
+      }
+      case 'klaviyo_read': {
+        if (!tool.id || !mcpReadNames.includes(tool.id))
+          return { error: 'Choose a named read tool from capabilities first.' }
+        if (tool.id === 'ask_analytics_question')
+          return {
+            error:
+              'Use the analytics tool for this metered question so intent and spend limits are preserved.'
+          }
+        const args = mcpArguments(tool.question || '{}')
+        const remote = await (mcpPromise ??= connectedMcp(db, tenant))
+        if (!remote)
+          return {
+            error:
+              'Klaviyo MCP is not available. Use the ordinary account readers or connect it in Settings.'
+          }
+        if (!(await remote.tools()).some((t) => t.name === tool.id))
+          return { error: 'This account does not expose that tool.' }
+        return boundedMcpResult(await remote.call(tool.id, args))
+      }
+      case 'work_item': {
+        if (!tool.id)
+          return { error: 'Choose the saved-work ID from this conversation.' }
+        // Worker access is narrowed by the current conversation below.
+        const r = await workRpc(db)('gros_work_for_turn', {
+          t: tenant,
+          work: tool.id,
+          chat: options.chat
+        })
+        if (r.error || !r.data)
+          return {
+            error: 'This saved work is unavailable in this conversation.'
+          }
+        return r.data
+      }
       case 'workspace': {
         const [profile, campaigns, offers, connection] = await Promise.all([
           db
@@ -300,11 +401,17 @@ export function databaseGrosTools(
           if (remote) {
             try {
               const data = await executeMcpRead(remote, dispatched)
+              if (data !== null && tool.name !== 'analytics')
+                return {
+                  tool,
+                  label: `${toolLabels[tool.name]} via MCP`,
+                  data: boundedMcpResult(data, 8000)
+                }
               if (data !== null && JSON.stringify(data).length <= 8000)
                 return { tool, label: `${toolLabels[tool.name]} via MCP`, data }
               // A read-only list can use the API if its MCP shape is too large.
               // A metered analytics outcome must not be repeated after dispatch.
-              if (tool.name === 'analytics')
+              if (tool.name === 'analytics' && data !== null)
                 return {
                   tool,
                   label: 'Klaviyo analytics via MCP',
@@ -330,9 +437,13 @@ export function databaseGrosTools(
         // Bound complete JSON instead of cutting inside a JSON structure.
         return {
           tool,
-          label: toolLabels[tool.name],
+          label:
+            tool.name === 'klaviyo_read'
+              ? `${tool.id} via MCP`
+              : toolLabels[tool.name],
           data:
-            JSON.stringify(data).length > 8000
+            JSON.stringify(data).length >
+            (tool.name === 'capabilities' ? 14000 : 10000)
               ? {
                   partial: true,
                   error:

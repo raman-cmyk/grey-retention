@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { workProposalSchema } from './work-contract'
 
 export const toolNames = [
   'workspace',
@@ -14,7 +15,11 @@ export const toolNames = [
   'form_detail',
   'inspiration',
   'plan',
-  'results'
+  'results',
+  'capabilities',
+  'klaviyo_read',
+  'work_item',
+  'file_query'
 ] as const
 export const toolSchema = z.object({
   name: z.enum(toolNames),
@@ -43,6 +48,7 @@ export const decisionSchema = z.object({
   tools: z.array(toolSchema).max(3),
   followUps: z.array(z.string().min(1).max(200)).max(3),
   draft: draftSchema.nullable(),
+  proposal: workProposalSchema.nullable().default(null),
   actions: z.array(workflowSchema).max(2).default([])
 })
 export type ChatDecision = z.infer<typeof decisionSchema>

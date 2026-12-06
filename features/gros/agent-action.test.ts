@@ -29,6 +29,18 @@ beforeEach(() => {
   m.auth.mockResolvedValue({ kind: 'client', tenantId: id, userId: id })
 })
 describe('durable GROS turn admission', () => {
+  it('atomically binds uploaded files through the authenticated admission command', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: { id, chat: id }, error: null })
+    m.db.mockResolvedValue({ rpc })
+    await askAssistant({ ...input, attachments: [id] })
+    expect(rpc).toHaveBeenCalledWith(
+      'begin_gros_turn_with_files',
+      expect.objectContaining({ t: id, files: [id], request: id })
+    )
+    expect(m.after).toHaveBeenCalledOnce()
+  })
   it('saves before scheduling work and scopes all authority to the authenticated tenant', async () => {
     const rpc = vi
       .fn()

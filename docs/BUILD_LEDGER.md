@@ -34,7 +34,9 @@ Not blocking anything: built without it, and it would add to what already works.
 
 Every task row from the old ledger that is not `complete`. Allowed statuses: `ready`, `in_progress`, `blocked`, `review`, `complete`. Taken out on 4 December 2026, because the cleanup deleted their code or they were the first plan's placeholders: AI-001, APR-001, APR-002, CAM-001, DSG-001, DST-001, DST-001a, DST-001b, DST-001c, DST-002, DST-002a, DST-002b, DST-002b1, DST-002b2a, DST-002b2b, DST-002b2c, DST-002c1, DST-002c2, DST-003, DST-003a, DST-003b, DST-004a, DST-004b, DST-004b1, DST-004b2a, DST-004b2b, DST-004b2c, DST-004b2d, DST-004c, DST-005, DST-005b, DST-006a, DST-006b, DST-006c, DST-006d, DST-006e, DST-007, EML-004, EML-005, EML-AB, INT-001, OPS-001, PIC-11, PIC-13, PIC-16, PIC-WAIT, QUA-001, REF-001, RET-001, RET-002, SUP-001, UI-001, UIR-025. Their rows are in the archived ledger.
 
-GROS-CHAT-012 — in progress, codex/gros-table-values, Codex: preserve literal pipes and all data in assistant table cells; a live MCP authorization verification exposed flow names being split and clipped.
+GROS-CHAT-013 — in progress, codex/gros-complete-workflows, Codex: complete the central chat's account investigation and saved-work journey, with discoverable typed Klaviyo tools, persistent editable proposals and owner-confirmed draft creation. Owns features/gros, the MCP adapter, scoped routes and an additive leased work-item migration. Existing sending policy and global write lock remain authoritative.
+
+GROS-CHAT-012 — done, codex/gros-table-values, Codex: preserve literal pipes and all data in assistant table cells; regression tests passed and the saved-answer rendering fix is deployed.
 
 GROS-CONN-001 — done, codex/klaviyo-mcp-connections, Codex: owner-authorized Klaviyo MCP connection management in Settings/Connections; API and MCP status, scoped OAuth return, reconnect and race-safe local disconnect.
 
@@ -366,7 +368,7 @@ New migrations after the hosted project reached `20260914090016` use the next `2
 Use a valid 14-digit Supabase migration version inside the assigned UTC-hour namespace, for example `20260914010000_create_tenants.sql`, then increment seconds monotonically. The namespace is an ordering device, not a claim about wall-clock creation time.
 
 No numbers are reserved (D24): GEM-002 and GEM-003 merged as `090046` and `090047`; the `090060`/`090061` reservation they once had is void.
-On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001). Open: `090119` (CLEANUP-F, `20260914090119_drop_retired_functions.sql`), after main's newest, `090118`; renamed at merge if another migration lands first (D24).
+On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013). Open: `090121` (CLEANUP-F, `20260914090121_drop_retired_functions.sql`), after main's newest, `090120`; renamed at merge if another migration lands first (D24).
 
 ## Handoff log
 
@@ -402,7 +404,7 @@ Append entries using this exact shape:
 - Branch/worktree: `claude/amazing-keller-r297yu`
 - Commit(s): this change
 - Changed contracts: 35 `public` functions are dropped (list in `docs/CLEANUP_PLAN.md`, Part F). No live code, script or database function calls them. Tables are unchanged (D3).
-- Migrations: `20260914090119_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
+- Migrations: `20260914090121_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
 - Verification run: local Postgres 16 with a Supabase shim (no Docker here): all migrations apply; pgTAP 83 files, 4,382 checks, all pass except `brand_timezone` 21 (PG16 timezone names; fails the same without this migration). New `retired_tables.test.sql` (48: privacy rules of the kept tables, the live digest and learning finishers). Ten test files deleted, `email_studio_waits` → `picture_waits`, six edited (`core_campaigns`, `identity_rls`, `integration_acceptance`, `email_copies`, `assets_onboarding`, `email_file_import`).
 - Known issues: `database.types.ts` still lists the dropped functions until `pnpm supabase:types` runs with Docker. The old email rewrite and first-draft functions (`claim_email_generation`, `create_first_draft`, `enqueue_copy` …) are now used only by two CI scripts; a later cleanup can drop them with those scripts. The `rls-migration-reviewer` found nothing blocking; its leftover-functions list is in `docs/CLEANUP_PLAN.md` Part F.
 - Next consumer: CI `test:db` on the PR; regenerate the types in a session with Docker.
@@ -426,7 +428,7 @@ Append entries using this exact shape:
 - Changed contracts: the GROS chat no longer offers "Schedule the campaign", "Cancel the campaign" or "Ask for an assignment" (their jobs no longer run; scheduling happens in Klaviyo, D17; designers are retired, D3). Old proposals of those kinds still show with their labels. `Composer` and the chat card lose the `owner` prop.
 - Migrations: none.
 - Verification run: typecheck, lint, unit tests. The STAB-001 sweep journeys (`tests/e2e/scheduled-sweep.spec.ts`) now queue their own health-check jobs instead of the retired `copy.generate` jobs; run on the PR's browser job.
-- Known issues: merging applies `090119` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
+- Known issues: merging applies `090121` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
 - Next consumer: CI on the PR.
 
 ### 2026-12-05 — GROS-OBS-004 — Unblock Observer original ingestion
@@ -525,4 +527,14 @@ Status: in review; Codex, codex/klaviyo-mcp-connections. Groups Klaviyo API and 
 
 ### 2026-12-05 — GROS-CHAT-012 — Preserve table values
 
-Status: in review; Codex, codex/gros-table-values. Live MCP activation completed, but a read-only flow-list check exposed names containing literal pipes being split into extra table cells; the renderer discarded cells beyond the header count. The parser now handles escaped pipes and code spans, and malformed overflow rows retain every value in one spanning cell instead of guessing column assignments. The assistant is instructed to escape literal pipes. Two rendering regressions cover correct cell/status alignment and lossless overflow. No database, permission or provider-default change. Hosted checks and production display verification follow publication.
+Status: done; Codex, codex/gros-table-values. A flow-list reply exposed names containing literal pipes being split into extra table cells; the renderer discarded cells beyond the header count. The parser now handles escaped pipes and code spans, and malformed overflow rows retain every value in one spanning cell instead of guessing column assignments. The assistant is instructed to escape literal pipes. Two rendering regressions cover correct cell/status alignment and lossless overflow. No database, permission or provider-default change. PR #710 is merged and deployed. Formatting, lint, TypeScript, 5,371 unit tests and the production build passed. Reloading a saved reply confirmed complete table values without regenerating the answer. The broader browser workflow is tracked in the PR validation record.
+
+### 2026-12-05 — GROS-CHAT-013 — Saved work, account tools and attachments
+
+Status: in review; Codex, codex/gros-complete-workflows. The owner requested completing the chat capability upgrade, then explicitly asked for a simpler page with stronger contrast, no Workspace context control or keyboard-hint footer, and image/file/CSV attachments.
+
+Changed contracts: discover only curated Klaviyo read and new-draft tools, inspect their actual input schemas, and preserve bounded JSON with explicit omissions. Read tools cannot execute writes. Saved work is separate from chat display JSON, with private/shared conversation visibility, immutable revisions, owner/version-bound confirmation, leased draft execution and intent checkpoints before every mutation. Unknown external outcomes stop without replay. New objects only: existing/live resources, sending, scheduling, publishing and customer changes remain outside this executor. Existing deployment write locks remain authoritative. Native API account reads and analytics remain available alongside MCP.
+
+Attachments use a private service-only bucket, actor-bound pending metadata and atomic binding to a saved turn. Submitted files follow conversation visibility. Text and CSV inputs are validated; CSV queries compute aggregates over every parsed row with explicit grouping/row limits and units. Images and bounded, unencrypted PDFs are model inputs. The existing AiImage transport also permits application/pdf with a bounded page estimate for spend reservation; no global provider/model default changes. Uploaded content remains untrusted data. The UI removes redundant controls and uses the existing semantic palette with clearer borders and dark message bubbles. Saved work is reachable from chat history.
+
+Focused unit/UI/provider checks passed. The full local unit run passed all changed-feature checks; one unrelated local HTTPS test timed out, and the new pages' title check was corrected. Hosted CI/build, SQL privacy/state tests, browser journeys and production verification follow publication. See docs/handoffs/GROS-CHAT-013.md. No actual customer send or live-object edit is part of verification.

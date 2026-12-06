@@ -6,6 +6,9 @@ import type { Database, Json } from '@/lib/supabase/database.types'
 import { validChatId } from './params'
 import { conversationReferenceChoices } from './reference-choices'
 import { mcpRpc } from './mcp-connection'
+import { publicFileSchema } from './file-store'
+import { z } from 'zod'
+import type { ChatAttachment } from './files'
 
 /**
  * What Ask GROS shows (UI-ASK): the chats this member may see (their own
@@ -29,6 +32,7 @@ export type ChatMessage = {
   byYou: boolean
   body: string
   turn?: string
+  files?: ChatAttachment[]
 }
 
 export type ProposalStatus = 'pending' | 'confirmed' | 'rejected' | 'expired'
@@ -242,6 +246,7 @@ export async function askReadModel(
           fromGros: m.role === 'assistant',
           byYou: m.role !== 'assistant' && m.actor_id === context.userId,
           body: m.body,
+          ...messageFiles(m.evidence),
           ...(m.evidence &&
           typeof m.evidence === 'object' &&
           !Array.isArray(m.evidence) &&
@@ -282,4 +287,16 @@ export async function askReadModel(
   } catch {
     return { kind: 'unread', reason: unreadReason }
   }
+}
+
+function messageFiles(value: Json | null) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    !value.files
+  )
+    return {}
+  const parsed = z.array(publicFileSchema).max(5).safeParse(value.files)
+  return parsed.success ? { files: parsed.data } : {}
 }

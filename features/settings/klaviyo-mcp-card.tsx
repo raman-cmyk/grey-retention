@@ -85,13 +85,15 @@ export function KlaviyoMcpCard({
             </summary>
             <p className="mt-2">
               Klaviyo’s consent screen may request broad read and write
-              permissions. GROS uses a read-only MCP connection and restricts
-              its chat tools to reads. Review the requested access in Klaviyo
-              before approving.
+              permissions. GROS reads account data automatically. Creating new
+              drafts requires the owner to review and confirm the saved work,
+              and draft export must be enabled on the server. Chat does not send
+              campaigns or activate flows. Review the requested access in
+              Klaviyo before approving.
             </p>
             <p className="mt-2">
               Disconnecting removes saved access and pending authorizations from
-              GROS. In-progress reads may finish. Manage the authorization in
+              GROS. In-progress requests may finish. Manage the authorization in
               Klaviyo too if you want to revoke its grant there.
             </p>
           </details>

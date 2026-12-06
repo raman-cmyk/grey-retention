@@ -1,231 +1,184 @@
 'use client'
-
 import { useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, SlidersHorizontal } from 'lucide-react'
-import { Modal } from '@/components/ui/modal'
-import { GrosButton } from './gros-button'
-import { Choice, TextBox } from './fields'
+import {
+  ArrowUp,
+  FileText,
+  Image as ImageIcon,
+  Paperclip,
+  X
+} from 'lucide-react'
+import { attachmentAccept } from './files'
 
+export type QueuedChatFile = {
+  local: string
+  name: string
+  bytes: number
+  mediaType: string
+  id?: string
+  uploading: boolean
+  error?: string
+  file: File
+}
 export function Composer({
-  chat,
-  campaigns,
-  references,
-  owner,
   question,
   onQuestion,
   onSend,
   working,
-  campaign,
-  onCampaign,
-  mcpConnected = false
+  files,
+  onFiles,
+  onRemove,
+  onRetry
 }: {
-  chat: string | null
-  campaigns: readonly { id: string; title: string }[]
-  references: readonly { id: string; subject: string }[]
-  owner: boolean
   question: string
   onQuestion: (text: string) => void
   onSend: () => void
   working: boolean
-  campaign: string
-  onCampaign: (id: string) => void
-  mcpConnected?: boolean
+  files: readonly QueuedChatFile[]
+  onFiles: (files: File[]) => void
+  onRemove: (local: string) => void
+  onRetry: (local: string) => void
 }) {
-  const [intent, setIntent] = useState('edit_goal')
-  const [actionsOpen, setActionsOpen] = useState(false)
-  const [contextOpen, setContextOpen] = useState(false)
-  const input = useRef<HTMLTextAreaElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null),
+    picker = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const ready =
+    !working &&
+    !files.some((f) => f.uploading || f.error) &&
+    !!(question.trim() || files.length)
   return (
-    <div className="w-full">
-      <form
-        aria-label="Message GROS"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (question.trim() && !working) onSend()
-        }}
-        className="rounded-[22px] border border-[#dedfd8] bg-white px-4 pt-3 pb-3 shadow-[0_4px_20px_#00000005] focus-within:border-[var(--forest)]"
-      >
-        <label htmlFor="gros-message" className="sr-only">
-          Your question
-        </label>
-        <textarea
-          ref={input}
-          id="gros-message"
-          name="question"
-          placeholder="Ask anything about your brand, analyze results, or create something…"
-          value={question}
-          maxLength={5000}
-          rows={2}
-          disabled={working}
-          onChange={(e) => {
-            onQuestion(e.target.value)
-            e.target.style.height = 'auto'
-            e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`
-          }}
-          onKeyDown={(e) => {
-            if (
-              e.key === 'Enter' &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault()
-              if (question.trim() && !working) onSend()
-            }
-          }}
-          className="block min-h-[66px] w-full resize-none bg-transparent px-1 py-2 text-[15px] leading-6 text-[var(--ink)] outline-none placeholder:text-[#898d83] disabled:opacity-70"
-        />
-        <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            disabled={working}
-            aria-expanded={contextOpen}
-            onClick={() => setContextOpen(!contextOpen)}
-            className="inline-flex max-w-[80%] items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-[var(--stone)] hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
-          >
-            <SlidersHorizontal size={14} aria-hidden />
-            <span className="truncate">
-              {campaign
-                ? campaigns.find((c) => c.id === campaign)?.title
-                : 'Workspace context'}
-            </span>
-            <ChevronDown size={13} aria-hidden />
-          </button>
-          <button
-            type="submit"
-            aria-label="Send"
-            disabled={!question.trim() || working}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--forest)] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--forest)] disabled:cursor-not-allowed disabled:bg-[#e5e7e0] disabled:text-[#909689]"
-          >
-            <ArrowUp size={19} aria-hidden />
-          </button>
-        </div>
-        {contextOpen ? (
-          <div className="mt-3 border-t border-[var(--line)] pt-3">
-            <label
-              htmlFor="ask-context"
-              className="mb-1 block text-xs text-[var(--stone)]"
+    <form
+      aria-label="Message GROS"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (ready) onSend()
+      }}
+      onDragOver={(e) => {
+        e.preventDefault()
+        if (!working) setDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          setDragging(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragging(false)
+        if (!working) onFiles(Array.from(e.dataTransfer.files))
+      }}
+      className={`rounded-[18px] border-2 bg-white px-4 pt-3 pb-3 ${dragging ? 'border-[var(--forest)] bg-[var(--mist)]' : 'border-[var(--stone)]'} focus-within:border-[var(--forest)]`}
+    >
+      {files.length ? (
+        <ul aria-label="Attached files" className="mb-3 flex flex-wrap gap-2">
+          {files.map((file) => (
+            <li
+              key={file.local}
+              className="flex max-w-full items-center gap-2 rounded-lg bg-[var(--mist)] px-3 py-2 text-sm text-[var(--ink)]"
             >
-              Campaign context
-            </label>
-            <select
-              id="ask-context"
-              aria-label="Campaign context"
-              value={campaign}
-              onChange={(e) => onCampaign(e.target.value)}
-              className="w-full rounded-lg bg-[var(--mist)] p-2 text-sm"
-            >
-              <option value="">Whole workspace</option>
-              {campaigns.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
-            <div className="mt-3 text-xs text-[var(--stone)]">
-              {mcpConnected ? (
-                'Klaviyo MCP connected'
-              ) : owner ? (
-                <a
-                  className="text-[var(--forest)] underline"
-                  href="/api/v1/klaviyo-mcp/connect"
-                >
-                  Connect Klaviyo MCP
-                </a>
+              {file.mediaType.startsWith('image/') ? (
+                <ImageIcon size={17} aria-hidden />
               ) : (
-                'Your workspace owner can connect additional Klaviyo tools.'
+                <FileText size={17} aria-hidden />
               )}
-            </div>
-          </div>
-        ) : null}
-      </form>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-2 text-[11px] text-[var(--stone)]">
-        <span>Enter to send · Shift + Enter for a new line</span>
-        {chat && campaigns.length ? (
-          <>
-            <button
-              type="button"
-              onClick={() => setActionsOpen(true)}
-              className="rounded px-1 py-1 hover:text-[var(--ink)]"
-              aria-haspopup="dialog"
-            >
-              Campaign actions
-            </button>
-            <Modal
-              open={actionsOpen}
-              onClose={() => setActionsOpen(false)}
-              title="Propose a campaign change"
-              subtitle="Inspect the proposal before confirming it."
-              size="sm"
-              cancelLabel="Done"
-            >
-              <GrosButton label="Propose change" fields={{ kind: 'ask', chat }}>
-                <Choice
-                  id="action-campaign"
-                  label="Campaign"
-                  name="campaign"
-                  required
-                  defaultValue={campaign}
-                  options={[
-                    { value: '', label: 'Choose a campaign' },
-                    ...campaigns.map((c) => ({ value: c.id, label: c.title }))
-                  ]}
-                />
-                <Choice
-                  id="action-request"
-                  label="Request"
-                  name="intent"
-                  value={intent}
-                  onChange={setIntent}
-                  options={[
-                    { value: 'edit_goal', label: 'Change the goal' },
-                    ...(references.length
-                      ? [
-                          {
-                            value: 'select_reference',
-                            label: 'Use a reference'
-                          }
-                        ]
-                      : [])
-                    // Scheduling and cancelling happen in Klaviyo (D17):
-                    // their jobs no longer run here.
-                  ]}
-                />
-                {intent === 'edit_goal' ? (
-                  <TextBox
-                    id="action-goal"
-                    label="New goal"
-                    name="value"
-                    rows={2}
-                  />
-                ) : intent === 'select_reference' ? (
-                  <Choice
-                    id="action-reference"
-                    label="Reference"
-                    name="value"
-                    required
-                    defaultValue=""
-                    options={[
-                      { value: '', label: 'Choose a reference' },
-                      ...references.map((r) => ({
-                        value: r.id,
-                        label: r.subject
-                      }))
-                    ]}
-                  />
-                ) : (
-                  <input type="hidden" name="value" value="" />
-                )}
-                <TextBox
-                  id="action-question"
-                  label="Change request"
-                  name="question"
-                  rows={2}
-                />
-              </GrosButton>
-            </Modal>
-          </>
-        ) : null}
+              <span className="min-w-0 truncate" title={file.name}>
+                {file.name}
+              </span>
+              {file.uploading ? (
+                <span role="status" className="text-xs">
+                  Uploading…
+                </span>
+              ) : null}
+              {file.error ? (
+                <button
+                  type="button"
+                  onClick={() => onRetry(file.local)}
+                  className="font-semibold underline"
+                  disabled={working}
+                >
+                  Retry
+                </button>
+              ) : null}
+              <button
+                type="button"
+                aria-label={`Remove ${file.name}`}
+                onClick={() => onRemove(file.local)}
+                disabled={working}
+                className="shrink-0 rounded p-1 hover:bg-[var(--lime-soft)]"
+              >
+                <X size={15} aria-hidden />
+              </button>
+              {file.error ? (
+                <span role="alert" className="sr-only">
+                  {file.error}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <label htmlFor="gros-message" className="sr-only">
+        Your question
+      </label>
+      <textarea
+        ref={input}
+        id="gros-message"
+        name="question"
+        placeholder="Ask GROS…"
+        value={question}
+        maxLength={5000}
+        rows={2}
+        disabled={working}
+        onChange={(e) => {
+          onQuestion(e.target.value)
+          e.target.style.height = 'auto'
+          e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`
+        }}
+        onPaste={(e) => {
+          if (e.clipboardData.files.length) {
+            e.preventDefault()
+            onFiles(Array.from(e.clipboardData.files))
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            if (ready) onSend()
+          }
+        }}
+        className="block min-h-[72px] w-full resize-none bg-transparent px-1 py-2 text-base leading-7 text-[var(--ink)] outline-none placeholder:text-[var(--stone)] disabled:opacity-70"
+      />
+      <div className="flex items-center justify-between gap-3">
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          accept={attachmentAccept}
+          className="sr-only"
+          tabIndex={-1}
+          aria-label="Choose attachments"
+          onChange={(e) => {
+            if (e.target.files) onFiles(Array.from(e.target.files))
+            e.target.value = ''
+          }}
+        />
+        <button
+          type="button"
+          aria-label="Attach files"
+          title="Attach images, PDF, CSV or text files"
+          disabled={working || files.length >= 5}
+          onClick={() => picker.current?.click()}
+          className="flex size-11 items-center justify-center rounded-lg text-[var(--forest)] hover:bg-[var(--mist)] disabled:opacity-50"
+        >
+          <Paperclip size={22} aria-hidden />
+        </button>
+        <button
+          type="submit"
+          aria-label="Send"
+          disabled={!ready}
+          className="flex size-11 items-center justify-center rounded-full bg-[var(--forest)] text-white disabled:cursor-not-allowed disabled:bg-[var(--stone)]"
+        >
+          <ArrowUp size={22} aria-hidden />
+        </button>
       </div>
-    </div>
+    </form>
   )
 }
