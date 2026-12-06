@@ -13,3 +13,7 @@ Campaign, flow, segment, email, form, calendar, audit and report proposals becom
 New draft creation does not authorize sending, scheduling, publishing, live-object edits or customer consent changes. The existing server write lock requires a separate explicit owner instruction to release; connecting an API key or authorizing OAuth does not release it. Application code implements the gated path and leaves deployment settings unchanged.
 
 Migrations are numbered 119/120 on this branch and must be rechecked under D24 immediately before merge. Database tests cover privacy, ownership, version conflicts, duplicate confirmation, leases, unknown outcomes, file binding and scoped model reads. Final hosted checks and deployment evidence are recorded in the PR validation record. Source fixtures are synthetic; account-specific comparisons and results are not retained here.
+
+## Inline draft persistence follow-up
+
+The worker saves every typed inline email as a proposal when proposal is absent, before storing the answer. Complete explicit proposals are preserved. The generated saved-work ID is retained alongside inline copy in follow-up context. Regressions cover missing optional proposal, save failure, explicit proposal preservation and context retention. PR #712's release checks passed; this correction requires hosted checks and a live saved-work verification before completion. No live Klaviyo mutation or write-lock change is authorized by this correction.

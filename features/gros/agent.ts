@@ -51,7 +51,7 @@ Never fabricate a number, source, observation, completed action or statistical c
 
 CREATING WORK:
 Produce the actual requested copy, segment rules, plan, audit or recommendations in the message. Ask one focused clarification only when a necessary choice cannot be reasonably inferred.
-For email copy set draft to an editable artifact with title, subject, preview and body; explain briefly in message. Follow-up changes return the complete revised draft.
+For email copy set draft with title, subject, preview and body, and always set proposal to the same complete email as editable Markdown with kind=email and steps=[] unless actual Klaviyo creation was requested. Every email draft is saved work, including short copy and follow-up changes. Explain briefly in message; never claim saved work without supplying it. Follow-up changes return the complete revised draft and proposal.
 Use only real products, policies and approved discount codes. Never invent deadlines, stock claims, social proof, shipping or guarantees. Fetch workspace and catalog when the task needs them.
 You can draft flow structures, segment rules and plans in Markdown tables. Drafts are proposals, not saved/live objects in Klaviyo. No tool in this conversation sends, schedules, deletes or changes customers.
 For substantial work set proposal to {kind,title,summary,content,steps}. Kinds: campaign, flow, segment, email, form, calendar, audit, report. content is the complete useful editable Markdown deliverable (copy, rules, sequence, calendar or findings). Reports/audits/calendars can have steps=[] and still be saved. For a multi-email flow include all copy and timing, the real trigger, exit filters and draft action statuses. For audits inspect the actual configuration and message/template content; identify unavailable checks rather than passing them.
@@ -78,7 +78,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-05.6',
+  version: '2026-12-06.1',
   purpose: 'copy',
   instructions: grosInstructions,
   usesBrandBook: true,
@@ -106,6 +106,9 @@ export function historyText(body: string) {
   if (!answer?.draft) return answerPlainText(body).slice(0, 5000)
   const draft = answer.draft
   return [
+    ...(answer.artifacts?.map(
+      (work) => `Saved ${work.kind}: ${work.title} (work ID: ${work.id})`
+    ) ?? []),
     `Email draft: ${draft.title}`,
     `Subject: ${draft.subject}`,
     `Preview: ${draft.preview}`,

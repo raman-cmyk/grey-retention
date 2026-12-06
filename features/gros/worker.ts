@@ -135,8 +135,25 @@ export async function runGrosTurn(
             )
             return
           }
-          const work = decision.proposal
-            ? await persistWorkProposal(db, turn, decision.proposal)
+          // A model may return the inline email without the optional proposal.
+          // Persist that typed draft too, before exposing any saved-work link.
+          const draft = decision.draft
+          const proposal =
+            decision.proposal ??
+            (draft
+              ? {
+                  kind: 'email' as const,
+                  title:
+                    draft.title.trim().length >= 2
+                      ? draft.title.trim()
+                      : 'Email draft',
+                  summary: 'Email copy with subject, preview text and body.',
+                  content: `## Subject\n\n${draft.subject}\n\n## Preview text\n\n${draft.preview}\n\n## Body\n\n${draft.body}`,
+                  steps: []
+                }
+              : undefined)
+          const work = proposal
+            ? await persistWorkProposal(db, turn, proposal)
             : undefined
           await saveTurn(db, turn, checkpoint, 'Reply ready', {
             answer: JSON.stringify(
