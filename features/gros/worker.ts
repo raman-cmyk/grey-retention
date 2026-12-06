@@ -19,6 +19,8 @@ import {
   saveTurn,
   priorGrosEvidence
 } from './turn-store'
+import { persistWorkProposal } from './work-store'
+import { loadGrosFiles } from './file-store'
 
 export async function runGrosTurn(
   db: SupabaseClient<Database>,
@@ -62,8 +64,12 @@ export async function runGrosTurn(
         }))
     const tools =
       options.tools ??
-      databaseGrosTools(db, turn.tenant, { question: turn.question })
+      databaseGrosTools(db, turn.tenant, {
+        question: turn.question,
+        chat: turn.chat
+      })
     const priorEvidence = await priorGrosEvidence(db, turn)
+    const files = turn.hasFiles ? await loadGrosFiles(db, turn.id) : undefined
     while (checkpoint.steps < 8 && now() + 30000 < until) {
       if (!checkpoint.pendingTools.length) {
         // Leave time to persist a slow model's decision before the slice ends.
@@ -85,7 +91,9 @@ export async function runGrosTurn(
             timezone,
             checkpoint,
             priorEvidence,
-            campaign: turn.campaign
+            campaign: turn.campaign,
+            attachments: files?.files,
+            images: files?.images
           },
           {
             tenantId: turn.tenant,
@@ -127,18 +135,25 @@ export async function runGrosTurn(
             )
             return
           }
+          const work = decision.proposal
+            ? await persistWorkProposal(db, turn, decision.proposal)
+            : undefined
           await saveTurn(db, turn, checkpoint, 'Reply ready', {
             answer: JSON.stringify(
-              finalAnswer(decision, {
-                ...checkpoint,
-                observations: [
-                  ...priorEvidence.map(({ checkedAt, observation }) => ({
-                    ...observation,
-                    label: `${observation.label} (checked ${checkedAt.slice(0, 10)})`
-                  })),
-                  ...checkpoint.observations
-                ].slice(-12)
-              })
+              finalAnswer(
+                decision,
+                {
+                  ...checkpoint,
+                  observations: [
+                    ...priorEvidence.map(({ checkedAt, observation }) => ({
+                      ...observation,
+                      label: `${observation.label} (checked ${checkedAt.slice(0, 10)})`
+                    })),
+                    ...checkpoint.observations
+                  ].slice(-12)
+                },
+                work
+              )
             )
           })
           return

@@ -329,11 +329,27 @@ export function AnswerBody({
       {answer.actions?.length ? (
         <WorkflowActions actions={answer.actions} chat={chat} owner={owner} />
       ) : null}
+      {answer.artifacts?.map((work) => (
+        <section
+          key={work.id}
+          aria-label={`Saved ${work.kind}`}
+          className="my-6 space-y-3 border-l-2 border-[var(--forest)] pl-5"
+        >
+          <h3 className="font-semibold">{work.title}</h3>
+          <p className="text-sm text-[var(--stone)]">
+            Saved {work.kind} · Open to edit, refine or review draft creation
+          </p>
+          <Link
+            href={`/gros/work/${work.id}` as Route}
+            className="inline-flex items-center gap-2 font-medium text-[var(--forest)]"
+          >
+            Open saved work <ArrowUpRight size={16} aria-hidden />
+          </Link>
+        </section>
+      ))}
       {answer.work?.length ? (
         <details className="mt-5 text-xs text-[var(--stone)]">
-          <summary className="cursor-pointer">
-            Show sources and work ({answer.work.length})
-          </summary>
+          <summary className="cursor-pointer">Sources</summary>
           <ul className="mt-3 space-y-2">
             {answer.work.map((step, i) => (
               <li key={i}>
@@ -342,11 +358,14 @@ export function AnswerBody({
               </li>
             ))}
           </ul>
+          <p className="mt-3">{answer.source}</p>
         </details>
       ) : null}
-      <p className="mt-5 text-xs leading-5 text-[var(--stone)]">
-        {answer.source}
-      </p>
+      {!answer.work?.length ? (
+        <p className="mt-5 text-xs leading-5 text-[var(--stone)]">
+          {answer.source}
+        </p>
+      ) : null}
     </div>
   )
 }

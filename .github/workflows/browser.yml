@@ -16,6 +16,7 @@ on:
       - 'supabase/**'
       - 'scripts/*.mjs'
       - 'tests/e2e/**'
+      - 'tests/fixtures/**'
       - 'tests/helpers/**'
       - 'playwright.config.ts'
       - 'next.config.ts'

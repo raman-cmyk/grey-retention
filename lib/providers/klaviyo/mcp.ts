@@ -1,6 +1,13 @@
 import 'server-only'
 import { z } from 'zod'
 import { readBounded } from '@/lib/providers/bounded-read'
+import { klaviyoWritesUnlocked } from '@/lib/env/server'
+import {
+  checkDraftStep,
+  draftToolNames,
+  mcpReadNames,
+  type DraftStep
+} from './mcp-policy'
 
 export const mcpIssuer = 'https://mcp.klaviyo.com'
 export const mcpResource = mcpIssuer
@@ -67,9 +74,11 @@ export class KlaviyoMcpClient {
   private version = protocol
   private nextId = 0
   private initialized = false
+  private toolList?: Promise<McpTool[]>
   constructor(
     private token: string,
-    private fetcher: typeof fetch = fetch
+    private fetcher: typeof fetch = fetch,
+    private mode: 'read' | 'draft' = 'read'
   ) {}
   private async send(
     method: string,
@@ -77,25 +86,28 @@ export class KlaviyoMcpClient {
     notification = false
   ): Promise<unknown> {
     const id = ++this.nextId
-    const response = await this.fetcher(mcpEndpoint, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${this.token}`,
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-        'MCP-Protocol-Version': this.version,
-        ...(this.session ? { 'Mcp-Session-Id': this.session } : {})
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        ...(notification ? {} : { id }),
-        method,
-        params
-      }),
-      signal: AbortSignal.timeout(35000),
-      redirect: 'error',
-      cache: 'no-store'
-    })
+    const response = await this.fetcher(
+      this.mode === 'draft' ? `${mcpIssuer}/mcp` : mcpEndpoint,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${this.token}`,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'MCP-Protocol-Version': this.version,
+          ...(this.session ? { 'Mcp-Session-Id': this.session } : {})
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          ...(notification ? {} : { id }),
+          method,
+          params
+        }),
+        signal: AbortSignal.timeout(35000),
+        redirect: 'error',
+        cache: 'no-store'
+      }
+    )
     if (!response.ok)
       throw new Error(
         response.status === 401 ? 'mcp_reconnect_required' : 'mcp_unavailable'
@@ -106,6 +118,7 @@ export class KlaviyoMcpClient {
       await response.body?.cancel()
       return null
     }
+    const maxBytes = method === 'tools/list' ? 2097152 : 524288
     let message: Message | undefined
     if (response.headers.get('content-type')?.includes('text/event-stream')) {
       const reader = response.body?.getReader()
@@ -118,7 +131,7 @@ export class KlaviyoMcpClient {
           const next = await reader.read()
           if (next.done) break
           size += next.value.byteLength
-          if (size > 524288) throw new Error('mcp_response_too_large')
+          if (size > maxBytes) throw new Error('mcp_response_too_large')
           buffer += decoder.decode(next.value, { stream: true })
           buffer = buffer.replaceAll('\r\n', '\n')
           let end: number
@@ -141,7 +154,8 @@ export class KlaviyoMcpClient {
       } finally {
         await reader.cancel()
       }
-    } else message = JSON.parse(await readBounded(response, 524288)) as Message
+    } else
+      message = JSON.parse(await readBounded(response, maxBytes)) as Message
     if (!message || message.id !== id || message.error)
       throw new Error('mcp_tool_failed')
     return message.result
@@ -167,20 +181,50 @@ export class KlaviyoMcpClient {
   async call(name: string, args: Record<string, unknown>) {
     // Independent allowlist: connecting with broader OAuth never gives the
     // chat a path to sends, deletes, customer exports or arbitrary tools.
+    if (!mcpReadNames.includes(name)) throw new Error('mcp_tool_refused')
+    return this.invoke(name, args)
+  }
+  /** Read schemas from this server, rather than guessing a tool's arguments. */
+  async tools(): Promise<McpTool[]> {
+    return (this.toolList ??= (async () => {
+      await this.initialize()
+      const tools: McpTool[] = []
+      let cursor: string | undefined
+      for (let page = 0; page < 8; page++) {
+        const result = mcpToolPage.parse(
+          await this.send('tools/list', cursor ? { cursor } : {})
+        )
+        tools.push(
+          ...result.tools.filter(
+            (t) =>
+              mcpReadNames.includes(t.name) ||
+              (this.mode === 'draft' &&
+                (draftToolNames as readonly string[]).includes(t.name))
+          )
+        )
+        if (!result.nextCursor) return tools
+        if (result.nextCursor === cursor) throw new Error('mcp_invalid_cursor')
+        cursor = result.nextCursor
+      }
+      throw new Error('mcp_tool_list_incomplete')
+    })())
+  }
+  /** Only a confirmed leased draft job calls this. The deployment kill switch
+   * remains authoritative, even with a broad OAuth token or a fake fetcher. */
+  async createDraft(step: DraftStep) {
+    const args = checkDraftStep(step)
     if (
-      ![
-        'get_account_details',
-        'ask_analytics_question',
-        'get_campaigns',
-        'get_flows',
-        'get_lists',
-        'get_segments',
-        'get_metrics',
-        'get_campaign',
-        'get_flow'
-      ].includes(name)
+      this.mode !== 'draft' ||
+      !klaviyoWritesUnlocked() ||
+      process.env.KLAVIYO_MODE !== 'live' ||
+      process.env.KLAVIYO_DRAFT_PUSH !== 'live'
     )
-      throw new Error('mcp_tool_refused')
+      throw new Error('mcp_write_locked')
+    if (!(await this.tools()).some((t) => t.name === step.tool))
+      throw new Error('mcp_tool_unavailable')
+    return this.invoke(step.tool, args)
+  }
+  private async invoke(name: string, args: Record<string, unknown>) {
     await this.initialize()
     const result = (await this.send('tools/call', {
       name,
@@ -209,6 +253,17 @@ export class KlaviyoMcpClient {
     }
   }
 }
+
+const mcpTool = z.object({
+  name: z.string().max(160),
+  description: z.string().max(20000).optional(),
+  inputSchema: z.record(z.string(), z.unknown())
+})
+export type McpTool = z.infer<typeof mcpTool>
+const mcpToolPage = z.object({
+  tools: z.array(mcpTool).max(600),
+  nextCursor: z.string().max(2000).optional()
+})
 
 /** Keep returned analytics caveats, but not internal SQL or customer PII. */
 export function safeMcpResult(value: unknown): unknown {

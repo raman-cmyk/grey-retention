@@ -196,4 +196,6 @@ Approved: test Composer, replace the narrow canned replies, support analytics an
 
 ### 5 December 2026 — Klaviyo MCP in Connections
 
-Approved: add a Klaviyo MCP connection system alongside API access in Connections/Settings, with owner authorization, connection status and management. GROS-CONN-001 is deployed in PR #709; the live authorization callback and matched-account status are verified. A verification follow-up, GROS-CHAT-012, fixes literal pipes in assistant table values under the existing chat-upgrade scope.
+Approved: add a Klaviyo MCP connection system alongside API access in Connections/Settings, with owner authorization, connection status and management. GROS-CONN-001 is deployed in PR #709; the live authorization callback and matched-account status are verified. GROS-CHAT-012 fixes literal pipes in assistant table values. The owner then explicitly requested building the whole chat feature; GROS-CHAT-013 tracks the remaining account investigation, persistent editable work, follow-up refinement and confirmed draft creation. This is an implementation task, not a claim of full Composer parity. Existing global write locks and sending policy remain authoritative.
+
+GROS-CHAT-013 UI clarification: the owner explicitly requested stronger contrast and fewer unnecessary elements on Ask GROS, specifically removing Workspace context and the Enter/Shift+Enter footer, and adding images, files and CSVs. Implemented on the current feature branch with private attachments and deterministic CSV queries; deployment verification is pending.
