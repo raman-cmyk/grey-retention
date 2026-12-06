@@ -17,3 +17,7 @@ Migrations are numbered 119/120 on this branch and must be rechecked under D24 i
 ## Inline draft persistence follow-up
 
 The worker saves every typed inline email as a proposal when proposal is absent, before storing the answer. Complete explicit proposals are preserved. The generated saved-work ID is retained alongside inline copy in follow-up context. Regressions cover missing optional proposal, save failure, explicit proposal preservation and context retention. PR #712's release checks passed; this correction requires hosted checks and a live saved-work verification before completion. No live Klaviyo mutation or write-lock change is authorized by this correction.
+
+## Final release verification
+
+PR #713 deployed as `358dd105` after full CI passed with 5,397 unit tests, formatting, lint, TypeScript and build. Live checks passed for saved-work creation/linking, edit persistence, version inspection, restore as a new version, refinement through chat and reopening the refined artifact. Live image paste/upload, image-content interpretation and reload retention also passed. The simpler chat layout is confirmed live. CSV upload/reload remains covered by automated browser checks; the manual CSV test is limited by browser download automation. Existing write locks remain in force and live Klaviyo mutations were not tested.
