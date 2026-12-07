@@ -19,6 +19,24 @@ describe('GROS assistant contracts', () => {
     expect(historyText(body)).toContain('The complete draft body.')
     expect(historyText(body).length).toBeLessThanOrEqual(5000)
   })
+  it('retains the real saved-work ID alongside the inline draft for follow-up edits', () => {
+    const id = '00000000-0000-4000-8000-000000000101'
+    const body = JSON.stringify({
+      format: 'gros-answer-v1',
+      blocks: [{ type: 'text', text: 'Explanation. '.repeat(350) }],
+      source: 'Brand',
+      draft: {
+        title: 'A note',
+        subject: 'One idea',
+        preview: 'Details',
+        body: 'The full email.'
+      },
+      artifacts: [{ id, kind: 'email', title: 'A note' }]
+    })
+    expect(historyText(body)).toContain(`work ID: ${id}`)
+    expect(historyText(body)).toContain('The full email.')
+    expect(historyText(body).length).toBeLessThanOrEqual(5000)
+  })
   it('accepts open-ended answers and preserves follow-up context instead of a keyword fallback', () => {
     const prompt = grosAgent.task({
       question: 'Make it shorter',

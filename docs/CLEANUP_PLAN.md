@@ -162,7 +162,7 @@ Every PR: `pnpm verify` passes, the browser journeys pass, the code reviewer run
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `features/email/`       | `build` (was `email-build`), `assembly`, `copy-qa`, `release-qa`, `fallback`, `blocks`, `block-library`, `letter`, `design-engine`, `generation` (was `email-generation`) |
 | `features/competitors/` | `inbox`, `intelligence`, `inspiration`, `library`, `references`, `email-import`, `email-uploads`                                                                          |
-| `features/brand/`       | `profile` (was `brand-profile`), `assets`, `onboarding` (the brand readers, moved whole)                                                                                  |
+| `features/brand/`       | `profile` (was `brand-profile`), `assets`, `onboarding` (the brand readers, moved whole), `data` (was `brand-data`, BDI-001)                                              |
 | `features/plan/`        | `strategy` (with `plan-guards.ts`), `goals`, `offers`, `holidays`                                                                                                         |
 | `features/klaviyo/`     | `data`, `detail`, `push` (were `klaviyo-data`, `-detail`, `-push`), `results`, `connections`                                                                              |
 | `features/learning/`    | the learning code plus the `learned-*` files                                                                                                                              |

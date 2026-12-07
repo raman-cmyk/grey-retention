@@ -3,6 +3,8 @@ import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { campaignWorkspace } from '@/features/campaigns/data'
 import { createClient } from '@/lib/supabase/server'
 import { listCorrections } from '@/features/brand/onboarding/brand-book-corrections'
+import type { CoverageInput } from '@/features/brand/data/coverage'
+import { readCoverage } from '@/features/brand/data/read'
 import { brandBookView, type BookRow, type BrandBookView } from './book-view'
 import {
   rewriteState,
@@ -75,6 +77,8 @@ export type BrandPageView =
       book: { version: number; writtenAt: string } | 'unreadable' | null
       /** UI-BRAND-2: the Brand book's rewrite while it is not done. */
       rewrite: RewriteState | null
+      /** BDI-001: what the Brand data checklist shows; null when unreadable. */
+      coverage: CoverageInput | null
     }
 
 type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>
@@ -122,7 +126,8 @@ export async function brandPage(): Promise<BrandPageView> {
   const db = await createClient()
   if (!data || !db) return unavailable(owner)
   const t = context.tenantId
-  const [profile, events, book, rewrite] = await Promise.all([
+  const bookRead = latestBook(db, t)
+  const [profile, events, book, rewrite, coverage] = await Promise.all([
     brandProfileData(t, data.brand),
     db
       .from('brand_events')
@@ -130,8 +135,13 @@ export async function brandPage(): Promise<BrandPageView> {
       .eq('tenant_id', t)
       .order('created_at', { ascending: false })
       .limit(20),
-    latestBook(db, t),
-    latestRewrite(db, t)
+    bookRead,
+    latestRewrite(db, t),
+    readCoverage(
+      db,
+      t,
+      bookRead.then((b) => b.row?.content ?? null)
+    )
   ])
   const rows = profile?.sections ?? []
   return {
@@ -177,7 +187,8 @@ export async function brandPage(): Promise<BrandPageView> {
       : book.row
         ? { version: book.row.version, writtenAt: book.row.created_at }
         : null,
-    rewrite
+    rewrite,
+    coverage
   }
 }
 

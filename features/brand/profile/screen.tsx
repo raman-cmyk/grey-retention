@@ -10,6 +10,7 @@ import { Status } from '@/components/gros/status'
 import { ErrorState } from '@/components/gros/states'
 import { brandAction } from './brand-actions'
 import { onboardingAction } from '@/features/brand/onboarding/actions'
+import { BrandDataCard } from '@/features/brand/data/card'
 import { formatBrandDate, formatBrandDateTime } from '@/lib/brand-time'
 import { futureIso } from '@/lib/time'
 import { redoAllBrandSections } from './actions'
@@ -100,6 +101,11 @@ export function BrandScreen({
             />
             <AssetsCard />
           </CardRow>
+          <BrandDataCard
+            input={view.coverage}
+            owner={view.owner}
+            assistant={assistant}
+          />
           <ProfileCard
             owner={view.owner}
             lastUpdated={view.lastUpdated}

@@ -61,6 +61,114 @@ function database(claim: unknown = turn, prior: unknown[] = []) {
 }
 beforeEach(() => vi.clearAllMocks())
 describe('durable GROS investigation', () => {
+  it('saves an inline email even when the model omits the optional proposal', async () => {
+    const { db, rpc } = database()
+    const draft = {
+      title: 'Product education',
+      subject: 'One useful idea',
+      preview: 'A helpful detail',
+      body: 'The complete email, including its CTA.'
+    }
+    m.agent.mockResolvedValueOnce({
+      ...decision(),
+      output: { ...decision().output, draft, proposal: null }
+    })
+    rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === 'claim_gros_turn'
+          ? turn
+          : name === 'save_gros_work_proposal'
+            ? { id, kind: 'email', title: draft.title }
+            : null,
+      error: null
+    }))
+    await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute: vi.fn() } })
+    const calls = rpc.mock.calls as unknown as [
+      string,
+      Record<string, unknown>
+    ][]
+    const persisted = calls.find(
+      ([name]) => name === 'save_gros_work_proposal'
+    )!
+    expect(persisted[1]).toMatchObject({
+      turn: id,
+      lease: id,
+      proposal: { kind: 'email', title: draft.title, steps: [] }
+    })
+    expect(JSON.stringify(persisted[1].proposal)).toContain(draft.subject)
+    expect(JSON.stringify(persisted[1].proposal)).toContain(draft.preview)
+    expect(JSON.stringify(persisted[1].proposal)).toContain(draft.body)
+    const saved = calls.find(([name]) => name === 'save_gros_turn')!
+    expect(calls.indexOf(persisted)).toBeLessThan(calls.indexOf(saved))
+    expect(JSON.parse(saved[1].answer as string)).toMatchObject({
+      draft,
+      artifacts: [{ id, kind: 'email', title: draft.title }]
+    })
+  })
+  it('does not report a saved email when persistence fails', async () => {
+    const { db, rpc } = database()
+    m.agent.mockResolvedValueOnce({
+      ...decision(),
+      output: {
+        ...decision().output,
+        message: 'Your draft is saved.',
+        draft: {
+          title: 'A note',
+          subject: 'One idea',
+          preview: 'Details',
+          body: 'Email copy.'
+        }
+      }
+    })
+    rpc.mockImplementation(async (name: string) => ({
+      data: name === 'claim_gros_turn' ? turn : null,
+      error: null
+    }))
+    await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute: vi.fn() } })
+    const saved = (
+      rpc.mock.calls as unknown as [string, Record<string, unknown>][]
+    ).find(([name]) => name === 'save_gros_turn')!
+    expect(saved[1].failed).toBe(true)
+    expect(saved[1].answer).not.toContain('Your draft is saved.')
+    expect(saved[1].answer).not.toContain('artifacts')
+  })
+  it('preserves the complete explicit proposal instead of replacing it with inline copy', async () => {
+    const { db, rpc } = database()
+    const proposal = {
+      kind: 'flow',
+      title: 'Welcome flow',
+      summary: 'Three-email sequence.',
+      content: 'Full sequence and filters.',
+      steps: []
+    }
+    m.agent.mockResolvedValueOnce({
+      ...decision(),
+      output: {
+        ...decision().output,
+        proposal,
+        draft: {
+          title: 'First email',
+          subject: 'Welcome',
+          preview: 'Start here',
+          body: 'First email only.'
+        }
+      }
+    })
+    rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === 'claim_gros_turn'
+          ? turn
+          : name === 'save_gros_work_proposal'
+            ? { id, kind: 'flow', title: proposal.title }
+            : null,
+      error: null
+    }))
+    await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute: vi.fn() } })
+    const persisted = (
+      rpc.mock.calls as unknown as [string, Record<string, unknown>][]
+    ).find(([name]) => name === 'save_gros_work_proposal')!
+    expect(persisted[1].proposal).toEqual(proposal)
+  })
   it('keeps the newest resource evidence and bounds history without cutting a JSON result', async () => {
     const observation = {
       tool: { name: 'flow_detail', question: null, id: 'flow123' },

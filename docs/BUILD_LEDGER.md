@@ -34,7 +34,7 @@ Not blocking anything: built without it, and it would add to what already works.
 
 Every task row from the old ledger that is not `complete`. Allowed statuses: `ready`, `in_progress`, `blocked`, `review`, `complete`. Taken out on 4 December 2026, because the cleanup deleted their code or they were the first plan's placeholders: AI-001, APR-001, APR-002, CAM-001, DSG-001, DST-001, DST-001a, DST-001b, DST-001c, DST-002, DST-002a, DST-002b, DST-002b1, DST-002b2a, DST-002b2b, DST-002b2c, DST-002c1, DST-002c2, DST-003, DST-003a, DST-003b, DST-004a, DST-004b, DST-004b1, DST-004b2a, DST-004b2b, DST-004b2c, DST-004b2d, DST-004c, DST-005, DST-005b, DST-006a, DST-006b, DST-006c, DST-006d, DST-006e, DST-007, EML-004, EML-005, EML-AB, INT-001, OPS-001, PIC-11, PIC-13, PIC-16, PIC-WAIT, QUA-001, REF-001, RET-001, RET-002, SUP-001, UI-001, UIR-025. Their rows are in the archived ledger.
 
-GROS-CHAT-013 — in progress, codex/gros-complete-workflows, Codex: complete the central chat's account investigation and saved-work journey, with discoverable typed Klaviyo tools, persistent editable proposals and owner-confirmed draft creation. Owns features/gros, the MCP adapter, scoped routes and an additive leased work-item migration. Existing sending policy and global write lock remain authoritative.
+GROS-CHAT-013 — done (draft export gated), codex/gros-save-email-drafts, Codex: complete the central chat's account investigation and saved-work journey, with discoverable typed Klaviyo tools, persistent editable proposals and owner-confirmed draft creation. Owns features/gros, the MCP adapter, scoped routes and an additive leased work-item migration. Existing sending policy and global write lock remain authoritative.
 
 GROS-CHAT-012 — done, codex/gros-table-values, Codex: preserve literal pipes and all data in assistant table cells; regression tests passed and the saved-answer rendering fix is deployed.
 
@@ -316,6 +316,8 @@ GROS-OBS-004 — review, codex/fix-observer-import: prevent discovery from starv
 
 ### Build takeover tasks
 
+BDI-001 — review, Claude Code (brand data intake, phase 1, part 1): the Brand page shows a **Brand data** checklist of everything GROS needs to write a brand's emails (look, products, offers and shipping, customers, voice, sources, plans and memory), each item found, partly found, missing or not collected yet (a later intake phase), with where it came from and, for the owner, the one place to fill it. Reads saved rows only, under the Brand book's rules (sample findings and the sample catalog never count as the brand's own; the owner's words count once approved; expired codes do not count), with the member's own client; no SQL, no new provider. Owns features/brand/data and the card's place on the Brand page. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
+
 PICK-WIRE-LEARN — review, Claude Code (PICK-WIRE, learning part): spam complaints over 1 in 1,000 teach a "don't" like unsubscribes do (#76), and the Learned page shows this week's learning report in one plain sentence (#74). Owns features/learning (patterns, run), features/learned (read model, screen). No SQL.
 
 GROS-OBS-003 — review, Codex brand rating defaults: named human brand ratings apply to current/future emails; explicit email ratings override them. Owns Observer selection and tests, source docs, and the separate Observer export package. No SQL changes.
@@ -538,3 +540,26 @@ Changed contracts: discover only curated Klaviyo read and new-draft tools, inspe
 Attachments use a private service-only bucket, actor-bound pending metadata and atomic binding to a saved turn. Submitted files follow conversation visibility. Text and CSV inputs are validated; CSV queries compute aggregates over every parsed row with explicit grouping/row limits and units. Images and bounded, unencrypted PDFs are model inputs. The existing AiImage transport also permits application/pdf with a bounded page estimate for spend reservation; no global provider/model default changes. Uploaded content remains untrusted data. The UI removes redundant controls and uses the existing semantic palette with clearer borders and dark message bubbles. Saved work is reachable from chat history.
 
 Focused unit/UI/provider checks passed. The full local unit run passed all changed-feature checks; one unrelated local HTTPS test timed out, and the new pages' title check was corrected. Hosted CI/build, SQL privacy/state tests, browser journeys and production verification follow publication. See docs/handoffs/GROS-CHAT-013.md. No actual customer send or live-object edit is part of verification.
+
+### 2026-12-06 — GROS-CHAT-013 — Persist every inline email draft
+
+Status: in review; Codex, codex/gros-save-email-drafts. Release #712 passed 5,393 unit tests, 4,808 database assertions, 156 browser journeys, the first-draft and concurrency scripts, and production deployment. Migrations 119/120 are applied. The live composer now confirms the requested reduced controls and stronger contrast. A live saved-work check exposed a model returning only the typed inline email while claiming to have saved editable work.
+
+The worker now converts an inline email into a complete, non-executable saved proposal when the model omits proposal, persists it before finalizing the reply and links only the server-returned record. Explicit multi-part proposals remain authoritative. Conversation history retains the saved-work ID beside inline copy so refinement can load the full record. The prompt requires matching email proposals. Regressions cover successful persistence and linking, persistence failure without a false saved claim, explicit proposal preservation and retained follow-up IDs. No SQL, provider defaults or deployment gates change. The local focused suite and TypeScript pass; hosted checks and live re-verification follow publication.
+
+### 2026-12-06 — GROS-CHAT-013 — Live verification completed
+
+Status: done (draft export gated); Codex. PR #713 is merged as `358dd105` and deployed after formatting, lint, TypeScript, 5,397 unit tests and the production build passed. The live saved-work test now produces a real editing link, persists an edit across reload, retains the prior revision, restores it as a new revision, and refines the complete record through chat into a separately saved artifact that also survives reload. Live image paste/upload, actual image-content reading and attachment retention across reload passed. The requested simplified, higher-contrast composer is confirmed live.
+
+CSV upload, file-only submission, download after refresh and privacy checks passed in the release's automated browser/database suites. Manual CSV testing remains unverified because browser download automation times out. The new tables retain RLS and files stay private. Existing deployment gates are unchanged; live Klaviyo creation, sending, scheduling, publishing and live-resource edits were not performed. This is verification of the implemented workflows, not a claim of unrestricted Composer parity.
+
+### 2026-12-07 — BDI-001 — Brand data checklist
+
+- Status: review
+- Branch/worktree: claude/project-thread-it9wfq
+- Commit(s): see the pull request
+- Changed contracts: none. `BrandPageView` (ready) gains `coverage: CoverageInput | null`; the card words it with the assistant's name.
+- Migrations: none
+- Verification run: `pnpm verify` passed (format, lint, typecheck, 5,421 unit tests, build).
+- Known issues: not checked in a browser against a real workspace yet. Items for later intake work (guidelines upload, cut-outs, bundles, product details, typical customer, customer groups, example emails, socials, Meta ad account, design preferences, priorities, events, sent and scheduled emails, what works) show as "Not collected yet" and do not count toward the total.
+- Next consumer: BDI-002 onward (guidelines upload, example emails, design preferences, stronger Site reader) turn their rows from "Not collected yet" into real items.
