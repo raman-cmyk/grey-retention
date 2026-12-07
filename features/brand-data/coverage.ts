@@ -90,6 +90,8 @@ export type CoverageInput = {
   examples?: { likes: number; never: number } | null
   /** BDI-003: the owner's design preferences; null when unreadable, missing before it. */
   design?: Pick<DesignView, 'prefs' | 'saved'> | null
+  /** BDI-004: guidelines files uploaded; null when unreadable, missing before it. */
+  guidelines?: { files: number } | null
 }
 
 const settings: CoverageFix = { href: '/settings', label: 'Open Settings' }
@@ -103,6 +105,10 @@ const tone: CoverageFix = { href: '/brand#tone', label: 'Edit' }
 const approve: CoverageFix = { href: '/brand#version', label: 'Approve' }
 const examples: CoverageFix = { href: '/brand#examples', label: 'Add' }
 const designFix: CoverageFix = { href: '/brand#design', label: 'Choose' }
+const guidelinesFix: CoverageFix = {
+  href: '/brand#guidelines',
+  label: 'Upload'
+}
 
 const count = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`
@@ -237,12 +243,7 @@ function look(input: CoverageInput, { name }: Words): CoverageItem[] {
           : 'missing',
       photoParts.length ? photoParts.join(', ') : 'No photos read yet'
     ),
-    later(
-      'guidelines',
-      'Brand guidelines file',
-      name,
-      'you will upload your guidelines, logo files and fonts'
-    ),
+    guidelinesFile(input, name),
     later(
       'cutouts',
       'Product cut-outs',
@@ -428,6 +429,32 @@ function designPreferences(input: CoverageInput, name: string): CoverageItem {
         'missing',
         `Not set yet: ${name} decides`,
         designFix
+      )
+}
+
+/**
+ * BDI-004: the guidelines PDF. Uploaded is only "some": it counts in full
+ * once it is read into the Brand book (the next part).
+ */
+function guidelinesFile(input: CoverageInput, name: string): CoverageItem {
+  const g = input.guidelines
+  const label = 'Brand guidelines file'
+  if (g === null)
+    return item('guidelines', label, 'missing', 'Could not be read just now')
+  return g?.files
+    ? item(
+        'guidelines',
+        label,
+        'partial',
+        `${count(g.files, 'file')} uploaded: ${name} does not read ${g.files === 1 ? 'it' : 'them'} yet`,
+        guidelinesFix
+      )
+    : item(
+        'guidelines',
+        label,
+        'missing',
+        'Not uploaded yet: add the PDF your designer made, if you have one',
+        guidelinesFix
       )
 }
 

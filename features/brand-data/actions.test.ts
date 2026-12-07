@@ -7,14 +7,26 @@ const supabase = vi.hoisted(() => ({ createClient: vi.fn() }))
 const env = vi.hoisted(() => ({ values: { AUTH_MODE: 'supabase' } }))
 vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => supabase)
+const storage = vi.hoisted(() => ({
+  upload: vi.fn(),
+  remove: vi.fn(),
+  from: vi.fn(),
+  service: vi.fn()
+}))
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: storage.service
+}))
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env.values }))
 
 import { revalidatePath } from 'next/cache'
 import {
   markEmailExample,
   removeEmailExample,
-  saveDesignPreferences
+  removeGuidelineFile,
+  saveDesignPreferences,
+  uploadGuidelineFile
 } from './actions'
+import { pdfRefusal } from './guidelines'
 
 /** BDI-002: "Save example" and "Remove" on the Brand page. */
 
@@ -197,5 +209,120 @@ describe('saveDesignPreferences (BDI-003)', () => {
     expect((await saveDesignPreferences({}, form(choices))).error).toBe(
       'We could not save your design preferences. Nothing was changed.'
     )
+  })
+})
+
+describe('guidelines files (BDI-004)', () => {
+  const pdf = (pages = 3) =>
+    new File([`%PDF-1.7\n<< /Type /Pages /Count ${pages} >>`], 'My guide.pdf')
+  const upload = (file: File = pdf()) => {
+    const data = new FormData()
+    data.set('file', file)
+    return uploadGuidelineFile({}, data)
+  }
+  beforeEach(() => {
+    storage.upload.mockResolvedValue({ error: null })
+    storage.remove.mockResolvedValue({ error: null })
+    storage.from.mockReturnValue({
+      upload: storage.upload,
+      remove: storage.remove
+    })
+    storage.service.mockReturnValue({ storage: { from: storage.from } })
+    rpc.mockImplementation(async (_fn: string, args: { file: string }) => ({
+      data: `${tenant}/${args.file}.pdf`,
+      error: null
+    }))
+  })
+
+  it('stores the bytes privately, then registers them for the session workspace', async () => {
+    expect(await upload()).toEqual({
+      message: 'Uploaded. It is kept private to your workspace.'
+    })
+    expect(storage.from).toHaveBeenCalledWith('brand-guidelines')
+    const [path, , options] = storage.upload.mock.calls[0]!
+    expect(path).toMatch(new RegExp(`^${tenant}/[0-9a-f-]{36}\\.pdf$`))
+    expect(options).toEqual({ contentType: 'application/pdf', upsert: false })
+    expect(rpc).toHaveBeenCalledWith('add_guideline_file', {
+      t: tenant,
+      file: path.slice(tenant.length + 1, -4),
+      name: 'My guide.pdf',
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      bytes: expect.any(Number),
+      pages: 3
+    })
+    expect(storage.remove).not.toHaveBeenCalled()
+    expect(revalidatePath).toHaveBeenCalledWith('/brand')
+  })
+
+  it('refuses staff and a bad file before anything is stored', async () => {
+    expect(await upload(pdf(21))).toEqual({
+      error: pdfRefusal('too_many_pages', 21)
+    })
+    expect(await upload(new File(['hello'], 'a.pdf'))).toEqual({
+      error: pdfRefusal('not_pdf')
+    })
+    signedInAs('staff')
+    expect(await upload()).toEqual({
+      error: 'Only the owner or an admin can change brand guidelines.'
+    })
+    expect(storage.upload).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('removes the bytes again when the database refuses the file', async () => {
+    fail('PT409', 'same_file')
+    expect(await upload()).toEqual({ error: 'You already uploaded this file.' })
+    expect(storage.remove).toHaveBeenCalledWith([
+      storage.upload.mock.calls[0]![0]
+    ])
+    fail('PT409', 'too_many_files')
+    expect(await upload()).toEqual({
+      error: 'You have 3 files, the most we keep. Remove one first.'
+    })
+    fail('42501')
+    expect(await upload()).toEqual({
+      error: 'Only the owner or an admin can change brand guidelines.'
+    })
+    expect(storage.remove).toHaveBeenCalledTimes(3)
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('registers nothing when the upload fails or storage is unavailable', async () => {
+    storage.upload.mockResolvedValueOnce({ error: { message: 'x' } })
+    expect(await upload()).toEqual({
+      error: 'We could not upload the file. Try again.'
+    })
+    storage.service.mockReturnValueOnce(null)
+    expect(await upload()).toEqual({
+      error: 'Uploads are not available just now. Try again later.'
+    })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('removes a file, then its bytes', async () => {
+    rpc.mockResolvedValueOnce({ data: `${tenant}/f.pdf`, error: null })
+    expect(await removeGuidelineFile({}, form({ id: exampleId }))).toEqual({
+      message: 'Removed.'
+    })
+    expect(rpc).toHaveBeenCalledWith('remove_guideline_file', {
+      file: exampleId
+    })
+    expect(storage.remove).toHaveBeenCalledWith([`${tenant}/f.pdf`])
+    expect(revalidatePath).toHaveBeenCalledWith('/brand')
+  })
+
+  it('refuses a bad id, staff, and a file already gone', async () => {
+    expect(await removeGuidelineFile({}, form({ id: 'x' }))).toEqual({
+      error: 'Reload the page and try again.'
+    })
+    fail('42501')
+    expect(
+      (await removeGuidelineFile({}, form({ id: exampleId }))).error
+    ).toMatch(/already gone/)
+    signedInAs('staff')
+    expect(await removeGuidelineFile({}, form({ id: exampleId }))).toEqual({
+      error: 'Only the owner or an admin can change brand guidelines.'
+    })
+    expect(storage.remove).not.toHaveBeenCalled()
   })
 })
