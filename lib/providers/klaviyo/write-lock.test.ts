@@ -7,6 +7,8 @@ import {
   KlaviyoError,
   fetchTransport,
   klaviyoClient,
+  popupFormPath,
+  popupFormPaths,
   popupSubscribePath,
   readOnlyRequest,
   reportQuestionPaths,
@@ -148,6 +150,36 @@ describe('while Klaviyo is locked (the default)', () => {
     expect(calls).toHaveLength(0)
   })
 
+  it('refuses the popup form writes while locked, before any network call', async () => {
+    const { calls, client } = spy()
+    const form = {
+      data: {
+        type: 'form',
+        attributes: {
+          name: 'x',
+          status: 'draft',
+          ab_test: false,
+          definition: { versions: [] }
+        }
+      }
+    }
+    await locked(
+      client.write('POST', popupFormPaths.create, form, 'forms:write')
+    )
+    await locked(
+      client.write('PATCH', popupFormPath('AbC123'), form, 'forms:write')
+    )
+    await locked(
+      client.write(
+        'POST',
+        popupFormPaths.publish,
+        { data: { type: 'form-publish-job', relationships: {} } },
+        'forms:write'
+      )
+    )
+    expect(calls).toHaveLength(0)
+  })
+
   it('makes no draft at all, without reading the key, and never tries again', async () => {
     const store: PushStore = {
       load: vi.fn(async () => null),
@@ -189,7 +221,8 @@ describe('while Klaviyo is locked (the default)', () => {
       { method: 'POST', url: `${host}/api/campaign-values-reports` },
       { method: 'POST', url: `${host}/api/flow-values-reports` },
       { method: 'POST', url: `${host}/api/metric-aggregates` },
-      { method: 'POST', url: `${host}/api/ksql-ask` }
+      { method: 'POST', url: `${host}/api/ksql-ask` },
+      { method: 'POST', url: `${host}/api/form-values-reports` }
     ])
   })
 
@@ -265,7 +298,8 @@ describe('the lock’s exact allowlist, against tricky addresses and methods', (
       '/api/campaign-values-reports',
       '/api/flow-values-reports',
       '/api/metric-aggregates',
-      '/api/ksql-ask'
+      '/api/ksql-ask',
+      '/api/form-values-reports'
     ])
     for (const path of reportQuestionPaths) {
       expect(readOnlyRequest('POST', `${host}${path}`)).toBe(true)
@@ -343,7 +377,7 @@ describe('the lock’s exact allowlist, against tricky addresses and methods', (
     // Reads still go out.
     await send('GET', `${host}/api/accounts`)
     for (const path of reportQuestionPaths) await send('POST', `${host}${path}`)
-    expect(fetch).toHaveBeenCalledTimes(5)
+    expect(fetch).toHaveBeenCalledTimes(6)
   })
 })
 
@@ -404,6 +438,67 @@ describe('with the lock released by the server (exactly "unlocked")', () => {
         ).kind
       ).toBe('rejected')
     expect(calls).toHaveLength(1)
+  })
+
+  it('lets through the popup form writes at exactly their addresses, and nothing like them', async () => {
+    const { calls, client } = spy()
+    const form = {
+      data: {
+        type: 'form',
+        attributes: {
+          name: 'x',
+          status: 'draft',
+          ab_test: false,
+          definition: { versions: [] }
+        }
+      }
+    }
+    await client.write('POST', popupFormPaths.create, form, 'forms:write')
+    await client.write('PATCH', popupFormPath('AbC123'), form, 'forms:write')
+    await client.write(
+      'POST',
+      popupFormPaths.publish,
+      { data: { type: 'form-publish-job', relationships: {} } },
+      'forms:write'
+    )
+    await client.write(
+      'POST',
+      popupFormPaths.unpublish,
+      { data: { type: 'form-unpublish-job', relationships: {} } },
+      'forms:write'
+    )
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `POST ${host}/api/forms`,
+      `PATCH ${host}/api/forms/AbC123`,
+      `POST ${host}/api/form-publish-jobs`,
+      `POST ${host}/api/form-unpublish-jobs`
+    ])
+    // A form is never created live, never deleted, never anything else.
+    const liveForm = {
+      data: {
+        type: 'form',
+        attributes: { ...form.data.attributes, status: 'live' }
+      }
+    }
+    for (const [method, path, body] of [
+      ['POST', '/api/forms', liveForm],
+      ['POST', '/api/forms/', form],
+      ['POST', '/api/forms?x=1', form],
+      ['DELETE', '/api/forms/AbC123', null],
+      ['PATCH', '/api/forms/AbC123/versions', form],
+      ['PATCH', '/api/forms/../campaigns', form],
+      [
+        'POST',
+        '/api/form-publish-jobs',
+        { data: { type: 'campaign-send-job' } }
+      ],
+      ['POST', '/api/forms', { data: { type: 'campaign' } }]
+    ] as const)
+      expect(
+        (await failure(client.write(method, path, body, 'forms:write'))).kind
+      ).toBe('rejected')
+    expect(calls).toHaveLength(4)
+    expect(() => popupFormPath('../x')).toThrow()
   })
 
   it('never lets fetchTransport send the key off Klaviyo', async () => {

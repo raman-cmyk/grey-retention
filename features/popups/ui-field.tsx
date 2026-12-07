@@ -20,9 +20,8 @@ export type EditorSectionProps = {
 }
 
 /**
- * A field for one slot with a small caption under it saying where the
- * value came from (never a badge). The caption describes the field for
- * screen readers too.
+ * A field for one slot. Where the value came from ("Edited by you") is its
+ * description for screen readers; nothing is shown under it.
  */
 export function SourcedField({
   slot,
@@ -41,7 +40,7 @@ export function SourcedField({
 }) {
   const id = useId()
   return (
-    <div className="flex flex-col gap-[var(--space-1)]">
+    <div className="flex flex-col">
       <Field
         id={id}
         label={label ?? slotLabels[slot]}
@@ -52,7 +51,7 @@ export function SourcedField({
         aria-describedby={`${id}-source`}
         onChange={(e) => setValue(slot, e.target.value)}
       />
-      <p id={`${id}-source`} className="type-caption text-[var(--stone)]">
+      <p id={`${id}-source`} className="sr-only">
         {source(slot)}
       </p>
     </div>

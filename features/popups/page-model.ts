@@ -3,6 +3,8 @@ import { headers } from 'next/headers'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
 import { generateContent, type Missing } from './brand-values'
+import { readFormStats } from './form-stats'
+import { liveKlaviyoClient } from './lists'
 import { buildPopup, publishBlockers } from './build'
 import type { PopupContent } from './content'
 import {
@@ -32,30 +34,23 @@ async function db() {
 
 /** A popup's state in the owner's words: published is never "installed". */
 export function stateWords(
-  p: Pick<
-    BrandPopup,
-    | 'status'
-    | 'installedSeenAt'
-    | 'installedOrigin'
-    | 'revision'
-    | 'publishedRevision'
-  >
+  p: Pick<BrandPopup, 'status' | 'revision' | 'publishedRevision' | 'klaviyo'>
 ) {
   const changed =
     p.publishedRevision != null && p.revision > p.publishedRevision
-      ? ' · has unpublished changes'
+      ? ' · has unsaved changes to publish'
       : ''
   switch (p.status) {
     case 'draft':
       return 'Draft: not on your website'
     case 'paused':
-      return `Paused: your website does not show it${changed}`
+      return `Off: your website does not show it${changed}`
     case 'archived':
       return 'Archived'
     case 'published':
-      return p.installedSeenAt
-        ? `Live: last seen on ${p.installedOrigin ?? 'your website'}${changed}`
-        : `Published: waiting for the install code on your website${changed}`
+      return p.klaviyo.state === 'live'
+        ? `Live: Klaviyo shows it on your website${changed}`
+        : `Waiting: published in GROS, not in Klaviyo yet. ${p.klaviyo.note ?? ''}`.trim()
   }
 }
 
@@ -76,16 +71,29 @@ export async function popupsPage(context: ClientRequestContext) {
     readBrandInputs(client, context.tenantId, context)
   ])
   const titles = new Map(gallery.map((g) => [g.template.id, g.template.title]))
+  const versions = new Map(gallery.map((g) => [g.template.id, g.version]))
+  const fromKlaviyo = await klaviyoNumbers(client, context.tenantId, popups)
   const rows: PopupRow[] = popups
     .filter((p) => p.popup.status !== 'archived')
     .concat(popups.filter((p) => p.popup.status === 'archived'))
-    .map(({ popup, stats }) => ({
-      id: popup.id,
-      name: popup.name,
-      state: stateWords(popup),
-      style: `${titles.get(popup.templateId) ?? 'Style'} v${popup.templateVersion}`,
-      counts: countWords(stats)
-    }))
+    .map(({ popup, stats }) => {
+      const version = versions.get(popup.templateId)
+      const own =
+        version && version.version === popup.templateVersion
+          ? buildPopup(version.compiled, popup.content, {
+              brandName: inputs.brandName,
+              mode: 'preview'
+            }).document
+          : undefined
+      return {
+        id: popup.id,
+        name: popup.name,
+        state: stateWords(popup),
+        style: `${titles.get(popup.templateId) ?? 'Style'} v${popup.templateVersion}`,
+        counts: countWords(fromKlaviyo.get(popup.id) ?? stats),
+        ...(own ? { preview: own } : {})
+      }
+    })
   // What the owner still has to add: shown once above the styles (from the
   // first style) and per style, since a style with a game needs an offer
   // and a plain sign-up does not.
@@ -118,6 +126,39 @@ export async function popupsPage(context: ClientRequestContext) {
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
     missing: needs(missing)
   }
+}
+
+/**
+ * Views and sign-ups from Klaviyo's form report for the popups that live
+ * there, as GROS stats (held/requested/failed stay GROS's own counts).
+ * Nothing when Klaviyo is not connected live or does not answer.
+ */
+async function klaviyoNumbers(
+  client: Parameters<typeof listBrandPopups>[0],
+  tenantId: string,
+  popups: Awaited<ReturnType<typeof listBrandPopups>>
+): Promise<Map<string, PopupStats>> {
+  const out = new Map<string, PopupStats>()
+  const withForm = popups.filter((p) => p.popup.klaviyo.formId)
+  if (withForm.length === 0) return out
+  const live = await liveKlaviyoClient(client, tenantId)
+  if ('error' in live) return out
+  const stats = await readFormStats(
+    live.client,
+    withForm.map((p) => p.popup.klaviyo.formId!)
+  )
+  for (const p of withForm) {
+    const s = stats.get(p.popup.klaviyo.formId!)
+    if (s)
+      out.set(p.popup.id, {
+        views: s.views,
+        submissions: s.submissions,
+        held: p.stats?.held ?? 0,
+        requested: p.stats?.requested ?? 0,
+        failed: p.stats?.failed ?? 0
+      })
+  }
+  return out
 }
 
 /** Where the embed script is served from (this deployment). */
@@ -167,9 +208,11 @@ export async function popupEditorPage(
       approvedCodes(client, context.tenantId),
       readPhotoLibrary(client, context.tenantId).catch(() => []),
       brandFonts(client, context.tenantId).catch(() => []),
-      listBrandPopups(client, context.tenantId).then(
-        (all) => all.find((p) => p.popup.id === id)?.stats ?? null
-      ),
+      listBrandPopups(client, context.tenantId).then(async (all) => {
+        const mine = all.filter((p) => p.popup.id === id)
+        const live = await klaviyoNumbers(client, context.tenantId, mine)
+        return live.get(id) ?? mine[0]?.stats ?? null
+      }),
       appOrigin(),
       readPopupAnswers(client, context.tenantId, id)
     ])

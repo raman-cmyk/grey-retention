@@ -4,6 +4,11 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { getServerEnvironment } from '@/lib/env/server'
+import {
+  pushPopupForm,
+  recordFormSync,
+  takePopupFormOffline
+} from './klaviyo-forms'
 import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
 import { asksFirst, generateContent, resetChanges } from './brand-values'
@@ -432,12 +437,31 @@ export async function publishBrandPopup(input: {
       )
     }
   }
+  // Into the brand's Klaviyo account as a sign-up form, live.
+  const sync = await pushPopupForm(
+    db,
+    context.tenantId,
+    {
+      name: popup.name,
+      brandName: inputs.brandName,
+      template: version.compiled,
+      content: popup.content,
+      reward: payload.reward
+        ? { code: payload.reward.code, label: payload.reward.label ?? '' }
+        : null
+    },
+    popup.klaviyo.formId
+  )
+  await recordFormSync(db, context.tenantId, input.id, sync)
   revalidatePath('/popups')
   revalidatePath(`/popups/${input.id}`)
   return {
-    message: popup.installedSeenAt
-      ? 'Published. Your website shows the new version on the next page load.'
-      : 'Published. It appears on your website only after you add the install code.'
+    message: [
+      sync.state === 'live'
+        ? 'Live. Klaviyo shows it on your website.'
+        : `Published in GROS. ${sync.note}`,
+      ...sync.warnings
+    ].join(' ')
   }
 }
 
@@ -452,22 +476,62 @@ export async function setBrandPopupStatus(
   const a = popupActions.safeParse(action)
   if (!a.success || !uuid.safeParse(id).success)
     return { error: 'Reload the page and try again.' }
-  const { error } = await untyped(session.db).rpc('set_brand_popup_status', {
-    t: session.context.tenantId,
+  const { context, db } = session
+  const { error } = await untyped(db).rpc('set_brand_popup_status', {
+    t: context.tenantId,
     popup: id,
     action: a.data
   })
   if (error)
     return { error: explain(error, 'The status could not be changed.') }
+  // Klaviyo follows: off when paused or archived, live again on resume.
+  let note = ''
+  const found = await readBrandPopup(db, context.tenantId, id)
+  if (found) {
+    if (a.data === 'pause' || a.data === 'archive') {
+      if (found.popup.klaviyo.state === 'live') {
+        const sync = await takePopupFormOffline(
+          db,
+          context.tenantId,
+          found.popup.klaviyo.formId
+        )
+        await recordFormSync(db, context.tenantId, id, sync)
+        note = sync.state === 'off' ? '' : ` ${sync.note}`
+      }
+    } else if (a.data === 'resume' && found.version) {
+      const inputs = await readBrandInputs(db, context.tenantId, context)
+      const payload = publishPayload(
+        found.version.compiled,
+        found.popup.content,
+        inputs.brandName
+      )
+      const sync = await pushPopupForm(
+        db,
+        context.tenantId,
+        {
+          name: found.popup.name,
+          brandName: inputs.brandName,
+          template: found.version.compiled,
+          content: found.popup.content,
+          reward: payload.reward
+            ? { code: payload.reward.code, label: payload.reward.label ?? '' }
+            : null
+        },
+        found.popup.klaviyo.formId
+      )
+      await recordFormSync(db, context.tenantId, id, sync)
+      note = sync.state === 'live' ? '' : ` ${sync.note}`
+    }
+  }
   revalidatePath('/popups')
   revalidatePath(`/popups/${id}`)
   const words = {
-    pause: 'Paused. Your website stops showing it on the next page load.',
-    resume: 'Live again on your website.',
-    archive: 'Archived. It no longer shows anywhere.',
-    restore: 'Restored. It is paused until you resume or publish it.'
+    pause: 'Off.',
+    resume: 'Live again.',
+    archive: 'Archived.',
+    restore: 'Restored. It is off until you turn it live again.'
   }
-  return { message: words[a.data] }
+  return { message: `${words[a.data]}${note}` }
 }
 
 export async function duplicateBrandPopup(id: string): Promise<ActionAnswer> {

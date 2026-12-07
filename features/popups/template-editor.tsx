@@ -21,15 +21,13 @@ import { PreviewFrame } from './preview-frame'
 import { TryIt } from './try-it'
 import { Disclosure } from './ui-disclosure'
 import { MappingTable } from './ui-mapping'
-import { StepTitle } from './ui-steps'
 import { VersionList, statusLine } from './ui-versions'
 
 /**
- * POP-001: the admin adds a design in three steps, one card each. 1 Paste
- * the design (title, the HTML and CSS, the optional details folded away).
- * 2 Check: what GROS kept or refused, the sandboxed preview, and the
- * compact table of what the brand can change. 3 Save and publish: a note,
- * Save, then the saved versions with Publish on each. Saved versions never
+ * POP-001: the admin's template editor on one page. The title, the HTML
+ * and CSS side by side, Check and preview; then the check line, the
+ * sandboxed preview and the table of what a brand can change; then Save
+ * and the saved versions with Publish on each. Saved versions never
  * change; publishing picks which one brand owners get.
  */
 
@@ -134,9 +132,7 @@ export function TemplateEditor({
       }
       void file.text().then((text) => {
         set(text)
-        setSourceAnswer({
-          message: `Loaded ${file.name}. Check it before saving.`
-        })
+        setSourceAnswer({ message: `Loaded ${file.name}.` })
       })
     }
 
@@ -195,36 +191,31 @@ export function TemplateEditor({
         ? 'Check the latest changes first.'
         : !titleOk
           ? 'Add a title first.'
-          : 'A saved version is a draft until you publish it.'
+          : ''
 
   return (
     <div className="flex flex-col gap-[var(--space-5)]">
       <Card>
-        <StepTitle
-          n={1}
-          title="Paste the design"
-          lead="The HTML and CSS of the popup, as designed. No JavaScript: GROS adds the close button, the sign-up form and the success step."
-          end={
-            exampleHref && !sample ? (
+        <div className="flex flex-col gap-[var(--space-5)]">
+          <div className="flex flex-wrap items-end justify-between gap-[var(--space-4)]">
+            <Field
+              label="Title"
+              value={title}
+              maxLength={80}
+              className="w-full max-w-[480px]"
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            {exampleHref && !sample ? (
               <ButtonLink
                 href={exampleHref}
                 label="Start from the nine-card example"
                 kind="quiet"
               />
-            ) : undefined
-          }
-        />
-        <div className="mt-[var(--space-6)] flex flex-col gap-[var(--space-5)]">
-          <Field
-            label="Title"
-            value={title}
-            maxLength={80}
-            className="max-w-[560px]"
-            onChange={(e) => setTitle(e.target.value)}
-          />
+            ) : null}
+          </div>
           <Disclosure
-            title="More details"
-            summary="Category, description, tags and a cover picture. All optional."
+            title="Details"
+            summary="Category, description, tags, cover"
           >
             <div className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-2">
               <Field
@@ -244,18 +235,12 @@ export function TemplateEditor({
                 maxLength={400}
                 onChange={(e) => setDescription(e.target.value)}
               />
-              <div className="flex flex-col gap-[var(--space-2)]">
-                <Field
-                  label="Cover picture address"
-                  value={coverUrl}
-                  placeholder="https://…"
-                  onChange={(e) => setCoverUrl(e.target.value)}
-                />
-                <p className="type-caption text-[var(--stone)]">
-                  Without a cover, the gallery shows a live preview of the
-                  style.
-                </p>
-              </div>
+              <Field
+                label="Cover picture address"
+                value={coverUrl}
+                placeholder="https://…"
+                onChange={(e) => setCoverUrl(e.target.value)}
+              />
             </div>
           </Disclosure>
           <div className="grid grid-cols-1 gap-[var(--space-5)] xl:grid-cols-2">
@@ -284,132 +269,109 @@ export function TemplateEditor({
             />
             <Answer error={sourceAnswer.error} message={sourceAnswer.message} />
           </div>
+
+          {check ? (
+            <>
+              <div className="flex flex-col gap-[var(--space-2)]">
+                <p
+                  className={cn(
+                    'type-body-strong',
+                    errors > 0 && 'text-[var(--signal-ink)]'
+                  )}
+                  aria-live="polite"
+                >
+                  {errors > 0
+                    ? `${errors} ${errors === 1 ? 'thing' : 'things'} to fix`
+                    : 'Looks good'}
+                  {changed > 0
+                    ? ` · ${changed} ${changed === 1 ? 'change' : 'changes'} made`
+                    : ''}{' '}
+                  · {check.interaction}
+                </p>
+                {issues.length ? (
+                  <ul
+                    className="flex flex-col gap-[var(--space-1)]"
+                    aria-label="What the check found"
+                  >
+                    {issues.map((i, n) => (
+                      <li key={n} className="type-body">
+                        <span
+                          className={cn(
+                            'font-semibold',
+                            i.severity === 'error' && 'text-[var(--signal-ink)]'
+                          )}
+                        >
+                          {severityWords[i.severity]}:
+                        </span>{' '}
+                        {i.message}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+
+              <div className="flex flex-col gap-[var(--space-3)]">
+                <div className="flex flex-wrap items-center justify-between gap-[var(--space-3)]">
+                  <h3 className="type-body-strong">
+                    Preview, with a sample brand and code
+                  </h3>
+                  <Button
+                    kind="quiet"
+                    label="Try it as a visitor"
+                    aria-pressed={tryIt}
+                    onClick={() => setTryIt((v) => !v)}
+                  />
+                </div>
+                {tryIt ? (
+                  <TryIt
+                    key={check.preview}
+                    document={check.preview}
+                    code="SAMPLE10"
+                    hasGame={check.interaction.startsWith('Card reveal')}
+                  />
+                ) : (
+                  <PreviewFrame
+                    document={check.preview}
+                    code="SAMPLE10"
+                    title="Template preview"
+                  />
+                )}
+              </div>
+
+              <div className="flex flex-col gap-[var(--space-3)]">
+                <h3 className="type-body-strong">What the brand can change</h3>
+                <MappingTable
+                  detected={check.detected}
+                  schema={schema}
+                  onColor={mapColor}
+                  onText={mapText}
+                  onNext={(c) =>
+                    setSchema({
+                      ...(schema ?? emptySchema),
+                      nextClass: c || null
+                    })
+                  }
+                />
+                {stale ? (
+                  <div>
+                    <Button
+                      kind="outline"
+                      size="row"
+                      label="Apply the mapping"
+                      disabled={pending}
+                      onClick={() => runCheck(schema)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            </>
+          ) : null}
         </div>
       </Card>
 
       <Card>
-        <StepTitle
-          n={2}
-          title="Check"
-          lead={
-            check
-              ? undefined
-              : 'After the check: what GROS kept or refused, the preview, and what the brand can change.'
-          }
-        />
-        {check ? (
-          <div className="mt-[var(--space-6)] flex flex-col gap-[var(--space-6)]">
-            <div className="flex flex-col gap-[var(--space-3)]">
-              <p
-                className={cn(
-                  'type-body-strong',
-                  errors > 0 && 'text-[var(--signal-ink)]'
-                )}
-                aria-live="polite"
-              >
-                {errors > 0
-                  ? `${errors} ${errors === 1 ? 'thing' : 'things'} to fix`
-                  : 'Looks good'}
-                {changed > 0
-                  ? ` · ${changed} ${changed === 1 ? 'change' : 'changes'} GROS made`
-                  : ''}
-              </p>
-              <p className="type-body text-[var(--stone)]">
-                {check.interaction}
-              </p>
-              {issues.length ? (
-                <ul
-                  className="flex flex-col gap-[var(--space-2)]"
-                  aria-label="What the check found"
-                >
-                  {issues.map((i, n) => (
-                    <li key={n} className="type-body">
-                      <span
-                        className={cn(
-                          'font-semibold',
-                          i.severity === 'error' && 'text-[var(--signal-ink)]'
-                        )}
-                      >
-                        {severityWords[i.severity]}:
-                      </span>{' '}
-                      {i.message}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-
-            <div className="flex flex-col gap-[var(--space-4)]">
-              <div className="flex flex-wrap items-center justify-between gap-[var(--space-3)]">
-                <h3 className="type-body-strong">
-                  Preview, with a sample brand and a sample 10% code
-                </h3>
-                <Button
-                  kind="outline"
-                  size="row"
-                  label="Try it as a visitor"
-                  aria-pressed={tryIt}
-                  onClick={() => setTryIt((v) => !v)}
-                />
-              </div>
-              {tryIt ? (
-                <TryIt
-                  key={check.preview}
-                  document={check.preview}
-                  code="SAMPLE10"
-                  hasGame={check.interaction.startsWith('Card reveal')}
-                />
-              ) : (
-                <PreviewFrame
-                  document={check.preview}
-                  code="SAMPLE10"
-                  title="Template preview"
-                />
-              )}
-            </div>
-
-            <div className="flex flex-col gap-[var(--space-4)]">
-              <div className="flex flex-col gap-[var(--space-1)]">
-                <h3 className="type-body-strong">What the brand can change</h3>
-                <p className="type-body text-[var(--stone)]">
-                  Each colour and text here is filled in from the brand.
-                  Everything else stays exactly as designed.
-                </p>
-              </div>
-              <MappingTable
-                detected={check.detected}
-                schema={schema}
-                onColor={mapColor}
-                onText={mapText}
-                onNext={(c) =>
-                  setSchema({
-                    ...(schema ?? emptySchema),
-                    nextClass: c || null
-                  })
-                }
-              />
-              <div className="flex flex-wrap items-center gap-[var(--space-4)]">
-                <Button
-                  kind="outline"
-                  label="Apply the mapping"
-                  disabled={pending || !stale}
-                  onClick={() => runCheck(schema)}
-                />
-                {stale ? (
-                  <p className="type-caption text-[var(--stone)]">
-                    The preview does not show these changes yet.
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </Card>
-
-      <Card>
-        <StepTitle n={3} title="Save and publish" />
-        <div className="mt-[var(--space-6)] flex flex-col gap-[var(--space-5)]">
-          <div className="flex flex-col gap-[var(--space-4)] lg:flex-row lg:items-end">
+        <div className="flex flex-col gap-[var(--space-4)]">
+          <div className="flex flex-col gap-[var(--space-3)] lg:flex-row lg:items-end">
             <Field
               label="What changed (optional)"
               value={note}
@@ -417,19 +379,19 @@ export function TemplateEditor({
               className="flex-1"
               onChange={(e) => setNote(e.target.value)}
             />
-            <div className="flex flex-col gap-[var(--space-2)]">
-              <Button
-                label={template ? 'Save as a new version' : 'Save the template'}
-                disabled={pending || stale || errors > 0 || !titleOk}
-                onClick={save}
-              />
-            </div>
+            <Button
+              label={template ? 'Save as a new version' : 'Save the template'}
+              disabled={pending || stale || errors > 0 || !titleOk}
+              onClick={save}
+            />
           </div>
-          <p className="type-caption text-[var(--stone)]">{saveWhy}</p>
+          {saveWhy ? (
+            <p className="type-caption text-[var(--stone)]">{saveWhy}</p>
+          ) : null}
           <Answer error={saveAnswer.error} message={saveAnswer.message} />
 
           {template ? (
-            <div className="flex flex-col gap-[var(--space-4)]">
+            <>
               <p className="type-body">{statusLine(template)}</p>
               <VersionList
                 template={template}
@@ -441,7 +403,7 @@ export function TemplateEditor({
                   setSchema(v.schema)
                   setCheck(null)
                   setSourceAnswer({
-                    message: `Version ${v.version} is in step 1. Check it to preview or save it again.`
+                    message: `Version ${v.version} is loaded above. Check it to preview or save it again.`
                   })
                 }}
               />
@@ -482,11 +444,10 @@ export function TemplateEditor({
                   }
                 />
               </div>
-            </div>
+            </>
           ) : (
-            <p className="type-body text-[var(--stone)]">
-              Save a version to publish it. Brand owners see a style only once a
-              version is published.
+            <p className="type-caption text-[var(--stone)]">
+              Brand owners see a style once a saved version is published.
             </p>
           )}
         </div>
@@ -515,6 +476,7 @@ function SourceBox({
     <div className="flex flex-col gap-[var(--space-2)]">
       <TextArea
         label={label}
+        mono
         rows={14}
         spellCheck={false}
         value={value}

@@ -38,6 +38,7 @@ export type KlaviyoScope =
   | 'images:read'
   | 'images:write'
   | 'subscriptions:write'
+  | 'forms:write'
 
 export type KlaviyoFailureKind =
   /** 401: a wrong, expired or revoked key. */
@@ -115,7 +116,9 @@ export const reportQuestionPaths: readonly string[] = Object.freeze([
   '/api/flow-values-reports',
   // A metric's counts (LRN-001's link clicks).
   '/api/metric-aggregates',
-  '/api/ksql-ask'
+  '/api/ksql-ask',
+  // A sign-up form's views and sign-ups (POP-001 popups pushed as forms).
+  '/api/form-values-reports'
 ])
 
 /** Klaviyo's origin, exactly (https, its host, the default port, no user). */
@@ -248,9 +251,37 @@ export const isPopupSubscribeWrite = (
   method === 'POST' &&
   (path === popupSubscribePath || path === `${popupSubscribePath}/`)
 
+/**
+ * POP-001, asked by the owner on 7 Dec 2026 ("push the popup on Klaviyo,
+ * turn it live from here"): a brand's popup becomes a sign-up form in its
+ * own Klaviyo account. Exactly these: create a form (always a draft),
+ * replace one form's definition, publish or unpublish one form. Never a
+ * delete, never any other form endpoint. Refused while the lock is on.
+ */
+export const popupFormPaths = Object.freeze({
+  create: '/api/forms',
+  publish: '/api/form-publish-jobs',
+  unpublish: '/api/form-unpublish-jobs'
+})
+const formIdPattern = /^[A-Za-z0-9]{1,32}$/
+export const popupFormPath = (formId: string) => {
+  if (!formIdPattern.test(formId)) throw new Error('Not a Klaviyo form id')
+  return `/api/forms/${formId}`
+}
+export const isPopupFormWrite = (method: KlaviyoWriteMethod, path: string) =>
+  (method === 'POST' &&
+    (path === popupFormPaths.create ||
+      path === popupFormPaths.publish ||
+      path === popupFormPaths.unpublish)) ||
+  (method === 'PATCH' &&
+    path.startsWith('/api/forms/') &&
+    formIdPattern.test(path.slice('/api/forms/'.length)))
+
 /** Every write the client lets through once the lock is released. */
 export const isAllowedWrite = (method: KlaviyoWriteMethod, path: string) =>
-  isDraftWrite(method, path) || isPopupSubscribeWrite(method, path)
+  isDraftWrite(method, path) ||
+  isPopupSubscribeWrite(method, path) ||
+  isPopupFormWrite(method, path)
 
 /**
  * Fields a draft write never carries, anywhere in its body: a message's
@@ -271,6 +302,27 @@ export function carriesSchedule(body: unknown): boolean {
       ([k, v]) => scheduleFields.has(k) || carriesSchedule(v)
     )
   return false
+}
+
+/**
+ * A popup form write carries only what the form endpoints define: a create
+ * always says `status: 'draft'` (the only status the client ever sends; a
+ * form goes live only through the publish job), and nothing is ever an
+ * A/B test or a send.
+ */
+export function formBodyOk(body: unknown): boolean {
+  if (!body || typeof body !== 'object') return false
+  const data = (body as { data?: unknown }).data
+  if (!data || typeof data !== 'object') return false
+  const type = (data as { type?: unknown }).type
+  if (type === 'form-publish-job' || type === 'form-unpublish-job') return true
+  if (type !== 'form') return false
+  const attributes = (data as { attributes?: unknown }).attributes
+  if (!attributes || typeof attributes !== 'object') return false
+  const status = (attributes as { status?: unknown }).status
+  if (status !== undefined && status !== 'draft') return false
+  const definition = (attributes as { definition?: unknown }).definition
+  return !JSON.stringify(definition ?? {}).includes('"status":"live"')
 }
 
 export type KlaviyoClient = {
@@ -416,7 +468,8 @@ export function klaviyoClient(
         url.search !== '' ||
         !isAllowedWrite(method, url.pathname) ||
         (method === 'DELETE') !== (body === null) ||
-        carriesSchedule(body)
+        (!isPopupFormWrite(method, url.pathname) && carriesSchedule(body)) ||
+        (isPopupFormWrite(method, url.pathname) && !formBodyOk(body))
       )
         throw new KlaviyoError('rejected', { endpoint: url.pathname })
       return send(url, scope, {

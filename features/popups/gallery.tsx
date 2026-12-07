@@ -1,30 +1,34 @@
 'use client'
 
 import type { Route } from 'next'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { useMemo, useState, useTransition } from 'react'
-import { Button, ButtonLink } from '@/components/gros/button'
+import { Button } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { cn } from '@/lib/utils'
 import { chooseStyle } from './actions'
 import { Answer } from './controls'
-import { PreviewFrame, PreviewThumb } from './preview-frame'
-import { StepRail } from './ui-steps'
+import { PreviewThumb } from './preview-frame'
 
 /**
- * POP-001: Popups in the brand workspace, step 1 of three (Pick a style ·
- * Make it yours · Go live). The brand's own popups first, as a short list
- * with their state and counts, then the styles: each one previewed in the
- * brand's own colours, logo and offer, with one button, Use this style.
+ * POP-001: Popups in the brand workspace. Two things only: the brand's own
+ * popups (a picture, the name, one state word and three numbers; the row
+ * opens the editor) and the styles (a picture of each in the brand's own
+ * colours and its name, with one button, Use). Choosing a style makes the
+ * popup in the brand's look and opens its editor.
  */
-
-export const popupSteps = ['Pick a style', 'Make it yours', 'Go live'] as const
 
 export type PopupRow = {
   id: string
   name: string
+  /** The state in full words (page-model); the row shows one word of it. */
   state: string
+  /** The style and its version: "Nine-card reveal v2". */
   style: string
+  /** The counts in words (page-model); the row shows the numbers. */
   counts: string
+  /** The popup's own picture, when the page has it. */
+  preview?: string
 }
 
 export type GalleryItem = {
@@ -65,18 +69,50 @@ export function goalsOf(item: Pick<GalleryItem, 'category' | 'tags'>): Goal[] {
   return [...out]
 }
 
+/** The goal chips only help once there are many styles. */
+export const chipsFrom = 7
+
+export type StateWord = 'Live' | 'Off' | 'Draft' | 'Archived' | 'Waiting'
+
+/** One word for a popup's state, from page-model's full words. */
+export function stateWord(state: string): StateWord {
+  if (state.startsWith('Live')) return 'Live'
+  if (state.startsWith('Waiting')) return 'Waiting'
+  if (state.startsWith('Draft')) return 'Draft'
+  if (state.startsWith('Archived')) return 'Archived'
+  return 'Off'
+}
+
+/** The three numbers of a row, from page-model's count words. */
+export function rowNumbers(counts: string): {
+  views: string
+  signups: string
+  rate: string
+} {
+  const m = /^(\S+) views · (\S+) sign-ups · (\S+) converted$/.exec(counts)
+  if (!m) return { views: '0', signups: '0', rate: '—' }
+  const n = (s: string) => {
+    const v = Number(s.replace(/,/g, ''))
+    return Number.isFinite(v) ? v.toLocaleString('en-GB') : s
+  }
+  return { views: n(m[1]!), signups: n(m[2]!), rate: m[3]! }
+}
+
+/** The style a popup was made from, by its title ("Nine-card reveal v2"). */
+function styleOf(row: PopupRow, gallery: GalleryItem[]) {
+  const title = row.style.replace(/ v\d+$/, '')
+  return gallery.find((g) => g.title === title) ?? null
+}
+
 export function PopupsScreen({
   popups,
   gallery,
-  canEdit,
-  missing
+  canEdit
 }: {
   popups: PopupRow[]
   gallery: GalleryItem[]
   canEdit: boolean
-  missing: string[]
 }) {
-  const [open, setOpen] = useState<string | null>(null)
   const [answer, setAnswer] = useState<{ error?: string; message?: string }>({})
   const [pending, start] = useTransition()
   const [choosing, setChoosing] = useState<string | null>(null)
@@ -85,17 +121,15 @@ export function PopupsScreen({
     () => new Map(gallery.map((g) => [g.id, goalsOf(g)] as const)),
     [gallery]
   )
-  const count = (id: Goal | 'all') =>
-    id === 'all'
-      ? gallery.length
-      : gallery.filter((g) => byGoal.get(g.id)?.includes(id)).length
   const shown =
     goal === 'all'
       ? gallery
       : gallery.filter((g) => byGoal.get(g.id)?.includes(goal))
   const chips: { id: Goal | 'all'; label: string }[] = [
     { id: 'all', label: 'All' },
-    ...goals
+    ...goals.filter((g) =>
+      gallery.some((x) => byGoal.get(x.id)?.includes(g.id))
+    )
   ]
   const use = (id: string) => {
     setChoosing(id)
@@ -107,71 +141,73 @@ export function PopupsScreen({
   }
   return (
     <>
-      <StepRail steps={popupSteps} current={0} />
-
-      <Card>
-        <div className="flex flex-wrap items-baseline justify-between gap-[var(--space-3)]">
+      {popups.length ? (
+        <Card>
           <h2 className="type-heading">Your popups</h2>
-          {popups.length === 0 ? (
-            <p className="type-body text-[var(--stone)]">
-              None yet. Pick a style below and GROS makes it in your brand.
-            </p>
-          ) : null}
-        </div>
-        {popups.length ? (
           <ul
             aria-label="Your popups"
             className="gros-rows mt-[var(--space-5)] flex flex-col"
           >
-            {popups.map((p) => (
-              <li
-                key={p.id}
-                className="gros-row flex flex-wrap items-center rounded-[var(--radius-md)]"
-              >
-                <div className="gros-row-words flex flex-1 flex-col gap-[var(--space-1)]">
-                  <p className="type-body-strong break-words">{p.name}</p>
-                  <p className="type-caption break-words text-[var(--stone)]">
-                    {[p.state, p.style, p.counts].join(' · ')}
-                  </p>
-                </div>
-                <ButtonLink
-                  href={`/popups/${p.id}` as Route}
-                  label="Open"
-                  kind="outline"
-                  size="row"
-                />
-              </li>
-            ))}
+            {popups.map((p) => {
+              const word = stateWord(p.state)
+              const n = rowNumbers(p.counts)
+              const picture = p.preview ?? styleOf(p, gallery)?.preview
+              return (
+                <li key={p.id}>
+                  <Link
+                    href={`/popups/${p.id}` as Route}
+                    className="gros-row flex flex-wrap items-center rounded-[var(--radius-md)] hover:bg-[var(--mist)]"
+                  >
+                    {picture ? (
+                      <PreviewThumb
+                        document={picture}
+                        title={`${p.name} preview`}
+                        height={84}
+                        className="w-[126px] shrink-0"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden
+                        className="h-[84px] w-[126px] shrink-0 rounded-[var(--radius-md)] bg-[var(--mist)]"
+                      />
+                    )}
+                    <span className="gros-row-words flex flex-1 flex-col gap-[var(--space-1)]">
+                      <span className="type-body-strong break-words">
+                        {p.name}
+                      </span>
+                      <span
+                        title={p.state}
+                        className={cn(
+                          'type-caption',
+                          word === 'Live'
+                            ? 'text-[var(--forest)]'
+                            : 'text-[var(--stone)]'
+                        )}
+                      >
+                        {word}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 gap-[var(--space-8)]">
+                      <Figure value={n.views} label="views" />
+                      <Figure value={n.signups} label="sign-ups" />
+                      <Figure value={n.rate} label="rate" />
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
           </ul>
-        ) : null}
-      </Card>
+        </Card>
+      ) : null}
 
       <Card>
-        <div className="flex flex-col gap-[var(--space-1)]">
-          <h2 className="type-heading">Pick a style</h2>
-          <p className="type-body text-[var(--stone)]">
-            Every style is shown in your brand. Choosing one makes a draft you
-            can change; nothing is on your website until you publish and install
-            it.
-          </p>
-          {missing.length ? (
-            <p className="type-caption text-[var(--stone)]">
-              Not in your brand data yet: {missing.join(', ')}. You can add them
-              in the next step.
-            </p>
-          ) : null}
-          {!canEdit ? (
-            <p className="type-caption text-[var(--stone)]">
-              Only the owner or an admin can make popups.
-            </p>
-          ) : null}
-        </div>
+        <h2 className="type-heading">Styles</h2>
         <Answer error={answer.error} message={answer.message} />
-        {gallery.length ? (
+        {gallery.length >= chipsFrom ? (
           <div
             role="group"
             aria-label="Browse by goal"
-            className="mt-[var(--space-5)] flex flex-wrap gap-[var(--space-2)]"
+            className="mt-[var(--space-4)] flex flex-wrap gap-[var(--space-2)]"
           >
             {chips.map((c) => (
               <button
@@ -186,90 +222,64 @@ export function PopupsScreen({
                     : 'bg-[var(--mist)] text-[var(--ink)]'
                 )}
               >
-                {c.label} ({count(c.id)})
+                {c.label}
               </button>
             ))}
           </div>
         ) : null}
         {gallery.length === 0 ? (
-          <p className="type-body mt-[var(--space-4)]">
-            No styles are published yet. Check back soon.
-          </p>
-        ) : shown.length === 0 ? (
-          <p className="type-body mt-[var(--space-4)]">
-            No styles for this goal yet. Choose All to see every style.
+          <p className="type-body mt-[var(--space-4)] text-[var(--stone)]">
+            No styles yet.
           </p>
         ) : (
           <ul
-            className="mt-[var(--space-6)] grid grid-cols-1 gap-x-[var(--space-6)] gap-y-[var(--space-8)] lg:grid-cols-2 xl:grid-cols-3"
+            className="mt-[var(--space-5)] grid grid-cols-1 gap-x-[var(--space-5)] gap-y-[var(--space-7)] md:grid-cols-2 xl:grid-cols-3"
             aria-label="Popup styles"
           >
-            {shown.map((g) => {
-              const opened = open === g.id
-              return (
-                <li
-                  key={g.id}
-                  className={cn(
-                    'flex flex-col gap-[var(--space-3)]',
-                    opened && 'col-span-full'
-                  )}
-                >
-                  {opened ? (
-                    <PreviewFrame
-                      key={g.id}
-                      document={g.preview}
-                      code={g.code}
-                      title={`${g.title} preview`}
-                    />
-                  ) : g.coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- an admin's https cover picture
-                    <img
-                      src={g.coverUrl}
-                      alt=""
-                      className="h-[260px] w-full rounded-[var(--radius-md)] bg-[var(--mist)] object-cover"
-                    />
-                  ) : (
-                    <PreviewThumb
-                      document={g.preview}
-                      title={`${g.title} preview`}
-                    />
-                  )}
-                  <div className="flex flex-col gap-[var(--space-1)]">
-                    <h3 className="type-body-strong">{g.title}</h3>
-                    <p className="type-body text-[var(--stone)]">
-                      {g.description}
-                    </p>
-                    {g.missing.length ? (
-                      <p className="type-caption text-[var(--stone)]">
-                        Needs: {g.missing.join(', ')}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-[var(--space-2)]">
-                    {canEdit ? (
-                      <Button
-                        label={
-                          choosing === g.id
-                            ? 'Making it yours…'
-                            : 'Use this style'
-                        }
-                        disabled={pending}
-                        onClick={() => use(g.id)}
-                      />
-                    ) : null}
+            {shown.map((g) => (
+              <li key={g.id} className="flex flex-col gap-[var(--space-3)]">
+                {g.coverUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- an admin's https cover picture
+                  <img
+                    src={g.coverUrl}
+                    alt=""
+                    className="h-[260px] w-full rounded-[var(--radius-md)] bg-[var(--mist)] object-cover"
+                  />
+                ) : (
+                  <PreviewThumb
+                    document={g.preview}
+                    title={`${g.title} preview`}
+                  />
+                )}
+                <div className="flex items-center justify-between gap-[var(--space-3)]">
+                  <h3 className="type-body-strong min-w-0 break-words">
+                    {g.title}
+                  </h3>
+                  {canEdit ? (
                     <Button
-                      kind="quiet"
-                      label={opened ? 'Hide preview' : 'Preview'}
-                      aria-expanded={opened}
-                      onClick={() => setOpen(opened ? null : g.id)}
+                      size="row"
+                      label={choosing === g.id ? 'Making it…' : 'Use'}
+                      aria-label={`Use this style: ${g.title}`}
+                      disabled={pending}
+                      onClick={() => use(g.id)}
                     />
-                  </div>
-                </li>
-              )
-            })}
+                  ) : null}
+                </div>
+              </li>
+            ))}
           </ul>
         )}
       </Card>
     </>
+  )
+}
+
+/** One number of a row with its one-word label under it. */
+function Figure({ value, label }: { value: string; label: string }) {
+  return (
+    <span className="flex min-w-[64px] flex-col items-end">
+      <span className="type-body-strong tabular-nums">{value}</span>
+      <span className="type-caption text-[var(--stone)]">{label}</span>
+    </span>
   )
 }

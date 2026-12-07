@@ -11,15 +11,16 @@ The app can never change anything in a Klaviyo account while the write lock is o
 While locked, the app sends Klaviyo only two kinds of requests:
 
 1. A `GET` (a read) to `https://a.klaviyo.com`, including the next page of a list Klaviyo itself links to.
-2. A `POST` of one of these three read-only report questions, at exactly this address:
+2. A `POST` of one of these read-only report questions, at exactly this address:
 
-| Address                        | What it reads                      | Used by                                                                                    |
-| ------------------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------ |
-| `/api/campaign-values-reports` | A campaign's opens, clicks, orders | `lib/providers/klaviyo/history.ts` (ONB-103), `lib/providers/klaviyo/results.ts` (LRN-001) |
-| `/api/flow-values-reports`     | A flow's numbers                   | `lib/providers/klaviyo/history.ts` (ONB-103)                                               |
-| `/api/metric-aggregates`       | A metric's counts (link clicks)    | `lib/providers/klaviyo/results.ts` (LRN-001)                                               |
+| Address                        | What it reads                       | Used by                                                                                    |
+| ------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------ |
+| `/api/campaign-values-reports` | A campaign's opens, clicks, orders  | `lib/providers/klaviyo/history.ts` (ONB-103), `lib/providers/klaviyo/results.ts` (LRN-001) |
+| `/api/flow-values-reports`     | A flow's numbers                    | `lib/providers/klaviyo/history.ts` (ONB-103)                                               |
+| `/api/metric-aggregates`       | A metric's counts (link clicks)     | `lib/providers/klaviyo/results.ts` (LRN-001)                                               |
+| `/api/form-values-reports`     | A sign-up form's views and sign-ups | `features/popups/form-stats.ts` (POP-001)                                                  |
 
-Klaviyo's API (revision 2026-10-15, the one the client speaks) documents each of the three as a report query that only reads. The list is exact names, never a prefix or a pattern: a name such as `segment-…` could also cover a change.
+Klaviyo's API (revision 2026-10-15, the one the client speaks) documents each of these as a report query that only reads. The list is exact names, never a prefix or a pattern: a name such as `segment-…` could also cover a change.
 
 Everything else is refused with the error `write_locked`, **before any network call**:
 
@@ -47,10 +48,11 @@ There is no screen, admin page, database setting, RPC or GROS or agent tool for 
 
 ## What the client writes once it is released
 
-Even unlocked, the client (`write()` in `lib/providers/klaviyo/client.ts`) sends only two kinds of change, each at exact addresses:
+Even unlocked, the client (`write()` in `lib/providers/klaviyo/client.ts`) sends only three kinds of change, each at exact addresses:
 
 1. **Draft writes** (`isDraftWrite`): a draft campaign, its message, its variations, templates and images. Never a schedule or a send.
 2. **The popup subscribe job** (`isPopupSubscribeWrite`): one `POST` to `/api/profile-subscription-bulk-create-jobs`, which adds a visitor who signed up in a GROS popup to the list the owner chose for that popup, with the consent the visitor gave (email always; SMS only with the separate SMS tick and a phone number). The owner decided this on 7 Dec 2026: **popup sign-ups only**. Nothing else about profiles, lists, segments or subscriptions is written, and a sign-up that Klaviyo does not accept is kept in GROS with the reason (`docs/POPUPS.md`).
+3. **Popup forms** (`isPopupFormWrite`): the owner's ask of 7 Dec 2026 ("push the popup on Klaviyo, turn it live from here"). Exactly four addresses: `POST /api/forms` (always `status: draft`; `formBodyOk` refuses anything else), `PATCH /api/forms/{id}` (replace one form's definition), `POST /api/form-publish-jobs` and `POST /api/form-unpublish-jobs`. Never a delete, never an A/B test, never any other form endpoint. What is sent is built by `features/popups/klaviyo-form.ts` from the popup the owner published in GROS (`docs/POPUPS.md`).
 
 ## The key
 

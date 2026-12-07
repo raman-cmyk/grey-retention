@@ -14,27 +14,40 @@ export function Disclosure({
   title,
   summary,
   defaultOpen = false,
+  open: controlled,
+  onOpenChange,
+  id: anchor,
   children
 }: {
   title: string
   /** One line saying what is inside, shown while closed and open. */
   summary?: string
   defaultOpen?: boolean
+  /** Opened and closed by the page (with `onOpenChange`). */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** An anchor the page can scroll to. */
+  id?: string
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(defaultOpen)
+  const [own, setOwn] = useState(defaultOpen)
+  const open = controlled ?? own
+  const setOpen = (next: boolean) => {
+    setOwn(next)
+    onOpenChange?.(next)
+  }
   const id = useId()
   return (
-    <div className="flex flex-col">
+    <div id={anchor} className="flex scroll-mt-[var(--space-5)] flex-col">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen(!open)}
         className="flex w-full cursor-pointer items-center gap-[var(--space-4)] rounded-[var(--radius-md)] py-[var(--space-1)] text-left"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-[var(--space-1)]">
-          <span className="type-heading">{title}</span>
+          <span className="type-body-strong">{title}</span>
           {summary ? (
             <span className="type-caption text-[var(--stone)]">{summary}</span>
           ) : null}

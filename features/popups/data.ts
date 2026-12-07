@@ -208,10 +208,17 @@ export type BrandPopup = {
   installedSeenAt: string | null
   installedOrigin: string | null
   updatedAt: string
+  /** The Klaviyo form this popup became, and what the last push did. */
+  klaviyo: {
+    formId: string | null
+    state: 'none' | 'live' | 'off' | 'held' | 'failed'
+    note: string | null
+    syncedAt: string | null
+  }
 }
 
 const popupColumns =
-  'id,public_id,name,status,template_id,template_version,content,revision,published_revision,published_at,installed_seen_at,installed_origin,updated_at'
+  'id,public_id,name,status,template_id,template_version,content,revision,published_revision,published_at,installed_seen_at,installed_origin,updated_at,klaviyo_form_id,klaviyo_state,klaviyo_note,klaviyo_synced_at'
 
 function toPopup(r: Row): BrandPopup {
   return {
@@ -228,7 +235,13 @@ function toPopup(r: Row): BrandPopup {
     publishedAt: (r.published_at as string | null) ?? null,
     installedSeenAt: (r.installed_seen_at as string | null) ?? null,
     installedOrigin: (r.installed_origin as string | null) ?? null,
-    updatedAt: String(r.updated_at)
+    updatedAt: String(r.updated_at),
+    klaviyo: {
+      formId: (r.klaviyo_form_id as string | null) ?? null,
+      state: (r.klaviyo_state as BrandPopup['klaviyo']['state']) ?? 'none',
+      note: (r.klaviyo_note as string | null) ?? null,
+      syncedAt: (r.klaviyo_synced_at as string | null) ?? null
+    }
   }
 }
 

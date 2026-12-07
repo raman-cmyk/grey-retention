@@ -1,6 +1,5 @@
 'use client'
 
-import { Monitor, RotateCcw, Smartphone } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { cn } from '@/lib/utils'
@@ -157,9 +156,7 @@ export function PreviewFrame({
 
   // The layout's own size, and how much of it fits the room (`fit`).
   const size = device === 'desktop' ? { w: 960, h: 640 } : { w: 375, h: 720 }
-  const padding = 32
-  const scale =
-    fit && roomWidth > 0 ? Math.min(1, (roomWidth - padding) / size.w) : 1
+  const scale = fit && roomWidth > 0 ? Math.min(1, roomWidth / size.w) : 1
   const outer = fit
     ? { width: size.w * scale, height: size.h * scale }
     : device === 'desktop'
@@ -181,31 +178,30 @@ export function PreviewFrame({
             key={d}
             type="button"
             aria-pressed={device === d}
-            onClick={() => setDevice(d)}
+            onClick={() => {
+              setDevice(d)
+              restart()
+            }}
             className={cn(
-              'type-body-strong inline-flex h-[var(--control-sm)] cursor-pointer items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] px-[var(--space-5)]',
+              'type-body-strong inline-flex h-[var(--control-sm)] cursor-pointer items-center rounded-[var(--radius-pill)] px-[var(--space-5)]',
               device === d
                 ? 'bg-[var(--forest)] text-[var(--white)]'
                 : 'bg-[var(--mist)] text-[var(--ink)]'
             )}
           >
-            {d === 'desktop' ? (
-              <Monitor aria-hidden size={18} />
-            ) : (
-              <Smartphone aria-hidden size={18} />
-            )}
             {d === 'desktop' ? 'Desktop' : 'Mobile'}
           </button>
         ))}
-        <button
-          type="button"
-          onClick={restart}
-          className="type-body-strong inline-flex h-[var(--control-sm)] cursor-pointer items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] bg-transparent px-[var(--space-3)] text-[var(--stone)]"
-        >
-          <RotateCcw aria-hidden size={18} />
-          Restart preview
-        </button>
-        <p className="type-caption text-[var(--stone)]" aria-live="polite">
+        {closed ? (
+          <button
+            type="button"
+            onClick={restart}
+            className="type-body-strong inline-flex h-[var(--control-sm)] cursor-pointer items-center rounded-[var(--radius-pill)] px-[var(--space-3)] text-[var(--stone)]"
+          >
+            Open it again
+          </button>
+        ) : null}
+        <p className="sr-only" aria-live="polite">
           {closed
             ? 'The visitor closed the popup.'
             : last
@@ -216,8 +212,10 @@ export function PreviewFrame({
       <div
         ref={room}
         className={cn(
-          'flex justify-center rounded-[var(--radius-md)] bg-[var(--mist)] p-[var(--space-4)]',
-          fit ? 'overflow-hidden' : 'overflow-x-auto'
+          'flex justify-center rounded-[var(--radius-md)]',
+          fit
+            ? 'overflow-hidden'
+            : 'overflow-x-auto bg-[var(--mist)] p-[var(--space-4)]'
         )}
       >
         <div
@@ -227,9 +225,7 @@ export function PreviewFrame({
           <div className="absolute top-0 left-0 origin-top-left" style={inner}>
             {closed ? (
               <div className="flex h-full flex-col items-center justify-center gap-[var(--space-3)] p-[var(--space-6)] text-center">
-                <p className="type-body">
-                  Closed. On your website it stays closed for the days you set.
-                </p>
+                <p className="type-body">Closed.</p>
                 <button
                   type="button"
                   onClick={restart}
@@ -257,15 +253,20 @@ export function PreviewFrame({
 }
 
 /**
- * A small, non-interactive picture of a popup for a gallery card: the real
- * 900 px layout, scaled down to the card's width.
+ * A small, non-interactive picture of a popup (a style card, a row): the
+ * real 900 px layout, scaled down to the width of the box it sits in.
  */
 export function PreviewThumb({
   document,
-  title
+  title,
+  height = 260,
+  className
 }: {
   document: string
   title: string
+  /** The picture's height in px (its width is the box it sits in). */
+  height?: number
+  className?: string
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -282,7 +283,11 @@ export function PreviewThumb({
   return (
     <div
       ref={box}
-      className="relative h-[260px] overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)]"
+      className={cn(
+        'relative overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)]',
+        className
+      )}
+      style={{ height }}
       aria-hidden
     >
       <iframe
@@ -295,7 +300,7 @@ export function PreviewThumb({
         className="pointer-events-none absolute top-0 left-0 origin-top-left border-0"
         style={{
           width: 900,
-          height: 260 / scale,
+          height: height / scale,
           transform: `scale(${scale})`
         }}
       />

@@ -13,11 +13,18 @@ import { cn } from '@/lib/utils'
 export function TextArea({
   label,
   hint,
+  srHint,
+  mono = false,
   className,
   ...rest
 }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
   label: string
+  /** One line under the label. */
   hint?: string
+  /** A description for screen readers only (where a value came from). */
+  srHint?: string
+  /** Code (HTML, CSS): a monospace face. */
+  mono?: boolean
 }) {
   const id = useId()
   return (
@@ -28,19 +35,24 @@ export function TextArea({
       >
         {label}
       </label>
-      {hint ? (
+      {hint || srHint ? (
         <p
           id={`${rest.id ?? id}-hint`}
-          className="type-caption text-[var(--stone)]"
+          className={hint ? 'type-caption text-[var(--stone)]' : 'sr-only'}
         >
-          {hint}
+          {hint ?? srHint}
         </p>
       ) : null}
       <textarea
         id={rest.id ?? id}
-        aria-describedby={hint ? `${rest.id ?? id}-hint` : undefined}
+        aria-describedby={hint || srHint ? `${rest.id ?? id}-hint` : undefined}
         {...rest}
-        className="w-full rounded-[var(--radius-md)] border-2 border-transparent bg-[var(--mist)] p-[var(--space-4)] font-mono text-[14px] leading-[1.45] text-[var(--ink)] focus:border-[var(--forest)] focus:bg-[var(--white)] focus:outline-none"
+        className={cn(
+          'w-full rounded-[var(--radius-md)] border-2 border-transparent bg-[var(--mist)] p-[var(--space-4)] text-[var(--ink)] focus:border-[var(--forest)] focus:bg-[var(--white)] focus:outline-none',
+          mono
+            ? 'font-mono text-[14px] leading-[1.45]'
+            : 'text-[16px] leading-[1.45]'
+        )}
       />
     </div>
   )
@@ -90,7 +102,7 @@ export function Answer({
     <p
       role={error ? 'alert' : 'status'}
       className={cn(
-        'type-body',
+        'type-caption empty:hidden',
         error ? 'text-[var(--signal-ink)]' : 'text-[var(--forest)]'
       )}
     >

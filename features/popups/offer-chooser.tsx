@@ -6,9 +6,9 @@ import { cn } from '@/lib/utils'
 import type { PopupOffer } from './content'
 
 /**
- * POP-001: the owner picks the popup's offer from cards, one per approved
- * code (active, unexpired, within the max discount) and one for no
- * discount. The cards are one radio group: Tab reaches the chosen card,
+ * POP-001: the owner picks the popup's offer from small cards, one per
+ * approved code (active, unexpired, within the max discount) and one for
+ * no discount. The cards are one radio group: Tab reaches the chosen card,
  * the arrow keys move and choose, Space or Enter chooses. The code and
  * percent shown here are the saved code's; the server reads them again
  * from the code on save, never from the browser.
@@ -100,35 +100,30 @@ export function OfferChooser({
     }
   }
 
-  if (codes.length === 0)
-    return (
-      <div className="mt-[var(--space-4)] flex flex-col gap-[var(--space-3)]">
-        <p className="type-body">
-          {maxDiscountPercent == null
-            ? 'No max discount is set yet, so the popup cannot offer a discount.'
-            : 'No active discount code is within your max discount, so the popup cannot offer one.'}
-        </p>
-        <div>
+  return (
+    <div className="flex flex-col gap-[var(--space-2)]">
+      <p id={`${groupId}-label`} className="gros-field-label text-[var(--ink)]">
+        Offer
+      </p>
+      {codes.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-[var(--space-3)]">
+          <p className="type-caption text-[var(--stone)]">
+            {maxDiscountPercent == null
+              ? 'No max discount set, so no discount yet.'
+              : 'No active code within your max discount.'}
+          </p>
           <ButtonLink
             href={settingsHref}
-            label="Add a discount code"
-            kind="outline"
+            label="Add a code"
+            kind="quiet"
             size="row"
           />
         </div>
-      </div>
-    )
-
-  return (
-    <div className="mt-[var(--space-4)] flex flex-col gap-[var(--space-3)]">
-      <p id={`${groupId}-label`} className="sr-only">
-        Offer
-      </p>
+      ) : null}
       <div
         role="radiogroup"
         aria-labelledby={`${groupId}-label`}
-        aria-describedby={`${groupId}-cap`}
-        className="flex flex-wrap gap-[var(--space-3)]"
+        className="flex flex-wrap gap-[var(--space-2)]"
       >
         {options.map((option, index) => {
           const chosen = index === chosenIndex && option.key === chosenKey
@@ -153,7 +148,7 @@ export function OfferChooser({
               onClick={() => choose(index)}
               onKeyDown={(e) => onKey(e, index)}
               className={cn(
-                'flex min-w-[140px] cursor-pointer flex-col items-start gap-[var(--space-1)] rounded-[var(--radius-md)] border-2 bg-[var(--mist)] p-[var(--space-4)] text-left outline-offset-2 focus-visible:outline focus-visible:outline-3 focus-visible:outline-[var(--forest)] disabled:cursor-not-allowed disabled:opacity-40',
+                'flex min-w-0 cursor-pointer flex-col items-start rounded-[var(--radius-sm)] border-2 bg-[var(--mist)] px-[var(--space-3)] py-[var(--space-2)] text-left outline-offset-2 focus-visible:outline focus-visible:outline-3 focus-visible:outline-[var(--forest)] disabled:cursor-not-allowed disabled:opacity-40',
                 chosen
                   ? 'border-[var(--forest)] bg-[var(--white)]'
                   : 'border-transparent'
@@ -161,24 +156,18 @@ export function OfferChooser({
             >
               {option.offer.mode === 'code' ? (
                 <>
-                  <span className="type-title" aria-hidden>
-                    {option.offer.percent}%
-                  </span>
-                  <span className="type-body-strong font-mono" aria-hidden>
-                    {option.offer.code}
+                  <span className="type-body-strong" aria-hidden>
+                    {option.offer.percent}% off
                   </span>
                   <span
-                    className="type-caption text-[var(--stone)]"
+                    className="type-caption font-mono text-[var(--stone)]"
                     aria-hidden
                   >
-                    {ends || 'No end date'}
+                    {option.offer.code}
                   </span>
                 </>
               ) : (
                 <>
-                  <span className="type-title" aria-hidden>
-                    —
-                  </span>
                   <span className="type-body-strong" aria-hidden>
                     No discount
                   </span>
@@ -194,11 +183,6 @@ export function OfferChooser({
           )
         })}
       </div>
-      <p id={`${groupId}-cap`} className="type-caption text-[var(--stone)]">
-        {maxDiscountPercent == null
-          ? 'You have not set a max discount.'
-          : `Your max discount is ${maxDiscountPercent}%. Codes above it are not offered.`}
-      </p>
     </div>
   )
 }

@@ -16,7 +16,6 @@ export default async function PopupsPage() {
         popups={view.rows}
         gallery={view.gallery}
         canEdit={view.canEdit}
-        missing={view.missing}
       />
     </AppPage>
   )

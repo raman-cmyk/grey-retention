@@ -31,14 +31,12 @@ A brand popup remembers the exact template version it was made from. It keeps th
 
 ## How a brand owner makes a popup
 
-Every owner screen shows the same three steps at the top: **Pick a style · Make it yours · Go live**.
+The owner page (`/popups`) shows two things: **Your popups** (each with its live picture, name, one state word and three numbers: views, sign-ups, rate) and **Styles** (every published style, already drawn in the brand's colours, with one **Use** button).
 
-1. Open `/popups`. "Your popups" lists the popups already made (state, style, views, sign-ups). Below it, **Pick a style**: chips filter the styles by goal (All, Welcome offer, Game, Questions, Newsletter, Exit intent, with counts); every style card shows a live thumbnail already in the brand's colours, one line on what it does and what it needs ("Needs: Logo, A photo…"). **Preview** opens the full preview in place; **Use this style** makes the draft.
-2. GROS fills the popup from the brand kit without any AI call: brand-kit colours (with a readable text colour chosen by contrast), the website's fonts, the logo, a product or lifestyle photo, the brand name, and the **approved discount codes** (active, not expired, within the owner's max discount and margin floor). Klaviyo lists are read live (one `GET /api/lists`, Lists read scope) when the workspace is connected live, otherwise from sample data; when they cannot be read the editor says why and the owner types the list id. Every value shows a small caption saying where it came from, and what is missing says where to fix it (Brand page, Offers, Connections).
-3. The editor is one action bar (state in words, Reset to brand style, Duplicate, Archive, Pause/Resume, Publish, Save) and two columns: the controls on the left in the order they matter (Popup name, "Before it can go live", Offer, Questions, Words, Look, Sign-ups, When it shows, Websites, Install, Results; Words, Look and When it shows are folded until opened) and the preview on the right, which re-renders as you type.
-4. **Offer chooser**: one card per approved code (percent, code, end date) plus "No discount"; the caption says the owner's max discount and that codes above it are not offered. GROS never invents a code; the server re-derives code and percent on save. With no approved code the chooser explains why and links to Settings.
-5. **Save** keeps a draft revision. The website never sees a draft.
-6. **Publish** writes the published payload. Only that payload reaches the storefront. The Install card then gives the one `<script>` line, three steps for Shopify, and **Check my site**.
+1. **Use** a style. GROS makes the popup from the brand kit without any AI call: brand-kit colours (with a readable text colour chosen by contrast), the website's fonts, the logo, a product or lifestyle photo, the brand name, the best **approved discount code** (active, not expired, within the owner's max discount and margin floor) and, where the style asks questions, three suggested questions. Klaviyo lists are read live (one `GET /api/lists`) when the workspace is connected live, otherwise from sample data.
+2. The editor opens: the preview large on the left, a short column on the right (name, offer, headline, intro text, questions, Klaviyo list, when it shows) and an **Advanced** fold for the rest (websites, privacy link, consent wording, SMS, teaser, colours, fonts, pictures). Edits show in the preview at once.
+3. **Save** keeps a draft revision. **Live** is a switch in the top bar: on publishes the popup and pushes it into the brand's Klaviyo account as a sign-up form (next section); off unpublishes the form there. Nothing has to be done in Klaviyo and nothing is installed on the store.
+4. The numbers under the top bar (views, sign-ups, rate) come from Klaviyo's form report for the last 30 days once the form is live there, else from GROS's own counts.
 
 ### Questions: first-party data before the sign-up
 
@@ -58,22 +56,16 @@ Publishing is refused, with the reason in plain words, when:
 
 Pause stops the popup on the website at once; Resume or Publish brings it back. Duplicate copies a popup as a new draft.
 
-## Installing on a store
+## How it reaches the website: a Klaviyo form
 
-The owner copies this line from the popup's page and pastes it into the store theme, just before `</body>` (Shopify: Online Store → Themes → Edit code → `theme.liquid`):
+Asked by the owner on 7 Dec 2026 ("push the popup on Klaviyo, turn it live from here"). Every Klaviyo store already runs Klaviyo's onsite script, which shows the account's live sign-up forms, so a popup pushed there needs no install code.
 
-```html
-<script
-  async
-  src="https://<app>/api/popups/v1/embed"
-  data-gros-popup="gp_…"
-></script>
-```
+- `features/popups/klaviyo-form.ts` turns the published popup into Klaviyo's form definition (Forms API, revision 2026-10-15): the designer's layout as a **custom HTML block** (byte for byte, minus what Klaviyo forbids there: scripts, `<style>`, inputs, SVG, `data-*` attributes), the designer's CSS as the form's **custom CSS** with the brand's colours set as the CSS variables the compiler put in, Klaviyo's own blocks for the email field, the phone field and SMS consent, the buttons, one **radio-button block per question** (saved as a profile property named after the question), the reward code as a **coupon block** on the success step, the display rules as **triggers** (delay, device, page patterns, days closed) and the teaser.
+- `features/popups/klaviyo-forms.ts` creates the form (`POST /api/forms`, always a draft), replaces it on later publishes (`PATCH /api/forms/{id}`), and publishes or unpublishes it (`POST /api/form-publish-jobs`, `POST /api/form-unpublish-jobs`). The outcome is recorded on the popup (`klaviyo_form_id`, `klaviyo_state`: live, off, held or failed, and a one-line note) so the page says the truth: **Live** (Klaviyo shows it), **Waiting** (published in GROS, not in Klaviyo yet: the write lock is on, Klaviyo is in sample mode or not connected live, or Klaviyo did not answer) or the reason it failed (key, missing Forms write permission, refused definition).
+- The write lock applies (`docs/KLAVIYO_WRITE_LOCK.md`): until `KLAVIYO_WRITE_LOCK=unlocked` is set on the server, publishing records **Waiting** and sends nothing. The key needs the **Forms** write permission.
+- Klaviyo forms run no JavaScript, so a card-reveal style shows its cards as designed but the pick-and-reveal does not animate there; the visitor gets the reward after signing up, and the owner is told so when publishing. Klaviyo's own spin-to-win and scratch-card blocks are an alternative for games.
 
-- **Allowed websites.** The popup answers only requests whose browser `Origin` is one of the websites the owner listed (for example `https://www.example.com`). Any other site gets "Not found". `https://` only, exactly the origin, no path.
-- **Published is not installed.** Publishing makes the popup available; it shows nothing until the line is on the website. The popup's page says **Live: last seen on <website>** once an allowed website has loaded it ("seen on" status); until then it says published, not installed. **Check my site** re-reads that status on demand ("Seen on https://… at …" or "Not seen yet. Open your website in a new tab, wait for the popup, then click again"). GROS never fetches the store itself.
-- **Display rules** (defaults in brackets): delay in seconds before it opens (5); pages to include or exclude as path patterns with `*` (excluded: `/checkout*`, `/cart*`); devices: all, desktop or mobile (all); days it stays closed after a dismissal (7) and after a sign-up (365); a small **teaser** button in the corner after a dismissal (on). Shown once per browser session.
-- Several popups can share a page; each keeps its own state under its own id.
+The GROS-hosted embed (`/api/popups/v1/embed`, the sandboxed frame with the hash-pinned runtime) still exists and powers every preview; it can also be installed by hand as before, which is the only way to run a JavaScript game on a store.
 
 ## Testing locally with a test storefront
 
@@ -109,4 +101,5 @@ g. **Counts** are from deduplicated events; demo and preview frames never count.
 h. **Generated database types were not regenerated** (no Docker in the build session): `features/popups/data.ts` reaches the new tables through a local untyped cast `untyped(db)`. Run `pnpm supabase:types`, then `pnpm format`, after the migration is merged, and replace the cast.
 i. **pgTAP tests** (`supabase/tests/popup_library.test.sql`, 112 checks; `popup_questions.test.sql`, 14 checks) run in CI's Database workflow; in the build session they ran against a plain Postgres 16 with a stub auth schema.
 j. **Migration numbers.** `20260914090125_popup_library.sql` and `20260914090126_popup_questions.sql` are provisional. Right before merging, rename it to the next number after the newest on `main` and re-run `test:db` (D24).
+l. **Klaviyo forms were not tried against a real Klaviyo account** (fake providers here): the definition follows the published Create Form schema and is covered by `klaviyo-form.test.ts`, but the first real publish may surface a field Klaviyo rejects; the popup then says **failed** with Klaviyo's code and nothing else changes. Klaviyo's form report (`/api/form-values-reports`) is read for the last 30 days only.
 k. **Answers and Klaviyo.** Answers travel only with the sign-up (one request), so a visitor who answers and never signs up leaves nothing behind. Property names are the question text as written; renaming a question later makes a new property in Klaviyo. No "poll answered" events are sent.

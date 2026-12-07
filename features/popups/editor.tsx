@@ -1,44 +1,35 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
-import { Field } from '@/components/gros/input'
+import { cn } from '@/lib/utils'
 import {
   brandStyleReset,
-  checkInstall,
   duplicateBrandPopup,
   publishBrandPopup,
   saveBrandPopup,
   setBrandPopupStatus,
-  upgradeBrandPopup,
-  type ActionAnswer,
-  type InstallCheck
+  type ActionAnswer
 } from './actions'
-import { buildPopup } from './build'
-import { offerLabel, sourceWords, type PopupContent } from './content'
+import { buildPopup, publishBlockers } from './build'
+import { sourceWords, type PopupContent } from './content'
 import { Answer } from './controls'
-import { popupSteps } from './gallery'
-import { OfferChooser } from './offer-chooser'
+import { AdvancedSection } from './editor-advanced'
+import { MainFields } from './editor-fields'
+import { rowNumbers, stateWord } from './gallery'
 import type { PopupEditorView } from './page-model'
 import { PreviewFrame } from './preview-frame'
 import type { SlotKey } from './slots'
-import { LookSection, WordsSection } from './ui-editor-look'
-import { DisplaySection, WebsitesSection } from './ui-editor-rules'
-import { QuestionsSection, SignupsSection } from './ui-editor-signups'
 import type { EditorSectionProps } from './ui-field'
-import { InstallCard, ResultsCard } from './ui-install'
-import { StepRail } from './ui-steps'
 
 /**
- * POP-001: the owner's popup editor, step 2 "Make it yours" and step 3 "Go
- * live". One action bar at the top (the state in words, Save, Publish,
- * Pause, Duplicate, Archive); the controls on the left in the order the
- * owner needs them (what blocks going live, offer, questions, words, look,
- * sign-ups, when it shows, websites, install); the preview beside them,
- * re-rendered as they type in the same sandboxed frame the website uses.
- * Save keeps a revision; Publish sends only the saved revision to the
- * website, once offer, list, consent and websites are in order.
+ * POP-001: the owner's popup editor. One bar at the top: the name, one
+ * state word, what stops it going live (one line), the Live switch, Save
+ * and a small menu (Duplicate, Archive, Reset to brand style); three
+ * numbers under it. Then the preview, large, with the few fields that
+ * matter beside it; everything else folds under Advanced. The Live switch
+ * saves and publishes (the popup goes to Klaviyo as a form); off pauses it.
  */
 
 const lines = (s: string) =>
@@ -46,6 +37,23 @@ const lines = (s: string) =>
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
+
+/** What stops going live, in a few words, by the blocker's field. */
+const blockWords: Record<string, string> = {
+  offer: 'choose an offer',
+  origins: 'add your website address',
+  list: 'choose a Klaviyo list',
+  privacyUrl: 'add your privacy policy link',
+  consentText: 'add the consent wording',
+  smsConsentText: 'add the SMS consent wording'
+}
+/** Blockers whose field sits under Advanced. */
+const advancedFields = new Set([
+  'origins',
+  'privacyUrl',
+  'consentText',
+  'smsConsentText'
+])
 
 export function PopupEditor({ view }: { view: PopupEditorView }) {
   const { popup, template } = view
@@ -59,13 +67,14 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
     changes: string[]
   } | null>(null)
   const [pending, start] = useTransition()
-  const [install, setInstall] = useState<InstallCheck | null>(null)
   const [origins, setOrigins] = useState(content.origins.join('\n'))
   const [include, setInclude] = useState(content.display.include.join('\n'))
   const [exclude, setExclude] = useState(content.display.exclude.join('\n'))
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const reveal = template.compiled.interaction.kind === 'reveal'
   const readOnly = !view.canEdit || popup.status === 'archived'
-  const live = popup.status === 'published' || popup.status === 'paused'
+  const word = stateWord(view.stateWords)
+  const live = popup.status === 'published'
 
   const doc = useMemo(
     () =>
@@ -114,27 +123,48 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
     }
   })
 
+  // What stops going live, from what is on screen now.
+  const approved = useMemo(
+    () => new Set(view.codes.map((c) => c.id)),
+    [view.codes]
+  )
+  const blockers = publishBlockers(template.compiled, withLists(), approved)
+  const block = blockers[0]
+  const blockLine = block
+    ? `To go live, ${blockWords[block.field] ?? block.message}${
+        blockers.length > 1 ? ` (and ${blockers.length - 1} more)` : ''
+      }.`
+    : ''
+
+  const saveNow = async () => {
+    const result = await saveBrandPopup({
+      id: popup.id,
+      expected: revision,
+      name,
+      content: withLists()
+    })
+    if (result.revision) {
+      setRevision(result.revision)
+      setDirty(false)
+    }
+    return result
+  }
   const save = () =>
     start(async () => {
-      const result = await saveBrandPopup({
-        id: popup.id,
-        expected: revision,
-        name,
-        content: withLists()
-      })
-      setAnswer(result)
-      if (result.revision) {
-        setRevision(result.revision)
-        setDirty(false)
-      }
+      setAnswer(await saveNow())
     })
-  const publish = () =>
+  const goLive = () =>
     start(async () => {
+      let expected = revision
       if (dirty) {
-        setAnswer({ error: 'Save your changes first, then publish.' })
-        return
+        const saved = await saveNow()
+        if (!saved.revision) {
+          setAnswer(saved)
+          return
+        }
+        expected = saved.revision
       }
-      setAnswer(await publishBrandPopup({ id: popup.id, expected: revision }))
+      setAnswer(await publishBrandPopup({ id: popup.id, expected }))
     })
   const status = (action: string) =>
     start(async () => setAnswer(await setBrandPopupStatus(popup.id, action)))
@@ -149,312 +179,273 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
         })
     })
 
-  const offerWords =
-    content.offer.mode === 'code'
-      ? `${content.offer.code} (${offerLabel(content.offer)})`
-      : 'no discount, sign-up only'
+  const numbers = rowNumbers(view.counts)
 
   return (
     <div className="flex flex-col gap-[var(--space-5)]">
-      <StepRail steps={popupSteps} current={live ? 2 : 1} />
-
-      <div className="z-10 lg:sticky lg:top-[var(--space-3)]">
-        <Card size="small">
-          <div className="flex flex-wrap items-center justify-between gap-[var(--space-4)]">
-            <div className="flex min-w-0 flex-col gap-[var(--space-1)]">
-              <p className="type-body-strong">{view.stateWords}</p>
-              <p className="type-caption text-[var(--stone)]">
-                {template.title} version {template.version} · {view.counts}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-[var(--space-2)]">
-              {!readOnly ? (
-                <>
-                  <Button
-                    kind="quiet"
-                    label="Reset to brand style"
-                    disabled={pending}
-                    onClick={askReset}
-                  />
-                  <Button
-                    kind="quiet"
-                    label="Duplicate"
-                    disabled={pending}
-                    onClick={() =>
-                      start(async () =>
-                        setAnswer((await duplicateBrandPopup(popup.id)) ?? {})
-                      )
-                    }
-                  />
-                  <Button
-                    kind="quiet"
-                    label="Archive"
-                    disabled={pending}
-                    onClick={() => status('archive')}
-                  />
-                  {popup.status === 'published' ? (
-                    <Button
-                      kind="outline"
-                      size="row"
-                      label="Pause"
-                      disabled={pending}
-                      onClick={() => status('pause')}
-                    />
-                  ) : null}
-                  {popup.status === 'paused' ? (
-                    <Button
-                      kind="outline"
-                      size="row"
-                      label="Resume"
-                      disabled={pending}
-                      onClick={() => status('resume')}
-                    />
-                  ) : null}
-                  <Button
-                    kind="outline"
-                    size="row"
-                    label="Publish"
-                    disabled={pending}
-                    onClick={publish}
-                  />
-                  <Button
-                    size="row"
-                    label={
-                      pending ? 'Working…' : dirty ? 'Save changes' : 'Saved'
-                    }
-                    disabled={pending || !dirty}
-                    onClick={save}
-                  />
-                </>
-              ) : view.canEdit ? (
+      <Card size="small">
+        <div className="flex flex-wrap items-center justify-between gap-x-[var(--space-6)] gap-y-[var(--space-3)]">
+          <div className="flex min-w-0 items-baseline gap-[var(--space-3)]">
+            <h2 className="type-heading min-w-0 break-words">{name}</h2>
+            <span
+              title={view.stateWords}
+              className={cn(
+                'type-body-strong shrink-0',
+                word === 'Live' ? 'text-[var(--forest)]' : 'text-[var(--stone)]'
+              )}
+            >
+              {word}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-[var(--space-3)]">
+            {!readOnly ? (
+              <>
+                {blockLine && !live ? (
+                  advancedFields.has(block!.field) ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdvancedOpen(true)
+                        document
+                          .getElementById('advanced')
+                          ?.scrollIntoView({ block: 'start' })
+                      }}
+                      className="type-caption cursor-pointer text-[var(--stone)] underline"
+                    >
+                      {blockLine}
+                    </button>
+                  ) : (
+                    <p className="type-caption text-[var(--stone)]">
+                      {blockLine}
+                    </p>
+                  )
+                ) : null}
+                <LiveSwitch
+                  on={live}
+                  disabled={pending || (!live && blockers.length > 0)}
+                  onChange={(next) => (next ? goLive() : status('pause'))}
+                />
                 <Button
-                  kind="outline"
                   size="row"
-                  label="Restore"
+                  label={
+                    pending ? 'Working…' : dirty ? 'Save changes' : 'Saved'
+                  }
+                  disabled={pending || !dirty}
+                  onClick={save}
+                />
+                <MoreMenu
                   disabled={pending}
-                  onClick={() => status('restore')}
+                  items={[
+                    {
+                      label: 'Duplicate',
+                      run: () =>
+                        start(async () =>
+                          setAnswer((await duplicateBrandPopup(popup.id)) ?? {})
+                        )
+                    },
+                    { label: 'Reset to brand style', run: askReset },
+                    { label: 'Archive', run: () => status('archive') }
+                  ]}
+                />
+              </>
+            ) : view.canEdit ? (
+              <Button
+                kind="outline"
+                size="row"
+                label="Restore"
+                disabled={pending}
+                onClick={() => status('restore')}
+              />
+            ) : (
+              <p className="type-caption text-[var(--stone)]">
+                Only the owner or an admin can change popups.
+              </p>
+            )}
+          </div>
+        </div>
+        <p className="type-body mt-[var(--space-3)] text-[var(--stone)]">
+          <span className="text-[var(--ink)]">{numbers.views}</span> views ·{' '}
+          <span className="text-[var(--ink)]">{numbers.signups}</span> sign-ups
+          · <span className="text-[var(--ink)]">{numbers.rate}</span> rate
+        </p>
+        <Answer error={answer.error} message={answer.message} />
+        {reset ? (
+          <div
+            role="dialog"
+            aria-label="Reset to brand style"
+            className="mt-[var(--space-4)] flex flex-col gap-[var(--space-3)] rounded-[var(--radius-md)] bg-[var(--mist)] p-[var(--space-5)]"
+          >
+            <p className="type-body-strong">
+              {reset.changes.length
+                ? `This replaces ${reset.changes.length} ${reset.changes.length === 1 ? 'value' : 'values'} with your brand data: ${reset.changes.join(', ')}.`
+                : 'Your popup already matches your brand data.'}
+            </p>
+            <div className="flex flex-wrap gap-[var(--space-2)]">
+              {reset.changes.length ? (
+                <Button
+                  size="row"
+                  label="Replace them"
+                  onClick={() => {
+                    change(reset.content)
+                    setReset(null)
+                    setAnswer({
+                      message: 'Brand style applied. Save to keep it.'
+                    })
+                  }}
                 />
               ) : null}
+              <Button
+                kind="outline"
+                size="row"
+                label="Keep my edits"
+                onClick={() => setReset(null)}
+              />
             </div>
           </div>
-          <Answer error={answer.error} message={answer.message} />
-          {reset ? (
-            <div
-              role="dialog"
-              aria-label="Reset to brand style"
-              className="mt-[var(--space-4)] flex flex-col gap-[var(--space-3)] rounded-[var(--radius-md)] bg-[var(--mist)] p-[var(--space-5)]"
-            >
-              <p className="type-body-strong">
-                {reset.changes.length
-                  ? `Reset would replace ${reset.changes.length} ${reset.changes.length === 1 ? 'value' : 'values'} with your current brand data:`
-                  : 'Your popup already matches your brand data.'}
-              </p>
-              {reset.changes.length ? (
-                <p className="type-body">{reset.changes.join(', ')}</p>
-              ) : null}
-              <p className="type-caption text-[var(--stone)]">
-                Your offer, list, display rules and websites stay as they are.
-                Nothing is saved until you press Save changes.
-              </p>
-              <div className="flex flex-wrap gap-[var(--space-2)]">
-                {reset.changes.length ? (
-                  <Button
-                    size="row"
-                    label="Replace these values"
-                    onClick={() => {
-                      change(reset.content)
-                      setReset(null)
-                      setAnswer({
-                        message:
-                          'Brand style applied. Check the preview, then save.'
-                      })
-                    }}
-                  />
-                ) : null}
-                <Button
-                  kind="outline"
-                  size="row"
-                  label="Keep my edits"
-                  onClick={() => setReset(null)}
-                />
-              </div>
-            </div>
-          ) : null}
+        ) : null}
+      </Card>
+
+      <div className="grid grid-cols-1 items-start gap-[var(--space-5)] lg:grid-cols-[minmax(0,1fr)_372px]">
+        <Card size="small" label="Preview">
+          <PreviewFrame
+            fit
+            document={doc}
+            code={content.offer.mode === 'code' ? content.offer.code : null}
+            title={`${name} preview`}
+          />
         </Card>
-      </div>
 
-      <div className="grid grid-cols-1 items-start gap-[var(--space-5)] lg:grid-cols-[minmax(0,1fr)_minmax(0,44%)]">
-        <div className="flex flex-col gap-[var(--space-5)]">
-          <Card>
-            <div className="flex flex-col gap-[var(--space-4)]">
-              <Field
-                label="Popup name"
-                value={name}
-                maxLength={80}
-                disabled={readOnly}
-                onChange={(e) => touched(setName)(e.target.value)}
-              />
-              {readOnly ? (
-                <p className="type-body text-[var(--stone)]">
-                  {view.canEdit
-                    ? 'Archived. Restore it to edit.'
-                    : 'Only the owner or an admin can change popups.'}
-                </p>
-              ) : null}
-              {template.newer ? (
-                <div className="flex flex-wrap items-center justify-between gap-[var(--space-3)]">
-                  <p className="type-body">
-                    Version {template.newer} of this style is out. Your popup
-                    stays on version {template.version} until you upgrade.
-                  </p>
-                  {!readOnly ? (
-                    <Button
-                      kind="outline"
-                      size="row"
-                      label={`Upgrade to version ${template.newer}`}
-                      disabled={pending || dirty}
-                      onClick={() =>
-                        start(async () =>
-                          setAnswer(
-                            await upgradeBrandPopup({
-                              id: popup.id,
-                              expected: revision
-                            })
-                          )
-                        )
-                      }
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          </Card>
-
-          {view.attention.length ? (
-            <Card label="Needs your attention">
-              <div className="flex flex-col gap-[var(--space-3)]">
-                <h2 className="type-heading">Before it can go live</h2>
-                <ul className="flex flex-col gap-[var(--space-2)] pl-[var(--space-5)]">
-                  {view.attention.map((a, i) => (
-                    <li key={i} className="type-body list-disc">
-                      {a.message}
-                      {a.field === 'offer' ? (
-                        <>
-                          {' '}
-                          <a className="underline" href="/settings">
-                            Open offers in Settings
-                          </a>
-                        </>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-                <p className="type-caption text-[var(--stone)]">
-                  From your last save.
-                </p>
-              </div>
-            </Card>
-          ) : null}
-
-          <Card>
-            <div className="flex flex-col gap-[var(--space-1)]">
-              <h2 className="type-heading">Offer</h2>
-              <p className="type-body text-[var(--stone)]">
-                One of your own active discount codes, or no discount. GROS
-                never makes up a code.
-              </p>
-            </div>
-            <OfferChooser
-              codes={view.codes}
-              maxDiscountPercent={view.maxDiscountPercent}
-              value={content.offer}
-              onChange={(offer) => change({ ...content, offer })}
-              disabled={readOnly}
-              settingsHref="/settings"
-            />
-            <p className="type-caption mt-[var(--space-3)] text-[var(--stone)]">
-              Shown on the cards, the sign-up and the success screen:{' '}
-              {offerWords}.
-              {content.offer.mode === 'none' &&
-              template.compiled.boundSlots.includes('offerValue')
-                ? ' This style shows a reward, so it cannot be published without an offer.'
-                : ''}
-            </p>
-          </Card>
-
-          <QuestionsSection {...section} brandName={view.brandName} />
-
-          <Card>
-            <WordsSection
+        <Card size="small">
+          <div className="flex flex-col gap-[var(--space-5)]">
+            <MainFields
               {...section}
+              view={view}
+              name={name}
+              setName={touched(setName)}
               reveal={reveal}
-              hasQuestions={content.questions.length > 0}
             />
-          </Card>
-
-          <Card>
-            <LookSection
+            <AdvancedSection
               {...section}
-              fonts={view.fonts}
-              photos={view.photos}
-              brandLogo={view.brandLogo}
-            />
-          </Card>
-
-          <SignupsSection {...section} view={view} />
-
-          <Card>
-            <DisplaySection
-              content={content}
-              change={change}
-              readOnly={readOnly}
-              include={include}
-              exclude={exclude}
-              setInclude={touched(setInclude)}
-              setExclude={touched(setExclude)}
-            />
-          </Card>
-
-          <Card>
-            <WebsitesSection
+              view={view}
+              open={advancedOpen}
+              setOpen={setAdvancedOpen}
               origins={origins}
               setOrigins={touched(setOrigins)}
-              readOnly={readOnly}
+              include={include}
+              setInclude={touched(setInclude)}
+              exclude={exclude}
+              setExclude={touched(setExclude)}
+              revision={revision}
+              dirty={dirty}
+              pending={pending}
+              say={(a) => start(async () => setAnswer(await a))}
             />
-          </Card>
-
-          <InstallCard
-            view={view}
-            pending={pending}
-            install={install}
-            onCheck={() =>
-              start(async () => setInstall(await checkInstall(popup.id)))
-            }
-          />
-
-          <ResultsCard view={view} />
-        </div>
-
-        <div className="lg:sticky lg:top-[calc(var(--space-12)*2+var(--space-5))]">
-          <Card size="small">
-            <div className="flex flex-col gap-[var(--space-3)]">
-              <div className="flex flex-col gap-[var(--space-1)]">
-                <h2 className="type-heading">Preview</h2>
-                <p className="type-caption text-[var(--stone)]">
-                  Your edits show here at once, before you save. Nothing a
-                  preview visitor types is sent.
-                </p>
-              </div>
-              <PreviewFrame
-                fit
-                document={doc}
-                code={content.offer.mode === 'code' ? content.offer.code : null}
-                title={`${name} preview`}
-              />
-            </div>
-          </Card>
-        </div>
+          </div>
+        </Card>
       </div>
+    </div>
+  )
+}
+
+/** The one Live switch: on publishes, off pauses. */
+function LiveSwitch({
+  on,
+  disabled,
+  onChange
+}: {
+  on: boolean
+  disabled: boolean
+  onChange: (next: boolean) => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label="Live"
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className="inline-flex cursor-pointer items-center gap-[var(--space-2)] disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <span className="type-body-strong">Live</span>
+      <span
+        aria-hidden
+        className={cn(
+          'relative inline-block h-[28px] w-[48px] rounded-[var(--radius-pill)]',
+          on ? 'bg-[var(--forest)]' : 'bg-[var(--line)]'
+        )}
+      >
+        <span
+          className={cn(
+            'absolute top-[3px] size-[22px] rounded-[var(--radius-pill)] bg-[var(--white)]',
+            on ? 'left-[23px]' : 'left-[3px]'
+          )}
+        />
+      </span>
+    </button>
+  )
+}
+
+/** The small "…" menu of rare actions. */
+function MoreMenu({
+  items,
+  disabled
+}: {
+  items: { label: string; run: () => void }[]
+  disabled: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      document.removeEventListener('keydown', key)
+    }
+  }, [open])
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-label="More actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+        className="gros-button-outline type-body-strong inline-flex size-[var(--control-sm)] cursor-pointer items-center justify-center rounded-[var(--radius-pill)] bg-[var(--white)] text-[var(--forest)] disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        …
+      </button>
+      {open ? (
+        <ul
+          role="menu"
+          className="absolute top-[calc(100%+var(--space-2))] right-0 z-20 flex min-w-[220px] flex-col rounded-[var(--radius-md)] bg-[var(--white)] p-[var(--space-2)] shadow-[0_8px_28px_rgba(15,20,16,0.14)]"
+        >
+          {items.map((item) => (
+            <li key={item.label} role="none">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  item.run()
+                }}
+                className="type-body w-full cursor-pointer rounded-[var(--radius-sm)] px-[var(--space-4)] py-[var(--space-3)] text-left hover:bg-[var(--mist)]"
+              >
+                {item.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   )
 }

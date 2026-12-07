@@ -113,7 +113,6 @@ test('POP-001 admin checks, saves, publishes, archives and restores a template',
     .getByRole('listitem')
     .filter({ hasText: templateTitle })
   await expect(mine).toContainText('Published')
-  await expect(mine).toContainText('Live version 1 of 1')
 })
 
 test('POP-001 the owner previews a style, makes it theirs and edits it', async ({
@@ -131,26 +130,26 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
     styles.getByRole('listitem').filter({ hasText: templateTitle })
   ).toBeVisible()
 
-  await nine.getByRole('button', { name: 'Preview', exact: true }).click()
-  await expect(
-    nine.getByRole('button', { name: 'Hide preview', exact: true })
-  ).toBeVisible()
-  await expect(previewFrame(page)).toBeVisible()
-  await expect(previewFrame(page)).toHaveAttribute('sandbox', 'allow-scripts')
+  // Each style is a live picture in a scripts-only sandbox.
+  await expect(nine.locator('iframe')).toHaveAttribute(
+    'sandbox',
+    'allow-scripts'
+  )
 
   await nine.getByRole('button', { name: 'Use this style' }).click()
   await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\?made=1$/, {
     timeout: 20_000
   })
   popupUrl = new URL(page.url()).pathname
-  await expect(page.getByText('Draft: not on your website')).toBeVisible()
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible()
+  // The Live switch is off, and says in one line what it still needs.
+  const live = page.getByRole('switch', { name: 'Live' })
+  await expect(live).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByText(/^To go live, /)).toBeVisible()
 
-  // Rename it and change the headline (Words is folded by default); both
-  // survive a reload, and the headline then says it was edited by the owner.
+  // Rename it and change the headline; both survive a reload, and the
+  // headline then says it was edited by the owner.
   await page.getByLabel('Popup name').fill(popupName)
-  const words = page.getByRole('button', { name: /^Words/ })
-  await words.click()
-  await expect(words).toHaveAttribute('aria-expanded', 'true')
   const headlineField = page.getByLabel('Headline', { exact: true })
   await headlineField.fill(headline)
   await page.getByRole('button', { name: 'Save changes' }).click()
@@ -162,7 +161,6 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   ).toBeDisabled()
   await page.reload()
   await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
-  await page.getByRole('button', { name: /^Words/ }).click()
   await expect(headlineField).toBeVisible()
   await expect(headlineField).toHaveValue(headline)
   await expect(headlineField).toHaveAccessibleDescription('Edited by you')
@@ -196,16 +194,13 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
     .getByRole('listitem')
     .filter({ hasText: popupName })
   await expect(row).toBeVisible()
-  await expect(row.getByRole('link', { name: 'Open' })).toBeVisible()
+  await expect(row.getByRole('link', { name: popupName })).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Use this style' })
   ).toHaveCount(0)
   await expect(
-    page.getByText('Only the owner or an admin can make popups.').first()
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Preview', exact: true }).first()
-  ).toBeVisible()
+    page.getByRole('list', { name: 'Popup styles' }).getByRole('listitem')
+  ).not.toHaveCount(0)
 
   await page.goto(popupUrl)
   await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
@@ -213,20 +208,14 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
   await expect(
     page.getByText('Only the owner or an admin can change popups.')
   ).toBeVisible()
-  for (const name of [
-    'Save changes',
-    'Publish',
-    'Reset to brand style',
-    'Duplicate',
-    'Archive',
-    'Restore'
-  ])
+  for (const name of ['Save changes', 'More actions', 'Restore'])
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  await expect(page.getByRole('switch', { name: 'Live' })).toHaveCount(0)
   await expect(page.getByLabel('Headline', { exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Advanced' }).click()
   await expect(
     page.getByLabel('Websites allowed to show it (one per line)')
   ).toBeDisabled()
-  await expect(page.getByLabel('Install code')).toContainText('data-gros-popup')
   await expect(previewFrame(page)).toBeVisible()
 })
 
@@ -234,8 +223,9 @@ test('POP-001 another workspace sees none of it', async ({ page }) => {
   await login(page, 'other')
   await page.goto('/popups')
   await expect(
-    page.getByRole('heading', { name: 'Your popups', exact: true })
+    page.getByRole('heading', { name: 'Styles', exact: true })
   ).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Your popups' })).toHaveCount(0)
   await expect(page.getByText(popupName)).toHaveCount(0)
   await page.goto(popupUrl)
   await expect(
