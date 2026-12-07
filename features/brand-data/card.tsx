@@ -77,6 +77,10 @@ export function BrandDataCard({
 }) {
   const title = 'Brand data'
   const list = input ? coverage(input, assistant) : null
+  const all = list ? list.groups.flatMap((g) => g.items) : []
+  // What the owner can fill in today comes first; the whole list is one
+  // click away, so the page is not forty rows long before his own cards.
+  const todo = all.filter((i) => i.fix && i.state !== 'found')
   return (
     <Card label={title}>
       <div className="flex flex-col gap-[var(--space-5)]">
@@ -94,19 +98,38 @@ export function BrandDataCard({
           </p>
         </div>
         {list ? (
-          list.groups.map((group) => (
-            <section
-              key={group.key}
-              className="flex flex-col gap-[var(--space-3)]"
-            >
-              <h3 className="type-body-strong">{group.label}</h3>
-              <RowList label={group.label}>
-                {group.items.map((item) => (
-                  <Row key={item.key} item={item} owner={owner} />
+          <>
+            {owner && todo.length ? (
+              <section className="flex flex-col gap-[var(--space-3)]">
+                <h3 className="type-body-strong">What you can add now</h3>
+                <RowList label="What you can add now">
+                  {todo.map((item) => (
+                    <Row key={item.key} item={item} owner={owner} />
+                  ))}
+                </RowList>
+              </section>
+            ) : null}
+            <details className="group">
+              <summary className="type-body-strong cursor-pointer rounded-[var(--radius-sm)] text-[var(--forest)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[var(--forest)]">
+                {`See the whole list (${all.length} things)`}
+              </summary>
+              <div className="mt-[var(--space-5)] grid gap-x-[var(--space-8)] gap-y-[var(--space-6)] lg:grid-cols-2">
+                {list.groups.map((group) => (
+                  <section
+                    key={group.key}
+                    className="flex flex-col gap-[var(--space-3)]"
+                  >
+                    <h3 className="type-body-strong">{group.label}</h3>
+                    <RowList label={group.label}>
+                      {group.items.map((item) => (
+                        <Row key={item.key} item={item} owner={owner} />
+                      ))}
+                    </RowList>
+                  </section>
                 ))}
-              </RowList>
-            </section>
-          ))
+              </div>
+            </details>
+          </>
         ) : (
           <div>
             <ButtonLink href="/brand" label="Try again" kind="outline" />
