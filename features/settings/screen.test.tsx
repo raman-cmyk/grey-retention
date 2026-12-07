@@ -653,8 +653,12 @@ describe('Settings screen (UI-SETa)', () => {
     ])
       expect(card(name)).toHaveTextContent(words)
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Connect Klaviyo MCP',
       'Log out'
     ])
+    expect(
+      screen.getByRole('button', { name: 'Connect Klaviyo MCP' })
+    ).toBeDisabled()
     cleanup()
     render(<SettingsScreen view={{ ...unread, demo: true }} />)
     expect(screen.getAllByText('Nothing is kept in the demo.')).toHaveLength(11)

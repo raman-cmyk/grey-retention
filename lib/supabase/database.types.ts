@@ -34,6 +34,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_audit_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          detail: Json
+          id: number
+          target: string | null
+          tenant_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          detail?: Json
+          id?: never
+          target?: string | null
+          tenant_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          detail?: Json
+          id?: never
+          target?: string | null
+          tenant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'admin_audit_events_actor_id_fkey'
+            columns: ['actor_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'admin_audit_events_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       agent_fallbacks: {
         Row: {
           agent: string
@@ -809,6 +854,108 @@ export type Database = {
           }
         ]
       }
+      brand_design_preferences: {
+        Row: {
+          photos: string
+          revision: number
+          style: string
+          tenant_id: string
+          text_emails: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          photos?: string
+          revision?: number
+          style?: string
+          tenant_id: string
+          text_emails?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          photos?: string
+          revision?: number
+          style?: string
+          tenant_id?: string
+          text_emails?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'brand_design_preferences_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'brand_design_preferences_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      brand_email_examples: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          reason: string
+          ref: string
+          sent_at: string | null
+          source: string
+          subject: string | null
+          tenant_id: string
+          updated_at: string
+          verdict: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          reason?: string
+          ref: string
+          sent_at?: string | null
+          source: string
+          subject?: string | null
+          tenant_id: string
+          updated_at?: string
+          verdict: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          reason?: string
+          ref?: string
+          sent_at?: string | null
+          source?: string
+          subject?: string | null
+          tenant_id?: string
+          updated_at?: string
+          verdict?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'brand_email_examples_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'brand_email_examples_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       brand_events: {
         Row: {
           action: string
@@ -950,6 +1097,57 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'job_runs'
             referencedColumns: ['tenant_id', 'id']
+          }
+        ]
+      }
+      brand_guideline_files: {
+        Row: {
+          bytes: number
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          pages: number
+          path: string
+          sha256: string
+          tenant_id: string
+        }
+        Insert: {
+          bytes: number
+          created_at?: string
+          created_by?: string | null
+          id: string
+          name: string
+          pages: number
+          path: string
+          sha256: string
+          tenant_id: string
+        }
+        Update: {
+          bytes?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          pages?: number
+          path?: string
+          sha256?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'brand_guideline_files_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'brand_guideline_files_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
           }
         ]
       }
@@ -2394,6 +2592,42 @@ export type Database = {
           }
         ]
       }
+      competitor_best_picks: {
+        Row: {
+          email_id: string
+          note: string
+          picked_at: string
+          picked_by: string
+        }
+        Insert: {
+          email_id: string
+          note: string
+          picked_at?: string
+          picked_by: string
+        }
+        Update: {
+          email_id?: string
+          note?: string
+          picked_at?: string
+          picked_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'competitor_best_picks_email_id_fkey'
+            columns: ['email_id']
+            isOneToOne: true
+            referencedRelation: 'competitor_emails'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'competitor_best_picks_picked_by_fkey'
+            columns: ['picked_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       competitor_captures: {
         Row: {
           alias_slug: string | null
@@ -2452,6 +2686,7 @@ export type Database = {
           external_id: string
           extraction_version: number | null
           facts: Json | null
+          format_override: string | null
           html_path: string | null
           id: string
           inbox_message_id: string | null
@@ -2466,6 +2701,8 @@ export type Database = {
           preview_text: string | null
           raw_path: string | null
           received_at: string
+          removed_at: string | null
+          removed_by: string | null
           safe_html: string
           screenshot_height: number | null
           screenshot_path: string | null
@@ -2484,6 +2721,7 @@ export type Database = {
           external_id: string
           extraction_version?: number | null
           facts?: Json | null
+          format_override?: string | null
           html_path?: string | null
           id?: string
           inbox_message_id?: string | null
@@ -2498,6 +2736,8 @@ export type Database = {
           preview_text?: string | null
           raw_path?: string | null
           received_at: string
+          removed_at?: string | null
+          removed_by?: string | null
           safe_html: string
           screenshot_height?: number | null
           screenshot_path?: string | null
@@ -2516,6 +2756,7 @@ export type Database = {
           external_id?: string
           extraction_version?: number | null
           facts?: Json | null
+          format_override?: string | null
           html_path?: string | null
           id?: string
           inbox_message_id?: string | null
@@ -2530,6 +2771,8 @@ export type Database = {
           preview_text?: string | null
           raw_path?: string | null
           received_at?: string
+          removed_at?: string | null
+          removed_by?: string | null
           safe_html?: string
           screenshot_height?: number | null
           screenshot_path?: string | null
@@ -2552,6 +2795,13 @@ export type Database = {
             columns: ['inbox_message_id']
             isOneToOne: true
             referencedRelation: 'inbox_messages'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'competitor_emails_removed_by_fkey'
+            columns: ['removed_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
             referencedColumns: ['id']
           }
         ]
@@ -4516,6 +4766,301 @@ export type Database = {
           }
         ]
       }
+      gros_chat_files: {
+        Row: {
+          actor_id: string
+          bytes: number
+          created_at: string
+          deleted_at: string | null
+          id: string
+          media_type: string
+          name: string
+          pages: number | null
+          path: string
+          tenant_id: string
+          turn_id: string | null
+        }
+        Insert: {
+          actor_id: string
+          bytes: number
+          created_at?: string
+          deleted_at?: string | null
+          id: string
+          media_type: string
+          name: string
+          pages?: number | null
+          path: string
+          tenant_id: string
+          turn_id?: string | null
+        }
+        Update: {
+          actor_id?: string
+          bytes?: number
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          media_type?: string
+          name?: string
+          pages?: number | null
+          path?: string
+          tenant_id?: string
+          turn_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'gros_chat_files_actor_id_fkey'
+            columns: ['actor_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'gros_chat_files_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'gros_chat_files_turn_id_fkey'
+            columns: ['turn_id']
+            isOneToOne: false
+            referencedRelation: 'gros_turns'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      gros_turns: {
+        Row: {
+          actor_id: string
+          answer_id: string
+          attempts: number
+          campaign_id: string | null
+          checkpoint: Json
+          conversation_id: string
+          created_at: string
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          progress: string
+          question: string
+          request_id: string
+          status: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          actor_id: string
+          answer_id: string
+          attempts?: number
+          campaign_id?: string | null
+          checkpoint?: Json
+          conversation_id: string
+          created_at?: string
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          progress?: string
+          question: string
+          request_id: string
+          status?: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          actor_id?: string
+          answer_id?: string
+          attempts?: number
+          campaign_id?: string | null
+          checkpoint?: Json
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          progress?: string
+          question?: string
+          request_id?: string
+          status?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'gros_turns_actor_id_fkey'
+            columns: ['actor_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'gros_turns_answer_id_fkey'
+            columns: ['answer_id']
+            isOneToOne: false
+            referencedRelation: 'chat_messages'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'gros_turns_tenant_id_campaign_id_fkey'
+            columns: ['tenant_id', 'campaign_id']
+            isOneToOne: false
+            referencedRelation: 'campaigns'
+            referencedColumns: ['tenant_id', 'id']
+          },
+          {
+            foreignKeyName: 'gros_turns_tenant_id_conversation_id_fkey'
+            columns: ['tenant_id', 'conversation_id']
+            isOneToOne: false
+            referencedRelation: 'conversations'
+            referencedColumns: ['tenant_id', 'id']
+          },
+          {
+            foreignKeyName: 'gros_turns_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      gros_work_items: {
+        Row: {
+          actor_id: string
+          attempts: number
+          checkpoint: Json
+          confirmed_by: string | null
+          confirmed_revision: number | null
+          conversation_id: string
+          created_at: string
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          progress: string
+          proposal: Json
+          revision: number
+          source_turn: string
+          status: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          actor_id: string
+          attempts?: number
+          checkpoint?: Json
+          confirmed_by?: string | null
+          confirmed_revision?: number | null
+          conversation_id: string
+          created_at?: string
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          progress?: string
+          proposal: Json
+          revision?: number
+          source_turn: string
+          status?: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          actor_id?: string
+          attempts?: number
+          checkpoint?: Json
+          confirmed_by?: string | null
+          confirmed_revision?: number | null
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          progress?: string
+          proposal?: Json
+          revision?: number
+          source_turn?: string
+          status?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'gros_work_items_actor_id_fkey'
+            columns: ['actor_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'gros_work_items_confirmed_by_fkey'
+            columns: ['confirmed_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'gros_work_items_source_turn_fkey'
+            columns: ['source_turn']
+            isOneToOne: true
+            referencedRelation: 'gros_turns'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'gros_work_items_tenant_id_conversation_id_fkey'
+            columns: ['tenant_id', 'conversation_id']
+            isOneToOne: false
+            referencedRelation: 'conversations'
+            referencedColumns: ['tenant_id', 'id']
+          },
+          {
+            foreignKeyName: 'gros_work_items_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      gros_work_versions: {
+        Row: {
+          actor_id: string
+          created_at: string
+          proposal: Json
+          revision: number
+          tenant_id: string
+          work_id: string
+        }
+        Insert: {
+          actor_id: string
+          created_at?: string
+          proposal: Json
+          revision: number
+          tenant_id: string
+          work_id: string
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          proposal?: Json
+          revision?: number
+          tenant_id?: string
+          work_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'gros_work_versions_actor_id_fkey'
+            columns: ['actor_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'gros_work_versions_tenant_id_work_id_fkey'
+            columns: ['tenant_id', 'work_id']
+            isOneToOne: false
+            referencedRelation: 'gros_work_items'
+            referencedColumns: ['tenant_id', 'id']
+          }
+        ]
+      }
       holiday_preferences: {
         Row: {
           country: string
@@ -5419,6 +5964,109 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: 'klaviyo_key_checks_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      klaviyo_mcp_authorization_state: {
+        Row: {
+          generation: string
+          tenant_id: string
+        }
+        Insert: {
+          generation?: string
+          tenant_id: string
+        }
+        Update: {
+          generation?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'klaviyo_mcp_authorization_state_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      klaviyo_mcp_connections: {
+        Row: {
+          account_id: string
+          expires_at: string
+          refresh_until: string | null
+          revision: number
+          secret_id: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          expires_at: string
+          refresh_until?: string | null
+          revision?: number
+          secret_id: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          expires_at?: string
+          refresh_until?: string | null
+          revision?: number
+          secret_id?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'klaviyo_mcp_connections_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      klaviyo_mcp_sessions: {
+        Row: {
+          actor_id: string
+          created_at: string
+          expires_at: string
+          secret_id: string
+          state_hash: string
+          tenant_id: string
+        }
+        Insert: {
+          actor_id: string
+          created_at?: string
+          expires_at?: string
+          secret_id: string
+          state_hash: string
+          tenant_id: string
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          expires_at?: string
+          secret_id?: string
+          state_hash?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'klaviyo_mcp_sessions_actor_id_fkey'
+            columns: ['actor_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'klaviyo_mcp_sessions_tenant_id_fkey'
             columns: ['tenant_id']
             isOneToOne: false
             referencedRelation: 'tenants'
@@ -6770,6 +7418,47 @@ export type Database = {
           }
         ]
       }
+      platform_admin_invites: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string | null
+          revoked_at: string | null
+          role: Database['public']['Enums']['platform_admin_role']
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          email: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          revoked_at?: string | null
+          role: Database['public']['Enums']['platform_admin_role']
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          revoked_at?: string | null
+          role?: Database['public']['Enums']['platform_admin_role']
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'platform_admin_invites_invited_by_fkey'
+            columns: ['invited_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       platform_admins: {
         Row: {
           accepted_at: string | null
@@ -7999,6 +8688,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_platform_admin_invite: {
+        Args: never
+        Returns: Database['public']['Enums']['platform_admin_role']
+      }
       accept_team_invite: { Args: { invite: string }; Returns: string }
       add_campaign_note: {
         Args: { body: string; t: string; target_id: string }
@@ -8025,11 +8718,31 @@ export type Database = {
           state: string
         }[]
       }
+      add_guideline_file: {
+        Args: {
+          bytes: number
+          file: string
+          name: string
+          pages: number
+          sha256: string
+          t: string
+        }
+        Returns: string
+      }
       add_holiday: {
         Args: { event_date: string; name: string; notes: string; t: string }
         Returns: string
       }
       add_memory_rule: { Args: { r: Json }; Returns: string }
+      admin_add_member: {
+        Args: {
+          email: string
+          role: Database['public']['Enums']['tenant_role']
+          store: string
+        }
+        Returns: string
+      }
+      admin_ai_usage: { Args: { days?: number }; Returns: Json }
       admin_assign_inbox_message: {
         Args: { brand: string; message: string }
         Returns: string
@@ -8037,6 +8750,31 @@ export type Database = {
       admin_assign_sender: {
         Args: { brand: string; sender: string }
         Returns: number
+      }
+      admin_audit_log: {
+        Args: { before_id?: number; max_rows?: number; store?: string }
+        Returns: Json
+      }
+      admin_change_invite: {
+        Args: { invite: string; renew: boolean }
+        Returns: undefined
+      }
+      admin_change_member: {
+        Args: {
+          membership: string
+          role: Database['public']['Enums']['tenant_role']
+          status: Database['public']['Enums']['membership_status']
+        }
+        Returns: undefined
+      }
+      admin_create_store: {
+        Args: {
+          name: string
+          owner_email: string
+          slug: string
+          timezone: string
+        }
+        Returns: string
       }
       admin_fallback_log: {
         Args: { max_rows?: number }
@@ -8055,6 +8793,18 @@ export type Database = {
           workspace: string
         }[]
       }
+      admin_followed_brands: {
+        Args: never
+        Returns: {
+          approved: number
+          brand_name: string
+          capture_id: string
+          domain: string
+          pending_since: string
+          subscription_status: string
+          workspaces: Json
+        }[]
+      }
       admin_inbox_brand_counts: {
         Args: never
         Returns: {
@@ -8063,6 +8813,18 @@ export type Database = {
           senders: string[]
         }[]
       }
+      admin_inbox_senders: {
+        Args: never
+        Returns: {
+          brands: string[]
+          emails: number
+          last_received_at: string
+          sender: string
+          synthetic: boolean
+          waiting: number
+        }[]
+      }
+      admin_klaviyo_health: { Args: never; Returns: Json }
       admin_label_section: {
         Args: { block_type: string; section: string }
         Returns: undefined
@@ -8076,6 +8838,43 @@ export type Database = {
           senders?: string[]
         }
         Returns: string
+      }
+      admin_set_ai_daily_cap: { Args: { cap: number }; Returns: undefined }
+      admin_set_best_pick: {
+        Args: { email: string; note: string }
+        Returns: undefined
+      }
+      admin_set_email_format: {
+        Args: { email: string; format: string }
+        Returns: undefined
+      }
+      admin_set_email_removed: {
+        Args: { email: string; removed: boolean }
+        Returns: undefined
+      }
+      admin_set_user_status: {
+        Args: {
+          person: string
+          status: Database['public']['Enums']['profile_status']
+        }
+        Returns: undefined
+      }
+      admin_store: { Args: { store: string }; Returns: Json }
+      admin_stores: { Args: never; Returns: Json }
+      admin_team: { Args: never; Returns: Json }
+      admin_unset_best_pick: { Args: { email: string }; Returns: undefined }
+      admin_update_store: {
+        Args: {
+          name: string
+          status: Database['public']['Enums']['tenant_status']
+          store: string
+          timezone: string
+        }
+        Returns: undefined
+      }
+      admin_users: {
+        Args: { max_rows?: number; search?: string }
+        Returns: Json
       }
       admit_email_file_upload: {
         Args: { input: Json; request_key: string; t: string }
@@ -8188,7 +8987,32 @@ export type Database = {
         }
         Returns: string
       }
+      begin_gros_turn: {
+        Args: {
+          campaign?: string
+          chat?: string
+          question: string
+          request: string
+          t: string
+        }
+        Returns: Json
+      }
+      begin_gros_turn_with_files: {
+        Args: {
+          campaign?: string
+          chat?: string
+          files: string[]
+          question: string
+          request: string
+          t: string
+        }
+        Returns: Json
+      }
       begin_klaviyo_key_check: { Args: { t: string }; Returns: undefined }
+      begin_klaviyo_mcp_oauth: {
+        Args: { actor: string; payload: Json; state_hash: string; t: string }
+        Returns: undefined
+      }
       brand_book_writes_waiting: { Args: never; Returns: number }
       change_fixture_profile_evidence: {
         Args: {
@@ -8199,6 +9023,14 @@ export type Database = {
           recent_order: boolean
           spam: boolean
           t: string
+        }
+        Returns: undefined
+      }
+      change_platform_admin: {
+        Args: {
+          active: boolean
+          profile: string
+          role: Database['public']['Enums']['platform_admin_role']
         }
         Returns: undefined
       }
@@ -8311,6 +9143,9 @@ export type Database = {
           tenant_id: string
         }[]
       }
+      claim_gros_turn: { Args: { turn: string }; Returns: Json }
+      claim_gros_turn_base: { Args: { turn: string }; Returns: Json }
+      claim_gros_work: { Args: { work: string }; Returns: Json }
       claim_job: {
         Args: { t: string }
         Returns: {
@@ -8554,6 +9389,10 @@ export type Database = {
         Args: { delivery: string; observed_at: string; t: string }
         Returns: undefined
       }
+      confirm_gros_work: {
+        Args: { expected: number; t: string; work: string }
+        Returns: undefined
+      }
       connect_klaviyo_live: {
         Args: {
           account_country?: string
@@ -8584,6 +9423,10 @@ export type Database = {
           template_count?: number
         }
         Returns: number
+      }
+      consume_klaviyo_mcp_oauth: {
+        Args: { actor: string; state_hash: string; t: string }
+        Returns: Json
       }
       correct_asset: {
         Args: {
@@ -8743,9 +9586,15 @@ export type Database = {
           title: string
         }[]
       }
+      discard_gros_file: { Args: { file: string; t: string }; Returns: string }
+      disconnect_klaviyo_mcp: { Args: { t: string }; Returns: undefined }
       draft_from_structure: {
         Args: { input: Json; source: string; source_id: string; t: string }
         Returns: string
+      }
+      edit_gros_work: {
+        Args: { expected: number; proposal: Json; t: string; work: string }
+        Returns: undefined
       }
       email_upload_jobs_waiting: { Args: never; Returns: number }
       email_upload_room: { Args: { t: string }; Returns: string }
@@ -9017,6 +9866,23 @@ export type Database = {
         }
         Returns: Json
       }
+      gros_file_access: { Args: { file: string; t: string }; Returns: Json }
+      gros_file_for_turn: {
+        Args: { chat: string; file: string; t: string }
+        Returns: Json
+      }
+      gros_turn_files: { Args: { turn: string }; Returns: Json }
+      gros_turn_status: { Args: { t: string; turn: string }; Returns: Json }
+      gros_work_for_turn: {
+        Args: { chat: string; t: string; work: string }
+        Returns: Json
+      }
+      gros_work_list: { Args: { t: string }; Returns: Json }
+      gros_work_status: { Args: { t: string; work: string }; Returns: Json }
+      gros_work_version: {
+        Args: { t: string; version: number; work: string }
+        Returns: Json
+      }
       hide_competitor: {
         Args: { capture: string; t: string }
         Returns: undefined
@@ -9026,6 +9892,13 @@ export type Database = {
         Returns: string
       }
       install_optimizer_fixture: { Args: { t: string }; Returns: undefined }
+      invite_platform_admin: {
+        Args: {
+          email: string
+          role: Database['public']['Enums']['platform_admin_role']
+        }
+        Returns: string
+      }
       invite_team: {
         Args: {
           email: string
@@ -9035,6 +9908,8 @@ export type Database = {
         Returns: string
       }
       klaviyo_api_key: { Args: { t: string }; Returns: string }
+      klaviyo_mcp_connection_status: { Args: { t: string }; Returns: Json }
+      klaviyo_mcp_status: { Args: { t: string }; Returns: boolean }
       klaviyo_results_waiting: { Args: never; Returns: number }
       known_library_blocks: {
         Args: { prints: string[]; t: string }
@@ -9077,6 +9952,10 @@ export type Database = {
           uses: number
           width: number
         }[]
+      }
+      mark_email_example: {
+        Args: { message_id: string; reason: string; t: string; verdict: string }
+        Returns: string
       }
       mark_notifications_read: {
         Args: { ids?: string[]; t: string }
@@ -9143,6 +10022,7 @@ export type Database = {
       }
       queue_ready_l1: { Args: { t: string }; Returns: number }
       queue_weekly_copy: { Args: { t: string; week: string }; Returns: number }
+      read_klaviyo_mcp_connection: { Args: { t: string }; Returns: Json }
       reconcile_fixture_usage: {
         Args: { actual: number; reservation: string; t: string }
         Returns: undefined
@@ -9412,6 +10292,18 @@ export type Database = {
         Args: { product: string; stock: number; t: string }
         Returns: undefined
       }
+      register_gros_file: {
+        Args: {
+          bytes: number
+          extension: string
+          file: string
+          media_type: string
+          name: string
+          pages?: number
+          t: string
+        }
+        Returns: Json
+      }
       reject_campaign_version: {
         Args: {
           campaign: string
@@ -9440,6 +10332,8 @@ export type Database = {
         Args: { code?: string; job: string; lease: string }
         Returns: undefined
       }
+      remove_email_example: { Args: { example_id: string }; Returns: undefined }
+      remove_guideline_file: { Args: { file: string }; Returns: string }
       renew_library_blocks: {
         Args: { job: string; lease: string }
         Returns: string
@@ -9635,6 +10529,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      revoke_platform_admin_invite: {
+        Args: { invite: string }
+        Returns: undefined
+      }
       revoke_team_invite: {
         Args: { invite: string; t: string }
         Returns: undefined
@@ -9722,6 +10620,43 @@ export type Database = {
         Args: { build: string; lease: string; step: string; work: Json }
         Returns: number
       }
+      save_gros_read_reply: {
+        Args: {
+          answer: string
+          chat?: string
+          question: string
+          request: string
+          t: string
+          title: string
+        }
+        Returns: string
+      }
+      save_gros_turn: {
+        Args: {
+          answer?: string
+          checkpoint: Json
+          failed?: boolean
+          lease: string
+          progress: string
+          release?: boolean
+          turn: string
+        }
+        Returns: undefined
+      }
+      save_gros_work_progress: {
+        Args: {
+          checkpoint: Json
+          lease: string
+          progress: string
+          state: string
+          work: string
+        }
+        Returns: undefined
+      }
+      save_gros_work_proposal: {
+        Args: { lease: string; proposal: Json; turn: string }
+        Returns: Json
+      }
       save_holiday: {
         Args: {
           event_date: string
@@ -9737,6 +10672,17 @@ export type Database = {
       }
       save_hygiene_segment: {
         Args: { build: string; lease: string; rule: string; step: Json }
+        Returns: undefined
+      }
+      save_klaviyo_mcp_connection: {
+        Args: {
+          account: string
+          actor: string
+          expected?: number
+          expires: string
+          payload: Json
+          t: string
+        }
         Returns: undefined
       }
       save_klaviyo_push: {
@@ -9786,6 +10732,16 @@ export type Database = {
       set_conversation_visibility: {
         Args: { chat: string; t: string; visibility: string }
         Returns: undefined
+      }
+      set_design_preferences: {
+        Args: {
+          expected_revision: number
+          photos: string
+          style: string
+          t: string
+          text_emails: string
+        }
+        Returns: number
       }
       set_fixture_connection: {
         Args: { folder?: string; provider: string; status: string; t: string }

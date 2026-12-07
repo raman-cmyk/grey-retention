@@ -21,13 +21,10 @@ test('UC-01/02 private ZIP intake, replay, classification and owner correction p
     }
   ])
   await login(page)
-  // UI-BRAND-2: Brand assets is a page under Brand (a main page), opened
-  // from its card; the old addresses open it too.
-  await page.goto('/brand')
-  await page
-    .getByRole('region', { name: 'Brand assets', exact: true })
-    .getByRole('link', { name: 'Open brand assets' })
-    .click()
+  // UI-BRAND-4: the owner's own uploads open from Brand's Images part;
+  // the old addresses open them too.
+  await page.goto('/brand?tab=images')
+  await page.getByRole('link', { name: 'Your own uploads' }).click()
   await expect(page).toHaveURL(/\/brand\/assets$/)
   await page.goto('/assets')
   await expect(page).toHaveURL(/\/brand\/assets$/)

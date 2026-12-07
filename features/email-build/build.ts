@@ -22,6 +22,7 @@ import {
   codeSectionPlan,
   copyPlan,
   planSections,
+  sectionDesign,
   seedVariants,
   type SectionPlan
 } from './sections'
@@ -430,7 +431,9 @@ const assemblyFor = (
   // REL-ONB2: the store's own reviews, placed word for word by code.
   ...(store.confirmed ? { confirmed: store.confirmed } : {}),
   // PIC-29 part 2c: the phrases the owner takes out, for the writers only.
-  ...(store.neverWords?.length ? { neverWords: store.neverWords } : {})
+  ...(store.neverWords?.length ? { neverWords: store.neverWords } : {}),
+  // BDI-002: the emails the owner likes and never wants again.
+  ...(store.ownerExamples ? { ownerExamples: store.ownerExamples } : {})
 })
 
 /**
@@ -575,6 +578,7 @@ export async function sectionsStep(
       ...(planned.offer ? { offerCode: planned.offer.code } : {})
     }
   })
+  const design = sectionDesign(store.design)
   const base = {
     industry: store.industry,
     slot: {
@@ -584,7 +588,9 @@ export async function sectionsStep(
       offer: !!planned.offer
     },
     allowed,
-    library: seedVariants
+    library: seedVariants,
+    // BDI-003: the owner's design choices, when he made any.
+    ...(design ? { design } : {})
   }
   // DST-002b: Copy or Remix from the inbox email picked for it, else Scratch.
   const chosen = await chooseReference(

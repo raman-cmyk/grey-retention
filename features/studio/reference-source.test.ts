@@ -255,6 +255,7 @@ function fakeDb(handlers: Record<string, (ops: Op[]) => Answer>) {
         'or',
         'gte',
         'not',
+        'is',
         'order',
         'limit',
         'in',
@@ -325,6 +326,8 @@ describe('readReferenceRows', () => {
       has(c.ops, 'in', 'capture_id', ['pine'])
     )!
     expect(has(own.ops, 'eq', 'labels_state', 'tagged')).toBe(true)
+    // GROS-INS-003: an email the team removed is never followed.
+    expect(has(own.ops, 'is', 'removed_at', null)).toBe(true)
     expect(has(own.ops, 'gte', 'received_at', '2025-11-16T12:00:00.000Z')).toBe(
       true
     )

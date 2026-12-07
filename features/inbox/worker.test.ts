@@ -90,8 +90,11 @@ function database(
         case 'advance_inbox_cursor':
           if (options.advanceError)
             return { data: null, error: options.advanceError }
+          cursor.lastUid =
+            cursor.uidValidity === Number(args.uid_validity)
+              ? Math.max(cursor.lastUid, Number(args.last_seen))
+              : Number(args.last_seen)
           cursor.uidValidity = Number(args.uid_validity)
-          cursor.lastUid = Math.max(cursor.lastUid, Number(args.last_seen))
           return { data: null, error: null }
         default:
           return { data: null, error: null }
@@ -141,7 +144,11 @@ describe('pollInbox', () => {
       select: () => ({
         eq: () => ({
           maybeSingle: async () => ({
-            data: { id: 'brand-1', alias_slug: 'northwind' },
+            data: {
+              id: 'brand-1',
+              alias_slug: 'northwind',
+              subscription_status: 'subscribed'
+            },
             error: null
           })
         })
@@ -177,6 +184,63 @@ describe('pollInbox', () => {
     ).toMatchObject({ aliasSlug: 'northwind' })
     expect(from).toHaveBeenCalledWith('competitor_captures')
   })
+  it('marks a requested brand subscribed when its first approved original arrives (GROS-INS-002)', async () => {
+    const db = database(),
+      raw = sampleNewsletter({
+        slug: 'northwind',
+        fromDomain: 'northwind.test',
+        subject: 'Newsletter',
+        day: 1
+      }).raw.replaceAll(
+        'capture+northwind@inbox.example',
+        'capture+greyobserver-12345678901234567890123456789012@gmail.com'
+      )
+    const updates: unknown[] = []
+    const from = vi.fn(() => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: {
+              id: 'brand-1',
+              alias_slug: 'northwind',
+              subscription_status: 'pending'
+            },
+            error: null
+          })
+        })
+      }),
+      update: (values: unknown) => {
+        updates.push(values)
+        return { eq: async () => ({ error: null }) }
+      }
+    }))
+    const transport: InboundCaptureTransport = {
+      kind: 'gmail_imap',
+      mailbox: 'gmail',
+      synthetic: false,
+      base: { local: 'capture', domain: 'gmail.com' },
+      open: async () => ({
+        list: async () => ({
+          uidValidity: 11,
+          messages: [
+            {
+              uid: 1,
+              size: raw.length,
+              transportId: 'observer:email-1',
+              internalDate: '2026-11-01T12:00:00Z'
+            }
+          ]
+        }),
+        fetchRaw: async () => new TextEncoder().encode(raw),
+        captureDomain: () => 'northwind.test',
+        markProcessed: async () => {},
+        close: async () => {}
+      })
+    }
+    const result = await pollInbox({ ...db, from } as unknown as Db, transport)
+    expect(result).toMatchObject({ state: 'done', recorded: 1 })
+    expect(updates).toEqual([{ subscription_status: 'subscribed' }])
+  })
   it('advances selected-source gaps without downloading missing originals', async () => {
     const db = database(),
       raw = vi.fn()
@@ -204,6 +268,46 @@ describe('pollInbox', () => {
     expect(db.cursor).toMatchObject({ uidValidity: 11, lastUid: 50 })
     expect(raw).not.toHaveBeenCalled()
   })
+  it('checkpoints missing originals after switching from an older mailbox cursor', async () => {
+    const db = database({ cursor: { uidValidity: 1, lastUid: 137 } })
+    const source = fakeInboundTransport()
+    const session = await source.open()
+    session.list = async () => ({
+      uidValidity: 11,
+      messages: [],
+      scannedThrough: 2,
+      more: true
+    })
+    await pollInbox(db as unknown as Db, {
+      ...source,
+      open: async () => session
+    })
+    expect(db.cursor).toEqual({ uidValidity: 11, lastUid: 2 })
+  })
+
+  it('saves an original even when discovery consumed the budget, then resumes the unfinished final page', async () => {
+    const db = database()
+    const source = fakeInboundTransport()
+    const session = await source.open()
+    const list = session.list.bind(session)
+    let clock = 0
+    session.list = async (cursor, limit) => {
+      const listing = await list(cursor, limit)
+      clock = 10_000
+      return { ...listing, more: false }
+    }
+    const run = await pollInbox(
+      db as unknown as Db,
+      { ...source, open: async () => session },
+      { now: () => clock }
+    )
+    expect(run).toMatchObject({ state: 'done', recorded: 1, more: true })
+    expect(db.cursor.lastUid).toBe(1)
+    expect(
+      db.calls.filter((c) => c.name === 'record_inbox_message')
+    ).toHaveLength(1)
+  })
+
   it('stores, records and assigns every new sample message once, moving the cursor each time', async () => {
     const db = database()
     const transport = fakeInboundTransport()

@@ -28,6 +28,7 @@ import { RequestsCard } from './requests-card'
 import { SupportCard } from './support-card'
 import { TeamCard } from './team-card'
 import { saveBrandTimezone, switchToKlaviyoTimezone } from './timezone-actions'
+import { KlaviyoMcpCard } from './klaviyo-mcp-card'
 
 /**
  * Settings (UI-SETa) on the GROS components: the biggest discount, codes,
@@ -41,19 +42,29 @@ import { saveBrandTimezone, switchToKlaviyoTimezone } from './timezone-actions'
  */
 export function SettingsScreen({
   view,
+  connection,
   assistant = defaultAssistant
 }: {
   view: SettingsView
+  connection?: string
   /** The assistant's name (the white label may rename it). */
   assistant?: string
 }) {
   return (
     <AppPage current="settings" title="Settings" assistant={assistant}>
-      <CardRow>
+      <section
+        id="connections"
+        aria-label="Connections"
+        className="space-y-[var(--space-5)]"
+      >
+        <h2 className="type-heading">Connections</h2>
+        <CardRow>
+          <KlaviyoCard view={view} assistant={assistant} />
+          <KlaviyoMcpCard view={view} notice={connection} />
+        </CardRow>
+      </section>
+      <CardRow columns={3}>
         <MaxDiscountCard view={view} />
-        <KlaviyoCard view={view} assistant={assistant} />
-      </CardRow>
-      <CardRow>
         <MarginFloorCard view={view} />
         <GoalCard view={view} />
       </CardRow>

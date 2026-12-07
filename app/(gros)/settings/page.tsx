@@ -12,9 +12,10 @@ export default async function SettingsPage({
   searchParams: Promise<{
     support?: string | string[]
     requests?: string | string[]
+    connection?: string | string[]
   }>
 }) {
-  const [context, { support, requests }] = await Promise.all([
+  const [context, { support, requests, connection }] = await Promise.all([
     requireRequestContext('client'),
     searchParams
   ])
@@ -22,6 +23,7 @@ export default async function SettingsPage({
   // ?requests=all every feature request.
   return (
     <SettingsScreen
+      connection={typeof connection === 'string' ? connection : undefined}
       view={await settingsPageModel(context, new Date(), {
         allSupport: support === 'all',
         allRequests: requests === 'all'

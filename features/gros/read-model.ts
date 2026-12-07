@@ -5,6 +5,10 @@ import { createClient } from '@/lib/supabase/server'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import { validChatId } from './params'
 import { conversationReferenceChoices } from './reference-choices'
+import { mcpRpc } from './mcp-connection'
+import { publicFileSchema } from './file-store'
+import { z } from 'zod'
+import type { ChatAttachment } from './files'
 
 /**
  * What Ask GROS shows (UI-ASK): the chats this member may see (their own
@@ -27,6 +31,8 @@ export type ChatMessage = {
   /** A member's message: written by this member. */
   byYou: boolean
   body: string
+  turn?: string
+  files?: ChatAttachment[]
 }
 
 export type ProposalStatus = 'pending' | 'confirmed' | 'rejected' | 'expired'
@@ -68,12 +74,13 @@ export type AskView =
       /** Owners may also propose scheduling, cancelling and assignment. */
       owner: boolean
       chats: ChatItem[]
-      /** The chat asked for, else the newest one. */
+      /** The chat explicitly asked for; otherwise the new-conversation screen. */
       open: OpenChat | null
       /** A chat was asked for that this member may not see. */
       missing: boolean
       campaigns: { id: string; title: string }[]
       references: { id: string; subject: string }[]
+      mcpConnected?: boolean
     }
 
 type Conversation = Pick<
@@ -82,7 +89,7 @@ type Conversation = Pick<
 >
 type MessageRow = Pick<
   Database['public']['Tables']['chat_messages']['Row'],
-  'id' | 'role' | 'actor_id' | 'body' | 'message_index'
+  'id' | 'role' | 'actor_id' | 'body' | 'message_index' | 'evidence'
 >
 type ProposalRow = Pick<
   Database['public']['Tables']['chat_proposals']['Row'],
@@ -189,8 +196,8 @@ export async function askReadModel(
         .select('id,title')
         .eq('tenant_id', tenant)
         .is('superseded_by_plan', null)
-        .order('planned_at')
-        .limit(100),
+        .order('created_at', { ascending: false })
+        .limit(25),
       chatId
         ? db
             .from('conversations')
@@ -206,13 +213,13 @@ export async function askReadModel(
     const list = (chats.data ?? []) as Conversation[]
     const active = asked
       ? ((selected.data as Conversation | null) ?? null)
-      : (list[0] ?? null)
+      : null
     let open: OpenChat | null = null
     if (active) {
       const [messages, proposals] = await Promise.all([
         db
           .from('chat_messages')
-          .select('id,role,actor_id,body,message_index')
+          .select('id,role,actor_id,body,message_index,evidence')
           .eq('tenant_id', tenant)
           .eq('conversation_id', active.id)
           .lt('message_index', before ?? Number.MAX_SAFE_INTEGER)
@@ -238,7 +245,15 @@ export async function askReadModel(
           id: m.id,
           fromGros: m.role === 'assistant',
           byYou: m.role !== 'assistant' && m.actor_id === context.userId,
-          body: m.body
+          body: m.body,
+          ...messageFiles(m.evidence),
+          ...(m.evidence &&
+          typeof m.evidence === 'object' &&
+          !Array.isArray(m.evidence) &&
+          m.evidence.source === 'gros_agent' &&
+          validChatId(m.evidence.turn)
+            ? { turn: validChatId(m.evidence.turn)! }
+            : {})
         })),
         earlier:
           oldest && oldest.message_index > 1 ? oldest.message_index : null,
@@ -248,6 +263,11 @@ export async function askReadModel(
         )
       }
     }
+    let mcpConnected = false
+    try {
+      const mcp = await mcpRpc(db)('klaviyo_mcp_status', { t: tenant })
+      mcpConnected = !mcp.error && mcp.data === true
+    } catch {}
     return {
       kind: 'ready',
       owner: context.tenantRole === 'owner',
@@ -261,9 +281,22 @@ export async function askReadModel(
       references: (references.data ?? []).map((r) => ({
         id: r.id,
         subject: r.subject
-      }))
+      })),
+      ...(mcpConnected ? { mcpConnected: true } : {})
     }
   } catch {
     return { kind: 'unread', reason: unreadReason }
   }
+}
+
+function messageFiles(value: Json | null) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    !value.files
+  )
+    return {}
+  const parsed = z.array(publicFileSchema).max(5).safeParse(value.files)
+  return parsed.success ? { files: parsed.data } : {}
 }

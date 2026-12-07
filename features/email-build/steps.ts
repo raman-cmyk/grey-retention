@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { maxNeverWords } from '@/features/copy-qa/never-words'
+import { maxWriterExamples } from '@/features/brand-data/examples'
 import type { OfferSource } from '@/features/offers/source'
 import {
   codeWorksNow,
@@ -126,7 +127,18 @@ const contentSaved = z.looseObject({
     // ONB-061: the customers' words (REL-CW); missing before it.
     customerWords: z.array(z.string()).max(40).optional(),
     // PIC-29 part 2c: the learned phrases; missing before it.
-    neverWords: z.array(z.string()).max(maxNeverWords).optional()
+    neverWords: z.array(z.string()).max(maxNeverWords).optional(),
+    // BDI-002: the owner's example emails; missing before it.
+    ownerExamples: z
+      .looseObject({
+        likes: z
+          .array(z.looseObject({ why: z.string().max(500) }))
+          .max(maxWriterExamples),
+        never: z
+          .array(z.looseObject({ why: z.string().max(500) }))
+          .max(maxWriterExamples)
+      })
+      .optional()
   }),
   changes: z.array(z.looseObject({ key: z.string() }))
 })
@@ -322,6 +334,8 @@ export function storeFingerprint(store: Store) {
   )
   const brand = { ...store.brand }
   delete brand.tokens
+  // BDI-003: the photo choice is read fresh by the design step, as tokens.
+  delete brand.photos
   return createHash('sha256')
     .update(
       canonical({

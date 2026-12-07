@@ -1,19 +1,19 @@
 import type { Metadata } from 'next'
 import { AdminPage } from '@/components/gros/admin-nav'
-import { NotBuiltYet } from '@/features/admin/screens'
+import { readStores } from '@/features/admin-console/data'
+import { StoresScreen } from '@/features/admin-console/stores-screen'
 import { adminAlsoMember } from '@/features/auth/application/admin-member'
+import { requireRequestContext } from '@/features/auth/application/request-context'
 
-export const metadata: Metadata = { title: 'Clients' }
+export const metadata: Metadata = { title: 'Stores' }
 
-/** Not built yet (UI-ADM): the GROS empty state with the way back. */
-export default async function AdminClientsPage() {
+/** Every store (ADM-CONSOLE item 2). */
+export default async function AdminStoresPage() {
+  const ctx = await requireRequestContext('admin')
+  const [stores, member] = await Promise.all([readStores(), adminAlsoMember()])
   return (
-    <AdminPage
-      current="clients"
-      title="Clients"
-      member={await adminAlsoMember()}
-    >
-      <NotBuiltYet />
+    <AdminPage current="clients" title="Stores" member={member}>
+      <StoresScreen stores={stores} isSuper={ctx.adminRole === 'super_admin'} />
     </AdminPage>
   )
 }

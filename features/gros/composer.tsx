@@ -1,87 +1,184 @@
 'use client'
+import { useRef, useState } from 'react'
+import {
+  ArrowUp,
+  FileText,
+  Image as ImageIcon,
+  Paperclip,
+  X
+} from 'lucide-react'
+import { attachmentAccept } from './files'
 
-import { useState } from 'react'
-import { GrosButton } from './gros-button'
-import { Choice, TextBox } from './fields'
-
-/**
- * The composer at the bottom of a chat (UI-ASK): which campaign, what to
- * ask for, the question, and one main button, Send. A goal change asks for
- * the new goal and a reference for one of the subscribed references; the
- * other requests send no value. Scheduling, cancelling and asking for an
- * assignment are the owner's (the command checks the role again). Every
- * change GROS proposes waits for the asker's Confirm change.
- */
+export type QueuedChatFile = {
+  local: string
+  name: string
+  bytes: number
+  mediaType: string
+  id?: string
+  uploading: boolean
+  error?: string
+  file: File
+}
 export function Composer({
-  chat,
-  campaigns,
-  references,
-  owner
+  question,
+  onQuestion,
+  onSend,
+  working,
+  files,
+  onFiles,
+  onRemove,
+  onRetry
 }: {
-  chat: string
-  campaigns: readonly { id: string; title: string }[]
-  references: readonly { id: string; subject: string }[]
-  owner: boolean
+  question: string
+  onQuestion: (text: string) => void
+  onSend: () => void
+  working: boolean
+  files: readonly QueuedChatFile[]
+  onFiles: (files: File[]) => void
+  onRemove: (local: string) => void
+  onRetry: (local: string) => void
 }) {
-  const [intent, setIntent] = useState('explain')
-  const requests = [
-    { value: 'explain', label: 'Explain and show status' },
-    { value: 'edit_goal', label: 'Change the goal' },
-    ...(references.length
-      ? [{ value: 'select_reference', label: 'Use a reference' }]
-      : []),
-    ...(owner
-      ? [
-          { value: 'schedule', label: 'Schedule the campaign' },
-          { value: 'cancel', label: 'Cancel the campaign' },
-          { value: 'request_assignment', label: 'Ask for an assignment' }
-        ]
-      : [])
-  ]
+  const input = useRef<HTMLTextAreaElement>(null),
+    picker = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const ready =
+    !working &&
+    !files.some((f) => f.uploading || f.error) &&
+    !!(question.trim() || files.length)
   return (
-    <GrosButton label="Send" fields={{ kind: 'ask', chat }}>
-      <Choice
-        id="ask-campaign"
-        label="Campaign"
-        name="campaign"
-        required
-        defaultValue=""
-        options={[
-          { value: '', label: 'Choose a campaign' },
-          ...campaigns.map((c) => ({ value: c.id, label: c.title }))
-        ]}
-      />
-      <Choice
-        id="ask-request"
-        label="Request"
-        name="intent"
-        value={intent}
-        onChange={setIntent}
-        options={requests}
-      />
-      {intent === 'edit_goal' ? (
-        <TextBox id="ask-goal" label="New goal" name="value" rows={2} />
-      ) : intent === 'select_reference' ? (
-        <Choice
-          id="ask-reference"
-          label="Reference"
-          name="value"
-          required
-          defaultValue=""
-          options={[
-            { value: '', label: 'Choose a reference' },
-            ...references.map((r) => ({ value: r.id, label: r.subject }))
-          ]}
-        />
-      ) : (
-        <input type="hidden" name="value" value="" />
-      )}
-      <TextBox
-        id="ask-question"
-        label="Your question"
+    <form
+      aria-label="Message GROS"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (ready) onSend()
+      }}
+      onDragOver={(e) => {
+        e.preventDefault()
+        if (!working) setDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          setDragging(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragging(false)
+        if (!working) onFiles(Array.from(e.dataTransfer.files))
+      }}
+      className={`rounded-[18px] border-2 bg-white px-4 pt-3 pb-3 ${dragging ? 'border-[var(--forest)] bg-[var(--mist)]' : 'border-[var(--stone)]'} focus-within:border-[var(--forest)]`}
+    >
+      {files.length ? (
+        <ul aria-label="Attached files" className="mb-3 flex flex-wrap gap-2">
+          {files.map((file) => (
+            <li
+              key={file.local}
+              className="flex max-w-full items-center gap-2 rounded-lg bg-[var(--mist)] px-3 py-2 text-sm text-[var(--ink)]"
+            >
+              {file.mediaType.startsWith('image/') ? (
+                <ImageIcon size={17} aria-hidden />
+              ) : (
+                <FileText size={17} aria-hidden />
+              )}
+              <span className="min-w-0 truncate" title={file.name}>
+                {file.name}
+              </span>
+              {file.uploading ? (
+                <span role="status" className="text-xs">
+                  Uploading…
+                </span>
+              ) : null}
+              {file.error ? (
+                <button
+                  type="button"
+                  onClick={() => onRetry(file.local)}
+                  className="font-semibold underline"
+                  disabled={working}
+                >
+                  Retry
+                </button>
+              ) : null}
+              <button
+                type="button"
+                aria-label={`Remove ${file.name}`}
+                onClick={() => onRemove(file.local)}
+                disabled={working}
+                className="shrink-0 rounded p-1 hover:bg-[var(--lime-soft)]"
+              >
+                <X size={15} aria-hidden />
+              </button>
+              {file.error ? (
+                <span role="alert" className="sr-only">
+                  {file.error}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <label htmlFor="gros-message" className="sr-only">
+        Your question
+      </label>
+      <textarea
+        ref={input}
+        id="gros-message"
         name="question"
-        rows={3}
+        placeholder="Ask GROS…"
+        value={question}
+        maxLength={5000}
+        rows={2}
+        disabled={working}
+        onChange={(e) => {
+          onQuestion(e.target.value)
+          e.target.style.height = 'auto'
+          e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`
+        }}
+        onPaste={(e) => {
+          if (e.clipboardData.files.length) {
+            e.preventDefault()
+            onFiles(Array.from(e.clipboardData.files))
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            if (ready) onSend()
+          }
+        }}
+        className="block min-h-[72px] w-full resize-none bg-transparent px-1 py-2 text-base leading-7 text-[var(--ink)] outline-none placeholder:text-[var(--stone)] disabled:opacity-70"
       />
-    </GrosButton>
+      <div className="flex items-center justify-between gap-3">
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          accept={attachmentAccept}
+          className="sr-only"
+          tabIndex={-1}
+          aria-label="Choose attachments"
+          onChange={(e) => {
+            if (e.target.files) onFiles(Array.from(e.target.files))
+            e.target.value = ''
+          }}
+        />
+        <button
+          type="button"
+          aria-label="Attach files"
+          title="Attach images, PDF, CSV or text files"
+          disabled={working || files.length >= 5}
+          onClick={() => picker.current?.click()}
+          className="flex size-11 items-center justify-center rounded-lg text-[var(--forest)] hover:bg-[var(--mist)] disabled:opacity-50"
+        >
+          <Paperclip size={22} aria-hidden />
+        </button>
+        <button
+          type="submit"
+          aria-label="Send"
+          disabled={!ready}
+          className="flex size-11 items-center justify-center rounded-full bg-[var(--forest)] text-white disabled:cursor-not-allowed disabled:bg-[var(--stone)]"
+        >
+          <ArrowUp size={22} aria-hidden />
+        </button>
+      </div>
+    </form>
   )
 }

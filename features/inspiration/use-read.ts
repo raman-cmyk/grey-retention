@@ -1,5 +1,6 @@
 import 'server-only'
 import { observerAllowed } from '@/features/inbox/observer-access'
+import { originalPreviews } from '@/features/inbox/original-previews'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { maxAgeDays } from '@/features/studio/reference'
 import { latestPlanRun } from '@/features/strategy/load'
@@ -31,6 +32,8 @@ export async function readUseEmail(
             'id,capture_id,external_id,synthetic,subject,safe_html,received_at,labels_state,inbox_message_id'
           )
           .eq('id', reference)
+          // GROS-INS-003: an email the team removed is never built from.
+          .is('removed_at', null)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     latestPlanRun(context.tenantId, context.timezone)
@@ -63,6 +66,11 @@ export async function readUseEmail(
   if (followed.error || hidden.error) return { ok: false }
   if (!followed.data || hidden.data)
     return { ok: true, owner, email: null, plan }
+  // Keep the original design through the next step, after both gates.
+  const originals = await originalPreviews([row]).catch(() => new Map())
+  const original = row.inbox_message_id
+    ? originals.get(row.inbox_message_id)?.html
+    : undefined
   return {
     ok: true,
     owner,
@@ -72,6 +80,7 @@ export async function readUseEmail(
       from: followed.data.label,
       at: row.received_at,
       html: row.safe_html,
+      ...(original ? { original } : {}),
       unready: unready(row, now)
     },
     plan

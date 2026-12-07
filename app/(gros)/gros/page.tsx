@@ -7,6 +7,7 @@ import { askReadModel } from '@/features/gros/read-model'
 import { AskScreen } from '@/features/gros/screen'
 
 export const metadata: Metadata = { title: `Ask ${defaultAssistant}` }
+export const maxDuration = 120
 
 /**
  * Ask GROS (UI-ASK): replaces the old chat page at the same address. The
@@ -18,6 +19,7 @@ export default async function AskPage({
   searchParams: Promise<{
     chat?: string | string[]
     before?: string | string[]
+    connection?: string
   }>
 }) {
   const [context, params] = await Promise.all([
@@ -28,14 +30,33 @@ export default async function AskPage({
     chat: params.chat,
     before: validMessageCursor(params.before)
   })
+  const connectionWords: Record<string, string> = {
+    'mcp-connected':
+      'Klaviyo MCP is connected. Your assistant can now use its account tools.',
+    'mcp-failed':
+      'Klaviyo MCP could not connect. Try again from Workspace context. Your existing Klaviyo API connection is still available.',
+    'mcp-cancelled':
+      'Klaviyo MCP authorization was cancelled. Your existing connections are unchanged.',
+    'mcp-account-mismatch':
+      'Choose the same Klaviyo account already connected to this workspace, then try again.',
+    'klaviyo-required':
+      'Connect your brand’s Klaviyo account in Settings before adding MCP.'
+  }
   return (
     <AskScreen
       view={view}
       brandNote={
-        <BrandNote
-          tenantId={context.tenantId}
-          action={`${defaultAssistant} answers`}
-        />
+        <>
+          {params.connection && connectionWords[params.connection] ? (
+            <p role="status" className="mb-4 text-sm">
+              {connectionWords[params.connection]}
+            </p>
+          ) : null}
+          <BrandNote
+            tenantId={context.tenantId}
+            action={`${defaultAssistant} answers`}
+          />
+        </>
       }
     />
   )

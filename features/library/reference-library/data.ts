@@ -1,11 +1,18 @@
 import 'server-only'
 import { observerAllowed } from '@/features/inbox/observer-access'
+import { originalPreviews } from '@/features/inbox/original-previews'
+import type { OriginalPreviewReader } from '@/features/inbox/deferred-previews'
 import { sourceFormat } from '@/features/email-generation/html'
 import { toSafePreview } from '@/features/email-generation/to-safe-preview'
 import { summaryWindowDays } from '@/features/inbox/brand-summary'
 import { readPages } from '@/lib/db/read-pages'
 import { createClient } from '@/lib/supabase/server'
-import { classifyFormat, latestUploads, type LibraryItem } from './model'
+import {
+  classifyFormat,
+  emailFormat,
+  latestUploads,
+  type LibraryItem
+} from './model'
 
 /** A competitor domain the workspace tracks. */
 export type TrackedDomain = {
@@ -13,8 +20,12 @@ export type TrackedDomain = {
   revision: number
   domain: string
   label: string
-  /** LIVE once emails arrive; PENDING while waiting; ERROR on a failure. */
-  status: 'live' | 'pending' | 'error'
+  /**
+   * LIVE once emails arrive; PENDING while waiting; ERROR on a failure.
+   * A real brand (GROS-INS-002) is REQUESTED until Grey Observer has signed
+   * up to it, then SUBSCRIBED until its first email rated Exemplary.
+   */
+  status: 'live' | 'pending' | 'error' | 'requested' | 'subscribed'
   emails: number
   sample: boolean
 }
@@ -47,15 +58,26 @@ export { domainLimit } from '@/features/library/inspirations/domain'
  * LIVE once emails have arrived (a capture with fewer than 10 is still
  * live), ERROR when the capture failed, PENDING while waiting.
  */
-const statusOf = (
+export const statusOf = (
   status: string | undefined,
-  emails: number
+  emails: number,
+  real?: { subscription: string | undefined }
 ): TrackedDomain['status'] =>
-  status === 'error'
-    ? 'error'
-    : emails > 0 && (status === 'live' || status === 'degraded')
+  real
+    ? // Real brands come from Grey Observer, not the sample capture job.
+      // Requested only while a request is pending; a brand Observer
+      // collects whose emails are not (or no longer) rated Exemplary waits
+      // for one.
+      emails > 0
       ? 'live'
-      : 'pending'
+      : real.subscription === 'pending'
+        ? 'requested'
+        : 'subscribed'
+    : status === 'error'
+      ? 'error'
+      : emails > 0 && (status === 'live' || status === 'degraded')
+        ? 'live'
+        : 'pending'
 
 /**
  * Everything the reference library shows for one workspace, read with the
@@ -66,7 +88,8 @@ const statusOf = (
  * database cannot be read.
  */
 export async function referenceLibrary(
-  tenantId: string
+  tenantId: string,
+  options: { originals?: OriginalPreviewReader } = {}
 ): Promise<ReferenceLibraryData | null> {
   const db = await createClient()
   if (!db || process.env.AUTH_MODE === 'demo') return null
@@ -92,7 +115,7 @@ export async function referenceLibrary(
       ids.length
         ? db
             .from('competitor_captures')
-            .select('id,domain,status,synthetic')
+            .select('id,domain,status,synthetic,subscription_status')
             .in('id', ids)
         : Promise.resolve({ data: [], error: null }),
       Promise.all(
@@ -100,9 +123,11 @@ export async function referenceLibrary(
           db
             .from('competitor_emails')
             .select(
-              'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height'
+              'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height,format_override'
             )
             .eq('capture_id', id)
+            // GROS-INS-003: an email the team removed is not shown.
+            .is('removed_at', null)
             .order('received_at', { ascending: false })
             .order('id')
             .limit(latestPerDomain)
@@ -166,6 +191,7 @@ export async function referenceLibrary(
     )
   )
   const perCapture = new Map<string, number>()
+  const originals = await (options.originals ?? originalPreviews)(emails.data)
   const items: LibraryItem[] = []
   for (const email of emails.data) {
     perCapture.set(
@@ -177,7 +203,10 @@ export async function referenceLibrary(
       id: email.id,
       tab: 'competitors',
       source: 'competitor',
-      format: classifyFormat(email.safe_html, email.text_content),
+      format: emailFormat({
+        ...email,
+        original_format: originals.get(email.inbox_message_id ?? '')?.format
+      }),
       title: email.subject,
       domain: capture?.domain ?? null,
       from: labelByCapture.get(email.capture_id) ?? capture?.domain ?? '',
@@ -185,6 +214,7 @@ export async function referenceLibrary(
       preview: toSafePreview(email.safe_html),
       text: email.text_content,
       sample: email.synthetic,
+      original: originals.get(email.inbox_message_id ?? '') ?? null,
       screenshot:
         email.screenshot_path && shotUrl.has(email.screenshot_path)
           ? {
@@ -234,7 +264,13 @@ export async function referenceLibrary(
       revision: s.revision,
       domain: capture?.domain ?? '',
       label: s.label,
-      status: statusOf(capture?.status, perCapture.get(s.capture_id) ?? 0),
+      status: statusOf(
+        capture?.status,
+        perCapture.get(s.capture_id) ?? 0,
+        capture && !capture.synthetic
+          ? { subscription: capture.subscription_status }
+          : undefined
+      ),
       emails: perCapture.get(s.capture_id) ?? 0,
       sample: capture?.synthetic ?? true
     }

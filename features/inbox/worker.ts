@@ -17,8 +17,9 @@ export const inboxLimits = {
   /** Messages read per poll; the next poll continues from the cursor. */
   messagesPerPoll: 25,
   /**
-   * No new message is started after this long. The step around the poll
-   * also stops waiting after 15 seconds, so the sweep keeps its minute.
+   * Stop starting further messages after this long. Always attempt the
+   * first listed original so slow discovery cannot starve the cursor.
+   * The surrounding step also bounds how long the sweep waits.
    */
   budgetMs: 8_000
 }
@@ -119,7 +120,7 @@ export async function pollInbox(
         }
       })
     for (const item of listing.messages) {
-      if (now() - started >= limits.budgetMs) break
+      if (now() - started >= limits.budgetMs && done.length) break
       // Without its bytes an oversized message is keyed by the server's id.
       let msg: Record<string, unknown> = {
         kind: 'too_large',
@@ -195,13 +196,16 @@ export async function pollInbox(
         if (selectedDomain) {
           const existing = await db
             .from('competitor_captures')
-            .select('id,alias_slug')
+            .select('id,alias_slug,subscription_status')
             .eq('domain', selectedDomain)
             .maybeSingle()
           if (existing.error) throw existing.error
           selectedAlias =
             existing.data?.alias_slug ??
             'observer-' + sha256(selectedDomain).slice(0, 24)
+          // GROS-INS-002: a brand with an approved Observer original is one
+          // Observer is subscribed to (a request is fulfilled), so it counts
+          // as subscribed for following and for "Your niche".
           if (!existing.data) {
             const added = await db.from('competitor_captures').upsert(
               {
@@ -209,18 +213,28 @@ export async function pollInbox(
                 alias_slug: selectedAlias,
                 synthetic: false,
                 brand_name: selectedDomain,
-                niche: 'unclassified'
+                niche: 'unclassified',
+                subscription_status: 'subscribed'
               },
               { onConflict: 'domain', ignoreDuplicates: true }
             )
             if (added.error) throw added.error
-          } else if (!existing.data.alias_slug) {
-            const updated = await db
-              .from('competitor_captures')
-              .update({ alias_slug: selectedAlias })
-              .eq('id', existing.data.id)
-              .is('alias_slug', null)
-            if (updated.error) throw updated.error
+          } else {
+            if (!existing.data.alias_slug) {
+              const updated = await db
+                .from('competitor_captures')
+                .update({ alias_slug: selectedAlias })
+                .eq('id', existing.data.id)
+                .is('alias_slug', null)
+              if (updated.error) throw updated.error
+            }
+            if (existing.data.subscription_status !== 'subscribed') {
+              const subscribed = await db
+                .from('competitor_captures')
+                .update({ subscription_status: 'subscribed' })
+                .eq('id', existing.data.id)
+              if (subscribed.error) throw subscribed.error
+            }
           }
           const current = await db
             .from('competitor_captures')
@@ -310,7 +324,11 @@ export async function pollInbox(
     if (
       done.length === listing.messages.length &&
       listing.scannedThrough != null &&
-      listing.scannedThrough > (done.at(-1) ?? job.context.lastUid ?? 0)
+      listing.scannedThrough >
+        (done.at(-1) ??
+          (job.context.uidValidity === listing.uidValidity
+            ? (job.context.lastUid ?? 0)
+            : 0))
     ) {
       const moved = await db.rpc('advance_inbox_cursor', {
         ...lease,
@@ -320,9 +338,8 @@ export async function pollInbox(
       if (moved.error) throw moved.error
     }
     const more =
-      listing.more ??
-      (done.length < listing.messages.length ||
-        listing.messages.length === limits.messagesPerPoll)
+      done.length < listing.messages.length ||
+      (listing.more ?? listing.messages.length === limits.messagesPerPoll)
     const finished = await db.rpc('finish_platform_job', {
       ...lease,
       outcome: { ...counts, more }

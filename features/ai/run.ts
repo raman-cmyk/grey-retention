@@ -71,7 +71,13 @@ const runInput = z.object({
   images: z
     .array(
       z.object({
-        mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+        mediaType: z.enum([
+          'image/jpeg',
+          'image/png',
+          'image/webp',
+          'application/pdf'
+        ]),
+        estimatedPages: z.number().int().min(1).max(20).optional(),
         // About 3 MB of picture per image; base64 only.
         base64: z
           .string()
@@ -321,7 +327,14 @@ function liveProvider(
           ? geminiRequestBody({ ...request, images: [] })
           : body,
         geminiOutputTokens(request),
-        request.images?.length ?? 0
+        request.images?.reduce(
+          (sum, file) =>
+            sum +
+            (file.mediaType === 'application/pdf'
+              ? (file.estimatedPages ?? 20)
+              : 1),
+          0
+        ) ?? 0
       ),
     provider: () =>
       new GeminiProvider({ apiKey: setup.apiKey, fetch: fetchImpl }),

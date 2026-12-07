@@ -1,0 +1,122 @@
+import { z } from 'zod'
+import { draftSchema, workflowSchema } from './agent-contract'
+import { workRefSchema } from './work-contract'
+
+const short = z.string().max(500)
+const link = z.object({
+  label: short,
+  href: z
+    .string()
+    .regex(/^\/(?!\/)[a-zA-Z0-9/?=&_%#.-]*$/)
+    .max(500)
+})
+export const answerSchema = z.object({
+  format: z.literal('gros-answer-v1'),
+  blocks: z
+    .array(
+      z.discriminatedUnion('type', [
+        z.object({ type: z.literal('text'), text: z.string().max(5000) }),
+        z.object({
+          type: z.literal('metrics'),
+          items: z
+            .array(
+              z.object({ label: short, value: short, note: short.optional() })
+            )
+            .max(6)
+        }),
+        z.object({
+          type: z.literal('table'),
+          title: short,
+          columns: z.array(short).min(1).max(8),
+          rows: z.array(z.array(short).max(8)).max(25)
+        }),
+        z.object({
+          type: z.literal('bars'),
+          title: short,
+          unit: short,
+          items: z
+            .array(
+              z.object({
+                label: short,
+                value: z.number().finite().nonnegative()
+              })
+            )
+            .max(12)
+        }),
+        z.object({
+          type: z.literal('steps'),
+          title: short,
+          items: z.array(z.object({ label: short, detail: short })).max(8)
+        }),
+        z.object({ type: z.literal('links'), items: z.array(link).max(6) })
+      ])
+    )
+    .min(1)
+    .max(12),
+  followUps: z.array(z.string().max(200)).max(3).optional(),
+  source: z.string().max(500),
+  draft: draftSchema.optional(),
+  artifacts: z.array(workRefSchema).max(1).optional(),
+  work: z
+    .array(
+      z.object({ label: z.string().max(200), detail: z.string().max(350) })
+    )
+    .max(12)
+    .optional(),
+  actions: z.array(workflowSchema).max(2).optional()
+})
+export type RichAnswer = z.infer<typeof answerSchema>
+
+export function readAnswer(body: string): RichAnswer | null {
+  if (!body.startsWith('{')) return null
+  try {
+    const result = answerSchema.safeParse(JSON.parse(body))
+    return result.success ? result.data : null
+  } catch {
+    return null
+  }
+}
+
+export function answerPlainText(body: string) {
+  const answer = readAnswer(body)
+  if (!answer) return body
+  return [
+    ...answer.blocks.map((b) => {
+      switch (b.type) {
+        case 'text':
+          return b.text
+        case 'metrics':
+          return b.items
+            .map((i) => `${i.label}: ${i.value}${i.note ? ` (${i.note})` : ''}`)
+            .join('\n')
+        case 'table':
+          return [
+            b.title,
+            b.columns.join(' | '),
+            ...b.rows.map((r) => r.join(' | '))
+          ].join('\n')
+        case 'bars':
+          return [
+            b.title,
+            ...b.items.map((i) => `${i.label}: ${i.value} ${b.unit}`)
+          ].join('\n')
+        case 'steps':
+          return [
+            b.title,
+            ...b.items.map((i) => `${i.label}: ${i.detail}`)
+          ].join('\n')
+        case 'links':
+          return b.items.map((i) => `${i.label}: ${i.href}`).join('\n')
+      }
+    }),
+    ...(answer.draft
+      ? [
+          `${answer.draft.title}\nSubject: ${answer.draft.subject}\nPreview: ${answer.draft.preview}\n\n${answer.draft.body}`
+        ]
+      : []),
+    ...(answer.artifacts?.map(
+      (w) => `Saved ${w.kind}: ${w.title} (work ID: ${w.id})`
+    ) ?? []),
+    answer.source
+  ].join('\n\n')
+}

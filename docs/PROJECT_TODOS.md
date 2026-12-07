@@ -1,6 +1,8 @@
 # Project to-dos and owner decisions
 
-Updated: 27 November 2026. Canonical owner follow-up record for future project discussions. Technical implementation and verification history stays in [BUILD_LEDGER.md](BUILD_LEDGER.md).
+- 5 Dec 2026 (approved, GROS-OBS-004): verify the existing Observer Gmail configuration, sync the human-approved originals and assign imported brands their niches. Live diagnostics show successful login but no ingestion progress; fix the worker before reporting completion. Never copy credentials into the repository.
+
+Updated: 4 December 2026. Canonical owner follow-up record for future project discussions. Technical implementation and verification history stays in [BUILD_LEDGER.md](BUILD_LEDGER.md).
 
 ## How to use
 
@@ -8,14 +10,19 @@ After each discussion, capture explicit owner to-dos here, deduplicate, and pres
 
 ## Confirmed direction
 
-- 27 Nov 2026 (approved, GROS-OBS-003): human brand ratings apply to existing and future newsletter emails, with explicit individual ratings overriding them. Brand ratings C:E are human-owned; only effective Exemplary plus the responsible reviewer enters GROS. The live workbook has the brand tab and repaired dropdowns. Observer v1.5.0 and the matching GROS reader still require deployment and live acceptance; software has assigned no brand ratings.
+- 7 Dec 2026 (approved, brand data intake, BDI-001 onward): build a complete brand data intake so GROS has everything it needs to write top-quality emails. It extends the existing onboarding readers and Brand book (no parallel system) and adds one **Brand data** checklist on the Brand page that shows what was found, what is missing and where each fact came from. Areas: logo, colors, fonts, brand guidelines upload, photos and product cut-outs, products, best sellers, bundles, per-product knowledge (benefits, how to use, FAQs, objections, proof), main and side offers with full offer rules (dates, eligible products and customers, minimum spend, exclusions, code, stacking, link), shipping, returns, reasons to buy, customer data as totals only, a typical customer, customer groups (engaged non-buyers, first-time, repeat, lapsed, reorder timing), brand voice with approved and rejected example emails, founder story, positioning, business priorities (push or exclude products, goal, discount limit per product), upcoming launches and events with exact times, sent/scheduled emails and live flows memory, performance learning by audience, product, offer, angle and design, design preferences, socials and the Meta ad account. Order (proposal for the parts not yet built): 1 checklist, guidelines upload, example emails, design preferences, stronger site reader; 2 product details, bundles, reasons to buy, offer rules, priorities; 3 events and sent/scheduled memory; 4 customer totals and groups; 5 performance learning; 6 cut-outs (needs an image service the owner picks); 7 socials and Meta ad account (needs a Meta app and Meta's review). Shopify stays out (D2). Built so far: BDI-001 checklist (merged, #715); BDI-002 example emails (merged, #716: the owner marks sent emails he likes or never wants again, with a reason, and the writers follow them); BDI-003 design preferences (review: pictures or words first, the main photo edge to edge or with space around it, and no text emails if he says so); BDI-004 brand guidelines upload (review: a private PDF up to 4 MB and 20 pages, at most 3 files; stored and listed, not read yet: reading it into the Brand book is the next part).
+- 7 Dec 2026 (owner request, built, in review as UI-BRAND-3): redo the whole Brand page, super clean and extra organized, and no Example emails on it. The page now shows one part at a time (Overview, Voice and profile, Look, Products and offers, History) and the Example emails card is removed from the page and the checklist.
+- 7 Dec 2026 (owner request, built, in review as UI-BRAND-4): redesign the whole Brand page: everything aligned, show all the data GROS has, no Brand version, Brand book or Brand assets boxes, no PDF upload for guidelines (find a better way: still open), no design preferences card, no add-product form (products come from Klaviyo, with units sold, winners first), nothing the owner has to fill in openly visible, every image shown, no phone version. Still open from the same message: image cut-outs (needs an image service), offers suggested from what won before, checking why a live brand's data is not all picked up, and a test onboarding of a second brand.
+
+- 4 Dec 2026 (approved, GROS-INS-003): competitors are a main moat. Clicking Inspiration opens the competitor page: request a brand (following one Observer does not collect yet; the request is visible to the team in Admin > Inbox with which stores asked), every email of brands of the store's niche, the store's own followed brands, and **GROS best picks**, which the platform team chooses by hand, each with why. **Brands are rated, not emails**: a store sees every email of a brand rated Exemplary in the Brand ratings tab, and an email's own rating no longer decides. The collector inbox's password stays in the server settings (Vercel); the admin page shows its address, last read and Sync now. The team can correct an email's Design or Text and remove an email from every store. Implemented in review; live acceptance (rating brands in the Sheet, picking emails) is pending.
+
+- 27 Nov 2026 (approved, GROS-OBS-003; **superseded 4 Dec 2026**: the brand rating alone decides, see GROS-INS-003 above): human brand ratings apply to existing and future newsletter emails, with explicit individual ratings overriding them. Brand ratings C:E are human-owned; only effective Exemplary plus the responsible reviewer enters GROS. The live workbook has the brand tab and repaired dropdowns. Observer v1.5.0 and the matching GROS reader still require deployment and live acceptance; software has assigned no brand ratings.
 
 - 26 Nov 2026 (Observer activation): the owner ran the Windows cloud update successfully (98 checks passed; deployment reported success), and Email review is now populated. Human ratings remain untouched. Production GROS and its Sheet read were verified in a manual scheduled job; Gmail import still requires an actual human Exemplary selection. GROS-OBS-002 fixes legacy display-name sender compatibility; its deployment is separate from the completed PC update.
 
 - 26 Nov 2026: owner authorized onboarding one real brand in the existing founder workspace, a dedicated full-access Klaviyo key, and at most $30 for setup and AI testing. Billing was reopened; the Gemini project's monthly cap is $30 with auto-reload off (the provider warns enforcement can lag). Full-access credentials do not authorize releasing the separate Klaviyo write lock. Verified live switches: Gemini, website and Klaviyo reads, owner-started planning/email agents, library Copy. KLV-KEY-001 is merged and live: a real key was verified and the connection saved. Website schema, partial-page handling and history request bounds were repaired and deployed. Live verification saved 16 products, 80 sent emails, five website findings and the logo, and rewrote the Brand book. These reads are partial; several website pages were skipped and colors/fonts were not detected. Store, Brand and Klaviyo setup steps are confirmed. The owner will provide the discount limit and existing codes; discounts remain unset and setup waits at that step. Rivals/final setup and the first plan/email test remain pending.
-- 26 Nov 2026: owner authorized onboarding one real brand in the existing founder workspace, a dedicated full-access Klaviyo key, and at most $30 for setup and AI testing. Billing was reopened; the Gemini project's monthly cap is $30 with auto-reload off (the provider warns enforcement can lag). Full-access credentials do not authorize releasing the separate Klaviyo write lock. Verified live switches: Gemini, website and Klaviyo reads, owner-started planning/email agents, library Copy. KLV-KEY-001 is merged and live: a real key was verified and the connection saved. Website import returned a zero-cost schema rejection; SITE-SCHEMA-001 addresses it. The owner will provide the discount limit and existing codes; discounts remain disabled pending that input. Catalog/history imports are queued; their outputs and AI health still need verification.
-- 26 Nov 2026: owner authorized onboarding one real brand in the existing founder workspace, a dedicated full-access Klaviyo key, and at most $30 for setup and AI testing. Billing was reopened; the Gemini project's monthly cap is $30 with auto-reload off (the provider warns enforcement can lag). Full-access credentials do not authorize releasing the separate Klaviyo write lock. Verified live switches: Gemini, website and Klaviyo reads, owner-started planning/email agents, library Copy. First live onboarding found a key-format rejection; KLV-KEY-001 fixes the form, HTTP client and Vault admission command. Provider health and onboarding output still need verification.
 - 26 Nov 2026 (approved, GROS-OBS-001): Grey Observer collects newsletter emails. Humans rate each email in its Sheet. GROS uses that Sheet as its selection database and fetches originals directly from Gmail; only Exemplary is admitted. Human rating overrides any model suggestion. GROS must withdraw downgraded items from Inspiration and reference selection. Implementation and live activation are separate checks.
+- 26 Nov 2026 (approved, GROS-INS-002): following a brand Grey Observer does not collect yet is a request, never an error: GROS writes it to a new "GROS requests" tab in the Observer Sheet and Observer subscribes (Observer stays the only subscriber; at most 10 new requests per workspace a day). Inspiration lists Your competitors or Your niche, All / Design / Text, and one brand or all. Each Observer brand gets a niche from the fixed industry list in Admin > Inbox; a store sees the Exemplary emails of brands of its industry it does not follow under Your niche. Email tagging beyond Design/Text comes later.
 
 - Grow toward 2,000+ useful reusable email blocks. The first 20 types are the seed.
 - Gmail plus-addresses are the agreed initial competitor collection approach. The owner considers that choice done; ingestion health is a separate check.
@@ -174,3 +181,57 @@ Built, not yet approved (DES-ENGINE-003a, behind DESIGN_UPLOAD_COPY, off): the G
 ### 25 November 2026 (email design and Brand)
 
 Owner answered the nine questions of the email design plan and the Brand rebuild (all listed under Confirmed direction). He took every suggestion except two Brand ones: Brand goes in the main menu, and he wants to correct the Brand book directly rather than through the Brand page.
+
+### 5 December 2026 (original inbox previews)
+
+GROS-OBS-005 — implemented, in review: show the emails as received, with their original design, images and full-length view. Owner pointed to the direct HTML previews at demo.gravtyretention.com and confirmed that previews must not depend on downloading image archives or screenshot processing. Preserve current workspace visibility and human approval gates.
+
+### 5 December 2026 (clean competitor admin)
+
+GROS-ADM-006 — implemented, in review: rethink Admin → Inbox around automatically listed Exemplary brands from the Sheet, immediate niche selection, and their original emails. Clear unrelated sender backlog from the main experience. Keep one compact sync status, brand/email/request views and only relevant actions; move legacy setup and processing details out of the main flow.
+
+### 5 December 2026 (Inspiration customer journey)
+
+[GROS-INS-007](handoffs/GROS-INS-007.md) — implemented, in review: rebuild Inspiration around finding an email, reading its original design and starting a campaign. Prioritize browsing, searchable collections, useful filters, full previews and clear next steps. Brand setup and secondary tools should no longer push the emails below the fold.
+
+### 5 December 2026 (live Inspiration verification)
+
+[GROS-INS-008](handoffs/GROS-INS-008.md) — implemented, in review: production walkthrough found the brand dropdown resetting; fix immediate selection and verify it on the live app. Other verified steps: search/recovery, original previews, phone width, next/previous, retained filters and campaign handoff.
+
+### 5 December 2026 (denser email browsing)
+
+[GROS-INS-009](handoffs/GROS-INS-009.md) — implemented, in review: show six emails per desktop row, with proportional 600 by 1500 previews of the original email. Keep full-length viewing available on click and reduce columns for smaller screens.
+
+### GROS-PERF-001 — Click responsiveness (5 Dec 2026)
+
+Owner request: make GROS react promptly after clicks. Implemented in `codex/gros-click-performance`: immediate navigation/action feedback, bounded reuse of authorized sanitized original previews, and parallel niche reads. Format/lint/types/build pass; full suite has 5,288 passing tests and one unchanged local HTTPS test timeout. CI and live response verification remain pending.
+
+### 5 December 2026 — Ask GROS conversation (GROS-CHAT-010)
+
+Approved owner direction: replace the form-like Ask GROS screen with a conversation inspired by the supplied references: spacious prompt, task starters, unobtrusive history and context, persistent composer, rich inline text, metrics, tables and diagrams. Implement against authorized saved workspace data; keep campaign mutations and sharing explicit. Implemented, in review: [GROS-CHAT-010](handoffs/GROS-CHAT-010.md). No production rollout claimed.
+
+### GROS-PERF-002 — Inspiration remains slow (5 Dec 2026)
+
+Owner reports the whole page is still slow. Implemented in `codex/inspiration-page-performance`: compute next to the existing Mumbai database, page-bounded original downloads, streaming controls before previews, one Sheet batch per fresh read, and viewport-based original-frame mounting. Local formatting/lint/types/build pass; 5,299 tests pass with one unchanged local HTTPS timeout. CI and live region/journey verification follow publication.
+
+### GROS-INS-010 — Simplify Manage brands (5 Dec 2026)
+
+Owner requested removal of Brands like yours and a redesign of this specific section. Implemented in `codex/manage-followed-brands`: one followed-brand list with email counts/links, status, Unfollow, and a compact website form. Existing niche discovery remains in its email collection. See `handoffs/GROS-INS-010.md`; publication and live review follow verification.
+
+### GROS-INS-011 — Hover to read long emails (5 Dec 2026)
+
+Owner requests automatic upward movement of email previews on hover. Implemented in `codex/inspiration-hover-scroll`: card-contained scroll that resets on leave, retains click-to-open and respects reduced motion. Originals, screenshots and text are covered without reloading source documents. See `handoffs/GROS-INS-011.md`; release checks and live review follow verification.
+
+### 5 December 2026 — Ask GROS capability upgrade
+
+Approved: test Composer, replace the narrow canned replies, support analytics and follow-ups, and design the chat around useful work. GROS-CHAT-011 implements the assistant and tools. Composer testing: one LTV prompt completed; the account then reached its weekly limit. Full Composer invocation is not a verified public capability. Klaviyo MCP OAuth still requires the account owner to authorize it.
+
+### 5 December 2026 — Klaviyo MCP in Connections
+
+Approved: add a Klaviyo MCP connection system alongside API access in Connections/Settings, with owner authorization, connection status and management. GROS-CONN-001 is deployed in PR #709; the live authorization callback and matched-account status are verified. GROS-CHAT-012 fixes literal pipes in assistant table values. The owner then explicitly requested building the whole chat feature; GROS-CHAT-013 tracks the remaining account investigation, persistent editable work, follow-up refinement and confirmed draft creation. This is an implementation task, not a claim of full Composer parity. Existing global write locks and sending policy remain authoritative.
+
+GROS-CHAT-013 UI clarification: the owner explicitly requested stronger contrast and fewer unnecessary elements on Ask GROS, specifically removing Workspace context and the Enter/Shift+Enter footer, and adding images, files and CSVs. Implemented on the current feature branch with private attachments and deterministic CSV queries; deployment verification is pending.
+
+6 Dec 2026 continuation: finish live Ask GROS verification. The deployed layout matches the requested reduction in controls. A saved-work check found inline email output could omit the persistent proposal; GROS-CHAT-013 is correcting that path before repeating edit, version and refinement checks. Browser file download automation is unavailable; automated CSV upload/reload checks have passed.
+
+6 Dec 2026 verified continuation: PR #713 deployed the inline-draft persistence correction. Live create/save/edit/reload/version restore/chat refinement and image paste/analysis/reload passed. No new live-send or write-lock approval is implied. Manual CSV verification remains limited by the browser's download automation; automated CSV upload/reload checks passed.

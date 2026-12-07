@@ -10,16 +10,19 @@ import {
   type RewriteState
 } from './rewrite-view'
 import { brandProfileData } from './data'
+import type { Known } from './known'
+import { readKnown } from './known-read'
 import type { Mismatch } from './mismatch'
 import { lastUpdated, profileViews, type SectionView } from './view'
 
 /**
- * What the Brand page (UI-BRAND, `/brand` since UI-BRAND-2) shows: the brand
- * version and its approval, the profile's six sections, the catalog and
- * the permitted offers, the brand's history and the latest Brand book's
- * version. Every read is the member's own session (row level security);
- * the page's buttons call the existing server actions, which check the
- * owner again.
+ * What the Brand page (UI-BRAND, `/brand` since UI-BRAND-2) shows. Since
+ * UI-BRAND-4 it is everything GROS has saved about the brand (`known`:
+ * logo, colors, fonts, the Klaviyo catalog with units sold, every picture,
+ * the findings in words, the discount codes), the profile's six sections,
+ * the offers and the brand's history. Every read is the member's own
+ * session (row level security); the page's buttons call the existing
+ * server actions, which check the owner again.
  */
 export type BrandVersion = {
   revision: number
@@ -68,13 +71,11 @@ export type BrandPageView =
       offers: PermittedOffer[]
       /** null when the history could not be read. */
       history: BrandHistoryEvent[] | null
-      /**
-       * The latest Brand book's version and when it was written; null when
-       * none is written yet, `unreadable` when it could not be read.
-       */
-      book: { version: number; writtenAt: string } | 'unreadable' | null
-      /** UI-BRAND-2: the Brand book's rewrite while it is not done. */
-      rewrite: RewriteState | null
+      /** UI-BRAND-4: everything saved about the brand. */
+      known: Known
+      /** The brand's name and website as saved; empty until saved. */
+      name: string
+      domain: string
     }
 
 type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>
@@ -122,7 +123,7 @@ export async function brandPage(): Promise<BrandPageView> {
   const db = await createClient()
   if (!data || !db) return unavailable(owner)
   const t = context.tenantId
-  const [profile, events, book, rewrite] = await Promise.all([
+  const [profile, events, known] = await Promise.all([
     brandProfileData(t, data.brand),
     db
       .from('brand_events')
@@ -130,8 +131,7 @@ export async function brandPage(): Promise<BrandPageView> {
       .eq('tenant_id', t)
       .order('created_at', { ascending: false })
       .limit(20),
-    latestBook(db, t),
-    latestRewrite(db, t)
+    readKnown(db, t)
   ])
   const rows = profile?.sections ?? []
   return {
@@ -172,12 +172,9 @@ export async function brandPage(): Promise<BrandPageView> {
           action: e.action,
           at: e.created_at
         })),
-    book: book.error
-      ? 'unreadable'
-      : book.row
-        ? { version: book.row.version, writtenAt: book.row.created_at }
-        : null,
-    rewrite
+    known,
+    name: data.brand?.brand_name ?? '',
+    domain: data.brand?.domain ?? ''
   }
 }
 

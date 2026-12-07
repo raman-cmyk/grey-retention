@@ -1,0 +1,699 @@
+'use client'
+
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import type { Route } from 'next'
+import { useRouter } from 'next/navigation'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  ChartNoAxesCombined,
+  Check,
+  Copy,
+  History,
+  Mail,
+  Plus,
+  Route as RouteIcon,
+  Users,
+  Search,
+  FileText,
+  X
+} from 'lucide-react'
+import type { AskView } from './read-model'
+import { AnswerBody } from './answer-body'
+import { answerPlainText } from './answer'
+import { askAssistant } from './agent-action'
+import type { TurnStatus } from './agent-contract'
+import { Composer, type QueuedChatFile } from './composer'
+import {
+  attachmentLimit,
+  attachmentMaxBytes,
+  attachmentTotalBytes,
+  type ChatAttachment
+} from './files'
+import { GrosButton } from './gros-button'
+
+type Ready = Extract<AskView, { kind: 'ready' }>
+const starters = [
+  {
+    title: 'Find opportunities',
+    detail: 'Investigate what could improve retention.',
+    prompt:
+      'Analyze my account and identify the three strongest retention opportunities. Show your evidence and what we should do first.',
+    icon: Mail
+  },
+  {
+    title: 'Understand results',
+    detail: 'Ask a question and explore the numbers.',
+    prompt:
+      'Compare revenue and repeat purchases for the last two complete months. Explain how you calculated them.',
+    icon: ChartNoAxesCombined
+  },
+  {
+    title: 'Plan my campaigns',
+    detail: 'Turn brand context into the next 15 days.',
+    prompt:
+      'Draft a 15-day campaign plan for my brand using our products, approved offers and past performance.',
+    icon: RouteIcon
+  },
+  {
+    title: 'Write an email',
+    detail: 'Create a draft, then refine it together.',
+    prompt:
+      'Help me write an email for my brand. Look at our products and brand context, then propose a useful angle and draft the email.',
+    icon: FileText
+  },
+  {
+    title: 'Explore my audience',
+    detail: 'Understand customers and buying patterns.',
+    prompt:
+      'Which customer groups should we focus on for repeat purchases? Analyze the account and propose clear segment rules.',
+    icon: Users
+  },
+  {
+    title: 'Audit my flows',
+    detail: 'Find gaps and prioritize the next fixes.',
+    prompt:
+      'Review my active Klaviyo flows. Identify gaps and what we should investigate or improve first.',
+    icon: Search
+  }
+]
+
+function CopyAnswer({ body }: { body: string }) {
+  const [state, setState] = useState<'ready' | 'copied' | 'failed'>('ready')
+  return (
+    <button
+      type="button"
+      aria-label={state === 'copied' ? 'Answer copied' : 'Copy answer'}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(answerPlainText(body))
+          setState('copied')
+        } catch {
+          setState('failed')
+        }
+      }}
+      className="mt-3 inline-flex items-center gap-1.5 rounded px-1 py-1 text-xs text-[var(--stone)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+    >
+      {state === 'copied' ? (
+        <Check size={14} aria-hidden />
+      ) : (
+        <Copy size={14} aria-hidden />
+      )}
+      {state === 'copied'
+        ? 'Copied'
+        : state === 'failed'
+          ? 'Copy unavailable'
+          : null}
+    </button>
+  )
+}
+
+export function Conversation({
+  view,
+  assistant,
+  proposals
+}: {
+  view: Ready
+  assistant: string
+  proposals: ReactNode
+}) {
+  const router = useRouter()
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [question, setQuestion] = useState('')
+  const [files, setFiles] = useState<QueuedChatFile[]>([])
+  const removedFiles = useRef(new Set<string>())
+  const [sending, setWorking] = useState(false)
+  const [turnId, setTurnId] = useState<string | null>(
+    view.open?.messages.findLast((m) => m.fromGros)?.turn ?? null
+  )
+  const [turnState, setTurnState] = useState<TurnStatus | null>(null)
+  const working =
+    sending || !!(turnState && ['queued', 'running'].includes(turnState.status))
+  const [error, setError] = useState('')
+  const [optimistic, setOptimistic] = useState<{
+    question: string
+    baseCount: number
+    body?: string
+    files?: ChatAttachment[]
+  } | null>(null)
+  const request = useRef<{ text: string; fileKey: string; id: string } | null>(
+    null
+  )
+  const bottom = useRef<HTMLDivElement>(null)
+  const active = useRef(true)
+  useEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+    }
+  }, [])
+  const chat = view.open
+  const hasMessages = !!chat?.messages.length || !!chat?.paged || !!optimistic
+  async function upload(file: QueuedChatFile) {
+    setFiles((prior) =>
+      prior.map((f) =>
+        f.local === file.local ? { ...f, uploading: true, error: undefined } : f
+      )
+    )
+    try {
+      const form = new FormData()
+      form.set('file', file.file)
+      const r = await fetch('/api/v1/gros/files', {
+        method: 'POST',
+        body: form
+      })
+      const data = (await r.json()) as ChatAttachment & { error?: string }
+      if (!r.ok || data.error)
+        throw new Error(data.error ?? 'The file could not be uploaded.')
+      if (removedFiles.current.has(file.local)) {
+        void fetch(`/api/v1/gros/files/${data.id}`, { method: 'DELETE' })
+        return
+      }
+      if (!active.current) return
+      setFiles((prior) =>
+        prior.map((f) =>
+          f.local === file.local ? { ...f, ...data, uploading: false } : f
+        )
+      )
+    } catch (error) {
+      if (active.current) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'The file could not be uploaded.'
+        setFiles((prior) =>
+          prior.map((f) =>
+            f.local === file.local
+              ? { ...f, uploading: false, error: message }
+              : f
+          )
+        )
+        setError(message)
+      }
+    }
+  }
+  function addFiles(picked: File[]) {
+    if (working) return
+    if (files.length + picked.length > attachmentLimit) {
+      setError('Attach up to five files per message.')
+      return
+    }
+    if (
+      files.reduce((n, f) => n + f.bytes, 0) +
+        picked.reduce((n, f) => n + f.size, 0) >
+      attachmentTotalBytes
+    ) {
+      setError('Use at most 6 MB of attachments per message.')
+      return
+    }
+    if (picked.some((f) => f.size > attachmentMaxBytes || !f.size)) {
+      setError('Choose files up to 3 MB each.')
+      return
+    }
+    const added = picked.map((file) => ({
+      local: crypto.randomUUID(),
+      name: file.name,
+      bytes: file.size,
+      mediaType: file.type,
+      uploading: true,
+      file
+    }))
+    setFiles((prior) => [...prior, ...added])
+    setError('')
+    for (const file of added) void upload(file)
+  }
+  function removeFile(local: string) {
+    removedFiles.current.add(local)
+    setError('')
+    const file = files.find((f) => f.local === local)
+    setFiles((prior) => prior.filter((f) => f.local !== local))
+    if (file?.id)
+      void fetch(`/api/v1/gros/files/${file.id}`, { method: 'DELETE' })
+  }
+  useEffect(() => {
+    if (!turnId) return
+    let disposed = false
+    let timer: ReturnType<typeof setTimeout>
+    async function poll() {
+      try {
+        const response = await fetch(`/api/v1/gros/turns/${turnId}`, {
+          cache: 'no-store'
+        })
+        if (!response.ok) throw new Error('reply_unavailable')
+        const state = (await response.json()) as TurnStatus
+        if (disposed) return
+        setTurnState(state)
+        setError('')
+        if (state.status === 'succeeded' || state.status === 'failed') {
+          setOptimistic((prior) =>
+            prior ? { ...prior, body: state.body ?? undefined } : null
+          )
+          router.refresh()
+          return
+        }
+        if (state.canResume)
+          await fetch(`/api/v1/gros/turns/${turnId}`, { method: 'POST' })
+      } catch {
+        if (!disposed)
+          setError(
+            'The connection was interrupted. Your question is saved; reconnecting…'
+          )
+      }
+      if (!disposed) timer = setTimeout(poll, 2000)
+    }
+    void poll()
+    return () => {
+      disposed = true
+      clearTimeout(timer)
+    }
+  }, [turnId, router])
+  useEffect(() => {
+    if (optimistic)
+      bottom.current?.scrollIntoView?.({ block: 'end', behavior: 'instant' })
+  }, [optimistic])
+
+  async function send() {
+    if (
+      working ||
+      files.some((f) => f.uploading || f.error) ||
+      (!question.trim() && !files.length)
+    )
+      return
+    const text = question.trim() || 'Analyze the attached files.'
+    const attached = files.flatMap((f) =>
+      f.id
+        ? [{ id: f.id, name: f.name, bytes: f.bytes, mediaType: f.mediaType }]
+        : []
+    )
+    const fileKey = attached
+      .map((f) => f.id)
+      .sort()
+      .join(',')
+    if (
+      !request.current ||
+      request.current.text !== text ||
+      request.current.fileKey !== fileKey
+    )
+      request.current = { text, fileKey, id: crypto.randomUUID() }
+    setQuestion('')
+    setWorking(true)
+    setHistoryOpen(false)
+    setError('')
+    setOptimistic({
+      question: text,
+      baseCount: chat?.messages.length ?? 0,
+      files: attached
+    })
+    try {
+      const result = await askAssistant({
+        chat: chat?.id ?? null,
+        question: text,
+        campaign: null,
+        attachments: attached.map((f) => f.id),
+        request: request.current.id
+      })
+      if (!active.current) return
+      if ('error' in result) {
+        setQuestion(text)
+        setError(result.error)
+        setOptimistic(null)
+      } else {
+        setQuestion('')
+        setFiles([])
+        setOptimistic({
+          question: text,
+          baseCount: chat?.messages.length ?? 0,
+          body: undefined,
+          files: attached
+        })
+        setTurnState({
+          id: result.turn,
+          chat: result.chat,
+          status: 'queued',
+          progress: 'Reading your question',
+          body: null,
+          canResume: false
+        })
+        request.current = null
+        if (chat?.id === result.chat) {
+          setTurnId(result.turn)
+          router.refresh()
+        } else {
+          // The new chat mounts its own poller. Refreshing this old address
+          // or polling before navigation can race and discard the new view.
+          router.replace(`/gros?chat=${result.chat}` as Route, {
+            scroll: false
+          })
+        }
+      }
+    } catch {
+      setQuestion(text)
+      setError('Your message could not be sent. Try again.')
+      setOptimistic(null)
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  return (
+    <div className="gros-chat relative flex min-h-[calc(100dvh-155px)] overflow-clip rounded-[20px] bg-white text-[var(--ink)]">
+      {historyOpen ? (
+        <aside
+          aria-label="Chats"
+          className="absolute inset-y-0 left-0 z-30 max-h-[calc(100dvh-180px)] w-[min(280px,100%)] overflow-y-auto border-r border-[var(--line)] bg-[#fafbf7] px-4 py-5"
+        >
+          <div className="mb-5 flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Recent chats</h2>
+            <button
+              type="button"
+              aria-label="Close history"
+              onClick={() => setHistoryOpen(false)}
+              className="rounded-lg p-1.5 hover:bg-[var(--mist)]"
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <nav aria-label="Conversations">
+            <ul className="space-y-1">
+              {view.chats.map((c) => (
+                <li key={c.id}>
+                  <Link
+                    href={`/gros?chat=${c.id}` as Route}
+                    aria-current={chat?.id === c.id ? 'page' : undefined}
+                    className={`block rounded-xl px-3 py-3 hover:bg-[var(--mist)] ${chat?.id === c.id ? 'bg-[var(--lime-soft)]' : ''}`}
+                  >
+                    <span className="block truncate text-sm font-medium">
+                      {c.title}
+                    </span>
+                    <span className="mt-1 block text-[11px] text-[var(--stone)]">
+                      {c.shared ? 'Shared' : 'Private'} ·{' '}
+                      {c.mine ? 'Started by you' : 'Started by a teammate'}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          {!view.chats.length ? (
+            <p className="text-xs leading-5 text-[var(--stone)]">
+              Your conversations will appear here after your first message.
+            </p>
+          ) : null}
+          <Link
+            href={'/gros/work' as Route}
+            className="mt-6 block border-t border-[var(--line)] pt-5 text-sm font-semibold"
+          >
+            Saved work
+          </Link>
+        </aside>
+      ) : null}
+      <section
+        aria-label={chat?.title ?? 'New conversation'}
+        className="flex min-w-0 flex-1 flex-col"
+      >
+        <div className="flex min-h-16 items-center justify-between gap-3 px-5 py-3 sm:px-7">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              aria-label="Chat history"
+              aria-expanded={historyOpen}
+              onClick={() => setHistoryOpen(!historyOpen)}
+              className="rounded-lg p-2 text-[var(--stone)] hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+            >
+              <History size={19} />
+            </button>
+            {chat ? (
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-medium">{chat.title}</h2>
+              </div>
+            ) : (
+              <span className="text-sm font-semibold text-[var(--forest)]">
+                Ask GROS
+              </span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {chat?.mine ? (
+              <GrosButton
+                label={chat.shared ? 'Make private' : 'Share chat'}
+                kind="quiet"
+                fields={{
+                  kind: 'visibility',
+                  chat: chat.id,
+                  visibility: chat.shared ? 'private' : 'shared'
+                }}
+                confirm={
+                  chat.shared
+                    ? undefined
+                    : 'Everyone in your workspace will see this whole chat. Share it?'
+                }
+              />
+            ) : null}
+            <Link
+              href="/gros"
+              aria-disabled={working || undefined}
+              onClick={(event) => {
+                if (working) {
+                  event.preventDefault()
+                  return
+                }
+                setQuestion('')
+                for (const file of files) removeFile(file.local)
+                setError('')
+                setOptimistic(null)
+                request.current = null
+                setHistoryOpen(false)
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-[var(--mist)]"
+            >
+              <Plus size={15} aria-hidden />
+              New chat
+            </Link>
+          </div>
+        </div>
+        {view.missing ? (
+          <div role="alert" className="m-8">
+            <h2 className="text-lg font-semibold">Chat not available</h2>
+            <p className="mt-2 text-sm text-[var(--stone)]">
+              It is private to the person who started it, or it belongs to
+              another workspace.
+            </p>
+            <Link href="/gros" className="mt-4 inline-block text-sm underline">
+              Show your chats
+            </Link>
+          </div>
+        ) : (
+          <>
+            {!hasMessages ? (
+              <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-center px-6 pt-10 pb-12 sm:px-10">
+                <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
+                  What can I help you do?
+                </h2>
+                <div className="mb-7" />
+                <Composer
+                  question={question}
+                  onQuestion={setQuestion}
+                  onSend={send}
+                  working={working}
+                  files={files}
+                  onFiles={addFiles}
+                  onRemove={removeFile}
+                  onRetry={(local) => {
+                    const file = files.find((f) => f.local === local)
+                    if (file) void upload(file)
+                  }}
+                />
+                <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                  {[starters[1]!, starters[3]!, starters[5]!].map(
+                    ({ icon: Icon, ...s }) => (
+                      <button
+                        type="button"
+                        key={s.title}
+                        onClick={() => {
+                          setQuestion(s.prompt)
+                          document.getElementById('gros-message')?.focus()
+                        }}
+                        className="group flex items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--mist)] px-4 py-3 text-left hover:bg-[var(--lime-soft)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+                      >
+                        <Icon
+                          aria-hidden
+                          size={20}
+                          strokeWidth={1.6}
+                          className="shrink-0 text-[var(--forest)]"
+                        />
+                        <span className="block text-sm font-medium">
+                          {s.title}
+                        </span>
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="mx-auto w-full max-w-[840px] flex-1 px-6 pt-8 pb-6 sm:px-10">
+                  {chat?.earlier !== null && chat?.earlier !== undefined ? (
+                    <Link
+                      href={
+                        `/gros?chat=${chat.id}&before=${chat.earlier}` as Route
+                      }
+                      className="mb-6 block text-center text-xs text-[var(--stone)] underline"
+                    >
+                      Show earlier messages
+                    </Link>
+                  ) : null}
+                  <ol aria-label="Messages" className="space-y-9">
+                    {chat?.messages.map((m) => (
+                      <li
+                        key={m.id}
+                        className={
+                          m.fromGros
+                            ? 'min-w-0'
+                            : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
+                        }
+                      >
+                        {m.fromGros ? (
+                          <>
+                            <p className="mb-3 text-xs font-semibold text-[var(--forest)]">
+                              {assistant}
+                            </p>
+                            {m.turn === turnId &&
+                            turnState &&
+                            ['queued', 'running'].includes(turnState.status) ? (
+                              <p
+                                role="status"
+                                className="py-3 text-sm text-[var(--stone)]"
+                              >
+                                {turnState.progress}…
+                              </p>
+                            ) : (
+                              <>
+                                <AnswerBody
+                                  owner={view.owner}
+                                  chat={chat?.id}
+                                  body={
+                                    m.turn === turnId && turnState?.body
+                                      ? turnState.body
+                                      : m.body
+                                  }
+                                />
+                                <CopyAnswer
+                                  body={
+                                    m.turn === turnId && turnState?.body
+                                      ? turnState.body
+                                      : m.body
+                                  }
+                                />
+                              </>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <span className="sr-only">
+                              {m.byYou ? 'You' : 'A teammate'}
+                            </span>
+                            <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
+                              {m.body}
+                            </p>
+                            <MessageFiles files={m.files} />
+                          </>
+                        )}
+                      </li>
+                    ))}
+                    {optimistic &&
+                    (chat?.messages.length ?? 0) <= optimistic.baseCount ? (
+                      <>
+                        <li className="ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white">
+                          <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
+                            {optimistic.question}
+                          </p>
+                          <MessageFiles files={optimistic.files} />
+                        </li>
+                        <li className="min-w-0">
+                          <p className="mb-3 text-xs font-semibold text-[var(--forest)]">
+                            {assistant}
+                          </p>
+                          {optimistic.body ? (
+                            <>
+                              <AnswerBody
+                                body={optimistic.body}
+                                owner={view.owner}
+                                chat={chat?.id}
+                              />
+                              <CopyAnswer body={optimistic.body} />
+                            </>
+                          ) : (
+                            <p
+                              role="status"
+                              className="py-3 text-sm text-[var(--stone)]"
+                            >
+                              {turnState?.progress ?? 'Reading your question'}…
+                            </p>
+                          )}
+                        </li>
+                      </>
+                    ) : null}
+                  </ol>
+                  {chat?.paged ? (
+                    <Link
+                      href={`/gros?chat=${chat.id}` as Route}
+                      className="mt-5 block text-xs underline"
+                    >
+                      Show latest messages
+                    </Link>
+                  ) : null}
+                  {proposals}
+                </div>
+                <div className="sticky bottom-0 z-10 bg-white px-6 pt-3 pb-5 sm:px-10">
+                  <div className="mx-auto w-full max-w-[760px]">
+                    <Composer
+                      question={question}
+                      onQuestion={setQuestion}
+                      onSend={send}
+                      working={working}
+                      files={files}
+                      onFiles={addFiles}
+                      onRemove={removeFile}
+                      onRetry={(local) => {
+                        const file = files.find((f) => f.local === local)
+                        if (file) void upload(file)
+                      }}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+            {error ? (
+              <p
+                role="alert"
+                className="mx-auto mb-5 w-full max-w-[760px] px-6 text-sm text-red-700"
+              >
+                {error}
+              </p>
+            ) : null}
+          </>
+        )}
+        <div ref={bottom} />
+      </section>
+    </div>
+  )
+}
+
+function MessageFiles({ files }: { files?: readonly ChatAttachment[] }) {
+  if (!files?.length) return null
+  return (
+    <ul aria-label="Message attachments" className="mt-3 flex flex-wrap gap-2">
+      {files.map((file) => (
+        <li key={file.id}>
+          <a
+            href={`/api/v1/gros/files/${file.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block max-w-full rounded-lg border border-white/60 px-3 py-2 text-sm font-medium break-all underline underline-offset-2"
+          >
+            {file.name}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}

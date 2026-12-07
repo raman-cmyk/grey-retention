@@ -26,7 +26,9 @@ export interface RetentionProvider {
 }
 
 export type AiImage = {
-  mediaType: 'image/jpeg' | 'image/png' | 'image/webp'
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'
+  /** PDFs are bounded to 20 verified pages; reserve their visual input cost. */
+  estimatedPages?: number
   /** Base64 without a data: prefix. */
   base64: string
 }

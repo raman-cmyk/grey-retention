@@ -1,0 +1,82 @@
+import { z } from 'zod'
+import { workProposalSchema } from './work-contract'
+
+export const toolNames = [
+  'workspace',
+  'analytics',
+  'campaigns',
+  'flows',
+  'audiences',
+  'catalog',
+  'metrics',
+  'campaign_detail',
+  'flow_detail',
+  'forms',
+  'form_detail',
+  'inspiration',
+  'plan',
+  'results',
+  'capabilities',
+  'klaviyo_read',
+  'work_item',
+  'file_query'
+] as const
+export const toolSchema = z.object({
+  name: z.enum(toolNames),
+  question: z.string().max(2000).nullable(),
+  id: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,80}$/)
+    .nullable()
+})
+export type ChatTool = z.infer<typeof toolSchema>
+export const workflowSchema = z.object({
+  kind: z.enum(['start_plan', 'build_email', 'change_goal']),
+  run: z.uuid().nullable(),
+  slot: z.number().int().min(0).max(19).nullable(),
+  campaign: z.uuid().nullable(),
+  value: z.string().min(1).max(1000).nullable()
+})
+export const draftSchema = z.object({
+  title: z.string().max(120),
+  subject: z.string().max(200),
+  preview: z.string().max(250),
+  body: z.string().max(3500)
+})
+export const decisionSchema = z.object({
+  message: z.string().min(1).max(5000),
+  tools: z.array(toolSchema).max(3),
+  followUps: z.array(z.string().min(1).max(200)).max(3),
+  draft: draftSchema.nullable(),
+  proposal: workProposalSchema.nullable().default(null),
+  actions: z.array(workflowSchema).max(2).default([])
+})
+export type ChatDecision = z.infer<typeof decisionSchema>
+export type ToolObservation = {
+  tool: ChatTool
+  label: string
+  data: unknown
+}
+export const checkpointSchema = z.object({
+  observations: z
+    .array(z.object({ tool: toolSchema, label: z.string(), data: z.unknown() }))
+    .max(12),
+  steps: z.number().int().min(0).max(8),
+  analyticsCalls: z.number().int().min(0).max(2),
+  pendingTools: z.array(toolSchema).max(3).default([])
+})
+export type ChatCheckpoint = z.infer<typeof checkpointSchema>
+export const emptyCheckpoint = (): ChatCheckpoint => ({
+  observations: [],
+  steps: 0,
+  analyticsCalls: 0,
+  pendingTools: []
+})
+export type TurnStatus = {
+  id: string
+  chat: string
+  status: 'queued' | 'running' | 'succeeded' | 'failed'
+  progress: string
+  body: string | null
+  canResume: boolean
+}

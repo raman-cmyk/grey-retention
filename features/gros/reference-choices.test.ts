@@ -23,6 +23,7 @@ type Request = {
   orders: { key: string; ascending: boolean }[]
   range?: number[]
   limit?: number
+  nulls?: string[]
 }
 const tenantId = crypto.randomUUID(),
   otherTenantId = crypto.randomUUID(),
@@ -47,6 +48,10 @@ class Query {
   }
   in(key: string, value: unknown) {
     return this.eq(key, value)
+  }
+  is(key: string, value: null) {
+    if (value === null) (this.request.nulls ??= []).push(key)
+    return this
   }
   order(key: string, options?: { ascending?: boolean }) {
     this.request.orders.push({ key, ascending: options?.ascending ?? true })
@@ -134,6 +139,8 @@ it('limits reference choices to the current tenant active subscriptions even whe
   ])
   expect(requests[0]?.filters).toEqual({ tenant_id: tenantId, active: true })
   expect(requests[1]?.filters).toEqual({ capture_id: ['current'] })
+  // GROS-INS-003: an email the team removed is never offered.
+  expect(requests[1]?.nulls).toEqual(['removed_at'])
 })
 
 it('pages active subscriptions in stable ID order and retains only the latest twenty scoped emails', async () => {

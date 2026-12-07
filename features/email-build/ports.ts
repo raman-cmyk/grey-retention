@@ -1,3 +1,4 @@
+import type { DesignPreferences } from '@/features/brand-data/design'
 import type { DesignTokens } from '@/features/design-engine/tokens'
 import type { FounderVoice } from '@/features/letter/voice/profile'
 import type { PastSubject } from './subject-traits'
@@ -81,6 +82,20 @@ export type Store = {
    * QA. Absent for the sample store and before a history read learned any.
    */
   neverWords?: string[]
+  /**
+   * BDI-002: the emails the owner marked as liked or never again
+   * (`brand_email_examples`), of the same account's history only, for the
+   * writers. Absent when he marked none.
+   */
+  ownerExamples?: {
+    likes: { subject: string | null; why: string }[]
+    never: { subject: string | null; why: string }[]
+  }
+  /**
+   * BDI-003: the owner's design preferences (what leads, the main photo,
+   * text emails). Absent when he saved none: GROS chooses, as before.
+   */
+  design?: DesignPreferences
   /**
    * PIC-26 part 2: the subjects the store sent and how they were opened
    * (its Klaviyo history, `pastSubjects`), for the subject line lab.
