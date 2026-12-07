@@ -4,31 +4,38 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/features/auth/presentation/actions', () => ({
   signOut: vi.fn(async () => undefined)
 }))
-import { AdminBar, AdminLoadingPage, AdminPage } from './admin-nav'
+import { AdminLoadingPage, AdminPage, AdminSidebar } from './admin-nav'
 
 afterEach(cleanup)
 
-describe('the admin top bar (UI-ADM)', () => {
-  it('has the four admin areas, the current one marked, and no Ask GROS or Settings', () => {
-    render(<AdminBar current="inbox" title="Inspiration inbox" />)
+describe('the admin sidebar (UI-ADM-2)', () => {
+  it('lists the admin areas in groups, the current one marked, and no Ask GROS or Settings', () => {
+    render(<AdminSidebar current="inbox" />)
+    const nav = within(screen.getByRole('navigation', { name: 'Admin' }))
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Inspiration inbox' })
-    ).toBeInTheDocument()
-    const menu = within(screen.getByRole('navigation', { name: 'Main' }))
-    expect(
-      menu
+      nav
         .getAllByRole('link')
         .map((l) => [l.textContent, l.getAttribute('href')])
     ).toEqual([
       ['Dashboard', '/admin/dashboard'],
-      ['Clients', '/admin/clients'],
-      ['Inbox', '/admin/inbox'],
+      ['Stores', '/admin/clients'],
+      ['Inspiration inbox', '/admin/inbox'],
+      ['Templates', '/admin/templates'],
+      ['Prompts and models', '/admin/prompts'],
       ['Operations', '/admin/operations']
     ])
-    const here = menu.getByRole('link', { name: 'Inbox' })
+    expect(
+      nav.getAllByRole('list').map((l) => l.getAttribute('aria-labelledby'))
+    ).toEqual([
+      'admin-nav-overview',
+      'admin-nav-customers',
+      'admin-nav-content',
+      'admin-nav-system'
+    ])
+    const here = nav.getByRole('link', { name: 'Inspiration inbox' })
     expect(here).toHaveAttribute('aria-current', 'page')
     expect(here.className).toContain('bg-[var(--lime)]')
-    expect(menu.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute(
+    expect(nav.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute(
       'aria-current'
     )
     expect(screen.queryByRole('link', { name: /^Ask / })).toBeNull()
@@ -41,25 +48,28 @@ describe('the admin top bar (UI-ADM)', () => {
   })
 
   it('opens the workspace when the admin is also a member', () => {
-    render(<AdminBar current="dashboard" title="Platform operations" member />)
+    render(<AdminSidebar current="dashboard" member />)
     expect(
       screen.getByRole('link', { name: 'Open workspace' })
     ).toHaveAttribute('href', '/home')
   })
 
-  it('wraps a page in the GROS tokens with the skip link and one main', () => {
+  it('wraps a page in the GROS tokens with the skip link, the title and one main', () => {
     const { container } = render(
       <AdminPage current="operations" title="Operations">
         <p>Cards</p>
       </AdminPage>
     )
     expect(container.firstElementChild).toHaveClass('gros', 'urbanist-variable')
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Operations' })
+    ).toBeInTheDocument()
     expect(screen.getByRole('main')).toHaveTextContent('Cards')
     expect(screen.getAllByRole('link')[0]).toHaveTextContent('Skip to content')
     expect(container.querySelectorAll('main')).toHaveLength(1)
   })
 
-  it('draws the bar and what opens while loading, with no main', () => {
+  it('draws the sidebar and what opens while loading, with no main', () => {
     const { container } = render(
       <AdminLoadingPage
         current="operations"
@@ -74,7 +84,7 @@ describe('the admin top bar (UI-ADM)', () => {
     expect(container.querySelector('main')).toBeNull()
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
     expect(
-      within(screen.getByRole('navigation', { name: 'Main' })).getByRole(
+      within(screen.getByRole('navigation', { name: 'Admin' })).getByRole(
         'link',
         { name: 'Operations' }
       )
