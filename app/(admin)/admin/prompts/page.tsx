@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: 'Prompts' }
 export default async function AdminPromptsPage() {
   return (
     <AdminPage
-      current="dashboard"
+      current="prompts"
       title="Prompts"
       member={await adminAlsoMember()}
     >
