@@ -14,6 +14,10 @@ vi.mock('./brand-actions', () => ({
 vi.mock('@/features/brand/onboarding/actions', () => ({
   onboardingAction: vi.fn(async () => ({}))
 }))
+vi.mock('@/features/brand/data/actions', () => ({
+  markEmailExample: vi.fn(async () => ({})),
+  removeEmailExample: vi.fn(async () => ({}))
+}))
 
 import { brandAction } from './brand-actions'
 import { saveBrandSection } from './actions'
@@ -112,6 +116,8 @@ function view(
     book: { version: 5, writtenAt: '2026-11-24T10:00:00Z' },
     rewrite: null,
     coverage: null,
+    examples: null,
+    exampleEditor: true,
     ...over
   }
 }

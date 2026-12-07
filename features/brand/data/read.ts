@@ -4,6 +4,8 @@ import type { Database } from '@/lib/supabase/database.types'
 import { hostOf } from '@/features/brand/profile/mismatch'
 import { minConfidence } from '@/features/brand/onboarding/brand-facts'
 import { logger } from '@/lib/logger'
+import { exampleUses, type ExamplesView } from './examples'
+import { readEmailExamples, readSentEmails } from './examples-store'
 import {
   fromBook,
   hasWords,
@@ -262,6 +264,29 @@ export async function readCoverage(
     return await readCoverageInput(db, tenantId, await bookContent)
   } catch (error) {
     logger.warn('Brand data unreadable', {
+      code: String((error as { code?: unknown })?.code ?? 'unknown')
+    })
+    return null
+  }
+}
+
+/** BDI-002: the Example emails card's data; null when a read failed (logged). */
+export async function readExamples(
+  db: Db,
+  tenantId: string
+): Promise<ExamplesView | null> {
+  try {
+    const [examples, sent] = await Promise.all([
+      readEmailExamples(db, tenantId),
+      readSentEmails(db, tenantId)
+    ])
+    const uses = exampleUses(examples, sent.ids)
+    return {
+      examples: examples.map((e, i) => ({ ...e, use: uses[i]! })),
+      choices: sent.choices
+    }
+  } catch (error) {
+    logger.warn('Example emails unreadable', {
       code: String((error as { code?: unknown })?.code ?? 'unknown')
     })
     return null

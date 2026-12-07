@@ -106,6 +106,16 @@ export type AssemblyInput = {
    * copy QA never checks them, so the plain fallback is never refused.
    */
   neverWords?: readonly string[]
+  /**
+   * BDI-002: emails the owner marked (`brand_email_examples`): the ones he
+   * likes, whose tone and approach the writers match (never their words),
+   * and the ones he never wants again, whose reasons are don'ts. Each is
+   * its subject and the owner's reason, untrusted text.
+   */
+  ownerExamples?: {
+    likes: readonly { subject: string | null; why: string }[]
+    never: readonly { subject: string | null; why: string }[]
+  }
   confirmed?: {
     reviews?: readonly ConfirmedReview[]
     customerPhotos?: readonly ConfirmedPhoto[]

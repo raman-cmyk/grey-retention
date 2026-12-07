@@ -36,6 +36,11 @@ import { z } from 'zod'
 import { pastSubjects } from '@/features/email/build/subject-traits'
 import { neverWordsForCopy } from '@/features/email/copy-qa/never-words'
 import { readNeverWords } from '@/features/email/copy-qa/never-words-store'
+import {
+  writerExamples,
+  type OwnerExamples
+} from '@/features/brand/data/examples'
+import { readEmailExamples } from '@/features/brand/data/examples-store'
 import { founderVoice } from '@/features/email/letter/voice/profile'
 import {
   readVoiceSamples,
@@ -126,6 +131,11 @@ export type OwnStoreParts = {
    * owner's edits, when the history was read from the same account.
    */
   neverWords?: readonly string[] | null
+  /**
+   * BDI-002: the emails the owner marked, already only those of the
+   * history the writers read (same account).
+   */
+  ownerExamples?: OwnerExamples | null
   /**
    * REL-ONB2 part c: the lifestyle photos the Site reader kept (ONB-059b,
    * `brand_photos`) and the website they were read from.
@@ -288,6 +298,7 @@ export function storeFrom(parts: OwnStoreParts): Store {
     ...(confirmed ? { confirmed } : {}),
     ...voiceOf(parts.voice, [name, ...products.map((p) => p.title)]),
     ...neverWordsOf(parts.neverWords, facts),
+    ...(parts.ownerExamples ? { ownerExamples: parts.ownerExamples } : {}),
     // Pick #3: the website's own fonts (`brandFonts` keeps only those of a
     // live read of the current website; the sample store has none).
     ...(parts.fonts?.length
@@ -389,6 +400,7 @@ export function ownStoreSource(db: Db): StoreSource {
         history,
         voice,
         neverWords,
+        examples,
         sitePhotos,
         fonts,
         tokens
@@ -429,6 +441,13 @@ export function ownStoreSource(db: Db): StoreSource {
         // PIC-29 part 2c: optional; without it the writers avoid no more.
         readNeverWords(db, tenantId).catch((error: unknown) => {
           logger.warn('Never words unreadable', {
+            code: String((error as { code?: unknown })?.code ?? 'unknown')
+          })
+          return null
+        }),
+        // BDI-002: optional; without them the writers use no examples.
+        readEmailExamples(db, tenantId).catch((error: unknown) => {
+          logger.warn('Example emails unreadable', {
             code: String((error as { code?: unknown })?.code ?? 'unknown')
           })
           return null
@@ -494,6 +513,11 @@ export function ownStoreSource(db: Db): StoreSource {
         neverWords:
           history && history.live === live && neverWords
             ? neverWords.never.map((w) => w.phrase)
+            : null,
+        // The owner's marks on emails of that same history only.
+        ownerExamples:
+          history && history.live === live && examples
+            ? writerExamples(examples, new Set(history.sent.map((e) => e.id)))
             : null,
         sitePhotos,
         fonts,

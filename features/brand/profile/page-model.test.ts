@@ -5,7 +5,10 @@ vi.mock('server-only', () => ({}))
 const workspace = vi.hoisted(() => ({ campaignWorkspace: vi.fn() }))
 const supabase = vi.hoisted(() => ({ createClient: vi.fn() }))
 const profile = vi.hoisted(() => ({ brandProfileData: vi.fn() }))
-const brandData = vi.hoisted(() => ({ readCoverage: vi.fn() }))
+const brandData = vi.hoisted(() => ({
+  readCoverage: vi.fn(),
+  readExamples: vi.fn()
+}))
 vi.mock('@/features/campaigns/data', () => workspace)
 vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('./data', () => profile)
@@ -69,6 +72,7 @@ beforeEach(() => {
     error: null
   })
   brandData.readCoverage.mockResolvedValue(null)
+  brandData.readExamples.mockResolvedValue(null)
   profile.brandProfileData.mockResolvedValue({
     sections: [],
     unavailable: false,
@@ -89,10 +93,34 @@ describe('brandPage', () => {
     )
     const view = await brandPage()
     if (view.state !== 'ready') throw new Error('not ready')
-    expect(view.coverage).toBe(input)
+    expect(view.coverage).toEqual({ ...input, examples: null })
     const [, tenantId, content] = brandData.readCoverage.mock.calls[0]!
     expect(tenantId).toBe(tenant)
     expect(await content).toEqual(book.content)
+  })
+
+  it('counts only the examples the writers read, and lets the owner edit them (BDI-002)', async () => {
+    brandData.readCoverage.mockResolvedValue({ colors: 2 })
+    const shown = (verdict: string, use: string) => ({ verdict, use })
+    brandData.readExamples.mockResolvedValue({
+      examples: [
+        shown('like', 'used'),
+        shown('like', 'gone'),
+        shown('never', 'used'),
+        shown('never', 'over')
+      ],
+      choices: []
+    })
+    supabase.createClient.mockResolvedValue(
+      db({ brand_books: { data: [book], error: null } })
+    )
+    const view = await brandPage()
+    if (view.state !== 'ready') throw new Error('not ready')
+    expect(view.coverage).toEqual({
+      colors: 2,
+      examples: { likes: 1, never: 1 }
+    })
+    expect(view.exampleEditor).toBe(true)
   })
 
   it('still shows the page when the checklist cannot be read', async () => {

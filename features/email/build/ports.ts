@@ -89,6 +89,15 @@ export type Store = {
    */
   neverWords?: string[]
   /**
+   * BDI-002: the emails the owner marked as liked or never again
+   * (`brand_email_examples`), of the same account's history only, for the
+   * writers. Absent when he marked none.
+   */
+  ownerExamples?: {
+    likes: { subject: string | null; why: string }[]
+    never: { subject: string | null; why: string }[]
+  }
+  /**
    * PIC-26 part 2: the subjects the store sent and how they were opened
    * (its Klaviyo history, `pastSubjects`), for the subject line lab.
    * Absent for the sample store and before a history read.
