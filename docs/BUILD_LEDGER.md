@@ -431,7 +431,11 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 | ------------ | ------------------------------------------------------------------------------------------ | ----------------- | ------ | -------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
 | STR-LIVE-001 | Connect existing strategy agents to owner-started planning behind an off-by-default switch | STR-003, ONB-057b | review | Codex takeover | Full verify: 4,118 tests; reviewer ready | No live switch or provider change. Keep cron and sample planning code-only. |
 
+AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090127`.
+
 ## Global decisions
+
+- AUD-INSIGHTS-001 (7 Dec 2026): `AudiencesView` is replaced (ready: `sample`, `insights: StoredInsights`, `refreshing`; new `reading`); `audiencesView` is gone; `AudiencesProblem` excludes `reading`. `AudiencesScreen` takes `tab` (`customers` | `segments`). Segment and list rows on Audiences no longer link to their GROS pages (those pages stay, still on the sample reader). `customer_insights` holds sums only, never a profile id.
 
 - BDI-004 (7 Dec 2026): `lib/pdf.ts` `readPdf(bytes)` is the shared server check of an uploaded PDF (is a PDF, no password, page count from the page tree, also inside compressed object streams, with fixed inflate limits). GROS chat's `prepareAttachment` keeps its own older check for now and can move to it. `BrandPageView` (ready) gains `guidelines: GuidelinesView | null`; `CoverageInput` gains `guidelines`. Guidelines bytes live at `<workspace>/<file id>.pdf` in the private `brand-guidelines` bucket; the path is decided by `add_guideline_file`.
 
@@ -966,6 +970,8 @@ Open: `090123` (BDI-003, `20260914090123_brand_design_preferences.sql`), after o
 
 Open: `090124` (BDI-004, `20260914090124_brand_guideline_files.sql`), after #717's `090123`; `090122` (BDI-002) merged with #716, so open #695's `090121` must take a newer number at its merge (D24).
 
+Open: `090127` (AUD-INSIGHTS-001, `20260914090127_customer_insights.sql`), after open #719's `090125` and `090126` (main's newest is `090124`); renamed at merge to the next number after main's newest (D24).
+
 ## Handoff log
 
 Append entries using this exact shape:
@@ -1037,6 +1043,17 @@ Append entries using this exact shape:
 - Verification run: `pnpm typecheck`; Prettier check on eight planning documents; document consistency checks (18 UC IDs, 12 V2 task rows, local links, closed fences); three Mermaid blocks with main-sequence participant/block checks; `git diff --check`. Mermaid render/production app behavior was not tested by this documentation task.
 - Known issues: full old SQL schema is unavailable; final segment definitions, production providers, real vision/design quality, L2 delegation, and other commercial decisions remain open. Conservative reversible defaults and disabled live capabilities are documented. No source/runtime/customer data imported and no live provider actions performed.
 - Next consumer: implementation agent starts V2-000 from the actual current worktree, then executes eligible phases while maintaining progress/handoff files and verified checkpoints.
+
+### 2026-12-07 — AUD-INSIGHTS-001 — Audiences: customer insights and segment ideas
+
+- Status: review
+- Branch/worktree: claude/project-thread-k2864o
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions AUD-INSIGHTS-001.
+- Migrations: `20260914090127_customer_insights.sql` (table with member read; `claim_customer_insights_read`, `record_customer_insights`, `fail_customer_insights_read` for the service role only), test `supabase/tests/customer_insights.test.sql`. After open #719's `090125` and `090126`; renamed at merge to the next number after main's newest (D24).
+- Verification run: `pnpm verify`. Both tabs looked at in a browser at 1440 px with sample data. Event shapes (profile id, `$value`, `Items`, `Discount Codes`) checked against a live Shopify store's Placed Order events through the Klaviyo connector (read only). pgTAP and browser journeys not run locally (Supabase images cannot be pulled here); the Database and Browser workflows run them on the pull request.
+- Known issues: generated types not regenerated (no local Supabase): `insights-db.ts` overlays the table and commands. Cancelled orders are not taken out yet. A big store's read stops at 40,000 orders or 45 seconds and says how far back it goes. Ideas are not created in Klaviyo (needs the owner's OK and the write lock lifted). Repeat rate counts only orders in the two years read.
+- Next consumer: creating an idea as a Klaviyo segment (SEG-STRATEGY-001b) once the owner allows Klaviyo writes; the planner can read `customer_insights` for audiences.
 
 ## Release checklist
 

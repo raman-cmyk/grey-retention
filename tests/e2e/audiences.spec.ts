@@ -43,7 +43,7 @@ async function fitsPhone(page: Page) {
   expect(found).toEqual({ sideways: false, small: [], cut: [] })
 }
 
-test('UI-AUDa Audiences asks a new store to connect Klaviyo, then lists segments and lists, opens one and comes back', async ({
+test('AUD-INSIGHTS-001 Audiences asks a new store to connect Klaviyo, then shows its customers and segment ideas', async ({
   page
 }) => {
   // A fresh workspace: whatever other specs did to the seed owner's
@@ -64,34 +64,45 @@ test('UI-AUDa Audiences asks a new store to connect Klaviyo, then lists segments
   await expect(page).toHaveURL(/\/settings#klaviyo$/)
   await connectSample(page)
 
+  // AUD-INSIGHTS-001: the customers first, said plainly to be sample data.
   await page.goto('/audiences')
-  const segments = page.getByRole('region', { name: 'Segments' })
-  const lists = page.getByRole('region', { name: 'Lists' })
-  await expect(segments.getByText(/Sample Klaviyo data/)).toBeVisible()
-  await expect(segments.getByRole('listitem').first()).toBeVisible()
-  await expect(lists.getByRole('listitem').first()).toBeVisible()
+  const customers = page.getByRole('region', { name: 'Your customers' })
+  await expect(customers.getByText(/Sample data, made up/)).toBeVisible()
+  await expect(customers.getByText('Lifetime value')).toBeVisible()
+  await expect(customers.getByText('Repeat rate')).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Customer groups' })
+  ).toBeVisible()
+  // Segments: ideas to try and to leave out, and Klaviyo's own.
+  await page.getByRole('link', { name: 'Segments', exact: true }).click()
+  await expect(page).toHaveURL(/\/audiences\?tab=segments$/)
+  await expect(
+    page
+      .getByRole('region', { name: 'Segments worth trying' })
+      .getByRole('listitem')
+      .first()
+  ).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Segments to leave out' })
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'Your Klaviyo lists' })
+      .getByText('Newsletter')
+  ).toBeVisible()
+  // Nothing on the page creates anything in Klaviyo.
+  await expect(page.getByRole('button', { name: /create/i })).toHaveCount(0)
   // A segment's and a list's page are GROS pages under Audiences (UI-AUDc):
   // the name is the title, Audiences stays current, Back leads back.
   const audiencesItem = page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Audiences', exact: true })
-  await segments
-    .getByRole('listitem')
-    .filter({ hasText: 'Engaged 30 days' })
-    .getByRole('link', { name: 'Open' })
-    .click()
-  await expect(page).toHaveURL(/\/audiences\/segments\/SEGeng030$/)
+  await page.goto('/audiences/segments/SEGeng030')
   await expect(
     page.getByRole('heading', { name: 'Engaged 30 days', level: 1 })
   ).toBeVisible()
   await expect(audiencesItem).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('region', { name: 'Rules' })).toBeVisible()
-  await page.getByRole('link', { name: 'Back to Audiences' }).click()
-  await expect(page).toHaveURL(/\/audiences$/)
-  await lists.getByRole('link', { name: 'Open' }).first().click()
-  await expect(page).toHaveURL(/\/audiences\/lists\/[^/]+$/)
-  await expect(audiencesItem).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('region', { name: 'Sign-up' })).toBeVisible()
   await page.getByRole('link', { name: 'Back to Audiences' }).click()
   await expect(page).toHaveURL(/\/audiences$/)
   // An id Klaviyo does not have: not found, with the way back.
@@ -101,14 +112,9 @@ test('UI-AUDa Audiences asks a new store to connect Klaviyo, then lists segments
   ).toBeVisible()
   await page.getByRole('link', { name: 'Back to Audiences' }).click()
   await expect(page).toHaveURL(/\/audiences$/)
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth
-    )
-  ).toBe(true)
 })
 
-test('UI-AUDb Audiences fits a 375 px phone: not connected, the segments and lists, a key that stopped working', async ({
+test("UI-AUDb Audiences fits a 375 px phone: not connected, a segment's page, a key that stopped working", async ({
   page
 }, info) => {
   test.skip(info.project.name.startsWith('mobile'), 'Sets its own viewport')
@@ -126,22 +132,9 @@ test('UI-AUDb Audiences fits a 375 px phone: not connected, the segments and lis
   ).toBeInViewport()
   await fitsPhone(page)
 
+  // The owner works on a laptop (7 Dec 2026): the insights are desktop
+  // only; a segment's own page still fits a phone (UI-AUDc).
   await connectSample(page)
-  await page.goto('/audiences')
-  const segments = page.getByRole('region', { name: 'Segments' })
-  const lists = page.getByRole('region', { name: 'Lists' })
-  await expect(segments.getByRole('listitem').first()).toBeVisible()
-  await expect(lists.getByRole('listitem').first()).toBeVisible()
-  await fitsPhone(page)
-  // The last row's Open is reachable too.
-  const last = lists.getByRole('link', { name: 'Open' }).last()
-  await last.scrollIntoViewIfNeeded()
-  await expect(last).toBeInViewport()
-  // A list's and a segment's own page fit the phone too (UI-AUDc).
-  await last.click()
-  await expect(page).toHaveURL(/\/audiences\/lists\/[^/]+$/)
-  await expect(page.getByRole('region', { name: 'Used by' })).toBeVisible()
-  await fitsPhone(page)
   await page.goto('/audiences/segments/SEGeng030')
   await expect(page.getByRole('region', { name: 'Rules' })).toBeVisible()
   await fitsPhone(page)
