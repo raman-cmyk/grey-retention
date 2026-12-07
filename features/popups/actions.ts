@@ -6,7 +6,7 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { getServerEnvironment } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
-import { generateContent, resetChanges } from './brand-values'
+import { asksFirst, generateContent, resetChanges } from './brand-values'
 import { buildPopup, publishBlockers, publishPayload } from './build'
 import {
   COMPILER_VERSION,
@@ -283,14 +283,6 @@ export async function duplicateTemplate(
 // ------------------------------------------------------------------ brand
 
 /** "Use this style": the brand's own draft, generated from its brand data. */
-/** A style meant for first-party data starts with GROS's suggested questions. */
-export function asksFirst(template: { category: string; tags: string[] }) {
-  return (
-    template.category.trim().toLowerCase() === 'questions' ||
-    template.tags.some((t) => /question|quiz/i.test(t))
-  )
-}
-
 export async function chooseStyle(templateId: string): Promise<ActionAnswer> {
   const session = await editorSession()
   if ('error' in session) return { error: session.error }

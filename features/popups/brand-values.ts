@@ -93,6 +93,14 @@ export function likelyList(lists: readonly PopupList[]): PopupList | null {
  * answerable in one tap, and useful for segments: who they shop for, what
  * they want to hear about, how they found the brand. The owner edits them.
  */
+/** A style meant for first-party data starts with GROS's suggested questions. */
+export function asksFirst(template: { category: string; tags: string[] }) {
+  return (
+    template.category.trim().toLowerCase() === 'questions' ||
+    template.tags.some((t) => /question|quiz/i.test(t))
+  )
+}
+
 export function suggestedQuestions(brandName: string): Question[] {
   const name = brandName.trim() || 'us'
   return [
