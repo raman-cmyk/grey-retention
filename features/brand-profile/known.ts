@@ -81,20 +81,29 @@ export type FindingRow = {
 }
 
 /**
- * The findings the page shows, by the Brand book's own rules (as the
- * checklist counts them): sure enough, and never a sample finding for a
- * real brand. The same statement is listed once.
+ * The findings that count, by the Brand book's own rules (as the checklist
+ * counts them): sure enough, and never a sample finding for a real brand.
  */
+export function countedRows<T extends Omit<FindingRow, 'statement'>>(
+  rows: readonly T[],
+  { catalogLive, synthetic }: { catalogLive: boolean; synthetic: boolean }
+): T[] {
+  const live = catalogLive || rows.some((f) => f.pass !== 'sample')
+  return rows.filter(
+    (f) =>
+      Number(f.confidence) >= minConfidence &&
+      !(f.pass === 'sample' && (live || !synthetic))
+  )
+}
+
+/** The findings the page shows: those that count, each statement once. */
 export function shownFacts(
   rows: readonly FindingRow[],
-  { catalogLive, synthetic }: { catalogLive: boolean; synthetic: boolean }
+  rules: { catalogLive: boolean; synthetic: boolean }
 ): KnownFact[] {
-  const live = catalogLive || rows.some((f) => f.pass !== 'sample')
   const seen = new Set<string>()
   const out: KnownFact[] = []
-  for (const f of rows) {
-    if (Number(f.confidence) < minConfidence) continue
-    if (f.pass === 'sample' && (live || !synthetic)) continue
+  for (const f of countedRows(rows, rules)) {
     const statement = f.statement.trim()
     const key = `${f.topic}:${statement.toLowerCase()}`
     if (!statement || seen.has(key)) continue
@@ -174,9 +183,10 @@ export function splitProducts(products: readonly KnownProduct[]) {
 
 /** Every image once, in the order given. */
 export function allImages(known: Known): KnownImage[] {
+  const seen = new Set<string>()
   return [
     ...known.images.product,
     ...known.images.lifestyle,
     ...known.images.customer
-  ]
+  ].filter((i) => !seen.has(i.url) && seen.add(i.url))
 }

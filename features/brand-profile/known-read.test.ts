@@ -160,6 +160,26 @@ describe('readKnown', () => {
     ])
   })
 
+  it('never shows a sample customer photo for a real brand', async () => {
+    const photo = (pass: string) => ({
+      source: 'reviews',
+      topic: 'customer_photo',
+      statement: 'A customer photo.',
+      value: { url: 'https://cedarlane-store.com/sample.jpg' },
+      pass,
+      confidence: 1
+    })
+    const known = await readKnown(
+      db({
+        ...full,
+        catalog_status: ok(null),
+        brand_findings: ok([photo('sample')])
+      }),
+      tenant
+    )
+    expect(known.images.customer).toEqual([])
+  })
+
   it('names a part that could not be read and keeps the rest', async () => {
     const known = await readKnown(
       db({ ...full, products: { data: null, error: { code: '42501' } } }),

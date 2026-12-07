@@ -8,6 +8,7 @@ import { emailPhotoUrl } from '@/features/onboarding/site/photos'
 import type { SiteFont } from '@/features/onboarding/site/fonts'
 import { hostOf } from '@/features/onboarding/suggested-competitors'
 import {
+  countedRows,
   emptyKnown,
   shownFacts,
   type FindingRow,
@@ -30,6 +31,7 @@ const fontName = /^[\p{L}\p{N} '-]{1,60}$/u
 const maxFindings = 500
 const maxCodes = 50
 
+const unique = (list: string[]) => [...new Set(list)]
 const https = (url: string | null | undefined) =>
   url && url.startsWith('https://') ? url : null
 
@@ -115,8 +117,8 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
             .maybeSingle()
         )
         return {
-          colors: (row?.colors ?? []).filter((c) => hex.test(c)),
-          fonts: (row?.fonts ?? []).filter((f) => fontName.test(f))
+          colors: unique((row?.colors ?? []).filter((c) => hex.test(c))),
+          fonts: unique((row?.fonts ?? []).filter((f) => fontName.test(f)))
         }
       }),
       part('fonts', [] as Known['fonts'], async () => {
@@ -129,8 +131,14 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
         )
         if (!row || !sameSite(row.domain) || !Array.isArray(row.fonts))
           return []
+        const families = new Set<string>()
         return (row.fonts as unknown as SiteFont[])
-          .filter((f) => typeof f?.family === 'string')
+          .filter(
+            (f) =>
+              typeof f?.family === 'string' &&
+              !families.has(f.family) &&
+              families.add(f.family)
+          )
           .map((f) => ({ family: f.family, use: fontUse(f.roles ?? []) }))
       }),
       part('products', [], async () =>
@@ -215,9 +223,10 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
   const counted = shownFacts(findings as FindingRow[], rules)
   // Photos customers posted with a review (the finding's own address).
   const customer: KnownImage[] = []
-  const seen = new Set<string>()
-  for (const f of findings) {
-    if (f.topic !== 'customer_photo' || (f.pass === 'sample' && live)) continue
+  // Never one the library already holds (one picture, one tile).
+  const seen = new Set(library.map((p) => p.url))
+  for (const f of countedRows(findings, rules)) {
+    if (f.topic !== 'customer_photo') continue
     const value = f.value as { url?: unknown; product?: unknown } | null
     const url = typeof value?.url === 'string' ? value.url : ''
     if (!emailPhotoUrl(url) || seen.has(url)) continue

@@ -168,7 +168,7 @@ function Tabs({ current }: { current: BrandTab }) {
   return (
     <nav
       aria-label="Brand sections"
-      className="flex gap-x-[var(--space-8)] px-[var(--space-2)]"
+      className="flex flex-wrap gap-x-[var(--space-8)] gap-y-[var(--space-2)] px-[var(--space-2)]"
     >
       {brandTabs.map((t) => (
         <NavigationLink
@@ -621,7 +621,7 @@ function Products({ known, timezone }: { known: Known; timezone: string }) {
     : 'Not synced yet'
   return (
     <>
-      <Section title="Winning products" note={synced} id="catalog">
+      <Section title="Winning products" note={synced}>
         {winners.length ? (
           <ProductTable products={winners} label="Winning products" />
         ) : (

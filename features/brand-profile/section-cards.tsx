@@ -345,7 +345,7 @@ function SectionCard({
     <div id={section.key} className="scroll-mt-[var(--space-6)]">
       <Card label={section.title}>
         <div className="flex flex-col gap-[var(--space-5)]">
-          <div className="flex items-start justify-between gap-[var(--space-6)]">
+          <div className="flex flex-wrap items-start justify-between gap-[var(--space-3)]">
             <div className="flex min-w-0 flex-col gap-[var(--space-1)]">
               <h2 className="type-heading">{section.title}</h2>
               <p className="type-caption text-[var(--stone)]">
@@ -365,7 +365,7 @@ function SectionCard({
               </p>
             </div>
             {owner && !editing ? (
-              <div className="flex shrink-0 items-center gap-[var(--space-2)]">
+              <div className="flex flex-wrap items-center gap-[var(--space-2)]">
                 <button
                   id={`edit-${section.key}`}
                   type="button"

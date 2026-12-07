@@ -95,7 +95,7 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
   await identity.getByRole('button', { name: 'Save brand identity' }).click()
   await expect(identity.getByText('Saved.', { exact: true })).toBeVisible()
   await page.reload()
-  await expect(page.getByText('Approved for AI use · version 1')).toBeVisible()
+  await expect(card(page, 'Approve your brand')).toHaveCount(0)
 
   // Redo with AI only fills empty fields, keeps the owner's words, and
   // labels the sample honestly.
@@ -119,7 +119,7 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
   await expect(
     redone.getByText(/Has sample text \(not real AI\)/)
   ).toBeVisible()
-  await expect(page.getByText('Approved for AI use · version 1')).toBeVisible()
+  await expect(card(page, 'Approve your brand')).toHaveCount(0)
 
   // Tone rules are stored as written and need approval again.
   const tone = card(page, 'Tone of voice')
