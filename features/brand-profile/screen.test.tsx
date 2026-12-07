@@ -320,7 +320,7 @@ describe('BrandScreen', () => {
       within(products).getByRole('link', {
         name: 'add products to the catalog'
       })
-    ).toHaveAttribute('href', '#catalog')
+    ).toHaveAttribute('href', '/brand?tab=products#catalog')
     expect(products).not.toHaveTextContent(/Shopify/)
   })
 

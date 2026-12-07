@@ -88,8 +88,8 @@ function Tabs({ current }: { current: BrandTab }) {
           aria-current={t.key === current ? 'page' : undefined}
           className={
             t.key === current
-              ? 'type-body-strong border-b-2 border-[var(--forest)] pb-[var(--space-1)] text-[var(--ink)]'
-              : 'type-body border-b-2 border-transparent pb-[var(--space-1)] text-[var(--stone)] hover:text-[var(--ink)]'
+              ? 'type-body-strong border-b-2 border-[var(--forest)] py-[var(--space-2)] text-[var(--ink)]'
+              : 'type-body border-b-2 border-transparent py-[var(--space-2)] text-[var(--stone)] hover:text-[var(--ink)]'
           }
         >
           {t.label}

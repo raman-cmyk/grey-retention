@@ -426,10 +426,13 @@ function ProductTitles({ products }: { products: { title: string }[] }) {
         <p className="type-body-strong">No products yet</p>
         <p className="type-body">
           Reading products from Klaviyo is not ready yet. For now,{' '}
-          <a href="#catalog" className="font-semibold underline">
+          <a
+            href="/brand?tab=products#catalog"
+            className="font-semibold underline"
+          >
             add products to the catalog
           </a>{' '}
-          below.
+          under Products and offers.
         </p>
       </div>
     )

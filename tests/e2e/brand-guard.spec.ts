@@ -63,7 +63,7 @@ test('UIR-021 the brand check warns before AI steps when Klaviyo is another bran
   await expect(check).toContainText('Check it before GROS answers.')
   await expect(check).toContainText(brandName)
   await check.getByRole('link', { name: 'Open the Brand profile' }).click()
-  await expect(page).toHaveURL(/\/brand$/)
+  await expect(page).toHaveURL(/\/brand\?tab=profile#identity$/)
 
   // Trying the other brand's sample does not move the brand timezone.
   await page.goto('/settings')
