@@ -14,18 +14,12 @@ vi.mock('@/features/brand/actions', () => ({
 vi.mock('@/features/onboarding/actions', () => ({
   onboardingAction: vi.fn(async () => ({}))
 }))
-vi.mock('@/features/brand-data/actions', () => ({
-  saveDesignPreferences: vi.fn(async () => ({})),
-  markEmailExample: vi.fn(async () => ({})),
-  removeEmailExample: vi.fn(async () => ({})),
-  uploadGuidelineFile: vi.fn(async () => ({})),
-  removeGuidelineFile: vi.fn(async () => ({}))
-}))
 
 import { brandAction } from '@/features/brand/actions'
 import { saveBrandSection } from './actions'
 import type { BrandPageView } from './page-model'
 import { BrandScreen } from './screen'
+import { emptyKnown, type Known } from './known'
 import { profileViews } from './view'
 
 afterEach(() => {
@@ -76,6 +70,43 @@ const views = profileViews(
   now
 )
 
+const product = (id: string, title: string, sold90: number) => ({
+  id,
+  title,
+  url: 'https://cedarlane.example/p',
+  image: `https://cedarlane.example/${id}.jpg`,
+  price: '$89.00',
+  sold30: Math.floor(sold90 / 3),
+  sold90,
+  rank: sold90 ? 1 : null,
+  stock: sold90 ? 12 : null,
+  newArrival: false,
+  hiddenReason: null
+})
+const known: Known = {
+  ...emptyKnown,
+  logo: { onLight: 'https://cedarlane.example/logo.png', onDark: null },
+  colors: ['#1d3b2f'],
+  fonts: [{ family: 'Canela', use: 'Headings' }],
+  catalog: { live: true, syncedAt: '2026-11-05T15:00:00Z' },
+  products: [
+    product('p2', 'Quiet tote', 0),
+    product('p1', 'Field jacket', 420),
+    product('p3', 'Trail cap', 90)
+  ],
+  images: {
+    product: [{ url: 'https://cedarlane.example/p1.jpg', alt: 'Field jacket' }],
+    lifestyle: [{ url: 'https://cedarlane.example/l1.jpg', alt: 'On a trail' }],
+    customer: []
+  },
+  facts: [
+    { topic: 'offering', statement: 'Outdoor layers.', source: 'site' },
+    { topic: 'promotion', statement: '20% off first order.', source: 'ads' }
+  ],
+  maxDiscount: 20,
+  codes: [{ code: 'WELCOME20', percent: 20, expiresAt: null }]
+}
+
 function view(
   over: Partial<Extract<BrandPageView, { state: 'ready' }>> = {}
 ): BrandPageView {
@@ -116,13 +147,9 @@ function view(
         at: '2026-11-01T15:00:00Z'
       }
     ],
-    book: { version: 5, writtenAt: '2026-11-24T10:00:00Z' },
-    rewrite: null,
-    coverage: null,
-    examples: null,
-    brandEditor: true,
-    design: null,
-    guidelines: null,
+    known,
+    name: 'Cedar Lane',
+    domain: 'cedarlane.example',
     ...over
   }
 }
@@ -134,7 +161,7 @@ const formOf = (el: HTMLElement) =>
   )
 
 describe('BrandScreen', () => {
-  it('is a main page with the Brand book and Brand assets under it (UI-BRAND-2)', () => {
+  it('is a main page that shows the brand, with no boxes to open (UI-BRAND-4)', () => {
     render(<BrandScreen view={view()} />)
     expect(
       screen.getByRole('heading', { name: 'Brand', level: 1 })
@@ -144,35 +171,52 @@ describe('BrandScreen', () => {
       'aria-current',
       'page'
     )
-    expect(screen.getByRole('link', { name: 'Settings' })).not.toHaveAttribute(
-      'aria-current'
+    const brand = card('Your brand')
+    expect(brand).toHaveTextContent('Cedar Lanecedarlane.example')
+    expect(brand).toHaveTextContent('Products3Sold in 90 days2Images2')
+    expect(within(brand).getByAltText('Logo')).toHaveAttribute(
+      'src',
+      'https://cedarlane.example/logo.png'
     )
-    expect(screen.queryByRole('link', { name: 'Back to Settings' })).toBeNull()
-    expect(
-      within(card('Brand book')).getByRole('link', {
-        name: 'Review Brand book'
-      })
-    ).toHaveAttribute('href', '/brand/book')
-    expect(
-      within(card('Brand assets')).getByRole('link', {
-        name: 'Open brand assets'
-      })
-    ).toHaveAttribute('href', '/brand/assets')
+    // The owner's removals: no version, book, assets, checklist or upload boxes.
+    for (const name of [
+      'Brand version',
+      'Brand book',
+      'Brand assets',
+      'Brand data',
+      'Design preferences',
+      'Brand guidelines'
+    ])
+      expect(screen.queryByRole('region', { name })).toBeNull()
+    expect(screen.queryByText(/Example emails/)).toBeNull()
   })
 
-  it('says on the Brand book card while the book is rewritten, or was not', () => {
-    render(<BrandScreen view={view({ rewrite: 'writing' })} />)
-    expect(within(card('Brand book')).getByText('Rewriting')).toBeVisible()
-    cleanup()
-    render(<BrandScreen view={view({ rewrite: 'failed' })} />)
-    const book = card('Brand book')
-    expect(within(book).getByText('Needs you')).toBeVisible()
-    expect(book).toHaveTextContent(
-      'The Brand book was not rewritten. Open it to try again.'
-    )
-    cleanup()
+  it('says everything GROS found, in groups, and what is still missing', () => {
     render(<BrandScreen view={view()} />)
-    expect(within(card('Brand book')).queryByText('Rewriting')).toBeNull()
+    const knows = card('What GROS knows')
+    expect(knows).toHaveTextContent('What you sellOutdoor layers. · Website')
+    expect(knows).toHaveTextContent('Offers seen20% off first order. · Ads')
+    expect(knows).toHaveTextContent('FounderNothing found yet.')
+    const best = card('Best sellers')
+    expect(best).toHaveTextContent('Field jacket420 soldTrail cap90 sold')
+    expect(best).not.toHaveTextContent('Quiet tote')
+    expect(
+      within(best).getByRole('link', { name: 'All products' })
+    ).toHaveAttribute('href', '/brand?tab=products')
+    expect(
+      within(card('Images')).getByRole('link', { name: 'All 2 images' })
+    ).toHaveAttribute('href', '/brand?tab=images')
+  })
+
+  it('says which parts could not be read, never that nothing was found', () => {
+    render(
+      <BrandScreen
+        view={view({ known: { ...known, unread: ['products', 'photos'] } })}
+      />
+    )
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Some of your brand could not be read just now (products, photos).'
+    )
   })
 
   it('asks the owner to approve exactly the version shown', async () => {
@@ -180,11 +224,9 @@ describe('BrandScreen', () => {
       message: 'Brand version approved.'
     })
     render(<BrandScreen view={view()} />)
-    const version = card('Brand version')
-    expect(version).toHaveTextContent('Version7')
-    expect(within(version).getByText('Needs you')).toBeVisible()
+    const version = card('Approve your brand')
     expect(version).toHaveTextContent(
-      'Your brand details changed since version 6. Drafts and planning wait until you approve version 7.'
+      'Your brand details changed. Drafts and planning wait until you approve version 7.'
     )
     const approve = within(version).getByRole('button', {
       name: 'Approve brand v7'
@@ -195,59 +237,24 @@ describe('BrandScreen', () => {
     expect(
       await within(version).findByText('Brand version approved.')
     ).toBeVisible()
+    // The Brand book's link lands on it.
+    expect(document.getElementById('version')).toContainElement(version)
   })
 
-  it('shows an approved version with no button', () => {
+  it('shows nothing about approval once the version is approved, or before a brand', () => {
     render(
       <BrandScreen
         view={view({ brand: { revision: 7, approvedRevision: 7 } })}
       />
     )
-    const version = card('Brand version')
     expect(
-      within(version).getByText('Approved for AI use · version 7')
-    ).toBeVisible()
-    expect(within(version).queryByRole('button')).toBeNull()
-    expect(within(version).queryByText('Needs you')).toBeNull()
-  })
-
-  it('asks for the brand identity first when there is no brand', () => {
-    render(<BrandScreen view={view({ brand: null })} />)
-    expect(card('Brand version')).toHaveTextContent(
-      'No brand yet. Save the brand identity below first.'
-    )
-  })
-
-  it('opens the Brand book review', () => {
-    render(<BrandScreen view={view()} />)
-    const book = card('Brand book')
-    expect(book).toHaveTextContent('Version5')
-    expect(
-      within(book).getByRole('link', { name: 'Review Brand book' })
-    ).toHaveAttribute('href', '/brand/book')
-    render(<BrandScreen view={view({ book: null })} />)
-    expect(
-      screen.getAllByRole('region', { name: 'Brand book' })[1]
-    ).toHaveTextContent('Not written yet.')
-
+      screen.queryByRole('region', { name: 'Approve your brand' })
+    ).toBeNull()
     cleanup()
-    // A failed read is said so, never shown as a book not written yet.
-    render(<BrandScreen view={view({ book: 'unreadable' })} />)
-    const failed = card('Brand book')
-    expect(failed).toHaveTextContent(
-      'Your Brand book could not be read just now. Nothing was changed.'
-    )
-    expect(failed).not.toHaveTextContent('Not written yet')
+    render(<BrandScreen view={view({ brand: null })} />)
     expect(
-      within(failed).getByRole('link', { name: 'Try again' })
-    ).toHaveAttribute('href', '/brand')
-  })
-
-  it('anchors the Brand version card the Brand book links to', () => {
-    render(<BrandScreen view={view()} />)
-    expect(document.getElementById('version')).toContainElement(
-      card('Brand version')
-    )
+      screen.queryByRole('region', { name: 'Approve your brand' })
+    ).toBeNull()
   })
 
   it('warns when the profile looks like another brand', () => {
@@ -266,14 +273,14 @@ describe('BrandScreen', () => {
       'Ask the workspace owner to check the brand identity.'
     )
     cleanup()
-    render(<BrandScreen view={view()} />)
+    render(<BrandScreen view={view()} tab="profile" />)
     expect(
       screen.queryByRole('region', { name: 'Check your brand' })
     ).toBeNull()
   })
 
   it('shows every section with its fields, locks and update time', () => {
-    render(<BrandScreen view={view()} />)
+    render(<BrandScreen view={view()} tab="profile" />)
     for (const title of [
       'Brand identity',
       'Products',
@@ -312,23 +319,21 @@ describe('BrandScreen', () => {
     )
   })
 
-  it('lists the catalog on Products, or says how to add one', () => {
-    render(<BrandScreen view={view()} />)
+  it('lists the catalog on the Products section, or says it comes from Klaviyo', () => {
+    render(<BrandScreen view={view()} tab="profile" />)
     expect(within(card('Products')).getByText('Field overshirt')).toBeVisible()
     cleanup()
-    render(<BrandScreen view={view({ products: [] })} />)
+    render(<BrandScreen view={view({ products: [] })} tab="profile" />)
     const products = card('Products')
     expect(within(products).getByText('No products yet')).toBeVisible()
     expect(
-      within(products).getByRole('link', {
-        name: 'add products to the catalog'
-      })
-    ).toHaveAttribute('href', '#catalog')
+      within(products).getByRole('link', { name: 'Products' })
+    ).toHaveAttribute('href', '/brand?tab=products')
     expect(products).not.toHaveTextContent(/Shopify/)
   })
 
   it('edits a section inline: facts with the brand revision, locks for notes', async () => {
-    render(<BrandScreen view={view()} />)
+    render(<BrandScreen view={view()} tab="profile" />)
     const identity = card('Brand identity')
     await userEvent.click(
       within(identity).getByRole('button', { name: 'Edit Brand identity' })
@@ -365,7 +370,7 @@ describe('BrandScreen', () => {
 
   it('closes the editor after a save and shows the answer in the card', async () => {
     vi.mocked(saveBrandSection).mockResolvedValueOnce({ message: 'Saved.' })
-    render(<BrandScreen view={view()} />)
+    render(<BrandScreen view={view()} tab="profile" />)
     const audience = card('Audience')
     await userEvent.click(
       within(audience).getByRole('button', { name: 'Edit Audience' })
@@ -381,7 +386,7 @@ describe('BrandScreen', () => {
     vi.mocked(saveBrandSection).mockResolvedValueOnce({
       error: 'Brand name: at least 2 characters.'
     })
-    render(<BrandScreen view={view()} />)
+    render(<BrandScreen view={view()} tab="profile" />)
     const identity = card('Brand identity')
     await userEvent.click(
       within(identity).getByRole('button', { name: 'Edit Brand identity' })
@@ -397,84 +402,142 @@ describe('BrandScreen', () => {
     expect(within(identity).getByLabelText('Brand name')).toHaveValue('C')
   })
 
-  it('offers Redo with AI per section and for the whole profile', () => {
-    render(<BrandScreen view={view()} />)
+  it('offers Redo with AI per section', () => {
+    render(<BrandScreen view={view()} tab="profile" />)
     const redo = within(card('Tone of voice')).getByRole('button', {
       name: 'Redo with AI: Tone of voice'
     })
     expect(formOf(redo)).toEqual({ section: 'tone', revision: '1' })
-    const all = within(card('Profile')).getByRole('button', {
-      name: 'Redo all with AI'
-    })
-    expect(formOf(all)).toEqual({
-      'revision:identity': '2',
-      'revision:products': '0',
-      'revision:tone': '1',
-      'revision:vocabulary': '1',
-      'revision:sample_copy': '0',
-      'revision:audience': '0'
-    })
+    expect(card('Changes')).toHaveTextContent('Version 6Approved by the owner')
   })
 
-  it('sends the catalog, product and offer forms to the existing actions', () => {
-    render(<BrandScreen view={view()} />)
-    expect(
-      formOf(
-        within(card('Catalog')).getByRole('button', { name: 'Save stock' })
-      )
-    ).toEqual({
-      kind: 'stock',
-      product: '00000000-0000-4000-8000-0000000000p1',
-      stock: ''
-    })
-    expect(
-      formOf(
-        within(card('Add a product')).getByRole('button', {
-          name: 'Add product'
-        })
-      )
-    ).toEqual({
-      kind: 'product',
-      title: '',
-      url: '',
-      price_minor: '0',
-      stock: '0'
-    })
-    const offer = formOf(
-      within(card('Permitted offers')).getByRole('button', {
-        name: 'Save offer'
-      })
+  it('shows the Klaviyo catalog with units sold, winners first, and no form', () => {
+    render(<BrandScreen view={view()} tab="products" />)
+    const winners = card('Winning products')
+    expect(winners).toHaveTextContent('Synced from Klaviyo')
+    const rows = within(
+      within(winners).getByRole('table', { name: 'Winning products' })
+    ).getAllByRole('row')
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'PictureProductPriceSold, 30 daysSold, 90 daysIn stock',
+      'Field jacketBest seller 1$89.0014042012',
+      'Trail capBest seller 1$89.00309012'
+    ])
+    expect(card('No sales in 90 days')).toHaveTextContent(
+      /Quiet tote.\$89\.0000Unknown/
     )
-    expect(offer).toMatchObject({
+    expect(screen.queryByRole('button', { name: /stock|product/i })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    cleanup()
+    render(
+      <BrandScreen
+        view={view({ known: { ...known, catalog: null, products: [] } })}
+        tab="products"
+      />
+    )
+    expect(card('Winning products')).toHaveTextContent(
+      'No products yet. They come from Klaviyo by themselves once it is connected: you never add one here.'
+    )
+  })
+
+  it('shows every image by kind, and says cut-outs are not made yet', () => {
+    render(<BrandScreen view={view()} tab="images" />)
+    expect(
+      within(card('Product photos')).getByAltText('Field jacket')
+    ).toHaveAttribute('src', 'https://cedarlane.example/p1.jpg')
+    expect(card('Lifestyle photos')).toHaveTextContent('1 image')
+    expect(card('Customer photos')).toHaveTextContent(
+      'No photos from customer reviews found yet.'
+    )
+    expect(card('Cut-outs')).toHaveTextContent(
+      'GROS cannot cut products out of their photos yet.'
+    )
+    expect(
+      screen.getByRole('link', { name: 'Your own uploads' })
+    ).toHaveAttribute('href', '/brand/assets')
+  })
+
+  it('shows the look read from the website, with nothing to upload', () => {
+    render(<BrandScreen view={view()} tab="look" />)
+    const look = card('Look')
+    expect(look).toHaveTextContent('#1D3B2F')
+    expect(look).toHaveTextContent('Canela · Headings')
+    expect(look).toHaveTextContent('No logo found')
+    expect(within(look).queryByRole('button')).toBeNull()
+    expect(document.querySelector('input[type=file]')).toBeNull()
+  })
+
+  it('shows the offers GROS knows, with the add form closed', () => {
+    render(<BrandScreen view={view()} tab="offers" />)
+    const offers = card('Offers')
+    expect(offers).toHaveTextContent('Biggest discount20% off.')
+    expect(offers).toHaveTextContent('WELCOME2020% offNo end date')
+    expect(offers).toHaveTextContent('Offers seen20% off first order. · Ads')
+    expect(offers).toHaveTextContent(
+      'Welcome offer' + 'Discount · Up to 15% off · Until Dec 31, 2026'
+    )
+    const add = within(offers).getByText('Add an offer').closest('details')!
+    expect(add).not.toHaveAttribute('open')
+    expect(
+      formOf(
+        within(add).getByRole('button', { name: 'Save offer', hidden: true })
+      )
+    ).toMatchObject({
       kind: 'offer',
       offer_kind: 'evergreen',
       depth_percent: '0',
       conditions: ''
     })
-    expect(card('Permitted offers')).toHaveTextContent(
-      'Welcome offer' + 'Discount · Up to 15% off · Until Dec 31, 2026'
+  })
+
+  it('shows one part at a time, with links to the others', () => {
+    render(<BrandScreen view={view()} tab="look" />)
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Brand sections' })
     )
-    expect(card('Brand history')).toHaveTextContent(
-      'Version 6Approved by the owner'
+    expect(
+      tabs
+        .getAllByRole('link')
+        .map((l) => [l.textContent, l.getAttribute('href')])
+    ).toEqual([
+      ['Overview', '/brand'],
+      ['Products', '/brand?tab=products'],
+      ['Images', '/brand?tab=images'],
+      ['Look', '/brand?tab=look'],
+      ['Voice', '/brand?tab=profile'],
+      ['Offers', '/brand?tab=offers']
+    ])
+    expect(tabs.getByRole('link', { name: 'Look' })).toHaveAttribute(
+      'aria-current',
+      'page'
     )
+    for (const name of ['Your brand', 'Winning products', 'Offers'])
+      expect(screen.queryByRole('region', { name })).toBeNull()
   })
 
   it('gives staff the same page with no buttons that change anything', () => {
-    render(<BrandScreen view={view({ owner: false, mismatches: [] })} />)
-    expect(screen.queryByRole('button', { name: /^Edit/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /with AI/ })).toBeNull()
-    for (const name of [
-      'Approve brand v7',
-      'Save stock',
-      'Add product',
-      'Save offer'
-    ])
-      expect(screen.queryByRole('button', { name })).toBeNull()
-    expect(screen.queryByRole('region', { name: 'Add a product' })).toBeNull()
-    expect(card('Brand version')).toHaveTextContent(
-      'Only the workspace owner can approve the brand.'
-    )
-    expect(card('Brand identity')).toHaveTextContent('Cedar Lane')
+    const staff = view({ owner: false, mismatches: [] })
+    for (const tab of [
+      'overview',
+      'profile',
+      'look',
+      'products',
+      'images',
+      'offers'
+    ] as const) {
+      render(<BrandScreen view={staff} tab={tab} />)
+      expect(screen.queryByRole('button', { hidden: true })).toBeNull()
+      expect(screen.queryByText('Add an offer')).toBeNull()
+      expect(
+        screen.queryByRole('link', { name: 'Change in Settings' })
+      ).toBeNull()
+      expect(card('Approve your brand')).toHaveTextContent(
+        'Only the workspace owner can approve the brand.'
+      )
+      if (tab === 'profile')
+        expect(card('Brand identity')).toHaveTextContent('Cedar Lane')
+      cleanup()
+    }
   })
 
   it('says plainly when the brand cannot be read', () => {

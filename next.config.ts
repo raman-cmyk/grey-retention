@@ -64,7 +64,7 @@ const oldClientPages: [source: string, destination: string][] = [
   // book and Brand assets under it. The old Copy & Voice address opens the
   // Tone of voice card; the old Store tab (Shopify, hidden in v2) opens
   // Brand as it did; their short stay under Settings opens them too.
-  ['/brand/voice', '/brand#tone'],
+  ['/brand/voice', '/brand?tab=profile#tone'],
   ['/store', '/brand'],
   ['/assets', '/brand/assets'],
   ['/settings/brand', '/brand'],

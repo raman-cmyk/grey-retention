@@ -84,27 +84,31 @@ function FieldValue({
     locked ? 'Kept when redone' : ''
   ].filter(Boolean)
   return (
-    <div className="flex min-w-0 flex-col gap-[var(--space-1)]">
-      <p className="type-label text-[var(--stone)]">
+    <>
+      <dt className="type-label flex flex-col gap-[var(--space-1)] pt-[2px] text-[var(--stone)]">
         {field.label}
         {notes.length ? (
-          <span className="type-caption"> · {notes.join(' · ')}</span>
+          <span className="type-caption">{notes.join(' · ')}</span>
         ) : null}
-      </p>
-      {shown.length === 0 ? (
-        <p className="type-body text-[var(--stone)]">Not set yet</p>
-      ) : shown.length === 1 && field.kind !== 'list' ? (
-        <p className="type-body break-words whitespace-pre-wrap">{shown[0]}</p>
-      ) : (
-        <ul className="flex flex-col gap-[var(--space-1)]">
-          {shown.map((line, i) => (
-            <li key={i} className="type-body break-words">
-              {line}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+      </dt>
+      <dd className="min-w-0">
+        {shown.length === 0 ? (
+          <p className="type-body text-[var(--stone)]">Not set yet</p>
+        ) : shown.length === 1 && field.kind !== 'list' ? (
+          <p className="type-body break-words whitespace-pre-wrap">
+            {shown[0]}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-[var(--space-1)]">
+            {shown.map((line, i) => (
+              <li key={i} className="type-body break-words">
+                {line}
+              </li>
+            ))}
+          </ul>
+        )}
+      </dd>
+    </>
   )
 }
 
@@ -118,22 +122,19 @@ function ReadView({
   assistant: string
 }) {
   const locked = new Set(view.locked)
+  // The Brand page's one grid: label on the left, value beside it.
   return (
-    <div className="grid gap-[var(--space-5)] sm:grid-cols-2">
+    <dl className="grid grid-cols-[200px_minmax(0,1fr)] gap-x-[var(--space-8)] gap-y-[var(--space-6)]">
       {section.fields.map((field) => (
-        <div
+        <FieldValue
           key={field.key}
-          className={field.kind === 'text' ? undefined : 'sm:col-span-2'}
-        >
-          <FieldValue
-            field={field}
-            view={view}
-            locked={locked.has(field.key)}
-            assistant={assistant}
-          />
-        </div>
+          field={field}
+          view={view}
+          locked={locked.has(field.key)}
+          assistant={assistant}
+        />
       ))}
-    </div>
+    </dl>
   )
 }
 
@@ -425,11 +426,11 @@ function ProductTitles({ products }: { products: { title: string }[] }) {
       <div className="flex flex-col gap-[var(--space-1)] rounded-[var(--radius-md)] bg-[var(--mist)] px-[var(--space-4)] py-[var(--space-3)]">
         <p className="type-body-strong">No products yet</p>
         <p className="type-body">
-          Reading products from Klaviyo is not ready yet. For now,{' '}
-          <a href="#catalog" className="font-semibold underline">
-            add products to the catalog
-          </a>{' '}
-          below.
+          Products come from Klaviyo by themselves once it is connected. See{' '}
+          <a href="/brand?tab=products" className="font-semibold underline">
+            Products
+          </a>
+          .
         </p>
       </div>
     )
