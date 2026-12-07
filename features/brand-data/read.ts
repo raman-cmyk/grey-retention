@@ -8,6 +8,8 @@ import type { DesignView } from './design'
 import { readDesignPreferences } from './design-store'
 import { exampleUses, type ExamplesView } from './examples'
 import { readEmailExamples, readSentEmails } from './examples-store'
+import type { GuidelinesView } from './guidelines'
+import { readGuidelineFiles } from './guidelines-store'
 import {
   fromBook,
   hasWords,
@@ -304,6 +306,21 @@ export async function readDesign(
     return await readDesignPreferences(db, tenantId)
   } catch (error) {
     logger.warn('Design preferences unreadable', {
+      code: String((error as { code?: unknown })?.code ?? 'unknown')
+    })
+    return null
+  }
+}
+
+/** BDI-004: the Brand guidelines card's data; null when the read failed (logged). */
+export async function readGuidelines(
+  db: Db,
+  tenantId: string
+): Promise<GuidelinesView | null> {
+  try {
+    return await readGuidelineFiles(db, tenantId)
+  } catch (error) {
+    logger.warn('Brand guidelines unreadable', {
       code: String((error as { code?: unknown })?.code ?? 'unknown')
     })
     return null
