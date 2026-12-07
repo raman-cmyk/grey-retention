@@ -1,4 +1,5 @@
 import type { CompiledTemplate } from './compile'
+import type { Question } from './content'
 import { escapeAttr, escapeText } from './escape'
 import { colorVar } from './css'
 import { popupRuntime } from './runtime'
@@ -17,7 +18,7 @@ import { colorSlots, textSlots, type SlotValues, type TextSlot } from './slots'
  */
 
 /** SHA-256 of `popupRuntime` (base64). `runtime.test.ts` keeps it equal. */
-export const runtimeHash = 'sha256-Fw3F5RxrO+uWhl8TtcjkaDChO/QEEvaPzQZUTzhVgD4='
+export const runtimeHash = 'sha256-w5YvWe49FHhNEJIPu0tAaXdd35PZQKgGU/l69NygHnU='
 
 export type FontFace = {
   family: string
@@ -34,6 +35,8 @@ export type RenderOptions = {
   placeholder: boolean
   sms: boolean
   fontFaces?: FontFace[]
+  /** First-party data: questions asked before the sign-up (none by default). */
+  questions?: Question[]
   /** Preview frames say so on the popup itself. */
   mode: 'preview' | 'live'
 }
@@ -92,10 +95,38 @@ export function popupMarkup(
 <button class="gros-button gros-next${nextClass}" type="button"${reveal.nextClass ? '' : ' hidden'}>${v('nextLabel')}</button>
 </section>`
     : ''
-  const signupHeadingId = reveal ? 'gros-signup-title' : 'gros-title'
-  const layoutOnly = reveal
-    ? ''
-    : `<div class="gros-tpl">${fillSlots(template.html, values)}</div>`
+  const questions = (options.questions ?? []).slice(0, 4)
+  const asks = questions.length > 0
+  const prior = !!reveal || asks
+  const signupHeadingId = prior ? 'gros-signup-title' : 'gros-title'
+  const layout = `<div class="gros-tpl">${fillSlots(template.html, values)}</div>`
+  // The template's layout shows on the first step: the game, else the
+  // questions, else the sign-up itself.
+  const ask = asks
+    ? `<section class="gros-step" data-gros-section="ask" hidden>
+<h2 class="gros-heading" id="${reveal ? 'gros-ask-title' : 'gros-title'}">${v('heading')}</h2>
+<p class="gros-text">${v('body')}</p>
+${reveal ? '' : layout}
+<div class="gros-bar" aria-hidden="true"><span class="gros-bar-fill"></span></div>
+<p class="gros-progress"></p>
+${questions
+  .map(
+    (
+      q,
+      i
+    ) => `<div class="gros-q" data-gros-question="${i}" data-gros-text="${escapeAttr(q.text)}" hidden>
+<h3 class="gros-question" id="gros-q-${i}">${escapeText(q.text)}</h3>
+<div class="gros-options" role="group" aria-labelledby="gros-q-${i}">
+${q.options.map((o) => `<button class="gros-option" type="button" aria-pressed="false">${escapeText(o)}</button>`).join('\n')}
+</div>
+</div>`
+  )
+  .join('\n')}
+<p class="gros-hint">${v('askHint')}</p>
+<button class="gros-back" type="button" hidden>${v('askBackLabel')}</button>
+</section>`
+    : ''
+  const layoutOnly = prior ? '' : layout
   return `<div class="gros-root" data-picks="${reveal ? reveal.picks : 0}" data-reward="${escapeAttr(rewardText)}" data-sms="${options.sms ? 'on' : 'off'}" data-mode="${options.mode}" data-step="">
 <div class="gros-backdrop" data-gros-close="backdrop"></div>
 <div class="gros-dialog${image ? ' gros-has-media' : ''}" role="dialog" aria-modal="true" aria-labelledby="gros-title" tabindex="-1">
@@ -105,9 +136,10 @@ ${image}
 ${badge}
 <div class="gros-logo-wrap">${logo}</div>
 ${game}
+${ask}
 <section class="gros-step" data-gros-section="signup" hidden>
-<h2 class="gros-heading" id="${signupHeadingId}">${v(reveal ? 'signupHeading' : 'heading')}</h2>
-<p class="gros-text">${v(reveal ? 'signupBody' : 'body')}</p>
+<h2 class="gros-heading" id="${signupHeadingId}">${v(prior ? 'signupHeading' : 'heading')}</h2>
+<p class="gros-text">${v(prior ? 'signupBody' : 'body')}</p>
 ${layoutOnly}
 ${rewardText ? `<p class="gros-reward">${escapeText(rewardText)}</p>` : ''}
 <div class="gros-form">
@@ -191,6 +223,16 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .gros-root[data-step="success"] .gros-done-text { display: inline; }
 .gros-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
 .gros-preview-note { margin: 0 0 12px; font-size: 12px; color: var(--gp-muted); }
+.gros-bar { height: 6px; margin: 12px auto 6px; max-width: 320px; border-radius: 999px; background: color-mix(in srgb, var(--gp-primary) 18%, transparent); overflow: hidden; }
+.gros-bar-fill { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--gp-primary); transition: width .3s ease; }
+.gros-progress { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--gp-muted); }
+.gros-question { margin: 4px 0 10px; font-family: ${heading}; font-size: 19px; line-height: 1.25; color: var(--gp-text); }
+.gros-options { display: flex; flex-direction: column; gap: 8px; max-width: 320px; margin: 0 auto; }
+.gros-option { display: block; width: 100%; min-height: 48px; padding: 12px 16px; border: 2px solid color-mix(in srgb, var(--gp-primary) 45%, transparent); border-radius: 12px; background: var(--gp-surface); color: var(--gp-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.gros-option:hover { border-color: var(--gp-primary); }
+.gros-option[aria-pressed="true"] { border-color: var(--gp-primary); background: var(--gp-primary); color: var(--gp-on-primary); }
+.gros-back { margin: 8px auto 0; display: block; min-height: 44px; padding: 8px 12px; border: 0; background: transparent; color: var(--gp-muted); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
+.gros-back[hidden] { display: none; }
 [data-gros-card] { cursor: pointer; border-radius: 8px; }
 [data-gros-card]:focus-visible { outline: 3px solid var(--gp-text); outline-offset: 3px; }
 .gros-root :focus-visible { outline: 3px solid var(--gp-text); outline-offset: 2px; }

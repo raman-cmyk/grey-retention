@@ -40,7 +40,7 @@ select ok(bool_and(relrowsecurity),'row level security is on for every popup tab
     'public.brand_popup_revisions'::regclass,'public.popup_events'::regclass,'public.popup_signups'::regclass);
 select ok(not bool_or(has_function_privilege(r,f,'execute')),'browser roles cannot call '||f)
   from unnest(array['public.popup_public_config(text)','public.record_popup_event(text,text,text,text)',
-    'public.record_popup_signup(text,uuid,text,text,text,boolean,text,text,text,text)','public.finish_popup_signup(uuid,text,text)']) f,
+    'public.record_popup_signup(text,uuid,text,text,text,boolean,text,text,text,text,jsonb)','public.finish_popup_signup(uuid,text,text)']) f,
     unnest(array['anon','authenticated']) r group by f;
 select ok(not bool_or(has_table_privilege('service_role',t,'select')),'the server worker reaches the popup tables only through its commands')
   from unnest(array['public.popup_templates','public.brand_popups','public.popup_signups']) t;

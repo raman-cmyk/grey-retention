@@ -260,6 +260,27 @@ export async function listBrandPopups(db: Db, tenantId: string) {
   })
 }
 
+/** What visitors answered in a popup's questions: counts per answer. */
+export type AnswerCounts = {
+  question: string
+  answers: { answer: string; count: number }[]
+}
+export async function readPopupAnswers(
+  db: Db,
+  tenantId: string,
+  id: string
+): Promise<AnswerCounts[]> {
+  const { data, error } = await untyped(db).rpc('brand_popup_answers', {
+    t: tenantId,
+    popup: id
+  })
+  if (error) {
+    logger.warn('popups.answers_unavailable', { code: error.code })
+    return []
+  }
+  return Array.isArray(data) ? (data as AnswerCounts[]) : []
+}
+
 export async function readBrandPopup(db: Db, tenantId: string, id: string) {
   const { data, error } = await untyped(db)
     .from('brand_popups')

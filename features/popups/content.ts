@@ -45,6 +45,8 @@ export const sourceWords: Record<ValueSource, string> = {
   template_default: 'The style’s default'
 }
 
+export type ContentProblem = { field: string; message: string }
+
 export type PopupOffer =
   | { mode: 'none' }
   | { mode: 'code'; codeId: string; code: string; percent: number }
@@ -78,6 +80,20 @@ export const defaultDisplay: DisplayRules = {
   teaser: true
 }
 
+/**
+ * First-party data: a short question the visitor answers before the
+ * sign-up (what Alia-style popups call a mini quiz). Each answer is stored
+ * with the sign-up and sent to Klaviyo as a profile property named after
+ * the question, so segments and flows can use it the same day.
+ */
+export type Question = { text: string; options: string[] }
+export const questionLimits = {
+  questions: 4,
+  text: 80,
+  options: 6,
+  option: 40
+} as const
+
 export type PopupContent = {
   values: SlotValues
   sources: Partial<Record<SlotKey, ValueSource>>
@@ -87,6 +103,51 @@ export type PopupContent = {
   display: DisplayRules
   origins: string[]
   fontFaces: FontFace[]
+  questions: Question[]
+}
+
+const questionSchema = z.object({
+  text: z.string().trim().min(3).max(questionLimits.text),
+  options: z
+    .array(z.string().trim().min(1).max(questionLimits.option))
+    .min(2)
+    .max(questionLimits.options)
+})
+
+/** Cleans the owner's questions; drops what is unusable and says why. */
+export function parseQuestions(input: unknown): {
+  questions: Question[]
+  problems: ContentProblem[]
+} {
+  const questions: Question[] = []
+  const problems: ContentProblem[] = []
+  const seen = new Set<string>()
+  for (const raw of Array.isArray(input)
+    ? input.slice(0, questionLimits.questions)
+    : []) {
+    const q = questionSchema.safeParse(raw)
+    if (!q.success) {
+      problems.push({
+        field: 'questions',
+        message:
+          'A question needs its words (3 to 80 characters) and 2 to 6 answers of up to 40 characters.'
+      })
+      continue
+    }
+    const key = q.data.text.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    const options = [...new Set(q.data.options)]
+    if (options.length < 2) {
+      problems.push({
+        field: 'questions',
+        message: `“${q.data.text}” needs two different answers.`
+      })
+      continue
+    }
+    questions.push({ text: q.data.text, options })
+  }
+  return { questions, problems }
 }
 
 const path = z
@@ -151,8 +212,6 @@ const listSchema = z.object({
   name: z.string().trim().max(120),
   optIn: z.enum(['single', 'double', 'unknown'])
 })
-
-export type ContentProblem = { field: string; message: string }
 
 /**
  * Reads content from the database or the editor. Never throws: anything
@@ -230,6 +289,8 @@ export function parseContent(input: unknown): {
   }
   const sms =
     o.sms && typeof o.sms === 'object' ? (o.sms as Record<string, unknown>) : {}
+  const asked = parseQuestions(o.questions)
+  problems.push(...asked.problems)
   return {
     content: {
       values,
@@ -239,7 +300,8 @@ export function parseContent(input: unknown): {
       sms: { enabled: sms.enabled === true },
       display: display.success ? display.data : defaultDisplay,
       origins,
-      fontFaces
+      fontFaces,
+      questions: asked.questions
     },
     problems
   }

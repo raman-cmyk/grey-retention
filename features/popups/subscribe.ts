@@ -29,6 +29,8 @@ export type SignupToSend = {
   smsConsent: boolean
   listId: string | null
   tenantId: string
+  /** First-party data the visitor gave: one answer per question asked. */
+  answers: { question: string; answer: string }[]
 }
 
 export type SubscribeOutcome =
@@ -67,6 +69,10 @@ export function subscribeBody(
   withPhone: boolean
 ): Record<string, unknown> {
   const phone = withPhone && signup.smsConsent ? signup.phone : null
+  // Each answer becomes a profile property named after the question, the
+  // way quiz tools feed Klaviyo, so segments and flows can use it at once.
+  const properties: Record<string, string> = {}
+  for (const a of signup.answers.slice(0, 4)) properties[a.question] = a.answer
   return {
     data: {
       type: 'profile-subscription-bulk-create-job',
@@ -79,6 +85,7 @@ export function subscribeBody(
               attributes: {
                 email: signup.email,
                 ...(phone ? { phone_number: phone } : {}),
+                ...(Object.keys(properties).length ? { properties } : {}),
                 subscriptions: {
                   email: { marketing: { consent: 'SUBSCRIBED' } },
                   ...(phone

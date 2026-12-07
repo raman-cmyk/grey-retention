@@ -21,10 +21,6 @@ Code: `features/popups/` (compiler, renderer, runtime, loader, storefront answer
 5. **Save** makes a new version. Versions are immutable: a change is always a new version, never an edit of an old one.
 6. **Publish** a version. Brand owners now see the style in their gallery. Unpublish hides it from the gallery; brand popups already made from it keep working.
 
-### Adding many templates at once (zip)
-
-Under the single-template editor on **New template** there is **Add many from a zip**. Put each popup in its own folder (`spring-sale/index.html`, `spring-sale/style.css`, optional `spring-sale/popup.json` with `title`, `description`, `category`, `tags`, `nextClass`, `colors`, `texts`), or flat as `spring-sale.html` + `spring-sale.css`. Limits: 200 popups, 1,000 files, 10 MB zipped, 1 MB per file; only `.html`, `.htm`, `.css` and `.json` are read. **Check and import** compiles every popup with the same compiler as the single editor and saves the clean ones as **draft** versions (never published by itself). The report lists what was saved (with a link to each), what was refused and why (in the compiler's words), and files that were skipped. **Publish all N drafts from this import** publishes them one by one and reports each outcome. Categories are guessed from the folder name (game, spin, wheel, scratch → Game; exit → Exit intent; newsletter → Newsletter; otherwise Signup) unless `popup.json` says otherwise.
-
 ### Try it as a visitor
 
 The template editor's Preview card has **Try it as a visitor**: the same sandboxed frame with a checklist beside it (Popup opened, Game played or Sign-up form shown, Sign-up sent, Success shown, Closed) and a selector for the simulated sign-up answer (received, duplicate, server error). It runs no network call: the page answers the frame with the exact message the storefront API would send, so the admin can watch the whole flow, including the error wording, before publishing.
@@ -39,6 +35,14 @@ A brand popup remembers the exact template version it was made from. It keeps th
 4. Edit anything else: texts, colours, list, allowed websites, display rules, teaser label, privacy link, consent text. The preview re-renders as you type.
 5. **Save** keeps a draft revision. The website never sees a draft.
 6. **Publish** writes the published payload. Only that payload reaches the storefront.
+
+### Questions: first-party data before the sign-up
+
+Any style can ask up to four one-tap questions before the sign-up (the way quiz-style popup apps such as Alia do it; GROS's own version, no copied branding). The owner's **Questions** card has _Use the suggested questions_ (three brand-named starters: who they shop for, what they want to hear about, how they found the brand) or _Write my own question_; each question has 2 to 6 answers. The seeded **Ask first** style (category Questions, goal chip "Questions") starts with the suggested questions already filled in; other styles start without questions.
+
+What the visitor sees: the headline and intro, a progress bar, one question at a time with big answer buttons, Back, then the sign-up, then the success screen with the code. One tap moves on; nothing is sent until the sign-up. A question without words or with fewer than two answers is left out when saving.
+
+What happens with the answers: the storefront keeps only answers to the popup's own published questions, each with one of its own options (`keptAnswers` and the `record_popup_signup` command both check). They are stored on the sign-up and, when Klaviyo is unlocked, sent in the same subscribe job as **profile properties named after the question** (for example `Who are you shopping for today?` = `A gift`), which is the shape Klaviyo segments and flows read. The owner's Results card shows counts per answer; staff see counts but no email addresses.
 
 Publishing is refused, with the reason in plain words, when:
 
@@ -96,8 +100,9 @@ b. **Klaviyo lists** come from sample data in fake mode. In live mode GROS reads
 c. **Strict storefront CSP.** A store whose own Content-Security-Policy forbids `srcdoc` frames or inline scripts in them may block the popup. The loader removes the frame after 5 seconds and logs a hint in the browser console ("allow the GROS popup frame").
 d. **Brand fonts in previews.** The app's own CSP has `font-src 'self' data:`, so previews inside GROS fall back to system fonts. The live storefront frame loads the brand's `https` fonts.
 e. **Private brand assets.** Logo and photo URLs must be `https` and reachable by any visitor; a private Storage URL will not load on the store.
-f. **No uploaded JavaScript** in v1, in single uploads and zip imports alike (a popup with a `<script>` is refused with the reason). The only interaction is the reviewed "reveal" game (links pointing at elements inside the layout) plus the sign-up and success steps.
+f. **No uploaded JavaScript** in v1 (a popup with a `<script>` is refused with the reason). Questions are GROS's own reviewed step, not template code. The only interaction is the reviewed "reveal" game (links pointing at elements inside the layout) plus the sign-up and success steps.
 g. **Counts** are from deduplicated events; demo and preview frames never count.
 h. **Generated database types were not regenerated** (no Docker in the build session): `features/popups/data.ts` reaches the new tables through a local untyped cast `untyped(db)`. Run `pnpm supabase:types`, then `pnpm format`, after the migration is merged, and replace the cast.
-i. **pgTAP tests** (`supabase/tests/popup_library.test.sql`, 112 checks) run in CI's Database workflow, not locally in the build session.
-j. **Migration number.** `20260914090125_popup_library.sql` is provisional. Right before merging, rename it to the next number after the newest on `main` and re-run `test:db` (D24).
+i. **pgTAP tests** (`supabase/tests/popup_library.test.sql`, 112 checks; `popup_questions.test.sql`, 14 checks) run in CI's Database workflow; in the build session they ran against a plain Postgres 16 with a stub auth schema.
+j. **Migration numbers.** `20260914090125_popup_library.sql` and `20260914090126_popup_questions.sql` are provisional. Right before merging, rename it to the next number after the newest on `main` and re-run `test:db` (D24).
+k. **Answers and Klaviyo.** Answers travel only with the sign-up (one request), so a visitor who answers and never signs up leaves nothing behind. Property names are the question text as written; renaming a question later makes a new property in Klaviyo. No "poll answered" events are sent.

@@ -2,7 +2,7 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
-import type { PopupList } from './content'
+import type { PopupList, Question } from './content'
 import { popupDocument } from './render'
 import type { PopupSubscriber } from './subscribe'
 
@@ -43,6 +43,7 @@ type Payload = {
   teaserLabel: string
   primary: string
   onPrimary: string
+  questions?: Question[]
 }
 
 async function published(db: Rpc, id: string) {
@@ -141,8 +142,34 @@ const signupBody = z.object({
     .string()
     .regex(/^\+[1-9][0-9]{6,14}$/)
     .nullable(),
-  smsConsent: z.boolean()
+  smsConsent: z.boolean(),
+  answers: z
+    .array(
+      z.object({
+        question: z.string().trim().min(1).max(80),
+        answer: z.string().trim().min(1).max(40)
+      })
+    )
+    .max(4)
+    .default([])
 })
+
+/**
+ * Only answers to the questions this popup actually asks, each once, with
+ * one of its own options: nothing else reaches the database or Klaviyo.
+ */
+export function keptAnswers(
+  questions: Question[] | undefined,
+  given: { question: string; answer: string }[]
+): { question: string; answer: string }[] {
+  const out: { question: string; answer: string }[] = []
+  for (const q of questions ?? []) {
+    const a = given.find((g) => g.question === q.text)
+    if (a && q.options.includes(a.answer))
+      out.push({ question: q.text, answer: a.answer })
+  }
+  return out
+}
 
 const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex')
 
@@ -212,6 +239,7 @@ export async function popupSignup(
       body: { error: 'Text messages are not offered here' }
     }
   const email = s.email.toLowerCase()
+  const answers = keptAnswers(p.questions, s.answers)
   const { data, error } = await db.rpc('record_popup_signup', {
     public_id: id,
     submission: s.submissionId,
@@ -222,7 +250,8 @@ export async function popupSignup(
     consent_text: p.consentText,
     sms_consent_text: s.phone ? p.smsConsentText : null,
     origin,
-    ip_hash: sha(`gros-popup:${now.toISOString().slice(0, 10)}:${ip}`)
+    ip_hash: sha(`gros-popup:${now.toISOString().slice(0, 10)}:${ip}`),
+    answers
   })
   if (error) {
     if (error.code === 'PT429')
@@ -260,7 +289,8 @@ export async function popupSignup(
         phone: s.phone,
         smsConsent: s.smsConsent,
         listId: p.list?.id ?? null,
-        tenantId: found.tenant
+        tenantId: found.tenant,
+        answers
       })
       .catch(() => ({
         state: 'failed' as const,

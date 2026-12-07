@@ -17,7 +17,14 @@ import {
   type InstallCheck
 } from './actions'
 import { buildPopup } from './build'
-import { offerLabel, sourceWords, type PopupContent } from './content'
+import {
+  offerLabel,
+  questionLimits,
+  sourceWords,
+  type PopupContent,
+  type Question
+} from './content'
+import { suggestedQuestions } from './brand-values'
 import { Answer, Select, TextArea } from './controls'
 import { OfferChooser } from './offer-chooser'
 import type { PopupEditorView } from './page-model'
@@ -40,13 +47,19 @@ import {
  * allowed websites are in order.
  */
 
-const words: { slot: TextSlot; game?: boolean; long?: boolean }[] = [
+const words: {
+  slot: TextSlot
+  game?: boolean
+  /** Shown when a step comes before the sign-up (a game or questions). */
+  prior?: boolean
+  long?: boolean
+}[] = [
   { slot: 'heading' },
   { slot: 'body', long: true },
   { slot: 'gameHint', game: true },
   { slot: 'nextLabel', game: true },
-  { slot: 'signupHeading', game: true },
-  { slot: 'signupBody', game: true, long: true },
+  { slot: 'signupHeading', prior: true },
+  { slot: 'signupBody', prior: true, long: true },
   { slot: 'emailLabel' },
   { slot: 'submitLabel' },
   { slot: 'successHeading' },
@@ -148,6 +161,20 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
           changes: result.changes ?? []
         })
     })
+
+  const setQuestions = (questions: Question[]) =>
+    change({ ...content, questions })
+  const editQuestion = (i: number, next: Partial<Question>) =>
+    setQuestions(
+      content.questions.map((q, j) => (j === i ? { ...q, ...next } : q))
+    )
+  const optionsText = (q: Question) => q.options.join(', ')
+  const splitOptions = (text: string) =>
+    text
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean)
+      .slice(0, questionLimits.options)
 
   const offerWords =
     content.offer.mode === 'code'
@@ -382,10 +409,128 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
       </Card>
 
       <Card>
+        <h2 className="type-title">Questions</h2>
+        <p className="type-body mt-[var(--space-2)] text-[var(--stone)]">
+          Ask up to {questionLimits.questions} one-tap questions before the
+          sign-up. Each answer is kept with the sign-up and sent to Klaviyo as a
+          profile property named after the question, so you can build segments
+          and flows on it. Leave this empty for a plain sign-up.
+        </p>
+        {content.questions.length === 0 ? (
+          <div className="mt-[var(--space-4)] flex flex-wrap gap-[var(--space-3)]">
+            {!readOnly ? (
+              <>
+                <Button
+                  label="Use the suggested questions"
+                  kind="outline"
+                  size="row"
+                  onClick={() =>
+                    setQuestions(suggestedQuestions(view.brandName))
+                  }
+                />
+                <Button
+                  label="Write my own question"
+                  kind="quiet"
+                  size="row"
+                  onClick={() =>
+                    setQuestions([{ text: '', options: ['', ''] }])
+                  }
+                />
+              </>
+            ) : (
+              <p className="type-body text-[var(--stone)]">
+                This popup asks no questions.
+              </p>
+            )}
+          </div>
+        ) : (
+          <ol className="mt-[var(--space-4)] flex flex-col gap-[var(--space-4)]">
+            {content.questions.map((q, i) => (
+              <li
+                key={i}
+                className="rounded-[var(--radius-md)] bg-[var(--mist)] p-[var(--space-4)]"
+              >
+                <div className="grid grid-cols-1 gap-[var(--space-3)] lg:grid-cols-2">
+                  <Field
+                    label={`Question ${i + 1}`}
+                    maxLength={questionLimits.text}
+                    value={q.text}
+                    disabled={readOnly}
+                    onChange={(e) => editQuestion(i, { text: e.target.value })}
+                  />
+                  <Field
+                    label="Answers, separated by commas (2 to 6)"
+                    value={optionsText(q)}
+                    disabled={readOnly}
+                    onChange={(e) =>
+                      editQuestion(i, {
+                        options: e.target.value
+                          .split(',')
+                          .map((o) =>
+                            o.trimStart().slice(0, questionLimits.option)
+                          )
+                          .slice(0, questionLimits.options)
+                      })
+                    }
+                    onBlur={(e) =>
+                      editQuestion(i, { options: splitOptions(e.target.value) })
+                    }
+                  />
+                </div>
+                {!readOnly ? (
+                  <div className="mt-[var(--space-3)] flex flex-wrap gap-[var(--space-2)]">
+                    <Button
+                      label="Remove this question"
+                      kind="quiet"
+                      size="row"
+                      onClick={() =>
+                        setQuestions(
+                          content.questions.filter((_, j) => j !== i)
+                        )
+                      }
+                    />
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        )}
+        {!readOnly &&
+        content.questions.length > 0 &&
+        content.questions.length < questionLimits.questions ? (
+          <div className="mt-[var(--space-4)]">
+            <Button
+              label="Add a question"
+              kind="outline"
+              size="row"
+              onClick={() =>
+                setQuestions([
+                  ...content.questions,
+                  { text: '', options: ['', ''] }
+                ])
+              }
+            />
+          </div>
+        ) : null}
+        {content.questions.length > 0 ? (
+          <p className="type-caption mt-[var(--space-3)] text-[var(--stone)]">
+            Visitors see one question at a time with a progress bar, can go
+            back, and reach the sign-up after the last answer. A question
+            without words or with fewer than two answers is left out when you
+            save.
+          </p>
+        ) : null}
+      </Card>
+
+      <Card>
         <h2 className="type-title">Words</h2>
         <div className="mt-[var(--space-5)] grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-2">
           {words
-            .filter((w) => reveal || !w.game)
+            .filter(
+              (w) =>
+                (reveal || !w.game) &&
+                (reveal || content.questions.length > 0 || !w.prior)
+            )
             .map((w) =>
               w.long ? (
                 <TextArea
@@ -877,6 +1022,23 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
               {view.stats.requested} sent to Klaviyo
               {view.stats.failed ? `, ${view.stats.failed} failed` : ''}.
             </p>
+            {view.answers.length > 0 ? (
+              <div className="mt-[var(--space-3)]">
+                <h3 className="type-heading">What visitors answered</h3>
+                <dl className="mt-[var(--space-2)] flex flex-col gap-[var(--space-3)]">
+                  {view.answers.map((a) => (
+                    <div key={a.question}>
+                      <dt className="type-body-strong">{a.question}</dt>
+                      {a.answers.map((x) => (
+                        <dd key={x.answer} className="type-body">
+                          {x.answer}: {x.count}
+                        </dd>
+                      ))}
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ) : null}
           </div>
         ) : (
           <p className="type-body mt-[var(--space-2)] text-[var(--stone)]">

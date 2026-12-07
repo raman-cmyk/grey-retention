@@ -111,7 +111,8 @@ export const popupLoader = `(function () {
     } else if (m.type === 'privacy') {
       if (cfg.privacyUrl) window.open(new URL(cfg.privacyUrl, location.origin).toString(), '_blank', 'noopener,noreferrer');
     } else if (m.type === 'submit') {
-      post('/signup', { submissionId: submission, email: String(m.email || ''), phone: m.phone ? String(m.phone) : null, smsConsent: m.smsConsent === true })
+      var answers = Array.isArray(m.answers) ? m.answers.slice(0, 4).map(function (a) { return { question: String((a && a.question) || '').slice(0, 80), answer: String((a && a.answer) || '').slice(0, 40) }; }) : [];
+      post('/signup', { submissionId: submission, email: String(m.email || ''), phone: m.phone ? String(m.phone) : null, smsConsent: m.smsConsent === true, answers: answers })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { status: r.status, body: b }; }); })
         .then(function (r) {
           if (r.status >= 200 && r.status < 300 && r.body.ok) {

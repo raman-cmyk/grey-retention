@@ -1,7 +1,7 @@
 /**
  * POP-001: the reviewed popup runtime. The only script that ever runs in
  * a popup's sandboxed frame (no uploaded JavaScript in v1): it plays the
- * reveal game, moves between the game, signup and success steps, keeps
+ * reveal game and the questions, moves between the game, ask, signup and success steps, keeps
  * keyboard focus inside the popup, and talks to the page that holds the
  * frame through one narrow message contract:
  *
@@ -90,7 +90,40 @@ export const popupRuntime = `(function () {
     card.addEventListener('click', pick);
     card.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') pick(ev); });
   });
-  if (next) next.addEventListener('click', function () { if (picks && picked < picks) return; show('signup'); focusFirst('#gros-email'); });
+  // Questions (first-party data): one at a time, one tap each, Back allowed.
+  var ask = root.querySelector('[data-gros-section="ask"]');
+  var qs = ask ? Array.prototype.slice.call(ask.querySelectorAll('[data-gros-question]')) : [];
+  var progress = ask ? ask.querySelector('.gros-progress') : null;
+  var bar = ask ? ask.querySelector('.gros-bar-fill') : null;
+  var back = ask ? ask.querySelector('.gros-back') : null;
+  var answers = [];
+  var qi = 0;
+  function toSignup() { show('signup'); focusFirst('#gros-email'); }
+  function showQuestion(i) {
+    qi = i;
+    qs.forEach(function (q, j) { q.hidden = j !== i; });
+    root.setAttribute('data-question', String(i));
+    if (progress) progress.textContent = 'Question ' + (i + 1) + ' of ' + qs.length;
+    if (bar) bar.style.width = Math.round((i / qs.length) * 100) + '%';
+    if (back) back.hidden = i === 0;
+    focusFirst('[data-gros-question="' + i + '"] .gros-option');
+  }
+  function startAsk() { show('ask'); showQuestion(0); }
+  qs.forEach(function (q, i) {
+    var text = q.getAttribute('data-gros-text') || '';
+    var options = Array.prototype.slice.call(q.querySelectorAll('.gros-option'));
+    options.forEach(function (b) {
+      b.addEventListener('click', function () {
+        options.forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+        answers[i] = { question: text, answer: (b.textContent || '').trim() };
+        if (bar) bar.style.width = Math.round(((i + 1) / qs.length) * 100) + '%';
+        clearTimeout(timer);
+        timer = setTimeout(function () { if (i + 1 < qs.length) showQuestion(i + 1); else toSignup(); }, reduce ? 0 : 220);
+      });
+    });
+  });
+  if (back) back.addEventListener('click', function () { if (qi > 0) showQuestion(qi - 1); });
+  if (next) next.addEventListener('click', function () { if (picks && picked < picks) return; if (qs.length) startAsk(); else toSignup(); });
   // Signup.
   var email = root.querySelector('#gros-email');
   var phone = root.querySelector('#gros-phone');
@@ -135,7 +168,7 @@ export const popupRuntime = `(function () {
     setBusy(true);
     clearTimeout(timer);
     timer = setTimeout(function () { if (busy) fail('This is taking too long. Check your connection and try again.'); }, 20000);
-    send('submit', { email: e, phone: p || null, smsConsent: smsYes });
+    send('submit', { email: e, phone: p || null, smsConsent: smsYes, answers: answers.filter(Boolean) });
   }
   if (submit) submit.addEventListener('click', doSubmit);
   [email, phone].forEach(function (input) {
@@ -181,8 +214,8 @@ export const popupRuntime = `(function () {
     if (m.type === 'result') result(m);
     else if (m.type === 'open') focusFirst();
   });
-  show(picks > 0 ? 'game' : 'signup');
+  if (picks > 0) show('game'); else if (qs.length) startAsk(); else show('signup');
   if (next && picks > 0) { next.disabled = true; next.setAttribute('aria-hidden', 'true'); }
-  focusFirst();
+  if (!qs.length || picks > 0) focusFirst();
   send('ready');
 })();`

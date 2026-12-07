@@ -5,6 +5,7 @@ import {
   defaultDisplay,
   type PopupContent,
   type PopupList,
+  type Question,
   type ValueSource
 } from './content'
 import type { FontFace } from './render'
@@ -87,9 +88,36 @@ export function likelyList(lists: readonly PopupList[]): PopupList | null {
   return named ?? null
 }
 
+/**
+ * Brand-aligned starter questions for a first-party data popup. Plain,
+ * answerable in one tap, and useful for segments: who they shop for, what
+ * they want to hear about, how they found the brand. The owner edits them.
+ */
+export function suggestedQuestions(brandName: string): Question[] {
+  const name = brandName.trim() || 'us'
+  return [
+    {
+      text: 'Who are you shopping for today?',
+      options: ['Myself', 'A gift', 'Both']
+    },
+    {
+      text: `What would you like to hear about from ${name}?`.slice(0, 80),
+      options: ['New arrivals', 'Deals and offers', 'Tips and guides']
+    },
+    {
+      text: `How did you find ${name}?`.slice(0, 80),
+      options: ['Social media', 'A friend', 'Search', 'An ad', 'Other']
+    }
+  ]
+}
+
 export function generateContent(
   template: CompiledTemplate,
-  brand: BrandInputs
+  brand: BrandInputs,
+  options: {
+    /** A first-party data style: start with the suggested questions. */
+    askFirst?: boolean
+  } = {}
 ): {
   content: PopupContent
   missing: Missing[]
@@ -252,6 +280,26 @@ export function generateContent(
       fix: { label: 'Add it below', href: '#origins' as Route }
     })
 
+  const questions = options.askFirst ? suggestedQuestions(name) : []
+  if (questions.length) {
+    set(
+      'heading',
+      (code
+        ? `Answer ${questions.length} quick questions to unlock your reward`
+        : `Help ${name} get to know you`
+      ).slice(0, 80),
+      'brand_name'
+    )
+    set(
+      'body',
+      `A few taps so we only send you what you care about${code ? ', then your reward' : ''}.`.slice(
+        0,
+        240
+      ),
+      'brand_name'
+    )
+  }
+
   return {
     content: {
       values,
@@ -261,7 +309,8 @@ export function generateContent(
       sms: { enabled: false },
       display: defaultDisplay,
       origins: origin ? [origin] : [],
-      fontFaces
+      fontFaces,
+      questions
     },
     missing
   }

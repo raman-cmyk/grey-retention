@@ -8,6 +8,7 @@ import type { PopupContent } from './content'
 import {
   approvedCodes,
   listBrandPopups,
+  readPopupAnswers,
   readBrandInputs,
   readBrandPopup,
   readGallery,
@@ -160,16 +161,18 @@ export async function popupEditorPage(
   const client = await db()
   const found = await readBrandPopup(client, context.tenantId, id)
   if (!found || !found.version) return null
-  const [inputs, codes, photos, fonts, stats, origin] = await Promise.all([
-    readBrandInputs(client, context.tenantId, context),
-    approvedCodes(client, context.tenantId),
-    readPhotoLibrary(client, context.tenantId).catch(() => []),
-    brandFonts(client, context.tenantId).catch(() => []),
-    listBrandPopups(client, context.tenantId).then(
-      (all) => all.find((p) => p.popup.id === id)?.stats ?? null
-    ),
-    appOrigin()
-  ])
+  const [inputs, codes, photos, fonts, stats, origin, answers] =
+    await Promise.all([
+      readBrandInputs(client, context.tenantId, context),
+      approvedCodes(client, context.tenantId),
+      readPhotoLibrary(client, context.tenantId).catch(() => []),
+      brandFonts(client, context.tenantId).catch(() => []),
+      listBrandPopups(client, context.tenantId).then(
+        (all) => all.find((p) => p.popup.id === id)?.stats ?? null
+      ),
+      appOrigin(),
+      readPopupAnswers(client, context.tenantId, id)
+    ])
   const blockers = publishBlockers(
     found.version.compiled,
     found.popup.content,
@@ -208,6 +211,7 @@ export async function popupEditorPage(
     stateWords: stateWords(found.popup),
     counts: countWords(stats),
     stats,
+    answers,
     attention: attention(found.popup.content, blockers),
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
     embedSrc: `${origin}/api/popups/v1/embed`

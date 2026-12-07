@@ -14,9 +14,18 @@ const { popupLoader } = await import(R + 'loader.ts')
 const { popupConfig, popupEvent, popupSignup, corsHeaders } = await import(
   R + 'public.ts'
 )
-const { fakeSubscriber } = await import(R + 'subscribe.ts')
+// A subscriber that keeps sign-ups in the harness (the real one reaches the
+// Klaviyo client, whose TypeScript the plain Node loader cannot strip).
+const fakeSubscriber = {
+  subscribe: async () => ({
+    state: 'held' as const,
+    detail: 'Kept in the test storefront; nothing was sent.'
+  })
+}
 const { compileTemplate, suggestSchema } = await import(R + 'compile.ts')
-const { generateContent } = await import(R + 'brand-values.ts')
+const { generateContent, suggestedQuestions } = await import(
+  R + 'brand-values.ts'
+)
 const { publishPayload, publishBlockers } = await import(R + 'build.ts')
 const { nineCardHtml, nineCardCss } = await import(R + 'samples/nine-card.ts')
 
@@ -66,6 +75,12 @@ const blockers = publishBlockers(
 )
 if (blockers.length) throw new Error(JSON.stringify(blockers))
 const goodPayload = publishPayload(template, content, brand.brandName)
+// First-party data: the same style with three questions before the sign-up.
+const askPayload = publishPayload(
+  template,
+  { ...content, questions: suggestedQuestions(brand.brandName) },
+  brand.brandName
+)
 const smsPayload = publishPayload(
   template,
   { ...content, sms: { enabled: true } },
@@ -111,6 +126,16 @@ const popups = new Map<string, Row>([
     }
   ],
   [
+    'gp_' + 'e'.repeat(32),
+    {
+      status: 'published',
+      payload: askPayload,
+      tenant: 't1',
+      id: 'p5',
+      revision: 1
+    }
+  ],
+  [
     'gp_' + 'c'.repeat(32),
     {
       status: 'paused',
@@ -141,6 +166,7 @@ type Signup = {
   ipHash: string
   phone: string | null
   sms: boolean
+  answers: { question: string; answer: string }[]
   state: string
   detail?: string
   at: number
@@ -209,6 +235,7 @@ const db = {
         ipHash: a.ip_hash,
         phone: a.phone,
         sms: a.sms_consent,
+        answers: Array.isArray(a.answers) ? a.answers : [],
         state: 'received',
         at: Date.now()
       }
@@ -266,13 +293,14 @@ http
         200,
         {
           signups: signups.map(
-            ({ email, state, detail, phone, sms, popup }) => ({
+            ({ email, state, detail, phone, sms, popup, answers }) => ({
               email,
               state,
               detail,
               phone,
               sms,
-              popup
+              popup,
+              answers
             })
           ),
           events: [...events]
@@ -354,7 +382,9 @@ http
         ? 'gp_' + 'c'.repeat(32)
         : path.startsWith('/sms')
           ? 'gp_' + 'd'.repeat(32)
-          : 'gp_' + 'a'.repeat(32)
+          : path.startsWith('/ask')
+            ? 'gp_' + 'e'.repeat(32)
+            : 'gp_' + 'a'.repeat(32)
     const headers: Record<string, string> = {
       'content-type': 'text/html; charset=utf-8'
     }

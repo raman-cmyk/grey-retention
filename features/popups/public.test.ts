@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn(), info: vi.fn() } }))
 
-const { corsHeaders, popupConfig, popupEvent, popupSignup } =
+const { corsHeaders, keptAnswers, popupConfig, popupEvent, popupSignup } =
   await import('./public')
 const { fakeSubscriber, klaviyoSubscriber } = await import('./subscribe')
 
@@ -275,7 +275,8 @@ describe('subscriber adapters', () => {
       phone: null,
       smsConsent: false,
       listId: 'L',
-      tenantId: 't'
+      tenantId: 't',
+      answers: []
     }
     expect((await fakeSubscriber.subscribe(signup)).state).toBe('held')
     // The lock is on by default; the real adapter holds without touching the db.
@@ -288,5 +289,72 @@ describe('subscriber adapters', () => {
       }
     } as unknown as Parameters<typeof klaviyoSubscriber>[0]
     expect((await klaviyoSubscriber(db).subscribe(signup)).state).toBe('held')
+  })
+})
+
+describe('first-party answers', () => {
+  const questions = [
+    { text: 'Who are you shopping for today?', options: ['Myself', 'A gift'] },
+    { text: 'How did you find us?', options: ['Search', 'A friend'] }
+  ]
+
+  it('keeps only answers to the popup’s own questions, with one of their options, once each', () => {
+    expect(
+      keptAnswers(questions, [
+        { question: 'How did you find us?', answer: 'A friend' },
+        { question: 'How did you find us?', answer: 'Search' },
+        { question: 'Who are you shopping for today?', answer: 'Everyone' },
+        { question: 'What is your salary?', answer: 'A lot' }
+      ])
+    ).toEqual([{ question: 'How did you find us?', answer: 'A friend' }])
+    expect(keptAnswers(undefined, [{ question: 'x', answer: 'y' }])).toEqual([])
+  })
+
+  it('stores the kept answers with the sign-up and hands them to the subscriber', async () => {
+    const subscribe = vi.fn(async () => ({
+      state: 'requested' as const,
+      detail: 'ok'
+    }))
+    const db = fakeDb({
+      config: live({ questions }),
+      signup: { data: { id: 's1', new: true, state: 'received' } }
+    })
+    const answer = await popupSignup(
+      db,
+      id,
+      shop,
+      '1.1.1.1',
+      form({
+        answers: [
+          { question: 'Who are you shopping for today?', answer: 'A gift' },
+          { question: 'Made up', answer: 'Nope' }
+        ]
+      }),
+      { subscribe }
+    )
+    expect(answer.status).toBe(200)
+    const kept = [
+      { question: 'Who are you shopping for today?', answer: 'A gift' }
+    ]
+    expect(
+      db.calls.find((c) => c.fn === 'record_popup_signup')!.args.answers
+    ).toEqual(kept)
+    expect(subscribe).toHaveBeenCalledWith(
+      expect.objectContaining({ answers: kept })
+    )
+  })
+
+  it('refuses malformed answers before touching the database', async () => {
+    const db = fakeDb({ config: live({ questions }) })
+    const answer = await popupSignup(
+      db,
+      id,
+      shop,
+      '1.1.1.1',
+      form({ answers: [{ question: 'x'.repeat(81), answer: 'y' }] }),
+      fakeSubscriber
+    )
+    expect(answer.status).toBe(400)
+    expect(db.calls.map((c) => c.fn)).not.toContain('record_popup_signup')
   })
 })

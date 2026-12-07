@@ -87,6 +87,7 @@ export function buildPopup(
       template.boundSlots.includes('offerValue'),
     sms: content.sms.enabled,
     fontFaces: content.fontFaces,
+    questions: content.questions,
     mode: options.mode
   }
   const markup = popupMarkup(template, values, renderOptions)
@@ -129,6 +130,7 @@ export function publishPayload(
     smsConsentText: content.sms.enabled ? content.values.smsConsentText : null,
     teaserLabel: content.values.teaserLabel,
     primary: content.values.primary,
-    onPrimary: content.values.onPrimary
+    onPrimary: content.values.onPrimary,
+    questions: content.questions
   }
 }

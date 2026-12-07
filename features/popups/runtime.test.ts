@@ -227,3 +227,56 @@ describe('the reviewed runtime (in a test page)', () => {
     expect(sent.at(-1)).toMatchObject({ type: 'close', reason: 'done' })
   })
 })
+
+describe('the questions step', () => {
+  const asked = content({
+    questions: [
+      { text: 'Who are you shopping for?', options: ['Myself', 'A gift'] },
+      { text: 'How did you find us?', options: ['Search', 'A friend'] }
+    ]
+  })
+
+  it('renders one block per question with its options, between the game and the sign-up', () => {
+    const { markup } = buildPopup(template, asked, {
+      brandName: 'Test',
+      mode: 'preview'
+    })
+    const game = markup.indexOf('data-gros-section="game"')
+    const ask = markup.indexOf('data-gros-section="ask"')
+    const signup = markup.indexOf('data-gros-section="signup"')
+    expect(game).toBeGreaterThan(-1)
+    expect(ask).toBeGreaterThan(game)
+    expect(signup).toBeGreaterThan(ask)
+    expect(markup.match(/data-gros-question="\d"/g)).toHaveLength(2)
+    expect(markup.match(/class="gros-option"/g)).toHaveLength(4)
+    expect(markup).toContain('data-gros-text="Who are you shopping for?"')
+    expect(markup).toContain('class="gros-progress"')
+    expect(markup).toContain('class="gros-back"')
+  })
+
+  it('escapes the owner’s words and renders nothing when there are no questions', () => {
+    const hostile = content({
+      questions: [
+        { text: '<img src=x onerror=alert(1)>', options: ['"a"', "<b>'b'</b>"] }
+      ]
+    })
+    const { markup } = buildPopup(template, hostile, {
+      brandName: 'Test',
+      mode: 'preview'
+    })
+    expect(markup).not.toContain('<img src=x')
+    expect(markup).toContain('&lt;img src=x onerror=alert(1)&gt;')
+    expect(markup).not.toContain('<b>')
+    const plain = buildPopup(template, content(), {
+      brandName: 'Test',
+      mode: 'preview'
+    })
+    expect(plain.markup).not.toContain('data-gros-section="ask"')
+  })
+
+  it('drives them in the runtime and sends the answers with the sign-up', () => {
+    expect(popupRuntime).toContain('data-gros-section="ask"')
+    expect(popupRuntime).toContain('answers: answers.filter(Boolean)')
+    expect(popupRuntime).toContain("'Question ' + (i + 1) + ' of ' + qs.length")
+  })
+})

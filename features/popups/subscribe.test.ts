@@ -32,7 +32,11 @@ const signup: SignupToSend = {
   phone: '+15555550123',
   smsConsent: true,
   listId: 'LIST1',
-  tenantId: '00000000-0000-4000-8000-00000000000a'
+  tenantId: '00000000-0000-4000-8000-00000000000a',
+  answers: [
+    { question: 'Who are you shopping for today?', answer: 'A gift' },
+    { question: 'How did you find us?', answer: 'A friend' }
+  ]
 }
 
 type Sent = { method: string; url: string; body: unknown }
@@ -98,11 +102,28 @@ describe('the subscribe job body', () => {
     expect(body.data.attributes.profiles.data[0]!.attributes).toEqual({
       email: 'visitor@example.com',
       phone_number: '+15555550123',
+      properties: {
+        'Who are you shopping for today?': 'A gift',
+        'How did you find us?': 'A friend'
+      },
       subscriptions: {
         email: { marketing: { consent: 'SUBSCRIBED' } },
         sms: { marketing: { consent: 'SUBSCRIBED' } }
       }
     })
+  })
+
+  it('sends no properties when the popup asked nothing', () => {
+    const attributes = (
+      subscribeBody({ ...signup, answers: [] }, true) as {
+        data: {
+          attributes: {
+            profiles: { data: { attributes: Record<string, unknown> }[] }
+          }
+        }
+      }
+    ).data.attributes.profiles.data[0]!.attributes
+    expect(attributes).not.toHaveProperty('properties')
   })
 
   it('never sends the phone or SMS consent without the separate SMS tick', () => {

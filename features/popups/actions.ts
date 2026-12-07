@@ -283,6 +283,14 @@ export async function duplicateTemplate(
 // ------------------------------------------------------------------ brand
 
 /** "Use this style": the brand's own draft, generated from its brand data. */
+/** A style meant for first-party data starts with GROS's suggested questions. */
+export function asksFirst(template: { category: string; tags: string[] }) {
+  return (
+    template.category.trim().toLowerCase() === 'questions' ||
+    template.tags.some((t) => /question|quiz/i.test(t))
+  )
+}
+
 export async function chooseStyle(templateId: string): Promise<ActionAnswer> {
   const session = await editorSession()
   if ('error' in session) return { error: session.error }
@@ -294,7 +302,9 @@ export async function chooseStyle(templateId: string): Promise<ActionAnswer> {
   if (!chosen)
     return { error: 'This style is no longer available. Reload the page.' }
   const inputs = await readBrandInputs(db, context.tenantId, context)
-  const { content } = generateContent(chosen.version.compiled, inputs)
+  const { content } = generateContent(chosen.version.compiled, inputs, {
+    askFirst: asksFirst(chosen.template)
+  })
   const { data, error } = await untyped(db).rpc('create_brand_popup', {
     t: context.tenantId,
     template: templateId,
@@ -499,7 +509,11 @@ export async function brandStyleReset(
   if (!found?.version)
     return { error: 'This popup could not be read. Reload the page.' }
   const inputs = await readBrandInputs(db, context.tenantId, context)
-  const fresh = generateContent(found.version.compiled, inputs).content
+  const fresh = {
+    ...generateContent(found.version.compiled, inputs).content,
+    // A brand-style reset keeps the owner's own questions.
+    questions: found.popup.content.questions
+  }
   // Settings that are not brand style stay as the owner set them.
   const content = {
     ...found.popup.content,

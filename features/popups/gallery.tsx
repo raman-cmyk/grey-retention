@@ -40,10 +40,11 @@ export type GalleryItem = {
 }
 
 /** The goals an owner browses by; a style can serve more than one. */
-export type Goal = 'welcome' | 'game' | 'newsletter' | 'exit'
+export type Goal = 'welcome' | 'game' | 'questions' | 'newsletter' | 'exit'
 export const goals: { id: Goal; label: string }[] = [
   { id: 'welcome', label: 'Welcome offer' },
   { id: 'game', label: 'Game' },
+  { id: 'questions', label: 'Questions' },
   { id: 'newsletter', label: 'Newsletter' },
   { id: 'exit', label: 'Exit intent' }
 ]
@@ -52,7 +53,9 @@ export const goals: { id: Goal; label: string }[] = [
 export function goalsOf(item: Pick<GalleryItem, 'category' | 'tags'>): Goal[] {
   const out = new Set<Goal>()
   if (item.category.trim().toLowerCase() === 'game') out.add('game')
+  if (item.category.trim().toLowerCase() === 'questions') out.add('questions')
   for (const tag of item.tags.map((t) => t.toLowerCase())) {
+    if (tag.includes('question') || tag.includes('quiz')) out.add('questions')
     if (tag.includes('welcome')) out.add('welcome')
     if (tag.includes('exit')) out.add('exit')
     if (tag.includes('newsletter')) out.add('newsletter')
