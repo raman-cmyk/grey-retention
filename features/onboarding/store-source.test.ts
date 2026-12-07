@@ -618,6 +618,8 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       ['klaviyo_history', 'eq', 'tenant_id', tenantId],
       ['brand_voice_samples', 'eq', 'tenant_id', tenantId],
       ['brand_never_words', 'eq', 'tenant_id', tenantId],
+      // BDI-002: the emails the owner marked.
+      ['brand_email_examples', 'eq', 'tenant_id', tenantId],
       ['brand_photo_sets', 'eq', 'tenant_id', tenantId],
       // Pick #3: the website's fonts (`brandFonts` checks the website).
       ['brand_profiles', 'eq', 'tenant_id', tenantId],
@@ -823,6 +825,75 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
     ]) {
       const { db } = fakeDb({ catalog_status: status(), ...own, ...answers })
       expect((await ownStoreSource(db).read(tenantId)).neverWords).toBe(
+        undefined
+      )
+    }
+  })
+
+  it('gives the writers the owner’s example emails of the same history only (BDI-002)', async () => {
+    const sentEmail = (id: string) => ({
+      id,
+      campaignId: null,
+      name: null,
+      subject: 'A note',
+      preview: null,
+      sentAt: '2026-10-01T10:00:00.000Z',
+      offer: false,
+      collecting: false,
+      abTest: false,
+      strategy: 'static',
+      recipients: null,
+      opens: null,
+      clicks: null,
+      orders: null,
+      revenue: null,
+      revenuePerRecipient: null,
+      openRate: null,
+      clickRate: null,
+      unsubscribeRate: null
+    })
+    const history = (live: boolean) => ({
+      data: { live, sent: ['MsgA01', 'MsgA02'].map(sentEmail) },
+      error: null
+    })
+    const example = (ref: string, verdict: string, reason: string) => ({
+      id: `00000000-0000-4000-8000-0000000e${ref.slice(-4)}`,
+      ref,
+      subject: `Subject ${ref}`,
+      sent_at: '2026-10-01T10:00:00Z',
+      verdict,
+      reason
+    })
+    const examples = {
+      data: [
+        example('MsgA01', 'like', 'Short and personal'),
+        example('MsgA02', 'never', 'Too loud'),
+        // Not in this history (an older read, another account): left out.
+        example('MsgZZZ9', 'like', 'Old one')
+      ],
+      error: null
+    }
+    const live = fakeDb({
+      catalog_status: status(),
+      ...own,
+      klaviyo_history: history(true),
+      brand_email_examples: examples
+    })
+    expect(
+      (await ownStoreSource(live.db).read(tenantId)).ownerExamples
+    ).toEqual({
+      likes: [{ subject: 'Subject MsgA01', why: 'Short and personal' }],
+      never: [{ subject: 'Subject MsgA02', why: 'Too loud' }]
+    })
+    // The sample account's history on a live store, no history, or an
+    // unreadable list: none.
+    for (const answers of <Record<string, Answer>[]>[
+      { klaviyo_history: history(false), brand_email_examples: examples },
+      { brand_email_examples: examples },
+      { klaviyo_history: history(true), brand_email_examples: failed }
+    ]) {
+      const { db } = fakeDb({ catalog_status: status(), ...own, ...answers })
+      expect((await ownStoreSource(db).read(tenantId)).ownerExamples).toBe(
         undefined
       )
     }

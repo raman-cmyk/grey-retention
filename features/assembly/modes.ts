@@ -24,6 +24,7 @@ import {
   writerRules,
   customerWordsRules,
   neverWordsRules,
+  ownerExamplesRules,
   writtenSchema,
   type Assembled,
   type CopyFeedback,
@@ -234,6 +235,7 @@ export function fixedWriterRequest(
     ...writerRules,
     ...customerWordsRules(input),
     ...neverWordsRules(input),
+    ...ownerExamplesRules(input),
     ...(keepAngle
       ? [`${strategyRule} Keep that structure, in the client's own voice.`]
       : []),

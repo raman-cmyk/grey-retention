@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
-import { countedFindings, readCoverage, readCoverageInput } from './read'
+import {
+  countedFindings,
+  readCoverage,
+  readCoverageInput,
+  readExamples
+} from './read'
 
 /**
  * BDI-001: the checklist's reads apply the Brand book's rules: sample
@@ -218,6 +223,75 @@ describe('readCoverage', () => {
     const { client } = db(answers(real, 'brand_findings'))
     expect(await readCoverage(client, tenant, Promise.resolve(null))).toBeNull()
     expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]![0])).toContain('"code":"42501"')
+  })
+})
+
+describe('readExamples (BDI-002)', () => {
+  const examples = [
+    {
+      id: 'e1',
+      ref: 'MSG1',
+      subject: 'Hello',
+      sent_at: '2026-11-01T10:00:00Z',
+      verdict: 'like',
+      reason: 'Warm'
+    },
+    {
+      id: 'e2',
+      ref: 'GONE',
+      subject: 'Old',
+      sent_at: null,
+      verdict: 'never',
+      reason: 'Too loud'
+    },
+    { id: 'e3', ref: 'BAD', verdict: 'maybe' }
+  ]
+  const history = {
+    sent: [
+      { id: 'MSG1', subject: 'Hello', sentAt: '2026-11-01T10:00:00Z' },
+      { id: 'MSG2', subject: 'New', sentAt: '2026-11-20T10:00:00.000Z' },
+      { id: 'bad id!', subject: 'Skip', sentAt: '2026-11-21T10:00:00Z' }
+    ]
+  }
+
+  it('marks which examples the writers read, and lists the sent emails newest first', async () => {
+    const { client } = db((call) => ({
+      data:
+        call.table === 'brand_email_examples'
+          ? examples
+          : call.table === 'klaviyo_history'
+            ? history
+            : null,
+      error: null
+    }))
+    const view = await readExamples(client, tenant)
+    expect(view!.examples.map((e) => [e.id, e.use])).toEqual([
+      ['e1', 'used'],
+      ['e2', 'gone']
+    ])
+    expect(view!.choices.map((c) => c.id)).toEqual(['MSG2', 'MSG1'])
+  })
+
+  it('treats a history with no sent list as none', async () => {
+    const { client } = db((call) => ({
+      data: call.table === 'klaviyo_history' ? { sent: 'x' } : [],
+      error: null
+    }))
+    expect(await readExamples(client, tenant)).toEqual({
+      examples: [],
+      choices: []
+    })
+  })
+
+  it('gives null, and logs only a code, when a read fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { client } = db((call) =>
+      call.table === 'klaviyo_history'
+        ? { data: null, error: { code: '42501' } }
+        : { data: [], error: null }
+    )
+    expect(await readExamples(client, tenant)).toBeNull()
     expect(String(warn.mock.calls[0]![0])).toContain('"code":"42501"')
   })
 })

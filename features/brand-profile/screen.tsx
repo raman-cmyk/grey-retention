@@ -10,6 +10,7 @@ import { Status } from '@/components/gros/status'
 import { ErrorState } from '@/components/gros/states'
 import { brandAction } from '@/features/brand/actions'
 import { BrandDataCard } from '@/features/brand-data/card'
+import { ExamplesCard } from '@/features/brand-data/examples-card'
 import { onboardingAction } from '@/features/onboarding/actions'
 import { formatBrandDate, formatBrandDateTime } from '@/lib/brand-time'
 import { futureIso } from '@/lib/time'
@@ -105,6 +106,12 @@ export function BrandScreen({
             input={view.coverage}
             owner={view.owner}
             assistant={assistant}
+          />
+          <ExamplesCard
+            view={view.examples}
+            editor={view.exampleEditor}
+            assistant={assistant}
+            timezone={view.timezone}
           />
           <ProfileCard
             owner={view.owner}
