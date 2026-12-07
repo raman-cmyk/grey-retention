@@ -6,10 +6,12 @@ import { listCorrections } from '@/features/onboarding/brand-book-corrections'
 import type { CoverageInput } from '@/features/brand-data/coverage'
 import type { DesignView } from '@/features/brand-data/design'
 import type { ExamplesView } from '@/features/brand-data/examples'
+import type { GuidelinesView } from '@/features/brand-data/guidelines'
 import {
   readCoverage,
   readDesign,
-  readExamples
+  readExamples,
+  readGuidelines
 } from '@/features/brand-data/read'
 import { brandBookView, type BookRow, type BrandBookView } from './book-view'
 import {
@@ -91,6 +93,8 @@ export type BrandPageView =
       brandEditor: boolean
       /** BDI-003: the Design preferences card; null when unreadable. */
       design: DesignView | null
+      /** BDI-004: the Brand guidelines card; null when unreadable. */
+      guidelines: GuidelinesView | null
     }
 
 type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>
@@ -139,25 +143,34 @@ export async function brandPage(): Promise<BrandPageView> {
   if (!data || !db) return unavailable(owner)
   const t = context.tenantId
   const bookRead = latestBook(db, t)
-  const [profile, events, book, rewrite, coverage, examples, design] =
-    await Promise.all([
-      brandProfileData(t, data.brand),
-      db
-        .from('brand_events')
-        .select('id,revision,action,created_at')
-        .eq('tenant_id', t)
-        .order('created_at', { ascending: false })
-        .limit(20),
-      bookRead,
-      latestRewrite(db, t),
-      readCoverage(
-        db,
-        t,
-        bookRead.then((b) => b.row?.content ?? null)
-      ),
-      readExamples(db, t),
-      readDesign(db, t)
-    ])
+  const [
+    profile,
+    events,
+    book,
+    rewrite,
+    coverage,
+    examples,
+    design,
+    guidelines
+  ] = await Promise.all([
+    brandProfileData(t, data.brand),
+    db
+      .from('brand_events')
+      .select('id,revision,action,created_at')
+      .eq('tenant_id', t)
+      .order('created_at', { ascending: false })
+      .limit(20),
+    bookRead,
+    latestRewrite(db, t),
+    readCoverage(
+      db,
+      t,
+      bookRead.then((b) => b.row?.content ?? null)
+    ),
+    readExamples(db, t),
+    readDesign(db, t),
+    readGuidelines(db, t)
+  ])
   const rows = profile?.sections ?? []
   return {
     state: 'ready',
@@ -214,10 +227,12 @@ export async function brandPage(): Promise<BrandPageView> {
           (e) => e.verdict === 'never' && e.use === 'used'
         ).length
       },
-      design
+      design,
+      guidelines: guidelines && { files: guidelines.files.length }
     },
     examples,
     design,
+    guidelines,
     brandEditor: ['owner', 'admin'].includes(context.tenantRole)
   }
 }

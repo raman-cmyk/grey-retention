@@ -17,7 +17,9 @@ vi.mock('@/features/onboarding/actions', () => ({
 vi.mock('@/features/brand-data/actions', () => ({
   saveDesignPreferences: vi.fn(async () => ({})),
   markEmailExample: vi.fn(async () => ({})),
-  removeEmailExample: vi.fn(async () => ({}))
+  removeEmailExample: vi.fn(async () => ({})),
+  uploadGuidelineFile: vi.fn(async () => ({})),
+  removeGuidelineFile: vi.fn(async () => ({}))
 }))
 
 import { brandAction } from '@/features/brand/actions'
@@ -120,6 +122,7 @@ function view(
     examples: null,
     brandEditor: true,
     design: null,
+    guidelines: null,
     ...over
   }
 }

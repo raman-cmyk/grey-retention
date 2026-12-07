@@ -55,6 +55,7 @@ const full: CoverageInput = {
   owner: { positioning: 'approved', voice: 'approved' },
   book: { voice: 3, customersWho: 2 },
   examples: { likes: 2, never: 1 },
+  guidelines: { files: 1 },
   design: {
     prefs: { style: 'pictures', photos: 'framed', textEmails: 'auto' },
     saved: true
@@ -85,11 +86,13 @@ describe('coverage', () => {
     const later = all.filter((i) => i.state === 'later')
     expect(c.total).toBe(all.length - later.length)
     // Offers seen and reasons to buy read are only part of what is needed.
+    // An uploaded guidelines file is not read yet (BDI-004).
     expect(all.filter((i) => i.state === 'partial').map((i) => i.key)).toEqual([
+      'guidelines',
       'promotions',
       'claims'
     ])
-    expect(c.found).toBe(c.total - 2)
+    expect(c.found).toBe(c.total - 3)
     expect(later.map((i) => i.key)).toEqual(
       expect.arrayContaining(['cutouts', 'bundles', 'socials', 'ad_account'])
     )
@@ -301,6 +304,34 @@ describe('design preferences (BDI-003)', () => {
     expect(items({ ...empty, design: null }).design_preferences).toMatchObject({
       state: 'missing',
       detail: 'Could not be read just now'
+    })
+  })
+})
+
+describe('brand guidelines file (BDI-004)', () => {
+  it('is only some until it is read, and missing with a place to upload', () => {
+    expect(items({ ...empty, guidelines: { files: 1 } }).guidelines).toEqual({
+      key: 'guidelines',
+      label: 'Brand guidelines file',
+      state: 'partial',
+      detail: '1 file uploaded: GROS does not read it yet',
+      fix: { href: '/brand#guidelines', label: 'Upload' }
+    })
+    expect(
+      items({ ...empty, guidelines: { files: 2 } }).guidelines?.detail
+    ).toBe('2 files uploaded: GROS does not read them yet')
+    expect(
+      items({ ...empty, guidelines: { files: 0 } }).guidelines
+    ).toMatchObject({
+      state: 'missing',
+      detail:
+        'Not uploaded yet: add the PDF your designer made, if you have one',
+      fix: { href: '/brand#guidelines', label: 'Upload' }
+    })
+    expect(items({ ...empty, guidelines: null }).guidelines).toMatchObject({
+      state: 'missing',
+      detail: 'Could not be read just now',
+      fix: null
     })
   })
 })

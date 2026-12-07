@@ -8,7 +8,8 @@ import {
   readCoverage,
   readCoverageInput,
   readDesign,
-  readExamples
+  readExamples,
+  readGuidelines
 } from './read'
 
 /**
@@ -327,5 +328,42 @@ describe('readDesign (BDI-003)', () => {
     const { client } = db(() => ({ data: null, error: { code: '42501' } }))
     expect(await readDesign(client, tenant)).toBeNull()
     expect(String(warn.mock.calls[0]![0])).toContain('"code":"42501"')
+  })
+})
+
+describe('readGuidelines (BDI-004)', () => {
+  it('lists the workspace files, newest first', async () => {
+    const session = db(() => ({
+      data: [
+        {
+          id: 'f1',
+          name: 'Guide.pdf',
+          pages: 12,
+          bytes: 900,
+          created_at: '2026-12-01T10:00:00Z'
+        }
+      ],
+      error: null
+    }))
+    expect(await readGuidelines(session.client, tenant)).toEqual({
+      files: [
+        {
+          id: 'f1',
+          name: 'Guide.pdf',
+          pages: 12,
+          bytes: 900,
+          addedAt: '2026-12-01T10:00:00Z'
+        }
+      ]
+    })
+    expect(session.calls[0]!.table).toBe('brand_guideline_files')
+    expect(has(session.calls[0]!, 'eq', 'tenant_id', tenant)).toBe(true)
+  })
+
+  it('gives null when the read fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const session = db(() => ({ data: null, error: { code: '42P01' } }))
+    expect(await readGuidelines(session.client, tenant)).toBeNull()
+    warn.mockRestore()
   })
 })
