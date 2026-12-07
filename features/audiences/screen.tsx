@@ -196,7 +196,11 @@ function Section({
 }
 
 function Pair({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-[var(--space-5)]">{children}</div>
+  return (
+    <div className="grid grid-cols-1 gap-[var(--space-5)] lg:grid-cols-2">
+      {children}
+    </div>
+  )
 }
 
 /** A thin horizontal bar: `share` of its track, 0 to 1. */
