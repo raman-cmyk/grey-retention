@@ -134,6 +134,31 @@ describe('Audiences read model (AUD-INSIGHTS-001)', () => {
         now
       )
     ).toEqual({ state: 'reading' })
+    // A read that never finished: try again, never "reading" for ever.
+    expect(
+      liveView(
+        {
+          insights: null,
+          reading_since: new Date(now.getTime() - 10 * 60_000).toISOString(),
+          failure: null
+        },
+        now
+      )
+    ).toMatchObject({ state: 'unavailable', retry: true })
+    // Older numbers stay, with why the newest read failed.
+    expect(
+      liveView(
+        {
+          insights: buildInsights(sampleCustomerData(now.getTime())),
+          reading_since: null,
+          failure: 'missing_scope'
+        },
+        now
+      )
+    ).toMatchObject({
+      state: 'ready',
+      stale: expect.stringContaining('Klaviyo key')
+    })
     // A stored read in a shape this version does not know is not shown.
     expect(
       liveView({ insights: { v: 2 }, reading_since: null, failure: null }, now)

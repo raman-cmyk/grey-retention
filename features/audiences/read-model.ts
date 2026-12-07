@@ -57,6 +57,8 @@ export type AudiencesView =
       insights: StoredInsights
       /** A newer read is under way. */
       refreshing: boolean
+      /** Why the newest read failed, when the numbers shown are older. */
+      stale?: string
     }
   /** The first read is under way: nothing stored yet. */
   | { state: 'reading' }
@@ -94,26 +96,32 @@ export function liveView(
   now: Date
 ): AudiencesView {
   const stored = storedInsights(row?.insights)
-  const reading =
-    !!row?.reading_since &&
-    now.getTime() - Date.parse(row.reading_since) < 3 * 60_000
+  const since = row?.reading_since ? Date.parse(row.reading_since) : NaN
+  const reading = now.getTime() - since < 3 * 60_000
+  const failed = row?.failure
+    ? row.failure === 'bad_key'
+      ? 'Your Klaviyo key stopped working: reconnect it in Settings.'
+      : (failureWords[row.failure]?.reason ??
+        'The last read from Klaviyo failed.')
+    : null
   if (stored)
     return {
       state: 'ready',
       sample: false,
       insights: stored,
-      refreshing: reading
+      refreshing: reading,
+      ...(failed && !reading ? { stale: failed } : {})
     }
+  if (reading || (!row?.failure && !row?.reading_since))
+    return { state: 'reading' }
   if (row?.failure === 'bad_key') return { state: 'reconnect' }
-  if (row?.failure && !reading)
-    return {
-      state: 'unavailable',
-      ...(failureWords[row.failure] ?? {
-        reason: 'Klaviyo could not be read just now.',
-        retry: true
-      })
-    }
-  return { state: 'reading' }
+  // A read that never finished (its 3 minutes are over), or that failed.
+  return {
+    state: 'unavailable',
+    ...(row?.failure && failureWords[row.failure]
+      ? failureWords[row.failure]!
+      : { reason: 'Klaviyo could not be read just now.', retry: true })
+  }
 }
 
 /** The sample view (fake adapters, or a sample connection). */

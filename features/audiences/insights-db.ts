@@ -25,13 +25,16 @@ export type InsightsDatabase = Database & {
       }
     }
     Functions: {
-      claim_customer_insights_read: { Args: { t: string }; Returns: boolean }
+      claim_customer_insights_read: {
+        Args: { t: string }
+        Returns: string | null
+      }
       record_customer_insights: {
-        Args: { t: string; insights: Json }
+        Args: { t: string; token: string; insights: Json }
         Returns: undefined
       }
       fail_customer_insights_read: {
-        Args: { t: string; reason: string }
+        Args: { t: string; token: string; reason: string }
         Returns: undefined
       }
     }

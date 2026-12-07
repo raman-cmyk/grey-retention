@@ -31,10 +31,14 @@ const dayMs = 86_400_000
 /** Days of orders and of clicks a read asks for. */
 export const orderDays = 730
 export const clickDays = 180
-/** A read starts no new Klaviyo request after this long. */
-export const readBudgetMs = 45_000
+/**
+ * A read starts no new Klaviyo request after this long; with one last
+ * request (`insightsCallMs`) and the save it ends well inside the page's
+ * 60 seconds (`maxDuration`), so a read is always recorded or failed.
+ */
+export const readBudgetMs = 35_000
 /** The longest one Klaviyo request may take. */
-export const insightsCallMs = 12_000
+export const insightsCallMs = 8_000
 
 /**
  * Everything the insights need from one Klaviyo account, read within
@@ -51,39 +55,37 @@ export async function readCustomerData(
 ): Promise<CustomerData> {
   const deadline = clock() + budgetMs
   const more = () => clock() < deadline
+  const none = { records: [], complete: false, skipped: 0 }
+  // The cheap reads first: segments, lists and the metrics.
+  const segments = await readGroups(client, 'segments', more)
+  const lists = more() ? await readGroups(client, 'lists', more) : null
   const metrics = await findStoreMetrics(client, more)
+  /** One metric's events, none once the time is used up. */
+  const events = (
+    metric: string,
+    days: number,
+    fields: readonly string[],
+    pages: number
+  ) =>
+    more()
+      ? readCustomerEvents(
+          client,
+          metric,
+          new Date(now - days * dayMs),
+          fields,
+          pages,
+          more
+        )
+      : Promise.resolve(none)
   const orders = metrics.placedOrder
-    ? await readCustomerEvents(
-        client,
-        metrics.placedOrder,
-        new Date(now - orderDays * dayMs),
-        orderFields,
-        maxOrderPages,
-        more
-      )
+    ? await events(metrics.placedOrder, orderDays, orderFields, maxOrderPages)
     : { records: [], complete: true, skipped: 0 }
   const clicks = metrics.clickedEmail
-    ? await readCustomerEvents(
-        client,
-        metrics.clickedEmail,
-        new Date(now - clickDays * dayMs),
-        [],
-        maxClickPages,
-        more
-      )
+    ? await events(metrics.clickedEmail, clickDays, [], maxClickPages)
     : null
   const refunds = metrics.refundedOrder
-    ? await readCustomerEvents(
-        client,
-        metrics.refundedOrder,
-        new Date(now - orderDays * dayMs),
-        [],
-        maxRefundPages,
-        more
-      )
+    ? await events(metrics.refundedOrder, orderDays, [], maxRefundPages)
     : null
-  const segments = await readGroups(client, 'segments', () => true)
-  const lists = await readGroups(client, 'lists', () => true)
   return {
     now,
     currency,
@@ -96,14 +98,23 @@ export async function readCustomerData(
     })),
     ordersComplete: orders.complete,
     windowDays: orderDays,
+    // Clicks not read in time say nothing (never "nobody clicked").
     clicks:
-      clicks?.records.map((c) => ({ profile: c.profile, at: c.at })) ?? null,
+      clicks && clicks.records.length
+        ? clicks.records.map((c) => ({ profile: c.profile, at: c.at }))
+        : clicks?.complete
+          ? []
+          : null,
     clicksComplete: clicks?.complete ?? true,
     clickDays,
     refunds:
-      refunds?.records.map((r) => ({ profile: r.profile, at: r.at })) ?? null,
+      refunds && (refunds.complete || refunds.records.length)
+        ? refunds.records.map((r) => ({ profile: r.profile, at: r.at }))
+        : null,
     segments: segments.records,
-    lists: lists.records.map(({ id, name, people }) => ({ id, name, people }))
+    lists: lists
+      ? lists.records.map(({ id, name, people }) => ({ id, name, people }))
+      : null
   }
 }
 
@@ -120,17 +131,13 @@ export function storedFrom(data: CustomerData): StoredInsights {
   )
 }
 
-/** The live client for a workspace, or why there is none. */
-export async function insightsSourceFor(
+/** Where a workspace's read goes: its live account, or why it is not read. */
+async function liveConnection(
   db: Db,
   tenantId: string,
-  env: NodeJS.ProcessEnv = process.env
-): Promise<
-  | { kind: 'live'; client: KlaviyoClient; currency: string | null }
-  | { kind: 'off'; reason: string }
-> {
-  if (klaviyoMode(env) !== 'live') return { kind: 'off', reason: 'klaviyo_off' }
-  if (!revisionOk(env)) return { kind: 'off', reason: 'klaviyo_revision' }
+  env: NodeJS.ProcessEnv
+): Promise<{ currency: string | null } | null> {
+  if (klaviyoMode(env) !== 'live' || !revisionOk(env)) return null
   const connection = await db
     .from('workspace_connections')
     .select('mode,status,account_currency')
@@ -142,16 +149,9 @@ export async function insightsSourceFor(
     connection.data?.status !== 'connected' ||
     connection.data.mode !== 'live'
   )
-    return { kind: 'off', reason: 'klaviyo_not_connected' }
-  const key = await db.rpc('klaviyo_api_key', { t: tenantId })
-  if (key.error) throw key.error
-  if (!key.data) return { kind: 'off', reason: 'klaviyo_no_key' }
+    return null
   const currency = connection.data.account_currency
-  return {
-    kind: 'live',
-    client: klaviyoClient(key.data, { maxWaits: 0, timeoutMs: insightsCallMs }),
-    currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : null
-  }
+  return { currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : null }
 }
 
 const failures: Record<string, string> = {
@@ -161,9 +161,19 @@ const failures: Record<string, string> = {
   unavailable: 'unavailable'
 }
 
+/** A database error's code, safe to log (never its message). */
+const codeOf = (error: unknown) => {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' && /^[A-Za-z0-9_]{1,12}$/.test(code)
+    ? code
+    : 'none'
+}
+
 /**
  * One workspace's read, when its claim allows it (at most one at a time,
- * again after 12 hours): reads Klaviyo, stores the sums. Never throws.
+ * again after 12 hours): reads Klaviyo, stores the sums. The claim is
+ * taken before the key is read, so a fresh read costs one cheap query.
+ * Never throws.
  */
 export async function refreshCustomerInsights(
   db: Db,
@@ -171,44 +181,57 @@ export async function refreshCustomerInsights(
   env: NodeJS.ProcessEnv = process.env,
   now: () => number = Date.now
 ): Promise<'read' | 'skipped' | 'failed'> {
+  let token: string | null = null
   try {
-    const source = await insightsSourceFor(db, tenantId, env)
-    if (source.kind === 'off') return 'skipped'
+    const live = await liveConnection(db, tenantId, env)
+    if (!live) return 'skipped'
     const claim = await insightsDb(db).rpc('claim_customer_insights_read', {
       t: tenantId
     })
     if (claim.error) throw claim.error
     if (!claim.data) return 'skipped'
-    try {
-      const data = await readCustomerData(source.client, source.currency, now())
-      const saved = await insightsDb(db).rpc('record_customer_insights', {
-        t: tenantId,
-        insights: storedFrom(data) as unknown as Json
-      })
-      if (saved.error) throw saved.error
-      return 'read'
-    } catch (error) {
-      const reason =
-        error instanceof KlaviyoError
-          ? (failures[error.kind] ?? 'failed')
-          : 'failed'
-      logger.warn('Customer insights read failed', {
-        reason,
-        ...(error instanceof KlaviyoError
-          ? {
-              endpoint: error.details.endpoint,
-              status: error.details.status ?? 0
-            }
-          : {})
-      })
-      await insightsDb(db).rpc('fail_customer_insights_read', {
-        t: tenantId,
-        reason
-      })
-      return 'failed'
+    token = claim.data
+    const key = await db.rpc('klaviyo_api_key', { t: tenantId })
+    if (key.error) throw key.error
+    if (!key.data) throw new KlaviyoError('bad_key', { endpoint: 'key' })
+    const client = klaviyoClient(key.data, {
+      maxWaits: 0,
+      timeoutMs: insightsCallMs
+    })
+    const data = await readCustomerData(client, live.currency, now())
+    const saved = await insightsDb(db).rpc('record_customer_insights', {
+      t: tenantId,
+      token,
+      insights: storedFrom(data) as unknown as Json
+    })
+    if (saved.error) throw saved.error
+    return 'read'
+  } catch (error) {
+    const reason =
+      error instanceof KlaviyoError
+        ? (failures[error.kind] ?? 'failed')
+        : 'failed'
+    logger.warn('Customer insights read failed', {
+      reason,
+      ...(error instanceof KlaviyoError
+        ? {
+            endpoint: error.details.endpoint,
+            status: error.details.status ?? 0
+          }
+        : { code: codeOf(error) })
+    })
+    if (token) {
+      const failed = await insightsDb(db)
+        .rpc('fail_customer_insights_read', { t: tenantId, token, reason })
+        .then(
+          (r) => r.error,
+          (e: unknown) => e
+        )
+      if (failed)
+        logger.warn('Customer insights failure not recorded', {
+          code: codeOf(failed)
+        })
     }
-  } catch {
-    logger.warn('Customer insights read could not start')
     return 'failed'
   }
 }

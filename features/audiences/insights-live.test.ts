@@ -83,7 +83,7 @@ function workerDb(claim = true) {
   const rpc = vi.fn(async (name: string) => {
     if (name === 'klaviyo_api_key') return { data: key, error: null }
     if (name === 'claim_customer_insights_read')
-      return { data: claim, error: null }
+      return { data: claim ? 'token-1' : null, error: null }
     return { data: null, error: null }
   })
   const chain = {
@@ -120,6 +120,29 @@ describe('the customer insights read (AUD-INSIGHTS-001)', () => {
       headline: { customers: 2, revenue: 150 }
     })
     expect(JSON.stringify(stored)).not.toMatch(/"a"|"b"|"c"/)
+  })
+
+  it('stops asking Klaviyo once its time is used up, and says what it did not read', async () => {
+    let clock = 0
+    const asked: string[] = []
+    const slow: KlaviyoTransport = async (request) => {
+      asked.push(decodeURIComponent(request.url))
+      clock += 10_000
+      return account(request)
+    }
+    const data = await readCustomerData(
+      klaviyoClient(key, { transport: slow, maxWaits: 0 }),
+      'USD',
+      now,
+      25_000,
+      () => clock
+    )
+    // Segments, lists and metrics took 30 seconds: no event was asked for.
+    expect(asked.some((u) => u.includes('/api/events'))).toBe(false)
+    expect(data.orders).toEqual([])
+    expect(data.ordersComplete).toBe(false)
+    expect(data.clicks).toBeNull()
+    expect(data.segments).toHaveLength(1)
   })
 
   it('stores the segments alone when the store has no orders', () => {
@@ -174,7 +197,7 @@ describe('the customer insights read (AUD-INSIGHTS-001)', () => {
     )
     expect(ok.rpc).toHaveBeenCalledWith(
       'record_customer_insights',
-      expect.objectContaining({ t: 't1' })
+      expect.objectContaining({ t: 't1', token: 'token-1' })
     )
     const refused = workerDb()
     vi.stubGlobal(
@@ -186,6 +209,7 @@ describe('the customer insights read (AUD-INSIGHTS-001)', () => {
     )
     expect(refused.rpc).toHaveBeenCalledWith('fail_customer_insights_read', {
       t: 't1',
+      token: 'token-1',
       reason: 'bad_key'
     })
   })

@@ -131,7 +131,8 @@ function sourceWords(
   if (view.sample)
     return 'Sample data, made up to show this page. Connect your live Klaviyo account to see your own customers'
   const read = `Read from Klaviyo ${relativeTime(view.insights.readAt, now)}`
-  return view.refreshing ? `${read}, reading again now` : read
+  if (view.refreshing) return `${read}, reading again now`
+  return view.stale ? `${read}. ${view.stale.replace(/\.$/, '')}` : read
 }
 
 /* ───────────── shared pieces: one grid everywhere ───────────── */
