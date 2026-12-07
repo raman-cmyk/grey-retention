@@ -64,13 +64,13 @@ test('UC-01/02 fixture Drive and commerce jobs persist real private artifacts an
   await expect(
     kit.getByText(/Owner approved this kit version\./).first()
   ).toBeVisible()
-  // The sample catalog's products are in Brand's catalog.
-  await page.goto('/brand?tab=products')
+  // The sample products are on Brand's Voice part (UI-BRAND-4: the
+  // Products part lists the Klaviyo catalog only).
+  await page.goto('/brand?tab=profile')
   await expect(
     page
-      .getByRole('region', { name: 'Catalog', exact: true })
-      // The product list (the Stock form's choice repeats the name).
-      .getByRole('list', { name: 'Products', exact: true })
+      .getByRole('region', { name: 'Products', exact: true })
+      .getByRole('list', { name: 'Products in your catalog', exact: true })
       .getByText('Original demo product 1 · Synthetic', { exact: true })
   ).toBeVisible()
   await page.goto('/brand/assets')

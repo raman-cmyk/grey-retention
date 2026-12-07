@@ -3,14 +3,6 @@ import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { campaignWorkspace } from '@/features/campaigns/data'
 import { createClient } from '@/lib/supabase/server'
 import { listCorrections } from '@/features/onboarding/brand-book-corrections'
-import type { CoverageInput } from '@/features/brand-data/coverage'
-import type { DesignView } from '@/features/brand-data/design'
-import type { GuidelinesView } from '@/features/brand-data/guidelines'
-import {
-  readCoverage,
-  readDesign,
-  readGuidelines
-} from '@/features/brand-data/read'
 import { brandBookView, type BookRow, type BrandBookView } from './book-view'
 import {
   rewriteState,
@@ -18,16 +10,19 @@ import {
   type RewriteState
 } from './rewrite-view'
 import { brandProfileData } from './data'
+import type { Known } from './known'
+import { readKnown } from './known-read'
 import type { Mismatch } from './mismatch'
 import { lastUpdated, profileViews, type SectionView } from './view'
 
 /**
- * What the Brand page (UI-BRAND, `/brand` since UI-BRAND-2) shows: the brand
- * version and its approval, the profile's six sections, the catalog and
- * the permitted offers, the brand's history and the latest Brand book's
- * version. Every read is the member's own session (row level security);
- * the page's buttons call the existing server actions, which check the
- * owner again.
+ * What the Brand page (UI-BRAND, `/brand` since UI-BRAND-2) shows. Since
+ * UI-BRAND-4 it is everything GROS has saved about the brand (`known`:
+ * logo, colors, fonts, the Klaviyo catalog with units sold, every picture,
+ * the findings in words, the discount codes), the profile's six sections,
+ * the offers and the brand's history. Every read is the member's own
+ * session (row level security); the page's buttons call the existing
+ * server actions, which check the owner again.
  */
 export type BrandVersion = {
   revision: number
@@ -76,21 +71,11 @@ export type BrandPageView =
       offers: PermittedOffer[]
       /** null when the history could not be read. */
       history: BrandHistoryEvent[] | null
-      /**
-       * The latest Brand book's version and when it was written; null when
-       * none is written yet, `unreadable` when it could not be read.
-       */
-      book: { version: number; writtenAt: string } | 'unreadable' | null
-      /** UI-BRAND-2: the Brand book's rewrite while it is not done. */
-      rewrite: RewriteState | null
-      /** BDI-001: what the Brand data checklist shows; null when unreadable. */
-      coverage: CoverageInput | null
-      /** The owner or an admin changes brand data (as the commands). */
-      brandEditor: boolean
-      /** BDI-003: the Design preferences card; null when unreadable. */
-      design: DesignView | null
-      /** BDI-004: the Brand guidelines card; null when unreadable. */
-      guidelines: GuidelinesView | null
+      /** UI-BRAND-4: everything saved about the brand. */
+      known: Known
+      /** The brand's name and website as saved; empty until saved. */
+      name: string
+      domain: string
     }
 
 type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>
@@ -138,26 +123,16 @@ export async function brandPage(): Promise<BrandPageView> {
   const db = await createClient()
   if (!data || !db) return unavailable(owner)
   const t = context.tenantId
-  const bookRead = latestBook(db, t)
-  const [profile, events, book, rewrite, coverage, design, guidelines] =
-    await Promise.all([
-      brandProfileData(t, data.brand),
-      db
-        .from('brand_events')
-        .select('id,revision,action,created_at')
-        .eq('tenant_id', t)
-        .order('created_at', { ascending: false })
-        .limit(20),
-      bookRead,
-      latestRewrite(db, t),
-      readCoverage(
-        db,
-        t,
-        bookRead.then((b) => b.row?.content ?? null)
-      ),
-      readDesign(db, t),
-      readGuidelines(db, t)
-    ])
+  const [profile, events, known] = await Promise.all([
+    brandProfileData(t, data.brand),
+    db
+      .from('brand_events')
+      .select('id,revision,action,created_at')
+      .eq('tenant_id', t)
+      .order('created_at', { ascending: false })
+      .limit(20),
+    readKnown(db, t)
+  ])
   const rows = profile?.sections ?? []
   return {
     state: 'ready',
@@ -197,20 +172,9 @@ export async function brandPage(): Promise<BrandPageView> {
           action: e.action,
           at: e.created_at
         })),
-    book: book.error
-      ? 'unreadable'
-      : book.row
-        ? { version: book.row.version, writtenAt: book.row.created_at }
-        : null,
-    rewrite,
-    coverage: coverage && {
-      ...coverage,
-      design,
-      guidelines: guidelines && { files: guidelines.files.length }
-    },
-    design,
-    guidelines,
-    brandEditor: ['owner', 'admin'].includes(context.tenantRole)
+    known,
+    name: data.brand?.brand_name ?? '',
+    domain: data.brand?.domain ?? ''
   }
 }
 

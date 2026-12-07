@@ -33,7 +33,7 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
   // The page shows one part at a time; the profile is under its own link.
   await page
     .getByRole('navigation', { name: 'Brand sections' })
-    .getByRole('link', { name: 'Voice and profile' })
+    .getByRole('link', { name: 'Voice', exact: true })
     .click()
   await expect(page).toHaveURL(/\/brand\?tab=profile$/)
 
@@ -60,21 +60,17 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
 
   // A new or changed brand always waits for the owner's approval of
   // exactly the version shown.
-  const version = card(page, 'Brand version')
-  await expect(version.getByText('Needs you')).toBeVisible()
+  // UI-BRAND-4: one line under the tabs, only while something waits.
+  const version = card(page, 'Approve your brand')
   await version.getByRole('button', { name: 'Approve brand v1' }).click()
-  await expect(
-    version.getByText('Brand version approved. Rewriting the Brand book.')
-  ).toBeVisible()
-  await page.reload()
-  await expect(page.getByText('Approved for AI use · version 1')).toBeVisible()
+  await expect(async () => {
+    await page.reload()
+    await expect(version).toHaveCount(0)
+  }).toPass({ timeout: 20_000 })
 
   // The Brand book review opens from Brand; it shows where the brand
   // stands but approves nothing itself (UI-BRAND review).
-  await page.goto('/brand')
-  await card(page, 'Brand book')
-    .getByRole('link', { name: 'Review Brand book' })
-    .click()
+  await page.goto('/brand/book')
   await expect(page).toHaveURL(/\/brand\/book$/)
   await expect(
     page.getByRole('heading', { name: 'Brand book', level: 1 })
@@ -89,7 +85,7 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
   await expect(page).toHaveURL(/\/brand$/)
   await page
     .getByRole('navigation', { name: 'Brand sections' })
-    .getByRole('link', { name: 'Voice and profile' })
+    .getByRole('link', { name: 'Voice', exact: true })
     .click()
   await expect(page).toHaveURL(/\/brand\?tab=profile$/)
 
@@ -151,7 +147,7 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
     .click()
   await expect(page).toHaveURL(/\/brand#version$/)
   await expect(
-    card(page, 'Brand version').getByRole('button', {
+    card(page, 'Approve your brand').getByRole('button', {
       name: 'Approve brand v2'
     })
   ).toBeVisible()
@@ -215,12 +211,13 @@ test('UI-BRAND-2 approving rewrites the Brand book, and the owner corrects it', 
   ).toBeNull()
 
   // Approving queues the rewrite and runs it right after the click.
-  await card(page, 'Brand version')
+  await card(page, 'Approve your brand')
     .getByRole('button', { name: 'Approve brand v1' })
     .click()
-  await expect(
-    page.getByText('Brand version approved. Rewriting the Brand book.')
-  ).toBeVisible()
+  await expect(async () => {
+    await page.reload()
+    await expect(card(page, 'Approve your brand')).toHaveCount(0)
+  }).toPass({ timeout: 20_000 })
   await page.goto('/brand/book')
   await expect(card(page, 'Rewriting the Brand book')).toHaveCount(0, {
     timeout: 20_000

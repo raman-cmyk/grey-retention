@@ -1,0 +1,182 @@
+import { minConfidence } from '@/features/onboarding/brand-facts'
+
+/**
+ * UI-BRAND-4: everything GROS knows about the brand, in the owner's words,
+ * for the Brand page. Pure: the reads are in `./known-read`. Nothing here
+ * is made up: every line is a saved finding's own statement, every product
+ * a saved Klaviyo product, every picture a saved address.
+ */
+
+export type KnownProduct = {
+  id: string
+  title: string
+  url: string
+  image: string | null
+  /** In the store currency, e.g. "$89.00". */
+  price: string
+  sold30: number
+  sold90: number
+  /** 1 for the best seller; null when it did not sell in 90 days. */
+  rank: number | null
+  /** Units in stock; null when the store does not say. */
+  stock: number | null
+  newArrival: boolean
+  /** Why no email features it (no photo, a duplicate…), or null. */
+  hiddenReason: string | null
+}
+
+export type KnownImage = {
+  url: string
+  /** What it shows, in the page's or the product's own words. */
+  alt: string | null
+}
+
+export type KnownFact = { topic: string; statement: string; source: string }
+
+export type KnownCode = {
+  code: string
+  percent: number
+  expiresAt: string | null
+}
+
+export type Known = {
+  logo: { onLight: string | null; onDark: string | null }
+  colors: string[]
+  fonts: { family: string; use: string }[]
+  /** null: the Klaviyo catalog was never read. */
+  catalog: { live: boolean; syncedAt: string } | null
+  products: KnownProduct[]
+  images: {
+    product: KnownImage[]
+    lifestyle: KnownImage[]
+    customer: KnownImage[]
+  }
+  facts: KnownFact[]
+  /** The owner's biggest discount in percent; null when not set. */
+  maxDiscount: number | null
+  codes: KnownCode[]
+  /** Parts that could not be read just now, in words. */
+  unread: string[]
+}
+
+export const emptyKnown: Known = {
+  logo: { onLight: null, onDark: null },
+  colors: [],
+  fonts: [],
+  catalog: null,
+  products: [],
+  images: { product: [], lifestyle: [], customer: [] },
+  facts: [],
+  maxDiscount: null,
+  codes: [],
+  unread: []
+}
+
+export type FindingRow = {
+  source: string
+  topic: string
+  statement: string
+  pass: string
+  confidence: number | string
+}
+
+/**
+ * The findings the page shows, by the Brand book's own rules (as the
+ * checklist counts them): sure enough, and never a sample finding for a
+ * real brand. The same statement is listed once.
+ */
+export function shownFacts(
+  rows: readonly FindingRow[],
+  { catalogLive, synthetic }: { catalogLive: boolean; synthetic: boolean }
+): KnownFact[] {
+  const live = catalogLive || rows.some((f) => f.pass !== 'sample')
+  const seen = new Set<string>()
+  const out: KnownFact[] = []
+  for (const f of rows) {
+    if (Number(f.confidence) < minConfidence) continue
+    if (f.pass === 'sample' && (live || !synthetic)) continue
+    const statement = f.statement.trim()
+    const key = `${f.topic}:${statement.toLowerCase()}`
+    if (!statement || seen.has(key)) continue
+    seen.add(key)
+    out.push({ topic: f.topic, statement, source: f.source })
+  }
+  return out
+}
+
+/** The page's groups of facts, in reading order. */
+export const factGroups = [
+  { key: 'sell', label: 'What you sell', topics: ['offering', 'price_band'] },
+  { key: 'claims', label: 'Selling points', topics: ['claim', 'guarantee'] },
+  { key: 'voice', label: 'Voice', topics: ['tone'] },
+  {
+    key: 'customers',
+    label: 'Customers',
+    topics: ['audience', 'customer_words', 'objection', 'review_theme']
+  },
+  {
+    key: 'shipping',
+    label: 'Shipping and returns',
+    topics: ['free_shipping', 'shipping', 'delivery_days', 'returns']
+  },
+  { key: 'offers', label: 'Offers seen', topics: ['promotion'] },
+  {
+    key: 'worked',
+    label: 'What worked before',
+    topics: ['performance', 'angle', 'creative']
+  },
+  { key: 'reviews', label: 'Reviews', topics: ['quotable_review'] },
+  { key: 'founder', label: 'Founder', topics: ['founder'] }
+] as const
+export type FactGroupKey = (typeof factGroups)[number]['key']
+
+const sourceNames: Record<string, string> = {
+  site: 'Website',
+  catalog: 'Klaviyo catalog',
+  klaviyo_history: 'Past emails',
+  ads: 'Ads',
+  reviews: 'Reviews',
+  social: 'Social profiles',
+  guidelines: 'Guidelines'
+}
+export const sourceName = (source: string) => sourceNames[source] ?? source
+
+export type FactGroup = {
+  key: FactGroupKey
+  label: string
+  facts: KnownFact[]
+}
+
+/** Every group, empty ones too (the page says what is still missing). */
+export function groupedFacts(facts: readonly KnownFact[]): FactGroup[] {
+  return factGroups.map((g) => ({
+    key: g.key,
+    label: g.label,
+    facts: facts.filter((f) =>
+      (g.topics as readonly string[]).includes(f.topic)
+    )
+  }))
+}
+
+/**
+ * The catalog in two parts: products that sold in the last 90 days, best
+ * first, and the ones that did not (so GROS pushes winners only).
+ */
+export function splitProducts(products: readonly KnownProduct[]) {
+  const byTitle = (a: KnownProduct, b: KnownProduct) =>
+    a.title.localeCompare(b.title)
+  const winners = products
+    .filter((p) => p.sold90 > 0)
+    .sort((a, b) => b.sold90 - a.sold90 || b.sold30 - a.sold30 || byTitle(a, b))
+  const quiet = products.filter((p) => p.sold90 <= 0).sort(byTitle)
+  return { winners, quiet }
+}
+
+/** Every image once, in the order given. */
+export function allImages(known: Known): KnownImage[] {
+  return [
+    ...known.images.product,
+    ...known.images.lifestyle,
+    ...known.images.customer
+  ]
+}

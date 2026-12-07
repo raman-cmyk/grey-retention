@@ -4,10 +4,11 @@
  */
 export const brandTabs = [
   { key: 'overview', label: 'Overview' },
-  { key: 'profile', label: 'Voice and profile' },
+  { key: 'products', label: 'Products' },
+  { key: 'images', label: 'Images' },
   { key: 'look', label: 'Look' },
-  { key: 'products', label: 'Products and offers' },
-  { key: 'history', label: 'History' }
+  { key: 'profile', label: 'Voice' },
+  { key: 'offers', label: 'Offers' }
 ] as const
 export type BrandTab = (typeof brandTabs)[number]['key']
 

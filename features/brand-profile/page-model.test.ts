@@ -5,16 +5,13 @@ vi.mock('server-only', () => ({}))
 const workspace = vi.hoisted(() => ({ campaignWorkspace: vi.fn() }))
 const supabase = vi.hoisted(() => ({ createClient: vi.fn() }))
 const profile = vi.hoisted(() => ({ brandProfileData: vi.fn() }))
-const brandData = vi.hoisted(() => ({
-  readCoverage: vi.fn(),
-  readDesign: vi.fn(),
-  readGuidelines: vi.fn()
-}))
+const knownRead = vi.hoisted(() => ({ readKnown: vi.fn() }))
 vi.mock('@/features/campaigns/data', () => workspace)
 vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('./data', () => profile)
-vi.mock('@/features/brand-data/read', () => brandData)
+vi.mock('./known-read', () => knownRead)
 
+import { emptyKnown } from './known'
 import { brandBookPage, brandPage } from './page-model'
 
 /**
@@ -72,9 +69,7 @@ beforeEach(() => {
     },
     error: null
   })
-  brandData.readCoverage.mockResolvedValue(null)
-  brandData.readDesign.mockResolvedValue(null)
-  brandData.readGuidelines.mockResolvedValue(null)
+  knownRead.readKnown.mockResolvedValue({ ...emptyKnown })
   profile.brandProfileData.mockResolvedValue({
     sections: [],
     unavailable: false,
@@ -87,182 +82,34 @@ afterEach(() => {
 })
 
 describe('brandPage', () => {
-  it('reads the Brand data checklist with the book it already read (BDI-001)', async () => {
-    const input = { colors: 2 }
-    brandData.readCoverage.mockResolvedValue(input)
-    supabase.createClient.mockResolvedValue(
-      db({ brand_books: { data: [book], error: null } })
-    )
-    const view = await brandPage()
-    if (view.state !== 'ready') throw new Error('not ready')
-    expect(view.coverage).toEqual({
-      ...input,
-      design: null,
-      guidelines: null
-    })
-    const [, tenantId, content] = brandData.readCoverage.mock.calls[0]!
-    expect(tenantId).toBe(tenant)
-    expect(await content).toEqual(book.content)
-  })
-
-  it('lets the owner or an admin change brand data', async () => {
-    brandData.readCoverage.mockResolvedValue({ colors: 2 })
-    supabase.createClient.mockResolvedValue(
-      db({ brand_books: { data: [book], error: null } })
-    )
-    const view = await brandPage()
-    if (view.state !== 'ready') throw new Error('not ready')
-    expect(view.coverage).toEqual({ colors: 2, design: null, guidelines: null })
-    expect(view.brandEditor).toBe(true)
-  })
-
-  it('reads the guidelines files for their card and the checklist (BDI-004)', async () => {
-    const files = [
-      {
-        id: 'f1',
-        name: 'Guide.pdf',
-        pages: 12,
-        bytes: 900,
-        addedAt: '2026-12-01T10:00:00Z'
-      }
-    ]
-    brandData.readCoverage.mockResolvedValue({ colors: 2 })
-    brandData.readGuidelines.mockResolvedValue({ files })
-    const view = await brandPage()
-    if (view.state !== 'ready') throw new Error('not ready')
-    expect(view.guidelines).toEqual({ files })
-    expect(view.coverage).toMatchObject({ guidelines: { files: 1 } })
-    expect(brandData.readGuidelines).toHaveBeenCalledWith(
-      expect.anything(),
-      tenant
-    )
-    brandData.readGuidelines.mockResolvedValue(null)
-    const failed = await brandPage()
-    if (failed.state !== 'ready') throw new Error('not ready')
-    expect(failed.guidelines).toBeNull()
-    expect(failed.coverage).toMatchObject({ guidelines: null })
-  })
-
-  it('reads the design preferences for their card and the checklist (BDI-003)', async () => {
-    const design = {
-      prefs: { style: 'words', photos: 'auto', textEmails: 'never' },
-      saved: true
-    }
-    brandData.readCoverage.mockResolvedValue({ colors: 2 })
-    brandData.readDesign.mockResolvedValue(design)
-    supabase.createClient.mockResolvedValue(
-      db({ brand_books: { data: [book], error: null } })
-    )
-    const view = await brandPage()
-    if (view.state !== 'ready') throw new Error('not ready')
-    expect(view.design).toEqual(design)
-    expect(view.coverage).toMatchObject({ design })
-    expect(brandData.readDesign).toHaveBeenCalledWith(expect.anything(), tenant)
-  })
-
-  it('still shows the page when the checklist cannot be read', async () => {
+  it('reads everything saved about the brand for the page (UI-BRAND-4)', async () => {
+    const known = { ...emptyKnown, colors: ['#1d3b2f'] }
+    knownRead.readKnown.mockResolvedValue(known)
     supabase.createClient.mockResolvedValue(db({}))
     const view = await brandPage()
-    expect(view.state === 'ready' && view.coverage).toBeNull()
+    if (view.state !== 'ready') throw new Error('not ready')
+    expect(view.known).toEqual(known)
+    expect(view.name).toBe('Cedar Lane')
+    expect(view.domain).toBe('cedarlane.example')
+    expect(knownRead.readKnown).toHaveBeenCalledWith(expect.anything(), tenant)
   })
 
-  it('reads the brand version and the latest Brand book', async () => {
+  it('reads the brand version and its history', async () => {
     supabase.createClient.mockResolvedValue(
-      db({
-        brand_events: { data: [], error: null },
-        brand_books: { data: [book], error: null }
-      })
+      db({ brand_events: { data: [], error: null } })
     )
     const view = await brandPage()
     if (view.state !== 'ready') throw new Error('not ready')
     expect(view.brand).toEqual({ revision: 7, approvedRevision: 6 })
-    expect(view.book).toEqual({
-      version: 5,
-      writtenAt: '2026-11-24T10:00:00Z'
-    })
     expect(view.history).toEqual([])
-    expect(view.rewrite).toBeNull()
   })
 
-  it('says when the Brand book is being rewritten, or was not (UI-BRAND-2)', async () => {
-    const soon = new Date(Date.now() + 30_000).toISOString()
-    for (const [job, state] of [
-      [
-        {
-          status: 'queued',
-          updated_at: new Date().toISOString(),
-          lease_until: null
-        },
-        'waiting'
-      ],
-      [
-        {
-          status: 'running',
-          updated_at: new Date().toISOString(),
-          lease_until: soon
-        },
-        'writing'
-      ],
-      [
-        {
-          status: 'retry_wait',
-          updated_at: new Date().toISOString(),
-          lease_until: null
-        },
-        'failed'
-      ],
-      [
-        {
-          status: 'succeeded',
-          updated_at: new Date().toISOString(),
-          lease_until: null
-        },
-        null
-      ]
-    ] as const) {
-      supabase.createClient.mockResolvedValue(
-        db({
-          brand_events: { data: [], error: null },
-          brand_books: { data: [book], error: null },
-          job_runs: { data: [job], error: null }
-        })
-      )
-      const view = await brandPage()
-      expect(view.state === 'ready' && view.rewrite, job.status).toBe(state)
-    }
-    // A rewrite that cannot be read never hides the page.
+  it('says the history could not be read, and still shows the page', async () => {
     supabase.createClient.mockResolvedValue(
-      db({
-        brand_events: { data: [], error: null },
-        brand_books: { data: [book], error: null },
-        job_runs: { data: null, error: { code: '42501' } }
-      })
-    )
-    const view = await brandPage()
-    expect(view.state === 'ready' && view.rewrite).toBeNull()
-  })
-
-  it('says no book is written yet only when there is none', async () => {
-    supabase.createClient.mockResolvedValue(
-      db({
-        brand_events: { data: [], error: null },
-        brand_books: { data: [], error: null }
-      })
-    )
-    const view = await brandPage()
-    expect(view.state === 'ready' && view.book).toBeNull()
-  })
-
-  it('passes a failed Brand book read through as unreadable', async () => {
-    supabase.createClient.mockResolvedValue(
-      db({
-        brand_events: { data: null, error: { code: '42P01' } },
-        brand_books: { data: null, error: { code: '42501' } }
-      })
+      db({ brand_events: { data: null, error: { code: '42P01' } } })
     )
     const view = await brandPage()
     if (view.state !== 'ready') throw new Error('not ready')
-    expect(view.book).toBe('unreadable')
     expect(view.history).toBeNull()
   })
 

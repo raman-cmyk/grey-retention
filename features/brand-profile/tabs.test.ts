@@ -7,6 +7,10 @@ describe('the Brand page parts', () => {
     expect(brandTab(['products', 'look'])).toBe('products')
     expect(brandTab(undefined)).toBe('overview')
     expect(brandTab('nope')).toBe('overview')
+    // The History part moved under Voice (UI-BRAND-4).
+    expect(brandTab('history')).toBe('overview')
+    expect(brandTab('images')).toBe('images')
+    expect(brandTab('offers')).toBe('offers')
   })
 
   it('gives each part its address, at a card when asked', () => {
