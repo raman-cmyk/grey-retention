@@ -136,7 +136,7 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
     'allow-scripts'
   )
 
-  await nine.getByRole('button', { name: 'Use this style' }).click()
+  await nine.getByRole('button', { name: /^Use this style/ }).click()
   await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\?made=1$/, {
     timeout: 20_000
   })
@@ -196,7 +196,7 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
   await expect(row).toBeVisible()
   await expect(row.getByRole('link', { name: popupName })).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Use this style' })
+    page.getByRole('button', { name: /^Use this style/ })
   ).toHaveCount(0)
   await expect(
     page.getByRole('list', { name: 'Popup styles' }).getByRole('listitem')
