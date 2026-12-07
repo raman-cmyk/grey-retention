@@ -3,12 +3,13 @@ import { AdminPage } from '@/components/gros/admin-nav'
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { BulkUpload } from '@/features/popups/bulk-upload'
 import { nineCardCss, nineCardHtml } from '@/features/popups/samples/nine-card'
 import { TemplateEditor } from '@/features/popups/template-editor'
 
 export const metadata: Metadata = { title: 'New popup template' }
 
-/** POP-001: add a template: paste or upload HTML and CSS, check, preview, save. */
+/** POP-001: add a template (paste or upload, check, preview, save) or many at once from a zip. */
 export default async function NewPopupTemplatePage({
   searchParams
 }: {
@@ -41,6 +42,7 @@ export default async function NewPopupTemplatePage({
         template={null}
         sample={nine ? { html: nineCardHtml, css: nineCardCss } : undefined}
       />
+      <BulkUpload />
     </AdminPage>
   )
 }

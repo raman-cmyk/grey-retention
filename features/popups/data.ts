@@ -6,7 +6,6 @@ import { readPhotoLibrary } from '@/features/onboarding/photo-library'
 import { hostOf } from '@/features/onboarding/suggested-competitors'
 import { discountCap } from '@/features/offers/cap'
 import { SupabaseOfferSource } from '@/features/offers/source'
-import { klaviyoData } from '@/features/klaviyo-data/reader'
 import { logger } from '@/lib/logger'
 import type { BrandInputs } from './brand-values'
 import {
@@ -16,8 +15,9 @@ import {
   type CompiledTemplate,
   type TemplateSchema
 } from './compile'
-import { parseContent, type PopupContent, type PopupList } from './content'
+import { parseContent, type PopupContent } from './content'
 import type { Issue } from './issues'
+import { readLists } from './lists'
 
 /**
  * POP-001: the popup library's reads. Members and admins read with their
@@ -286,7 +286,18 @@ export async function readBrandPopup(db: Db, tenantId: string, id: string) {
 }
 
 /** Active, unexpired codes within the owner's max discount (and margin floor). */
-export async function approvedCodes(db: Db, tenantId: string) {
+export type ApprovedCode = {
+  id: string
+  code: string
+  percent: number
+  /** When it stops working, ISO; null when it has no end date. */
+  expiresAt: string | null
+}
+
+export async function approvedCodes(
+  db: Db,
+  tenantId: string
+): Promise<{ codes: ApprovedCode[]; maxDiscountPercent: number | null }> {
   const managed = await new SupabaseOfferSource(db).managed(tenantId)
   if (!managed) return { codes: [], maxDiscountPercent: null }
   const { maxDiscountPercent } = discountCap(managed)
@@ -297,33 +308,12 @@ export async function approvedCodes(db: Db, tenantId: string) {
         ? []
         : managed.codes
             .filter((c) => !c.ended && c.percent <= maxDiscountPercent)
-            .map((c) => ({ id: c.id, code: c.code, percent: c.percent }))
-  }
-}
-
-/** The Klaviyo lists an owner can pick (sample lists while Klaviyo is fake). */
-export async function readLists(
-  tenantId: string,
-  timezone: string
-): Promise<{ lists: PopupList[]; sample: boolean }> {
-  try {
-    const data = await klaviyoData(tenantId, timezone, Date.now())
-    if (data.state !== 'sample') return { lists: [], sample: false }
-    return {
-      sample: true,
-      lists: data.snapshot.lists.map((l) => ({
-        id: l.id,
-        name: l.name,
-        optIn:
-          l.optIn === 'double'
-            ? 'double'
-            : l.optIn === 'single'
-              ? 'single'
-              : 'unknown'
-      }))
-    }
-  } catch {
-    return { lists: [], sample: false }
+            .map((c) => ({
+              id: c.id,
+              code: c.code,
+              percent: c.percent,
+              expiresAt: c.expiresAt
+            }))
   }
 }
 
@@ -336,7 +326,9 @@ export async function readBrandInputs(
   db: Db,
   tenantId: string,
   context: { tenantName: string; timezone: string }
-): Promise<BrandInputs & { listsAreSample: boolean }> {
+): Promise<
+  BrandInputs & { listsAreSample: boolean; listsError: string | null }
+> {
   const soft = async <T>(
     what: string,
     read: () => Promise<T>,
@@ -395,9 +387,10 @@ export async function readBrandInputs(
       codes: [],
       maxDiscountPercent: null
     }),
-    soft('lists', () => readLists(tenantId, context.timezone), {
+    soft('lists', () => readLists(db, tenantId, context.timezone), {
       lists: [],
-      sample: false
+      sample: false,
+      error: 'Your Klaviyo lists could not be read.'
     })
   ])
   const site = hostOf(profile?.domain ?? '')
@@ -424,6 +417,7 @@ export async function readBrandInputs(
     codes: offers.codes,
     maxDiscountPercent: offers.maxDiscountPercent,
     lists: lists.lists,
-    listsAreSample: lists.sample
+    listsAreSample: lists.sample,
+    listsError: lists.error ?? null
   }
 }

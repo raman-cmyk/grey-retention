@@ -2,6 +2,7 @@
 
 import { Monitor, RotateCcw, Smartphone } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
 import { cn } from '@/lib/utils'
 import { frameSandbox } from './render'
 
@@ -10,58 +11,127 @@ import { frameSandbox } from './render'
  * sandboxed to scripts only (never same-origin, so untrusted template
  * markup can't reach GROS's page, cookies or storage). The page answers
  * only its own frame's messages, and a sign-up in a preview is simulated:
- * nothing is sent anywhere.
+ * nothing is sent anywhere. `simulate` picks which of the three real
+ * answers the frame gets; `onEvent` hears every message the frame sends
+ * (the "Try it as a visitor" checklist).
  */
+
+/** What the frame sends the page (see `runtime.ts`). */
+const frameMessage = z.object({
+  gros: z.literal('popup'),
+  v: z.literal(1),
+  type: z.enum(['ready', 'step', 'close', 'privacy', 'submit']),
+  step: z.string().max(40).optional(),
+  reason: z.string().max(40).optional(),
+  email: z.string().max(254).optional(),
+  phone: z.string().max(40).nullable().optional(),
+  smsConsent: z.boolean().optional()
+})
+export type FrameEventType = z.infer<typeof frameMessage>['type']
+export type FrameEventData = Omit<
+  z.infer<typeof frameMessage>,
+  'gros' | 'v' | 'type'
+>
+
+/** The three answers a real sign-up can get, simulated in a preview. */
+export type SimulatedResult = 'received' | 'duplicate' | 'error'
+
+/** The page → frame `result` message, exactly as the storefront sends it. */
+export function simulatedResult(
+  simulate: SimulatedResult,
+  code: string | null
+): {
+  gros: 'popup'
+  v: 1
+  type: 'result'
+  ok: boolean
+  state: 'received' | 'duplicate' | 'failed'
+  code: string | null
+  doubleOptIn: boolean
+  message: string | null
+} {
+  if (simulate === 'error')
+    return {
+      gros: 'popup',
+      v: 1,
+      type: 'result',
+      ok: false,
+      state: 'failed',
+      code: null,
+      doubleOptIn: false,
+      message: 'We could not save your sign-up just now. Please try again.'
+    }
+  return {
+    gros: 'popup',
+    v: 1,
+    type: 'result',
+    ok: true,
+    state: simulate,
+    code,
+    doubleOptIn: false,
+    message: null
+  }
+}
+
 export function PreviewFrame({
   document,
   code,
   title,
-  initialDevice = 'desktop'
+  initialDevice = 'desktop',
+  onEvent,
+  simulate = 'received'
 }: {
   document: string
   /** The code a preview sign-up shows (the owner's chosen code). */
   code?: string | null
   title: string
   initialDevice?: 'desktop' | 'mobile'
+  /** Hears every message the frame sends, after it is checked. */
+  onEvent?: (type: FrameEventType, data: FrameEventData) => void
+  /** Which answer a sign-up gets. Default: received. */
+  simulate?: SimulatedResult
 }) {
   const [device, setDevice] = useState(initialDevice)
   const [run, setRun] = useState(0)
   const [closed, setClosed] = useState(false)
   const [last, setLast] = useState<string>('')
   const frame = useRef<HTMLIFrameElement>(null)
+  // Read through refs so the listener is not re-attached on every change.
+  const onEventRef = useRef(onEvent)
+  const simulateRef = useRef(simulate)
+  const codeRef = useRef(code ?? null)
+  useEffect(() => {
+    onEventRef.current = onEvent
+    simulateRef.current = simulate
+    codeRef.current = code ?? null
+  }, [onEvent, simulate, code])
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow) return
-      const m = event.data as {
-        gros?: string
-        v?: number
-        type?: string
-        step?: string
-        reason?: string
-      }
-      if (!m || m.gros !== 'popup' || m.v !== 1) return
-      if (m.type === 'step' && m.step) setLast(m.step)
-      if (m.type === 'close') setClosed(true)
-      if (m.type === 'submit')
+      const parsed = frameMessage.safeParse(event.data)
+      if (!parsed.success) return
+      const { type, ...data } = parsed.data
+      if (type === 'step' && data.step) setLast(data.step)
+      if (type === 'close') setClosed(true)
+      if (type === 'submit')
         setTimeout(() => {
           frame.current?.contentWindow?.postMessage(
-            {
-              gros: 'popup',
-              v: 1,
-              type: 'result',
-              ok: true,
-              state: 'received',
-              code: code ?? null,
-              doubleOptIn: false
-            },
+            simulatedResult(simulateRef.current, codeRef.current),
             '*'
           )
         }, 400)
+      onEventRef.current?.(type, {
+        step: data.step,
+        reason: data.reason,
+        email: data.email,
+        phone: data.phone,
+        smsConsent: data.smsConsent
+      })
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [code])
+  }, [])
 
   const restart = () => {
     setClosed(false)

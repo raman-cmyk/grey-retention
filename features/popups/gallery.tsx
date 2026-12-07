@@ -2,7 +2,7 @@
 
 import type { Route } from 'next'
 import { MousePointerClick } from 'lucide-react'
-import { useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { Button, ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { ListRow, RowList } from '@/components/gros/list-row'
@@ -35,6 +35,29 @@ export type GalleryItem = {
   /** The style in this brand's look (a sandboxed preview document). */
   preview: string
   code: string | null
+  /** What this style still needs from the brand, in the owner's words. */
+  missing: string[]
+}
+
+/** The goals an owner browses by; a style can serve more than one. */
+export type Goal = 'welcome' | 'game' | 'newsletter' | 'exit'
+export const goals: { id: Goal; label: string }[] = [
+  { id: 'welcome', label: 'Welcome offer' },
+  { id: 'game', label: 'Game' },
+  { id: 'newsletter', label: 'Newsletter' },
+  { id: 'exit', label: 'Exit intent' }
+]
+
+/** The goals a style serves, from its category and tags. */
+export function goalsOf(item: Pick<GalleryItem, 'category' | 'tags'>): Goal[] {
+  const out = new Set<Goal>()
+  if (item.category.trim().toLowerCase() === 'game') out.add('game')
+  for (const tag of item.tags.map((t) => t.toLowerCase())) {
+    if (tag.includes('welcome')) out.add('welcome')
+    if (tag.includes('exit')) out.add('exit')
+    if (tag.includes('newsletter')) out.add('newsletter')
+  }
+  return [...out]
 }
 
 export function PopupsScreen({
@@ -52,6 +75,23 @@ export function PopupsScreen({
   const [answer, setAnswer] = useState<{ error?: string; message?: string }>({})
   const [pending, start] = useTransition()
   const [choosing, setChoosing] = useState<string | null>(null)
+  const [goal, setGoal] = useState<Goal | 'all'>('all')
+  const byGoal = useMemo(
+    () => new Map(gallery.map((g) => [g.id, goalsOf(g)] as const)),
+    [gallery]
+  )
+  const count = (id: Goal | 'all') =>
+    id === 'all'
+      ? gallery.length
+      : gallery.filter((g) => byGoal.get(g.id)?.includes(id)).length
+  const shown =
+    goal === 'all'
+      ? gallery
+      : gallery.filter((g) => byGoal.get(g.id)?.includes(goal))
+  const chips: { id: Goal | 'all'; label: string }[] = [
+    { id: 'all', label: 'All' },
+    ...goals
+  ]
   const use = (id: string) => {
     setChoosing(id)
     start(async () => {
@@ -114,16 +154,43 @@ export function PopupsScreen({
           </p>
         ) : null}
         <Answer error={answer.error} message={answer.message} />
+        {gallery.length ? (
+          <div
+            role="group"
+            aria-label="Browse by goal"
+            className="mt-[var(--space-4)] flex flex-wrap gap-[var(--space-2)]"
+          >
+            {chips.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={goal === c.id}
+                onClick={() => setGoal(c.id)}
+                className={
+                  goal === c.id
+                    ? 'type-body-strong h-[var(--control-sm)] cursor-pointer rounded-[var(--radius-pill)] bg-[var(--forest)] px-[var(--space-4)] text-[var(--white)]'
+                    : 'type-body-strong gros-button-outline h-[var(--control-sm)] cursor-pointer rounded-[var(--radius-pill)] bg-[var(--white)] px-[var(--space-4)] text-[var(--forest)]'
+                }
+              >
+                {c.label} ({count(c.id)})
+              </button>
+            ))}
+          </div>
+        ) : null}
         {gallery.length === 0 ? (
           <p className="type-body mt-[var(--space-4)]">
             No styles are published yet. Check back soon.
+          </p>
+        ) : shown.length === 0 ? (
+          <p className="type-body mt-[var(--space-4)]">
+            No styles for this goal yet. Choose All to see every style.
           </p>
         ) : (
           <ul
             className="mt-[var(--space-5)] grid grid-cols-1 gap-[var(--space-6)] lg:grid-cols-2 xl:grid-cols-3"
             aria-label="Popup styles"
           >
-            {gallery.map((g) => (
+            {shown.map((g) => (
               <li key={g.id} className="flex flex-col gap-[var(--space-3)]">
                 {g.coverUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element -- an admin's https cover picture
@@ -143,6 +210,9 @@ export function PopupsScreen({
                 <p className="type-caption text-[var(--stone)]">
                   {[g.category, ...g.tags].join(' · ')}
                 </p>
+                {g.missing.length ? (
+                  <p className="type-caption">Needs: {g.missing.join(', ')}</p>
+                ) : null}
                 <div className="flex flex-wrap gap-[var(--space-2)]">
                   {canEdit ? (
                     <Button

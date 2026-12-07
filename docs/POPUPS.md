@@ -21,15 +21,24 @@ Code: `features/popups/` (compiler, renderer, runtime, loader, storefront answer
 5. **Save** makes a new version. Versions are immutable: a change is always a new version, never an edit of an old one.
 6. **Publish** a version. Brand owners now see the style in their gallery. Unpublish hides it from the gallery; brand popups already made from it keep working.
 
+### Adding many templates at once (zip)
+
+Under the single-template editor on **New template** there is **Add many from a zip**. Put each popup in its own folder (`spring-sale/index.html`, `spring-sale/style.css`, optional `spring-sale/popup.json` with `title`, `description`, `category`, `tags`, `nextClass`, `colors`, `texts`), or flat as `spring-sale.html` + `spring-sale.css`. Limits: 200 popups, 1,000 files, 10 MB zipped, 1 MB per file; only `.html`, `.htm`, `.css` and `.json` are read. **Check and import** compiles every popup with the same compiler as the single editor and saves the clean ones as **draft** versions (never published by itself). The report lists what was saved (with a link to each), what was refused and why (in the compiler's words), and files that were skipped. **Publish all N drafts from this import** publishes them one by one and reports each outcome. Categories are guessed from the folder name (game, spin, wheel, scratch → Game; exit → Exit intent; newsletter → Newsletter; otherwise Signup) unless `popup.json` says otherwise.
+
+### Try it as a visitor
+
+The template editor's Preview card has **Try it as a visitor**: the same sandboxed frame with a checklist beside it (Popup opened, Game played or Sign-up form shown, Sign-up sent, Success shown, Closed) and a selector for the simulated sign-up answer (received, duplicate, server error). It runs no network call: the page answers the frame with the exact message the storefront API would send, so the admin can watch the whole flow, including the error wording, before publishing.
+
 A brand popup remembers the exact template version it was made from. It keeps that version until the owner clicks **Upgrade** on their own popup, checks the preview and publishes again.
 
 ## How a brand owner makes a popup
 
-1. Open `/popups`, pick a style and click **Use this style**.
-2. GROS fills the popup from the brand kit without any AI call: brand-kit colours (with a readable text colour chosen by contrast), the website's fonts, the logo, a product or lifestyle photo, the brand name, and the **approved discount codes** (active, not expired, within the owner's max discount and margin floor). Klaviyo lists come from the sample data in fake mode (see Limitations). Every value says where it came from, and what is missing says where to fix it (Brand page, Offers, Connections).
-3. Edit anything: texts, colours, offer, list, allowed websites, display rules, teaser label, privacy link, consent text. The preview re-renders as you type.
-4. **Save** keeps a draft revision. The website never sees a draft.
-5. **Publish** writes the published payload. Only that payload reaches the storefront.
+1. Open `/popups`. Chips above the gallery filter the styles by goal (All, Welcome offer, Game, Newsletter, Exit intent, with counts); a style whose brand inputs are missing says what it needs ("Needs: Logo, A photo…"). Pick a style and click **Use this style**.
+2. GROS fills the popup from the brand kit without any AI call: brand-kit colours (with a readable text colour chosen by contrast), the website's fonts, the logo, a product or lifestyle photo, the brand name, and the **approved discount codes** (active, not expired, within the owner's max discount and margin floor). Klaviyo lists are read live (one `GET /api/lists`, Lists read scope) when the workspace is connected live, otherwise from sample data; when they cannot be read the editor says why and the owner types the list id. Every value says where it came from, and what is missing says where to fix it (Brand page, Offers, Connections).
+3. **Offer chooser**: one card per approved code (percent, code, end date) plus "No discount"; the caption says the owner's max discount and that codes above it are not offered. GROS never invents a code; the server re-derives code and percent on save. With no approved code the chooser explains why and links to Settings.
+4. Edit anything else: texts, colours, list, allowed websites, display rules, teaser label, privacy link, consent text. The preview re-renders as you type.
+5. **Save** keeps a draft revision. The website never sees a draft.
+6. **Publish** writes the published payload. Only that payload reaches the storefront.
 
 Publishing is refused, with the reason in plain words, when:
 
@@ -54,7 +63,7 @@ The owner copies this line from the popup's page and pastes it into the store th
 ```
 
 - **Allowed websites.** The popup answers only requests whose browser `Origin` is one of the websites the owner listed (for example `https://www.example.com`). Any other site gets "Not found". `https://` only, exactly the origin, no path.
-- **Published is not installed.** Publishing makes the popup available; it shows nothing until the line is on the website. The popup's page says **Live: last seen on <website>** once an allowed website has loaded it ("seen on" status); until then it says published, not installed.
+- **Published is not installed.** Publishing makes the popup available; it shows nothing until the line is on the website. The popup's page says **Live: last seen on <website>** once an allowed website has loaded it ("seen on" status); until then it says published, not installed. **Check my site** re-reads that status on demand ("Seen on https://… at …" or "Not seen yet. Open your website in a new tab, wait for the popup, then click again"). GROS never fetches the store itself.
 - **Display rules** (defaults in brackets): delay in seconds before it opens (5); pages to include or exclude as path patterns with `*` (excluded: `/checkout*`, `/cart*`); devices: all, desktop or mobile (all); days it stays closed after a dismissal (7) and after a sign-up (365); a small **teaser** button in the corner after a dismissal (on). Shown once per browser session.
 - Several popups can share a page; each keeps its own state under its own id.
 
@@ -83,11 +92,11 @@ A real-browser walkthrough of exactly this was done for POP-001's handoff (see t
 ## Known limitations and honest integration notes
 
 a. **Sign-ups are held in GROS and are NOT sent to Klaviyo.** The Klaviyo client allows only draft writes, and the write lock ([KLAVIYO_WRITE_LOCK.md](KLAVIYO_WRITE_LOCK.md)) refuses every other write. Every sign-up is stored with state `held` and a plain reason. Sending them to a list needs a separate owner decision and a code change (allow Klaviyo's subscribe endpoint in the client, then release the lock). The popup tells the visitor "check your inbox" only when Klaviyo actually accepted a double opt-in request, which never happens today; today it says GROS received the sign-up and shows the code.
-b. **Klaviyo lists** come from the sample data in fake mode and are empty in real mode: the owner types the list id by hand.
+b. **Klaviyo lists** come from sample data in fake mode. In live mode GROS reads them with one `GET /api/lists` (needs the Lists read scope on the key) on each editor load; if the key lacks the scope, Klaviyo asks to wait or does not answer, the editor shows the reason in plain words and the owner types the list id by hand.
 c. **Strict storefront CSP.** A store whose own Content-Security-Policy forbids `srcdoc` frames or inline scripts in them may block the popup. The loader removes the frame after 5 seconds and logs a hint in the browser console ("allow the GROS popup frame").
 d. **Brand fonts in previews.** The app's own CSP has `font-src 'self' data:`, so previews inside GROS fall back to system fonts. The live storefront frame loads the brand's `https` fonts.
 e. **Private brand assets.** Logo and photo URLs must be `https` and reachable by any visitor; a private Storage URL will not load on the store.
-f. **No uploaded JavaScript** in v1. The only interaction is the reviewed "reveal" game (links pointing at elements inside the layout) plus the sign-up and success steps.
+f. **No uploaded JavaScript** in v1, in single uploads and zip imports alike (a popup with a `<script>` is refused with the reason). The only interaction is the reviewed "reveal" game (links pointing at elements inside the layout) plus the sign-up and success steps.
 g. **Counts** are from deduplicated events; demo and preview frames never count.
 h. **Generated database types were not regenerated** (no Docker in the build session): `features/popups/data.ts` reaches the new tables through a local untyped cast `untyped(db)`. Run `pnpm supabase:types`, then `pnpm format`, after the migration is merged, and replace the cast.
 i. **pgTAP tests** (`supabase/tests/popup_library.test.sql`, 112 checks) run in CI's Database workflow, not locally in the build session.

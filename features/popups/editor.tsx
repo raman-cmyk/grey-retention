@@ -7,16 +7,19 @@ import { Card } from '@/components/gros/card'
 import { Field } from '@/components/gros/input'
 import {
   brandStyleReset,
+  checkInstall,
   duplicateBrandPopup,
   publishBrandPopup,
   saveBrandPopup,
   setBrandPopupStatus,
   upgradeBrandPopup,
-  type ActionAnswer
+  type ActionAnswer,
+  type InstallCheck
 } from './actions'
 import { buildPopup } from './build'
 import { offerLabel, sourceWords, type PopupContent } from './content'
 import { Answer, Select, TextArea } from './controls'
+import { OfferChooser } from './offer-chooser'
 import type { PopupEditorView } from './page-model'
 import { PreviewFrame } from './preview-frame'
 import {
@@ -70,6 +73,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
     changes: string[]
   } | null>(null)
   const [pending, start] = useTransition()
+  const [install, setInstall] = useState<InstallCheck | null>(null)
   const [origins, setOrigins] = useState(content.origins.join('\n'))
   const [include, setInclude] = useState(content.display.include.join('\n'))
   const [exclude, setExclude] = useState(content.display.exclude.join('\n'))
@@ -147,8 +151,8 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
 
   const offerWords =
     content.offer.mode === 'code'
-      ? `${content.offer.code}: ${offerLabel(content.offer)}`
-      : 'No offer chosen'
+      ? `${content.offer.code} (${offerLabel(content.offer)})`
+      : 'no discount, sign-up only'
 
   return (
     <div className="flex flex-col gap-[var(--space-5)]">
@@ -356,64 +360,20 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
       <Card>
         <h2 className="type-title">Offer</h2>
         <p className="type-body mt-[var(--space-2)] text-[var(--stone)]">
-          {view.maxDiscountPercent == null
-            ? 'You have not set a max discount, so the popup cannot offer one.'
-            : `Only your active codes up to your max discount (${view.maxDiscountPercent}%) are offered. GROS never makes up a code.`}
+          Choose one of your own active discount codes, or no discount. GROS
+          never makes up a code.
         </p>
-        <fieldset
-          className="mt-[var(--space-4)] flex flex-col gap-[var(--space-2)]"
+        <OfferChooser
+          codes={view.codes}
+          maxDiscountPercent={view.maxDiscountPercent}
+          value={content.offer}
+          onChange={(offer) => change({ ...content, offer })}
           disabled={readOnly}
-        >
-          <legend className="sr-only">Offer</legend>
-          {view.codes.map((c) => (
-            <label
-              key={c.id}
-              className="type-body flex items-center gap-[var(--space-3)]"
-            >
-              <input
-                type="radio"
-                name="offer"
-                checked={
-                  content.offer.mode === 'code' && content.offer.codeId === c.id
-                }
-                onChange={() =>
-                  change({
-                    ...content,
-                    offer: {
-                      mode: 'code',
-                      codeId: c.id,
-                      code: c.code,
-                      percent: c.percent
-                    }
-                  })
-                }
-              />
-              {c.code}: {c.percent}% off
-            </label>
-          ))}
-          <label className="type-body flex items-center gap-[var(--space-3)]">
-            <input
-              type="radio"
-              name="offer"
-              checked={content.offer.mode === 'none'}
-              onChange={() => change({ ...content, offer: { mode: 'none' } })}
-            />
-            No offer
-          </label>
-        </fieldset>
-        {view.codes.length === 0 ? (
-          <div className="mt-[var(--space-3)]">
-            <ButtonLink
-              href="/settings"
-              label="Add a discount code"
-              kind="outline"
-              size="row"
-            />
-          </div>
-        ) : null}
+          settingsHref="/settings"
+        />
         <p className="type-caption mt-[var(--space-3)] text-[var(--stone)]">
-          Shown on the cards, the signup step and the success step: {offerWords}
-          .
+          The chosen offer appears on every card, the sign-up and the success
+          screen: {offerWords}.
           {content.offer.mode === 'none' &&
           template.compiled.boundSlots.includes('offerValue')
             ? ' The cards show a placeholder in the preview, and the popup cannot be published until you choose an offer.'
@@ -652,23 +612,31 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
               ))}
             </Select>
           ) : (
-            <Field
-              label="Klaviyo list ID"
-              value={content.list?.id ?? ''}
-              disabled={readOnly}
-              onChange={(e) =>
-                change({
-                  ...content,
-                  list: e.target.value.trim()
-                    ? {
-                        id: e.target.value.trim(),
-                        name: e.target.value.trim(),
-                        optIn: 'unknown'
-                      }
-                    : null
-                })
-              }
-            />
+            <div className="flex flex-col gap-[var(--space-2)]">
+              <Field
+                label="Klaviyo list ID"
+                value={content.list?.id ?? ''}
+                disabled={readOnly}
+                onChange={(e) =>
+                  change({
+                    ...content,
+                    list: e.target.value.trim()
+                      ? {
+                          id: e.target.value.trim(),
+                          name: e.target.value.trim(),
+                          optIn: 'unknown'
+                        }
+                      : null
+                  })
+                }
+              />
+              {view.listsError ? (
+                <p className="type-caption text-[var(--stone)]" role="status">
+                  Could not read your Klaviyo lists: {view.listsError} Type the
+                  list ID instead.
+                </p>
+              ) : null}
+            </div>
           )}
           <p className="type-body self-end text-[var(--stone)]">
             Sign-ups are kept in GROS. While the Klaviyo write lock is on, GROS
@@ -852,11 +820,49 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
             disabled={readOnly}
             onChange={(e) => (setOrigins(e.target.value), setDirty(true))}
           />
-          <p className="type-body self-end">
-            {popup.installedSeenAt
-              ? `Seen on ${popup.installedOrigin} since ${new Date(popup.installedSeenAt).toLocaleDateString('en-GB', { dateStyle: 'medium' })}.`
-              : 'Not seen on your website yet.'}
-          </p>
+          <div className="flex flex-col gap-[var(--space-3)] self-end">
+            <p className="type-body">
+              {popup.installedSeenAt
+                ? `Seen on ${popup.installedOrigin} since ${new Date(popup.installedSeenAt).toLocaleDateString('en-GB', { dateStyle: 'medium' })}.`
+                : 'Not seen on your website yet.'}
+            </p>
+            <div>
+              <Button
+                kind="outline"
+                size="row"
+                label="Check my site"
+                aria-describedby="install-check"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => setInstall(await checkInstall(popup.id)))
+                }
+              />
+            </div>
+            <p
+              id="install-check"
+              role="status"
+              className={
+                install?.error
+                  ? 'type-body text-[var(--signal-ink)]'
+                  : 'type-body'
+              }
+            >
+              {install === null
+                ? ''
+                : install.error
+                  ? install.error
+                  : install.seen
+                    ? `Seen on ${install.origin ?? 'your website'} at ${
+                        install.at
+                          ? new Date(install.at).toLocaleString('en-GB', {
+                              dateStyle: 'medium',
+                              timeStyle: 'short'
+                            })
+                          : 'an unknown time'
+                      }.`
+                    : 'Not seen yet. Open your website in a new tab, wait for the popup, then click again.'}
+            </p>
+          </div>
         </div>
       </Card>
 

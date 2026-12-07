@@ -518,6 +518,35 @@ export async function brandStyleReset(
   }
 }
 
+export type InstallCheck = ActionAnswer & {
+  /** The website has loaded the published popup at least once. */
+  seen?: boolean
+  /** The website it was seen on (https://…), when seen. */
+  origin?: string | null
+  /** When it was first seen, ISO, when seen. */
+  at?: string | null
+}
+
+/**
+ * "Check my site": re-reads the popup and says whether a real page view
+ * has arrived from the owner's website (the first view stores where and
+ * when). No request is made to the store itself.
+ */
+export async function checkInstall(id: string): Promise<InstallCheck> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  if (!uuid.safeParse(id).success)
+    return { error: 'Reload the page and try again.' }
+  const found = await readBrandPopup(session.db, session.context.tenantId, id)
+  if (!found) return { error: 'This popup could not be read. Reload the page.' }
+  const { installedSeenAt, installedOrigin } = found.popup
+  return {
+    seen: installedSeenAt !== null,
+    origin: installedSeenAt ? installedOrigin : null,
+    at: installedSeenAt
+  }
+}
+
 /** Moves a popup to the style's newest published version (owner's choice). */
 export async function upgradeBrandPopup(input: {
   id: string

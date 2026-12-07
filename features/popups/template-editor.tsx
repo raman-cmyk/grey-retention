@@ -17,6 +17,7 @@ import { Answer, Select, TextArea } from './controls'
 import type { TemplateStatus } from './data'
 import { PreviewFrame } from './preview-frame'
 import { colorSlots, slotLabels, textSlots } from './slots'
+import { TryIt } from './try-it'
 
 /**
  * POP-001: the admin's template editor. Paste or upload the HTML and CSS,
@@ -71,6 +72,7 @@ export function TemplateEditor({
   const [checkedSource, setCheckedSource] = useState('')
   const [note, setNote] = useState('')
   const [answer, setAnswer] = useState<ActionAnswer>({})
+  const [tryIt, setTryIt] = useState(false)
   const [pending, start] = useTransition()
   const source = `${html}\u0000${css}\u0000${JSON.stringify(schema)}`
   const stale = !check || checkedSource !== source
@@ -508,12 +510,38 @@ export function TemplateEditor({
               With a sample brand and a sample 10% code. Play it as a visitor
               would: nothing is sent.
             </p>
-            <div className="mt-[var(--space-5)]">
-              <PreviewFrame
-                document={check.preview}
-                code="SAMPLE10"
-                title="Template preview"
+            <div className="mt-[var(--space-4)] flex flex-wrap items-center gap-[var(--space-3)]">
+              <Button
+                kind="outline"
+                size="row"
+                label={
+                  tryIt ? 'Back to the plain preview' : 'Try it as a visitor'
+                }
+                aria-pressed={tryIt}
+                onClick={() => setTryIt((v) => !v)}
               />
+              {tryIt ? (
+                <p className="type-caption text-[var(--stone)]">
+                  Walk through the popup; the checklist ticks each step as it
+                  happens.
+                </p>
+              ) : null}
+            </div>
+            <div className="mt-[var(--space-5)]">
+              {tryIt ? (
+                <TryIt
+                  key={check.preview}
+                  document={check.preview}
+                  code="SAMPLE10"
+                  hasGame={check.interaction.startsWith('Card reveal')}
+                />
+              ) : (
+                <PreviewFrame
+                  document={check.preview}
+                  code="SAMPLE10"
+                  title="Template preview"
+                />
+              )}
             </div>
           </Card>
 

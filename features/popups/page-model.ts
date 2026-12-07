@@ -85,6 +85,12 @@ export async function popupsPage(context: ClientRequestContext) {
       style: `${titles.get(popup.templateId) ?? 'Style'} v${popup.templateVersion}`,
       counts: countWords(stats)
     }))
+  // What the owner still has to add: shown once above the styles (from the
+  // first style) and per style, since a style with a game needs an offer
+  // and a plain sign-up does not.
+  const hidden = ['privacyUrl', 'list', 'origins']
+  const needs = (list: Missing[]) =>
+    list.filter((m) => !hidden.includes(m.field)).map((m) => m.label)
   let missing: Missing[] = []
   const items: GalleryItem[] = gallery.map(({ template, version }, i) => {
     const made = generateContent(version.compiled, inputs)
@@ -101,16 +107,15 @@ export async function popupsPage(context: ClientRequestContext) {
       tags: template.tags,
       coverUrl: template.coverUrl,
       preview: built.document,
-      code: made.content.offer.mode === 'code' ? made.content.offer.code : null
+      code: made.content.offer.mode === 'code' ? made.content.offer.code : null,
+      missing: needs(made.missing)
     }
   })
   return {
     rows,
     gallery: items,
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
-    missing: missing
-      .filter((m) => !['privacyUrl', 'list', 'origins'].includes(m.field))
-      .map((m) => m.label)
+    missing: needs(missing)
   }
 }
 
@@ -189,6 +194,7 @@ export async function popupEditorPage(
     maxDiscountPercent: codes.maxDiscountPercent,
     lists: inputs.lists,
     listsAreSample: inputs.listsAreSample,
+    listsError: inputs.listsError,
     photos: photos.slice(0, 24).map((p) => ({ url: p.url, alt: p.alt ?? '' })),
     fonts: fonts.map((f) => ({
       family: f.family,
