@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import { liveSwitches } from './live-switches'
+import { klaviyoSwitches, liveSwitches } from './live-switches'
 
 const byLabel = (env: Record<string, string>) =>
   Object.fromEntries(liveSwitches(env).map((s) => [s.label, s]))
@@ -130,5 +130,17 @@ describe('the go-live switches (OPS-LIVE)', () => {
     const s = byLabel({ GEMINI_API_KEY: 'k', AI_DEFAULT_PROVIDER: 'fake' })
     expect(s['Real AI']).toMatchObject({ state: 'off' })
     expect(s['Real AI']!.detail).toContain('AI_DEFAULT_PROVIDER=fake')
+  })
+})
+
+describe('the Klaviyo switches (ADM-KLAVIYO)', () => {
+  it('picks reading and drafts, whatever their state', () => {
+    expect(klaviyoSwitches({}).map((s) => s.label)).toEqual([
+      'Klaviyo reading',
+      'Klaviyo drafts'
+    ])
+    expect(
+      klaviyoSwitches({ KLAVIYO_MODE: 'live' }).map((s) => s.label)
+    ).toEqual(['Klaviyo reading', 'Klaviyo drafts'])
   })
 })

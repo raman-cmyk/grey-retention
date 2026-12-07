@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { auditWords } from './words'
+
+describe('the admin log in words (ADM-CONSOLE)', () => {
+  it('names admin team roles and store roles apart', () => {
+    expect(auditWords('admin_invited', 'a@b.test', { role: 'admin' })).toBe(
+      'Invited a@b.test to the admin team as Admin'
+    )
+    expect(auditWords('member_invited', 'a@b.test', { role: 'admin' })).toBe(
+      'Invited a@b.test as Manager'
+    )
+    expect(
+      auditWords('admin_changed', 'a@b.test', {
+        fromActive: true,
+        toActive: true,
+        toRole: 'super_admin'
+      })
+    ).toBe('Made a@b.test Super admin')
+  })
+
+  it('says switching off and back on', () => {
+    expect(
+      auditWords('member_changed', 'a@b.test', {
+        toStatus: 'inactive',
+        toRole: 'staff'
+      })
+    ).toBe('Switched a@b.test off this store')
+    expect(auditWords('admin_changed', 'a@b.test', { toActive: false })).toBe(
+      'Switched a@b.test off the admin team'
+    )
+  })
+
+  it('tells a created store with its owner from one with an invited owner', () => {
+    expect(
+      auditWords('store_created', 'Shop', {
+        owner: 'o@s.test',
+        ownerAdded: true
+      })
+    ).toBe('Created the store Shop with o@s.test as owner')
+    expect(
+      auditWords('store_created', 'Shop', {
+        owner: 'o@s.test',
+        ownerAdded: false
+      })
+    ).toBe('Created the store Shop and invited o@s.test as owner')
+  })
+
+  it('says how the AI cap changed, in dollars', () => {
+    expect(
+      auditWords('ai_cap_changed', 'platform daily AI cap', {
+        fromMicro: 500_000,
+        toMicro: 750_000
+      })
+    ).toBe('Changed GROS’s own daily AI cap from $0.50 to $0.75')
+  })
+
+  it('falls back to the action name for an action it does not know', () => {
+    expect(auditWords('plan_changed', 'Shop', {})).toBe('plan changed: Shop')
+  })
+})
