@@ -85,6 +85,8 @@ export type CoverageInput = {
   owner: { positioning: OwnerWords; voice: OwnerWords }
   /** Lines the newest Brand book holds from what the readers saw. */
   book: { voice: number; customersWho: number } | null
+  /** BDI-002: the emails the owner marked; null when they could not be read. */
+  examples?: { likes: number; never: number } | null
 }
 
 const settings: CoverageFix = { href: '/settings', label: 'Open Settings' }
@@ -96,6 +98,7 @@ const assets: CoverageFix = { href: '/brand/assets', label: 'Open assets' }
 const identity: CoverageFix = { href: '/brand#identity', label: 'Edit' }
 const tone: CoverageFix = { href: '/brand#tone', label: 'Edit' }
 const approve: CoverageFix = { href: '/brand#version', label: 'Approve' }
+const examples: CoverageFix = { href: '/brand#examples', label: 'Add' }
 
 const count = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`
@@ -396,6 +399,38 @@ function ownerWords(
     : item(key, label, 'missing', 'Not written yet', fix)
 }
 
+function exampleEmails(input: CoverageInput): CoverageItem {
+  const e = input.examples
+  if (!e)
+    return item(
+      'examples',
+      'Example emails',
+      'missing',
+      'Could not be read just now'
+    )
+  const parts = [
+    e.likes ? `${e.likes} you like` : '',
+    e.never ? `${e.never} never again` : ''
+  ].filter(Boolean)
+  return parts.length
+    ? item(
+        'examples',
+        'Example emails',
+        e.likes && e.never ? 'found' : 'partial',
+        e.likes && e.never
+          ? parts.join(', ')
+          : `${parts[0]}; mark ${e.likes ? 'one you never want again' : 'one you like'} too`,
+        examples
+      )
+    : item(
+        'examples',
+        'Example emails',
+        'missing',
+        'None marked yet: pick emails you like and never want again',
+        examples
+      )
+}
+
 function voice(input: CoverageInput, words: Words): CoverageItem[] {
   return [
     ownerWords(
@@ -414,12 +449,7 @@ function voice(input: CoverageInput, words: Words): CoverageItem[] {
       input.book?.voice ?? 0
     ),
     read('founder', 'Founder story', topics(input, 'founder')),
-    later(
-      'examples',
-      'Example emails',
-      words.name,
-      'emails you like and emails you never want, with the reason'
-    )
+    exampleEmails(input)
   ]
 }
 

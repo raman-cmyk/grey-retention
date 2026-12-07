@@ -53,7 +53,8 @@ const full: CoverageInput = {
   },
   sources: ['ads', 'catalog', 'klaviyo_history', 'reviews', 'site'],
   owner: { positioning: 'approved', voice: 'approved' },
-  book: { voice: 3, customersWho: 2 }
+  book: { voice: 3, customersWho: 2 },
+  examples: { likes: 2, never: 1 }
 }
 
 const items = (input: CoverageInput, name?: string) =>
@@ -221,6 +222,35 @@ describe('fromBook', () => {
       lines: { voice: 1, customersWho: 1 },
       owner: { positioning: true, voice: false },
       tokens: { site: 1, owner: 1 }
+    })
+  })
+})
+
+describe('example emails (BDI-002)', () => {
+  it('is found with both kinds, partial with one, missing with none', () => {
+    expect(
+      items({ ...empty, examples: { likes: 2, never: 1 } }).examples
+    ).toMatchObject({
+      state: 'found',
+      detail: '2 you like, 1 never again',
+      fix: null
+    })
+    expect(
+      items({ ...empty, examples: { likes: 2, never: 0 } }).examples
+    ).toMatchObject({
+      state: 'partial',
+      detail: '2 you like; mark one you never want again too',
+      fix: { href: '/brand#examples', label: 'Add' }
+    })
+    expect(
+      items({ ...empty, examples: { likes: 0, never: 0 } }).examples
+    ).toMatchObject({
+      state: 'missing',
+      fix: { href: '/brand#examples', label: 'Add' }
+    })
+    expect(items({ ...empty, examples: null }).examples).toMatchObject({
+      state: 'missing',
+      detail: 'Could not be read just now'
     })
   })
 })

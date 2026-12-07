@@ -393,7 +393,9 @@ Allowed statuses: `ready`, `in_progress`, `blocked`, `review`, `complete`.
 
 POP-001 — review (PR open), Claude Code (GROS popup library): platform admins keep a library of popup templates at `/admin/popups` (paste or upload HTML and CSS, Check, map colours and texts to brand slots, immutable versions, Publish); brand owners make a popup at `/popups` from a published style, filled from the brand kit (colours, fonts, logo, photos, approved codes within the max discount, sample Klaviyo lists), edit, Save, Publish; one `<script>` line installs it on the store, where it runs in a sandboxed frame with a hash-pinned runtime and sends sign-ups to GROS. Sign-ups are **held** in GROS, never sent to Klaviyo (write lock). Owns features/popups, app/(admin)/admin/popups, app/(gros)/popups, app/api/popups, `supabase/migrations/20260914090123_popup_library.sql` (provisional number, D24). Setup and limits: `docs/POPUPS.md`.
 
-BDI-001 — review, Claude Code (brand data intake, phase 1, part 1): the Brand page shows a **Brand data** checklist of everything GROS needs to write a brand's emails (look, products, offers and shipping, customers, voice, sources, plans and memory), each item found, partly found, missing or not collected yet (a later intake phase), with where it came from and, for the owner, the one place to fill it. Reads saved rows only, under the Brand book's rules (sample findings and the sample catalog never count as the brand's own; the owner's words count once approved; expired codes do not count), with the member's own client; no SQL, no new provider. Owns features/brand-data and the card's place on the Brand page. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
+BDI-002 — review, Claude Code (brand data intake, phase 1, part 2): **Example emails** on the Brand page. The owner (or an admin) picks an email the store already sent, from the stored Klaviyo history, marks it "I like it" or "Never again" and says why; a "never" needs a reason. Table `brand_email_examples` (member read, writes only through `mark_email_example` and `remove_email_example`, at most 60 a workspace). The writers (block emails, fixed layouts and text emails) get the 8 newest of each kind that are still in the history they read, as data, with rules that the reasons shape tone and style only and never add a fact, offer, percent, product or link or change any rule. The card says when an example is not used and why; the Brand data checklist counts only used ones. Owns features/brand-data/examples*, actions, example-fields and migration `090122`. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
+
+BDI-001 — done (#715, `9ec5d49`), Claude Code (brand data intake, phase 1, part 1): the Brand page shows a **Brand data** checklist of everything GROS needs to write a brand's emails (look, products, offers and shipping, customers, voice, sources, plans and memory), each item found, partly found, missing or not collected yet (a later intake phase), with where it came from and, for the owner, the one place to fill it. Reads saved rows only, under the Brand book's rules (sample findings and the sample catalog never count as the brand's own; the owner's words count once approved; expired codes do not count), with the member's own client; no SQL, no new provider. Owns features/brand-data and the card's place on the Brand page. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
 
 PICK-WIRE-LEARN — review, Claude Code (PICK-WIRE, learning part): spam complaints over 1 in 1,000 teach a "don't" like unsubscribes do (#76), and the Learned page shows this week's learning report in one plain sentence (#74). Owns features/learning (patterns, run), features/learned (read model, screen). No SQL.
 
@@ -424,6 +426,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 | STR-LIVE-001 | Connect existing strategy agents to owner-started planning behind an off-by-default switch | STR-003, ONB-057b | review | Codex takeover | Full verify: 4,118 tests; reviewer ready | No live switch or provider change. Keep cron and sample planning code-only. |
 
 ## Global decisions
+
+- BDI-002 (7 Dec 2026): the owner's example emails reach the writers through two optional fields, `Store.ownerExamples` (features/email-build/ports.ts) and `AssemblyInput.ownerExamples` (features/assembly/inputs.ts), each `{ likes, never }` of `{ subject, why }`, at most 8 of each. The store passes them only when the stored history is the one the writer reads (same live/sample), and only for emails still in it. `writerData` carries them as `ownerLikes` and `ownerNever`; `ownerExamplesRules` adds their rules in the block writer, the fixed-layout writer and the Letter writer. The saved content step bounds them. Every other reader ignores them.
 
 - GROS-CONN-001 (5 Dec 2026): Connections adds safe MCP authorization metadata and an owner-only local disconnect. Per-workspace authorization generations bind OAuth saves and refreshes, including reconnect races. Only a fixed internal return destination is accepted. Tokens remain in Vault and chat retains its independent read-only allowlist.
 - GROS-CHAT-011 (5 Dec 2026): durable assistant turns and optional per-workspace MCP OAuth extend Ask GROS. Rich answers may carry drafts, source/work details and suggested existing workflow buttons; display data is not execution authority. The exact read-only Klaviyo report allowlist adds the beta semantic analytics endpoint. Account matching, actor privacy, leases, metering and the existing campaign write lock remain authoritative.
@@ -946,7 +950,7 @@ Open: `090112` (GROS-INS-002, `20260914090112_brand_requests.sql`), renamed from
 
 Open: `090113` and `090114` (GROS-INS-003, `20260914090113_competitor_best_picks.sql`, `20260914090114_competitor_removal_guards.sql`), after main's newest, `090112` (#686, `f2228b8`); renamed at merge, in order, if another migration lands first (D24).
 
-Open: `090123` (POP-001, `20260914090123_popup_library.sql`), provisional: it follows `090121` (#695) and `090122` (#716), the newest numbers held by open or merged pull requests at the time of writing; renamed at merge to the next number after the newest on `main` if another migration lands first (D24).
+Open: `090123` (POP-001, `20260914090123_popup_library.sql`), provisional: it follows `090122` (BDI-002, merged as #716) and open #695's `090121`; renamed at merge to the next number after main's newest (D24).
 
 ## Handoff log
 
@@ -5342,6 +5346,17 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Verification run: `pnpm verify` passed (format, lint, typecheck, 5,421 unit tests, build).
 - Known issues: not checked in a browser against a real workspace yet. Items for later intake work (guidelines upload, cut-outs, bundles, product details, typical customer, customer groups, example emails, socials, Meta ad account, design preferences, priorities, events, sent and scheduled emails, what works) show as "Not collected yet" and do not count toward the total.
 - Next consumer: BDI-002 onward (guidelines upload, example emails, design preferences, stronger Site reader) turn their rows from "Not collected yet" into real items.
+
+### 2026-12-07 — BDI-002 — Example emails
+
+- Status: review
+- Branch/worktree: claude/project-thread-it9wfq
+- Commit(s): see the pull request
+- Changed contracts: `Store.ownerExamples` and `AssemblyInput.ownerExamples` (optional, see Global decisions BDI-002). `BrandPageView` (ready) gains `examples: ExamplesView | null` and `exampleEditor: boolean`; `CoverageInput` gains `examples`. The saved content step's schema bounds `ownerExamples`.
+- Migrations: `20260914090122_brand_email_examples.sql` (table, RLS member read, `mark_email_example`, `remove_email_example`), test `supabase/tests/brand_email_examples.test.sql`. Number taken after open #695's `090121`; renamed at merge to the next number after main's newest (D24).
+- Verification run: `pnpm verify` passed (format, lint, typecheck, 5,454 unit tests, build). pgTAP not run locally (no Docker daemon here); the Database workflow runs it on the pull request.
+- Known issues: generated types not regenerated (no Docker): `examples-store.ts` reads the table through a small local type and `actions.ts` calls the commands through an untyped `rpc`; regenerate with `pnpm supabase:types` and drop both after the migration is applied. Not checked in a browser against a real workspace yet. Only emails still in the stored history (365 days, up to 300 emails) reach the writers; older examples show "Not used" on the card.
+- Next consumer: design preferences (BDI-003) and the guidelines upload follow the same pattern: owner input on the Brand page, a row on the checklist, data plus rules for the writers.
 
 ### 2026-12-07 — POP-001 — GROS popup library
 
