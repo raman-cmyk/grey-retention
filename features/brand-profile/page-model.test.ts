@@ -5,9 +5,11 @@ vi.mock('server-only', () => ({}))
 const workspace = vi.hoisted(() => ({ campaignWorkspace: vi.fn() }))
 const supabase = vi.hoisted(() => ({ createClient: vi.fn() }))
 const profile = vi.hoisted(() => ({ brandProfileData: vi.fn() }))
+const brandData = vi.hoisted(() => ({ readCoverage: vi.fn() }))
 vi.mock('@/features/campaigns/data', () => workspace)
 vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('./data', () => profile)
+vi.mock('@/features/brand-data/read', () => brandData)
 
 import { brandBookPage, brandPage } from './page-model'
 
@@ -66,6 +68,7 @@ beforeEach(() => {
     },
     error: null
   })
+  brandData.readCoverage.mockResolvedValue(null)
   profile.brandProfileData.mockResolvedValue({
     sections: [],
     unavailable: false,
@@ -78,6 +81,26 @@ afterEach(() => {
 })
 
 describe('brandPage', () => {
+  it('reads the Brand data checklist with the book it already read (BDI-001)', async () => {
+    const input = { colors: 2 }
+    brandData.readCoverage.mockResolvedValue(input)
+    supabase.createClient.mockResolvedValue(
+      db({ brand_books: { data: [book], error: null } })
+    )
+    const view = await brandPage()
+    if (view.state !== 'ready') throw new Error('not ready')
+    expect(view.coverage).toBe(input)
+    const [, tenantId, content] = brandData.readCoverage.mock.calls[0]!
+    expect(tenantId).toBe(tenant)
+    expect(await content).toEqual(book.content)
+  })
+
+  it('still shows the page when the checklist cannot be read', async () => {
+    supabase.createClient.mockResolvedValue(db({}))
+    const view = await brandPage()
+    expect(view.state === 'ready' && view.coverage).toBeNull()
+  })
+
   it('reads the brand version and the latest Brand book', async () => {
     supabase.createClient.mockResolvedValue(
       db({

@@ -9,6 +9,7 @@ import { AppPage, CardRow, defaultAssistant } from '@/components/gros/nav'
 import { Status } from '@/components/gros/status'
 import { ErrorState } from '@/components/gros/states'
 import { brandAction } from '@/features/brand/actions'
+import { BrandDataCard } from '@/features/brand-data/card'
 import { onboardingAction } from '@/features/onboarding/actions'
 import { formatBrandDate, formatBrandDateTime } from '@/lib/brand-time'
 import { futureIso } from '@/lib/time'
@@ -100,6 +101,11 @@ export function BrandScreen({
             />
             <AssetsCard />
           </CardRow>
+          <BrandDataCard
+            input={view.coverage}
+            owner={view.owner}
+            assistant={assistant}
+          />
           <ProfileCard
             owner={view.owner}
             lastUpdated={view.lastUpdated}

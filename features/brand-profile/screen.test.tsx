@@ -111,6 +111,7 @@ function view(
     ],
     book: { version: 5, writtenAt: '2026-11-24T10:00:00Z' },
     rewrite: null,
+    coverage: null,
     ...over
   }
 }

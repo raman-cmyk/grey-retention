@@ -391,6 +391,8 @@ Allowed statuses: `ready`, `in_progress`, `blocked`, `review`, `complete`.
 
 ## Build takeover tasks
 
+BDI-001 — review, Claude Code (brand data intake, phase 1, part 1): the Brand page shows a **Brand data** checklist of everything GROS needs to write a brand's emails (look, products, offers and shipping, customers, voice, sources, plans and memory), each item found, partly found, missing or not collected yet (a later intake phase), with where it came from and, for the owner, the one place to fill it. Reads saved rows only, under the Brand book's rules (sample findings and the sample catalog never count as the brand's own; the owner's words count once approved; expired codes do not count), with the member's own client; no SQL, no new provider. Owns features/brand-data and the card's place on the Brand page. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
+
 PICK-WIRE-LEARN — review, Claude Code (PICK-WIRE, learning part): spam complaints over 1 in 1,000 teach a "don't" like unsubscribes do (#76), and the Learned page shows this week's learning report in one plain sentence (#74). Owns features/learning (patterns, run), features/learned (read model, screen). No SQL.
 
 GROS-OBS-003 — review, Codex brand rating defaults: named human brand ratings apply to current/future emails; explicit email ratings override them. Owns Observer selection and tests, source docs, and the separate Observer export package. No SQL changes.
@@ -5325,3 +5327,14 @@ The worker now converts an inline email into a complete, non-executable saved pr
 Status: done (draft export gated); Codex. PR #713 is merged as `358dd105` and deployed after formatting, lint, TypeScript, 5,397 unit tests and the production build passed. The live saved-work test now produces a real editing link, persists an edit across reload, retains the prior revision, restores it as a new revision, and refines the complete record through chat into a separately saved artifact that also survives reload. Live image paste/upload, actual image-content reading and attachment retention across reload passed. The requested simplified, higher-contrast composer is confirmed live.
 
 CSV upload, file-only submission, download after refresh and privacy checks passed in the release's automated browser/database suites. Manual CSV testing remains unverified because browser download automation times out. The new tables retain RLS and files stay private. Existing deployment gates are unchanged; live Klaviyo creation, sending, scheduling, publishing and live-resource edits were not performed. This is verification of the implemented workflows, not a claim of unrestricted Composer parity.
+
+### 2026-12-07 — BDI-001 — Brand data checklist
+
+- Status: review
+- Branch/worktree: claude/project-thread-it9wfq
+- Commit(s): see the pull request
+- Changed contracts: none. `BrandPageView` (ready) gains `coverage: CoverageInput | null`; the card words it with the assistant's name.
+- Migrations: none
+- Verification run: `pnpm verify` passed (format, lint, typecheck, 5,421 unit tests, build).
+- Known issues: not checked in a browser against a real workspace yet. Items for later intake work (guidelines upload, cut-outs, bundles, product details, typical customer, customer groups, example emails, socials, Meta ad account, design preferences, priorities, events, sent and scheduled emails, what works) show as "Not collected yet" and do not count toward the total.
+- Next consumer: BDI-002 onward (guidelines upload, example emails, design preferences, stronger Site reader) turn their rows from "Not collected yet" into real items.
