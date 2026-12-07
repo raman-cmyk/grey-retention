@@ -626,7 +626,9 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       ['brand_fonts', 'eq', 'tenant_id', tenantId],
       // PICK-006: the website's design tokens (`brandTokens` checks it too).
       ['brand_profiles', 'eq', 'tenant_id', tenantId],
-      ['brand_tokens', 'eq', 'tenant_id', tenantId]
+      ['brand_tokens', 'eq', 'tenant_id', tenantId],
+      // BDI-003: the owner's design preferences.
+      ['brand_design_preferences', 'eq', 'tenant_id', tenantId]
     ])
     // None kept: the brand kit's font, as before.
     expect(store.fonts).toBeUndefined()
@@ -896,6 +898,38 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       expect((await ownStoreSource(db).read(tenantId)).ownerExamples).toBe(
         undefined
       )
+    }
+  })
+
+  it('carries the owner’s design preferences, the photo choice on the brand (BDI-003)', async () => {
+    const saved = fakeDb({
+      catalog_status: status(),
+      ...own,
+      brand_design_preferences: {
+        data: { style: 'pictures', photos: 'framed', text_emails: 'never' },
+        error: null
+      }
+    })
+    const store = await ownStoreSource(saved.db).read(tenantId)
+    expect(store.design).toEqual({
+      style: 'pictures',
+      photos: 'framed',
+      textEmails: 'never'
+    })
+    expect(store.brand.photos).toBe('framed')
+    // None saved, or an unreadable row: GROS chooses, as before.
+    for (const answer of [
+      { data: null, error: null },
+      { data: null, error: { code: '42501' } }
+    ]) {
+      const { db } = fakeDb({
+        catalog_status: status(),
+        ...own,
+        brand_design_preferences: answer
+      })
+      const plain = await ownStoreSource(db).read(tenantId)
+      expect(plain.design).toBeUndefined()
+      expect(plain.brand.photos).toBeUndefined()
     }
   })
 

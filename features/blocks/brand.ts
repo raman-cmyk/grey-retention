@@ -31,6 +31,11 @@ export type BlockBrand = {
    * brand with none draws exactly as before.
    */
   tokens?: SiteTokens
+  /**
+   * BDI-003: the owner's choice for the main photo: edge to edge, or with
+   * space and the picture corners around it. Missing: the blocks' own look.
+   */
+  photos?: 'full' | 'framed'
 }
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i

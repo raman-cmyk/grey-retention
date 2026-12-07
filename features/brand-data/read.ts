@@ -4,6 +4,8 @@ import type { Database } from '@/lib/supabase/database.types'
 import { hostOf } from '@/features/brand-profile/mismatch'
 import { minConfidence } from '@/features/onboarding/brand-facts'
 import { logger } from '@/lib/logger'
+import type { DesignView } from './design'
+import { readDesignPreferences } from './design-store'
 import { exampleUses, type ExamplesView } from './examples'
 import { readEmailExamples, readSentEmails } from './examples-store'
 import {
@@ -287,6 +289,21 @@ export async function readExamples(
     }
   } catch (error) {
     logger.warn('Example emails unreadable', {
+      code: String((error as { code?: unknown })?.code ?? 'unknown')
+    })
+    return null
+  }
+}
+
+/** BDI-003: the Design preferences card's data; null when the read failed (logged). */
+export async function readDesign(
+  db: Db,
+  tenantId: string
+): Promise<DesignView | null> {
+  try {
+    return await readDesignPreferences(db, tenantId)
+  } catch (error) {
+    logger.warn('Design preferences unreadable', {
       code: String((error as { code?: unknown })?.code ?? 'unknown')
     })
     return null

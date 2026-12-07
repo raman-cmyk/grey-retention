@@ -416,6 +416,40 @@ describe('designed or text emails (TXT-001f, D26)', () => {
     expect(texts(many, 0)).toEqual([])
   })
 
+  it('plans no text email when the owner chose Never (BDI-003)', () => {
+    const text = (date: string) => slot({ format: 'text', date })
+    const owner = { ...input, noTextEmails: true }
+    const problems = calendarProblems(
+      [
+        text('2026-11-16'),
+        slot({ date: '2026-11-17' }),
+        slot({ date: '2026-11-19' })
+      ],
+      owner,
+      brief.actions
+    )
+    expect(
+      problems
+        .get(0)
+        ?.filter((p) => p.rule === 'text_share')
+        .map((p) => p.text)
+    ).toEqual([
+      'the store owner wants no text emails: make it a designed email.'
+    ])
+    expect(calendarPlannerAgent.instructions).toContain('text_emails_allowed')
+    const data = (i: PlanInput) =>
+      JSON.parse(
+        calendarPlannerAgent.task({
+          input: i,
+          brief: brief.actions,
+          previous: null,
+          problems: []
+        })
+      )
+    expect(data(owner).text_emails_allowed).toBe(false)
+    expect(data(input).text_emails_allowed).toBeUndefined()
+  })
+
   it('counts one in three rounded down: none in a plan of 1 or 2, one in 3 to 5, two in 6', () => {
     const text = (date: string) => slot({ format: 'text', date })
     const dates = ['2026-11-16', '2026-11-17', '2026-11-19', '2026-11-20']

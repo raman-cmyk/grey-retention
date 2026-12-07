@@ -118,6 +118,8 @@ const planInputSchema = z.object({
     .max(200)
     .optional(),
   founderNote: z.boolean().optional(),
+  // BDI-003: the owner chose "Never" for text emails.
+  noTextEmails: z.boolean().optional(),
   sendTimes: z
     .array(
       z.object({
@@ -257,6 +259,11 @@ export type PlanInput = {
    * be a founder note (missing: it has none).
    */
   founderNote?: boolean
+  /**
+   * BDI-003: the owner chose "Never" for text emails on the Brand page:
+   * every email is designed (missing: one in `textShareOneIn` at most).
+   */
+  noTextEmails?: boolean
   /**
    * PICK-97: each audience's best send time, from the store's Klaviyo
    * history (missing: the sample store; every email keeps `sendTime`).
@@ -613,7 +620,7 @@ const kindGuide = letterKinds
 export const calendarPlannerAgent: AgentDefinition<PlannerTask, SlotAnswer> = {
   name: 'calendar-planner',
   // PICK-WIRE: the brand's email mix and the revenue goal.
-  version: '2026-11-27.1',
+  version: '2026-12-07.1',
   // AGENT_MAP.md models: the Calendar planner runs on the plan model (3.8 Flash, AI-MDL-001).
   purpose: 'plan',
   usesBrandBook: true,
@@ -621,6 +628,7 @@ export const calendarPlannerAgent: AgentDefinition<PlannerTask, SlotAnswer> = {
     'You are the Calendar planner for a small online store that sends marketing emails.',
     'Turn the brief into email slots for the next 15 days: for each, the action it serves (actionIndex), date, local send time, email type, a short angle in plain words, up to three products, the offer (or null), the audience and the format.',
     `Format: "designed" for an email with pictures and sections, or "text" for a short personal letter from the store (a story, a note from the founder, a quick question, a thank-you, a reminder about one product). A text email names one product at most. At most one email in ${textShareOneIn} is a text email (a plan of fewer than ${textShareOneIn} emails has none).`,
+    'If text_emails_allowed is false, the store owner wants no text emails: every email is "designed".',
     `letterKind, for a text email: ${kindGuide}, or "none" for a short note of no kind. A founder note only when founder_note_available is true; a quick question or a launch teaser never carries an offer. A designed email's letterKind is "none".`,
     'Use only the products, offers and audiences given, by id. Never use a day with no emails, or a product before its availableFrom day.',
     `Keep to sends_per_week. An email of type "offer" carries an offer; other types carry none. Offers: at most ${offerSharePercent}% of a week’s emails, and at least ${offerSpacingDays} days apart. One email per audience per day. Send times between ${sendHours.from} and ${sendHours.to}.`,
@@ -644,6 +652,8 @@ export const calendarPlannerAgent: AgentDefinition<PlannerTask, SlotAnswer> = {
       offers: input.offers.map((o) => ({ id: o.id, until: o.until })),
       audiences: input.audiences,
       founder_note_available: input.founderNote === true,
+      // BDI-003: the owner wants every email designed.
+      ...(input.noTextEmails ? { text_emails_allowed: false } : {}),
       // PICK-97: only times counted from the history, with their basis;
       // a weekday only when it is the audience's own.
       ...(input.sendTimes?.some(
@@ -845,7 +855,10 @@ export function calendarProblems(
   // down: a plan of 4 has one, a plan of 2 none); the latest ones over it,
   // by date, have to change. The emails already planned before this plan
   // (`input.existing`) do not count.
-  const textMost = Math.floor(slots.length / textShareOneIn)
+  // BDI-003: none at all when the owner chose "Never".
+  const textMost = input.noTextEmails
+    ? 0
+    : Math.floor(slots.length / textShareOneIn)
   slots
     .map((s, i) => ({ s, i }))
     .filter(({ s }) => s.format === 'text')
@@ -860,9 +873,11 @@ export function calendarProblems(
       add(
         i,
         'text_share',
-        textMost
-          ? `at most ${textMost} of these ${slots.length} emails may be text emails.`
-          : `a plan of ${slots.length} ${slots.length === 1 ? 'email' : 'emails'} has no text email (one in ${textShareOneIn} at most).`
+        input.noTextEmails
+          ? 'the store owner wants no text emails: make it a designed email.'
+          : textMost
+            ? `at most ${textMost} of these ${slots.length} emails may be text emails.`
+            : `a plan of ${slots.length} ${slots.length === 1 ? 'email' : 'emails'} has no text email (one in ${textShareOneIn} at most).`
       )
     )
   // Across slots: one per audience per day, sends per week, and the shared
