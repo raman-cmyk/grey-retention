@@ -110,7 +110,8 @@ export function GuidelinesCard({
                     assistant,
                     view.reading.state === 'read'
                       ? formatBrandDate(view.reading.at, timezone)
-                      : null
+                      : null,
+                    view.files.length
                   )}
                 </p>
               ) : null}

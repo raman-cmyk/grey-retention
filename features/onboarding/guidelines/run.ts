@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
-import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
+import { aiTakesPictures, cappedAiEnv } from '@/features/ai/setup'
 import {
   SupabaseMemoryStore,
   SupabaseRunLog
@@ -68,7 +68,8 @@ export async function runGuidelinesReadings(
   const claimLeft = () =>
     now() - started + guidelineLimits.files * guidelinesCallMs + marginMs <=
     guidelinesRouteMs
-  const live = aiSetup('review', env).provider !== 'fake'
+  // Only a real model that takes files reads a PDF.
+  const live = aiTakesPictures('review', env)
   const read =
     options.read ??
     ((d: Db, job: Job, left: () => boolean) =>

@@ -37,7 +37,7 @@ export type GuidelineFile = {
  */
 export type GuidelinesReading =
   | { state: 'waiting' }
-  | { state: 'read'; at: string; findings: number }
+  | { state: 'read'; at: string; findings: number; files: number }
   | { state: 'not_read'; reason: string }
 
 /** The newest read's job row, as much as the card needs. */
@@ -58,12 +58,14 @@ export function guidelinesReading(
     state?: unknown
     reason?: unknown
     findings?: unknown
+    files?: unknown
   }
   if (c.state === 'ready')
     return {
       state: 'read',
       at: row.updated_at,
-      findings: typeof c.findings === 'number' ? c.findings : 0
+      findings: typeof c.findings === 'number' ? c.findings : 0,
+      files: typeof c.files === 'number' ? c.files : 0
     }
   if (c.state === 'skipped')
     return {
@@ -77,10 +79,14 @@ export function guidelinesReading(
 export function readingWords(
   reading: GuidelinesReading,
   assistant: string,
-  when: string | null
+  when: string | null,
+  /** Files uploaded now: fewer read than this is said. */
+  uploaded = 0
 ) {
   if (reading.state === 'waiting')
     return `${assistant} is reading your guidelines. This takes up to 15 minutes.`
+  if (reading.state === 'read' && reading.files < uploaded)
+    return `${assistant} read ${reading.files} of your ${uploaded} files${when ? ` on ${when}` : ''} and learned ${reading.findings} ${reading.findings === 1 ? 'thing' : 'things'}. It could not read the rest: remove ${uploaded - reading.files === 1 ? 'that file' : 'those files'} and upload ${uploaded - reading.files === 1 ? 'it' : 'them'} again to try once more.`
   if (reading.state === 'read')
     return reading.findings
       ? `${assistant} read your guidelines${when ? ` on ${when}` : ''} and learned ${reading.findings} ${reading.findings === 1 ? 'thing' : 'things'} about your voice, customers and products. They go into your Brand book.`
@@ -88,7 +94,7 @@ export function readingWords(
   if (reading.reason === 'no_model')
     return `Not read yet: ${assistant}'s AI reader is not turned on for this workspace.`
   if (reading.reason === 'budget_spent')
-    return `Not read yet: this month's AI budget is used up. Upload the file again next month.`
+    return `Not read yet: this month's AI budget is used up. Next month, remove the file and upload it again.`
   return `${assistant} could not read your guidelines. Remove the file and upload it again to try once more.`
 }
 

@@ -230,7 +230,9 @@ export async function brandPage(): Promise<BrandPageView> {
       design,
       guidelines: guidelines && {
         files: guidelines.files.length,
-        read: guidelines.reading?.state === 'read',
+        read:
+          guidelines.reading?.state === 'read' &&
+          guidelines.reading.files >= guidelines.files.length,
         waiting: guidelines.reading?.state === 'waiting'
       }
     },

@@ -158,7 +158,12 @@ describe('brandPage', () => {
     )
     brandData.readGuidelines.mockResolvedValue({
       files,
-      reading: { state: 'read', at: '2026-12-02T09:00:00Z', findings: 4 }
+      reading: {
+        state: 'read',
+        at: '2026-12-02T09:00:00Z',
+        findings: 4,
+        files: 1
+      }
     })
     const read = await brandPage()
     if (read.state !== 'ready') throw new Error('not ready')

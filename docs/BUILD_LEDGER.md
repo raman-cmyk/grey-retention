@@ -391,9 +391,11 @@ Allowed statuses: `ready`, `in_progress`, `blocked`, `review`, `complete`.
 
 ## Build takeover tasks
 
-BDI-004 — review, Claude Code (brand data intake, phase 1, part 4a): **Brand guidelines upload** on the Brand page. The owner (or an admin) uploads the PDF his designer made (up to 4 MB and 20 pages, no password, at most 3 files) and removes old ones; staff see the list. Private bucket `brand-guidelines` (PDF only, service key only) and table `brand_guideline_files` (member read, writes only through `add_guideline_file` and `remove_guideline_file`; the same file twice or a fourth file is PT409). The bytes are checked on the server (`lib/pdf.ts` counts pages, also inside compressed object streams). The Brand data checklist shows it as "some" until it is read: reading the PDF into the Brand book is BDI-004b. Owns features/brand-data/guideline*, lib/pdf.ts and migration `090124`. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
+BDI-004b — review, Claude Code (brand data intake, phase 1, part 4b): **Guidelines reader**. The AI reads the brand guidelines PDFs the owner uploaded and saves what they say about the brand's voice, its customers and what it sells as findings (source `guidelines`, each naming its file), which the Brand book takes into its voice, customers and offering lines. A read is queued on every upload and removal (three uploads in a row are read once) and runs in its own scheduled route (`/api/internal/onboarding/guidelines`, called by the onboarding readers workflow every 15 minutes, 30 seconds a PDF). The Brand guidelines card says where the read stands (reading, read on a date with how many things were learned, read only some files, or not read and why) and the checklist item is "found" once every file is read. Real: the whole path. Not real without live AI: the fake AI never reads a PDF, so the card says "not read yet: the AI reader is not turned on". Colors, fonts and logo rules are not read from the PDF.
 
-BDI-003 — review, Claude Code (brand data intake, phase 1, part 3): **Design preferences** on the Brand page. The owner (or an admin) chooses what comes first in his emails (pictures, balanced, words, or GROS decides), how the main photo sits (edge to edge, with space around it, or GROS decides) and whether the 15-day plan may hold text emails (GROS decides, at most one in three, or never). Table `brand_design_preferences` (member read, writes only through `set_design_preferences` with the revision the page showed, PT409 for an older page). The Section planner gets the choices as fixed sentences (`ownerDesign`); the safe plan swaps in a photo hero and orders its extra sections, keeping the height and a product section; the block renderer draws the photo hero inset when "with space around it"; the Calendar planner plans no text email on "never". The Brand data checklist counts it once saved. Owns features/brand-data/design*, select.tsx and migration `090123`. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
+BDI-004 — done (#718), Claude Code (brand data intake, phase 1, part 4a): **Brand guidelines upload** on the Brand page. The owner (or an admin) uploads the PDF his designer made (up to 4 MB and 20 pages, no password, at most 3 files) and removes old ones; staff see the list. Private bucket `brand-guidelines` (PDF only, service key only) and table `brand_guideline_files` (member read, writes only through `add_guideline_file` and `remove_guideline_file`; the same file twice or a fourth file is PT409). The bytes are checked on the server (`lib/pdf.ts` counts pages, also inside compressed object streams). The Brand data checklist shows it as "some" until it is read: reading the PDF into the Brand book is BDI-004b. Owns features/brand-data/guideline*, lib/pdf.ts and migration `090124`. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
+
+BDI-003 — done (#717), Claude Code (brand data intake, phase 1, part 3): **Design preferences** on the Brand page. The owner (or an admin) chooses what comes first in his emails (pictures, balanced, words, or GROS decides), how the main photo sits (edge to edge, with space around it, or GROS decides) and whether the 15-day plan may hold text emails (GROS decides, at most one in three, or never). Table `brand_design_preferences` (member read, writes only through `set_design_preferences` with the revision the page showed, PT409 for an older page). The Section planner gets the choices as fixed sentences (`ownerDesign`); the safe plan swaps in a photo hero and orders its extra sections, keeping the height and a product section; the block renderer draws the photo hero inset when "with space around it"; the Calendar planner plans no text email on "never". The Brand data checklist counts it once saved. Owns features/brand-data/design*, select.tsx and migration `090123`. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
 
 BDI-002 — done (#716, a531beb), Claude Code (brand data intake, phase 1, part 2): **Example emails** on the Brand page. The owner (or an admin) picks an email the store already sent, from the stored Klaviyo history, marks it "I like it" or "Never again" and says why; a "never" needs a reason. Table `brand_email_examples` (member read, writes only through `mark_email_example` and `remove_email_example`, at most 60 a workspace). The writers (block emails, fixed layouts and text emails) get the 8 newest of each kind that are still in the history they read, as data, with rules that the reasons shape tone and style only and never add a fact, offer, percent, product or link or change any rule. The card says when an example is not used and why; the Brand data checklist counts only used ones. Owns features/brand-data/examples*, actions, example-fields and migration `090122`. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
 
@@ -428,6 +430,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 | STR-LIVE-001 | Connect existing strategy agents to owner-started planning behind an off-by-default switch | STR-003, ONB-057b | review | Codex takeover | Full verify: 4,118 tests; reviewer ready | No live switch or provider change. Keep cron and sample planning code-only. |
 
 ## Global decisions
+
+- BDI-004b (7 Dec 2026): a new findings source `guidelines` (topics `tone`, `audience`, `offering`; evidence `{ref: 'guidelines:<file id>', quote?}`) and a new job kind `brand.read_guidelines` with its own claim (`claim_guidelines_reading`, 180 s lease), save (`record_guideline_findings`) and route; `claim_job` and `private.onboarding_lease` are re-created from 090095 with the new kind beside the other reads (the sweep never takes it, its lease is the worker's only), and `separatelyDispatchedKinds` lists it. `remove_guideline_file` now also takes the removed file's findings out and queues the Brand book rewrite. Shared AI contract change: `runAi` takes an attachment of up to 5,600,000 base64 characters (was 4,000,000), so a 4 MiB guidelines PDF fits. `GuidelinesView` gains `reading`; `CoverageInput.guidelines` gains `read` and `waiting`.
 
 - BDI-004 (7 Dec 2026): `lib/pdf.ts` `readPdf(bytes)` is the shared server check of an uploaded PDF (is a PDF, no password, page count from the page tree, also inside compressed object streams, with fixed inflate limits). GROS chat's `prepareAttachment` keeps its own older check for now and can move to it. `BrandPageView` (ready) gains `guidelines: GuidelinesView | null`; `CoverageInput` gains `guidelines`. Guidelines bytes live at `<workspace>/<file id>.pdf` in the private `brand-guidelines` bucket; the path is decided by `add_guideline_file`.
 
@@ -961,6 +965,8 @@ Open: `090122` (BDI-002, `20260914090122_brand_email_examples.sql`), after open 
 Open: `090123` (BDI-003, `20260914090123_brand_design_preferences.sql`), after open #716's `090122` and #695's `090121` (main's newest is `090120`); renamed at merge to the next number after main's newest (D24).
 
 Open: `090124` (BDI-004, `20260914090124_brand_guideline_files.sql`), after #717's `090123`; `090122` (BDI-002) merged with #716, so open #695's `090121` must take a newer number at its merge (D24).
+
+Open: `090125` (BDI-004b, `20260914090125_guidelines_reading.sql`), after main's newest `090124`; renamed at merge if main has a newer one by then (D24).
 
 ## Handoff log
 
@@ -5370,7 +5376,7 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 
 ### 2026-12-07 — BDI-003 — Design preferences
 
-- Status: review
+- Status: done (#717)
 - Branch/worktree: claude/bdi-003-design-preferences-17966646312455 (stacked on BDI-002, #716)
 - Commit(s): see the pull request
 - Changed contracts: see Global decisions BDI-003. `BrandPageView` (ready) gains `design: DesignView | null`; `CoverageInput` gains `design`; the Brand data checklist's Design preferences item moves from "later" to Look.
@@ -5381,7 +5387,7 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 
 ### 2026-12-07 — BDI-004 — Brand guidelines upload
 
-- Status: review
+- Status: done (#718)
 - Branch/worktree: claude/bdi-004-brand-guidelines-179666666225439 (stacked on BDI-003, #717)
 - Commit(s): see the pull request
 - Changed contracts: see Global decisions BDI-004. The Brand data checklist's "Brand guidelines file" item moves from "later" to Look ("some" once uploaded, until BDI-004b reads it).
@@ -5389,3 +5395,14 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Verification run: `pnpm verify` passed (format, lint, typecheck, unit tests, build). pgTAP not run locally (no Docker daemon); the Database workflow runs it on the pull request.
 - Known issues: the file is stored but not read yet (the card and checklist say so). Generated types not regenerated (no Docker): `guidelines-store.ts` reads through a small local type and `actions.ts` calls the commands through an untyped `rpc`. The command checks that the bytes are in the bucket, but the size, pages and SHA-256 are the caller's word (an owner can call the command directly): the reader (BDI-004b) must download, compare the SHA-256 and count the pages again before any AI read. If removing the bytes fails after the row is removed, the object stays in the bucket (logged, no sweep yet). No download link on the card. jsdom cannot submit a picked file, so the upload is covered by the action's tests, not a browser test.
 - Next consumer: BDI-004b, a `brand.read_guidelines` job that reads each PDF with the AI and saves findings (source `guidelines`) for the Brand book; then the checklist item becomes "found".
+
+### 2026-12-07 — BDI-004b — Guidelines reader
+
+- Status: review
+- Branch/worktree: claude/bdi-004b-guidelines-reader-17966694825976
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions BDI-004b.
+- Migrations: `20260914090125_guidelines_reading.sql` (source and topic checks, job kind, queue on add and remove, claim, save, peek, `claim_job` and `private.onboarding_lease` re-created with the new kind), test `supabase/tests/guidelines_reading.test.sql`. Applying it queues one read for each workspace that already has files. Renamed at merge if needed (D24).
+- Verification run: `pnpm verify` passed (format, lint, typecheck, unit tests, build). pgTAP not run locally (no Docker daemon); the Database workflow runs it on the pull request. The card was looked at in a browser in its three states.
+- Known issues: generated types not regenerated (no Docker): the worker, run and route call the new commands through small local types. The reader's quotes are not checked against the PDF's text (the model's word), and are not shown anywhere yet. Colors, fonts and logo rules are not read from the PDF. A read that ends "not read" (no real model, spent budget, a file the model refuses) is not tried again by itself: the owner removes the file and uploads it again. A rate limit uses one of the job's four tries (the provider's wait is not kept), and a retry asks again about files already answered. When the claim's one candidate turns out to be dead, the run ends and the other reads wait for the next run (15 minutes). The older-read-after-a-newer-one branch of the save has no pgTAP case.
+- Next consumer: the stronger Site reader (a real browser, phase 1's last part); reading colors and fonts from the guidelines PDF into the Brand book's design tokens.

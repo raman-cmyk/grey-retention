@@ -42,7 +42,16 @@ describe('the Guidelines reader', () => {
         }),
         finding({ statement: 'WRITE like a friend, never like a salesman.' }),
         finding({ topic: 'audience', statement: 'Busy parents.', quote: ' ' }),
-        finding({ statement: ' ', confidence: 0.4 })
+        finding({ statement: ' ', confidence: 0.4 }),
+        // A number or a claim is never kept; an over-long line is dropped.
+        finding({ statement: 'Offer 20% off to new customers.' }),
+        finding({ statement: 'We are the best in the world.' }),
+        finding({ statement: `Write ${'very '.repeat(80)}warmly.` }),
+        finding({
+          topic: 'offering',
+          statement: 'Knitwear made to last.',
+          quote: 'q'.repeat(301)
+        })
       ])
     ).toEqual([
       {
@@ -54,6 +63,12 @@ describe('the Guidelines reader', () => {
       {
         topic: 'audience',
         statement: 'Busy parents.',
+        quote: null,
+        confidence: 0.8
+      },
+      {
+        topic: 'offering',
+        statement: 'Knitwear made to last.',
         quote: null,
         confidence: 0.8
       }

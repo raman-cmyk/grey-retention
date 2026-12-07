@@ -57,7 +57,8 @@ describe('GuidelinesCard (BDI-004)', () => {
     card([file(1)], false, {
       state: 'read',
       at: '2026-12-02T09:00:00Z',
-      findings: 6
+      findings: 6,
+      files: 1
     })
     expect(screen.getByRole('status')).toHaveTextContent(
       'GROS read your guidelines on Dec 2, 2026 and learned 6 things about your voice, customers and products. They go into your Brand book.'

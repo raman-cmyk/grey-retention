@@ -96,8 +96,15 @@ describe('where the read of the files stands (BDI-004b)', () => {
     for (const status of ['queued', 'retry_wait', 'leased', 'running'])
       expect(guidelinesReading(row(status))).toEqual({ state: 'waiting' })
     expect(
-      guidelinesReading(row('succeeded', { state: 'ready', findings: 7 }))
-    ).toEqual({ state: 'read', at: '2026-12-02T09:00:00Z', findings: 7 })
+      guidelinesReading(
+        row('succeeded', { state: 'ready', findings: 7, files: 2 })
+      )
+    ).toEqual({
+      state: 'read',
+      at: '2026-12-02T09:00:00Z',
+      findings: 7,
+      files: 2
+    })
     expect(
       guidelinesReading(
         row('succeeded', { state: 'skipped', reason: 'no_model' })
@@ -112,14 +119,33 @@ describe('where the read of the files stands (BDI-004b)', () => {
 
   it('says it in the owner’s words', () => {
     expect(
-      readingWords({ state: 'read', at: '', findings: 1 }, 'GROS', null)
+      readingWords(
+        { state: 'read', at: '', findings: 1, files: 1 },
+        'GROS',
+        null
+      )
     ).toBe(
       'GROS read your guidelines and learned 1 thing about your voice, customers and products. They go into your Brand book.'
     )
     expect(
-      readingWords({ state: 'read', at: '', findings: 0 }, 'GROS', 'Dec 2')
+      readingWords(
+        { state: 'read', at: '', findings: 0, files: 1 },
+        'GROS',
+        'Dec 2'
+      )
     ).toBe(
       'GROS read your guidelines on Dec 2 but found nothing about your voice, customers or products in them.'
+    )
+    // Fewer files read than uploaded is said, never "read".
+    expect(
+      readingWords(
+        { state: 'read', at: '', findings: 3, files: 1 },
+        'GROS',
+        'Dec 2',
+        2
+      )
+    ).toBe(
+      'GROS read 1 of your 2 files on Dec 2 and learned 3 things. It could not read the rest: remove that file and upload it again to try once more.'
     )
     expect(
       readingWords({ state: 'not_read', reason: 'budget_spent' }, 'GROS', null)

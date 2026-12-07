@@ -11,7 +11,8 @@
 -- * A read (`brand.read_guidelines`) is queued whenever a file is added or
 --   removed; reads still waiting for the same workspace are cancelled, so
 --   three uploads in a row are read once. A read of no files replaces the
---   earlier findings with nothing.
+--   earlier findings with nothing. Removing a file takes its findings
+--   out at once and queues the Brand book's rewrite.
 -- * Its own claim (`claim_guidelines_reading`): a PDF takes the AI longer
 --   than the readers' run allows (10 seconds a call), so it runs in its
 --   own route with a 3-minute lease.
@@ -104,7 +105,14 @@ begin
   -- Another remove may have won while this one waited for the lock.
   delete from public.brand_guideline_files g where g.id = file and g.tenant_id = t returning g.path into p;
   if p is null then raise exception 'Access denied' using errcode = '42501'; end if;
-  -- What was learned from the removed file goes with the next read.
+  -- What was learned from the removed file goes now (the next read may
+  -- be skipped), and the Brand book is written again without it.
+  update public.brand_findings set superseded_at = now()
+    where tenant_id = t and source = 'guidelines' and superseded_at is null
+      and evidence->>'ref' = 'guidelines:' || file::text;
+  if found then
+    perform private.queue_brand_book_write(t, 'read', file::text, auth.uid());
+  end if;
   perform private.queue_guidelines_reading(t, auth.uid());
   return p;
 end $$;

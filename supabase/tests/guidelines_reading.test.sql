@@ -87,9 +87,11 @@ create function pg_temp.record(findings jsonb, files jsonb, summary jsonb) retur
   select public.record_guideline_findings(current_setting('test.job')::uuid,current_setting('test.lease')::uuid,findings,files,summary)
 $$;
 
--- An owner cannot record, even with the lease.
+-- An owner cannot record or fail it, even with the lease.
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
+select throws_ok($$select public.fail_job(current_setting('test.job')::uuid,current_setting('test.lease')::uuid,'transient')$$,
+  '42501',null,'an owner cannot fail a running guidelines read');
 select throws_ok($$select public.record_guideline_findings(current_setting('test.job')::uuid,current_setting('test.lease')::uuid,
   '[]','[]','{"state":"skipped","reason":"no_model"}')$$,'42501',null,'an owner cannot record findings');
 reset role;
@@ -128,6 +130,7 @@ select is(pg_temp.record(jsonb_build_array(
     pg_temp.finding('00000000-0000-4000-8000-00000000a002','audience','Busy parents who cook at home.')),
   '["00000000-0000-4000-8000-00000000a001","00000000-0000-4000-8000-00000000a002"]','{"state":"ready"}'),
   '{"findings":2,"replaced":true}'::jsonb,'the worker records the read');
+select throws_ok($$select pg_temp.record('[]','[]','{"state":"skipped"}')$$,'PT409',null,'a finished read is not recorded twice');
 reset role;
 select is(pg_temp.current(),2,'two findings are current');
 select is((select string_agg(topic||':'||pass||':'||(evidence->>'ref'),',' order by topic) from public.brand_findings
@@ -139,7 +142,7 @@ select is((select status||'/'||(checkpoint->>'state')||'/'||(checkpoint->>'files
 select ok(exists(select 1 from public.job_runs where tenant_id='00000000-0000-4000-8000-000000000101'
   and kind='brand.write_book' and status in ('queued','retry_wait','running')),'the Brand book''s rewrite is queued');
 select throws_ok($$insert into public.brand_findings(tenant_id,run_id,source,topic,statement,evidence,confidence,pass)
-  values ('00000000-0000-4000-8000-000000000101',current_setting('test.job')::uuid,'guidelines','claim','A claim.','{"ref":"x"}',0.5,'model')$$,
+  values ('00000000-0000-4000-8000-000000000101',current_setting('test.job')::uuid,'guidelines','shipping','Ships in two days.','{"ref":"x"}',0.5,'model')$$,
   '23514',null,'the table itself refuses a guidelines finding on another topic');
 
 -- Members read the findings of their own workspace only.
@@ -154,6 +157,7 @@ select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
 select lives_ok($$select public.remove_guideline_file('00000000-0000-4000-8000-00000000a002')$$,'the owner removes a file');
 reset role;
 select is(pg_temp.reads('00000000-0000-4000-8000-000000000101','queued'),1,'a read is queued after the removal');
+select is(pg_temp.current(),1,'the removed file''s findings go at once');
 update public.job_runs set available_at=now()-interval '1 hour'
   where tenant_id='00000000-0000-4000-8000-000000000101' and kind='brand.read_guidelines' and status='queued';
 set local role service_role;
@@ -168,7 +172,7 @@ select throws_ok($$select pg_temp.record('[]','["00000000-0000-4000-8000-0000000
 select is(pg_temp.record('[]','[]','{"state":"skipped","reason":"no_model"}'),
   '{"findings":0,"replaced":false}'::jsonb,'a skipped read is recorded');
 reset role;
-select is(pg_temp.current(),2,'and replaces nothing');
+select is(pg_temp.current(),1,'and replaces nothing');
 select is((select checkpoint->>'reason' from public.job_runs where id=current_setting('test.job')::uuid),'no_model',
   'its reason is kept on the job');
 

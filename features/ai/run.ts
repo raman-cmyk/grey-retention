@@ -78,11 +78,12 @@ const runInput = z.object({
           'application/pdf'
         ]),
         estimatedPages: z.number().int().min(1).max(20).optional(),
-        // About 3 MB of picture per image; base64 only.
+        // About 4 MB per file (BDI-004b: a brand guidelines PDF may be
+        // 4 MiB, which is 5,592,408 base64 characters); base64 only.
         base64: z
           .string()
           .min(16)
-          .max(4_000_000)
+          .max(5_600_000)
           .regex(/^[A-Za-z0-9+/]+={0,2}$/)
       })
     )

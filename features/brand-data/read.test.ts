@@ -367,7 +367,12 @@ describe('readGuidelines (BDI-004)', () => {
     )
     expect(await readGuidelines(session.client, tenant)).toEqual({
       files: listed,
-      reading: { state: 'read', at: '2026-12-02T09:00:00Z', findings: 5 }
+      reading: {
+        state: 'read',
+        at: '2026-12-02T09:00:00Z',
+        findings: 5,
+        files: 1
+      }
     })
     expect(session.calls[0]!.table).toBe('brand_guideline_files')
     expect(has(session.calls[0]!, 'eq', 'tenant_id', tenant)).toBe(true)
