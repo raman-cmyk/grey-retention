@@ -46,6 +46,7 @@ export const teamNames = {
   // Understanding the brand and the inspiration inbox.
   'site-reader': 'Reading your website',
   'reviews-reader': 'Reading your reviews',
+  'guidelines-reader': 'Reading your brand guidelines',
   'ads-analyst': 'Reading your ads',
   'catalog-analyst': 'Reading your products',
   'klaviyo-historian': 'Reading your Klaviyo history',
