@@ -32,6 +32,12 @@ select ok(not has_function_privilege('authenticated','public.claim_guidelines_re
 select ok(not has_function_privilege('authenticated','public.record_guideline_findings(uuid,uuid,jsonb,jsonb,jsonb)','execute')
   and has_function_privilege('service_role','public.record_guideline_findings(uuid,uuid,jsonb,jsonb,jsonb)','execute'),
   'only the worker records findings');
+select ok(not has_function_privilege('anon','public.record_guideline_findings(uuid,uuid,jsonb,jsonb,jsonb)','execute')
+  and not has_function_privilege('anon','public.guidelines_readings_waiting()','execute'),'a visitor reaches neither');
+select ok(not has_function_privilege('anon','private.queue_guidelines_reading(uuid,uuid)','execute')
+  and not has_function_privilege('authenticated','private.queue_guidelines_reading(uuid,uuid)','execute')
+  and not has_function_privilege('service_role','private.queue_guidelines_reading(uuid,uuid)','execute'),
+  'nobody queues a read directly');
 select ok(not has_function_privilege('authenticated','public.guidelines_readings_waiting()','execute')
   and has_function_privilege('service_role','public.guidelines_readings_waiting()','execute'),'only the worker counts the reads');
 
