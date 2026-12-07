@@ -1,11 +1,22 @@
 'use server'
+import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import type { FormResult } from '@/components/ui/action-form'
 import { getServerEnvironment } from '@/lib/env/server'
+import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 import { parseDesignForm } from './design-fields'
 import { parseExampleForm, parseExampleId } from './example-fields'
+import { checkGuidelinePdf } from './guideline-check'
+import { parseGuidelineId, parseGuidelineUpload } from './guideline-fields'
+import {
+  guidelineLimits,
+  guidelinePath,
+  guidelinesBucket,
+  pdfRefusal
+} from './guidelines'
 
 /**
  * BDI-002: "Save example" and "Remove" on the Brand page's Example emails
@@ -131,4 +142,108 @@ export async function saveDesignPreferences(
     }
   revalidatePath('/brand')
   return { message: 'Saved. New plans and emails will follow these choices.' }
+}
+
+const guidelineEditorsOnly =
+  'Only the owner or an admin can change brand guidelines.'
+
+const guidelineRefusals: Record<string, string> = {
+  same_file: 'You already uploaded this file.',
+  too_many_files: `You have ${guidelineLimits.files} files, the most we keep. Remove one first.`,
+  invalid_file: pdfRefusal('no_page_count'),
+  file_missing: 'We could not upload the file. Try again.'
+}
+
+/**
+ * BDI-004: "Upload" on the Brand page's Brand guidelines card. The bytes
+ * are checked (a PDF without a password, 4 MB and 20 pages at most), put
+ * in the private bucket with the server's key, then registered by
+ * `add_guideline_file`, which checks the owner or admin again, locks the
+ * workspace and refuses the same file twice or a fourth file. When the
+ * register fails the bytes are removed again.
+ */
+export async function uploadGuidelineFile(
+  _state: FormResult,
+  form: FormData
+): Promise<FormResult> {
+  const session = await editorSession(guidelineEditorsOnly)
+  if ('error' in session) return { error: session.error }
+  const picked = parseGuidelineUpload(form)
+  if ('error' in picked) return { error: picked.error }
+  const bytes = new Uint8Array(await picked.file.arrayBuffer())
+  const checked = checkGuidelinePdf(bytes)
+  if ('error' in checked) return { error: checked.error }
+  const storage = createServiceClient()?.storage.from(guidelinesBucket)
+  if (!storage)
+    return { error: 'Uploads are not available just now. Try again later.' }
+  const id = randomUUID()
+  const path = guidelinePath(session.context.tenantId, id)
+  const uploaded = await storage.upload(path, bytes, {
+    contentType: 'application/pdf',
+    upsert: false
+  })
+  if (uploaded.error)
+    return { error: 'We could not upload the file. Try again.' }
+  const { error } = await session.db.rpc('add_guideline_file', {
+    t: session.context.tenantId,
+    file: id,
+    name: picked.name,
+    sha256: checked.sha256,
+    bytes: bytes.length,
+    pages: checked.pages
+  })
+  if (error) {
+    const removed = await storage.remove([path]).catch((e: unknown) => ({
+      error: e
+    }))
+    if (removed.error)
+      logger.warn('Guidelines upload left a stored file', { file: id })
+    if (error.code === '42501') return { error: guidelineEditorsOnly }
+    const known = error.hint ? guidelineRefusals[error.hint] : undefined
+    return {
+      error: known ?? 'We could not save the file. Nothing was changed.'
+    }
+  }
+  revalidatePath('/brand')
+  return {
+    message: 'Uploaded. It is kept private to your workspace.'
+  }
+}
+
+/**
+ * BDI-004: "Remove" on a guidelines file. `remove_guideline_file` checks
+ * the owner or admin again and returns the path; the bytes go after.
+ */
+export async function removeGuidelineFile(
+  _state: FormResult,
+  form: FormData
+): Promise<FormResult> {
+  const session = await editorSession(guidelineEditorsOnly)
+  if ('error' in session) return { error: session.error }
+  const id = parseGuidelineId(form)
+  if (!id) return { error: 'Reload the page and try again.' }
+  const { data, error } = await session.db.rpc('remove_guideline_file', {
+    file: id
+  })
+  if (error)
+    return {
+      error:
+        error.code === '42501'
+          ? 'That file is already gone, or only the owner or an admin can remove it. Reload the page.'
+          : 'We could not remove the file. Nothing was changed.'
+    }
+  // Only ever a path under this workspace is removed with the server's key.
+  const path =
+    typeof data === 'string' && data.startsWith(`${session.context.tenantId}/`)
+      ? data
+      : null
+  const storage = createServiceClient()?.storage.from(guidelinesBucket)
+  const removed =
+    path && storage
+      ? await storage.remove([path]).catch((e: unknown) => ({ error: e }))
+      : { error: 'unavailable' }
+  if (removed.error)
+    logger.warn('Removed guidelines file left its bytes', { file: id })
+  revalidatePath('/brand')
+  return { message: 'Removed.' }
 }

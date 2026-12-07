@@ -12,6 +12,7 @@ import { brandAction } from './brand-actions'
 import { BrandDataCard } from '@/features/brand/data/card'
 import { DesignCard } from '@/features/brand/data/design-card'
 import { ExamplesCard } from '@/features/brand/data/examples-card'
+import { GuidelinesCard } from '@/features/brand/data/guidelines-card'
 import { onboardingAction } from '@/features/brand/onboarding/actions'
 import { formatBrandDate, formatBrandDateTime } from '@/lib/brand-time'
 import { futureIso } from '@/lib/time'
@@ -118,6 +119,12 @@ export function BrandScreen({
             view={view.design}
             editor={view.brandEditor}
             assistant={assistant}
+          />
+          <GuidelinesCard
+            view={view.guidelines}
+            editor={view.brandEditor}
+            assistant={assistant}
+            timezone={view.timezone}
           />
           <ProfileCard
             owner={view.owner}

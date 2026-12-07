@@ -8,7 +8,8 @@ const profile = vi.hoisted(() => ({ brandProfileData: vi.fn() }))
 const brandData = vi.hoisted(() => ({
   readCoverage: vi.fn(),
   readExamples: vi.fn(),
-  readDesign: vi.fn()
+  readDesign: vi.fn(),
+  readGuidelines: vi.fn()
 }))
 vi.mock('@/features/campaigns/data', () => workspace)
 vi.mock('@/lib/supabase/server', () => supabase)
@@ -75,6 +76,7 @@ beforeEach(() => {
   brandData.readCoverage.mockResolvedValue(null)
   brandData.readExamples.mockResolvedValue(null)
   brandData.readDesign.mockResolvedValue(null)
+  brandData.readGuidelines.mockResolvedValue(null)
   profile.brandProfileData.mockResolvedValue({
     sections: [],
     unavailable: false,
@@ -95,7 +97,12 @@ describe('brandPage', () => {
     )
     const view = await brandPage()
     if (view.state !== 'ready') throw new Error('not ready')
-    expect(view.coverage).toEqual({ ...input, examples: null, design: null })
+    expect(view.coverage).toEqual({
+      ...input,
+      examples: null,
+      design: null,
+      guidelines: null
+    })
     const [, tenantId, content] = brandData.readCoverage.mock.calls[0]!
     expect(tenantId).toBe(tenant)
     expect(await content).toEqual(book.content)
@@ -121,9 +128,37 @@ describe('brandPage', () => {
     expect(view.coverage).toEqual({
       colors: 2,
       examples: { likes: 1, never: 1 },
-      design: null
+      design: null,
+      guidelines: null
     })
     expect(view.brandEditor).toBe(true)
+  })
+
+  it('reads the guidelines files for their card and the checklist (BDI-004)', async () => {
+    const files = [
+      {
+        id: 'f1',
+        name: 'Guide.pdf',
+        pages: 12,
+        bytes: 900,
+        addedAt: '2026-12-01T10:00:00Z'
+      }
+    ]
+    brandData.readCoverage.mockResolvedValue({ colors: 2 })
+    brandData.readGuidelines.mockResolvedValue({ files })
+    const view = await brandPage()
+    if (view.state !== 'ready') throw new Error('not ready')
+    expect(view.guidelines).toEqual({ files })
+    expect(view.coverage).toMatchObject({ guidelines: { files: 1 } })
+    expect(brandData.readGuidelines).toHaveBeenCalledWith(
+      expect.anything(),
+      tenant
+    )
+    brandData.readGuidelines.mockResolvedValue(null)
+    const failed = await brandPage()
+    if (failed.state !== 'ready') throw new Error('not ready')
+    expect(failed.guidelines).toBeNull()
+    expect(failed.coverage).toMatchObject({ guidelines: null })
   })
 
   it('reads the design preferences for their card and the checklist (BDI-003)', async () => {
