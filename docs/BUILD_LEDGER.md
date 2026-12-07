@@ -391,6 +391,8 @@ Allowed statuses: `ready`, `in_progress`, `blocked`, `review`, `complete`.
 
 ## Build takeover tasks
 
+BDI-003 — review, Claude Code (brand data intake, phase 1, part 3): **Design preferences** on the Brand page. The owner (or an admin) chooses what comes first in his emails (pictures, balanced, words, or GROS decides), how the main photo sits (edge to edge, with space around it, or GROS decides) and whether the 15-day plan may hold text emails (GROS decides, at most one in three, or never). Table `brand_design_preferences` (member read, writes only through `set_design_preferences` with the revision the page showed, PT409 for an older page). The Section planner gets the choices as fixed sentences (`ownerDesign`); the safe plan swaps in a photo hero and orders its extra sections, keeping the height and a product section; the block renderer draws the photo hero inset when "with space around it"; the Calendar planner plans no text email on "never". The Brand data checklist counts it once saved. Owns features/brand-data/design*, select.tsx and migration `090123`. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
+
 BDI-002 — review, Claude Code (brand data intake, phase 1, part 2): **Example emails** on the Brand page. The owner (or an admin) picks an email the store already sent, from the stored Klaviyo history, marks it "I like it" or "Never again" and says why; a "never" needs a reason. Table `brand_email_examples` (member read, writes only through `mark_email_example` and `remove_email_example`, at most 60 a workspace). The writers (block emails, fixed layouts and text emails) get the 8 newest of each kind that are still in the history they read, as data, with rules that the reasons shape tone and style only and never add a fact, offer, percent, product or link or change any rule. The card says when an example is not used and why; the Brand data checklist counts only used ones. Owns features/brand-data/examples*, actions, example-fields and migration `090122`. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
 
 BDI-001 — done (#715, `9ec5d49`), Claude Code (brand data intake, phase 1, part 1): the Brand page shows a **Brand data** checklist of everything GROS needs to write a brand's emails (look, products, offers and shipping, customers, voice, sources, plans and memory), each item found, partly found, missing or not collected yet (a later intake phase), with where it came from and, for the owner, the one place to fill it. Reads saved rows only, under the Brand book's rules (sample findings and the sample catalog never count as the brand's own; the owner's words count once approved; expired codes do not count), with the member's own client; no SQL, no new provider. Owns features/brand-data and the card's place on the Brand page. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
@@ -424,6 +426,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 | STR-LIVE-001 | Connect existing strategy agents to owner-started planning behind an off-by-default switch | STR-003, ONB-057b | review | Codex takeover | Full verify: 4,118 tests; reviewer ready | No live switch or provider change. Keep cron and sample planning code-only. |
 
 ## Global decisions
+
+- BDI-003 (7 Dec 2026): the owner's design preferences reach the build and the plan through optional fields: `Store.design` (features/email-build/ports.ts, all three choices), `BlockBrand.photos` ('full' | 'framed', features/blocks/brand.ts; the renderer insets the photo hero on 'framed'), `SectionInput.design` (style and photos, features/email-build/sections.ts) and `PlanInput.noTextEmails` (features/strategy/plan.ts, also picked by `StrategyData.plan`). The store fingerprint ignores `brand.photos` and `design` (read fresh, like tokens). The Section planner (`2026-12-07.1`) and Calendar planner (`2026-12-07.1`) versions were bumped for their new instruction lines. `BrandPageView.exampleEditor` (BDI-002) is renamed `brandEditor`, shared by the Example emails and Design preferences cards.
 
 - BDI-002 (7 Dec 2026): the owner's example emails reach the writers through two optional fields, `Store.ownerExamples` (features/email-build/ports.ts) and `AssemblyInput.ownerExamples` (features/assembly/inputs.ts), each `{ likes, never }` of `{ subject, why }`, at most 8 of each. The store passes them only when the stored history is the one the writer reads (same live/sample), and only for emails still in it. `writerData` carries them as `ownerLikes` and `ownerNever`; `ownerExamplesRules` adds their rules in the block writer, the fixed-layout writer and the Letter writer. The saved content step bounds them. Every other reader ignores them.
 
@@ -949,6 +953,8 @@ Open: `090112` (GROS-INS-002, `20260914090112_brand_requests.sql`), renamed from
 Open: `090113` and `090114` (GROS-INS-003, `20260914090113_competitor_best_picks.sql`, `20260914090114_competitor_removal_guards.sql`), after main's newest, `090112` (#686, `f2228b8`); renamed at merge, in order, if another migration lands first (D24).
 
 Open: `090122` (BDI-002, `20260914090122_brand_email_examples.sql`), after open #695's `090121` (main's newest is `090120`); renamed at merge to the next number after main's newest (D24).
+
+Open: `090123` (BDI-003, `20260914090123_brand_design_preferences.sql`), after open #716's `090122` and #695's `090121` (main's newest is `090120`); renamed at merge to the next number after main's newest (D24).
 
 ## Handoff log
 
@@ -5355,3 +5361,14 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Verification run: `pnpm verify` passed (format, lint, typecheck, 5,454 unit tests, build). pgTAP not run locally (no Docker daemon here); the Database workflow runs it on the pull request.
 - Known issues: generated types not regenerated (no Docker): `examples-store.ts` reads the table through a small local type and `actions.ts` calls the commands through an untyped `rpc`; regenerate with `pnpm supabase:types` and drop both after the migration is applied. Not checked in a browser against a real workspace yet. Only emails still in the stored history (365 days, up to 300 emails) reach the writers; older examples show "Not used" on the card.
 - Next consumer: design preferences (BDI-003) and the guidelines upload follow the same pattern: owner input on the Brand page, a row on the checklist, data plus rules for the writers.
+
+### 2026-12-07 — BDI-003 — Design preferences
+
+- Status: review
+- Branch/worktree: claude/bdi-003-design-preferences-17966646312455 (stacked on BDI-002, #716)
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions BDI-003. `BrandPageView` (ready) gains `design: DesignView | null`; `CoverageInput` gains `design`; the Brand data checklist's Design preferences item moves from "later" to Look.
+- Migrations: `20260914090123_brand_design_preferences.sql` (table, RLS member read, `set_design_preferences` with a revision check), test `supabase/tests/brand_design_preferences.test.sql`. Number taken after #716's `090122` and #695's `090121`; renamed at merge to the next number after main's newest (D24).
+- Verification run: `pnpm verify` passed (format, lint, typecheck, 5,480 unit tests, build). pgTAP not run locally (no Docker daemon); the Database workflow runs it on the pull request.
+- Known issues: generated types not regenerated (no Docker): `design-store.ts` reads through a small local type and `actions.ts` calls the command through an untyped `rpc`. Text emails already in a saved plan keep their format ("Never" applies from the next plan; the card says so). Not yet following the choices: Copy mode (the owner picked the layout), the Library Scratch planner (`planScratch`), Library and upload copies, and studio-drawn heroes (always edge to edge). "Pictures first" and "edge to edge" replace the product hero, so the hero A/B design test does not run for those emails. Emails drafted freely in GROS chat do not read them. Not checked in a browser against a real workspace yet.
+- Next consumer: the brand guidelines upload (BDI-004) and the stronger Site reader.

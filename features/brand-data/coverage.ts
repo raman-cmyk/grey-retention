@@ -1,3 +1,4 @@
+import { designSummary, type DesignView } from './design'
 import type { Route } from 'next'
 
 /**
@@ -87,6 +88,8 @@ export type CoverageInput = {
   book: { voice: number; customersWho: number } | null
   /** BDI-002: the emails the owner marked; null when they could not be read. */
   examples?: { likes: number; never: number } | null
+  /** BDI-003: the owner's design preferences; null when unreadable, missing before it. */
+  design?: Pick<DesignView, 'prefs' | 'saved'> | null
 }
 
 const settings: CoverageFix = { href: '/settings', label: 'Open Settings' }
@@ -99,6 +102,7 @@ const identity: CoverageFix = { href: '/brand#identity', label: 'Edit' }
 const tone: CoverageFix = { href: '/brand#tone', label: 'Edit' }
 const approve: CoverageFix = { href: '/brand#version', label: 'Approve' }
 const examples: CoverageFix = { href: '/brand#examples', label: 'Add' }
+const designFix: CoverageFix = { href: '/brand#design', label: 'Choose' }
 
 const count = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`
@@ -222,6 +226,7 @@ function look(input: CoverageInput, { name }: Words): CoverageItem[] {
         ? `${count(tokens, 'setting')} for spacing, text sizes, corners and buttons, from ${tokenSource}`
         : `Not read yet: ${name} uses its own spacing and buttons`
     ),
+    designPreferences(input, name),
     item(
       'photos',
       'Photos',
@@ -399,6 +404,33 @@ function ownerWords(
     : item(key, label, 'missing', 'Not written yet', fix)
 }
 
+function designPreferences(input: CoverageInput, name: string): CoverageItem {
+  const d = input.design
+  if (d === null)
+    return item(
+      'design_preferences',
+      'Design preferences',
+      'missing',
+      'Could not be read just now'
+    )
+  const summary = d?.saved ? designSummary(d.prefs) : ''
+  return d?.saved
+    ? item(
+        'design_preferences',
+        'Design preferences',
+        'found',
+        summary || `Saved: ${name} chooses`,
+        designFix
+      )
+    : item(
+        'design_preferences',
+        'Design preferences',
+        'missing',
+        `Not set yet: ${name} decides`,
+        designFix
+      )
+}
+
 function exampleEmails(input: CoverageInput): CoverageItem {
   const e = input.examples
   if (!e)
@@ -479,12 +511,6 @@ function channels(input: CoverageInput, { name }: Words): CoverageItem[] {
 
 function memory({ name }: Words): CoverageItem[] {
   return [
-    later(
-      'design_preferences',
-      'Design preferences',
-      name,
-      'layouts you like, picture or text emails, buttons and spacing'
-    ),
     later(
       'priorities',
       'Business priorities',

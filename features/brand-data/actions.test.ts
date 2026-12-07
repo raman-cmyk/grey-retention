@@ -10,7 +10,11 @@ vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env.values }))
 
 import { revalidatePath } from 'next/cache'
-import { markEmailExample, removeEmailExample } from './actions'
+import {
+  markEmailExample,
+  removeEmailExample,
+  saveDesignPreferences
+} from './actions'
 
 /** BDI-002: "Save example" and "Remove" on the Brand page. */
 
@@ -142,5 +146,56 @@ describe('removeEmailExample', () => {
     expect(
       (await removeEmailExample({}, form({ id: exampleId }))).error
     ).toMatch(/already gone/)
+  })
+})
+
+describe('saveDesignPreferences (BDI-003)', () => {
+  const choices = {
+    style: 'words',
+    photos: 'framed',
+    textEmails: 'never',
+    revision: '2'
+  }
+
+  it('saves for the session workspace and refreshes the page', async () => {
+    signedInAs('admin')
+    expect(await saveDesignPreferences({}, form(choices))).toEqual({
+      message: 'Saved. New plans and emails will follow these choices.'
+    })
+    expect(rpc).toHaveBeenCalledWith('set_design_preferences', {
+      t: tenant,
+      expected_revision: 2,
+      style: 'words',
+      photos: 'framed',
+      text_emails: 'never'
+    })
+    expect(revalidatePath).toHaveBeenCalledWith('/brand')
+  })
+
+  it('refuses staff and an altered form before any call', async () => {
+    expect(
+      (await saveDesignPreferences({}, form({ ...choices, style: 'loud' })))
+        .error
+    ).toMatch(/Pick one answer/)
+    signedInAs('staff')
+    expect(await saveDesignPreferences({}, form(choices))).toEqual({
+      error: 'Only the owner or an admin can change design preferences.'
+    })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('puts a refusal of the database in words', async () => {
+    fail('42501')
+    expect((await saveDesignPreferences({}, form(choices))).error).toBe(
+      'Only the owner or an admin can change design preferences.'
+    )
+    fail('PT409', 'preferences_changed')
+    expect((await saveDesignPreferences({}, form(choices))).error).toMatch(
+      /changed these since you opened the page/
+    )
+    fail('XX000')
+    expect((await saveDesignPreferences({}, form(choices))).error).toBe(
+      'We could not save your design preferences. Nothing was changed.'
+    )
   })
 })

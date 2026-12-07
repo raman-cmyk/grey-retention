@@ -4,6 +4,7 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import type { FormResult } from '@/components/ui/action-form'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
+import { parseDesignForm } from './design-fields'
 import { parseExampleForm, parseExampleId } from './example-fields'
 
 /**
@@ -25,10 +26,10 @@ type Rpc = {
   }>
 }
 
-async function editorSession() {
+async function editorSession(denied = editorsOnly) {
   const context = await requireRequestContext('client')
   if (!['owner', 'admin'].includes(context.tenantRole))
-    return { error: editorsOnly } as const
+    return { error: denied } as const
   const db = await createClient()
   if (!db || getServerEnvironment().AUTH_MODE === 'demo')
     return { error: 'Please sign in again.' } as const
@@ -93,4 +94,41 @@ export async function removeEmailExample(
     }
   revalidatePath('/brand')
   return { message: 'Removed. New emails will no longer use it.' }
+}
+
+const designEditorsOnly =
+  'Only the owner or an admin can change design preferences.'
+
+/**
+ * BDI-003: "Save" on the Brand page's Design preferences card. The command
+ * checks the owner or admin again, locks the workspace and refuses a save
+ * from an older page (`set_design_preferences`, PT409); new plans and
+ * emails follow the choices. Text emails already planned keep their format.
+ */
+export async function saveDesignPreferences(
+  _state: FormResult,
+  form: FormData
+): Promise<FormResult> {
+  const session = await editorSession(designEditorsOnly)
+  if ('error' in session) return { error: session.error }
+  const parsed = parseDesignForm(form)
+  if ('error' in parsed) return { error: parsed.error }
+  const { error } = await session.db.rpc('set_design_preferences', {
+    t: session.context.tenantId,
+    expected_revision: parsed.revision,
+    style: parsed.style,
+    photos: parsed.photos,
+    text_emails: parsed.textEmails
+  })
+  if (error)
+    return {
+      error:
+        error.code === '42501'
+          ? designEditorsOnly
+          : error.code === 'PT409'
+            ? 'Someone changed these since you opened the page. Reload the page to see their choices, then save again.'
+            : 'We could not save your design preferences. Nothing was changed.'
+    }
+  revalidatePath('/brand')
+  return { message: 'Saved. New plans and emails will follow these choices.' }
 }

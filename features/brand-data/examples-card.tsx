@@ -6,6 +6,7 @@ import { Field } from '@/components/gros/input'
 import { ListRow, RowList } from '@/components/gros/list-row'
 import { formatBrandDate } from '@/lib/brand-time'
 import { markEmailExample, removeEmailExample } from './actions'
+import { Select } from './select'
 import {
   maxWriterExamples,
   type ExamplesView,
@@ -22,9 +23,6 @@ import {
  * why (`exampleUses`).
  */
 
-const controlClass =
-  'type-body w-full rounded-[var(--radius-md)] border-2 border-transparent bg-[var(--mist)] px-[var(--space-4)] text-[var(--ink)] focus:border-[var(--forest)] focus:bg-[var(--white)] focus:outline-none min-h-[var(--control-lg)]'
-
 function Thumb({ never }: { never: boolean }) {
   return (
     <span
@@ -33,29 +31,6 @@ function Thumb({ never }: { never: boolean }) {
     >
       {never ? <MailX size={18} /> : <Mail size={18} />}
     </span>
-  )
-}
-
-function Select({
-  id,
-  label,
-  name,
-  children
-}: {
-  id: string
-  label: string
-  name: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="flex flex-col gap-[var(--space-2)]">
-      <label htmlFor={id} className="gros-field-label text-[var(--ink)]">
-        {label}
-      </label>
-      <select id={id} name={name} className={controlClass}>
-        {children}
-      </select>
-    </div>
   )
 }
 
