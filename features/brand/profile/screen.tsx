@@ -56,6 +56,15 @@ function Title({ text, id }: { text: string; id?: string }) {
   )
 }
 
+/** A plain label over a group of cards, so a long page reads in parts. */
+function GroupLabel({ text }: { text: string }) {
+  return (
+    <p className="type-label mt-[var(--space-4)] px-[var(--space-2)] text-[var(--stone)]">
+      {text}
+    </p>
+  )
+}
+
 function Stack({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-[var(--space-5)]">{children}</div>
 }
@@ -109,23 +118,27 @@ export function BrandScreen({
             owner={view.owner}
             assistant={assistant}
           />
-          <ExamplesCard
-            view={view.examples}
-            editor={view.brandEditor}
-            assistant={assistant}
-            timezone={view.timezone}
-          />
-          <DesignCard
-            view={view.design}
-            editor={view.brandEditor}
-            assistant={assistant}
-          />
+          <GroupLabel text={`What ${assistant} should follow`} />
+          <CardRow>
+            <ExamplesCard
+              view={view.examples}
+              editor={view.brandEditor}
+              assistant={assistant}
+              timezone={view.timezone}
+            />
+            <DesignCard
+              view={view.design}
+              editor={view.brandEditor}
+              assistant={assistant}
+            />
+          </CardRow>
           <GuidelinesCard
             view={view.guidelines}
             editor={view.brandEditor}
             assistant={assistant}
             timezone={view.timezone}
           />
+          <GroupLabel text="Brand profile" />
           <ProfileCard
             owner={view.owner}
             lastUpdated={view.lastUpdated}
@@ -134,12 +147,15 @@ export function BrandScreen({
             )}
             unavailable={view.sectionsUnavailable}
           />
-          <ProfileSections
-            views={view.views}
-            owner={view.owner}
-            products={view.products}
-            assistant={assistant}
-          />
+          <CardRow>
+            <ProfileSections
+              views={view.views}
+              owner={view.owner}
+              products={view.products}
+              assistant={assistant}
+            />
+          </CardRow>
+          <GroupLabel text="Products and offers" />
           <CardRow>
             <CatalogCard
               products={view.products}
@@ -153,6 +169,7 @@ export function BrandScreen({
             owner={view.owner}
             timezone={view.timezone}
           />
+          <GroupLabel text="History" />
           <HistoryCard history={view.history} timezone={view.timezone} />
         </>
       )}

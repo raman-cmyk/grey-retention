@@ -51,7 +51,7 @@ export function DesignCard({
               kind="outline"
               fields={{ revision: String(view.revision) }}
             >
-              <div className="grid gap-[var(--space-4)] sm:grid-cols-3">
+              <div className="grid gap-[var(--space-4)] sm:grid-cols-3 lg:grid-cols-1 2xl:grid-cols-3">
                 <Select
                   id="design-style"
                   label="What comes first"
@@ -92,7 +92,7 @@ export function DesignCard({
             </ActionButton>
           </ActionAnswers>
         ) : (
-          <dl className="grid gap-[var(--space-3)] sm:grid-cols-3">
+          <dl className="grid gap-[var(--space-3)] sm:grid-cols-3 lg:grid-cols-1 2xl:grid-cols-3">
             {(
               [
                 ['What comes first', choices.style, view.prefs.style],
