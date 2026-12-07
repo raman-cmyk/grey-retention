@@ -1,4 +1,5 @@
 import { History, Package, Tag } from 'lucide-react'
+import type { Route } from 'next'
 import type { ReactNode } from 'react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
@@ -6,12 +7,12 @@ import { Card } from '@/components/gros/card'
 import { Field } from '@/components/gros/input'
 import { ListRow, RowList } from '@/components/gros/list-row'
 import { AppPage, CardRow, defaultAssistant } from '@/components/gros/nav'
+import { NavigationLink } from '@/components/gros/navigation-link'
 import { Status } from '@/components/gros/status'
 import { ErrorState } from '@/components/gros/states'
 import { brandAction } from '@/features/brand/actions'
 import { BrandDataCard } from '@/features/brand-data/card'
 import { DesignCard } from '@/features/brand-data/design-card'
-import { ExamplesCard } from '@/features/brand-data/examples-card'
 import { GuidelinesCard } from '@/features/brand-data/guidelines-card'
 import { onboardingAction } from '@/features/onboarding/actions'
 import { formatBrandDate, formatBrandDateTime } from '@/lib/brand-time'
@@ -27,6 +28,7 @@ import type {
 } from './page-model'
 import { ProfileSections } from './section-cards'
 import { sectionKeys } from './sections'
+import { brandTabHref, brandTabs, type BrandTab } from './tabs'
 
 /**
  * Brand (UI-BRAND), a main GROS page at `/brand` (UI-BRAND-2; it was under
@@ -34,7 +36,7 @@ import { sectionKeys } from './sections'
  * and the owner's Approve brand (which rewrites the Brand book right away),
  * the latest Brand book and Brand assets (the two pages under Brand), the
  * six profile sections, the catalog, the permitted offers and the brand's
- * history. Every button calls the existing server action, which checks
+ * history, one part at a time (`./tabs`). Every button calls the existing server action, which checks
  * the owner again; staff read the same page without its buttons.
  */
 export const brandHref = '/brand' as const
@@ -56,15 +58,6 @@ function Title({ text, id }: { text: string; id?: string }) {
   )
 }
 
-/** A plain label over a group of cards, so a long page reads in parts. */
-function GroupLabel({ text }: { text: string }) {
-  return (
-    <p className="type-label mt-[var(--space-4)] px-[var(--space-2)] text-[var(--stone)]">
-      {text}
-    </p>
-  )
-}
-
 function Stack({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-[var(--space-5)]">{children}</div>
 }
@@ -81,11 +74,39 @@ function IconThumb({ icon }: { icon: ReactNode }) {
   )
 }
 
+/** The page's parts as links: the one shown is marked, in words too. */
+function Tabs({ current }: { current: BrandTab }) {
+  return (
+    <nav
+      aria-label="Brand sections"
+      className="flex flex-wrap gap-x-[var(--space-6)] gap-y-[var(--space-2)] px-[var(--space-2)]"
+    >
+      {brandTabs.map((t) => (
+        <NavigationLink
+          key={t.key}
+          href={brandTabHref(t.key) as Route}
+          aria-current={t.key === current ? 'page' : undefined}
+          className={
+            t.key === current
+              ? 'type-body-strong border-b-2 border-[var(--forest)] pb-[var(--space-1)] text-[var(--ink)]'
+              : 'type-body border-b-2 border-transparent pb-[var(--space-1)] text-[var(--stone)] hover:text-[var(--ink)]'
+          }
+        >
+          {t.label}
+        </NavigationLink>
+      ))}
+    </nav>
+  )
+}
+
 export function BrandScreen({
   view,
+  tab = 'overview',
   assistant = defaultAssistant
 }: {
   view: BrandPageView
+  /** The part shown (`/brand?tab=…`). */
+  tab?: BrandTab
   assistant?: string
 }) {
   return (
@@ -98,79 +119,94 @@ export function BrandScreen({
         />
       ) : (
         <>
+          <Tabs current={tab} />
           <MismatchCard mismatches={view.mismatches} owner={view.owner} />
-          <CardRow columns={3}>
-            <ApproveCard
-              brand={view.brand}
-              owner={view.owner}
-              assistant={assistant}
-            />
-            <BookCard
-              book={view.book}
-              rewrite={view.rewrite}
-              timezone={view.timezone}
-              assistant={assistant}
-            />
-            <AssetsCard />
-          </CardRow>
-          <BrandDataCard
-            input={view.coverage}
-            owner={view.owner}
-            assistant={assistant}
-          />
-          <GroupLabel text={`What ${assistant} should follow`} />
-          <CardRow>
-            <ExamplesCard
-              view={view.examples}
-              editor={view.brandEditor}
-              assistant={assistant}
-              timezone={view.timezone}
-            />
-            <DesignCard
-              view={view.design}
-              editor={view.brandEditor}
-              assistant={assistant}
-            />
-          </CardRow>
-          <GuidelinesCard
-            view={view.guidelines}
-            editor={view.brandEditor}
-            assistant={assistant}
-            timezone={view.timezone}
-          />
-          <GroupLabel text="Brand profile" />
-          <ProfileCard
-            owner={view.owner}
-            lastUpdated={view.lastUpdated}
-            revisions={Object.fromEntries(
-              view.views.map((v) => [v.section, v.revision])
-            )}
-            unavailable={view.sectionsUnavailable}
-          />
-          <CardRow>
-            <ProfileSections
-              views={view.views}
-              owner={view.owner}
-              products={view.products}
-              assistant={assistant}
-            />
-          </CardRow>
-          <GroupLabel text="Products and offers" />
-          <CardRow>
-            <CatalogCard
-              products={view.products}
-              owner={view.owner}
-              timezone={view.timezone}
-            />
-            {view.owner ? <AddProductCard /> : null}
-          </CardRow>
-          <OffersCard
-            offers={view.offers}
-            owner={view.owner}
-            timezone={view.timezone}
-          />
-          <GroupLabel text="History" />
-          <HistoryCard history={view.history} timezone={view.timezone} />
+          {tab === 'overview' ? (
+            <>
+              <CardRow columns={3}>
+                <ApproveCard
+                  brand={view.brand}
+                  owner={view.owner}
+                  assistant={assistant}
+                />
+                <BookCard
+                  book={view.book}
+                  rewrite={view.rewrite}
+                  timezone={view.timezone}
+                  assistant={assistant}
+                />
+                <AssetsCard />
+              </CardRow>
+              <BrandDataCard
+                input={view.coverage}
+                owner={view.owner}
+                assistant={assistant}
+              />
+            </>
+          ) : null}
+          {tab === 'profile' ? (
+            <>
+              {/* He approves where he edits: a changed profile waits for it. */}
+              <CardRow>
+                <ApproveCard
+                  brand={view.brand}
+                  owner={view.owner}
+                  assistant={assistant}
+                />
+                <ProfileCard
+                  owner={view.owner}
+                  lastUpdated={view.lastUpdated}
+                  revisions={Object.fromEntries(
+                    view.views.map((v) => [v.section, v.revision])
+                  )}
+                  unavailable={view.sectionsUnavailable}
+                />
+              </CardRow>
+              <CardRow>
+                <ProfileSections
+                  views={view.views}
+                  owner={view.owner}
+                  products={view.products}
+                  assistant={assistant}
+                />
+              </CardRow>
+            </>
+          ) : null}
+          {tab === 'look' ? (
+            <CardRow>
+              <DesignCard
+                view={view.design}
+                editor={view.brandEditor}
+                assistant={assistant}
+              />
+              <GuidelinesCard
+                view={view.guidelines}
+                editor={view.brandEditor}
+                assistant={assistant}
+                timezone={view.timezone}
+              />
+            </CardRow>
+          ) : null}
+          {tab === 'products' ? (
+            <>
+              <CardRow>
+                <CatalogCard
+                  products={view.products}
+                  owner={view.owner}
+                  timezone={view.timezone}
+                />
+                {view.owner ? <AddProductCard /> : null}
+              </CardRow>
+              <OffersCard
+                offers={view.offers}
+                owner={view.owner}
+                timezone={view.timezone}
+              />
+            </>
+          ) : null}
+          {tab === 'history' ? (
+            <HistoryCard history={view.history} timezone={view.timezone} />
+          ) : null}
         </>
       )}
     </AppPage>
@@ -200,7 +236,7 @@ export function MismatchCard({
           ))}
           <p className="type-body text-[var(--stone)]">
             {owner
-              ? 'Fix the brand identity below, or check the Klaviyo account on Settings. If both are right, you can ignore this.'
+              ? 'Fix the brand identity under Voice and profile, or check the Klaviyo account on Settings. If both are right, you can ignore this.'
               : 'Ask the workspace owner to check the brand identity.'}
           </p>
         </div>
@@ -244,7 +280,8 @@ export function ApproveCard({
             </div>
             {!brand ? (
               <p className="type-body text-[var(--stone)]">
-                No brand yet. Save the brand identity below first.
+                No brand yet. Save the brand identity under Voice and profile
+                first.
               </p>
             ) : (
               <>
@@ -392,7 +429,7 @@ function ProfileCard({
 }) {
   const title = 'Profile'
   return (
-    <Card size="small" label={title}>
+    <Card label={title}>
       <Stack>
         <Title text={title} />
         <p className="type-body text-[var(--stone)]">

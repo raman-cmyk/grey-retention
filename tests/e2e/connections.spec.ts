@@ -65,7 +65,7 @@ test('UC-01/02 fixture Drive and commerce jobs persist real private artifacts an
     kit.getByText(/Owner approved this kit version\./).first()
   ).toBeVisible()
   // The sample catalog's products are in Brand's catalog.
-  await page.goto('/brand')
+  await page.goto('/brand?tab=products')
   await expect(
     page
       .getByRole('region', { name: 'Catalog', exact: true })

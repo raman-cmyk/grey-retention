@@ -86,8 +86,6 @@ export type CoverageInput = {
   owner: { positioning: OwnerWords; voice: OwnerWords }
   /** Lines the newest Brand book holds from what the readers saw. */
   book: { voice: number; customersWho: number } | null
-  /** BDI-002: the emails the owner marked; null when they could not be read. */
-  examples?: { likes: number; never: number } | null
   /** BDI-003: the owner's design preferences; null when unreadable, missing before it. */
   design?: Pick<DesignView, 'prefs' | 'saved'> | null
   /** BDI-004: guidelines files uploaded; null when unreadable, missing before it. */
@@ -100,13 +98,18 @@ const klaviyo: CoverageFix = {
   label: 'Connect Klaviyo'
 }
 const assets: CoverageFix = { href: '/brand/assets', label: 'Open assets' }
-const identity: CoverageFix = { href: '/brand#identity', label: 'Edit' }
-const tone: CoverageFix = { href: '/brand#tone', label: 'Edit' }
+const identity: CoverageFix = {
+  href: '/brand?tab=profile#identity',
+  label: 'Edit'
+}
+const tone: CoverageFix = { href: '/brand?tab=profile#tone', label: 'Edit' }
 const approve: CoverageFix = { href: '/brand#version', label: 'Approve' }
-const examples: CoverageFix = { href: '/brand#examples', label: 'Add' }
-const designFix: CoverageFix = { href: '/brand#design', label: 'Choose' }
+const designFix: CoverageFix = {
+  href: '/brand?tab=look#design',
+  label: 'Choose'
+}
 const guidelinesFix: CoverageFix = {
-  href: '/brand#guidelines',
+  href: '/brand?tab=look#guidelines',
   label: 'Upload'
 }
 
@@ -458,38 +461,6 @@ function guidelinesFile(input: CoverageInput, name: string): CoverageItem {
       )
 }
 
-function exampleEmails(input: CoverageInput): CoverageItem {
-  const e = input.examples
-  if (!e)
-    return item(
-      'examples',
-      'Example emails',
-      'missing',
-      'Could not be read just now'
-    )
-  const parts = [
-    e.likes ? `${e.likes} you like` : '',
-    e.never ? `${e.never} never again` : ''
-  ].filter(Boolean)
-  return parts.length
-    ? item(
-        'examples',
-        'Example emails',
-        e.likes && e.never ? 'found' : 'partial',
-        e.likes && e.never
-          ? parts.join(', ')
-          : `${parts[0]}; mark ${e.likes ? 'one you never want again' : 'one you like'} too`,
-        examples
-      )
-    : item(
-        'examples',
-        'Example emails',
-        'missing',
-        'None marked yet: pick emails you like and never want again',
-        examples
-      )
-}
-
 function voice(input: CoverageInput, words: Words): CoverageItem[] {
   return [
     ownerWords(
@@ -507,8 +478,7 @@ function voice(input: CoverageInput, words: Words): CoverageItem[] {
       words,
       input.book?.voice ?? 0
     ),
-    read('founder', 'Founder story', topics(input, 'founder')),
-    exampleEmails(input)
+    read('founder', 'Founder story', topics(input, 'founder'))
   ]
 }
 

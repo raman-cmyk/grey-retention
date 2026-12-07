@@ -7,7 +7,6 @@ const supabase = vi.hoisted(() => ({ createClient: vi.fn() }))
 const profile = vi.hoisted(() => ({ brandProfileData: vi.fn() }))
 const brandData = vi.hoisted(() => ({
   readCoverage: vi.fn(),
-  readExamples: vi.fn(),
   readDesign: vi.fn(),
   readGuidelines: vi.fn()
 }))
@@ -74,7 +73,6 @@ beforeEach(() => {
     error: null
   })
   brandData.readCoverage.mockResolvedValue(null)
-  brandData.readExamples.mockResolvedValue(null)
   brandData.readDesign.mockResolvedValue(null)
   brandData.readGuidelines.mockResolvedValue(null)
   profile.brandProfileData.mockResolvedValue({
@@ -99,7 +97,6 @@ describe('brandPage', () => {
     if (view.state !== 'ready') throw new Error('not ready')
     expect(view.coverage).toEqual({
       ...input,
-      examples: null,
       design: null,
       guidelines: null
     })
@@ -108,29 +105,14 @@ describe('brandPage', () => {
     expect(await content).toEqual(book.content)
   })
 
-  it('counts only the examples the writers read, and lets the owner edit them (BDI-002)', async () => {
+  it('lets the owner or an admin change brand data', async () => {
     brandData.readCoverage.mockResolvedValue({ colors: 2 })
-    const shown = (verdict: string, use: string) => ({ verdict, use })
-    brandData.readExamples.mockResolvedValue({
-      examples: [
-        shown('like', 'used'),
-        shown('like', 'gone'),
-        shown('never', 'used'),
-        shown('never', 'over')
-      ],
-      choices: []
-    })
     supabase.createClient.mockResolvedValue(
       db({ brand_books: { data: [book], error: null } })
     )
     const view = await brandPage()
     if (view.state !== 'ready') throw new Error('not ready')
-    expect(view.coverage).toEqual({
-      colors: 2,
-      examples: { likes: 1, never: 1 },
-      design: null,
-      guidelines: null
-    })
+    expect(view.coverage).toEqual({ colors: 2, design: null, guidelines: null })
     expect(view.brandEditor).toBe(true)
   })
 

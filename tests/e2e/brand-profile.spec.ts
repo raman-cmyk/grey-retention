@@ -30,6 +30,12 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
   await expect(
     page.getByRole('navigation', { name: 'Brand & Store' })
   ).toHaveCount(0)
+  // The page shows one part at a time; the profile is under its own link.
+  await page
+    .getByRole('navigation', { name: 'Brand sections' })
+    .getByRole('link', { name: 'Voice and profile' })
+    .click()
+  await expect(page).toHaveURL(/\/brand\?tab=profile$/)
 
   // First Identity save creates the brand the agents read.
   const brandName = `Juniper Field ${randomUUID().slice(0, 6)}`
@@ -65,6 +71,7 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
 
   // The Brand book review opens from Brand; it shows where the brand
   // stands but approves nothing itself (UI-BRAND review).
+  await page.goto('/brand')
   await card(page, 'Brand book')
     .getByRole('link', { name: 'Review Brand book' })
     .click()
@@ -80,6 +87,11 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
   ).toHaveCount(0)
   await page.getByRole('link', { name: 'Back to Brand' }).click()
   await expect(page).toHaveURL(/\/brand$/)
+  await page
+    .getByRole('navigation', { name: 'Brand sections' })
+    .getByRole('link', { name: 'Voice and profile' })
+    .click()
+  await expect(page).toHaveURL(/\/brand\?tab=profile$/)
 
   // Notes the agents do not read keep the approval.
   await identity.getByRole('button', { name: 'Edit Brand identity' }).click()
@@ -148,7 +160,7 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
   // (the Tone of voice card), the old Store tab, and the pages' short stay
   // under Settings.
   await page.goto('/brand/voice')
-  await expect(page).toHaveURL(/\/brand#tone$/)
+  await expect(page).toHaveURL(/\/brand\?tab=profile#tone$/)
   await expect(card(page, 'Tone of voice')).toBeVisible()
   for (const [old, moved] of [
     ['/store', /\/brand$/],
@@ -172,7 +184,7 @@ test('UI-BRAND-2 approving rewrites the Brand book, and the owner corrects it', 
   const db = await newOwner(page, { prefix: 'book', name: 'Brand book studio' })
   const tenant = await db.from('tenants').select('id').single()
   expect(tenant.error).toBeNull()
-  await page.goto('/brand')
+  await page.goto('/brand?tab=profile')
   const identity = card(page, 'Brand identity')
   await identity.getByRole('button', { name: 'Edit Brand identity' }).click()
   await identity
@@ -275,7 +287,7 @@ test('UIR-005 staff read the Brand profile without edit controls', async ({
     'Role check; one layout is enough'
   )
   await login(page, 'staff')
-  await page.goto('/brand')
+  await page.goto('/brand?tab=profile')
   await expect(card(page, 'Brand identity')).toBeVisible()
   await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /with AI/ })).toHaveCount(0)
@@ -297,7 +309,7 @@ test('UIR-005 Brand profile fits 375px and edits by keyboard', async ({
   test.skip(info.project.name.startsWith('mobile'), 'Sets its own viewport')
   await page.setViewportSize({ width: 375, height: 812 })
   await login(page, 'owner')
-  await page.goto('/brand')
+  await page.goto('/brand?tab=profile')
   const fits = () =>
     page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
   expect(await fits()).toBe(true)

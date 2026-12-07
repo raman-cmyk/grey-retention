@@ -54,7 +54,6 @@ const full: CoverageInput = {
   sources: ['ads', 'catalog', 'klaviyo_history', 'reviews', 'site'],
   owner: { positioning: 'approved', voice: 'approved' },
   book: { voice: 3, customersWho: 2 },
-  examples: { likes: 2, never: 1 },
   guidelines: { files: 1 },
   design: {
     prefs: { style: 'pictures', photos: 'framed', textEmails: 'auto' },
@@ -134,11 +133,17 @@ describe('coverage', () => {
       label: 'Connect Klaviyo'
     })
     expect(i.positioning!.fix).toEqual({
-      href: '/brand#identity',
+      href: '/brand?tab=profile#identity',
       label: 'Edit'
     })
-    expect(i.voice!.fix).toEqual({ href: '/brand#tone', label: 'Edit' })
-    expect(i.site!.fix).toEqual({ href: '/brand#identity', label: 'Edit' })
+    expect(i.voice!.fix).toEqual({
+      href: '/brand?tab=profile#tone',
+      label: 'Edit'
+    })
+    expect(i.site!.fix).toEqual({
+      href: '/brand?tab=profile#identity',
+      label: 'Edit'
+    })
   })
 
   it('never counts the sample catalog as found', () => {
@@ -233,35 +238,6 @@ describe('fromBook', () => {
   })
 })
 
-describe('example emails (BDI-002)', () => {
-  it('is found with both kinds, partial with one, missing with none', () => {
-    expect(
-      items({ ...empty, examples: { likes: 2, never: 1 } }).examples
-    ).toMatchObject({
-      state: 'found',
-      detail: '2 you like, 1 never again',
-      fix: null
-    })
-    expect(
-      items({ ...empty, examples: { likes: 2, never: 0 } }).examples
-    ).toMatchObject({
-      state: 'partial',
-      detail: '2 you like; mark one you never want again too',
-      fix: { href: '/brand#examples', label: 'Add' }
-    })
-    expect(
-      items({ ...empty, examples: { likes: 0, never: 0 } }).examples
-    ).toMatchObject({
-      state: 'missing',
-      fix: { href: '/brand#examples', label: 'Add' }
-    })
-    expect(items({ ...empty, examples: null }).examples).toMatchObject({
-      state: 'missing',
-      detail: 'Could not be read just now'
-    })
-  })
-})
-
 describe('design preferences (BDI-003)', () => {
   it('is found once saved, with the choices in words', () => {
     expect(
@@ -299,7 +275,7 @@ describe('design preferences (BDI-003)', () => {
       }).design_preferences
     ).toMatchObject({
       state: 'missing',
-      fix: { href: '/brand#design', label: 'Choose' }
+      fix: { href: '/brand?tab=look#design', label: 'Choose' }
     })
     expect(items({ ...empty, design: null }).design_preferences).toMatchObject({
       state: 'missing',
@@ -315,7 +291,7 @@ describe('brand guidelines file (BDI-004)', () => {
       label: 'Brand guidelines file',
       state: 'partial',
       detail: '1 file uploaded: GROS does not read it yet',
-      fix: { href: '/brand#guidelines', label: 'Upload' }
+      fix: { href: '/brand?tab=look#guidelines', label: 'Upload' }
     })
     expect(
       items({ ...empty, guidelines: { files: 2 } }).guidelines?.detail
@@ -326,7 +302,7 @@ describe('brand guidelines file (BDI-004)', () => {
       state: 'missing',
       detail:
         'Not uploaded yet: add the PDF your designer made, if you have one',
-      fix: { href: '/brand#guidelines', label: 'Upload' }
+      fix: { href: '/brand?tab=look#guidelines', label: 'Upload' }
     })
     expect(items({ ...empty, guidelines: null }).guidelines).toMatchObject({
       state: 'missing',

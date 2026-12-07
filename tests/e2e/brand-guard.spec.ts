@@ -23,8 +23,8 @@ test('UIR-021 the brand check warns before AI steps when Klaviyo is another bran
 }) => {
   await newOwner(page, { prefix: 'guard', name: 'Guard studio' })
   const brandName = `Juniper Field ${randomUUID().slice(0, 6)}`
-  // UI-BRAND-2: Brand is a main page.
-  await page.goto('/brand')
+  // UI-BRAND-2: Brand is a main page; the profile is one of its parts.
+  await page.goto('/brand?tab=profile')
   const identity = page.getByRole('region', {
     name: 'Brand identity',
     exact: true
