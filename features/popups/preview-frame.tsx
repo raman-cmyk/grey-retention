@@ -1,7 +1,7 @@
 'use client'
 
 import { Monitor, RotateCcw, Smartphone } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { cn } from '@/lib/utils'
 import { frameSandbox } from './render'
@@ -13,7 +13,9 @@ import { frameSandbox } from './render'
  * only its own frame's messages, and a sign-up in a preview is simulated:
  * nothing is sent anywhere. `simulate` picks which of the three real
  * answers the frame gets; `onEvent` hears every message the frame sends
- * (the "Try it as a visitor" checklist).
+ * (the "Try it as a visitor" checklist). With `fit` the frame keeps the
+ * real desktop (960 px) or phone (375 px) layout and is scaled down to the
+ * room it has, so it can sit beside the controls that change it.
  */
 
 /** What the frame sends the page (see `runtime.ts`). */
@@ -79,7 +81,8 @@ export function PreviewFrame({
   title,
   initialDevice = 'desktop',
   onEvent,
-  simulate = 'received'
+  simulate = 'received',
+  fit = false
 }: {
   document: string
   /** The code a preview sign-up shows (the owner's chosen code). */
@@ -90,12 +93,25 @@ export function PreviewFrame({
   onEvent?: (type: FrameEventType, data: FrameEventData) => void
   /** Which answer a sign-up gets. Default: received. */
   simulate?: SimulatedResult
+  /** Shrink the real layout to the width available (a side column). */
+  fit?: boolean
 }) {
   const [device, setDevice] = useState(initialDevice)
   const [run, setRun] = useState(0)
   const [closed, setClosed] = useState(false)
   const [last, setLast] = useState<string>('')
   const frame = useRef<HTMLIFrameElement>(null)
+  const room = useRef<HTMLDivElement>(null)
+  const [roomWidth, setRoomWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (!fit || !room.current) return
+    const el = room.current
+    const measure = () => setRoomWidth(el.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [fit])
   // Read through refs so the listener is not re-attached on every change.
   const onEventRef = useRef(onEvent)
   const simulateRef = useRef(simulate)
@@ -138,6 +154,20 @@ export function PreviewFrame({
     setLast('')
     setRun((r) => r + 1)
   }
+
+  // The layout's own size, and how much of it fits the room (`fit`).
+  const size = device === 'desktop' ? { w: 960, h: 640 } : { w: 375, h: 720 }
+  const padding = 32
+  const scale =
+    fit && roomWidth > 0 ? Math.min(1, (roomWidth - padding) / size.w) : 1
+  const outer = fit
+    ? { width: size.w * scale, height: size.h * scale }
+    : device === 'desktop'
+      ? { width: '100%', minWidth: 720, height: size.h }
+      : { width: size.w, height: size.h }
+  const inner = fit
+    ? { width: size.w, height: size.h, transform: `scale(${scale})` }
+    : { width: '100%', height: '100%' }
 
   return (
     <div className="flex flex-col gap-[var(--space-3)]">
@@ -183,46 +213,53 @@ export function PreviewFrame({
               : ''}
         </p>
       </div>
-      <div className="flex justify-center overflow-x-auto rounded-[var(--radius-md)] bg-[var(--mist)] p-[var(--space-4)]">
+      <div
+        ref={room}
+        className={cn(
+          'flex justify-center rounded-[var(--radius-md)] bg-[var(--mist)] p-[var(--space-4)]',
+          fit ? 'overflow-hidden' : 'overflow-x-auto'
+        )}
+      >
         <div
           className="relative shrink-0 overflow-hidden rounded-[var(--radius-sm)] bg-[var(--white)]"
-          style={
-            device === 'desktop'
-              ? { width: '100%', minWidth: 720, height: 640 }
-              : { width: 375, height: 720 }
-          }
+          style={outer}
         >
-          {closed ? (
-            <div className="flex h-full flex-col items-center justify-center gap-[var(--space-3)] p-[var(--space-6)] text-center">
-              <p className="type-body">
-                Closed. On your website it stays closed for the days you set.
-              </p>
-              <button
-                type="button"
-                onClick={restart}
-                className="type-body-strong cursor-pointer underline"
-              >
-                Open it again
-              </button>
-            </div>
-          ) : (
-            <iframe
-              key={`${run}-${device}`}
-              ref={frame}
-              title={title}
-              sandbox={frameSandbox}
-              referrerPolicy="no-referrer"
-              srcDoc={document}
-              className="block h-full w-full border-0"
-            />
-          )}
+          <div className="absolute top-0 left-0 origin-top-left" style={inner}>
+            {closed ? (
+              <div className="flex h-full flex-col items-center justify-center gap-[var(--space-3)] p-[var(--space-6)] text-center">
+                <p className="type-body">
+                  Closed. On your website it stays closed for the days you set.
+                </p>
+                <button
+                  type="button"
+                  onClick={restart}
+                  className="type-body-strong cursor-pointer underline"
+                >
+                  Open it again
+                </button>
+              </div>
+            ) : (
+              <iframe
+                key={`${run}-${device}`}
+                ref={frame}
+                title={title}
+                sandbox={frameSandbox}
+                referrerPolicy="no-referrer"
+                srcDoc={document}
+                className="block h-full w-full border-0"
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
-/** A small, non-interactive picture of a popup for a gallery card. */
+/**
+ * A small, non-interactive picture of a popup for a gallery card: the real
+ * 900 px layout, scaled down to the card's width.
+ */
 export function PreviewThumb({
   document,
   title
@@ -230,8 +267,21 @@ export function PreviewThumb({
   document: string
   title: string
 }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (!box.current) return
+    const el = box.current
+    const measure = () => setWidth(el.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const scale = width ? width / 900 : 0.4
   return (
     <div
+      ref={box}
       className="relative h-[260px] overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)]"
       aria-hidden
     >
@@ -243,7 +293,11 @@ export function PreviewThumb({
         srcDoc={document}
         loading="lazy"
         className="pointer-events-none absolute top-0 left-0 origin-top-left border-0"
-        style={{ width: 900, height: 650, transform: 'scale(0.4)' }}
+        style={{
+          width: 900,
+          height: 260 / scale,
+          transform: `scale(${scale})`
+        }}
       />
     </div>
   )

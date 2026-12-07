@@ -14,12 +14,14 @@ Code: `features/popups/` (compiler, renderer, runtime, loader, storefront answer
 
 ## How to add a template (admin)
 
-1. Open `/admin/popups` → **New template**. Give it a title, a category and a short description.
-2. Paste the HTML and the CSS, or upload an `.html` and a `.css` file. The source is kept exactly as uploaded, beside the compiled version.
-3. Click **Check and preview**. The compiler lists what it kept, what it dropped and what it refused (errors block saving). It also lists the colours it found and the class names it saw.
-4. **Mapping**: say which colour literal is the brand's primary, background, text and so on, and which class names show the heading, body text, button label, offer value, etc. `data-gros-slot="heading"` on an element maps it inline. Mapped text becomes a slot the brand fills.
-5. **Save** makes a new version. Versions are immutable: a change is always a new version, never an edit of an old one.
-6. **Publish** a version. Brand owners now see the style in their gallery. Unpublish hides it from the gallery; brand popups already made from it keep working.
+The page is three numbered steps on one screen: **1 Paste the design**, **2 Check**, **3 Save and publish**.
+
+1. Open `/admin/popups` → **New template**. Step 1 asks for a title; category, description, tags and a cover picture sit under **More details** (all optional).
+2. Paste the HTML and the CSS side by side, or upload an `.html` and a `.css` file. The source is kept exactly as uploaded, beside the compiled version. Click **Check and preview**.
+3. Step 2 says "Looks good" or "N things to fix", lists errors first (errors block saving), then what GROS changed, then notes. Under it: the sandboxed preview (Desktop / Mobile, **Try it as a visitor**) and the **What the brand can change** table.
+4. **Mapping**: in that table, say which colour literal is the brand's primary, background, text and so on, and which class names show the heading, body text, button label, offer value, etc. Class names that keep their own text are folded behind one link. `data-gros-slot="heading"` on an element maps it inline. **Apply the mapping** re-checks and re-renders the preview.
+5. Step 3: **Save** makes a new version (an optional "What changed" note goes with it). Versions are immutable: a change is always a new version, never an edit of an old one.
+6. **Publish version N** in the Saved versions list. Brand owners now see the style in their gallery. Unpublish hides it from the gallery; brand popups already made from it keep working.
 
 ### Try it as a visitor
 
@@ -29,12 +31,14 @@ A brand popup remembers the exact template version it was made from. It keeps th
 
 ## How a brand owner makes a popup
 
-1. Open `/popups`. Chips above the gallery filter the styles by goal (All, Welcome offer, Game, Newsletter, Exit intent, with counts); a style whose brand inputs are missing says what it needs ("Needs: Logo, A photo…"). Pick a style and click **Use this style**.
-2. GROS fills the popup from the brand kit without any AI call: brand-kit colours (with a readable text colour chosen by contrast), the website's fonts, the logo, a product or lifestyle photo, the brand name, and the **approved discount codes** (active, not expired, within the owner's max discount and margin floor). Klaviyo lists are read live (one `GET /api/lists`, Lists read scope) when the workspace is connected live, otherwise from sample data; when they cannot be read the editor says why and the owner types the list id. Every value says where it came from, and what is missing says where to fix it (Brand page, Offers, Connections).
-3. **Offer chooser**: one card per approved code (percent, code, end date) plus "No discount"; the caption says the owner's max discount and that codes above it are not offered. GROS never invents a code; the server re-derives code and percent on save. With no approved code the chooser explains why and links to Settings.
-4. Edit anything else: texts, colours, list, allowed websites, display rules, teaser label, privacy link, consent text. The preview re-renders as you type.
+Every owner screen shows the same three steps at the top: **Pick a style · Make it yours · Go live**.
+
+1. Open `/popups`. "Your popups" lists the popups already made (state, style, views, sign-ups). Below it, **Pick a style**: chips filter the styles by goal (All, Welcome offer, Game, Questions, Newsletter, Exit intent, with counts); every style card shows a live thumbnail already in the brand's colours, one line on what it does and what it needs ("Needs: Logo, A photo…"). **Preview** opens the full preview in place; **Use this style** makes the draft.
+2. GROS fills the popup from the brand kit without any AI call: brand-kit colours (with a readable text colour chosen by contrast), the website's fonts, the logo, a product or lifestyle photo, the brand name, and the **approved discount codes** (active, not expired, within the owner's max discount and margin floor). Klaviyo lists are read live (one `GET /api/lists`, Lists read scope) when the workspace is connected live, otherwise from sample data; when they cannot be read the editor says why and the owner types the list id. Every value shows a small caption saying where it came from, and what is missing says where to fix it (Brand page, Offers, Connections).
+3. The editor is one action bar (state in words, Reset to brand style, Duplicate, Archive, Pause/Resume, Publish, Save) and two columns: the controls on the left in the order they matter (Popup name, "Before it can go live", Offer, Questions, Words, Look, Sign-ups, When it shows, Websites, Install, Results; Words, Look and When it shows are folded until opened) and the preview on the right, which re-renders as you type.
+4. **Offer chooser**: one card per approved code (percent, code, end date) plus "No discount"; the caption says the owner's max discount and that codes above it are not offered. GROS never invents a code; the server re-derives code and percent on save. With no approved code the chooser explains why and links to Settings.
 5. **Save** keeps a draft revision. The website never sees a draft.
-6. **Publish** writes the published payload. Only that payload reaches the storefront.
+6. **Publish** writes the published payload. Only that payload reaches the storefront. The Install card then gives the one `<script>` line, three steps for Shopify, and **Check my site**.
 
 ### Questions: first-party data before the sign-up
 

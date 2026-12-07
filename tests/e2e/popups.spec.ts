@@ -145,9 +145,14 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   popupUrl = new URL(page.url()).pathname
   await expect(page.getByText('Draft: not on your website')).toBeVisible()
 
-  // Rename it and change the headline; both survive a reload.
+  // Rename it and change the headline (Words is folded by default); both
+  // survive a reload, and the headline then says it was edited by the owner.
   await page.getByLabel('Popup name').fill(popupName)
-  await page.getByLabel(/^Headline · /).fill(headline)
+  const words = page.getByRole('button', { name: /^Words/ })
+  await words.click()
+  await expect(words).toHaveAttribute('aria-expanded', 'true')
+  const headlineField = page.getByLabel('Headline', { exact: true })
+  await headlineField.fill(headline)
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(
     page.getByRole('status').filter({ hasText: 'Saved' })
@@ -157,8 +162,10 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   ).toBeDisabled()
   await page.reload()
   await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
-  await expect(page.getByLabel(/^Headline · /)).toHaveValue(headline)
-  await expect(page.getByLabel(/^Headline · Edited by you$/)).toBeVisible()
+  await page.getByRole('button', { name: /^Words/ }).click()
+  await expect(headlineField).toBeVisible()
+  await expect(headlineField).toHaveValue(headline)
+  await expect(headlineField).toHaveAccessibleDescription('Edited by you')
 
   // The preview runs in a scripts-only sandbox, at both sizes.
   const sizes = page.getByRole('group', { name: 'Preview size' })
@@ -215,7 +222,7 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
     'Restore'
   ])
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
-  await expect(page.getByLabel(/^Headline · /)).toBeDisabled()
+  await expect(page.getByLabel('Headline', { exact: true })).toBeDisabled()
   await expect(
     page.getByLabel('Websites allowed to show it (one per line)')
   ).toBeDisabled()

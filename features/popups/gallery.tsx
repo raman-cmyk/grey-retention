@@ -1,21 +1,23 @@
 'use client'
 
 import type { Route } from 'next'
-import { MousePointerClick } from 'lucide-react'
 import { useMemo, useState, useTransition } from 'react'
 import { Button, ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
-import { ListRow, RowList } from '@/components/gros/list-row'
+import { cn } from '@/lib/utils'
 import { chooseStyle } from './actions'
 import { Answer } from './controls'
 import { PreviewFrame, PreviewThumb } from './preview-frame'
+import { StepRail } from './ui-steps'
 
 /**
- * POP-001: Popups in the brand workspace. The brand's own popups first
- * (with their real state and counts), then the style gallery: each
- * published style previewed in the brand's own colours, logo and offer,
- * with Use this style.
+ * POP-001: Popups in the brand workspace, step 1 of three (Pick a style ·
+ * Make it yours · Go live). The brand's own popups first, as a short list
+ * with their state and counts, then the styles: each one previewed in the
+ * brand's own colours, logo and offer, with one button, Use this style.
  */
+
+export const popupSteps = ['Pick a style', 'Make it yours', 'Go live'] as const
 
 export type PopupRow = {
   id: string
@@ -105,63 +107,71 @@ export function PopupsScreen({
   }
   return (
     <>
+      <StepRail steps={popupSteps} current={0} />
+
       <Card>
-        <h2 className="type-title">Your popups</h2>
-        {popups.length === 0 ? (
-          <p className="type-body mt-[var(--space-2)] text-[var(--stone)]">
-            None yet. Pick a style below and GROS makes it in your brand: your
-            logo, colours, fonts, photos and approved offer.
-          </p>
-        ) : (
-          <div className="mt-[var(--space-5)]">
-            <RowList label="Your popups">
-              {popups.map((p) => (
-                <ListRow
-                  key={p.id}
-                  wrap
-                  thumbnail={
-                    <span
-                      aria-hidden
-                      className="gros-thumb flex shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--mist)] text-[var(--stone)]"
-                    >
-                      <MousePointerClick size={18} />
-                    </span>
-                  }
-                  title={p.name}
-                  details={[p.state, p.style, p.counts]}
-                  end={
-                    <ButtonLink
-                      href={`/popups/${p.id}` as Route}
-                      label="Open"
-                      kind="outline"
-                      size="row"
-                    />
-                  }
+        <div className="flex flex-wrap items-baseline justify-between gap-[var(--space-3)]">
+          <h2 className="type-heading">Your popups</h2>
+          {popups.length === 0 ? (
+            <p className="type-body text-[var(--stone)]">
+              None yet. Pick a style below and GROS makes it in your brand.
+            </p>
+          ) : null}
+        </div>
+        {popups.length ? (
+          <ul
+            aria-label="Your popups"
+            className="gros-rows mt-[var(--space-5)] flex flex-col"
+          >
+            {popups.map((p) => (
+              <li
+                key={p.id}
+                className="gros-row flex flex-wrap items-center rounded-[var(--radius-md)]"
+              >
+                <div className="gros-row-words flex flex-1 flex-col gap-[var(--space-1)]">
+                  <p className="type-body-strong break-words">{p.name}</p>
+                  <p className="type-caption break-words text-[var(--stone)]">
+                    {[p.state, p.style, p.counts].join(' · ')}
+                  </p>
+                </div>
+                <ButtonLink
+                  href={`/popups/${p.id}` as Route}
+                  label="Open"
+                  kind="outline"
+                  size="row"
                 />
-              ))}
-            </RowList>
-          </div>
-        )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </Card>
 
       <Card>
-        <h2 className="type-title">Styles</h2>
-        <p className="type-body mt-[var(--space-2)] text-[var(--stone)]">
-          Shown in your brand. Choosing one saves a draft you can edit; nothing
-          appears on your website until you publish and install it.
-        </p>
-        {missing.length ? (
-          <p className="type-body mt-[var(--space-2)]">
-            Not found in your brand data yet: {missing.join(', ')}. You can add
-            them in the popup after choosing a style.
+        <div className="flex flex-col gap-[var(--space-1)]">
+          <h2 className="type-heading">Pick a style</h2>
+          <p className="type-body text-[var(--stone)]">
+            Every style is shown in your brand. Choosing one makes a draft you
+            can change; nothing is on your website until you publish and install
+            it.
           </p>
-        ) : null}
+          {missing.length ? (
+            <p className="type-caption text-[var(--stone)]">
+              Not in your brand data yet: {missing.join(', ')}. You can add them
+              in the next step.
+            </p>
+          ) : null}
+          {!canEdit ? (
+            <p className="type-caption text-[var(--stone)]">
+              Only the owner or an admin can make popups.
+            </p>
+          ) : null}
+        </div>
         <Answer error={answer.error} message={answer.message} />
         {gallery.length ? (
           <div
             role="group"
             aria-label="Browse by goal"
-            className="mt-[var(--space-4)] flex flex-wrap gap-[var(--space-2)]"
+            className="mt-[var(--space-5)] flex flex-wrap gap-[var(--space-2)]"
           >
             {chips.map((c) => (
               <button
@@ -169,11 +179,12 @@ export function PopupsScreen({
                 type="button"
                 aria-pressed={goal === c.id}
                 onClick={() => setGoal(c.id)}
-                className={
+                className={cn(
+                  'type-label h-[var(--control-sm)] cursor-pointer rounded-[var(--radius-pill)] px-[var(--space-4)]',
                   goal === c.id
-                    ? 'type-body-strong h-[var(--control-sm)] cursor-pointer rounded-[var(--radius-pill)] bg-[var(--forest)] px-[var(--space-4)] text-[var(--white)]'
-                    : 'type-body-strong gros-button-outline h-[var(--control-sm)] cursor-pointer rounded-[var(--radius-pill)] bg-[var(--white)] px-[var(--space-4)] text-[var(--forest)]'
-                }
+                    ? 'bg-[var(--forest)] text-[var(--white)]'
+                    : 'bg-[var(--mist)] text-[var(--ink)]'
+                )}
               >
                 {c.label} ({count(c.id)})
               </button>
@@ -190,70 +201,74 @@ export function PopupsScreen({
           </p>
         ) : (
           <ul
-            className="mt-[var(--space-5)] grid grid-cols-1 gap-[var(--space-6)] lg:grid-cols-2 xl:grid-cols-3"
+            className="mt-[var(--space-6)] grid grid-cols-1 gap-x-[var(--space-6)] gap-y-[var(--space-8)] lg:grid-cols-2 xl:grid-cols-3"
             aria-label="Popup styles"
           >
-            {shown.map((g) => (
-              <li key={g.id} className="flex flex-col gap-[var(--space-3)]">
-                {g.coverUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- an admin's https cover picture
-                  <img
-                    src={g.coverUrl}
-                    alt=""
-                    className="h-[260px] w-full rounded-[var(--radius-md)] bg-[var(--mist)] object-cover"
-                  />
-                ) : (
-                  <PreviewThumb
-                    document={g.preview}
-                    title={`${g.title} preview`}
-                  />
-                )}
-                <h3 className="type-heading">{g.title}</h3>
-                <p className="type-body text-[var(--stone)]">{g.description}</p>
-                <p className="type-caption text-[var(--stone)]">
-                  {[g.category, ...g.tags].join(' · ')}
-                </p>
-                {g.missing.length ? (
-                  <p className="type-caption">Needs: {g.missing.join(', ')}</p>
-                ) : null}
-                <div className="flex flex-wrap gap-[var(--space-2)]">
-                  {canEdit ? (
-                    <Button
-                      label={
-                        choosing === g.id
-                          ? 'Making it yours…'
-                          : 'Use this style'
-                      }
-                      disabled={pending}
-                      onClick={() => use(g.id)}
+            {shown.map((g) => {
+              const opened = open === g.id
+              return (
+                <li
+                  key={g.id}
+                  className={cn(
+                    'flex flex-col gap-[var(--space-3)]',
+                    opened && 'col-span-full'
+                  )}
+                >
+                  {opened ? (
+                    <PreviewFrame
+                      key={g.id}
+                      document={g.preview}
+                      code={g.code}
+                      title={`${g.title} preview`}
                     />
-                  ) : null}
-                  <Button
-                    kind="outline"
-                    label={open === g.id ? 'Hide preview' : 'Preview'}
-                    aria-expanded={open === g.id}
-                    onClick={() => setOpen(open === g.id ? null : g.id)}
-                  />
-                </div>
-                {!canEdit ? (
-                  <p className="type-caption text-[var(--stone)]">
-                    Only the owner or an admin can make popups.
-                  </p>
-                ) : null}
-              </li>
-            ))}
+                  ) : g.coverUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- an admin's https cover picture
+                    <img
+                      src={g.coverUrl}
+                      alt=""
+                      className="h-[260px] w-full rounded-[var(--radius-md)] bg-[var(--mist)] object-cover"
+                    />
+                  ) : (
+                    <PreviewThumb
+                      document={g.preview}
+                      title={`${g.title} preview`}
+                    />
+                  )}
+                  <div className="flex flex-col gap-[var(--space-1)]">
+                    <h3 className="type-body-strong">{g.title}</h3>
+                    <p className="type-body text-[var(--stone)]">
+                      {g.description}
+                    </p>
+                    {g.missing.length ? (
+                      <p className="type-caption text-[var(--stone)]">
+                        Needs: {g.missing.join(', ')}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-[var(--space-2)]">
+                    {canEdit ? (
+                      <Button
+                        label={
+                          choosing === g.id
+                            ? 'Making it yours…'
+                            : 'Use this style'
+                        }
+                        disabled={pending}
+                        onClick={() => use(g.id)}
+                      />
+                    ) : null}
+                    <Button
+                      kind="quiet"
+                      label={opened ? 'Hide preview' : 'Preview'}
+                      aria-expanded={opened}
+                      onClick={() => setOpen(opened ? null : g.id)}
+                    />
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         )}
-        {open ? (
-          <div className="mt-[var(--space-6)]">
-            <PreviewFrame
-              key={open}
-              document={gallery.find((g) => g.id === open)!.preview}
-              code={gallery.find((g) => g.id === open)!.code}
-              title={`${gallery.find((g) => g.id === open)!.title} preview`}
-            />
-          </div>
-        ) : null}
       </Card>
     </>
   )
