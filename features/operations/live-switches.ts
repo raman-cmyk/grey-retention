@@ -224,3 +224,14 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
     }
   ]
 }
+
+/** The switches the admin Klaviyo health page shows, in this order. */
+export const klaviyoSwitchLabels = ['Klaviyo reading', 'Klaviyo drafts']
+
+/** ADM-KLAVIYO: the Klaviyo switches only (a test keeps the labels in step). */
+export function klaviyoSwitches(env: Env = process.env): LiveSwitch[] {
+  const all = liveSwitches(env)
+  return klaviyoSwitchLabels.flatMap((label) =>
+    all.filter((s) => s.label === label)
+  )
+}

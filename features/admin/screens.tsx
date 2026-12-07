@@ -2,12 +2,11 @@ import type { Route } from 'next'
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { ListRow, RowList } from '@/components/gros/list-row'
-import { EmptyState } from '@/components/gros/states'
 
 type Area = { title: string; details: string[]; href: Route; label: string }
 
-/** What the admin works with today, and what is not built yet. */
-export const adminAreas: { built: Area[]; planned: Area[] } = {
+/** What the admin works with. */
+export const adminAreas: { built: Area[] } = {
   built: [
     {
       title: 'Operations',
@@ -20,14 +19,42 @@ export const adminAreas: { built: Area[]; planned: Area[] } = {
       details: ['Inbox tasks', 'Brand directory'],
       href: '/admin/inbox',
       label: 'Open inbox'
-    }
-  ],
-  planned: [
+    },
     {
-      title: 'Clients',
-      details: ['Workspaces, their stores and usage'],
+      title: 'Stores',
+      details: ['Every store, its people and invites', 'Create a store'],
       href: '/admin/clients',
-      label: 'Open clients'
+      label: 'Open stores'
+    },
+    {
+      title: 'Users',
+      details: ['Anyone with an account', 'Add to a store'],
+      href: '/admin/users',
+      label: 'Open users'
+    },
+    {
+      title: 'Admin team',
+      details: ['Invite admins', 'Roles'],
+      href: '/admin/team',
+      label: 'Open admin team'
+    },
+    {
+      title: 'Admin log',
+      details: ['Every admin action'],
+      href: '/admin/log',
+      label: 'Open admin log'
+    },
+    {
+      title: 'AI cost',
+      details: ['Spend per store, job and model', 'Daily cap'],
+      href: '/admin/ai',
+      label: 'Open AI cost'
+    },
+    {
+      title: 'Klaviyo health',
+      details: ['Keys, history reads and drafts per store'],
+      href: '/admin/klaviyo',
+      label: 'Open Klaviyo health'
     }
   ]
 }
@@ -62,24 +89,9 @@ function AreaCard({ title, areas }: { title: string; areas: Area[] }) {
 }
 
 /**
- * The admin Dashboard (UI-ADM): the areas that work today and the ones not
- * built yet (Prompts and Templates live here instead of in the menu).
+ * The admin Dashboard (UI-ADM): the areas that work today. Prompts and
+ * Templates were empty "Not built yet" pages, removed in the cleanup (A3).
  */
 export function AdminDashboard() {
-  return (
-    <>
-      <AreaCard title="Tools" areas={adminAreas.built} />
-      <AreaCard title="Not built yet" areas={adminAreas.planned} />
-    </>
-  )
-}
-
-/** A planned admin page: the empty state with the way back. */
-export function NotBuiltYet() {
-  return (
-    <EmptyState
-      title="Not built yet"
-      action={<ButtonLink href="/admin/dashboard" label="Open dashboard" />}
-    />
-  )
+  return <AreaCard title="Tools" areas={adminAreas.built} />
 }

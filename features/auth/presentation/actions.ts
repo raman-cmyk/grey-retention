@@ -107,6 +107,13 @@ export async function signIn(
   if (error) {
     return { status: 'error', message: 'Email or password is incorrect.' }
   }
+  // ADM-CONSOLE: an open admin invite for this verified email makes the
+  // person an admin as they sign in at the admin sign-in. Nothing happens
+  // without one; a failure leaves the sign-in as it was.
+  if (surface === 'admin')
+    await Promise.resolve(supabase.rpc('accept_platform_admin_invite')).catch(
+      () => undefined
+    )
   const context =
     surface === 'client' ? await resolveRequestContext('client') : null
   if (surface === 'client' && !context) {

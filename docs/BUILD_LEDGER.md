@@ -316,6 +316,8 @@ GROS-OBS-004 — review, codex/fix-observer-import: prevent discovery from starv
 
 ### Build takeover tasks
 
+ADM-CONSOLE — review, Claude Code cloud session (super admin part 1, #727): admin team, admin log, stores, users, AI cost and Klaviyo health pages for platform admins. Owns features/admin-console, app/(admin)/admin/{ai,klaviyo,log,team,users,clients/[storeId]}, migrations `090125`–`090126`. With cleanup #695 the admin Dashboard has no "Not built yet" card: its last entries (Prompts, Templates) were removed in A3.
+
 UI-ADM-2 — review, Claude Code cloud session (owner request 7 Dec 2026: "a left sidebar so it is easier on the eyes"): the admin pages use a left sidebar instead of the top menu. Owns components/gros/admin-nav.tsx. No SQL. With cleanup #695 the sidebar has no Templates or Prompts items: those empty "Not built yet" pages are removed (CLEANUP_PLAN A3, D16).
 
 UI-BRAND-3 — review, Claude Code (owner request, 7 Dec 2026: "redo the whole brand page, make it super clean and extra organized", and no Example emails on it): the Brand page shows **one part at a time** under five links (`/brand?tab=…`): Overview (Brand version, Brand book, Brand assets, the Brand data checklist), Voice and profile (Brand version beside the profile, then the six sections), Look (Design preferences, Brand guidelines), Products and offers, History. The **Example emails card is off the page** and off the checklist; its data, commands and the writers' use of saved examples stay (BDI-002), but there is no screen to mark examples now. Checklist links open the right part (`/brand?tab=profile#identity`, `?tab=look#design`, `?tab=look#guidelines`); the old `/brand/voice` address opens `/brand?tab=profile#tone`.
@@ -346,6 +348,7 @@ PLN-040b — review, Claude Code (offer ladder memory, after PICK-WIRE-PLAN): a 
 
 ## Rules still in force
 
+- ADM-CONSOLE (7 Dec 2026): **owner invites by a platform admin.** `tenant_invites_role_check` (role <> 'owner') is replaced by the trigger `private.guard_owner_invite`: only a platform admin creates an owner invite, and only a platform admin or the store's active owner renews or cancels one; the invitee accepting it is allowed. `invite_team` still refuses an owner invite from a store's own team. Owner access through the admin console is super admin only, and no admin adds themselves to a store. New admin-only tables `platform_admin_invites` and `admin_audit_events` (no browser grants); every admin console command writes `admin_audit_events` through `private.admin_log`. The admin sign-in calls `accept_platform_admin_invite()`. `components/gros/admin-nav.tsx` gains Users, AI cost, Klaviyo health, Admin log and Admin team.
 - **Fake by default.** `ADAPTER_MODE=fake`, `AI_DEFAULT_PROVIDER=fake`; every live provider, real email, deploy or remote database change needs the owner's OK.
 - **Business conflicts use `PT409`**, never SQLSTATE `40001` (PostgREST retries that forever).
 - **Lock order:** tenant first, then campaign, job or usage rows.
@@ -385,7 +388,7 @@ New migrations after the hosted project reached `20260914090016` use the next `2
 Use a valid 14-digit Supabase migration version inside the assigned UTC-hour namespace, for example `20260914010000_create_tenants.sql`, then increment seconds monotonically. The namespace is an ordering device, not a claim about wall-clock creation time.
 
 No numbers are reserved (D24): GEM-002 and GEM-003 merged as `090046` and `090047`; the `090060`/`090061` reservation they once had is void.
-On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013), `090122` (BDI-002), `090123` (BDI-003), `090124` (BDI-004). Open: `090125` (CLEANUP-F, `20260914090125_drop_retired_functions.sql`), after main's newest, `090124`; renamed at merge if another migration lands first (D24).
+On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013), `090122` (BDI-002), `090123` (BDI-003), `090124` (BDI-004), `090125`–`090126` (ADM-CONSOLE). Open: `090127` (CLEANUP-F, `20260914090127_drop_retired_functions.sql`), after main's newest, `090126`; renamed at merge if another migration lands first (D24).
 
 ## Handoff log
 
@@ -421,7 +424,7 @@ Append entries using this exact shape:
 - Branch/worktree: `claude/amazing-keller-r297yu`
 - Commit(s): this change
 - Changed contracts: 35 `public` functions are dropped (list in `docs/CLEANUP_PLAN.md`, Part F). No live code, script or database function calls them. Tables are unchanged (D3).
-- Migrations: `20260914090125_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
+- Migrations: `20260914090127_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
 - Verification run: local Postgres 16 with a Supabase shim (no Docker here): all migrations apply; pgTAP 83 files, 4,382 checks, all pass except `brand_timezone` 21 (PG16 timezone names; fails the same without this migration). New `retired_tables.test.sql` (48: privacy rules of the kept tables, the live digest and learning finishers). Ten test files deleted, `email_studio_waits` → `picture_waits`, six edited (`core_campaigns`, `identity_rls`, `integration_acceptance`, `email_copies`, `assets_onboarding`, `email_file_import`).
 - Known issues: `database.types.ts` still lists the dropped functions until `pnpm supabase:types` runs with Docker. The old email rewrite and first-draft functions (`claim_email_generation`, `create_first_draft`, `enqueue_copy` …) are now used only by two CI scripts; a later cleanup can drop them with those scripts. The `rls-migration-reviewer` found nothing blocking; its leftover-functions list is in `docs/CLEANUP_PLAN.md` Part F.
 - Next consumer: CI `test:db` on the PR; regenerate the types in a session with Docker.
@@ -445,7 +448,7 @@ Append entries using this exact shape:
 - Changed contracts: the GROS chat no longer offers "Schedule the campaign", "Cancel the campaign" or "Ask for an assignment" (their jobs no longer run; scheduling happens in Klaviyo, D17; designers are retired, D3). Old proposals of those kinds still show with their labels. `Composer` and the chat card lose the `owner` prop.
 - Migrations: none.
 - Verification run: typecheck, lint, unit tests. The STAB-001 sweep journeys (`tests/e2e/scheduled-sweep.spec.ts`) now queue their own health-check jobs instead of the retired `copy.generate` jobs; run on the PR's browser job.
-- Known issues: merging applies `090125` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
+- Known issues: merging applies `090127` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
 - Next consumer: CI on the PR.
 
 ### 2026-12-05 — GROS-OBS-004 — Unblock Observer original ingestion
@@ -644,3 +647,14 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Verification run: `pnpm verify`; admin pages looked at in a browser at 1440 px on the local stack (fake providers).
 - Known issues: the sidebar stacks above the content below 1024 px (desktop first, no phone design). PR #719 adds a Popups item to the old `adminNavItems`; it moves into the Content group when #719 is merged after this.
 - Next consumer: ADM-CONSOLE (admin team, audit log, stores, users) adds its items to `adminNavGroups`.
+
+### 2026-12-07 — ADM-CONSOLE — Admin team, admin log, stores, users, AI cost and Klaviyo health
+
+- Status: review
+- Branch/worktree: claude/project-thread-mvkbl4
+- Commit(s): see the pull request
+- Changed contracts: see Global decision ADM-CONSOLE. New `features/admin-console/` (`data.ts` readers, `actions.ts` server actions, `words.ts`, `ui.tsx` table and closed form, `team-screen.tsx`, `stores-screen.tsx`, `users-screen.tsx`, `ai-screen.tsx`). New pages `/admin/team`, `/admin/users`, `/admin/log`, `/admin/ai`, `/admin/klaviyo`, `/admin/clients/[storeId]`; `/admin/clients` is the stores list (was Not built yet). `signIn('admin')` accepts an open admin invite. Generated types regenerated.
+- Migrations: `20260914090125_admin_console.sql` (renamed at merge from `090127`, D24): `platform_admin_invites`, `admin_audit_events`, `private.is_super_admin`, `require_admin`, `admin_log`, `ready_account`, `guard_owner_invite` (trigger); commands `admin_team`, `invite_platform_admin`, `revoke_platform_admin_invite`, `change_platform_admin`, `accept_platform_admin_invite`, `admin_audit_log`, `admin_stores`, `admin_store`, `admin_create_store`, `admin_update_store`, `admin_users`, `admin_add_member`, `admin_change_member`, `admin_change_invite`, `admin_set_user_status`. pgTAP `admin_console.test.sql` (76). `20260914090126_admin_ai_klaviyo.sql`: `admin_ai_usage(days)` (per day, store, job, model and agent from `usage_reservations`, `private.platform_ai_usage` and `agent_runs`), `admin_set_ai_daily_cap` (super admin, whole cents from $0.01 to $1,000, logged), `admin_klaviyo_health()` (key state, AI connection, last history read, a Klaviyo job that failed in 30 days with no later success of its kind, drafts in 30 days; never a secret). Store AI spend is counted by the UTC day of the call, like GROS's own; `set_platform_ai_daily_cap` (090047) now sends a person through the logged command and keeps the worker path; date-led indexes on `usage_reservations`, `agent_runs` and failed `job_runs`. pgTAP `admin_ai_klaviyo.test.sql` (29).
+- Verification run: `pnpm verify`; `supabase db reset` then `pnpm test:db`; Playwright `admin-console.spec.ts` (desktop) on the local stack with fake providers; screens looked at in a browser at 1440 px. Independent code and migration reviews; their blocking findings (a plain admin could make themselves an owner; a super admin race; an invite could demote; a store manager could cancel an owner invite; unconfirmed accounts added at once) are fixed and tested.
+- Known issues: email sending is not switched on, so admin and store invites are saved and the admin tells the person. Admin actions from before this change are not in the admin log (Operations' package and support actions do not write it yet). `admin_update_store` and `admin_change_member` take no version, so the last save wins against a store's own team. The "last super admin must stay" refusal is defence in depth: with self-changes refused it is reached only by a race. No delete of stores or accounts (deletion waits for the owner). A plain admin sees Owner in the role choices and is refused in words. AI cost reads saved usage and agent runs only: it is not a provider invoice.
+- Next consumer: view as the store, plans, prompts and templates (owner picks 5, 10, 11, 12) add their pages to `adminNavGroups` and their actions to `admin_audit_events`.

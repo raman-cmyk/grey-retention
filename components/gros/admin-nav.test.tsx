@@ -19,8 +19,13 @@ describe('the admin sidebar (UI-ADM-2)', () => {
     ).toEqual([
       ['Dashboard', '/admin/dashboard'],
       ['Stores', '/admin/clients'],
+      ['Users', '/admin/users'],
       ['Inspiration inbox', '/admin/inbox'],
-      ['Operations', '/admin/operations']
+      ['Operations', '/admin/operations'],
+      ['AI cost', '/admin/ai'],
+      ['Klaviyo health', '/admin/klaviyo'],
+      ['Admin log', '/admin/log'],
+      ['Admin team', '/admin/team']
     ])
     expect(
       nav.getAllByRole('list').map((l) => l.getAttribute('aria-labelledby'))

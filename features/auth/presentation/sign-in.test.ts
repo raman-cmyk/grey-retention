@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const signInWithPassword = vi.fn()
 const createClient = vi.fn()
+const rpc = vi.fn()
 const resolveRequestContext = vi.fn()
 const setupLanding = vi.fn()
 class Redirected extends Error {
@@ -51,7 +52,9 @@ const landsOn = async (surface: 'client' | 'admin', data: FormData) => {
 beforeEach(() => {
   signInWithPassword.mockReset()
   signInWithPassword.mockResolvedValue({ error: null })
-  createClient.mockResolvedValue({ auth: { signInWithPassword } })
+  rpc.mockReset()
+  rpc.mockResolvedValue({ data: null, error: null })
+  createClient.mockResolvedValue({ auth: { signInWithPassword }, rpc })
   resolveRequestContext.mockResolvedValue({ kind: 'client' })
   setupLanding.mockReset()
   setupLanding.mockResolvedValue('/home')
@@ -93,6 +96,17 @@ describe('signing in after the session ran out', () => {
     expect(setupLanding).toHaveBeenCalledWith({ kind: 'client' })
     // A page to go back to still wins.
     expect(await landsOn('client', form('/plan'))).toBe('/plan')
+    expect(await landsOn('admin', form())).toBe('/admin/dashboard')
+  })
+
+  it('accepts an open admin invite at the admin sign-in only (ADM-CONSOLE)', async () => {
+    expect(await landsOn('admin', form())).toBe('/admin/dashboard')
+    expect(rpc).toHaveBeenCalledWith('accept_platform_admin_invite')
+    rpc.mockClear()
+    await landsOn('client', form())
+    expect(rpc).not.toHaveBeenCalled()
+    // A failed accept leaves the sign-in as it was.
+    rpc.mockRejectedValue(new Error('offline'))
     expect(await landsOn('admin', form())).toBe('/admin/dashboard')
   })
 })
