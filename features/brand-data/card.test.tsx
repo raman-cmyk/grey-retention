@@ -69,4 +69,40 @@ describe('BrandDataCard', () => {
       '/brand'
     )
   })
+
+  it('puts what the owner can add first and folds the whole list away', () => {
+    const { container } = render(
+      <BrandDataCard
+        input={{
+          logo: { onLight: false, onDark: false },
+          colors: 0,
+          siteFonts: 0,
+          kitFonts: 0,
+          designTokens: { site: 0, owner: 0 },
+          photos: { site: { product: 0, lifestyle: 0 }, catalog: 0 },
+          products: { count: 0, bestsellers: 0, live: false },
+          maxDiscount: null,
+          codes: 0,
+          topics: {},
+          sources: [],
+          owner: { positioning: 'none', voice: 'none' },
+          book: null
+        }}
+        owner
+        assistant="GROS"
+      />
+    )
+    const todo = screen.getByRole('list', { name: 'What you can add now' })
+    expect(
+      within(todo).getAllByRole('link', { name: 'Open Settings' }).length
+    ).toBeGreaterThan(0)
+    // Nothing later or found is in the short list.
+    expect(within(todo).queryByText('Product cut-outs')).toBeNull()
+    const whole = container.querySelector('details')!
+    expect(whole.open).toBe(false)
+    expect(
+      within(whole).getByText(/^See the whole list \(\d+ things\)$/)
+    ).toBeInTheDocument()
+    expect(within(whole).getByText('Product cut-outs')).toBeInTheDocument()
+  })
 })
