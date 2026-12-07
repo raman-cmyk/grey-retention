@@ -1,0 +1,339 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database, Json } from '@/lib/supabase/database.types'
+import { logger } from '@/lib/logger'
+import { readPages } from '@/lib/db/read-pages'
+import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
+import { runAi } from '@/features/ai/run'
+import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
+import { homeUrl, siteFetcherFor } from '@/features/onboarding/site/fetch'
+import { findLogos } from '@/features/onboarding/site/worker'
+import {
+  breakdownRequest,
+  breakdownStats,
+  checkedBreakdown,
+  factsBreakdown,
+  monthDays,
+  repeatDays,
+  type Breakdown,
+  type BreakdownEmail
+} from './breakdown'
+
+type Db = SupabaseClient<Database>
+
+/**
+ * INS-BRK-001: the scheduled run that keeps each followed competitor's
+ * breakdown fresh. The GitHub Actions schedule calls it every hour (the
+ * same `CRON_SECRET` and `SCHEDULED_JOBS_ENABLED` switch as the other
+ * runs); one run writes at most `brandsPerRun` brands, oldest first, so it
+ * fits the route's 60 seconds and the AI spend stays small.
+ *
+ * A brand is due when it has no breakdown yet, when its breakdown is a week
+ * old, or when new emails arrived and the breakdown is two days old. A
+ * breakdown written from the numbers only (no live AI, or the AI answer
+ * failed) is tried again with the AI a day later. Brands are global: one
+ * breakdown serves every workspace that follows the brand. The workflow
+ * never runs two at once, and a repeated write only replaces the row, so
+ * a run cut short is safe to repeat.
+ */
+
+export const brandsPerRun = 3
+export const runBudgetMs = 45_000
+/** No brand is started with less than this left. */
+export const brandMs = 25_000
+/** The longest one AI call may take. */
+export const callTimeoutMs = 12_000
+const dayMs = 86_400_000
+export const staleAfterDays = 7
+export const newEmailsAfterDays = 2
+export const retryAiAfterDays = 1
+export const logoEveryDays = 30
+/** The most emails read for one brand (90 days). */
+const emailLimit = 500
+
+export type BreakdownRun =
+  | {
+      state: 'done'
+      live: boolean
+      due: number
+      written: number
+      ai: number
+      skipped: number
+    }
+  | { state: 'failed'; code: string }
+
+export type Candidate = {
+  captureId: string
+  domain: string
+  /** The brand's own name as the platform keeps it, else its website: never a workspace's label. */
+  name: string
+  synthetic: boolean
+  stored: {
+    writtenAt: number
+    latestEmailAt: number | null
+    source: 'ai' | 'facts'
+    logoCheckedAt: number | null
+  } | null
+  newestEmailAt: number | null
+}
+
+/** Whether a brand's breakdown is due now. Pure. */
+export function isDue(
+  c: Pick<Candidate, 'stored' | 'newestEmailAt'>,
+  { now, live }: { now: number; live: boolean }
+) {
+  // No email left: a stored breakdown is taken away, nothing is written.
+  if (c.newestEmailAt === null) return c.stored !== null
+  if (!c.stored) return true
+  const age = now - c.stored.writtenAt
+  if (age >= staleAfterDays * dayMs) return true
+  if (live && c.stored.source === 'facts' && age >= retryAiAfterDays * dayMs)
+    return true
+  return (
+    (c.stored.latestEmailAt === null ||
+      c.newestEmailAt > c.stored.latestEmailAt) &&
+    age >= newEmailsAfterDays * dayMs
+  )
+}
+
+/** The followed brands, with what is stored and their newest email. */
+async function candidates(db: Db): Promise<Candidate[]> {
+  const subs = await readPages((from, to) =>
+    db
+      .from('competitor_subscriptions')
+      .select('capture_id')
+      .eq('active', true)
+      .order('capture_id')
+      .range(from, to)
+  )
+  if (subs.error || !subs.data)
+    throw Object.assign(Error(), { code: 'subscriptions_unread' })
+  // A workspace's own label for a brand is its data: it never goes into a
+  // breakdown every follower reads.
+  const ids = [...new Set(subs.data.map((s) => s.capture_id))]
+  const out: Candidate[] = []
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ids.slice(i, i + 100)
+    const [captures, stored] = await Promise.all([
+      db
+        .from('competitor_captures')
+        .select('id,domain,synthetic,brand_name')
+        .in('id', batch),
+      db
+        .from('competitor_breakdowns')
+        .select('capture_id,written_at,latest_email_at,source,logo_checked_at')
+        .in('capture_id', batch)
+    ])
+    if (captures.error || stored.error)
+      throw Object.assign(Error(), { code: 'brands_unread' })
+    const byId = new Map(
+      (stored.data ?? []).map((s) => [s.capture_id, s] as const)
+    )
+    for (const c of captures.data ?? []) {
+      const s = byId.get(c.id)
+      out.push({
+        captureId: c.id,
+        domain: c.domain,
+        name: c.brand_name?.trim() || c.domain,
+        synthetic: c.synthetic,
+        stored: s
+          ? {
+              writtenAt: Date.parse(s.written_at),
+              latestEmailAt: s.latest_email_at
+                ? Date.parse(s.latest_email_at)
+                : null,
+              source: s.source === 'ai' ? 'ai' : 'facts',
+              logoCheckedAt: s.logo_checked_at
+                ? Date.parse(s.logo_checked_at)
+                : null
+            }
+          : null,
+        newestEmailAt: null
+      })
+    }
+  }
+  return out
+}
+
+async function newestEmail(db: Db, captureId: string) {
+  const got = await db
+    .from('competitor_emails')
+    .select('received_at')
+    .eq('capture_id', captureId)
+    .is('removed_at', null)
+    .not('facts', 'is', null)
+    .order('received_at', { ascending: false })
+    .limit(1)
+  if (got.error) throw Object.assign(Error(), { code: 'emails_unread' })
+  const at = got.data?.[0]?.received_at
+  return at ? Date.parse(at) : null
+}
+
+async function brandEmails(
+  db: Db,
+  captureId: string,
+  now: number
+): Promise<BreakdownEmail[]> {
+  const got = await db
+    .from('competitor_emails')
+    .select('id,subject,received_at,facts')
+    .eq('capture_id', captureId)
+    .is('removed_at', null)
+    .not('facts', 'is', null)
+    .gte('received_at', new Date(now - repeatDays * dayMs).toISOString())
+    .order('received_at', { ascending: false })
+    .limit(emailLimit)
+  if (got.error) throw Object.assign(Error(), { code: 'emails_unread' })
+  return (got.data ?? []).map((e) => ({
+    id: e.id,
+    subject: e.subject,
+    receivedAt: e.received_at,
+    facts: e.facts
+  }))
+}
+
+/** The brand's logo from its own home page, or null. Never fails. */
+async function brandLogo(
+  domain: string,
+  env: NodeJS.ProcessEnv,
+  deadline: number
+): Promise<{ checked: boolean; url: string | null }> {
+  const fetcher = siteFetcherFor(domain, env)
+  const home = homeUrl(domain)
+  // The sample reader keeps no logo: nothing is looked for.
+  if (!fetcher.live || !home || !fetcher.picture)
+    return { checked: false, url: null }
+  try {
+    const page = await fetcher.fetch(home)
+    if (!page.ok) return { checked: true, url: null }
+    const picked = await findLogos(
+      page,
+      domain,
+      (url) => fetcher.picture!(url),
+      { now: Date.now, deadline }
+    )
+    const url = picked?.onLight ?? picked?.onDark ?? null
+    return {
+      checked: true,
+      url: url && url.startsWith('https://') && url.length <= 2000 ? url : null
+    }
+  } catch {
+    return { checked: true, url: null }
+  }
+}
+
+/** One run. Never throws. */
+export async function runBreakdowns(
+  db: Db,
+  options: {
+    env?: NodeJS.ProcessEnv
+    now?: () => number
+    budgetMs?: number
+    ai?: (call: Parameters<typeof runAi>[0]) => ReturnType<typeof runAi>
+  } = {}
+): Promise<BreakdownRun> {
+  const now = options.now ?? Date.now
+  const started = now()
+  const deadline = started + (options.budgetMs ?? runBudgetMs)
+  const env = cappedAiEnv('review', options.env ?? process.env, callTimeoutMs)
+  const live = aiSetup('review', env).provider !== 'fake'
+  let ledger: SupabaseBudgetLedger | null = null
+  const ai =
+    options.ai ??
+    ((call: Parameters<typeof runAi>[0]) =>
+      runAi(call, { ledger: (ledger ??= new SupabaseBudgetLedger(db)), env }))
+  try {
+    const all = await candidates(db)
+    // Never-written brands first, then the oldest breakdown.
+    all.sort(
+      (a, b) =>
+        (a.stored?.writtenAt ?? -Infinity) - (b.stored?.writtenAt ?? -Infinity)
+    )
+    let due = 0,
+      written = 0,
+      viaAi = 0,
+      skipped = 0
+    for (const brand of all) {
+      if (written >= brandsPerRun || now() + brandMs > deadline) break
+      // A breakdown fresher than the shortest wait is never due.
+      if (
+        brand.stored &&
+        now() - brand.stored.writtenAt < retryAiAfterDays * dayMs
+      )
+        continue
+      brand.newestEmailAt = await newestEmail(db, brand.captureId)
+      if (!isDue(brand, { now: now(), live })) continue
+      due++
+      const at = now()
+      const stats = breakdownStats(await brandEmails(db, brand.captureId, at), {
+        now: at
+      })
+      if (!stats) {
+        if (brand.stored) {
+          const cleared = await db.rpc('clear_competitor_breakdown', {
+            capture: brand.captureId
+          })
+          if (cleared.error)
+            throw Object.assign(Error(), { code: 'clear_failed' })
+        }
+        skipped++
+        continue
+      }
+      let breakdown: Breakdown = factsBreakdown(stats)
+      let source: 'ai' | 'facts' = 'facts'
+      if (live && !brand.synthetic) {
+        const answer = await ai({
+          tenantId: null,
+          callerKey: `breakdown:${brand.captureId}`,
+          purpose: 'review',
+          request: breakdownRequest(brand.name, stats)
+        }).catch(() => null)
+        const checked = answer?.ok ? checkedBreakdown(answer.content) : null
+        if (checked) {
+          breakdown = checked
+          source = 'ai'
+          viaAi++
+        } else
+          logger.warn('Competitor breakdown AI answer not used', {
+            code: answer && !answer.ok ? answer.code : 'invalid_output'
+          })
+      }
+      const logoDue =
+        !brand.stored?.logoCheckedAt ||
+        now() - brand.stored.logoCheckedAt >= logoEveryDays * dayMs
+      const logo = logoDue
+        ? await brandLogo(
+            brand.domain,
+            options.env ?? process.env,
+            Math.min(deadline, now() + 8_000)
+          )
+        : { checked: false, url: null }
+      const saved = await db.rpc('save_competitor_breakdown', {
+        capture: brand.captureId,
+        breakdown: breakdown as unknown as Json,
+        source,
+        emails_read: stats.emails,
+        window_days: monthDays,
+        latest_email_at: new Date(brand.newestEmailAt ?? at).toISOString(),
+        logo_url: logo.url ?? '',
+        logo_checked: logo.checked
+      })
+      if (saved.error) throw Object.assign(Error(), { code: 'save_failed' })
+      written++
+    }
+    const run = {
+      state: 'done' as const,
+      live,
+      due,
+      written,
+      ai: viaAi,
+      skipped
+    }
+    logger.info('Competitor breakdown run finished', run)
+    return run
+  } catch (error) {
+    const code = (error as { code?: string }).code ?? 'breakdown_run_error'
+    logger.error('Competitor breakdown run failed', { code })
+    return { state: 'failed', code }
+  }
+}

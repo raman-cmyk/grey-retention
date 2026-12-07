@@ -27,9 +27,48 @@ export type GalleryEmail = {
 const iconButton =
   'inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-30 disabled:cursor-not-allowed'
 
-/** One viewer for the visible results: reading never loses the collection. */
-export function EmailGallery({ items }: { items: GalleryEmail[] }) {
+/**
+ * One viewer for the visible results: reading never loses the collection.
+ * `row` (INS-BRK-001) lays the cards out in one sliding row at the grid's
+ * card size, six to a view, moved a view at a time with the arrows.
+ */
+export function EmailGallery({
+  items,
+  row
+}: {
+  items: GalleryEmail[]
+  /** One sliding row, named for screen readers: "Latest emails from Acme". */
+  row?: { label: string; caption: ReactNode }
+}) {
   const [selected, setSelected] = useState<number | null>(null)
+  const track = useRef<HTMLUListElement>(null)
+  const [ends, setEnds] = useState({ start: true, end: items.length <= 6 })
+  const measure = () => {
+    const el = track.current
+    if (!el) return
+    setEnds({
+      start: el.scrollLeft <= 4,
+      end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4
+    })
+  }
+  useEffect(() => {
+    if (!row) return
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [row])
+  const slide = (by: 1 | -1) => {
+    const el = track.current
+    if (!el) return
+    // A whole view of cards at a time; reduced motion jumps instead.
+    const reduce = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+    el.scrollBy({
+      left: by * (el.clientWidth + 16),
+      behavior: reduce ? 'auto' : 'smooth'
+    })
+  }
   const [device, setDevice] = useState<'desktop' | 'phone'>('desktop')
   const dialog = useRef<HTMLDialogElement>(null)
   const previewPane = useRef<HTMLDivElement>(null)
@@ -52,15 +91,54 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
     )
   return (
     <>
+      {row ? (
+        <div className="mb-2 flex items-center justify-between gap-4">
+          <div className="type-caption text-[var(--stone)]">{row.caption}</div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              className={iconButton}
+              aria-label={`Earlier view: ${row.label}`}
+              disabled={ends.start}
+              onClick={() => slide(-1)}
+            >
+              <ChevronLeft size={20} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className={iconButton}
+              aria-label={`Next emails: ${row.label}`}
+              disabled={ends.end}
+              onClick={() => slide(1)}
+            >
+              <ChevronRight size={20} aria-hidden />
+            </button>
+          </div>
+        </div>
+      ) : null}
       <ul
-        aria-label="Latest emails"
-        className="grid grid-cols-1 gap-x-4 gap-y-7 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+        ref={track}
+        aria-label={row?.label ?? 'Latest emails'}
+        onScroll={row ? measure : undefined}
+        className={
+          row
+            ? 'flex snap-x snap-mandatory [scrollbar-width:none] gap-4 overflow-x-auto [&::-webkit-scrollbar]:hidden'
+            : 'grid grid-cols-1 gap-x-4 gap-y-7 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6'
+        }
       >
         {items.map(({ email, date, action }, index) => (
-          <li key={`${email.source}-${email.id}`} className="min-w-0">
+          <li
+            key={`${email.source}-${email.id}`}
+            className={
+              row
+                ? 'w-full min-w-0 flex-none snap-start sm:w-[calc((100%_-_1rem)/2)] md:w-[calc((100%_-_2rem)/3)] lg:w-[calc((100%_-_3rem)/4)] xl:w-[calc((100%_-_5rem)/6)]'
+                : 'min-w-0'
+            }
+          >
             <Thumbnail
               email={email}
               eager={index < 6}
+              framed={!!row}
               open={() => {
                 setSelected(index)
               }}
@@ -303,11 +381,14 @@ export function EmailGallery({ items }: { items: GalleryEmail[] }) {
 function Thumbnail({
   email,
   open,
-  eager
+  eager,
+  framed = false
 }: {
   email: LibraryItem
   open: () => void
   eager: boolean
+  /** On a white section the card needs a visible edge (INS-BRK-001). */
+  framed?: boolean
 }) {
   const container = useRef<HTMLButtonElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -423,7 +504,7 @@ function Thumbnail({
         stopPreview()
         open()
       }}
-      className="group relative block aspect-[2/5] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4"
+      className={`group relative block aspect-[2/5] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left ring-1 focus-visible:outline-2 focus-visible:outline-offset-4 ${framed ? 'ring-[var(--line)]' : 'ring-black/5'}`}
     >
       {!visible && email.original ? (
         <span className="type-caption block p-4 text-[var(--stone)]">
