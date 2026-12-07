@@ -316,6 +316,8 @@ GROS-OBS-004 — review, codex/fix-observer-import: prevent discovery from starv
 
 ### Build takeover tasks
 
+UI-ADM-2 — review, Claude Code cloud session (owner request 7 Dec 2026: "a left sidebar so it is easier on the eyes"): the admin pages use a left sidebar instead of the top menu. Owns components/gros/admin-nav.tsx. No SQL. With cleanup #695 the sidebar has no Templates or Prompts items: those empty "Not built yet" pages are removed (CLEANUP_PLAN A3, D16).
+
 UI-BRAND-3 — review, Claude Code (owner request, 7 Dec 2026: "redo the whole brand page, make it super clean and extra organized", and no Example emails on it): the Brand page shows **one part at a time** under five links (`/brand?tab=…`): Overview (Brand version, Brand book, Brand assets, the Brand data checklist), Voice and profile (Brand version beside the profile, then the six sections), Look (Design preferences, Brand guidelines), Products and offers, History. The **Example emails card is off the page** and off the checklist; its data, commands and the writers' use of saved examples stay (BDI-002), but there is no screen to mark examples now. Checklist links open the right part (`/brand?tab=profile#identity`, `?tab=look#design`, `?tab=look#guidelines`); the old `/brand/voice` address opens `/brand?tab=profile#tone`.
 
 UI-BRAND-4 — review, Claude Code (owner request, 7 Dec 2026: the alignment is bad, redesign the whole Brand page; no Brand version, Brand book or Brand assets boxes; show all the data; no PDF upload, no design preferences, no add-product form; products from Klaviyo with units sold; every image; no phone version): the Brand page now shows **everything saved about the brand** on one grid (a 200 px label column, values beside it). Parts: Overview (logo, name, four counts, every finding in words by group, best sellers, images), Products (the Klaviyo catalog with units sold in 30 and 90 days, winners first, products with no sales apart; no forms), Images (product, lifestyle and customer photos; cut-outs said plainly as not made yet), Look (logo, colors and fonts read from the website), Voice (the six sections, realigned, and the brand's changes), Offers (biggest discount, active codes, offers seen, planned offers; the add form is closed until asked). Approval is one line under the tabs, only while a version waits. It replaces UI-BRAND-3 (#722), whose tabs it keeps.
@@ -631,3 +633,14 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Verification run: `pnpm verify` passed. Every part was looked at in a browser at 1440 px with a sample brand and with an empty one. Browser journeys (`tests/e2e/brand-profile`, `assets`, `connections`) were updated by reading, not run locally (no Docker); the Browser workflow runs them on the pull request.
 - Known issues: the page no longer renders the Brand data checklist (BDI-001), Design preferences (BDI-003) or the guidelines upload (BDI-004); their code, tables and commands are kept, and saved design preferences are still followed by plans and emails with no screen to change them. Manual and sample products (source other than Klaviyo) show only as titles under Voice; the add-product and stock forms are off the page. "Sold" is units sold from the Klaviyo catalog reader (`units_30d`, `units_90d`), not a count of orders. The Images part shows only pictures an email can use (JPEG or PNG on https); cut-outs do not exist yet (no image service). Uploaded brand assets stay on `/brand/assets`, linked from Images. No phone layout (owner's decision).
 - Next consumer: BDI-004b (#721, guidelines PDF reader) is on hold: the owner does not want a PDF upload.
+
+### 2026-12-07 — UI-ADM-2 — Admin left sidebar
+
+- Status: review
+- Branch/worktree: claude/project-thread-mvkbl4
+- Commit(s): see the pull request
+- Changed contracts: `components/gros/admin-nav.tsx` now exports `AdminSidebar`, `adminNavGroups` and `adminNavItems` (flattened, with icons); `AdminBar` is gone. `AdminPage` and `AdminLoadingPage` keep their props; the page title is drawn at the top of the content column. `AdminNavKey` gains `templates` and `prompts` (those pages now mark themselves). The members' `MenuBar`, `PageFrame` and `LoadingFrame` are unchanged.
+- Migrations: none.
+- Verification run: `pnpm verify`; admin pages looked at in a browser at 1440 px on the local stack (fake providers).
+- Known issues: the sidebar stacks above the content below 1024 px (desktop first, no phone design). PR #719 adds a Popups item to the old `adminNavItems`; it moves into the Content group when #719 is merged after this.
+- Next consumer: ADM-CONSOLE (admin team, audit log, stores, users) adds its items to `adminNavGroups`.

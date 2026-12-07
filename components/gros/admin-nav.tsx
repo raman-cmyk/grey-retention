@@ -1,74 +1,215 @@
 import type { Route } from 'next'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { LayoutGrid, LogOut } from 'lucide-react'
+import {
+  Building2,
+  Inbox,
+  LayoutDashboard,
+  LayoutGrid,
+  LogOut,
+  Wrench,
+  type LucideIcon
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { signOut } from '@/features/auth/presentation/actions'
-import {
-  LoadingFrame,
-  MenuBar,
-  PageFrame,
-  roundPillClass,
-  widePillClass,
-  type MenuItem
-} from './nav'
+import { cn } from '@/lib/utils'
+import { Card } from './card'
+import { grosRoot } from './font'
+import { Mark } from './mark'
 
 /**
- * The platform admin's top bar (UI-ADM): the same bar as the members' one,
- * with the admin's four areas in the pill menu. Prompts and Templates are
- * not built yet, so they are links on Dashboard rather than a fifth and
- * sixth item. No Ask GROS (it answers about one store). On the right:
- * Open workspace when the admin is also a member of a workspace, and the
- * round Log out button the old admin menu had.
+ * The platform admin's frame (UI-ADM-2, owner request of 7 Dec 2026): a
+ * left sidebar instead of the members' top pill menu, "easier on the
+ * eyes". The sidebar holds the mark, the admin's areas in a few plain
+ * groups (the current one lime, as in the members' menu) and, at its
+ * foot, Open workspace when the admin is also a member and Log out. The
+ * page title sits at the top of the content column. No Ask GROS (it
+ * answers about one store).
  */
-export const adminNavItems = [
-  { key: 'dashboard', label: 'Dashboard', href: '/admin/dashboard' },
-  { key: 'clients', label: 'Clients', href: '/admin/clients' },
-  { key: 'inbox', label: 'Inbox', href: '/admin/inbox' },
-  { key: 'operations', label: 'Operations', href: '/admin/operations' }
-] as const satisfies readonly MenuItem[]
-export type AdminNavKey = (typeof adminNavItems)[number]['key']
+export type AdminNavItem = {
+  key: string
+  label: string
+  href: Route
+  icon: LucideIcon
+}
+export type AdminNavGroup = { label: string; items: AdminNavItem[] }
+
+export const adminNavGroups = [
+  {
+    label: 'Overview',
+    items: [
+      {
+        key: 'dashboard',
+        label: 'Dashboard',
+        href: '/admin/dashboard',
+        icon: LayoutDashboard
+      }
+    ]
+  },
+  {
+    label: 'Customers',
+    items: [
+      {
+        key: 'clients',
+        label: 'Stores',
+        href: '/admin/clients',
+        icon: Building2
+      }
+    ]
+  },
+  {
+    label: 'Content',
+    items: [
+      {
+        key: 'inbox',
+        label: 'Inspiration inbox',
+        href: '/admin/inbox',
+        icon: Inbox
+      }
+      // Templates and Prompts were empty "Not built yet" pages, removed in
+      // the cleanup (A3): admins never approve prompts or templates (D16).
+    ]
+  },
+  {
+    label: 'System',
+    items: [
+      {
+        key: 'operations',
+        label: 'Operations',
+        href: '/admin/operations',
+        icon: Wrench
+      }
+    ]
+  }
+] as const satisfies readonly AdminNavGroup[]
+
+/** Every sidebar item, in order. */
+export const adminNavItems = adminNavGroups.flatMap(
+  (g): readonly AdminNavItem[] => g.items
+)
+export type AdminNavKey =
+  (typeof adminNavGroups)[number]['items'][number]['key']
 /** Where Open workspace goes: the member's Home. */
 export const workspaceHref: Route = '/home'
 
-export function AdminBar({
+const itemClass =
+  'type-body-strong flex h-[var(--control-sm)] items-center gap-[var(--space-3)] rounded-[var(--radius-pill)] px-[var(--space-4)]'
+
+export function AdminSidebar({
   current,
-  title,
   member = false
 }: {
   current?: AdminNavKey
-  title: string
   /** The admin is also a member of a workspace: show Open workspace. */
   member?: boolean
 }) {
   return (
-    <MenuBar
-      title={title}
-      items={adminNavItems}
-      current={current}
-      end={
-        <>
-          {member ? (
-            <Link href={workspaceHref} className={widePillClass}>
-              <LayoutGrid aria-hidden size={20} strokeWidth={2} />
-              Open workspace
-            </Link>
-          ) : null}
-          <form action={signOut}>
-            <button
-              type="submit"
-              aria-label="Log out"
-              className={`${roundPillClass} cursor-pointer`}
+    <aside className="flex w-full flex-col gap-[var(--space-6)] bg-[var(--white)] px-[var(--space-4)] py-[var(--space-6)] lg:sticky lg:top-0 lg:h-dvh lg:w-[264px] lg:shrink-0 lg:overflow-y-auto">
+      <div className="flex items-center gap-[var(--space-3)] px-[var(--space-2)]">
+        <Mark size={40} decorative />
+        <p className="type-heading">GROS admin</p>
+      </div>
+      <nav aria-label="Admin" className="flex flex-col gap-[var(--space-5)]">
+        {adminNavGroups.map((group) => (
+          <div key={group.label} className="flex flex-col gap-[var(--space-1)]">
+            <p
+              id={`admin-nav-${group.label.toLowerCase()}`}
+              className="type-caption px-[var(--space-4)] text-[var(--stone)]"
             >
-              <LogOut aria-hidden size={22} strokeWidth={2} />
-            </button>
-          </form>
-        </>
-      }
-    />
+              {group.label}
+            </p>
+            <ul
+              aria-labelledby={`admin-nav-${group.label.toLowerCase()}`}
+              className="flex flex-col gap-[var(--space-1)]"
+            >
+              {group.items.map((item) => {
+                const here = item.key === current
+                const Icon = item.icon
+                return (
+                  <li key={item.key}>
+                    <Link
+                      href={item.href}
+                      aria-current={here ? 'page' : undefined}
+                      className={cn(
+                        itemClass,
+                        here
+                          ? 'bg-[var(--lime)] text-[var(--forest)]'
+                          : 'text-[var(--stone)] hover:bg-[var(--mist)] hover:text-[var(--ink)]'
+                      )}
+                    >
+                      <Icon aria-hidden size={20} strokeWidth={2} />
+                      {item.label}
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+      <div className="mt-auto flex flex-col gap-[var(--space-1)]">
+        {member ? (
+          <Link
+            href={workspaceHref}
+            className={cn(
+              itemClass,
+              'text-[var(--stone)] hover:bg-[var(--mist)] hover:text-[var(--ink)]'
+            )}
+          >
+            <LayoutGrid aria-hidden size={20} strokeWidth={2} />
+            Open workspace
+          </Link>
+        ) : null}
+        <form action={signOut}>
+          <button
+            type="submit"
+            className={cn(
+              itemClass,
+              'w-full cursor-pointer text-[var(--stone)] hover:bg-[var(--mist)] hover:text-[var(--ink)]'
+            )}
+          >
+            <LogOut aria-hidden size={20} strokeWidth={2} />
+            Log out
+          </button>
+        </form>
+      </div>
+    </aside>
   )
 }
 
-/** An admin page: the admin bar over the GROS page frame. */
+/** The admin frame: the sidebar, then the title and the page's cards. */
+function AdminFrame({
+  current,
+  title,
+  member,
+  children
+}: {
+  current?: AdminNavKey
+  title: string
+  member?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div className={grosRoot('flex min-h-dvh flex-col lg:flex-row')}>
+      <a
+        href="#main-content"
+        className="type-body-strong sr-only rounded-[var(--radius-pill)] bg-[var(--forest)] px-[var(--space-6)] py-[var(--space-3)] text-[var(--white)] focus:not-sr-only focus:absolute focus:top-[var(--space-4)] focus:left-[var(--space-4)] focus:z-10"
+      >
+        Skip to content
+      </a>
+      <AdminSidebar current={current} member={member} />
+      <div className="min-w-0 flex-1 px-[var(--space-8)] pb-[var(--space-12)]">
+        <div className="mx-auto w-full max-w-[var(--page-max)]">
+          <header className="py-[var(--space-8)]">
+            <h1 className="type-page-title break-words">{title}</h1>
+          </header>
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** An admin page: the sidebar beside the page title and its cards. */
 export function AdminPage({
   current,
   title,
@@ -81,15 +222,23 @@ export function AdminPage({
   children: ReactNode
 }) {
   return (
-    <PageFrame
-      bar={<AdminBar current={current} title={title} member={member} />}
-    >
-      {children}
-    </PageFrame>
+    <AdminFrame current={current} title={title} member={member}>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex flex-col gap-[var(--space-5)] outline-none"
+      >
+        {children}
+      </main>
+    </AdminFrame>
   )
 }
 
-/** An admin page while its data is read (a route's `loading.tsx`). */
+/**
+ * An admin page while its data is read (a route's `loading.tsx`): the
+ * sidebar at once and one card saying what opens. No `<main>`: the page
+ * alone holds the one `main#main-content`.
+ */
 export function AdminLoadingPage({
   current,
   title,
@@ -100,9 +249,14 @@ export function AdminLoadingPage({
   words: string
 }) {
   return (
-    <LoadingFrame
-      bar={<AdminBar current={current} title={title} />}
-      words={words}
-    />
+    <AdminFrame current={current} title={title}>
+      <div aria-busy="true" className="flex flex-col gap-[var(--space-5)]">
+        <Card>
+          <p aria-live="polite" className="type-heading">
+            {words}
+          </p>
+        </Card>
+      </div>
+    </AdminFrame>
   )
 }
