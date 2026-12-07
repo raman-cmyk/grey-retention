@@ -8,7 +8,7 @@ import { nineCardCss, nineCardHtml } from './samples/nine-card'
 // be the example verbatim, and its stored compiled version must be exactly
 // what today's compiler makes from that source and mapping.
 const sql = readFileSync(
-  join(process.cwd(), 'supabase/migrations/20260914090124_popup_library.sql'),
+  join(process.cwd(), 'supabase/migrations/20260914090125_popup_library.sql'),
   'utf8'
 )
 const quoted = [...sql.matchAll(/\$seed\$([\s\S]*?)\$seed\$/g)].map(
