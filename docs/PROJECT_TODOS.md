@@ -112,7 +112,7 @@ Owner picks #4, #12 and #15 (IMG-ADAPTER, 20 Nov 2026, `lib/providers/image-work
 
 ## Open decisions
 
-- Popups (proposal, 7 Dec 2026, POP-001; not decided): send popup sign-ups to a Klaviyo list. Today every sign-up a popup collects is kept in GROS as "held" and is not sent to Klaviyo, because the Klaviyo client allows only draft writes and the write lock refuses the rest ([KLAVIYO_WRITE_LOCK.md](KLAVIYO_WRITE_LOCK.md)). Sending them needs the owner's decision: allow Klaviyo's subscribe endpoint in the client and release the write lock. Until then the popup tells the visitor GROS received the sign-up and shows the code; it never says "check your inbox". See [POPUPS.md](POPUPS.md).
+- Popups (approved decision, 7 Dec 2026, POP-001): the owner chose "Yes, popup sign-ups only": a visitor's popup sign-up may be written to the brand's Klaviyo list. Implemented as Klaviyo's subscribe job, the one write the client allows beyond drafts; it runs only once the owner sets `KLAVIYO_WRITE_LOCK=unlocked` on the server himself ([KLAVIYO_WRITE_LOCK.md](KLAVIYO_WRITE_LOCK.md)). Not verified against a real Klaviyo account yet (fake providers in the build). See [POPUPS.md](POPUPS.md).
 
 - What counts as one reusable block: type, structural variant or template?
 - What exposure cap/window and campaign priorities should apply? An average of 12 does not answer this.

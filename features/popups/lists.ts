@@ -21,8 +21,7 @@ import type { PopupList } from './content'
  * the owner to type the list ID instead.
  */
 
-type Db = SupabaseClient<Database>
-
+export type Db = SupabaseClient<Database>
 export type ListsRead = {
   lists: PopupList[]
   /** The lists are GROS's sample lists, not the owner's account. */
@@ -112,10 +111,11 @@ export async function readKlaviyoLists(
  * while the owner's switch `KLAVIYO_MODE=live` is on and the workspace is
  * connected live with a stored key. Otherwise the reason, in plain words.
  */
-async function liveClient(
+export async function liveKlaviyoClient(
   db: Db,
   tenantId: string,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv = process.env,
+  timeoutMs = listsCallMs
 ): Promise<{ client: KlaviyoClient } | { error: string }> {
   if (klaviyoMode(env) !== 'live' || !revisionOk(env))
     return { error: 'Klaviyo is not switched on for live reading.' }
@@ -135,7 +135,7 @@ async function liveClient(
   if (key.error) return { error: 'Your Klaviyo key could not be read.' }
   if (!key.data) return { error: 'No Klaviyo key is stored.' }
   return {
-    client: klaviyoClient(key.data, { maxWaits: 0, timeoutMs: listsCallMs })
+    client: klaviyoClient(key.data, { maxWaits: 0, timeoutMs })
   }
 }
 
@@ -164,7 +164,7 @@ export async function readLists(
       }
     if (data.state === 'not_connected')
       return { lists: [], sample: false, error: 'Klaviyo is not connected.' }
-    const live = await liveClient(db, tenantId, env)
+    const live = await liveKlaviyoClient(db, tenantId, env)
     if ('error' in live) return { lists: [], sample: false, error: live.error }
     return await readKlaviyoLists(live.client)
   } catch {

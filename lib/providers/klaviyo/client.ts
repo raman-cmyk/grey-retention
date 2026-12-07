@@ -37,6 +37,7 @@ export type KlaviyoScope =
   | 'templates:write'
   | 'images:read'
   | 'images:write'
+  | 'subscriptions:write'
 
 export type KlaviyoFailureKind =
   /** 401: a wrong, expired or revoked key. */
@@ -233,6 +234,25 @@ export const isDraftWrite = (method: KlaviyoWriteMethod, path: string) =>
   draftWrites.some((w) => w.method === method && w.path.test(path))
 
 /**
+ * POP-001, decided by the owner on 7 Dec 2026 ("popup sign-ups only"): the
+ * one write beyond drafts, Klaviyo's subscribe job, which adds a visitor who
+ * signed up in a GROS popup to the list the owner chose, with the consent
+ * the visitor gave. Exactly this path; no other list, profile or
+ * subscription endpoint. Like every write it is refused while the lock is on.
+ */
+export const popupSubscribePath = '/api/profile-subscription-bulk-create-jobs'
+export const isPopupSubscribeWrite = (
+  method: KlaviyoWriteMethod,
+  path: string
+) =>
+  method === 'POST' &&
+  (path === popupSubscribePath || path === `${popupSubscribePath}/`)
+
+/** Every write the client lets through once the lock is released. */
+export const isAllowedWrite = (method: KlaviyoWriteMethod, path: string) =>
+  isDraftWrite(method, path) || isPopupSubscribeWrite(method, path)
+
+/**
  * Fields a draft write never carries, anywhere in its body: a message's
  * status, send options and times (D17: only the owner schedules).
  */
@@ -259,9 +279,9 @@ export type KlaviyoClient = {
   /** Follows a `links.next` URL, only on Klaviyo's own host. */
   next(url: string, scope: KlaviyoScope): Promise<unknown>
   /**
-   * A change to a draft (`isDraftWrite`): the parsed body, or null for an
-   * empty answer (a deletion). Any other address is refused before it is
-   * sent. A write that times out may still have been made: the caller
+   * A change to a draft (`isDraftWrite`) or the popup subscribe job
+   * (`isPopupSubscribeWrite`): the parsed body, or null for an empty answer
+   * (a deletion). Any other address is refused before it is sent. A write that times out may still have been made: the caller
    * checks before making it again.
    */
   write(
@@ -394,7 +414,7 @@ export function klaviyoClient(
       if (
         url.origin !== klaviyoHost ||
         url.search !== '' ||
-        !isDraftWrite(method, url.pathname) ||
+        !isAllowedWrite(method, url.pathname) ||
         (method === 'DELETE') !== (body === null) ||
         carriesSchedule(body)
       )

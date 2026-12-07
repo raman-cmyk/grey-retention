@@ -269,7 +269,7 @@ describe('sign-ups', () => {
 })
 
 describe('subscriber adapters', () => {
-  it('never claim a Klaviyo subscription while no subscribe write is allowed', async () => {
+  it('never claim a Klaviyo subscription while the write lock is on', async () => {
     const signup = {
       email: 'a@b.co',
       phone: null,
@@ -278,6 +278,15 @@ describe('subscriber adapters', () => {
       tenantId: 't'
     }
     expect((await fakeSubscriber.subscribe(signup)).state).toBe('held')
-    expect((await klaviyoSubscriber.subscribe(signup)).state).toBe('held')
+    // The lock is on by default; the real adapter holds without touching the db.
+    const db = {
+      from: () => {
+        throw new Error('must not read the connection while locked')
+      },
+      rpc: () => {
+        throw new Error('must not read the key while locked')
+      }
+    } as unknown as Parameters<typeof klaviyoSubscriber>[0]
+    expect((await klaviyoSubscriber(db).subscribe(signup)).state).toBe('held')
   })
 })

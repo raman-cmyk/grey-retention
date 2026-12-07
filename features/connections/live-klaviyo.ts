@@ -55,7 +55,8 @@ const areaOf: Record<KlaviyoScope, string> = {
   'templates:read': 'Templates',
   'templates:write': 'Templates',
   'images:read': 'Images',
-  'images:write': 'Images'
+  'images:write': 'Images',
+  'subscriptions:write': 'Subscriptions'
 }
 /** "Catalogs and Events", "Accounts, Campaigns and Lists". */
 function areas(scopes: readonly KlaviyoScope[]) {

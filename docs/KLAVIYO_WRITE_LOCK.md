@@ -45,6 +45,13 @@ The lock wins over the other switches: `KLAVIYO_MODE=live` (reads from a real ac
 
 There is no screen, admin page, database setting, RPC or GROS or agent tool for the lock, and there must never be one.
 
+## What the client writes once it is released
+
+Even unlocked, the client (`write()` in `lib/providers/klaviyo/client.ts`) sends only two kinds of change, each at exact addresses:
+
+1. **Draft writes** (`isDraftWrite`): a draft campaign, its message, its variations, templates and images. Never a schedule or a send.
+2. **The popup subscribe job** (`isPopupSubscribeWrite`): one `POST` to `/api/profile-subscription-bulk-create-jobs`, which adds a visitor who signed up in a GROS popup to the list the owner chose for that popup, with the consent the visitor gave (email always; SMS only with the separate SMS tick and a phone number). The owner decided this on 7 Dec 2026: **popup sign-ups only**. Nothing else about profiles, lists, segments or subscriptions is written, and a sign-up that Klaviyo does not accept is kept in GROS with the reason (`docs/POPUPS.md`).
+
 ## The key
 
 The Klaviyo key stays encrypted in the database and is read only by the server jobs that need it. It is never returned to a model, a tool, a log, a chat or the repository. It goes only into the request header to `https://a.klaviyo.com`; error messages name the address's path only, and the logger refuses fields named like a secret or an authorization header.

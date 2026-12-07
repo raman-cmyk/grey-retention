@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import type { PopupList } from './content'
 import { popupDocument } from './render'
-import { popupSubscriber, type PopupSubscriber } from './subscribe'
+import type { PopupSubscriber } from './subscribe'
 
 /**
  * POP-001: the storefront side of a published popup (the embed's three
@@ -158,7 +158,7 @@ export async function popupSignup(
   origin: string | null,
   ip: string,
   body: unknown,
-  subscriber: PopupSubscriber = popupSubscriber(),
+  subscriber: PopupSubscriber,
   now = new Date()
 ): Promise<Answer> {
   if (!publicId.test(id)) return notFound

@@ -7,6 +7,7 @@ import {
   KlaviyoError,
   fetchTransport,
   klaviyoClient,
+  popupSubscribePath,
   readOnlyRequest,
   reportQuestionPaths,
   type KlaviyoTransport
@@ -132,6 +133,19 @@ describe('while Klaviyo is locked (the default)', () => {
     ])
       await locked(call())
     expect(calls).toEqual([])
+  })
+
+  it('refuses the popup subscribe job too, with no request', async () => {
+    const { calls, client } = spy()
+    await locked(
+      client.write(
+        'POST',
+        popupSubscribePath,
+        { data: { type: 'profile-subscription-bulk-create-job' } },
+        'subscriptions:write'
+      )
+    )
+    expect(calls).toHaveLength(0)
   })
 
   it('makes no draft at all, without reading the key, and never tries again', async () => {
@@ -358,6 +372,37 @@ describe('with the lock released by the server (exactly "unlocked")', () => {
         )
       ).kind
     ).toBe('rejected')
+    expect(calls).toHaveLength(1)
+  })
+
+  it('lets through the popup subscribe job at exactly its address, and nothing like it', async () => {
+    const { calls, client } = spy()
+    const body = { data: { type: 'profile-subscription-bulk-create-job' } }
+    await client.write('POST', popupSubscribePath, body, 'subscriptions:write')
+    expect(calls).toEqual([
+      { method: 'POST', url: `${host}${popupSubscribePath}` }
+    ])
+    for (const [method, path] of [
+      ['POST', `${popupSubscribePath}?x=1`],
+      ['POST', '/api/profile-subscription-bulk-delete-jobs'],
+      ['POST', '/api/profiles'],
+      ['POST', '/api/lists'],
+      ['POST', '/api/profile-import-bulk-create-jobs'],
+      ['PATCH', popupSubscribePath],
+      ['DELETE', popupSubscribePath]
+    ] as const)
+      expect(
+        (
+          await failure(
+            client.write(
+              method,
+              path,
+              method === 'DELETE' ? null : body,
+              'subscriptions:write'
+            )
+          )
+        ).kind
+      ).toBe('rejected')
     expect(calls).toHaveLength(1)
   })
 
