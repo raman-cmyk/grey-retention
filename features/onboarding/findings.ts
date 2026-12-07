@@ -17,7 +17,9 @@ export const findingSources = [
   'klaviyo_history',
   'ads',
   'reviews',
-  'social'
+  'social',
+  // BDI-004b: the brand guidelines PDFs the owner uploaded.
+  'guidelines'
 ] as const
 export type FindingSource = (typeof findingSources)[number]
 
@@ -229,7 +231,8 @@ export const sourceTopics: Record<FindingSource, readonly FindingTopic[]> = {
     'review_theme',
     'objection',
     'customer_words'
-  ]
+  ],
+  guidelines: ['tone', 'audience', 'offering']
 }
 
 export const evidenceSchema = z.union([

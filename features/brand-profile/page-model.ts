@@ -228,7 +228,11 @@ export async function brandPage(): Promise<BrandPageView> {
         ).length
       },
       design,
-      guidelines: guidelines && { files: guidelines.files.length }
+      guidelines: guidelines && {
+        files: guidelines.files.length,
+        read: guidelines.reading?.state === 'read',
+        waiting: guidelines.reading?.state === 'waiting'
+      }
     },
     examples,
     design,

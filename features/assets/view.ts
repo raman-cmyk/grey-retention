@@ -144,7 +144,8 @@ const jobKindWords: Record<string, string> = {
   'brand.read_catalog': 'Read your Klaviyo catalog',
   'brand.read_history': 'Read your past Klaviyo emails',
   'brand.read_ads': 'Read your ads',
-  'brand.read_reviews': 'Read your reviews'
+  'brand.read_reviews': 'Read your reviews',
+  'brand.read_guidelines': 'Read your brand guidelines'
 }
 
 const jobStatusWords: Record<string, string> = {

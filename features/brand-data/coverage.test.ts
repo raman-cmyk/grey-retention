@@ -86,7 +86,7 @@ describe('coverage', () => {
     const later = all.filter((i) => i.state === 'later')
     expect(c.total).toBe(all.length - later.length)
     // Offers seen and reasons to buy read are only part of what is needed.
-    // An uploaded guidelines file is not read yet (BDI-004).
+    // An uploaded guidelines file not read yet is only part (BDI-004b).
     expect(all.filter((i) => i.state === 'partial').map((i) => i.key)).toEqual([
       'guidelines',
       'promotions',
@@ -308,18 +308,22 @@ describe('design preferences (BDI-003)', () => {
   })
 })
 
-describe('brand guidelines file (BDI-004)', () => {
+describe('brand guidelines file (BDI-004, BDI-004b)', () => {
   it('is only some until it is read, and missing with a place to upload', () => {
     expect(items({ ...empty, guidelines: { files: 1 } }).guidelines).toEqual({
       key: 'guidelines',
       label: 'Brand guidelines file',
       state: 'partial',
-      detail: '1 file uploaded: GROS does not read it yet',
-      fix: { href: '/brand#guidelines', label: 'Upload' }
+      detail: '1 file uploaded: not read by GROS yet',
+      fix: null
     })
     expect(
-      items({ ...empty, guidelines: { files: 2 } }).guidelines?.detail
-    ).toBe('2 files uploaded: GROS does not read them yet')
+      items({ ...empty, guidelines: { files: 2, waiting: true } }).guidelines
+        ?.detail
+    ).toBe('2 files uploaded: GROS is reading them')
+    expect(
+      items({ ...empty, guidelines: { files: 2, read: true } }).guidelines
+    ).toMatchObject({ state: 'found', detail: '2 files read by GROS' })
     expect(
       items({ ...empty, guidelines: { files: 0 } }).guidelines
     ).toMatchObject({

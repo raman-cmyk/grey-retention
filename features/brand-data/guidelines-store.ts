@@ -1,7 +1,12 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
-import { guidelineLimits, type GuidelinesView } from './guidelines'
+import {
+  guidelineLimits,
+  guidelinesReading,
+  type GuidelinesReadRow,
+  type GuidelinesView
+} from './guidelines'
 
 /**
  * BDI-004: the read of the brand guidelines files
@@ -51,7 +56,19 @@ export async function readGuidelineFiles(
     .order('created_at', { ascending: false })
     .limit(guidelineLimits.files)
   if (error) throw error
+  // BDI-004b: the newest read. Unreadable: the files still show.
+  const read = await db
+    .from('job_runs')
+    .select('status,updated_at,checkpoint')
+    .eq('tenant_id', tenantId)
+    .eq('kind', 'brand.read_guidelines')
+    .order('created_at', { ascending: false })
+    .limit(1)
+  const row = read.error
+    ? null
+    : ((read.data?.[0] as GuidelinesReadRow | undefined) ?? null)
   return {
+    reading: data?.length ? guidelinesReading(row) : null,
     files: (data ?? []).map((f) => ({
       id: f.id,
       name: f.name,

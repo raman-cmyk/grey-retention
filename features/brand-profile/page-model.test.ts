@@ -149,11 +149,22 @@ describe('brandPage', () => {
     const view = await brandPage()
     if (view.state !== 'ready') throw new Error('not ready')
     expect(view.guidelines).toEqual({ files })
-    expect(view.coverage).toMatchObject({ guidelines: { files: 1 } })
+    expect(view.coverage).toMatchObject({
+      guidelines: { files: 1, read: false, waiting: false }
+    })
     expect(brandData.readGuidelines).toHaveBeenCalledWith(
       expect.anything(),
       tenant
     )
+    brandData.readGuidelines.mockResolvedValue({
+      files,
+      reading: { state: 'read', at: '2026-12-02T09:00:00Z', findings: 4 }
+    })
+    const read = await brandPage()
+    if (read.state !== 'ready') throw new Error('not ready')
+    expect(read.coverage).toMatchObject({
+      guidelines: { files: 1, read: true, waiting: false }
+    })
     brandData.readGuidelines.mockResolvedValue(null)
     const failed = await brandPage()
     if (failed.state !== 'ready') throw new Error('not ready')

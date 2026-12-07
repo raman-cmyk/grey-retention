@@ -90,8 +90,11 @@ export type CoverageInput = {
   examples?: { likes: number; never: number } | null
   /** BDI-003: the owner's design preferences; null when unreadable, missing before it. */
   design?: Pick<DesignView, 'prefs' | 'saved'> | null
-  /** BDI-004: guidelines files uploaded; null when unreadable, missing before it. */
-  guidelines?: { files: number } | null
+  /**
+   * BDI-004: guidelines files uploaded; null when unreadable, missing
+   * before it. BDI-004b: `read` once the AI has read them.
+   */
+  guidelines?: { files: number; read?: boolean; waiting?: boolean } | null
 }
 
 const settings: CoverageFix = { href: '/settings', label: 'Open Settings' }
@@ -120,7 +123,8 @@ const sourceNames: Record<string, string> = {
   klaviyo_history: 'past emails',
   ads: 'ads',
   reviews: 'reviews',
-  social: 'social profiles'
+  social: 'social profiles',
+  guidelines: 'brand guidelines'
 }
 const sourceOrder = Object.keys(sourceNames)
 
@@ -433,29 +437,33 @@ function designPreferences(input: CoverageInput, name: string): CoverageItem {
 }
 
 /**
- * BDI-004: the guidelines PDF. Uploaded is only "some": it counts in full
- * once it is read into the Brand book (the next part).
+ * BDI-004: the guidelines PDF. BDI-004b: it counts in full once the AI
+ * has read it; uploaded but unread is only "some".
  */
 function guidelinesFile(input: CoverageInput, name: string): CoverageItem {
   const g = input.guidelines
   const label = 'Brand guidelines file'
   if (g === null)
     return item('guidelines', label, 'missing', 'Could not be read just now')
-  return g?.files
-    ? item(
-        'guidelines',
-        label,
-        'partial',
-        `${count(g.files, 'file')} uploaded: ${name} does not read ${g.files === 1 ? 'it' : 'them'} yet`,
-        guidelinesFix
-      )
-    : item(
-        'guidelines',
-        label,
-        'missing',
-        'Not uploaded yet: add the PDF your designer made, if you have one',
-        guidelinesFix
-      )
+  if (!g?.files)
+    return item(
+      'guidelines',
+      label,
+      'missing',
+      'Not uploaded yet: add the PDF your designer made, if you have one',
+      guidelinesFix
+    )
+  const files = count(g.files, 'file')
+  if (g.read)
+    return item('guidelines', label, 'found', `${files} read by ${name}`)
+  return item(
+    'guidelines',
+    label,
+    'partial',
+    g.waiting
+      ? `${files} uploaded: ${name} is reading ${g.files === 1 ? 'it' : 'them'}`
+      : `${files} uploaded: not read by ${name} yet`
+  )
 }
 
 function exampleEmails(input: CoverageInput): CoverageItem {

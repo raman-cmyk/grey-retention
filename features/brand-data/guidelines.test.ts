@@ -8,7 +8,9 @@ import {
   guidelineLimits,
   guidelineName,
   guidelinePath,
-  pdfRefusal
+  pdfRefusal,
+  guidelinesReading,
+  readingWords
 } from './guidelines'
 
 /** BDI-004: the brand guidelines file's checks, before anything is stored. */
@@ -80,5 +82,52 @@ describe('guideline files', () => {
     expect(
       checkGuidelinePdf(new Uint8Array(guidelineLimits.bytes + 1))
     ).toEqual({ error: pdfRefusal('too_big') })
+  })
+})
+
+describe('where the read of the files stands (BDI-004b)', () => {
+  const row = (status: string, checkpoint: unknown = null) => ({
+    status,
+    updated_at: '2026-12-02T09:00:00Z',
+    checkpoint
+  })
+  it('reads the newest job', () => {
+    expect(guidelinesReading(null)).toBeNull()
+    for (const status of ['queued', 'retry_wait', 'leased', 'running'])
+      expect(guidelinesReading(row(status))).toEqual({ state: 'waiting' })
+    expect(
+      guidelinesReading(row('succeeded', { state: 'ready', findings: 7 }))
+    ).toEqual({ state: 'read', at: '2026-12-02T09:00:00Z', findings: 7 })
+    expect(
+      guidelinesReading(
+        row('succeeded', { state: 'skipped', reason: 'no_model' })
+      )
+    ).toEqual({ state: 'not_read', reason: 'no_model' })
+    expect(guidelinesReading(row('succeeded', { state: 'none' }))).toBeNull()
+    expect(guidelinesReading(row('failed'))).toEqual({
+      state: 'not_read',
+      reason: 'failed'
+    })
+  })
+
+  it('says it in the owner’s words', () => {
+    expect(
+      readingWords({ state: 'read', at: '', findings: 1 }, 'GROS', null)
+    ).toBe(
+      'GROS read your guidelines and learned 1 thing about your voice, customers and products. They go into your Brand book.'
+    )
+    expect(
+      readingWords({ state: 'read', at: '', findings: 0 }, 'GROS', 'Dec 2')
+    ).toBe(
+      'GROS read your guidelines on Dec 2 but found nothing about your voice, customers or products in them.'
+    )
+    expect(
+      readingWords({ state: 'not_read', reason: 'budget_spent' }, 'GROS', null)
+    ).toMatch(/AI budget is used up/)
+    expect(
+      readingWords({ state: 'not_read', reason: 'failed' }, 'GROS', null)
+    ).toBe(
+      'GROS could not read your guidelines. Remove the file and upload it again to try once more.'
+    )
   })
 })

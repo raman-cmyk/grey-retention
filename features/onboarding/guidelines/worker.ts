@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import { guidelineLimits } from '@/features/brand-data/guidelines'
+import { ProviderFault } from '@/features/integrations/failures'
 import type { Ask } from '@/features/intelligence/passes'
 import { logger } from '@/lib/logger'
 import { readPdf } from '@/lib/pdf'
@@ -108,10 +109,9 @@ export async function readGuidelines(
   if (files.length && !deps.ask) reason = 'no_model'
   else
     for (const file of files) {
-      if (deps.timeLeft && !deps.timeLeft()) {
-        reason ??= 'out_of_time'
-        break
-      }
+      // Tried again on the next run: a read is whole or not at all.
+      if (deps.timeLeft && !deps.timeLeft())
+        throw new ProviderFault('transient')
       // Only this workspace's own folder is ever read.
       const bytes = file.path.startsWith(`${job.tenant_id}/`)
         ? await deps.download(file.path).catch(() => null)
@@ -138,7 +138,11 @@ export async function readGuidelines(
       for (const f of answer.findings)
         findings.push({ ...f, file: file.id, model: answer.model })
     }
-  const state = !files.length ? 'none' : read.length ? 'ready' : 'skipped'
+  const state: GuidelinesRun['state'] = !files.length
+    ? 'none'
+    : read.length
+      ? 'ready'
+      : 'skipped'
   const kept = state === 'ready' ? findings.slice(0, maxReadFindings) : []
   const summary = {
     state,

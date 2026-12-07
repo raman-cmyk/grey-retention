@@ -4,9 +4,14 @@ import type { Database } from '@/lib/supabase/database.types'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
 import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
-import { SupabaseMemoryStore } from '@/features/agents/memory-store'
-import { SupabaseRunLog } from '@/features/agents/run-log'
-import { guidelinesBucket } from '@/features/brand-data/guidelines'
+import {
+  SupabaseMemoryStore,
+  SupabaseRunLog
+} from '@/features/agents/supabase-stores'
+import {
+  guidelineLimits,
+  guidelinesBucket
+} from '@/features/brand-data/guidelines'
 import { classifyFailure } from '@/features/integrations/failures'
 import { agentAsk } from '@/features/intelligence/passes'
 import { logger } from '@/lib/logger'
@@ -59,6 +64,10 @@ export async function runGuidelinesReadings(
   )
   const timeLeft = () =>
     now() - started + guidelinesCallMs + marginMs <= guidelinesRouteMs
+  // A read is claimed only while all its files' calls still fit.
+  const claimLeft = () =>
+    now() - started + guidelineLimits.files * guidelinesCallMs + marginMs <=
+    guidelinesRouteMs
   const live = aiSetup('review', env).provider !== 'fake'
   const read =
     options.read ??
@@ -83,7 +92,7 @@ export async function runGuidelinesReadings(
       }))
   const run = { state: 'done' as const, reads: 0, failed: 0 }
   try {
-    while (timeLeft()) {
+    while (claimLeft()) {
       const claimed = await (db as unknown as Claim).rpc(
         'claim_guidelines_reading'
       )

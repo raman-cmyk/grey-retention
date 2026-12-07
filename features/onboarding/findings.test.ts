@@ -16,7 +16,7 @@ const migrations = path.join(process.cwd(), 'supabase/migrations')
 // The findings migrations in order: a later one may widen a list.
 const sql = readdirSync(migrations)
   .filter((f) =>
-    /_(brand_findings|klaviyo_history|ads_reading|reviews_reading|founder_findings|review_photos)\.sql$/.test(
+    /_(brand_findings|klaviyo_history|ads_reading|reviews_reading|founder_findings|review_photos|guidelines_reading)\.sql$/.test(
       f
     )
   )
@@ -47,7 +47,9 @@ describe('the findings contract', () => {
   it('has the same sources, topics and site topics as the database', () => {
     expect(sql).not.toBe('')
     expect(
-      listIn(/source text not null check \(source in \(([^)]+)\)/)
+      listIn(
+        /(?:source text not null check|brand_findings_source_check\s+check) \(source in \(([^)]+)\)/
+      )
     ).toEqual([...findingSources])
     expect(
       listIn(
@@ -63,7 +65,7 @@ describe('the findings contract', () => {
     expect(listIn(/check \(source <> 'ads' or topic in \(([^)]+)\)/)).toEqual([
       ...sourceTopics.ads
     ])
-    for (const source of ['reviews', 'social'] as const)
+    for (const source of ['reviews', 'social', 'guidelines'] as const)
       expect(
         listIn(
           new RegExp(`check \\(source <> '${source}' or topic in \\(([^)]+)\\)`)

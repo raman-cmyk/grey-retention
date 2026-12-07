@@ -37,7 +37,9 @@ export const separatelyDispatchedKinds = [
   'brand.read_ads',
   'brand.read_reviews',
   // UI-BRAND-2: the Brand book rewrite has its own claim and runs.
-  'brand.write_book'
+  'brand.write_book',
+  // BDI-004b: the guidelines PDFs have their own claim and route.
+  'brand.read_guidelines'
 ]
 
 export type ScheduledRun = {

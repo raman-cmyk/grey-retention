@@ -20,6 +20,9 @@
 --   nothing) or `skipped` (not read, nothing replaced, D16). An older read
 --   finishing after a newer one replaces nothing. A saved read queues the
 --   Brand book's rewrite.
+-- * The fixture sweep never takes a guidelines read (`claim_job`), and its
+--   lease is the worker's only (`private.onboarding_lease`): both as
+--   20260914090095, with `brand.read_guidelines` beside the other reads.
 -- * Locks: the tenant first, then the job.
 -- * The number is chosen at merge time (D24).
 
@@ -113,6 +116,54 @@ do $$ declare r record; begin
   end loop;
 end $$;
 
+-- A guidelines read's lease is the worker's only: as 20260914090095, with
+-- `brand.read_guidelines` beside the other reads.
+create or replace function private.onboarding_lease(job uuid, lease uuid)
+returns public.job_runs language plpgsql security definer set search_path = '' as $$
+declare j public.job_runs; t uuid;
+begin
+  select tenant_id into t from public.job_runs where id = job;
+  if t is null or not private.worker_access(t) then raise exception 'Access denied' using errcode = '42501'; end if;
+  perform 1 from public.tenants where tenants.id = t for update;
+  if not private.worker_access(t) then raise exception 'Access denied' using errcode = '42501'; end if;
+  select * into j from public.job_runs where id = job for update;
+  if j.kind in ('email.rewrite','email.import') then raise exception 'Access denied' using errcode = '42501'; end if;
+  if j.kind in ('brand.read_site','brand.read_catalog','brand.read_history','brand.read_ads','brand.read_reviews',
+      'brand.write_book','brand.read_guidelines')
+    and coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Access denied' using errcode = '42501';
+  end if;
+  if j.status <> 'running' or j.lease_token is distinct from lease or j.lease_until <= now() then
+    raise exception 'Lease unavailable' using errcode = 'PT409';
+  end if;
+  return j;
+end $$;
+
+-- The fixture sweep never takes a guidelines read: as 20260914090095,
+-- with `brand.read_guidelines` left to its own claim.
+create or replace function public.claim_job(t uuid) returns setof public.job_runs
+language plpgsql security definer set search_path = '' as $$
+declare j public.job_runs;
+begin
+  if not private.worker_access(t) then raise exception 'Access denied' using errcode = '42501'; end if;
+  perform 1 from public.tenants where tenants.id = t for update;
+  if not private.worker_access(t) then raise exception 'Access denied' using errcode = '42501'; end if;
+  update public.job_runs set status = case when attempt >= 4 then 'failed' else 'retry_wait' end, lease_token = null, lease_until = null,
+      available_at = now(), error_code = 'stale_lease'
+    where tenant_id = t and status in ('leased','running') and lease_until < now()
+      and kind not in ('email.rewrite','email.import','brand.read_site','brand.read_catalog','brand.read_history','brand.read_ads',
+        'brand.read_reviews','brand.write_book','brand.read_guidelines');
+  select * into j from public.job_runs
+    where tenant_id = t and status in ('queued','retry_wait') and attempt < 4 and available_at <= now()
+      and kind not in ('email.rewrite','email.import','brand.read_site','brand.read_catalog','brand.read_history','brand.read_ads',
+        'brand.read_reviews','brand.write_book','brand.read_guidelines')
+    order by available_at, created_at for update skip locked limit 1;
+  if not found then return; end if;
+  return query update public.job_runs set status = 'running', attempt = attempt + 1, lease_token = gen_random_uuid(),
+      lease_until = now() + interval '90 seconds', updated_at = now()
+    where id = j.id returning *;
+end $$;
+
 -- How many guidelines reads wait (the worker's peek).
 create or replace function public.guidelines_readings_waiting() returns integer
 language sql stable security definer set search_path = '' as $$
@@ -154,7 +205,8 @@ end $$;
 
 -- A guidelines read's result, all at once; then the job is finished.
 -- `files` are the files read (still the workspace's own); each finding
--- names one of them. `summary` is {state, reason?, files, findings?}.
+-- names one of them. `summary` is {state, reason?}; the job's checkpoint
+-- keeps it with the counts of files and findings.
 create or replace function public.record_guideline_findings(job uuid, lease uuid, findings jsonb, files jsonb, summary jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare

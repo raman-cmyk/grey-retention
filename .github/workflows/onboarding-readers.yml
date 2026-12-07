@@ -1,7 +1,8 @@
 name: Onboarding readers
 
 # Reads the brand sources waiting for a workspace's onboarding (ONB-101: the
-# brand's own website; ONB-102: its Klaviyo catalog). These reads use the
+# brand's own website; ONB-102: its Klaviyo catalog; BDI-004b: the brand
+# guidelines PDFs the owner uploaded). These reads use the
 # open internet or the workspace's Klaviyo key and, when Gemini is set up,
 # paid AI, so the sweep never runs them; this run does, as the worker, with
 # every model and Klaviyo call capped to fit the route. It first asks how
@@ -26,8 +27,9 @@ jobs:
   readers:
     if: vars.SCHEDULED_JOBS_ENABLED == 'true'
     runs-on: ubuntu-latest
-    # Two calls of two tries each, 2 minutes apart: 9 minutes at worst (CI-005).
-    timeout-minutes: 10
+    # Four calls of two tries each, 2 minutes apart: 20 minutes at worst
+    # (CI-005; BDI-004b added the guidelines calls).
+    timeout-minutes: 22
     env:
       APP_URL: https://grey-retention-app.vercel.app
     steps:
@@ -67,11 +69,24 @@ jobs:
             done
             return 1
           }
+          ok=0
           call '/api/internal/onboarding/readers?peek=1' peek.json 75 || exit 1
           waiting=$(jq -r '.waiting // 0' peek.json)
           echo "Reads waiting: $waiting"
-          if [ "$waiting" = "0" ]; then exit 0; fi
-          ok=0
-          call '/api/internal/onboarding/readers' run.json 75 || ok=1
-          jq -c '{state, reads, failed, paused, code}' run.json 2>/dev/null || true
+          if [ "$waiting" != "0" ]; then
+            call '/api/internal/onboarding/readers' run.json 75 || ok=1
+            jq -c '{state, reads, failed, paused, code}' run.json 2>/dev/null || true
+          fi
+          # BDI-004b: the brand guidelines PDFs, in their own route (a PDF
+          # takes the model longer: up to 2 minutes a run).
+          if call '/api/internal/onboarding/guidelines?peek=1' guidelines-peek.json 75; then
+            waiting=$(jq -r '.waiting // 0' guidelines-peek.json)
+            echo "Guidelines reads waiting: $waiting"
+            if [ "$waiting" != "0" ]; then
+              call '/api/internal/onboarding/guidelines' guidelines-run.json 135 || ok=1
+              jq -c '{state, reads, failed, code}' guidelines-run.json 2>/dev/null || true
+            fi
+          else
+            ok=1
+          fi
           exit $ok

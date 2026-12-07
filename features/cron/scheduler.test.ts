@@ -91,7 +91,7 @@ describe('tenantsWithDueJobs', () => {
         [
           'kind',
           'in',
-          '("email.rewrite","email.import","brand.read_site","brand.read_catalog","brand.read_history","brand.read_ads","brand.read_reviews","brand.write_book")'
+          '("email.rewrite","email.import","brand.read_site","brand.read_catalog","brand.read_history","brand.read_ads","brand.read_reviews","brand.write_book","brand.read_guidelines")'
         ]
       ])
     }
@@ -106,7 +106,8 @@ describe('tenantsWithDueJobs', () => {
       'brand.read_history',
       'brand.read_ads',
       'brand.read_reviews',
-      'brand.write_book'
+      'brand.write_book',
+      'brand.read_guidelines'
     ])
   })
 

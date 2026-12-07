@@ -7,14 +7,18 @@ import { formatBytes } from '@/features/email-import/limits'
 import { formatBrandDate } from '@/lib/brand-time'
 import { removeGuidelineFile, uploadGuidelineFile } from './actions'
 import { GuidelineInput } from './guideline-input'
-import { guidelineLimits, type GuidelinesView } from './guidelines'
+import {
+  guidelineLimits,
+  readingWords,
+  type GuidelinesView
+} from './guidelines'
 
 /**
  * BDI-004: Brand guidelines on the Brand page. The owner (or an admin, as
  * the commands) uploads the PDF his designer made and removes old ones;
  * staff see the same list without Upload or Remove. The files are kept
- * private. They are not read yet (reading them into the Brand book is the
- * next part), and the card says so.
+ * private. BDI-004b: the AI reads them after each change, and the card
+ * says where that read stands.
  */
 
 function Thumb() {
@@ -56,7 +60,7 @@ export function GuidelinesCard({
               {title}
             </h2>
             <p className="type-body text-[var(--stone)]">
-              {`The PDF your designer made: logo rules, colors, fonts and voice. It stays private to your workspace. ${assistant} does not read it yet: that comes in the next update.`}
+              {`The PDF your designer made: logo rules, colors, fonts and voice. It stays private to your workspace. ${assistant} reads what it says about your voice, your customers and what you sell. Colors, fonts and logo rules are not read from it yet.`}
             </p>
           </div>
           {!view ? (
@@ -99,6 +103,17 @@ export function GuidelinesCard({
                   ))}
                 </RowList>
               )}
+              {view.reading && view.files.length ? (
+                <p className="type-body" role="status">
+                  {readingWords(
+                    view.reading,
+                    assistant,
+                    view.reading.state === 'read'
+                      ? formatBrandDate(view.reading.at, timezone)
+                      : null
+                  )}
+                </p>
+              ) : null}
               {editor && full ? (
                 <p className="type-body text-[var(--stone)]">
                   {`You have ${guidelineLimits.files} files, the most we keep. Remove one to upload another.`}

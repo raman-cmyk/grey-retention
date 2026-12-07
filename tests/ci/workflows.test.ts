@@ -435,7 +435,17 @@ describe('CI workflows', () => {
     expect(peek).toBeLessThan(
       text.indexOf("call '/api/internal/onboarding/readers' run.json ")
     )
-    expect(text).toContain('if [ "$waiting" = "0" ]; then exit 0; fi')
+    expect(text.match(/if \[ "\$waiting" != "0" \]; then/g)).toHaveLength(2)
+    // BDI-004b: the guidelines PDFs, asked for the same way.
+    const guidelines = text.indexOf(
+      "call '/api/internal/onboarding/guidelines?peek=1' "
+    )
+    expect(guidelines).toBeGreaterThan(peek)
+    expect(guidelines).toBeLessThan(
+      text.indexOf(
+        "call '/api/internal/onboarding/guidelines' guidelines-run.json 135"
+      )
+    )
     expect(text.match(/secrets\.CRON_SECRET/g)).toHaveLength(1)
   })
 
@@ -474,7 +484,7 @@ describe('CI workflows', () => {
   it('tries each scheduled call once more after 2 minutes and says the app’s error (CI-005)', () => {
     const scheduled = [
       ['scheduled-jobs.yml', 7],
-      ['onboarding-readers.yml', 10],
+      ['onboarding-readers.yml', 22],
       ['inbox-tagging.yml', 6],
       ['inbox-screenshots.yml', 30],
       ['klaviyo-results.yml', 10],

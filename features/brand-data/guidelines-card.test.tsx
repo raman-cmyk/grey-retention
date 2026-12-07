@@ -15,7 +15,11 @@ vi.mock('./actions', () => ({
 
 import { removeGuidelineFile, uploadGuidelineFile } from './actions'
 import { GuidelinesCard } from './guidelines-card'
-import { guidelineLimits, type GuidelineFile } from './guidelines'
+import {
+  guidelineLimits,
+  type GuidelineFile,
+  type GuidelinesReading
+} from './guidelines'
 
 afterEach(() => {
   cleanup()
@@ -29,10 +33,14 @@ const file = (n: number): GuidelineFile => ({
   bytes: 1536 * 1024,
   addedAt: '2026-12-01T10:00:00Z'
 })
-const card = (files: GuidelineFile[] | null, editor = true) =>
+const card = (
+  files: GuidelineFile[] | null,
+  editor = true,
+  reading: GuidelinesReading | null = null
+) =>
   render(
     <GuidelinesCard
-      view={files && { files }}
+      view={files && { files, reading }}
       editor={editor}
       assistant="GROS"
       timezone="UTC"
@@ -40,9 +48,37 @@ const card = (files: GuidelineFile[] | null, editor = true) =>
   )
 
 describe('GuidelinesCard (BDI-004)', () => {
-  it('lists the files and says honestly that they are not read yet', () => {
+  it('says where the read of the files stands (BDI-004b)', () => {
+    card([file(1)], true, { state: 'waiting' })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'GROS is reading your guidelines. This takes up to 15 minutes.'
+    )
+    cleanup()
+    card([file(1)], false, {
+      state: 'read',
+      at: '2026-12-02T09:00:00Z',
+      findings: 6
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'GROS read your guidelines on Dec 2, 2026 and learned 6 things about your voice, customers and products. They go into your Brand book.'
+    )
+    cleanup()
+    card([file(1)], true, { state: 'not_read', reason: 'no_model' })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      "Not read yet: GROS's AI reader is not turned on for this workspace."
+    )
+    cleanup()
+    // Nothing to say with no files, or before any read.
+    card([], true, { state: 'waiting' })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('lists the files and says honestly what is read from them', () => {
     card([file(1), file(2)])
-    expect(screen.getByText(/GROS does not read it yet/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Colors, fonts and logo rules are not read from it yet/)
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.getByText('Guide 1.pdf')).toBeInTheDocument()
     expect(
       screen.getByText(/1 page · 1\.5 MB · Added Dec 1/)

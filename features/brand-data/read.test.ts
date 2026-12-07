@@ -332,32 +332,67 @@ describe('readDesign (BDI-003)', () => {
 })
 
 describe('readGuidelines (BDI-004)', () => {
-  it('lists the workspace files, newest first', async () => {
-    const session = db(() => ({
-      data: [
-        {
-          id: 'f1',
-          name: 'Guide.pdf',
-          pages: 12,
-          bytes: 900,
-          created_at: '2026-12-01T10:00:00Z'
-        }
-      ],
-      error: null
-    }))
+  const files = [
+    {
+      id: 'f1',
+      name: 'Guide.pdf',
+      pages: 12,
+      bytes: 900,
+      created_at: '2026-12-01T10:00:00Z'
+    }
+  ]
+  const listed = [
+    {
+      id: 'f1',
+      name: 'Guide.pdf',
+      pages: 12,
+      bytes: 900,
+      addedAt: '2026-12-01T10:00:00Z'
+    }
+  ]
+  it('lists the workspace files, newest first, with where their read stands (BDI-004b)', async () => {
+    const session = db((call) =>
+      call.table === 'job_runs'
+        ? {
+            data: [
+              {
+                status: 'succeeded',
+                updated_at: '2026-12-02T09:00:00Z',
+                checkpoint: { state: 'ready', files: 1, findings: 5 }
+              }
+            ],
+            error: null
+          }
+        : { data: files, error: null }
+    )
     expect(await readGuidelines(session.client, tenant)).toEqual({
-      files: [
-        {
-          id: 'f1',
-          name: 'Guide.pdf',
-          pages: 12,
-          bytes: 900,
-          addedAt: '2026-12-01T10:00:00Z'
-        }
-      ]
+      files: listed,
+      reading: { state: 'read', at: '2026-12-02T09:00:00Z', findings: 5 }
     })
     expect(session.calls[0]!.table).toBe('brand_guideline_files')
     expect(has(session.calls[0]!, 'eq', 'tenant_id', tenant)).toBe(true)
+    expect(session.calls[1]!.table).toBe('job_runs')
+    expect(has(session.calls[1]!, 'eq', 'tenant_id', tenant)).toBe(true)
+    expect(has(session.calls[1]!, 'eq', 'kind', 'brand.read_guidelines')).toBe(
+      true
+    )
+  })
+
+  it('still lists the files when the read of the job fails or there is none', async () => {
+    const failed = db((call) =>
+      call.table === 'job_runs'
+        ? { data: null, error: { code: '42501' } }
+        : { data: files, error: null }
+    )
+    expect(await readGuidelines(failed.client, tenant)).toEqual({
+      files: listed,
+      reading: null
+    })
+    const none = db(() => ({ data: [], error: null }))
+    expect(await readGuidelines(none.client, tenant)).toEqual({
+      files: [],
+      reading: null
+    })
   })
 
   it('gives null when the read fails', async () => {
