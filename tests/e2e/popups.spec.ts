@@ -76,7 +76,7 @@ test('POP-001 admin checks, saves, publishes, archives and restores a template',
     timeout: 20_000
   })
   const versions = page.getByRole('list', { name: 'Saved versions' })
-  await expect(versions.getByText('Version 1')).toBeVisible()
+  await expect(versions.getByText(/^Version 1/)).toBeVisible()
   await expect(
     page.getByText('Not published: brand owners do not see this style yet.')
   ).toBeVisible()
