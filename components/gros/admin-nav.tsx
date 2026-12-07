@@ -2,6 +2,7 @@ import type { Route } from 'next'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import {
   Building2,
+  Coins,
   Inbox,
   LayoutDashboard,
   LayoutGrid,
@@ -9,6 +10,10 @@ import {
   LogOut,
   MessageSquareCode,
   PanelTop,
+  PlugZap,
+  ScrollText,
+  ShieldCheck,
+  Users,
   Wrench,
   type LucideIcon
 } from 'lucide-react'
@@ -56,7 +61,8 @@ export const adminNavGroups = [
         label: 'Stores',
         href: '/admin/clients',
         icon: Building2
-      }
+      },
+      { key: 'users', label: 'Users', href: '/admin/users', icon: Users }
     ]
   },
   {
@@ -96,6 +102,30 @@ export const adminNavGroups = [
         label: 'Operations',
         href: '/admin/operations',
         icon: Wrench
+      },
+      {
+        key: 'ai',
+        label: 'AI cost',
+        href: '/admin/ai',
+        icon: Coins
+      },
+      {
+        key: 'klaviyo',
+        label: 'Klaviyo health',
+        href: '/admin/klaviyo',
+        icon: PlugZap
+      },
+      {
+        key: 'log',
+        label: 'Admin log',
+        href: '/admin/log',
+        icon: ScrollText
+      },
+      {
+        key: 'team',
+        label: 'Admin team',
+        href: '/admin/team',
+        icon: ShieldCheck
       }
     ]
   }

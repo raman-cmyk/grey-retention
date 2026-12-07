@@ -20,15 +20,45 @@ export const adminAreas: { built: Area[]; planned: Area[] } = {
       details: ['Inbox tasks', 'Brand directory'],
       href: '/admin/inbox',
       label: 'Open inbox'
+    },
+    {
+      title: 'Stores',
+      details: ['Every store, its people and invites', 'Create a store'],
+      href: '/admin/clients',
+      label: 'Open stores'
+    },
+    {
+      title: 'Users',
+      details: ['Anyone with an account', 'Add to a store'],
+      href: '/admin/users',
+      label: 'Open users'
+    },
+    {
+      title: 'Admin team',
+      details: ['Invite admins', 'Roles'],
+      href: '/admin/team',
+      label: 'Open admin team'
+    },
+    {
+      title: 'Admin log',
+      details: ['Every admin action'],
+      href: '/admin/log',
+      label: 'Open admin log'
+    },
+    {
+      title: 'AI cost',
+      details: ['Spend per store, job and model', 'Daily cap'],
+      href: '/admin/ai',
+      label: 'Open AI cost'
+    },
+    {
+      title: 'Klaviyo health',
+      details: ['Keys, history reads and drafts per store'],
+      href: '/admin/klaviyo',
+      label: 'Open Klaviyo health'
     }
   ],
   planned: [
-    {
-      title: 'Clients',
-      details: ['Workspaces, their stores and usage'],
-      href: '/admin/clients',
-      label: 'Open clients'
-    },
     {
       title: 'Prompts',
       details: ['Prompt versions and model settings'],
