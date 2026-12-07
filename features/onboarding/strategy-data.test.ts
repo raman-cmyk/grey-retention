@@ -24,7 +24,11 @@ const reads = vi.hoisted(() => ({
   timezone: vi.fn(),
   corrections: vi.fn(),
   sendTimes: vi.fn(),
-  offerPercents: vi.fn()
+  offerPercents: vi.fn(),
+  design: vi.fn()
+}))
+vi.mock('@/features/brand-data/design-store', () => ({
+  readDesignPreferences: reads.design
 }))
 vi.mock('@/features/strategy/offer-memory', () => ({
   readOfferPercents: reads.offerPercents
@@ -565,6 +569,10 @@ describe('onboardedStrategyData (ONB-057a)', () => {
     reads.corrections.mockResolvedValue([])
     reads.sendTimes.mockResolvedValue(null)
     reads.offerPercents.mockResolvedValue(new Map())
+    reads.design.mockResolvedValue({
+      prefs: { style: 'auto', photos: 'auto', textEmails: 'auto' },
+      saved: false
+    })
     catalogStatus = { data: { live: true }, error: null }
     reads.timezone.mockResolvedValue('America/New_York')
     reads.catalog.mockResolvedValue(parts().catalog)
@@ -575,6 +583,19 @@ describe('onboardedStrategyData (ONB-057a)', () => {
       countrySource: 'saved',
       dates: parts().keyDates
     })
+  })
+
+  it('plans no text email when the owner chose Never, and as before when the read fails (BDI-003)', async () => {
+    expect((await load()).plan.noTextEmails).toBeUndefined()
+    reads.design.mockResolvedValueOnce({
+      prefs: { style: 'auto', photos: 'auto', textEmails: 'never' },
+      saved: true
+    })
+    expect((await load()).plan.noTextEmails).toBe(true)
+    expect(reads.design).toHaveBeenCalledWith(expect.anything(), tenantId)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    reads.design.mockRejectedValueOnce({ code: '42501' })
+    expect((await load()).plan.noTextEmails).toBeUndefined()
   })
 
   it('reads only this workspace and plans from it', async () => {

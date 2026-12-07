@@ -22,6 +22,7 @@ import {
   codeSectionPlan,
   copyPlan,
   planSections,
+  sectionDesign,
   seedVariants,
   type SectionPlan
 } from './sections'
@@ -577,6 +578,7 @@ export async function sectionsStep(
       ...(planned.offer ? { offerCode: planned.offer.code } : {})
     }
   })
+  const design = sectionDesign(store.design)
   const base = {
     industry: store.industry,
     slot: {
@@ -586,7 +588,9 @@ export async function sectionsStep(
       offer: !!planned.offer
     },
     allowed,
-    library: seedVariants
+    library: seedVariants,
+    // BDI-003: the owner's design choices, when he made any.
+    ...(design ? { design } : {})
   }
   // DST-002b: Copy or Remix from the inbox email picked for it, else Scratch.
   const chosen = await chooseReference(

@@ -10,7 +10,7 @@ A popup is the small sign-up window a visitor sees on a store's website ("Pick 3
 | `/popups`            | Brand owner    | **Popups**: pick a published style, get a popup made from the brand kit, edit it, publish it, copy the install line, see views and sign-ups. |
 | The storefront embed | Visitors       | One `<script>` tag on the store's website shows the published popup inside a sandboxed frame and sends sign-ups to GROS.                     |
 
-Code: `features/popups/` (compiler, renderer, runtime, loader, storefront answers, actions, reads), `app/(admin)/admin/popups`, `app/(gros)/popups`, `app/api/popups/v1/**`, migration `supabase/migrations/20260914090123_popup_library.sql`, tests `supabase/tests/popup_library.test.sql` and `features/popups/*.test.ts`.
+Code: `features/popups/` (compiler, renderer, runtime, loader, storefront answers, actions, reads), `app/(admin)/admin/popups`, `app/(gros)/popups`, `app/api/popups/v1/**`, migration `supabase/migrations/20260914090124_popup_library.sql`, tests `supabase/tests/popup_library.test.sql` and `features/popups/*.test.ts`.
 
 ## How to add a template (admin)
 
@@ -91,4 +91,4 @@ f. **No uploaded JavaScript** in v1. The only interaction is the reviewed "revea
 g. **Counts** are from deduplicated events; demo and preview frames never count.
 h. **Generated database types were not regenerated** (no Docker in the build session): `features/popups/data.ts` reaches the new tables through a local untyped cast `untyped(db)`. Run `pnpm supabase:types`, then `pnpm format`, after the migration is merged, and replace the cast.
 i. **pgTAP tests** (`supabase/tests/popup_library.test.sql`, 112 checks) run in CI's Database workflow, not locally in the build session.
-j. **Migration number.** `20260914090123_popup_library.sql` is provisional. Right before merging, rename it to the next number after the newest on `main` and re-run `test:db` (D24).
+j. **Migration number.** `20260914090124_popup_library.sql` is provisional. Right before merging, rename it to the next number after the newest on `main` and re-run `test:db` (D24).

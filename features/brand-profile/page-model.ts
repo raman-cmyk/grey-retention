@@ -4,8 +4,13 @@ import { campaignWorkspace } from '@/features/campaigns/data'
 import { createClient } from '@/lib/supabase/server'
 import { listCorrections } from '@/features/onboarding/brand-book-corrections'
 import type { CoverageInput } from '@/features/brand-data/coverage'
+import type { DesignView } from '@/features/brand-data/design'
 import type { ExamplesView } from '@/features/brand-data/examples'
-import { readCoverage, readExamples } from '@/features/brand-data/read'
+import {
+  readCoverage,
+  readDesign,
+  readExamples
+} from '@/features/brand-data/read'
 import { brandBookView, type BookRow, type BrandBookView } from './book-view'
 import {
   rewriteState,
@@ -83,7 +88,9 @@ export type BrandPageView =
       /** BDI-002: the Example emails card; null when unreadable. */
       examples: ExamplesView | null
       /** BDI-002: the owner or an admin marks examples (as the command). */
-      exampleEditor: boolean
+      brandEditor: boolean
+      /** BDI-003: the Design preferences card; null when unreadable. */
+      design: DesignView | null
     }
 
 type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>
@@ -132,7 +139,7 @@ export async function brandPage(): Promise<BrandPageView> {
   if (!data || !db) return unavailable(owner)
   const t = context.tenantId
   const bookRead = latestBook(db, t)
-  const [profile, events, book, rewrite, coverage, examples] =
+  const [profile, events, book, rewrite, coverage, examples, design] =
     await Promise.all([
       brandProfileData(t, data.brand),
       db
@@ -148,7 +155,8 @@ export async function brandPage(): Promise<BrandPageView> {
         t,
         bookRead.then((b) => b.row?.content ?? null)
       ),
-      readExamples(db, t)
+      readExamples(db, t),
+      readDesign(db, t)
     ])
   const rows = profile?.sections ?? []
   return {
@@ -205,10 +213,12 @@ export async function brandPage(): Promise<BrandPageView> {
         never: examples.examples.filter(
           (e) => e.verdict === 'never' && e.use === 'used'
         ).length
-      }
+      },
+      design
     },
     examples,
-    exampleEditor: ['owner', 'admin'].includes(context.tenantRole)
+    design,
+    brandEditor: ['owner', 'admin'].includes(context.tenantRole)
   }
 }
 

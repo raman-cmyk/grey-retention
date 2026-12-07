@@ -54,7 +54,11 @@ const full: CoverageInput = {
   sources: ['ads', 'catalog', 'klaviyo_history', 'reviews', 'site'],
   owner: { positioning: 'approved', voice: 'approved' },
   book: { voice: 3, customersWho: 2 },
-  examples: { likes: 2, never: 1 }
+  examples: { likes: 2, never: 1 },
+  design: {
+    prefs: { style: 'pictures', photos: 'framed', textEmails: 'auto' },
+    saved: true
+  }
 }
 
 const items = (input: CoverageInput, name?: string) =>
@@ -249,6 +253,52 @@ describe('example emails (BDI-002)', () => {
       fix: { href: '/brand#examples', label: 'Add' }
     })
     expect(items({ ...empty, examples: null }).examples).toMatchObject({
+      state: 'missing',
+      detail: 'Could not be read just now'
+    })
+  })
+})
+
+describe('design preferences (BDI-003)', () => {
+  it('is found once saved, with the choices in words', () => {
+    expect(
+      items({
+        ...empty,
+        design: {
+          prefs: { style: 'words', photos: 'full', textEmails: 'never' },
+          saved: true
+        }
+      }).design_preferences
+    ).toMatchObject({
+      state: 'found',
+      detail: 'Words first, main photo edge to edge, no text emails',
+      fix: null
+    })
+    expect(
+      items({
+        ...empty,
+        design: {
+          prefs: { style: 'auto', photos: 'auto', textEmails: 'auto' },
+          saved: true
+        }
+      }).design_preferences
+    ).toMatchObject({ state: 'found', detail: 'Saved: GROS chooses' })
+  })
+
+  it('is missing until saved, with Choose, and says when it could not be read', () => {
+    expect(
+      items({
+        ...empty,
+        design: {
+          prefs: { style: 'auto', photos: 'auto', textEmails: 'auto' },
+          saved: false
+        }
+      }).design_preferences
+    ).toMatchObject({
+      state: 'missing',
+      fix: { href: '/brand#design', label: 'Choose' }
+    })
+    expect(items({ ...empty, design: null }).design_preferences).toMatchObject({
       state: 'missing',
       detail: 'Could not be read just now'
     })

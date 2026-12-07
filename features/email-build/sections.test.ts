@@ -7,10 +7,14 @@ import { blockTypes, type BlockType } from '@/features/blocks/catalog'
 import { emailHeight } from '@/features/blocks/heights'
 import { emailTypes } from '@/features/strategy/plan'
 import {
+  byStyle,
   checkSections,
   codeSectionPlan,
+  designRule,
+  sectionDesign,
   copyPlan,
   planSections,
+  productNeed,
   searchVariants,
   sectionPlannerAgent,
   sectionsHeight,
@@ -506,5 +510,110 @@ describe('the email’s height (DST-007)', () => {
     )
     expect(grid.variants[0].height).toBe(443)
     expect(sectionPlannerAgent.instructions).toMatch(/about 1800 to 2400 px/)
+  })
+})
+
+describe('the owner’s design preferences (BDI-003)', () => {
+  const every: BlockType[] = [...blockTypes]
+
+  it('puts the sections he wants to lead first, and leaves photo grids out of words first', () => {
+    const more: BlockType[] = ['review_strip', 'ugc_grid', 'founder_note']
+    expect(byStyle(more, 'pictures')).toEqual([
+      'ugc_grid',
+      'review_strip',
+      'founder_note'
+    ])
+    // Words first keeps the photo-only sections, last (only when needed).
+    expect(byStyle(more, 'words')).toEqual([
+      'review_strip',
+      'founder_note',
+      'ugc_grid'
+    ])
+    expect(byStyle(more, 'balanced')).toEqual(more)
+    expect(byStyle(more, undefined)).toEqual(more)
+  })
+
+  it('draws a photo hero in the safe plan for pictures first or edge to edge, when one fits', () => {
+    const hero = (design: SectionInput['design']) =>
+      codeSectionPlan(input({ allowed: every, design })).sections[1]!.family
+    expect(hero(undefined)).toBe('hero_product')
+    expect(hero({ style: 'pictures' })).toBe('hero_image')
+    expect(hero({ photos: 'full' })).toBe('hero_image')
+    expect(hero({ style: 'words' })).toBe('hero_product')
+    // Words first wins over edge to edge: smaller photos.
+    expect(hero({ style: 'words', photos: 'full' })).toBe('hero_product')
+    // No lifestyle photo (hero_image not allowed): the product hero stays.
+    expect(
+      codeSectionPlan(
+        input({
+          allowed: every.filter((f) => f !== 'hero_image'),
+          design: { style: 'pictures' }
+        })
+      ).sections[1]!.family
+    ).toBe('hero_product')
+  })
+
+  it('keeps every email as long as before, with its products, and passes the checks', () => {
+    const families = (i: SectionInput) =>
+      codeSectionPlan(i).sections.map((s) => s.family)
+    const showsProduct = (list: BlockType[]) =>
+      list.some((f) => (productNeed[f] ?? 0) > 0)
+    for (const emailType of emailTypes)
+      for (const products of [0, 1, 2, 3])
+        for (const design of [
+          { style: 'pictures' },
+          { style: 'words' },
+          { style: 'balanced' },
+          { photos: 'full' },
+          { style: 'words', photos: 'full' }
+        ] as const) {
+          const slot = { ...input().slot, emailType, products }
+          const plain = input({ allowed: every, slot })
+          const chosen = input({ allowed: every, slot, design })
+          const before = families(plain)
+          const after = families(chosen)
+          const at = `${emailType}, ${products} products, ${JSON.stringify(design)}`
+          expect(
+            checkSections(codeSectionPlan(chosen).sections, chosen),
+            at
+          ).toEqual([])
+          if (sectionsHeight(before) >= emailHeight.min)
+            expect(sectionsHeight(after), at).toBeGreaterThanOrEqual(
+              emailHeight.min
+            )
+          if (showsProduct(before)) expect(showsProduct(after), at).toBe(true)
+        }
+  })
+
+  it('tells the planner his choices in fixed words, only when he made one', () => {
+    expect(designRule(undefined)).toEqual([])
+    expect(designRule({ style: 'pictures', photos: 'full' })).toEqual([
+      expect.stringContaining('pictures first'),
+      expect.stringContaining('edge to edge')
+    ])
+    expect(sectionPlannerAgent.instructions).toContain('ownerDesign')
+    const task = JSON.parse(
+      sectionPlannerAgent.task({
+        input: input({ design: { style: 'words' } }),
+        variants: [],
+        problems: []
+      })
+    )
+    expect(task.ownerDesign).toEqual([expect.stringContaining('words first')])
+    expect(
+      JSON.parse(
+        sectionPlannerAgent.task({ input: input(), variants: [], problems: [] })
+      ).ownerDesign
+    ).toBeUndefined()
+  })
+
+  it('reads only the choices he made', () => {
+    expect(sectionDesign(undefined)).toBeNull()
+    expect(
+      sectionDesign({ style: 'auto', photos: 'auto', textEmails: 'never' })
+    ).toBeNull()
+    expect(
+      sectionDesign({ style: 'words', photos: 'framed', textEmails: 'auto' })
+    ).toEqual({ style: 'words', photos: 'framed' })
   })
 })
