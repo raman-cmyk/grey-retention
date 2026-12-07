@@ -449,3 +449,32 @@ describe('a hero the design studio drew (DST-006a)', () => {
     expect(html).not.toMatch(/\{\{|\{%/)
   })
 })
+
+describe('the main photo as the owner chose (BDI-003)', () => {
+  const photo = (html: string) =>
+    html.slice(html.indexOf('data-block="hero_image"')).split('</tr>')[0]!
+  it('runs edge to edge by default, and inset with the picture corners when framed', () => {
+    const plain = photo(
+      renderEmail({ blocks: [sampleBlocks.hero_image], brand: sampleBrand })
+    )
+    expect(plain).toContain('padding:0;')
+    expect(plain).toContain('width="600"')
+    const framed = photo(
+      renderEmail({
+        blocks: [sampleBlocks.hero_image],
+        brand: { ...sampleBrand, photos: 'framed' }
+      })
+    )
+    expect(framed).not.toContain('padding:0;')
+    expect(framed).not.toContain('width="600"')
+    expect(framed).toContain('border-radius:')
+    expect(
+      renderEmail({
+        blocks: [sampleBlocks.hero_image],
+        brand: { ...sampleBrand, photos: 'full' }
+      })
+    ).toBe(
+      renderEmail({ blocks: [sampleBlocks.hero_image], brand: sampleBrand })
+    )
+  })
+})

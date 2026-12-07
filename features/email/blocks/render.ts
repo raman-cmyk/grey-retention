@@ -472,15 +472,33 @@ const renderers: Renderers = {
   hero_image: (c, ctx) =>
     c.picture
       ? studioHero('hero_image', c, ctx)
-      : row(
-          ctx,
-          'hero_image',
-          linked(c.url, image(c.image, c.alt, EMAIL_WIDTH, ctx)),
-          {
-            padding: '0',
-            pad: false
-          }
-        ) +
+      : // BDI-003: the owner's "with space around them": inset, with the
+        // picture corners; else edge to edge, as before.
+        (ctx.brand.photos === 'framed'
+          ? row(
+              ctx,
+              'hero_image',
+              linked(
+                c.url,
+                image(
+                  c.image,
+                  c.alt,
+                  ctx.theme.inner,
+                  ctx,
+                  `border-radius:${ctx.theme.radius}`
+                )
+              ),
+              { padding: `${ctx.theme.sp(24)}px ${ctx.theme.pad}px 0` }
+            )
+          : row(
+              ctx,
+              'hero_image',
+              linked(c.url, image(c.image, c.alt, EMAIL_WIDTH, ctx)),
+              {
+                padding: '0',
+                pad: false
+              }
+            )) +
         row(
           ctx,
           'hero_image',

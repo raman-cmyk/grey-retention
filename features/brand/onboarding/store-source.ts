@@ -41,6 +41,8 @@ import {
   type OwnerExamples
 } from '@/features/brand/data/examples'
 import { readEmailExamples } from '@/features/brand/data/examples-store'
+import type { DesignPreferences } from '@/features/brand/data/design'
+import { readDesignPreferences } from '@/features/brand/data/design-store'
 import { founderVoice } from '@/features/email/letter/voice/profile'
 import {
   readVoiceSamples,
@@ -136,6 +138,8 @@ export type OwnStoreParts = {
    * history the writers read (same account).
    */
   ownerExamples?: OwnerExamples | null
+  /** BDI-003: the owner's design preferences; null or missing: GROS chooses. */
+  design?: DesignPreferences | null
   /**
    * REL-ONB2 part c: the lifestyle photos the Site reader kept (ONB-059b,
    * `brand_photos`) and the website they were read from.
@@ -282,7 +286,11 @@ export function storeFrom(parts: OwnStoreParts): Store {
         logo: emailLogo(logos?.onLight),
         logoOnDark: emailLogo(logos?.onDark)
       }),
-      tokens: givenTokens(tokens)
+      tokens: givenTokens(tokens),
+      // BDI-003: how the main photo sits, when the owner chose.
+      ...(parts.design && parts.design.photos !== 'auto'
+        ? { photos: parts.design.photos }
+        : {})
     },
     tokens,
     industry,
@@ -299,6 +307,7 @@ export function storeFrom(parts: OwnStoreParts): Store {
     ...voiceOf(parts.voice, [name, ...products.map((p) => p.title)]),
     ...neverWordsOf(parts.neverWords, facts),
     ...(parts.ownerExamples ? { ownerExamples: parts.ownerExamples } : {}),
+    ...(parts.design ? { design: parts.design } : {}),
     // Pick #3: the website's own fonts (`brandFonts` keeps only those of a
     // live read of the current website; the sample store has none).
     ...(parts.fonts?.length
@@ -403,7 +412,8 @@ export function ownStoreSource(db: Db): StoreSource {
         examples,
         sitePhotos,
         fonts,
-        tokens
+        tokens,
+        design
       ] = await Promise.all([
         workspaceTimezone(db, tenantId),
         listCatalog(db, tenantId, { featurableOnly: true, synthetic: !live }),
@@ -472,7 +482,16 @@ export function ownStoreSource(db: Db): StoreSource {
             code: String((error as { code?: unknown })?.code ?? 'unknown')
           })
           return null
-        })
+        }),
+        // BDI-003: optional; without them GROS chooses, as before.
+        readDesignPreferences(db, tenantId)
+          .then((d) => (d.saved ? d.prefs : null))
+          .catch((error: unknown) => {
+            logger.warn('Design preferences unreadable for the email', {
+              code: String((error as { code?: unknown })?.code ?? 'unknown')
+            })
+            return null
+          })
       ])
       if (profile.error) throw profile.error
       if (kit.error) throw kit.error
@@ -521,7 +540,8 @@ export function ownStoreSource(db: Db): StoreSource {
             : null,
         sitePhotos,
         fonts,
-        tokens
+        tokens,
+        design
       })
     }
   }

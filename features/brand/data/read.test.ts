@@ -7,6 +7,7 @@ import {
   countedFindings,
   readCoverage,
   readCoverageInput,
+  readDesign,
   readExamples
 } from './read'
 
@@ -292,6 +293,39 @@ describe('readExamples (BDI-002)', () => {
         : { data: [], error: null }
     )
     expect(await readExamples(client, tenant)).toBeNull()
+    expect(String(warn.mock.calls[0]![0])).toContain('"code":"42501"')
+  })
+})
+
+describe('readDesign (BDI-003)', () => {
+  it('gives the saved choices, or the defaults unsaved when there is no row', async () => {
+    const saved = db(() => ({
+      data: {
+        style: 'words',
+        photos: 'full',
+        text_emails: 'auto',
+        revision: 3
+      },
+      error: null
+    }))
+    expect(await readDesign(saved.client, tenant)).toEqual({
+      prefs: { style: 'words', photos: 'full', textEmails: 'auto' },
+      saved: true,
+      revision: 3
+    })
+    expect(has(saved.calls[0]!, 'eq', 'tenant_id', tenant)).toBe(true)
+    const none = db(() => ({ data: null, error: null }))
+    expect(await readDesign(none.client, tenant)).toEqual({
+      prefs: { style: 'auto', photos: 'auto', textEmails: 'auto' },
+      saved: false,
+      revision: 0
+    })
+  })
+
+  it('gives null, and logs only a code, when the read fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { client } = db(() => ({ data: null, error: { code: '42501' } }))
+    expect(await readDesign(client, tenant)).toBeNull()
     expect(String(warn.mock.calls[0]![0])).toContain('"code":"42501"')
   })
 })

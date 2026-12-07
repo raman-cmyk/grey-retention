@@ -7,7 +7,8 @@ const supabase = vi.hoisted(() => ({ createClient: vi.fn() }))
 const profile = vi.hoisted(() => ({ brandProfileData: vi.fn() }))
 const brandData = vi.hoisted(() => ({
   readCoverage: vi.fn(),
-  readExamples: vi.fn()
+  readExamples: vi.fn(),
+  readDesign: vi.fn()
 }))
 vi.mock('@/features/campaigns/data', () => workspace)
 vi.mock('@/lib/supabase/server', () => supabase)
@@ -73,6 +74,7 @@ beforeEach(() => {
   })
   brandData.readCoverage.mockResolvedValue(null)
   brandData.readExamples.mockResolvedValue(null)
+  brandData.readDesign.mockResolvedValue(null)
   profile.brandProfileData.mockResolvedValue({
     sections: [],
     unavailable: false,
@@ -93,7 +95,7 @@ describe('brandPage', () => {
     )
     const view = await brandPage()
     if (view.state !== 'ready') throw new Error('not ready')
-    expect(view.coverage).toEqual({ ...input, examples: null })
+    expect(view.coverage).toEqual({ ...input, examples: null, design: null })
     const [, tenantId, content] = brandData.readCoverage.mock.calls[0]!
     expect(tenantId).toBe(tenant)
     expect(await content).toEqual(book.content)
@@ -118,9 +120,27 @@ describe('brandPage', () => {
     if (view.state !== 'ready') throw new Error('not ready')
     expect(view.coverage).toEqual({
       colors: 2,
-      examples: { likes: 1, never: 1 }
+      examples: { likes: 1, never: 1 },
+      design: null
     })
-    expect(view.exampleEditor).toBe(true)
+    expect(view.brandEditor).toBe(true)
+  })
+
+  it('reads the design preferences for their card and the checklist (BDI-003)', async () => {
+    const design = {
+      prefs: { style: 'words', photos: 'auto', textEmails: 'never' },
+      saved: true
+    }
+    brandData.readCoverage.mockResolvedValue({ colors: 2 })
+    brandData.readDesign.mockResolvedValue(design)
+    supabase.createClient.mockResolvedValue(
+      db({ brand_books: { data: [book], error: null } })
+    )
+    const view = await brandPage()
+    if (view.state !== 'ready') throw new Error('not ready')
+    expect(view.design).toEqual(design)
+    expect(view.coverage).toMatchObject({ design })
+    expect(brandData.readDesign).toHaveBeenCalledWith(expect.anything(), tenant)
   })
 
   it('still shows the page when the checklist cannot be read', async () => {

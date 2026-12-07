@@ -324,6 +324,8 @@ export function storeFingerprint(store: Store) {
   )
   const brand = { ...store.brand }
   delete brand.tokens
+  // BDI-003: the photo choice is read fresh by the design step, as tokens.
+  delete brand.photos
   return createHash('sha256')
     .update(
       canonical({

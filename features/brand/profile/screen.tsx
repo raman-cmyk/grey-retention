@@ -9,9 +9,10 @@ import { AppPage, CardRow, defaultAssistant } from '@/components/gros/nav'
 import { Status } from '@/components/gros/status'
 import { ErrorState } from '@/components/gros/states'
 import { brandAction } from './brand-actions'
-import { onboardingAction } from '@/features/brand/onboarding/actions'
 import { BrandDataCard } from '@/features/brand/data/card'
+import { DesignCard } from '@/features/brand/data/design-card'
 import { ExamplesCard } from '@/features/brand/data/examples-card'
+import { onboardingAction } from '@/features/brand/onboarding/actions'
 import { formatBrandDate, formatBrandDateTime } from '@/lib/brand-time'
 import { futureIso } from '@/lib/time'
 import { redoAllBrandSections } from './actions'
@@ -109,9 +110,14 @@ export function BrandScreen({
           />
           <ExamplesCard
             view={view.examples}
-            editor={view.exampleEditor}
+            editor={view.brandEditor}
             assistant={assistant}
             timezone={view.timezone}
+          />
+          <DesignCard
+            view={view.design}
+            editor={view.brandEditor}
+            assistant={assistant}
           />
           <ProfileCard
             owner={view.owner}

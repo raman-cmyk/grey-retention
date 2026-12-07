@@ -141,6 +141,16 @@ describe('the store a build started from (REL-STO)', () => {
     expect(progress.sections).toMatchObject({ store: storeFingerprint(s) })
   })
 
+  it('goes on when the owner changes his design preferences mid-build (BDI-003)', async () => {
+    const s = await store()
+    const now: Store = {
+      ...s,
+      brand: { ...s.brand, photos: 'framed' },
+      design: { style: 'words', photos: 'framed', textEmails: 'never' }
+    }
+    expect(storeFingerprint(now)).toBe(storeFingerprint(s))
+  })
+
   it('a build saved before this goes on as before (no store saved)', async () => {
     const progress = await savedUpTo('content')
     const older = { ...(progress.sections as Record<string, unknown>) }

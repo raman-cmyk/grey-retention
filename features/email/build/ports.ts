@@ -1,3 +1,4 @@
+import type { DesignPreferences } from '@/features/brand/data/design'
 import type { DesignTokens } from '@/features/email/design-engine/tokens'
 import type { FounderVoice } from '@/features/email/letter/voice/profile'
 import type { PastSubject } from './subject-traits'
@@ -97,6 +98,11 @@ export type Store = {
     likes: { subject: string | null; why: string }[]
     never: { subject: string | null; why: string }[]
   }
+  /**
+   * BDI-003: the owner's design preferences (what leads, the main photo,
+   * text emails). Absent when he saved none: GROS chooses, as before.
+   */
+  design?: DesignPreferences
   /**
    * PIC-26 part 2: the subjects the store sent and how they were opened
    * (its Klaviyo history, `pastSubjects`), for the subject line lab.

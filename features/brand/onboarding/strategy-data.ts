@@ -1,4 +1,5 @@
 import 'server-only'
+import { readDesignPreferences } from '@/features/brand/data/design-store'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   planningKeyDates,
@@ -85,6 +86,8 @@ export type OnboardedParts = {
    * by campaign id (`readOfferPercents`); missing: none known.
    */
   offerPercents?: ReadonlyMap<string, number>
+  /** BDI-003: the owner chose "Never" for text emails. */
+  noTextEmails?: boolean
 }
 
 /** The store's own date of a moment (a launch at 02:00 UTC may be the day before). */
@@ -258,7 +261,8 @@ export function strategyFrom(
       audiences: fromHistory.audiences,
       blackouts: [],
       existing: fromHistory.existing,
-      ...(fromHistory.saleOffers ? { saleOffers: fromHistory.saleOffers } : {})
+      ...(fromHistory.saleOffers ? { saleOffers: fromHistory.saleOffers } : {}),
+      ...(parts.noTextEmails ? { noTextEmails: true } : {})
     }
   }
 }
@@ -308,20 +312,26 @@ export function onboardedStrategyData(
         synthetic: !history.live
       })
       if (catalog.length === 0) return fallback.load({ tenantId, start })
-      const [findings, corrections, profile, sendTimes] = await Promise.all([
-        listFindings(db, tenantId, { topic: 'offering' }),
-        listCorrections(db, tenantId),
-        db
-          .from('brand_profiles')
-          .select('brand_name')
-          .eq('tenant_id', tenantId)
-          .maybeSingle(),
-        // PICK-97: a failed read plans at the usual time, never not at all.
-        readSendTimes(db, tenantId, at).catch(() => {
-          logger.warn('Plan: send times unreadable; the usual time is used')
-          return null
-        })
-      ])
+      const [findings, corrections, profile, sendTimes, design] =
+        await Promise.all([
+          listFindings(db, tenantId, { topic: 'offering' }),
+          listCorrections(db, tenantId),
+          db
+            .from('brand_profiles')
+            .select('brand_name')
+            .eq('tenant_id', tenantId)
+            .maybeSingle(),
+          // PICK-97: a failed read plans at the usual time, never not at all.
+          readSendTimes(db, tenantId, at).catch(() => {
+            logger.warn('Plan: send times unreadable; the usual time is used')
+            return null
+          }),
+          // BDI-003: a failed read plans as before (GROS chooses).
+          readDesignPreferences(db, tenantId).catch(() => {
+            logger.warn('Plan: design preferences unreadable; GROS chooses')
+            return null
+          })
+        ])
       if (profile.error) throw profile.error
       // PLN-040b: the offers GROS drafted for the sends already in
       // Klaviyo; a failed read plans as before (each sale starts low).
@@ -361,7 +371,8 @@ export function onboardedStrategyData(
           corrections,
           keyDates: keyDates.dates,
           sendTimes,
-          offerPercents
+          offerPercents,
+          noTextEmails: design?.prefs.textEmails === 'never'
         },
         start,
         at
