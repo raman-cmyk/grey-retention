@@ -13,10 +13,15 @@ describe('the admin Dashboard (UI-ADM)', () => {
         .map((l) => [l.textContent, l.getAttribute('href')])
     expect(links('Tools')).toEqual([
       ['Open operations', '/admin/operations'],
-      ['Open inbox', '/admin/inbox']
+      ['Open inbox', '/admin/inbox'],
+      ['Open stores', '/admin/clients'],
+      ['Open users', '/admin/users'],
+      ['Open admin team', '/admin/team'],
+      ['Open admin log', '/admin/log'],
+      ['Open AI cost', '/admin/ai'],
+      ['Open Klaviyo health', '/admin/klaviyo']
     ])
     expect(links('Not built yet')).toEqual([
-      ['Open clients', '/admin/clients'],
       ['Open prompts', '/admin/prompts'],
       ['Open templates', '/admin/templates']
     ])
