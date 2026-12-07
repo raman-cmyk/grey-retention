@@ -1,0 +1,271 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { logger } from '@/lib/logger'
+import type { Database } from '@/lib/supabase/database.types'
+import { listCatalog } from '@/features/onboarding/catalog/read'
+import { photoLibrary } from '@/features/onboarding/photo-library'
+import { emailPhotoUrl } from '@/features/onboarding/site/photos'
+import type { SiteFont } from '@/features/onboarding/site/fonts'
+import { hostOf } from '@/features/onboarding/suggested-competitors'
+import {
+  countedRows,
+  emptyKnown,
+  shownFacts,
+  type FindingRow,
+  type Known,
+  type KnownImage
+} from './known'
+
+/**
+ * UI-BRAND-4: reads everything GROS has saved about the brand for the
+ * Brand page, with the member's own session (row rules decide). Each part
+ * is read by itself: one that fails is named in `unread` and shown as
+ * "could not be read", never as "nothing found". Logos, fonts and site
+ * photos count only while they come from the workspace's current website;
+ * a real store never shows the sample catalog.
+ */
+type Db = SupabaseClient<Database>
+
+const hex = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
+const fontName = /^[\p{L}\p{N} '-]{1,60}$/u
+const maxFindings = 500
+const maxCodes = 50
+
+const unique = (list: string[]) => [...new Set(list)]
+const https = (url: string | null | undefined) =>
+  url && url.startsWith('https://') ? url : null
+
+function fontUse(roles: readonly string[]) {
+  const heading = roles.includes('heading')
+  const body = roles.includes('body')
+  if (heading && body) return 'Headings and text'
+  return heading ? 'Headings' : body ? 'Text' : 'On your website'
+}
+
+export async function readKnown(db: Db, tenantId: string): Promise<Known> {
+  const unread: string[] = []
+  /** One part's read: its fallback, and its name in `unread`, when it fails. */
+  async function part<T, F = T>(
+    name: string,
+    fallback: F,
+    read: () => Promise<T>
+  ): Promise<T | F> {
+    try {
+      return await read()
+    } catch (error) {
+      unread.push(name)
+      logger.warn('Brand page part unreadable', {
+        part: name,
+        code: String((error as { code?: unknown })?.code ?? 'unknown')
+      })
+      return fallback
+    }
+  }
+  const one = async <R extends { data: unknown; error: unknown }>(
+    query: PromiseLike<R>
+  ): Promise<R['data']> => {
+    const result = await query
+    if (result.error) throw result.error
+    return result.data
+  }
+
+  const base = await part('brand', null, async () => {
+    const [profile, status] = await Promise.all([
+      one(
+        db
+          .from('brand_profiles')
+          .select('domain,synthetic')
+          .eq('tenant_id', tenantId)
+          .maybeSingle()
+      ),
+      one(
+        db
+          .from('catalog_status')
+          .select('live,updated_at')
+          .eq('tenant_id', tenantId)
+          .maybeSingle()
+      )
+    ])
+    return { profile, status }
+  })
+  if (!base) return { ...emptyKnown, unread: ['brand'] }
+  const site = hostOf(base.profile?.domain ?? '')
+  const sameSite = (domain: string | null | undefined) =>
+    !!site && domain === site
+  const live = base.status?.live === true
+
+  const [logo, kit, fonts, catalog, sitePhotos, findings, offers, codes] =
+    await Promise.all([
+      part('logo', emptyKnown.logo, async () => {
+        const row = await one(
+          db
+            .from('brand_logos')
+            .select('domain,on_light,on_dark')
+            .eq('tenant_id', tenantId)
+            .maybeSingle()
+        )
+        return row && sameSite(row.domain)
+          ? { onLight: https(row.on_light), onDark: https(row.on_dark) }
+          : emptyKnown.logo
+      }),
+      part('colors', { colors: [], fonts: [] as string[] }, async () => {
+        const row = await one(
+          db
+            .from('brand_kits')
+            .select('colors,fonts')
+            .eq('tenant_id', tenantId)
+            .maybeSingle()
+        )
+        return {
+          colors: unique((row?.colors ?? []).filter((c) => hex.test(c))),
+          fonts: unique((row?.fonts ?? []).filter((f) => fontName.test(f)))
+        }
+      }),
+      part('fonts', [] as Known['fonts'], async () => {
+        const row = await one(
+          db
+            .from('brand_fonts')
+            .select('domain,fonts')
+            .eq('tenant_id', tenantId)
+            .maybeSingle()
+        )
+        if (!row || !sameSite(row.domain) || !Array.isArray(row.fonts))
+          return []
+        const families = new Set<string>()
+        return (row.fonts as unknown as SiteFont[])
+          .filter(
+            (f) =>
+              typeof f?.family === 'string' &&
+              !families.has(f.family) &&
+              families.add(f.family)
+          )
+          .map((f) => ({ family: f.family, use: fontUse(f.roles ?? []) }))
+      }),
+      part('products', [], async () =>
+        base.status ? listCatalog(db, tenantId, { synthetic: !live }) : []
+      ),
+      part('photos', [], async () => {
+        const set = await one(
+          db
+            .from('brand_photo_sets')
+            .select('domain,run_id')
+            .eq('tenant_id', tenantId)
+            .maybeSingle()
+        )
+        if (!set || !sameSite(set.domain)) return []
+        return (
+          (await one(
+            db
+              .from('brand_photos')
+              .select('url,kind,page,alt')
+              .eq('tenant_id', tenantId)
+              .eq('run_id', set.run_id)
+              .order('position', { ascending: true })
+              .limit(200)
+          )) ?? []
+        )
+      }),
+      part('findings', [], async () => {
+        return (
+          (await one(
+            db
+              .from('brand_findings')
+              .select('source,topic,statement,value,pass,confidence')
+              .eq('tenant_id', tenantId)
+              .is('superseded_at', null)
+              .order('confidence', { ascending: false })
+              .order('id', { ascending: true })
+              .limit(maxFindings)
+          )) ?? []
+        )
+      }),
+      part('offers', null, async () => {
+        const row = await one(
+          db
+            .from('brand_offers')
+            .select('max_discount_percent')
+            .eq('tenant_id', tenantId)
+            .maybeSingle()
+        )
+        return row?.max_discount_percent ?? null
+      }),
+      part('codes', [], async () => {
+        const rows =
+          (await one(
+            db
+              .from('discount_codes')
+              .select('code,percent,expires_at')
+              .eq('tenant_id', tenantId)
+              .eq('status', 'active')
+              .order('percent', { ascending: false })
+              .limit(maxCodes)
+          )) ?? []
+        const now = Date.now()
+        return rows
+          .filter((c) => !c.expires_at || Date.parse(c.expires_at) > now)
+          .map((c) => ({
+            code: c.code,
+            percent: c.percent,
+            expiresAt: c.expires_at
+          }))
+      })
+    ])
+
+  const library = photoLibrary(catalog, sitePhotos)
+  const image = (p: { url: string; alt: string | null }): KnownImage => ({
+    url: p.url,
+    alt: p.alt
+  })
+  const rules = {
+    catalogLive: live,
+    synthetic: base.profile?.synthetic === true
+  }
+  const counted = shownFacts(findings as FindingRow[], rules)
+  // Photos customers posted with a review (the finding's own address).
+  const customer: KnownImage[] = []
+  // Never one the library already holds (one picture, one tile).
+  const seen = new Set(library.map((p) => p.url))
+  for (const f of countedRows(findings, rules)) {
+    if (f.topic !== 'customer_photo') continue
+    const value = f.value as { url?: unknown; product?: unknown } | null
+    const url = typeof value?.url === 'string' ? value.url : ''
+    if (!emailPhotoUrl(url) || seen.has(url)) continue
+    seen.add(url)
+    customer.push({
+      url,
+      alt: typeof value?.product === 'string' ? value.product : null
+    })
+  }
+
+  return {
+    logo,
+    colors: kit.colors,
+    fonts: fonts.length
+      ? fonts
+      : kit.fonts.map((family) => ({ family, use: 'From your brand kit' })),
+    catalog: base.status ? { live, syncedAt: base.status.updated_at } : null,
+    products: catalog.map((p) => ({
+      id: p.id,
+      title: p.title,
+      url: p.url,
+      // The table's small picture: any https address a browser shows.
+      image: https(p.image),
+      price: p.price,
+      sold30: p.unitsSold30d,
+      sold90: p.unitsSold90d,
+      rank: p.bestsellerRank,
+      stock: p.stock,
+      newArrival: p.newArrival,
+      hiddenReason: p.hiddenReason
+    })),
+    images: {
+      product: library.filter((p) => p.kind === 'product').map(image),
+      lifestyle: library.filter((p) => p.kind === 'lifestyle').map(image),
+      customer
+    },
+    facts: counted.filter((f) => f.topic !== 'customer_photo'),
+    maxDiscount: offers,
+    codes,
+    unread
+  }
+}
