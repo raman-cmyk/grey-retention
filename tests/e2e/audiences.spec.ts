@@ -68,8 +68,12 @@ test('AUD-INSIGHTS-001 Audiences asks a new store to connect Klaviyo, then shows
   await page.goto('/audiences')
   const customers = page.getByRole('region', { name: 'Your customers' })
   await expect(customers.getByText(/Sample data, made up/)).toBeVisible()
-  await expect(customers.getByText('Lifetime value')).toBeVisible()
-  await expect(customers.getByText('Repeat rate')).toBeVisible()
+  await expect(
+    customers.getByText('Lifetime value', { exact: true })
+  ).toBeVisible()
+  await expect(
+    customers.getByText('Repeat rate', { exact: true })
+  ).toBeVisible()
   await expect(
     page.getByRole('region', { name: 'Customer groups' })
   ).toBeVisible()
