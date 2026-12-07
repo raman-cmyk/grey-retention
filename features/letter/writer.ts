@@ -6,6 +6,7 @@ import {
   customerWordsRules,
   neverWordsIn,
   neverWordsRules,
+  ownerExamplesRules,
   oneLine,
   storeLink,
   writerData,
@@ -283,6 +284,8 @@ export const letterWriter = (
     ...letterInstructions,
     ...customerWordsRules(brief.locked.input),
     ...neverWordsRules(brief.locked.input),
+    // BDI-002: the owner's example emails (their keys are in the data).
+    ...ownerExamplesRules(brief.locked.input),
     // DST-PIC #24: the kind's own rules, with their numbers, when it fits.
     ...kindRules(brief),
     // PIC-23 part 3b: the founder's own voice, when their emails show it.

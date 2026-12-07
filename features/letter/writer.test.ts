@@ -10,6 +10,7 @@ import {
 } from '@/features/email-build/build'
 import { sampleOffers, sampleStoreSource } from '@/features/email-build/ports'
 import { eligibleProducts } from '@/features/assembly/inputs'
+import { ownerLikesRule, ownerNeverRule } from '@/features/assembly/assemble'
 import { memoryFallbackLog } from '@/features/fallback/log'
 import { ownerLine } from '@/features/fallback/owner-words'
 import { sampleBrand } from '@/features/blocks/samples'
@@ -507,6 +508,37 @@ describe('the Letter writer (TXT-001 part 2)', () => {
       reasonCode: 'letter_out_of_time',
       detail: expect.objectContaining({ cause: 'out_of_time' })
     })
+  })
+})
+
+describe('the owner’s example emails in a letter (BDI-002)', () => {
+  it('gives the letter writer the rules for the examples its data carries', async () => {
+    const base = await briefFor()
+    const brief = {
+      ...base,
+      locked: {
+        ...base.locked,
+        input: {
+          ...base.locked.input,
+          ownerExamples: {
+            likes: [{ subject: 'A quiet note', why: 'Short and personal' }],
+            never: [{ subject: 'LAST CHANCE', why: 'Too loud' }]
+          }
+        }
+      }
+    }
+    const ai = modelOf([() => ok(good)])
+    await writeLetter(brief, ctxWith(ai))
+    const request = ai.mock.calls[0]![0].request
+    expect(request.system).toContain(ownerLikesRule)
+    expect(request.system).toContain(ownerNeverRule)
+    expect(request.system).not.toContain('Too loud')
+    expect(request.user).toContain('ownerNever')
+    // None marked: no rules, no keys.
+    const plain = modelOf([() => ok(good)])
+    await writeLetter(base, ctxWith(plain))
+    expect(plain.mock.calls[0]![0].request.system).not.toContain(ownerLikesRule)
+    expect(userOf(plain, 0)).not.toContain('ownerLikes')
   })
 })
 

@@ -430,7 +430,9 @@ const assemblyFor = (
   // REL-ONB2: the store's own reviews, placed word for word by code.
   ...(store.confirmed ? { confirmed: store.confirmed } : {}),
   // PIC-29 part 2c: the phrases the owner takes out, for the writers only.
-  ...(store.neverWords?.length ? { neverWords: store.neverWords } : {})
+  ...(store.neverWords?.length ? { neverWords: store.neverWords } : {}),
+  // BDI-002: the emails the owner likes and never wants again.
+  ...(store.ownerExamples ? { ownerExamples: store.ownerExamples } : {})
 })
 
 /**
