@@ -1,0 +1,120 @@
+/**
+ * ADM-CONSOLE: the admin screens' plain words: roles, the admin log's
+ * actions and the database's refusals.
+ */
+export const adminRoleLabel = {
+  super_admin: 'Super admin',
+  admin: 'Admin'
+} as const
+export const adminRoleHelp = {
+  super_admin:
+    'Everything, including the admin team, switching accounts off, plans and prompts.',
+  admin: 'Stores, users, support and operations. Not the admin team.'
+} as const
+
+export const storeRoleLabel = {
+  owner: 'Owner',
+  admin: 'Manager',
+  staff: 'Staff'
+} as const
+
+type Detail = Record<string, unknown>
+const label = (labels: Record<string, string>) => (v: unknown) =>
+  typeof v === 'string' ? (labels[v] ?? v) : ''
+/** A store role (admin is a Manager there) and an admin team role. */
+const role = label(storeRoleLabel)
+const teamRole = label(adminRoleLabel)
+
+/** One admin log line in words: "Invited a@b.com as Admin". */
+const money = (micro: unknown) =>
+  typeof micro === 'number' ? `$${(micro / 1_000_000).toFixed(2)}` : 'unknown'
+
+export function auditWords(
+  action: string,
+  target: string | null,
+  detail: Detail
+): string {
+  const who = target ?? 'someone'
+  switch (action) {
+    case 'admin_invited':
+      return `Invited ${who} to the admin team as ${teamRole(detail.role)}`
+    case 'admin_invite_cancelled':
+      return `Cancelled the admin invite for ${who}`
+    case 'admin_invite_accepted':
+      return `${who} joined the admin team as ${teamRole(detail.role)}`
+    case 'admin_changed':
+      return detail.toActive === false
+        ? `Switched ${who} off the admin team`
+        : detail.fromActive === false
+          ? `Switched ${who} back on as ${teamRole(detail.toRole)}`
+          : `Made ${who} ${teamRole(detail.toRole)}`
+    case 'store_created':
+      return detail.ownerAdded
+        ? `Created the store ${who} with ${String(detail.owner)} as owner`
+        : `Created the store ${who} and invited ${String(detail.owner)} as owner`
+    case 'store_updated':
+      return `Changed the store ${who}`
+    case 'store_paused':
+      return `Paused the store ${who}`
+    case 'store_reopened':
+      return `Reopened the store ${who}`
+    case 'member_added':
+      return `Added ${who} as ${role(detail.role)}`
+    case 'member_invited':
+      return `Invited ${who} as ${role(detail.role)}`
+    case 'member_changed':
+      return detail.toStatus === 'inactive'
+        ? `Switched ${who} off this store`
+        : detail.fromStatus === 'inactive'
+          ? `Switched ${who} back on as ${role(detail.toRole)}`
+          : `Made ${who} ${role(detail.toRole)}`
+    case 'invite_renewed':
+      return `Renewed the invite for ${who}`
+    case 'invite_cancelled':
+      return `Cancelled the invite for ${who}`
+    case 'ai_cap_changed':
+      return `Changed GROS’s own daily AI cap from ${money(detail.fromMicro)} to ${money(detail.toMicro)}`
+    case 'user_switched_off':
+      return `Switched off the account ${who}`
+    case 'user_switched_on':
+      return `Switched on the account ${who}`
+    default:
+      return `${action.replaceAll('_', ' ')}${target ? `: ${target}` : ''}`
+  }
+}
+
+type DbError = { code?: string; message?: string }
+const says = (e: DbError, text: string) => (e.message ?? '').startsWith(text)
+
+/** A refused admin command in words. */
+export function refusal(e: DbError): string {
+  if (e.code === '42501') {
+    if (says(e, 'You cannot change your own access'))
+      return 'You cannot change your own access. Ask another super admin.'
+    if (says(e, 'Super admin required'))
+      return 'Only a super admin can do this.'
+    if (says(e, 'You cannot add yourself'))
+      return 'You cannot add yourself to a store. Ask another admin.'
+    return 'You are not allowed to do this. Sign in again.'
+  }
+  if (e.code === 'PT409') {
+    if (says(e, 'Already an admin')) return 'This person is already an admin.'
+    if (says(e, 'Already invited'))
+      return 'This person already has an open invite.'
+    if (says(e, 'Already a member'))
+      return 'This person is already on this store.'
+    if (says(e, 'The last super admin must stay'))
+      return 'There must always be one active super admin.'
+    if (says(e, 'Store address taken'))
+      return 'That store address is taken. Choose another.'
+    if (says(e, 'Every store needs an active owner'))
+      return 'Every store needs one active owner. Add another owner first.'
+    if (says(e, 'Only owner of a store'))
+      return 'This person is the only owner of a store. Add another owner there first.'
+    if (/unavailable$/.test(e.message ?? ''))
+      return 'This is no longer here. Reload the page.'
+    return 'This changed in another window. Reload the page and try again.'
+  }
+  if (e.code === '23514') return 'Check the details and try again.'
+  return 'This could not be saved. Nothing was changed. Try again.'
+}

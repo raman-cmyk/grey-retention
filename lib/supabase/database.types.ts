@@ -34,6 +34,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_audit_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          detail: Json
+          id: number
+          target: string | null
+          tenant_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          detail?: Json
+          id?: never
+          target?: string | null
+          tenant_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          detail?: Json
+          id?: never
+          target?: string | null
+          tenant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'admin_audit_events_actor_id_fkey'
+            columns: ['actor_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'admin_audit_events_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       agent_fallbacks: {
         Row: {
           agent: string
@@ -7319,6 +7364,47 @@ export type Database = {
           }
         ]
       }
+      platform_admin_invites: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string | null
+          revoked_at: string | null
+          role: Database['public']['Enums']['platform_admin_role']
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          email: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          revoked_at?: string | null
+          role: Database['public']['Enums']['platform_admin_role']
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          revoked_at?: string | null
+          role?: Database['public']['Enums']['platform_admin_role']
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'platform_admin_invites_invited_by_fkey'
+            columns: ['invited_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       platform_admins: {
         Row: {
           accepted_at: string | null
@@ -8548,6 +8634,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_platform_admin_invite: {
+        Args: never
+        Returns: Database['public']['Enums']['platform_admin_role']
+      }
       accept_team_invite: { Args: { invite: string }; Returns: string }
       add_campaign_note: {
         Args: { body: string; t: string; target_id: string }
@@ -8590,6 +8680,15 @@ export type Database = {
         Returns: string
       }
       add_memory_rule: { Args: { r: Json }; Returns: string }
+      admin_add_member: {
+        Args: {
+          email: string
+          role: Database['public']['Enums']['tenant_role']
+          store: string
+        }
+        Returns: string
+      }
+      admin_ai_usage: { Args: { days?: number }; Returns: Json }
       admin_assign_inbox_message: {
         Args: { brand: string; message: string }
         Returns: string
@@ -8597,6 +8696,31 @@ export type Database = {
       admin_assign_sender: {
         Args: { brand: string; sender: string }
         Returns: number
+      }
+      admin_audit_log: {
+        Args: { before_id?: number; max_rows?: number; store?: string }
+        Returns: Json
+      }
+      admin_change_invite: {
+        Args: { invite: string; renew: boolean }
+        Returns: undefined
+      }
+      admin_change_member: {
+        Args: {
+          membership: string
+          role: Database['public']['Enums']['tenant_role']
+          status: Database['public']['Enums']['membership_status']
+        }
+        Returns: undefined
+      }
+      admin_create_store: {
+        Args: {
+          name: string
+          owner_email: string
+          slug: string
+          timezone: string
+        }
+        Returns: string
       }
       admin_fallback_log: {
         Args: { max_rows?: number }
@@ -8646,6 +8770,7 @@ export type Database = {
           waiting: number
         }[]
       }
+      admin_klaviyo_health: { Args: never; Returns: Json }
       admin_label_section: {
         Args: { block_type: string; section: string }
         Returns: undefined
@@ -8660,6 +8785,7 @@ export type Database = {
         }
         Returns: string
       }
+      admin_set_ai_daily_cap: { Args: { cap: number }; Returns: undefined }
       admin_set_best_pick: {
         Args: { email: string; note: string }
         Returns: undefined
@@ -8672,7 +8798,30 @@ export type Database = {
         Args: { email: string; removed: boolean }
         Returns: undefined
       }
+      admin_set_user_status: {
+        Args: {
+          person: string
+          status: Database['public']['Enums']['profile_status']
+        }
+        Returns: undefined
+      }
+      admin_store: { Args: { store: string }; Returns: Json }
+      admin_stores: { Args: never; Returns: Json }
+      admin_team: { Args: never; Returns: Json }
       admin_unset_best_pick: { Args: { email: string }; Returns: undefined }
+      admin_update_store: {
+        Args: {
+          name: string
+          status: Database['public']['Enums']['tenant_status']
+          store: string
+          timezone: string
+        }
+        Returns: undefined
+      }
+      admin_users: {
+        Args: { max_rows?: number; search?: string }
+        Returns: Json
+      }
       admit_email_file_upload: {
         Args: { input: Json; request_key: string; t: string }
         Returns: {
@@ -8820,6 +8969,14 @@ export type Database = {
           recent_order: boolean
           spam: boolean
           t: string
+        }
+        Returns: undefined
+      }
+      change_platform_admin: {
+        Args: {
+          active: boolean
+          profile: string
+          role: Database['public']['Enums']['platform_admin_role']
         }
         Returns: undefined
       }
@@ -9685,6 +9842,13 @@ export type Database = {
         Returns: string
       }
       install_optimizer_fixture: { Args: { t: string }; Returns: undefined }
+      invite_platform_admin: {
+        Args: {
+          email: string
+          role: Database['public']['Enums']['platform_admin_role']
+        }
+        Returns: string
+      }
       invite_team: {
         Args: {
           email: string
@@ -10312,6 +10476,10 @@ export type Database = {
           section: string
           t: string
         }
+        Returns: undefined
+      }
+      revoke_platform_admin_invite: {
+        Args: { invite: string }
         Returns: undefined
       }
       revoke_team_invite: {

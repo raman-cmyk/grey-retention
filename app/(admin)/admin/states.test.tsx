@@ -18,14 +18,14 @@ afterEach(cleanup)
 describe('admin loading states', () => {
   it.each([
     ['Admin', AdminLoading, 'Opening the admin pages', null],
-    ['Inbox', InboxLoading, 'Opening the inbox', 'Inbox'],
+    ['Inbox', InboxLoading, 'Opening the inbox', 'Inspiration inbox'],
     ['Operations', OperationsLoading, 'Opening Operations', 'Operations']
   ])(
     '%s opens with its words and the admin menu, busy, and no main',
     (_, Loading, words, current) => {
       const { container } = render(<Loading />)
       expect(screen.getByText(words)).toBeInTheDocument()
-      const menu = within(screen.getByRole('navigation', { name: 'Main' }))
+      const menu = within(screen.getByRole('navigation', { name: 'Admin' }))
       expect(menu.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument()
       const here = menu
         .getAllByRole('link')

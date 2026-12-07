@@ -1,0 +1,342 @@
+'use server'
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import type { Route } from 'next'
+import { z } from 'zod'
+import type { ActionResult } from '@/components/gros/action'
+import { requireRequestContext } from '@/features/auth/application/request-context'
+import { getServerEnvironment } from '@/lib/env/server'
+import { createClient } from '@/lib/supabase/server'
+import { adminRoleLabel, refusal, storeRoleLabel } from './words'
+
+/**
+ * ADM-CONSOLE: the admin team, stores and users. Each action checks the
+ * admin session first, checks its input, then calls one admin command;
+ * the database checks the admin again (and the super admin where only a
+ * super admin may act) and writes the admin log. Invites are saved only:
+ * email sending is not switched on, and each answer says so.
+ */
+type Rpc = (
+  fn: string,
+  args?: Record<string, unknown>
+) => PromiseLike<{
+  data: unknown
+  error: { code?: string; message?: string } | null
+}>
+
+async function adminSession() {
+  await requireRequestContext('admin')
+  const db = await createClient()
+  if (!db || getServerEnvironment().AUTH_MODE === 'demo') return null
+  return db.rpc.bind(db) as unknown as Rpc
+}
+
+const signInAgain: ActionResult = { error: 'Please sign in again.' }
+const text = (form: FormData, key: string) => {
+  const v = form.get(key)
+  return typeof v === 'string' ? v : ''
+}
+const email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email('Write a full email address.').max(254))
+const adminRole = z.enum(['super_admin', 'admin'], 'Choose a role.')
+const storeRole = z.enum(['owner', 'admin', 'staff'], 'Choose a role.')
+const id = z.uuid()
+
+const refresh = (...paths: string[]) => {
+  for (const p of ['/admin/team', '/admin/log', ...paths]) revalidatePath(p)
+}
+
+/** Calls one admin command; its answer's data for the callers that need it. */
+async function call(
+  fn: string,
+  args: Record<string, unknown>,
+  paths: string[] = []
+): Promise<{ error?: string; data?: unknown }> {
+  const rpc = await adminSession()
+  if (!rpc) return { error: signInAgain.error }
+  const { data, error } = await rpc(fn, args)
+  if (error) return { error: refusal(error) }
+  refresh(...paths)
+  return { data }
+}
+
+async function run(
+  fn: string,
+  args: Record<string, unknown>,
+  done: string,
+  paths: string[] = []
+): Promise<ActionResult> {
+  const { error } = await call(fn, args, paths)
+  return error ? { error } : { message: done }
+}
+
+export async function inviteAdmin(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({ email, role: adminRole })
+    .safeParse({ email: text(form, 'email'), role: text(form, 'role') })
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the invite.' }
+  const answer = await run(
+    'invite_platform_admin',
+    v.data,
+    `Invite saved for ${v.data.email} as ${adminRoleLabel[v.data.role]}. Email sending is not switched on, so tell them yourself: they create an account with this email, then sign in at /admin/login.`
+  )
+  return answer
+}
+
+export async function cancelAdminInvite(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = id.safeParse(form.get('id'))
+  if (!v.success) return { error: 'Reload the page and try again.' }
+  const answer = await run(
+    'revoke_platform_admin_invite',
+    { invite: v.data },
+    'Invite cancelled.'
+  )
+  return answer
+}
+
+export async function changeAdmin(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      profile: id,
+      role: adminRole,
+      active: z.enum(['true', 'false']).transform((x) => x === 'true')
+    })
+    .safeParse({
+      profile: form.get('profile'),
+      role: form.get('role'),
+      active: form.get('active')
+    })
+  if (!v.success) return { error: 'Reload the page and try again.' }
+  const answer = await run(
+    'change_platform_admin',
+    v.data,
+    v.data.active
+      ? `Saved: now ${adminRoleLabel[v.data.role]}.`
+      : 'Switched off the admin team. They can no longer open admin.'
+  )
+  return answer
+}
+
+const slugRule = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    'Use lowercase letters, numbers and hyphens for the store address.'
+  )
+  .max(60)
+const timezone = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .refine((tz) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: tz })
+      return true
+    } catch {
+      return false
+    }
+  }, 'Choose a time zone such as Europe/London.')
+const storeName = z
+  .string()
+  .trim()
+  .min(2, 'Write a store name of at least 2 letters.')
+  .max(120)
+
+export async function createStore(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      name: storeName,
+      slug: slugRule,
+      timezone,
+      owner_email: email
+    })
+    .safeParse({
+      name: text(form, 'name'),
+      slug: text(form, 'slug'),
+      timezone: text(form, 'timezone') || 'UTC',
+      owner_email: text(form, 'owner')
+    })
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the store.' }
+  const answer = await call('admin_create_store', v.data, ['/admin/clients'])
+  if (answer.error) return { error: answer.error }
+  const store = id.safeParse(answer.data)
+  if (!store.success) return { message: 'Store created.' }
+  redirect(`/admin/clients/${store.data}?created=1` as Route)
+}
+
+export async function updateStore(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      store: id,
+      name: storeName,
+      timezone,
+      status: z.enum(['active', 'paused'])
+    })
+    .safeParse({
+      store: form.get('store'),
+      name: text(form, 'name'),
+      timezone: text(form, 'timezone'),
+      status: form.get('status')
+    })
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the store.' }
+  const answer = await run(
+    'admin_update_store',
+    v.data,
+    v.data.status === 'paused'
+      ? 'Saved. The store is paused: its people cannot open it until you reopen it.'
+      : 'Saved.',
+    ['/admin/clients', `/admin/clients/${v.data.store}`]
+  )
+  return answer
+}
+
+export async function addMember(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z.object({ store: id, email, role: storeRole }).safeParse({
+    store: form.get('store'),
+    email: text(form, 'email'),
+    role: form.get('role')
+  })
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the person.' }
+  const answer = await call('admin_add_member', v.data, [
+    '/admin/clients',
+    `/admin/clients/${v.data.store}`,
+    '/admin/users'
+  ])
+  if (answer.error) return { error: answer.error }
+  const label = storeRoleLabel[v.data.role]
+  return {
+    message:
+      answer.data === 'added'
+        ? `${v.data.email} is now ${label} of this store.`
+        : `Invite saved for ${v.data.email} as ${label}. Email sending is not switched on, so tell them yourself: they sign up with this email and accept the invite.`
+  }
+}
+
+export async function changeMember(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      membership: id,
+      role: storeRole,
+      status: z.enum(['active', 'inactive']),
+      store: id
+    })
+    .safeParse({
+      membership: form.get('membership'),
+      role: form.get('role'),
+      status: form.get('status'),
+      store: form.get('store')
+    })
+  if (!v.success) return { error: 'Reload the page and try again.' }
+  const { store, ...args } = v.data
+  const answer = await run(
+    'admin_change_member',
+    args,
+    args.status === 'inactive'
+      ? 'Switched off this store. Their account stays.'
+      : `Saved: now ${storeRoleLabel[args.role]}.`,
+    ['/admin/clients', `/admin/clients/${store}`, '/admin/users']
+  )
+  return answer
+}
+
+export async function changeInvite(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      invite: id,
+      renew: z.enum(['true', 'false']).transform((x) => x === 'true'),
+      store: id
+    })
+    .safeParse({
+      invite: form.get('invite'),
+      renew: form.get('renew'),
+      store: form.get('store')
+    })
+  if (!v.success) return { error: 'Reload the page and try again.' }
+  const { store, ...args } = v.data
+  const answer = await run(
+    'admin_change_invite',
+    args,
+    args.renew
+      ? 'Invite renewed for 7 more days. No email was sent.'
+      : 'Invite cancelled.',
+    ['/admin/clients', `/admin/clients/${store}`]
+  )
+  return answer
+}
+
+export async function setUserStatus(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({ person: id, status: z.enum(['active', 'inactive']) })
+    .safeParse({ person: form.get('person'), status: form.get('status') })
+  if (!v.success) return { error: 'Reload the page and try again.' }
+  const answer = await run(
+    'admin_set_user_status',
+    v.data,
+    v.data.status === 'inactive'
+      ? 'Account switched off. They cannot open GROS until you switch it back on.'
+      : 'Account switched back on.',
+    ['/admin/users', '/admin/clients']
+  )
+  return answer
+}
+
+export async function setAiDailyCap(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z.coerce
+    .number('Write the cap in dollars, such as 2.50.')
+    .min(0.01, 'The cap is at least $0.01.')
+    .max(1000, 'The cap is at most $1,000 a day.')
+    .refine(
+      (d) => Math.abs(d * 100 - Math.round(d * 100)) < 1e-6,
+      'Write the cap in whole cents, such as 2.50.'
+    )
+    .safeParse(text(form, 'dollars').replace(/[$,\s]/g, ''))
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the cap.' }
+  const cap = Math.round(v.data * 100) * 10_000
+  return run(
+    'admin_set_ai_daily_cap',
+    { cap },
+    `Saved. GROS's own AI now stops at $${(cap / 1_000_000).toFixed(2)} a day.`,
+    ['/admin/ai']
+  )
+}
