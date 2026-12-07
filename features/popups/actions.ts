@@ -1,0 +1,549 @@
+'use server'
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { z } from 'zod'
+import { requireRequestContext } from '@/features/auth/application/request-context'
+import { getServerEnvironment } from '@/lib/env/server'
+import { logger } from '@/lib/logger'
+import { createClient } from '@/lib/supabase/server'
+import { generateContent, resetChanges } from './brand-values'
+import { buildPopup, publishBlockers, publishPayload } from './build'
+import {
+  COMPILER_VERSION,
+  compileTemplate,
+  parseSchema,
+  suggestSchema,
+  type TemplateSchema
+} from './compile'
+import { parseContent } from './content'
+import {
+  approvedCodes,
+  readBrandInputs,
+  readBrandPopup,
+  readGallery,
+  readTemplate,
+  untyped
+} from './data'
+import { hasErrors, type Issue } from './issues'
+import { slotLabels, type SlotKey } from './slots'
+
+/**
+ * POP-001: every change to the popup library. Admin actions require a
+ * platform admin (and the database checks again, `private.is_operator`);
+ * brand actions require the workspace's owner or admin role (and the
+ * database checks again, `private.require_popup_editor`). Every argument
+ * is validated here: a server action is a public endpoint.
+ */
+
+export type ActionAnswer = { error?: string; message?: string }
+
+type DbError = { code?: string; message?: string } | null
+
+function explain(error: DbError, fallback: string): string {
+  if (!error) return fallback
+  if (error.code === 'PT409' || error.code === '23514')
+    return error.message ?? fallback
+  if (error.code === '42501') return 'You do not have permission to do that.'
+  if (error.code === 'P0002') return 'It no longer exists. Reload the page.'
+  return fallback
+}
+
+async function adminDb() {
+  await requireRequestContext('admin')
+  const db = await createClient()
+  if (!db || getServerEnvironment().AUTH_MODE === 'demo') return null
+  return db
+}
+
+async function editorSession() {
+  const context = await requireRequestContext('client')
+  if (!['owner', 'admin'].includes(context.tenantRole))
+    return { error: 'Only the owner or an admin can change popups.' } as const
+  const db = await createClient()
+  if (!db || getServerEnvironment().AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' } as const
+  return { context, db } as const
+}
+
+const uuid = z.uuid()
+
+// ------------------------------------------------------------------ admin
+
+const metaSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(2, 'Give the template a title of at least 2 characters')
+    .max(80),
+  description: z.string().trim().max(400),
+  category: z.string().trim().min(1, 'Choose a category').max(40),
+  tags: z.array(z.string().trim().min(1).max(30)).max(10),
+  coverUrl: z
+    .string()
+    .trim()
+    .max(600)
+    .refine(
+      (v) => v === '' || /^https:\/\/[^\s"'<>]+$/.test(v),
+      'The cover must be an https:// picture address'
+    )
+})
+export type TemplateMeta = z.infer<typeof metaSchema>
+
+const sourceSchema = z.object({
+  html: z.string().max(200_000, 'The HTML is longer than 200,000 characters'),
+  css: z.string().max(200_000, 'The CSS is longer than 200,000 characters'),
+  schema: z.unknown()
+})
+
+export type CheckAnswer = {
+  issues: Issue[]
+  schema: TemplateSchema
+  suggested: TemplateSchema
+  detected: { colors: { literal: string; count: number }[]; classes: string[] }
+  interaction: string
+  boundSlots: string[]
+  preview: string
+}
+
+/** "Check and preview": compiles without saving, for the admin's editor. */
+export async function checkTemplate(input: {
+  html: string
+  css: string
+  schema: unknown | null
+}): Promise<CheckAnswer | ActionAnswer> {
+  await requireRequestContext('admin')
+  const parsed = sourceSchema.safeParse(input)
+  if (!parsed.success)
+    return {
+      error: parsed.error.issues[0]?.message ?? 'Check the HTML and CSS'
+    }
+  const first = compileTemplate({
+    html: parsed.data.html,
+    css: parsed.data.css
+  })
+  const suggested = suggestSchema(first.compiled)
+  const schema =
+    parsed.data.schema == null ? suggested : parseSchema(parsed.data.schema)
+  const { compiled, issues } = compileTemplate({
+    html: parsed.data.html,
+    css: parsed.data.css,
+    schema
+  })
+  const sample = parseContent({
+    offer: {
+      mode: 'code',
+      codeId: '00000000-0000-4000-8000-000000000000',
+      code: 'SAMPLE10',
+      percent: 10
+    }
+  }).content
+  const { document } = buildPopup(compiled, sample, {
+    brandName: 'Sample brand',
+    mode: 'preview'
+  })
+  return {
+    issues,
+    schema,
+    suggested,
+    detected: compiled.detected,
+    interaction:
+      compiled.interaction.kind === 'reveal'
+        ? `Card reveal: ${compiled.interaction.cards} cards, ${compiled.interaction.picks} picks`
+        : 'No game: the signup form shows straight away',
+    boundSlots: compiled.boundSlots.map((s) => slotLabels[s]),
+    preview: document
+  }
+}
+
+/** Saves a new version (and a new template when `templateId` is empty). */
+export async function saveTemplate(input: {
+  templateId: string | null
+  meta: TemplateMeta
+  html: string
+  css: string
+  schema: unknown
+  note: string
+}): Promise<ActionAnswer> {
+  const db = await adminDb()
+  if (!db) return { error: 'Please sign in again.' }
+  const meta = metaSchema.safeParse(input.meta)
+  if (!meta.success)
+    return { error: meta.error.issues[0]?.message ?? 'Check the details' }
+  const source = sourceSchema.safeParse(input)
+  if (!source.success)
+    return {
+      error: source.error.issues[0]?.message ?? 'Check the HTML and CSS'
+    }
+  if (input.templateId !== null && !uuid.safeParse(input.templateId).success)
+    return { error: 'Reload the page and try again.' }
+  const schema = parseSchema(source.data.schema)
+  const { compiled, issues } = compileTemplate({
+    html: source.data.html,
+    css: source.data.css,
+    schema
+  })
+  if (hasErrors(issues))
+    return { error: 'Fix the errors listed under Check before saving.' }
+  const { data, error } = await untyped(db).rpc('save_popup_template', {
+    template: input.templateId,
+    meta: meta.data,
+    source_html: source.data.html,
+    source_css: source.data.css,
+    schema,
+    compiled,
+    compiler_version: COMPILER_VERSION,
+    issues,
+    note: String(input.note ?? '').slice(0, 300)
+  })
+  if (error)
+    return {
+      error: explain(
+        error,
+        'The template could not be saved. Nothing was changed.'
+      )
+    }
+  const saved = data as { id: string; version: number }
+  revalidatePath('/admin/popups')
+  redirect(`/admin/popups/${saved.id}?saved=${saved.version}`)
+}
+
+export async function updateTemplateDetails(
+  templateId: string,
+  input: TemplateMeta
+): Promise<ActionAnswer> {
+  const db = await adminDb()
+  if (!db) return { error: 'Please sign in again.' }
+  const meta = metaSchema.safeParse(input)
+  if (!meta.success || !uuid.safeParse(templateId).success)
+    return { error: meta.error?.issues[0]?.message ?? 'Check the details' }
+  const { error } = await untyped(db).rpc('update_popup_template_details', {
+    template: templateId,
+    meta: meta.data
+  })
+  if (error) return { error: explain(error, 'The details could not be saved.') }
+  revalidatePath(`/admin/popups/${templateId}`)
+  return { message: 'Details saved' }
+}
+
+const templateActions = z.enum(['publish', 'unpublish', 'archive', 'restore'])
+
+export async function setTemplateStatus(
+  templateId: string,
+  action: string,
+  version: number | null
+): Promise<ActionAnswer> {
+  const db = await adminDb()
+  if (!db) return { error: 'Please sign in again.' }
+  const a = templateActions.safeParse(action)
+  if (!a.success || !uuid.safeParse(templateId).success)
+    return { error: 'Reload the page and try again.' }
+  if (a.data === 'publish') {
+    const found = await readTemplate(db, templateId)
+    const v = found?.versions.find((x) => x.version === version)
+    if (!v) return { error: 'Pick a saved version to publish.' }
+    if (hasErrors(v.issues))
+      return { error: 'This version has errors and cannot be published.' }
+  }
+  const { error } = await untyped(db).rpc('set_popup_template_status', {
+    template: templateId,
+    action: a.data,
+    version: a.data === 'publish' ? version : null
+  })
+  if (error)
+    return { error: explain(error, 'The status could not be changed.') }
+  revalidatePath('/admin/popups')
+  revalidatePath(`/admin/popups/${templateId}`)
+  const words = {
+    publish: `Version ${version} is published. Brand owners can now use it.`,
+    unpublish:
+      'Unpublished. Brand owners no longer see it; their popups keep working.',
+    archive:
+      'Archived. Brand owners no longer see it; their popups keep working.',
+    restore: 'Restored'
+  }
+  return { message: words[a.data] }
+}
+
+export async function duplicateTemplate(
+  templateId: string
+): Promise<ActionAnswer> {
+  const db = await adminDb()
+  if (!db) return { error: 'Please sign in again.' }
+  if (!uuid.safeParse(templateId).success)
+    return { error: 'Reload the page and try again.' }
+  const { data, error } = await untyped(db).rpc('duplicate_popup_template', {
+    template: templateId
+  })
+  if (error)
+    return { error: explain(error, 'The template could not be copied.') }
+  revalidatePath('/admin/popups')
+  redirect(`/admin/popups/${String(data)}`)
+}
+
+// ------------------------------------------------------------------ brand
+
+/** "Use this style": the brand's own draft, generated from its brand data. */
+export async function chooseStyle(templateId: string): Promise<ActionAnswer> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  if (!uuid.safeParse(templateId).success)
+    return { error: 'Reload the page and try again.' }
+  const { context, db } = session
+  const gallery = await readGallery(db).catch(() => null)
+  const chosen = gallery?.find((g) => g.template.id === templateId)
+  if (!chosen)
+    return { error: 'This style is no longer available. Reload the page.' }
+  const inputs = await readBrandInputs(db, context.tenantId, context)
+  const { content } = generateContent(chosen.version.compiled, inputs)
+  const { data, error } = await untyped(db).rpc('create_brand_popup', {
+    t: context.tenantId,
+    template: templateId,
+    name: chosen.template.title,
+    content
+  })
+  if (error)
+    return {
+      error: explain(
+        error,
+        'Your popup could not be created. Nothing was saved.'
+      )
+    }
+  revalidatePath('/popups')
+  redirect(`/popups/${String(data)}?made=1`)
+}
+
+/** Checks an owner's content against what they may use: approved codes only. */
+async function checkedContent(
+  db: Parameters<typeof approvedCodes>[0],
+  tenantId: string,
+  raw: unknown
+) {
+  const { content, problems } = parseContent(raw)
+  if (problems.length)
+    return {
+      error: `${fieldName(problems[0]!.field)}: ${problems[0]!.message}`
+    } as const
+  if (content.offer.mode === 'code') {
+    const { codes } = await approvedCodes(db, tenantId)
+    const code = codes.find(
+      (c) => c.id === (content.offer as { codeId: string }).codeId
+    )
+    if (!code)
+      return {
+        error:
+          'That offer is not one of your active codes within your max discount. Choose another.'
+      } as const
+    // The code and percent always come from the saved code, never the browser.
+    content.offer = {
+      mode: 'code',
+      codeId: code.id,
+      code: code.code,
+      percent: code.percent
+    }
+  }
+  return { content } as const
+}
+
+const fieldName = (field: string) =>
+  field in slotLabels
+    ? slotLabels[field as SlotKey]
+    : field[0]!.toUpperCase() + field.slice(1)
+
+export async function saveBrandPopup(input: {
+  id: string
+  expected: number
+  name: string
+  content: unknown
+}): Promise<ActionAnswer & { revision?: number }> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  const { context, db } = session
+  if (!uuid.safeParse(input.id).success || !Number.isInteger(input.expected))
+    return { error: 'Reload the page and try again.' }
+  const name = String(input.name ?? '')
+    .trim()
+    .slice(0, 80)
+  if (!name) return { error: 'Give the popup a name.' }
+  const checked = await checkedContent(db, context.tenantId, input.content)
+  if ('error' in checked) return { error: checked.error }
+  const { data, error } = await untyped(db).rpc('save_brand_popup', {
+    t: context.tenantId,
+    popup: input.id,
+    expected: input.expected,
+    name,
+    content: checked.content,
+    version: null
+  })
+  if (error)
+    return {
+      error: explain(
+        error,
+        'Your changes could not be saved. Nothing was changed.'
+      )
+    }
+  revalidatePath('/popups')
+  revalidatePath(`/popups/${input.id}`)
+  return { message: 'Saved', revision: Number(data) }
+}
+
+export async function publishBrandPopup(input: {
+  id: string
+  expected: number
+}): Promise<ActionAnswer> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  const { context, db } = session
+  if (!uuid.safeParse(input.id).success || !Number.isInteger(input.expected))
+    return { error: 'Reload the page and try again.' }
+  const found = await readBrandPopup(db, context.tenantId, input.id)
+  if (!found?.version)
+    return { error: 'This popup could not be read. Reload the page.' }
+  const { popup, version } = found
+  if (popup.revision !== input.expected)
+    return { error: 'Save your changes before publishing.' }
+  const { codes } = await approvedCodes(db, context.tenantId)
+  const blockers = publishBlockers(
+    version.compiled,
+    popup.content,
+    new Set(codes.map((c) => c.id))
+  )
+  if (blockers.length)
+    return { error: blockers.map((b) => b.message).join(' ') }
+  const inputs = await readBrandInputs(db, context.tenantId, context)
+  const payload = publishPayload(
+    version.compiled,
+    popup.content,
+    inputs.brandName
+  )
+  const { error } = await untyped(db).rpc('publish_brand_popup', {
+    t: context.tenantId,
+    popup: input.id,
+    expected: input.expected,
+    payload
+  })
+  if (error) {
+    logger.warn('popups.publish_refused', { code: error.code })
+    return {
+      error: explain(
+        error,
+        'The popup could not be published. Nothing was changed.'
+      )
+    }
+  }
+  revalidatePath('/popups')
+  revalidatePath(`/popups/${input.id}`)
+  return {
+    message: popup.installedSeenAt
+      ? 'Published. Your website shows the new version on the next page load.'
+      : 'Published. It appears on your website only after you add the install code.'
+  }
+}
+
+const popupActions = z.enum(['pause', 'resume', 'archive', 'restore'])
+
+export async function setBrandPopupStatus(
+  id: string,
+  action: string
+): Promise<ActionAnswer> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  const a = popupActions.safeParse(action)
+  if (!a.success || !uuid.safeParse(id).success)
+    return { error: 'Reload the page and try again.' }
+  const { error } = await untyped(session.db).rpc('set_brand_popup_status', {
+    t: session.context.tenantId,
+    popup: id,
+    action: a.data
+  })
+  if (error)
+    return { error: explain(error, 'The status could not be changed.') }
+  revalidatePath('/popups')
+  revalidatePath(`/popups/${id}`)
+  const words = {
+    pause: 'Paused. Your website stops showing it on the next page load.',
+    resume: 'Live again on your website.',
+    archive: 'Archived. It no longer shows anywhere.',
+    restore: 'Restored. It is paused until you resume or publish it.'
+  }
+  return { message: words[a.data] }
+}
+
+export async function duplicateBrandPopup(id: string): Promise<ActionAnswer> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  if (!uuid.safeParse(id).success)
+    return { error: 'Reload the page and try again.' }
+  const { data, error } = await untyped(session.db).rpc(
+    'duplicate_brand_popup',
+    { t: session.context.tenantId, popup: id }
+  )
+  if (error) return { error: explain(error, 'The popup could not be copied.') }
+  revalidatePath('/popups')
+  redirect(`/popups/${String(data)}`)
+}
+
+/**
+ * "Reset to brand style": the brand's values made again from today's brand
+ * data, and which fields would change. Nothing is saved: the owner sees
+ * the list and applies it in the editor, then saves.
+ */
+export async function brandStyleReset(
+  id: string
+): Promise<ActionAnswer & { content?: unknown; changes?: string[] }> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  if (!uuid.safeParse(id).success)
+    return { error: 'Reload the page and try again.' }
+  const { context, db } = session
+  const found = await readBrandPopup(db, context.tenantId, id)
+  if (!found?.version)
+    return { error: 'This popup could not be read. Reload the page.' }
+  const inputs = await readBrandInputs(db, context.tenantId, context)
+  const fresh = generateContent(found.version.compiled, inputs).content
+  // Settings that are not brand style stay as the owner set them.
+  const content = {
+    ...found.popup.content,
+    values: {
+      ...fresh.values,
+      privacyUrl: found.popup.content.values.privacyUrl
+    },
+    sources: fresh.sources,
+    fontFaces: fresh.fontFaces
+  }
+  return {
+    content,
+    changes: resetChanges(found.popup.content, content).map(
+      (k) => slotLabels[k]
+    )
+  }
+}
+
+/** Moves a popup to the style's newest published version (owner's choice). */
+export async function upgradeBrandPopup(input: {
+  id: string
+  expected: number
+}): Promise<ActionAnswer> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  const { context, db } = session
+  if (!uuid.safeParse(input.id).success)
+    return { error: 'Reload the page and try again.' }
+  const found = await readBrandPopup(db, context.tenantId, input.id)
+  const target = found?.template?.publishedVersion
+  if (!found || !target || target === found.popup.templateVersion)
+    return { error: 'There is no newer version of this style.' }
+  const { error } = await untyped(db).rpc('save_brand_popup', {
+    t: context.tenantId,
+    popup: input.id,
+    expected: input.expected,
+    name: found.popup.name,
+    content: found.popup.content,
+    version: target
+  })
+  if (error)
+    return { error: explain(error, 'The popup could not be upgraded.') }
+  revalidatePath(`/popups/${input.id}`)
+  return {
+    message: `Now on version ${target} of the style. Check the preview, then publish again to update your website.`
+  }
+}

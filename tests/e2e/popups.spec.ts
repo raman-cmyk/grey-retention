@@ -1,0 +1,253 @@
+import { randomUUID } from 'node:crypto'
+import { test, expect, type Page } from '@playwright/test'
+import { login } from './accounts'
+
+// POP-001: the popup library. The admin adds a style, the owner makes it
+// theirs, staff only look, another workspace sees nothing, and the storefront
+// API answers without a session. Later steps use what earlier ones made.
+test.describe.configure({ mode: 'serial' })
+
+const run = randomUUID().slice(0, 6)
+const templateTitle = `E2E style ${run}`
+const popupName = `Popup e2e ${run}`
+const headline = `Hello from e2e ${run}`
+let popupUrl = ''
+
+const goodHtml = '<div class="hello">Hello</div>'
+const badHtml =
+  '<div class="hello" onclick="x()">Hello</div><script>alert(1)</script>'
+const css = '.hello{color:#0b7a3b}'
+
+/** The live preview's frame: the one next to the Preview size toggle. */
+const previewFrame = (page: Page) =>
+  page
+    .getByRole('group', { name: 'Preview size' })
+    .locator('xpath=..')
+    .locator('iframe')
+
+test('POP-001 admin checks, saves, publishes, archives and restores a template', async ({
+  page
+}) => {
+  await login(page, 'admin')
+  await page.goto('/admin/popups')
+  const templates = page.getByRole('list', { name: 'Popup templates' })
+  const nine = templates
+    .getByRole('listitem')
+    .filter({ hasText: 'Nine-card reveal' })
+  await expect(nine).toBeVisible()
+  await expect(nine).toContainText('Published')
+
+  // Blocked markup: the check lists errors and nothing can be saved.
+  await page.goto('/admin/popups/new')
+  await page.getByLabel('Title', { exact: true }).fill(templateTitle)
+  await page.getByLabel('HTML', { exact: true }).fill(badHtml)
+  await page.getByLabel('CSS', { exact: true }).fill(css)
+  const check = page.getByRole('button', { name: 'Check and preview' })
+  await check.click()
+  const found = page.getByRole('list', { name: 'What the check found' })
+  await expect(found).toBeVisible()
+  await expect(
+    found.getByRole('listitem').filter({ hasText: 'Scripts are not supported' })
+  ).toContainText('Error:')
+  await expect(
+    found.getByRole('listitem').filter({ hasText: 'Event handlers' })
+  ).toContainText('Error:')
+  const save = page.getByRole('button', { name: 'Save the template' })
+  await expect(save).toBeDisabled()
+  await expect(page.getByText('Fix the errors above first.')).toBeVisible()
+
+  // Clean markup: the check passes, the preview shows, and the save lands
+  // on the template's page as version 1.
+  await page.getByLabel('HTML', { exact: true }).fill(goodHtml)
+  await expect(save).toBeDisabled()
+  await check.click()
+  await expect(
+    page.getByText('No game: the signup form shows straight away')
+  ).toBeVisible()
+  await expect(
+    found.getByRole('listitem').filter({ hasText: 'Error:' })
+  ).toHaveCount(0)
+  const preview = page.locator('iframe[title="Template preview"]')
+  await expect(preview).toBeVisible()
+  await expect(preview).toHaveAttribute('sandbox', 'allow-scripts')
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect(page).toHaveURL(/\/admin\/popups\/[0-9a-f-]{36}\?saved=1$/, {
+    timeout: 20_000
+  })
+  const versions = page.getByRole('list', { name: 'Saved versions' })
+  await expect(versions.getByText('Version 1')).toBeVisible()
+  await expect(
+    page.getByText('Not published: brand owners do not see this style yet.')
+  ).toBeVisible()
+
+  // Publish version 1, archive, restore: the status text follows.
+  await page.getByRole('button', { name: 'Publish version 1' }).click()
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: 'Version 1 is published' })
+      .first()
+  ).toBeVisible()
+  await expect(page.getByText(/Brand owners get version 1/)).toBeVisible()
+  await expect(versions).toContainText('Version 1 · Live for brand owners')
+  await page.getByRole('button', { name: 'Archive', exact: true }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Archived.' }).first()
+  ).toBeVisible()
+  await expect(
+    page.getByText(/Archived: brand owners do not see this style/)
+  ).toBeVisible()
+  const restore = page.getByRole('button', { name: 'Restore', exact: true })
+  await expect(restore).toBeVisible()
+  await restore.click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Restored' }).first()
+  ).toBeVisible()
+  await expect(page.getByText(/Brand owners get version 1/)).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Archive', exact: true })
+  ).toBeVisible()
+  await page.goto('/admin/popups')
+  const mine = templates
+    .getByRole('listitem')
+    .filter({ hasText: templateTitle })
+  await expect(mine).toContainText('Published')
+  await expect(mine).toContainText('Live version 1 of 1')
+})
+
+test('POP-001 the owner previews a style, makes it theirs and edits it', async ({
+  page
+}) => {
+  await login(page, 'owner')
+  await page.goto('/popups')
+  const styles = page.getByRole('list', { name: 'Popup styles' })
+  const nine = styles
+    .getByRole('listitem')
+    .filter({ hasText: 'Nine-card reveal' })
+  await expect(nine).toBeVisible()
+  // The style the admin published in the step before is offered too.
+  await expect(
+    styles.getByRole('listitem').filter({ hasText: templateTitle })
+  ).toBeVisible()
+
+  await nine.getByRole('button', { name: 'Preview', exact: true }).click()
+  await expect(
+    nine.getByRole('button', { name: 'Hide preview', exact: true })
+  ).toBeVisible()
+  await expect(previewFrame(page)).toBeVisible()
+  await expect(previewFrame(page)).toHaveAttribute('sandbox', 'allow-scripts')
+
+  await nine.getByRole('button', { name: 'Use this style' }).click()
+  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\?made=1$/, {
+    timeout: 20_000
+  })
+  popupUrl = new URL(page.url()).pathname
+  await expect(page.getByText('Draft: not on your website')).toBeVisible()
+
+  // Rename it and change the headline; both survive a reload.
+  await page.getByLabel('Popup name').fill(popupName)
+  await page.getByLabel(/^Headline · /).fill(headline)
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Saved' })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Saved', exact: true })
+  ).toBeDisabled()
+  await page.reload()
+  await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
+  await expect(page.getByLabel(/^Headline · /)).toHaveValue(headline)
+  await expect(page.getByLabel(/^Headline · Edited by you$/)).toBeVisible()
+
+  // The preview runs in a scripts-only sandbox, at both sizes.
+  const sizes = page.getByRole('group', { name: 'Preview size' })
+  const frame = previewFrame(page)
+  await expect(frame).toHaveAttribute('title', `${popupName} preview`)
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+  await sizes.getByRole('button', { name: 'Mobile' }).click()
+  await expect(sizes.getByRole('button', { name: 'Mobile' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+  await sizes.getByRole('button', { name: 'Desktop' }).click()
+  await expect(sizes.getByRole('button', { name: 'Desktop' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(frame).toBeVisible()
+})
+
+test('POP-001 staff see the popup but cannot make or change one', async ({
+  page
+}) => {
+  await login(page, 'staff')
+  await page.goto('/popups')
+  const row = page
+    .getByRole('list', { name: 'Your popups' })
+    .getByRole('listitem')
+    .filter({ hasText: popupName })
+  await expect(row).toBeVisible()
+  await expect(row.getByRole('link', { name: 'Open' })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Use this style' })
+  ).toHaveCount(0)
+  await expect(
+    page.getByText('Only the owner or an admin can make popups.').first()
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Preview', exact: true }).first()
+  ).toBeVisible()
+
+  await page.goto(popupUrl)
+  await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
+  await expect(page.getByLabel('Popup name')).toBeDisabled()
+  await expect(
+    page.getByText('Only the owner or an admin can change popups.')
+  ).toBeVisible()
+  for (const name of [
+    'Save changes',
+    'Publish',
+    'Reset to brand style',
+    'Duplicate',
+    'Archive',
+    'Restore'
+  ])
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  await expect(page.getByLabel(/^Headline · /)).toBeDisabled()
+  await expect(
+    page.getByLabel('Websites allowed to show it (one per line)')
+  ).toBeDisabled()
+  await expect(page.getByLabel('Install code')).toContainText('data-gros-popup')
+  await expect(previewFrame(page)).toBeVisible()
+})
+
+test('POP-001 another workspace sees none of it', async ({ page }) => {
+  await login(page, 'other')
+  await page.goto('/popups')
+  await expect(
+    page.getByRole('heading', { name: 'Your popups', exact: true })
+  ).toBeVisible()
+  await expect(page.getByText(popupName)).toHaveCount(0)
+  await page.goto(popupUrl)
+  await expect(
+    page.getByRole('heading', { name: 'Page not found', exact: true })
+  ).toBeVisible()
+  await expect(page.getByLabel('Popup name')).toHaveCount(0)
+  await expect(page.getByText(popupName)).toHaveCount(0)
+})
+
+test('POP-001 the storefront API serves the loader and hides unknown popups', async ({
+  page
+}) => {
+  const embed = await page.request.get('/api/popups/v1/embed')
+  expect(embed.status()).toBe(200)
+  expect(embed.headers()['content-type']).toContain('javascript')
+  expect(await embed.text()).toContain('data-gros-popup')
+  const config = await page.request.get(
+    `/api/popups/v1/gp_${'0'.repeat(32)}/config`,
+    { headers: { origin: 'https://shop.example' } }
+  )
+  expect(config.status()).toBe(404)
+})

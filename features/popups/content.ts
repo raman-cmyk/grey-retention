@@ -1,0 +1,265 @@
+import { z } from 'zod'
+import type { FontFace } from './render'
+import {
+  cleanSlotValues,
+  safeFontName,
+  safeImageUrl,
+  slotDefaults,
+  type SlotKey,
+  type SlotProblem,
+  type SlotValues
+} from './slots'
+
+/**
+ * POP-001: a brand popup's saved content: the slot values (generated from
+ * the brand, then edited), where each automatic value came from, the
+ * chosen offer and Klaviyo list, SMS, display rules and the websites
+ * allowed to show it. Everything is validated here on the server before
+ * it is saved, rendered or published.
+ */
+
+export const valueSources = [
+  'owner',
+  'brand_name',
+  'brand_logo',
+  'brand_kit',
+  'site_tokens',
+  'site_fonts',
+  'photo_library',
+  'brand_voice',
+  'offer',
+  'template_default'
+] as const
+export type ValueSource = (typeof valueSources)[number]
+
+export const sourceWords: Record<ValueSource, string> = {
+  owner: 'Edited by you',
+  brand_name: 'Your brand name',
+  brand_logo: 'Your logo',
+  brand_kit: 'Your brand colours',
+  site_tokens: 'Your website’s look',
+  site_fonts: 'Your website’s fonts',
+  photo_library: 'Your photo library',
+  brand_voice: 'Written for your brand',
+  offer: 'Your approved offer',
+  template_default: 'The style’s default'
+}
+
+export type PopupOffer =
+  | { mode: 'none' }
+  | { mode: 'code'; codeId: string; code: string; percent: number }
+
+export type PopupList = {
+  id: string
+  name: string
+  optIn: 'single' | 'double' | 'unknown'
+}
+
+export type DisplayRules = {
+  delaySeconds: number
+  devices: 'all' | 'desktop' | 'mobile'
+  include: string[]
+  exclude: string[]
+  /** Days the popup stays closed after a visitor dismisses it. */
+  dismissDays: number
+  /** Days it stays closed after a visitor signs up. */
+  submitDays: number
+  /** A small tab that reopens it after a dismissal. */
+  teaser: boolean
+}
+
+export const defaultDisplay: DisplayRules = {
+  delaySeconds: 5,
+  devices: 'all',
+  include: [],
+  exclude: ['/checkout*', '/cart*'],
+  dismissDays: 7,
+  submitDays: 365,
+  teaser: true
+}
+
+export type PopupContent = {
+  values: SlotValues
+  sources: Partial<Record<SlotKey, ValueSource>>
+  offer: PopupOffer
+  list: PopupList | null
+  sms: { enabled: boolean }
+  display: DisplayRules
+  origins: string[]
+  fontFaces: FontFace[]
+}
+
+const path = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(
+    /^\/[A-Za-z0-9/_\-.*%~]*$/,
+    'A page path starts with / (use * as a wildcard)'
+  )
+
+const displaySchema = z.object({
+  delaySeconds: z.coerce.number().int().min(0).max(120),
+  devices: z.enum(['all', 'desktop', 'mobile']),
+  include: z.array(path).max(20),
+  exclude: z.array(path).max(20),
+  dismissDays: z.coerce.number().int().min(0).max(365),
+  submitDays: z.coerce.number().int().min(1).max(3650),
+  teaser: z.boolean()
+})
+
+/** A storefront origin: https://shop.example.com, or http://localhost for testing. */
+export function cleanOrigin(value: string): string | null {
+  const v = value.trim().replace(/\/+$/, '')
+  if (!v) return null
+  try {
+    const u = new URL(v)
+    if (u.username || u.password || u.pathname !== '/' || u.search || u.hash)
+      return null
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1'
+    if (u.protocol === 'https:' && !local && u.hostname.includes('.'))
+      return u.origin
+    if (u.protocol === 'http:' && local) return u.origin
+    return null
+  } catch {
+    return null
+  }
+}
+
+const fontFaceSchema = z.object({
+  family: z.string(),
+  url: z.string(),
+  weight: z.number().int().min(100).max(900),
+  italic: z.boolean()
+})
+
+const offerSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('none') }),
+  z.object({
+    mode: z.literal('code'),
+    codeId: z.uuid(),
+    code: z.string().regex(/^[A-Za-z0-9_-]{3,40}$/),
+    percent: z.number().int().min(1).max(100)
+  })
+])
+
+const listSchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/, 'Use the list’s Klaviyo ID'),
+  name: z.string().trim().max(120),
+  optIn: z.enum(['single', 'double', 'unknown'])
+})
+
+export type ContentProblem = { field: string; message: string }
+
+/**
+ * Reads content from the database or the editor. Never throws: anything
+ * unusable falls back to a safe default and is reported.
+ */
+export function parseContent(input: unknown): {
+  content: PopupContent
+  problems: ContentProblem[]
+} {
+  const o = (input && typeof input === 'object' ? input : {}) as Record<
+    string,
+    unknown
+  >
+  const problems: ContentProblem[] = []
+  const { values, problems: slotProblems } = cleanSlotValues(
+    (o.values && typeof o.values === 'object' ? o.values : {}) as Record<
+      string,
+      unknown
+    >
+  )
+  problems.push(
+    ...slotProblems.map((p: SlotProblem) => ({
+      field: p.slot,
+      message: p.message
+    }))
+  )
+  const sources: PopupContent['sources'] = {}
+  if (o.sources && typeof o.sources === 'object')
+    for (const [k, s] of Object.entries(o.sources as Record<string, unknown>))
+      if (
+        k in slotDefaults &&
+        (valueSources as readonly string[]).includes(String(s))
+      )
+        sources[k as SlotKey] = s as ValueSource
+  const offer = offerSchema.safeParse(o.offer)
+  if (o.offer !== undefined && !offer.success)
+    problems.push({ field: 'offer', message: 'Choose an offer again' })
+  let list: PopupList | null = null
+  if (o.list != null) {
+    const l = listSchema.safeParse(o.list)
+    if (l.success) list = l.data
+    else
+      problems.push({
+        field: 'list',
+        message: l.error.issues[0]?.message ?? 'Choose a list again'
+      })
+  }
+  const display = displaySchema.safeParse({
+    ...defaultDisplay,
+    ...(o.display as object)
+  })
+  if (!display.success)
+    problems.push({
+      field: 'display',
+      message: display.error.issues[0]?.message ?? 'Check the display rules'
+    })
+  const origins: string[] = []
+  for (const raw of Array.isArray(o.origins) ? o.origins.slice(0, 20) : []) {
+    const c = cleanOrigin(String(raw))
+    if (c) {
+      if (!origins.includes(c)) origins.push(c)
+    } else
+      problems.push({
+        field: 'origins',
+        message: `“${String(raw).slice(0, 80)}” is not a website address like https://shop.example.com`
+      })
+  }
+  const fontFaces: FontFace[] = []
+  for (const f of Array.isArray(o.fontFaces) ? o.fontFaces.slice(0, 8) : []) {
+    const p = fontFaceSchema.safeParse(f)
+    if (!p.success) continue
+    const family = safeFontName(p.data.family)
+    const url = safeImageUrl(p.data.url)
+    if (family && url) fontFaces.push({ ...p.data, family, url })
+  }
+  const sms =
+    o.sms && typeof o.sms === 'object' ? (o.sms as Record<string, unknown>) : {}
+  return {
+    content: {
+      values,
+      sources,
+      offer: offer.success ? offer.data : { mode: 'none' },
+      list,
+      sms: { enabled: sms.enabled === true },
+      display: display.success ? display.data : defaultDisplay,
+      origins,
+      fontFaces
+    },
+    problems
+  }
+}
+
+/** The reward line the popup shows, from the offer only (never invented). */
+export function offerLabel(offer: PopupOffer): string | null {
+  return offer.mode === 'code' ? `${offer.percent}% off` : null
+}
+
+/**
+ * The words on the cards for an offer: the code's own percent. With no
+ * approved offer the cards show a clear placeholder in previews, and the
+ * popup cannot be published with a discount claim.
+ */
+export function offerSlotValues(offer: PopupOffer): {
+  offerValue: string
+  offerSuffix: string
+} {
+  return offer.mode === 'code'
+    ? { offerValue: `${offer.percent}%`, offerSuffix: 'Off' }
+    : { offerValue: 'Offer', offerSuffix: 'to set' }
+}

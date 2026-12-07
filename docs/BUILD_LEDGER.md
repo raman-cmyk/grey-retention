@@ -391,6 +391,8 @@ Allowed statuses: `ready`, `in_progress`, `blocked`, `review`, `complete`.
 
 ## Build takeover tasks
 
+POP-001 — review (PR open), Claude Code (GROS popup library): platform admins keep a library of popup templates at `/admin/popups` (paste or upload HTML and CSS, Check, map colours and texts to brand slots, immutable versions, Publish); brand owners make a popup at `/popups` from a published style, filled from the brand kit (colours, fonts, logo, photos, approved codes within the max discount, sample Klaviyo lists), edit, Save, Publish; one `<script>` line installs it on the store, where it runs in a sandboxed frame with a hash-pinned runtime and sends sign-ups to GROS. Sign-ups are **held** in GROS, never sent to Klaviyo (write lock). Owns features/popups, app/(admin)/admin/popups, app/(gros)/popups, app/api/popups, `supabase/migrations/20260914090123_popup_library.sql` (provisional number, D24). Setup and limits: `docs/POPUPS.md`.
+
 BDI-001 — review, Claude Code (brand data intake, phase 1, part 1): the Brand page shows a **Brand data** checklist of everything GROS needs to write a brand's emails (look, products, offers and shipping, customers, voice, sources, plans and memory), each item found, partly found, missing or not collected yet (a later intake phase), with where it came from and, for the owner, the one place to fill it. Reads saved rows only, under the Brand book's rules (sample findings and the sample catalog never count as the brand's own; the owner's words count once approved; expired codes do not count), with the member's own client; no SQL, no new provider. Owns features/brand-data and the card's place on the Brand page. Plan: PROJECT_TODOS, 7 Dec 2026 brand data intake.
 
 PICK-WIRE-LEARN — review, Claude Code (PICK-WIRE, learning part): spam complaints over 1 in 1,000 teach a "don't" like unsubscribes do (#76), and the Learned page shows this week's learning report in one plain sentence (#74). Owns features/learning (patterns, run), features/learned (read model, screen). No SQL.
@@ -943,6 +945,8 @@ Merged: `090098` (KLV-KEY-001, #665) and `090099` (GROS-OBS-001, `20260914090099
 Open: `090112` (GROS-INS-002, `20260914090112_brand_requests.sql`), renamed from `090106` to the next number after main's newest, `090111` (#689, `d60af2c`); renamed again at merge if another migration lands first (D24).
 
 Open: `090113` and `090114` (GROS-INS-003, `20260914090113_competitor_best_picks.sql`, `20260914090114_competitor_removal_guards.sql`), after main's newest, `090112` (#686, `f2228b8`); renamed at merge, in order, if another migration lands first (D24).
+
+Open: `090123` (POP-001, `20260914090123_popup_library.sql`), provisional: it follows `090121` (#695) and `090122` (#716), the newest numbers held by open or merged pull requests at the time of writing; renamed at merge to the next number after the newest on `main` if another migration lands first (D24).
 
 ## Handoff log
 
@@ -5338,3 +5342,14 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Verification run: `pnpm verify` passed (format, lint, typecheck, 5,421 unit tests, build).
 - Known issues: not checked in a browser against a real workspace yet. Items for later intake work (guidelines upload, cut-outs, bundles, product details, typical customer, customer groups, example emails, socials, Meta ad account, design preferences, priorities, events, sent and scheduled emails, what works) show as "Not collected yet" and do not count toward the total.
 - Next consumer: BDI-002 onward (guidelines upload, example emails, design preferences, stronger Site reader) turn their rows from "Not collected yet" into real items.
+
+### 2026-12-07 — POP-001 — GROS popup library
+
+- Status: review
+- Branch/worktree: claude/project-thread-zxbmng
+- Commit(s): see the pull request
+- Changed contracts: none shared. New: `features/popups` (compiler `compile.ts`, CSS scoper `css.ts`, renderer `render.ts` with the hash-pinned runtime `runtime.ts`, storefront loader `loader.ts`, storefront answers `public.ts`, `PopupSubscriber` port `subscribe.ts` whose fake and Klaviyo adapters both keep sign-ups **held**), public routes `app/api/popups/v1/embed` and `app/api/popups/v1/[publicId]/{config,events,signup}` (CORS for the allowed origin only, no credentials), admin `/admin/popups` and owner `/popups` screens, navigation entries in `components/gros/nav.tsx` and `admin-nav.tsx`, `proxy.ts` lets the public popup routes through.
+- Migrations: `20260914090123_popup_library.sql` (popup_templates, popup_template_versions, brand_popups, brand_popup_revisions, popup_events, popup_signups; RLS; operator, member and service-only commands; PT409 conflicts, PT429 rate limit). Provisional number: renamed at merge to follow the newest on `main` (D24). Generated types not regenerated (no Docker here): `features/popups/data.ts` uses a local untyped overlay (`untyped(db)`); run `pnpm supabase:types` after merge.
+- Verification run: `pnpm format:check`, lint, typecheck and 72 vitest tests in `features/popups/*.test.ts` (compiler refusals and scoping, runtime hash, brand values, storefront answers incl. origin, rate limit and dedupe paths, seed) pass; 112 pgTAP checks in `supabase/tests/popup_library.test.sql` run in CI's Database workflow (not run locally). Real-browser storefront walkthrough on the local fake stack: a plain HTML page on `http://localhost:<port>` with the install snippet showed the popup after the delay, the reveal game ran inside the sandboxed frame, a sign-up was received and shown on the owner's page, the dismiss teaser and the dismiss/submit days worked, a non-allowed origin got 404.
+- Known issues: sign-ups are held in GROS and not sent to Klaviyo (the client allows only draft writes and the write lock refuses the rest; a separate owner decision and code change are needed); Klaviyo lists are sample data in fake mode and empty in real mode (owner types the list id); a storefront with a strict CSP may block the srcdoc frame (loader removes it after 5 s and logs a hint); brand fonts show in previews only where the app CSP allows them (storefront frame loads https fonts); brand asset URLs must be https and public; no uploaded JavaScript in v1. All written up in `docs/POPUPS.md`.
+- Next consumer: owner decision on sending popup sign-ups to a Klaviyo list (PROJECT_TODOS, Open decisions); `pnpm supabase:types` after merge; later popup styles added through `/admin/popups`.

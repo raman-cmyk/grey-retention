@@ -23,7 +23,8 @@ describe('the admin top bar (UI-ADM)', () => {
       ['Dashboard', '/admin/dashboard'],
       ['Clients', '/admin/clients'],
       ['Inbox', '/admin/inbox'],
-      ['Operations', '/admin/operations']
+      ['Operations', '/admin/operations'],
+      ['Popups', '/admin/popups']
     ])
     const here = menu.getByRole('link', { name: 'Inbox' })
     expect(here).toHaveAttribute('aria-current', 'page')

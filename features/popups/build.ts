@@ -1,0 +1,134 @@
+import type { CompiledTemplate } from './compile'
+import { offerLabel, offerSlotValues, type PopupContent } from './content'
+import { popupDocument, popupMarkup, popupStyles } from './render'
+
+/**
+ * POP-001: one brand popup, ready for a frame. Shared by the owner's
+ * preview (as they type), publishing and the storefront embed.
+ */
+
+export type Blocker = { field: string; message: string }
+
+/** Does this popup claim a discount anywhere (cards, reward line, success)? */
+export function claimsDiscount(
+  template: CompiledTemplate,
+  content: PopupContent
+) {
+  return (
+    content.offer.mode === 'code' || template.boundSlots.includes('offerValue')
+  )
+}
+
+/** What stops publishing, in the owner's words. Empty when it can go live. */
+export function publishBlockers(
+  template: CompiledTemplate,
+  content: PopupContent,
+  approvedCodeIds: ReadonlySet<string>
+): Blocker[] {
+  const out: Blocker[] = []
+  if (
+    content.offer.mode === 'none' &&
+    template.boundSlots.includes('offerValue')
+  )
+    out.push({
+      field: 'offer',
+      message:
+        'This style shows a discount on its cards. Choose one of your approved offers before publishing.'
+    })
+  if (
+    content.offer.mode === 'code' &&
+    !approvedCodeIds.has(content.offer.codeId)
+  )
+    out.push({
+      field: 'offer',
+      message:
+        'The chosen code is no longer active or is above your max discount. Choose another offer.'
+    })
+  if (content.origins.length === 0)
+    out.push({
+      field: 'origins',
+      message: 'Add the website address where this popup may appear.'
+    })
+  if (!content.list)
+    out.push({
+      field: 'list',
+      message: 'Choose the Klaviyo list sign-ups should join.'
+    })
+  if (!content.values.privacyUrl)
+    out.push({
+      field: 'privacyUrl',
+      message: 'Add a link to your privacy policy.'
+    })
+  if (!content.values.consentText)
+    out.push({
+      field: 'consentText',
+      message: 'Add the consent wording visitors agree to.'
+    })
+  if (content.sms.enabled && !content.values.smsConsentText)
+    out.push({
+      field: 'smsConsentText',
+      message: 'SMS sign-up needs its own consent wording.'
+    })
+  return out
+}
+
+export function buildPopup(
+  template: CompiledTemplate,
+  content: PopupContent,
+  options: { brandName: string; mode: 'preview' | 'live' }
+) {
+  const values = { ...content.values, ...offerSlotValues(content.offer) }
+  const label = offerLabel(content.offer)
+  const renderOptions = {
+    brandName: options.brandName,
+    offer: label ? { label: `Your reward: ${label}` } : null,
+    placeholder:
+      content.offer.mode === 'none' &&
+      template.boundSlots.includes('offerValue'),
+    sms: content.sms.enabled,
+    fontFaces: content.fontFaces,
+    mode: options.mode
+  }
+  const markup = popupMarkup(template, values, renderOptions)
+  const styles = popupStyles(template, values, renderOptions)
+  return { markup, styles, document: popupDocument(markup, styles) }
+}
+
+/**
+ * What publishing stores and the storefront reads: the live markup and
+ * styles (the runtime is added when the frame is served), the display
+ * rules and allowed websites, and the server-only parts (the reward code,
+ * which a visitor sees only after signing up, and the Klaviyo list).
+ */
+export function publishPayload(
+  template: CompiledTemplate,
+  content: PopupContent,
+  brandName: string
+) {
+  const live = buildPopup(template, content, { brandName, mode: 'live' })
+  const offer = content.offer
+  return {
+    markup: live.markup,
+    styles: live.styles,
+    display: content.display,
+    origins: content.origins,
+    claimsDiscount: claimsDiscount(template, content),
+    reward:
+      offer.mode === 'code'
+        ? {
+            codeId: offer.codeId,
+            code: offer.code,
+            percent: offer.percent,
+            label: offerLabel(offer)
+          }
+        : null,
+    list: content.list,
+    sms: { enabled: content.sms.enabled },
+    privacyUrl: content.values.privacyUrl,
+    consentText: content.values.consentText,
+    smsConsentText: content.sms.enabled ? content.values.smsConsentText : null,
+    teaserLabel: content.values.teaserLabel,
+    primary: content.values.primary,
+    onPrimary: content.values.onPrimary
+  }
+}

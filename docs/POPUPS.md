@@ -1,0 +1,94 @@
+# Popups (POP-001)
+
+A popup is the small sign-up window a visitor sees on a store's website ("Pick 3 cards, win a discount", "Get 10% off your first order"). GROS keeps a library of popup styles, makes a branded popup for each store from what it already knows about the brand, and gives the owner one line of code to put on the website. Sign-ups come back to GROS.
+
+## What it is
+
+| Screen               | Who            | What it does                                                                                                                                 |
+| -------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/admin/popups`      | Platform admin | The **Popup library**: upload a popup's HTML and CSS, check it, map its colours and texts to brand slots, save versions, publish.            |
+| `/popups`            | Brand owner    | **Popups**: pick a published style, get a popup made from the brand kit, edit it, publish it, copy the install line, see views and sign-ups. |
+| The storefront embed | Visitors       | One `<script>` tag on the store's website shows the published popup inside a sandboxed frame and sends sign-ups to GROS.                     |
+
+Code: `features/popups/` (compiler, renderer, runtime, loader, storefront answers, actions, reads), `app/(admin)/admin/popups`, `app/(gros)/popups`, `app/api/popups/v1/**`, migration `supabase/migrations/20260914090123_popup_library.sql`, tests `supabase/tests/popup_library.test.sql` and `features/popups/*.test.ts`.
+
+## How to add a template (admin)
+
+1. Open `/admin/popups` → **New template**. Give it a title, a category and a short description.
+2. Paste the HTML and the CSS, or upload an `.html` and a `.css` file. The source is kept exactly as uploaded, beside the compiled version.
+3. Click **Check and preview**. The compiler lists what it kept, what it dropped and what it refused (errors block saving). It also lists the colours it found and the class names it saw.
+4. **Mapping**: say which colour literal is the brand's primary, background, text and so on, and which class names show the heading, body text, button label, offer value, etc. `data-gros-slot="heading"` on an element maps it inline. Mapped text becomes a slot the brand fills.
+5. **Save** makes a new version. Versions are immutable: a change is always a new version, never an edit of an old one.
+6. **Publish** a version. Brand owners now see the style in their gallery. Unpublish hides it from the gallery; brand popups already made from it keep working.
+
+A brand popup remembers the exact template version it was made from. It keeps that version until the owner clicks **Upgrade** on their own popup, checks the preview and publishes again.
+
+## How a brand owner makes a popup
+
+1. Open `/popups`, pick a style and click **Use this style**.
+2. GROS fills the popup from the brand kit without any AI call: brand-kit colours (with a readable text colour chosen by contrast), the website's fonts, the logo, a product or lifestyle photo, the brand name, and the **approved discount codes** (active, not expired, within the owner's max discount and margin floor). Klaviyo lists come from the sample data in fake mode (see Limitations). Every value says where it came from, and what is missing says where to fix it (Brand page, Offers, Connections).
+3. Edit anything: texts, colours, offer, list, allowed websites, display rules, teaser label, privacy link, consent text. The preview re-renders as you type.
+4. **Save** keeps a draft revision. The website never sees a draft.
+5. **Publish** writes the published payload. Only that payload reaches the storefront.
+
+Publishing is refused, with the reason in plain words, when:
+
+- the style shows a discount on its cards or reward line and no approved offer is chosen, or the chosen code is no longer active or is above the max discount;
+- no website address is allowed;
+- no Klaviyo list is chosen;
+- there is no privacy policy link;
+- the consent text is empty.
+
+Pause stops the popup on the website at once; Resume or Publish brings it back. Duplicate copies a popup as a new draft.
+
+## Installing on a store
+
+The owner copies this line from the popup's page and pastes it into the store theme, just before `</body>` (Shopify: Online Store → Themes → Edit code → `theme.liquid`):
+
+```html
+<script
+  async
+  src="https://<app>/api/popups/v1/embed"
+  data-gros-popup="gp_…"
+></script>
+```
+
+- **Allowed websites.** The popup answers only requests whose browser `Origin` is one of the websites the owner listed (for example `https://www.example.com`). Any other site gets "Not found". `https://` only, exactly the origin, no path.
+- **Published is not installed.** Publishing makes the popup available; it shows nothing until the line is on the website. The popup's page says **Live: last seen on <website>** once an allowed website has loaded it ("seen on" status); until then it says published, not installed.
+- **Display rules** (defaults in brackets): delay in seconds before it opens (5); pages to include or exclude as path patterns with `*` (excluded: `/checkout*`, `/cart*`); devices: all, desktop or mobile (all); days it stays closed after a dismissal (7) and after a sign-up (365); a small **teaser** button in the corner after a dismissal (on). Shown once per browser session.
+- Several popups can share a page; each keeps its own state under its own id.
+
+## Testing locally with a test storefront
+
+1. Start the app (`node scripts/local-dev.mjs`, fake providers, `http://127.0.0.1:3100`).
+2. On the popup, add the allowed website `http://localhost:<port>` (only `localhost` and `127.0.0.1` may use `http://`), publish it, and copy the install line.
+3. Make a plain HTML page with that line in it, serve it from that port (for example `python3 -m http.server <port>` in the folder), and open it in a browser.
+4. The popup appears after the delay. Sign up with a test address: the popup says GROS received it, and the popup's page in GROS counts the view and the sign-up. Dismiss it: the teaser appears and the popup stays closed for the dismiss days (clear the site's local storage to reset).
+
+A real-browser walkthrough of exactly this was done for POP-001's handoff (see the ledger).
+
+## Security model
+
+- **Sandboxed frame.** The popup runs in an `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has no origin: no cookies, no storage, no access to the store page. `allow=""` and `referrerpolicy="no-referrer"`.
+- **CSP in the frame.** The frame document carries its own Content-Security-Policy: the only script allowed is GROS's reviewed runtime, pinned by its SHA-256 hash (`runtimeHash` in `features/popups/render.ts`, kept equal by `runtime.test.ts`); pictures and fonts over `https:` only; `form-action 'none'`, `connect-src 'none'`, `frame-src 'none'`, `base-uri 'none'`.
+- **No uploaded JavaScript.** The compiler refuses `<script>`, event handlers (`onclick`…), `<form>`, `<iframe>`, `javascript:` links, `@import`, `expression()` and the like. Unknown markup is dropped with a warning. Markup is written out from an allow-list, never copied from the input.
+- **CSS is scoped.** Every selector is prefixed with `.gros-root`; `:root`, `html` and `body` are rewritten to the popup root; `:target` becomes the `.gros-on` class the runtime sets; ids are prefixed `t-` so they cannot collide with the shell.
+- **postMessage contract.** Frame → page: `{ gros: 'popup', v: 1, type: ready | step | close | privacy | submit }`. Page → frame: `{ gros: 'popup', v: 1, type: result | open }`. The page accepts messages only from its own frame; the frame only from its parent.
+- **Origin validation.** `GET /config`, `POST /events` and `POST /signup` check the browser's `Origin` against the published allowed websites and answer with CORS for that origin only, no credentials. The storefront reads go through service-only database commands that return the published payload only.
+- **No Klaviyo key in the browser.** The embed and the frame never see a key, the list id or the discount code (the code is shown only to a visitor who signed up).
+- **Rate limit.** At most 5 sign-ups per connection per popup in 10 minutes (`PT429`). One sign-up per submission id and per email address.
+- **Hashed storage.** The email is kept once for the sign-up and hashed (SHA-256) for dedupe; the IP is stored only as a daily salted hash, never in clear. Consent text is stored with the sign-up as the visitor saw it.
+- **Counts.** Views are one per visitor per day; events from previews never count.
+
+## Known limitations and honest integration notes
+
+a. **Sign-ups are held in GROS and are NOT sent to Klaviyo.** The Klaviyo client allows only draft writes, and the write lock ([KLAVIYO_WRITE_LOCK.md](KLAVIYO_WRITE_LOCK.md)) refuses every other write. Every sign-up is stored with state `held` and a plain reason. Sending them to a list needs a separate owner decision and a code change (allow Klaviyo's subscribe endpoint in the client, then release the lock). The popup tells the visitor "check your inbox" only when Klaviyo actually accepted a double opt-in request, which never happens today; today it says GROS received the sign-up and shows the code.
+b. **Klaviyo lists** come from the sample data in fake mode and are empty in real mode: the owner types the list id by hand.
+c. **Strict storefront CSP.** A store whose own Content-Security-Policy forbids `srcdoc` frames or inline scripts in them may block the popup. The loader removes the frame after 5 seconds and logs a hint in the browser console ("allow the GROS popup frame").
+d. **Brand fonts in previews.** The app's own CSP has `font-src 'self' data:`, so previews inside GROS fall back to system fonts. The live storefront frame loads the brand's `https` fonts.
+e. **Private brand assets.** Logo and photo URLs must be `https` and reachable by any visitor; a private Storage URL will not load on the store.
+f. **No uploaded JavaScript** in v1. The only interaction is the reviewed "reveal" game (links pointing at elements inside the layout) plus the sign-up and success steps.
+g. **Counts** are from deduplicated events; demo and preview frames never count.
+h. **Generated database types were not regenerated** (no Docker in the build session): `features/popups/data.ts` reaches the new tables through a local untyped cast `untyped(db)`. Run `pnpm supabase:types`, then `pnpm format`, after the migration is merged, and replace the cast.
+i. **pgTAP tests** (`supabase/tests/popup_library.test.sql`, 112 checks) run in CI's Database workflow, not locally in the build session.
+j. **Migration number.** `20260914090123_popup_library.sql` is provisional. Right before merging, rename it to the next number after the newest on `main` and re-run `test:db` (D24).

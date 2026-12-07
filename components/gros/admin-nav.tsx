@@ -14,7 +14,7 @@ import {
 
 /**
  * The platform admin's top bar (UI-ADM): the same bar as the members' one,
- * with the admin's four areas in the pill menu. Prompts and Templates are
+ * with the admin's areas (and the popup library, POP-001) in the pill menu. Prompts and Templates are
  * not built yet, so they are links on Dashboard rather than a fifth and
  * sixth item. No Ask GROS (it answers about one store). On the right:
  * Open workspace when the admin is also a member of a workspace, and the
@@ -24,7 +24,9 @@ export const adminNavItems = [
   { key: 'dashboard', label: 'Dashboard', href: '/admin/dashboard' },
   { key: 'clients', label: 'Clients', href: '/admin/clients' },
   { key: 'inbox', label: 'Inbox', href: '/admin/inbox' },
-  { key: 'operations', label: 'Operations', href: '/admin/operations' }
+  { key: 'operations', label: 'Operations', href: '/admin/operations' },
+  // POP-001: the popup template library.
+  { key: 'popups', label: 'Popups', href: '/admin/popups' }
 ] as const satisfies readonly MenuItem[]
 export type AdminNavKey = (typeof adminNavItems)[number]['key']
 /** Where Open workspace goes: the member's Home. */

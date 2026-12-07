@@ -1,0 +1,283 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('server-only', () => ({}))
+vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn(), info: vi.fn() } }))
+
+const { corsHeaders, popupConfig, popupEvent, popupSignup } =
+  await import('./public')
+const { fakeSubscriber, klaviyoSubscriber } = await import('./subscribe')
+
+const id = 'gp_0123456789abcdef0123456789abcdef'
+const shop = 'https://shop.example.com'
+
+const payload = (extra: Record<string, unknown> = {}) => ({
+  markup: '<div class="gros-root">Hi</div>',
+  styles: '.gros-root{color:red}',
+  display: { delaySeconds: 5 },
+  origins: [shop],
+  reward: { codeId: 'c1', code: 'WELCOME10', percent: 10 },
+  list: { id: 'LIST1', name: 'Newsletter', optIn: 'double' },
+  sms: { enabled: false },
+  privacyUrl: 'https://shop.example.com/privacy',
+  consentText: 'I agree to get emails.',
+  smsConsentText: null,
+  teaserLabel: 'Get 10% off',
+  primary: '#0b7a3b',
+  onPrimary: '#ffffff',
+  ...extra
+})
+
+type Call = { fn: string; args: Record<string, unknown> }
+function fakeDb(options: {
+  config?: unknown
+  signup?: { data?: unknown; error?: { code: string } | null }
+  event?: unknown
+}) {
+  const calls: Call[] = []
+  return {
+    calls,
+    rpc(fn: string, args: Record<string, unknown>) {
+      calls.push({ fn, args })
+      if (fn === 'popup_public_config')
+        return Promise.resolve({ data: options.config ?? null, error: null })
+      if (fn === 'record_popup_signup')
+        return Promise.resolve({
+          data: options.signup?.data ?? null,
+          error: options.signup?.error ?? null
+        })
+      if (fn === 'record_popup_event')
+        return Promise.resolve({ data: options.event ?? true, error: null })
+      return Promise.resolve({ data: null, error: null })
+    }
+  }
+}
+const live = (extra: Record<string, unknown> = {}) => ({
+  tenant: 't1',
+  popup: 'p1',
+  revision: 3,
+  payload: payload(extra)
+})
+const form = (extra: Record<string, unknown> = {}) => ({
+  submissionId: '00000000-0000-4000-8000-0000000051a1',
+  email: 'Ana@Example.com',
+  phone: null,
+  smsConsent: false,
+  ...extra
+})
+
+describe('the storefront config', () => {
+  it('answers only an allowed website', async () => {
+    const db = fakeDb({ config: live() })
+    const ok = await popupConfig(db, id, shop)
+    expect(ok.status).toBe(200)
+    const body = ok.body as Record<string, unknown>
+    expect(body.document).toContain('<!doctype html>')
+    expect(JSON.stringify(body)).not.toContain('WELCOME10')
+    expect(JSON.stringify(body)).not.toContain('LIST1')
+    expect((await popupConfig(db, id, 'https://evil.example.com')).status).toBe(
+      404
+    )
+    expect((await popupConfig(db, id, null)).status).toBe(404)
+  })
+
+  it('refuses a malformed id without reading the database', async () => {
+    const db = fakeDb({ config: live() })
+    expect((await popupConfig(db, "gp_x' or 1=1", shop)).status).toBe(404)
+    expect(db.calls).toHaveLength(0)
+  })
+
+  it('shows nothing for a paused popup', async () => {
+    expect((await popupConfig(fakeDb({ config: null }), id, shop)).status).toBe(
+      404
+    )
+  })
+
+  it('sends CORS only for the asking website, without cookies', () => {
+    const h = corsHeaders(shop)
+    expect(h['access-control-allow-origin']).toBe(shop)
+    expect(h).not.toHaveProperty('access-control-allow-credentials')
+    expect(corsHeaders(null)).not.toHaveProperty('access-control-allow-origin')
+  })
+})
+
+describe('views', () => {
+  it('counts one view per visitor per day', async () => {
+    const db = fakeDb({ event: true })
+    const a = await popupEvent(
+      db,
+      id,
+      shop,
+      { kind: 'view', visitor: 'a'.repeat(32) },
+      new Date('2026-12-07T10:00:00Z')
+    )
+    expect(a.status).toBe(202)
+    expect(db.calls[0]!.args.dedupe).toBe(`view:${'a'.repeat(32)}:2026-12-07`)
+    const bad = await popupEvent(db, id, shop, { kind: 'click', visitor: 'x' })
+    expect(bad.status).toBe(400)
+  })
+})
+
+describe('sign-ups', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('keeps a new sign-up, holds it truthfully and returns the code after signing up', async () => {
+    const db = fakeDb({
+      config: live(),
+      signup: { data: { id: 's1', new: true, state: 'received' } }
+    })
+    const answer = await popupSignup(
+      db,
+      id,
+      shop,
+      '203.0.113.9',
+      form(),
+      fakeSubscriber,
+      new Date('2026-12-07T10:00:00Z')
+    )
+    expect(answer.status).toBe(200)
+    expect(answer.body).toEqual({
+      ok: true,
+      state: 'received',
+      code: 'WELCOME10',
+      doubleOptIn: false
+    })
+    const record = db.calls.find((c) => c.fn === 'record_popup_signup')!.args
+    expect(record.email).toBe('ana@example.com')
+    expect(record.email_hash).toMatch(/^[a-f0-9]{64}$/)
+    expect(record.ip_hash).toMatch(/^[a-f0-9]{64}$/)
+    expect(JSON.stringify(record)).not.toContain('203.0.113.9')
+    const finish = db.calls.find((c) => c.fn === 'finish_popup_signup')!.args
+    expect(finish).toMatchObject({ signup: 's1', state: 'held' })
+  })
+
+  it('never says "check your inbox" unless Klaviyo accepted a double opt-in request', async () => {
+    const accepted = {
+      subscribe: async () => ({ state: 'requested' as const, detail: 'ok' })
+    }
+    const db = fakeDb({
+      config: live(),
+      signup: { data: { id: 's1', new: true, state: 'received' } }
+    })
+    const yes = await popupSignup(db, id, shop, '1.1.1.1', form(), accepted)
+    expect(yes.body).toMatchObject({ state: 'requested', doubleOptIn: true })
+    const single = fakeDb({
+      config: live({ list: { id: 'L', name: 'N', optIn: 'single' } }),
+      signup: { data: { id: 's1', new: true, state: 'received' } }
+    })
+    const no = await popupSignup(single, id, shop, '1.1.1.1', form(), accepted)
+    expect(no.body).toMatchObject({ state: 'requested', doubleOptIn: false })
+  })
+
+  it('reports a repeat sign-up as already signed up, without sending it again', async () => {
+    const subscribe = vi.fn()
+    const db = fakeDb({
+      config: live(),
+      signup: { data: { id: 's1', new: false, state: 'held' } }
+    })
+    const answer = await popupSignup(db, id, shop, '1.1.1.1', form(), {
+      subscribe
+    })
+    expect(answer.body).toMatchObject({ ok: true, state: 'duplicate' })
+    expect(subscribe).not.toHaveBeenCalled()
+  })
+
+  it('keeps the sign-up even when the subscriber fails, and records the failure', async () => {
+    const db = fakeDb({
+      config: live(),
+      signup: { data: { id: 's1', new: true, state: 'received' } }
+    })
+    const answer = await popupSignup(db, id, shop, '1.1.1.1', form(), {
+      subscribe: () => Promise.reject(new Error('down'))
+    })
+    expect(answer.status).toBe(200)
+    expect(
+      db.calls.find((c) => c.fn === 'finish_popup_signup')!.args.state
+    ).toBe('failed')
+  })
+
+  it.each([
+    [form({ email: 'nope' }), 400, /email address/],
+    [form({ phone: '+15555550123', smsConsent: false }), 400, /Tick the box/],
+    [form({ phone: '555', smsConsent: true }), 400, /country code/],
+    [{ email: 'a@b.co' }, 400, /form/]
+  ])('refuses a bad form (%#)', async (body, status, message) => {
+    const db = fakeDb({ config: live() })
+    const answer = await popupSignup(
+      db,
+      id,
+      shop,
+      '1.1.1.1',
+      body,
+      fakeSubscriber
+    )
+    expect(answer.status).toBe(status)
+    expect(JSON.stringify(answer.body)).toMatch(message)
+    expect(db.calls.some((c) => c.fn === 'record_popup_signup')).toBe(false)
+  })
+
+  it('refuses text sign-ups when SMS is off, and other websites', async () => {
+    const db = fakeDb({ config: live() })
+    const sms = await popupSignup(
+      db,
+      id,
+      shop,
+      '1.1.1.1',
+      form({ phone: '+15555550123', smsConsent: true }),
+      fakeSubscriber
+    )
+    expect(sms.status).toBe(400)
+    const other = await popupSignup(
+      db,
+      id,
+      'https://evil.example.com',
+      '1.1.1.1',
+      form(),
+      fakeSubscriber
+    )
+    expect(other.status).toBe(404)
+  })
+
+  it('tells the visitor plainly when to try again', async () => {
+    const limited = fakeDb({
+      config: live(),
+      signup: { error: { code: 'PT429' } }
+    })
+    expect(
+      (await popupSignup(limited, id, shop, '1.1.1.1', form(), fakeSubscriber))
+        .status
+    ).toBe(429)
+    const gone = fakeDb({ config: null })
+    expect(
+      (await popupSignup(gone, id, shop, '1.1.1.1', form(), fakeSubscriber))
+        .status
+    ).toBe(404)
+    const down = fakeDb({
+      config: live(),
+      signup: { error: { code: 'XX000' } }
+    })
+    const answer = await popupSignup(
+      down,
+      id,
+      shop,
+      '1.1.1.1',
+      form(),
+      fakeSubscriber
+    )
+    expect(answer.status).toBe(503)
+    expect(JSON.stringify(answer.body)).toMatch(/try again/)
+  })
+})
+
+describe('subscriber adapters', () => {
+  it('never claim a Klaviyo subscription while no subscribe write is allowed', async () => {
+    const signup = {
+      email: 'a@b.co',
+      phone: null,
+      smsConsent: false,
+      listId: 'L',
+      tenantId: 't'
+    }
+    expect((await fakeSubscriber.subscribe(signup)).state).toBe('held')
+    expect((await klaviyoSubscriber.subscribe(signup)).state).toBe('held')
+  })
+})
