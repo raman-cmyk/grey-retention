@@ -1,8 +1,10 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn() } }))
+const cut = vi.hoisted(() => ({ readCutouts: vi.fn() }))
+vi.mock('@/features/cutouts/store', () => cut)
 
 import { readKnown } from './known-read'
 
@@ -98,7 +100,45 @@ const full = {
   ])
 }
 
+beforeEach(() => {
+  cut.readCutouts.mockResolvedValue({ images: [], waiting: 0, failed: 0 })
+})
+
 describe('readKnown', () => {
+  it('reads the cut-outs, each with its product name (IMG-CUT-001)', async () => {
+    cut.readCutouts.mockResolvedValue({
+      images: [
+        {
+          id: 'c1',
+          url: 'https://db.test/cut/c1.png?token=t',
+          productId: 'p1',
+          source: 'https://cedarlane-store.com/p1.jpg'
+        },
+        {
+          id: 'c2',
+          url: 'https://db.test/cut/c2.png?token=t',
+          productId: null,
+          source: 'https://cedarlane-store.com/x.jpg'
+        }
+      ],
+      waiting: 4,
+      failed: 1
+    })
+    const known = await readKnown(db(full), tenant)
+    expect(known.cutouts).toEqual({
+      images: [
+        { url: 'https://db.test/cut/c1.png?token=t', alt: 'Field jacket' },
+        { url: 'https://db.test/cut/c2.png?token=t', alt: null }
+      ],
+      waiting: 4,
+      failed: 1
+    })
+    cut.readCutouts.mockRejectedValue({ code: '42P01' })
+    const failed = await readKnown(db(full), tenant)
+    expect(failed.unread).toEqual(['cut-outs'])
+    expect(failed.cutouts.images).toEqual([])
+  })
+
   it('reads everything saved about the brand', async () => {
     const known = await readKnown(db(full), tenant)
     expect(known.unread).toEqual([])

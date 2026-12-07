@@ -1,0 +1,132 @@
+name: Product cut-outs
+
+# Cuts the product out of every product photo of a real store (IMG-CUT-001,
+# owner pick #4), so emails use the real product and never a made-up one. A
+# server function cannot run an image model, so this job does: it asks the
+# live app for photos to cut out (with CRON_SECRET), removes each background
+# with an open model on this runner (scripts/cutout.py: rembg with
+# isnet-general-use; no paid service; the model runs as another user with
+# no network, so the photo goes nowhere else and the secret is out of its
+# reach), and
+# uploads the PNG through its signed upload link. The repository is public,
+# so its logs are too: it prints counts only, never a photo, a link or the
+# secret.
+#
+# Off until turned on, exactly like the scheduled jobs
+# (docs/SCHEDULED_JOBS_RUNBOOK.md): the same CRON_SECRET repository secret
+# and the same SCHEDULED_JOBS_ENABLED=true repository variable. When nothing
+# is waiting, a run stops after one small request (which also queues the
+# photos that have no cut-out yet).
+on:
+  schedule:
+    # Twice an hour, away from the sweeps (3 and 33), the inbox screenshots
+    # (18 and 48), the studio renders (5-55/10) and inbox tagging (25, 55).
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: product-cutouts
+  cancel-in-progress: false
+
+jobs:
+  cutouts:
+    if: vars.SCHEDULED_JOBS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    # The first call may be tried twice, 2 minutes apart (CI-005); a run
+    # cuts out for at most 15 minutes.
+    timeout-minutes: 30
+    env:
+      APP_URL: https://grey-retention-app.vercel.app
+    steps:
+      - name: Anything to cut out?
+        id: peek
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # CI-005: the secret without stray spaces or line breaks, sent
+          # through stdin (-H @-) so it never appears in the process list;
+          # GitHub also masks it. HTTPS only. A call with no answer or an
+          # error is tried once more after 2 minutes. call PATH FILE SECONDS
+          secret=$(printf '%s' "$CRON_SECRET" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          if [ -z "$secret" ]; then
+            echo "::error::Add the CRON_SECRET repository secret (see docs/SCHEDULED_JOBS_RUNBOOK.md)."
+            exit 1
+          fi
+          # GitHub masks the stored value; the trimmed one is masked too.
+          echo "::add-mask::$secret"
+          call() {
+            local try status reason
+            for try in 1 2; do
+              rm -f "$2"
+              status=$(printf 'Authorization: Bearer %s\n' "$secret" |
+                curl -H @- --proto '=https' --silent --show-error --max-time "$3" \
+                  --output "$2" --write-out '%{http_code}' "$APP_URL$1") || status=000
+              if [ "$status" = "200" ]; then return 0; fi
+              reason=$(jq -r '.error // .code // .message // empty' "$2" 2>/dev/null | tr '\r\n' '  ' | sed 's/ *$//' | head -c 300)
+              if [ -z "$reason" ] && [ -s "$2" ]; then reason=$(tr '\r\n' '  ' < "$2" | sed 's/ *$//' | head -c 300); fi
+              if [ "$try" = 1 ]; then
+                echo "::warning::The app returned HTTP $status${reason:+ ($reason)}. Trying again in 2 minutes."
+                sleep 120
+              else
+                echo "::error::The app returned HTTP $status${reason:+ ($reason)} on both tries."
+              fi
+            done
+            return 1
+          }
+          call '/api/internal/cutouts?peek=1' peek.json 70 || exit 1
+          waiting=$(jq -r '(.waiting | numbers) // 0' peek.json)
+          queued=$(jq -r '(.queued | numbers) // 0' peek.json)
+          echo "Cut-outs waiting: $waiting. Newly queued: $queued."
+          echo "waiting=$waiting" >> "$GITHUB_OUTPUT"
+      - if: steps.peek.outputs.waiting != '0'
+        uses: actions/checkout@v4
+        with:
+          # The model reads strangers' photos: no token left on the runner.
+          persist-credentials: false
+      - if: steps.peek.outputs.waiting != '0'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.peek.outputs.waiting != '0'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # The model file (179 MB) and the packages are kept between runs.
+      - if: steps.peek.outputs.waiting != '0'
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/cutout-model
+            ~/.cache/pip
+          key: product-cutouts-${{ hashFiles('scripts/cutout-requirements.txt') }}-isnet-general-use
+      # No secret in this step. Every package is pinned with its hash. The
+      # model then cuts a test picture out exactly as it will run (another
+      # user, no network): if that fails, the job stops before any photo is
+      # taken from the queue.
+      - name: Install and try the cut-out model
+        if: steps.peek.outputs.waiting != '0'
+        run: |
+          sudo mkdir -p /opt/cutout-model /opt/cutout-cache
+          sudo chown "$USER" /opt/cutout-model
+          sudo chmod 1777 /opt/cutout-cache
+          python -m pip install --quiet --only-binary :all: --require-hashes -r scripts/cutout-requirements.txt
+          python="$(command -v python)"
+          {
+            echo "CUTOUT_PYTHON=$python"
+            echo "CUTOUT_SANDBOX=1"
+            echo "U2NET_HOME=/opt/cutout-model"
+            echo "NUMBA_CACHE_DIR=/opt/cutout-cache"
+          } >> "$GITHUB_ENV"
+          # Fetches the model once (rembg checks the file it downloads).
+          U2NET_HOME=/opt/cutout-model python -c "from rembg import new_session; new_session('isnet-general-use')"
+          chmod -R a+rX /opt/cutout-model
+          CUTOUT_PYTHON="$python" CUTOUT_SANDBOX=1 U2NET_HOME=/opt/cutout-model NUMBA_CACHE_DIR=/opt/cutout-cache \
+            node scripts/product-cutouts.mjs --try
+      - name: Cut out the product photos
+        if: steps.peek.outputs.waiting != '0'
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: node scripts/product-cutouts.mjs
