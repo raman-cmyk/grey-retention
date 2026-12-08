@@ -11,7 +11,7 @@ afterEach(cleanup)
 // draws a second <main> (the page brings its own).
 describe('lane A loading states', () => {
   it.each([
-    ['Plan', PlanLoading, 'Opening your plan'],
+    ['Campaigns', PlanLoading, 'Opening your campaigns'],
     ['Results', ResultsLoading, 'Opening Results'],
     ['Email', EmailLoading, 'Opening your email']
   ])(

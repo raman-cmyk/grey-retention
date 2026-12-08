@@ -1,0 +1,80 @@
+import { z } from 'zod'
+
+export const campaignFormats = ['email_design', 'email_text', 'sms'] as const
+export const campaignPlanSchema = z.object({
+  title: z.string().min(1).max(120),
+  campaigns: z
+    .array(
+      z.object({
+        date: z.iso.date(),
+        title: z.string().min(2).max(80),
+        channel: z.enum(campaignFormats),
+        goal: z.string().min(1).max(180),
+        reference: z.uuid().nullable()
+      })
+    )
+    .min(1)
+    .max(16)
+})
+export const campaignChoicesSchema = z.object({
+  question: z.string().min(1).max(200),
+  fields: z
+    .array(
+      z.object({
+        label: z.string().min(1).max(80),
+        options: z.array(z.string().min(1).max(100)).min(2).max(6)
+      })
+    )
+    .min(1)
+    .max(4)
+})
+export type CampaignPlan = z.infer<typeof campaignPlanSchema>
+export type CampaignChoices = z.infer<typeof campaignChoicesSchema>
+export const campaignUiSchema = z.discriminatedUnion('type', [
+  campaignPlanSchema.extend({ type: z.literal('plan') }),
+  campaignChoicesSchema.extend({ type: z.literal('choices') })
+])
+export type CampaignFormat = (typeof campaignFormats)[number]
+export type CampaignCard = {
+  id: string
+  title: string
+  channel: CampaignFormat
+  state: 'scheduled' | 'sent' | 'ready' | 'draft' | 'working' | 'failed'
+  date: string | null
+  time: string | null
+  subject: string | null
+  html: string | null
+  text: string | null
+  href: string
+  chat?: string
+}
+export const formatLabel: Record<CampaignFormat, string> = {
+  email_design: 'Designed email',
+  email_text: 'Text email',
+  sms: 'SMS'
+}
+
+/** Strict calendar dates, kept as local days rather than parsed in host time. */
+export function monthValue(value: unknown, today: string) {
+  return typeof value === 'string' &&
+    /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/.test(value)
+    ? value
+    : today.slice(0, 7)
+}
+export function monthDays(month: string) {
+  const [year, m] = month.split('-').map(Number)
+  const first = new Date(Date.UTC(year!, m! - 1, 1))
+  const count = new Date(Date.UTC(year!, m!, 0)).getUTCDate()
+  const offset = (first.getUTCDay() + 6) % 7
+  return Array.from({ length: Math.ceil((offset + count) / 7) * 7 }, (_, i) => {
+    const date = new Date(Date.UTC(year!, m! - 1, i - offset + 1))
+    return {
+      date: date.toISOString().slice(0, 10),
+      current: i >= offset && i < offset + count
+    }
+  })
+}
+export function adjacentMonth(month: string, delta: number) {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(Date.UTC(y!, m! - 1 + delta, 1)).toISOString().slice(0, 7)
+}

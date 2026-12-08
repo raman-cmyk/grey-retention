@@ -50,7 +50,7 @@ describe('starting a plan', () => {
     expect(await startPlan()).toBeUndefined()
     expect(rpc).toHaveBeenCalledWith('start_strategy_run', { t: tenantId })
     expect(after).toHaveBeenCalledOnce()
-    expect(redirect).toHaveBeenCalledWith('/plan')
+    expect(redirect).toHaveBeenCalledWith('/plan/strategy')
   })
 
   it('runs the first step from the workspace’s own store once onboarding read it (ONB-057b)', async () => {
@@ -108,7 +108,7 @@ describe('picking offers', () => {
       pick: { mode: 'picked', offers: ['offer:CANDLE10', 'offer:WELCOME15'] }
     })
     expect(after).toHaveBeenCalledOnce()
-    expect(redirect).toHaveBeenCalledWith('/plan')
+    expect(redirect).toHaveBeenCalledWith('/plan/strategy')
   })
 
   it('sends "you choose" and "none" when nothing is ticked', async () => {
@@ -173,7 +173,7 @@ describe('picking offers', () => {
   it('shows the plan where it is when it already moved on', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: 'PT409' } })
     expect(await pick([['mode', 'none']])).toBeUndefined()
-    expect(redirect).toHaveBeenCalledWith('/plan')
+    expect(redirect).toHaveBeenCalledWith('/plan/strategy')
     expect(after).not.toHaveBeenCalled()
   })
 

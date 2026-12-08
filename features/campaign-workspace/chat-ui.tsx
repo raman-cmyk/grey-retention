@@ -1,0 +1,105 @@
+'use client'
+import { useState } from 'react'
+import { ArrowRight, FileText, Mail, MessageSquare } from 'lucide-react'
+import type { z } from 'zod'
+import { campaignUiSchema, formatLabel } from './contracts'
+
+export const campaignIcon = {
+  email_design: Mail,
+  email_text: FileText,
+  sms: MessageSquare
+}
+export function CampaignChatUi({
+  ui,
+  reply
+}: {
+  ui: z.infer<typeof campaignUiSchema>
+  reply: (text: string) => void
+}) {
+  const [values, setValues] = useState<Record<string, string>>({})
+  if (ui.type === 'choices')
+    return (
+      <form
+        className="campaign-chat-card"
+        onSubmit={(e) => {
+          e.preventDefault()
+          reply(
+            ui.fields
+              .map((f) => `${f.label}: ${values[f.label] ?? f.options[0]}`)
+              .join('\n')
+          )
+        }}
+      >
+        <h3 className="type-heading">{ui.question}</h3>
+        <div className="campaign-fields">
+          {ui.fields.map((f, i) => (
+            <label key={`${f.label}:${i}`}>
+              <span>{f.label}</span>
+              <select
+                className="campaign-input"
+                value={values[f.label] ?? f.options[0]}
+                onChange={(e) =>
+                  setValues((v) => ({ ...v, [f.label]: e.target.value }))
+                }
+              >
+                {f.options.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+        <button className="campaign-button" type="submit">
+          Continue <ArrowRight size={18} />
+        </button>
+      </form>
+    )
+  return (
+    <section className="campaign-chat-card" aria-label={ui.title}>
+      <h3 className="type-heading">{ui.title}</h3>
+      <ol className="campaign-plan-rows">
+        {ui.campaigns.map((c, i) => {
+          const Icon = campaignIcon[c.channel]
+          return (
+            <li key={`${c.date}:${i}`}>
+              <span className="campaign-plan-date">
+                {new Date(`${c.date}T12:00:00Z`).toLocaleDateString('en-US', {
+                  day: 'numeric',
+                  month: 'short',
+                  timeZone: 'UTC'
+                })}
+              </span>
+              <Icon size={20} aria-label={formatLabel[c.channel]} />
+              <div>
+                <strong>{c.title}</strong>
+                <p>{c.goal}</p>
+              </div>
+              <button
+                type="button"
+                className="campaign-text-button"
+                onClick={() =>
+                  reply(
+                    `Build this campaign with GROS: ${JSON.stringify(c)}. Find the real brand facts, products and assets first. ${c.reference ? `Use authorized reference ${c.reference} for layout only.` : 'Suggest authorized library references or create from our brand guidelines.'} Save the complete creative as editable work and show its design or message here. Do not schedule or send.`
+                  )
+                }
+              >
+                Create <ArrowRight size={16} />
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+      <button
+        type="button"
+        className="campaign-button"
+        onClick={() =>
+          reply(
+            'Help me refine this saved campaign plan. Ask what I want to change using inline choices for dates, formats, cadence or references, then return the complete revised calendar.'
+          )
+        }
+      >
+        Refine plan
+      </button>
+    </section>
+  )
+}

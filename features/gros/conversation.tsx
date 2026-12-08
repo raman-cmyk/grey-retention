@@ -32,6 +32,8 @@ import {
   type ChatAttachment
 } from './files'
 import { GrosButton } from './gros-button'
+import { InlineCampaignWork } from '@/features/campaign-workspace/inline-work'
+import { CampaignReplyContext } from '@/features/campaign-workspace/reply-context'
 
 type Ready = Extract<AskView, { kind: 'ready' }>
 const starters = [
@@ -114,13 +116,18 @@ export function Conversation({
   assistant,
   proposals,
   home = false,
-  draft
+  draft,
+  embedded,
+  intro
 }: {
   view: Ready
   assistant: string
   proposals: ReactNode
   home?: boolean
   draft?: string
+  /** Retain the same durable chat and uploads inside the Campaigns dialog. */
+  embedded?: { base: string; title: string }
+  intro?: ReactNode
 }) {
   const basePath = home ? '/home' : '/gros'
   const homePrompt = useHomePrompt()
@@ -296,14 +303,14 @@ export function Conversation({
       bottom.current?.scrollIntoView?.({ block: 'end', behavior: 'instant' })
   }, [optimistic])
 
-  async function send() {
+  async function send(override?: string) {
     if (
       working ||
       files.some((f) => f.uploading || f.error) ||
-      (!question.trim() && !files.length)
+      (!(override ?? question).trim() && !files.length)
     )
       return
-    const text = question.trim() || 'Analyze the attached files.'
+    const text = (override ?? question).trim() || 'Analyze the attached files.'
     const attached = files.flatMap((f) =>
       f.id
         ? [{ id: f.id, name: f.name, bytes: f.bytes, mediaType: f.mediaType }]
@@ -365,9 +372,12 @@ export function Conversation({
         } else {
           // The new chat mounts its own poller. Refreshing this old address
           // or polling before navigation can race and discard the new view.
-          router.replace(`${basePath}?chat=${result.chat}` as Route, {
-            scroll: false
-          })
+          router.replace(
+            `${embedded?.base ?? `${basePath}?`}${embedded ? '&' : ''}chat=${result.chat}` as Route,
+            {
+              scroll: false
+            }
+          )
         }
       }
     } catch {
@@ -381,7 +391,7 @@ export function Conversation({
 
   return (
     <div
-      className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${home ? 'min-h-[430px]' : 'min-h-[calc(100dvh-155px)]'}`}
+      className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${home ? 'min-h-[430px]' : embedded ? 'min-h-[520px]' : 'min-h-[calc(100dvh-155px)]'}`}
     >
       {historyOpen ? (
         <aside
@@ -437,66 +447,79 @@ export function Conversation({
         aria-label={chat?.title ?? 'New conversation'}
         className="flex min-w-0 flex-1 flex-col"
       >
-        <div className="flex min-h-16 items-center justify-between gap-3 px-5 py-3 sm:px-7">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              aria-label="Chat history"
-              aria-expanded={historyOpen}
-              onClick={() => setHistoryOpen(!historyOpen)}
-              className="rounded-lg p-2 text-[var(--stone)] hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
-            >
-              <History size={19} />
-            </button>
-            {chat ? (
-              <div className="min-w-0">
-                <h2 className="truncate text-sm font-medium">{chat.title}</h2>
-              </div>
-            ) : (
-              <span className="text-sm font-semibold text-[var(--forest)]">
-                Ask {assistant}
-              </span>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {chat?.mine ? (
-              <GrosButton
-                label={chat.shared ? 'Make private' : 'Share chat'}
-                kind="quiet"
-                fields={{
-                  kind: 'visibility',
-                  chat: chat.id,
-                  visibility: chat.shared ? 'private' : 'shared'
+        {!embedded ? (
+          <div className="flex min-h-16 items-center justify-between gap-3 px-5 py-3 sm:px-7">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                aria-label="Chat history"
+                aria-expanded={historyOpen}
+                onClick={() => setHistoryOpen(!historyOpen)}
+                className="rounded-lg p-2 text-[var(--stone)] hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+              >
+                <History size={19} />
+              </button>
+              {chat ? (
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-medium">{chat.title}</h2>
+                </div>
+              ) : (
+                <span className="text-sm font-semibold text-[var(--forest)]">
+                  Ask GROS
+                </span>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {chat?.mine ? (
+                <GrosButton
+                  label={chat.shared ? 'Make private' : 'Share chat'}
+                  kind="quiet"
+                  fields={{
+                    kind: 'visibility',
+                    chat: chat.id,
+                    visibility: chat.shared ? 'private' : 'shared'
+                  }}
+                  confirm={
+                    chat.shared
+                      ? undefined
+                      : 'Everyone in your workspace will see this whole chat. Share it?'
+                  }
+                />
+              ) : null}
+              <Link
+                href={basePath}
+                aria-disabled={working || undefined}
+                onClick={(event) => {
+                  if (working) {
+                    event.preventDefault()
+                    return
+                  }
+                  setQuestion('')
+                  for (const file of files) removeFile(file.local)
+                  setError('')
+                  setOptimistic(null)
+                  request.current = null
+                  setHistoryOpen(false)
                 }}
-                confirm={
-                  chat.shared
-                    ? undefined
-                    : 'Everyone in your workspace will see this whole chat. Share it?'
-                }
-              />
-            ) : null}
-            <Link
-              href={basePath}
-              aria-disabled={working || undefined}
-              onClick={(event) => {
-                if (working) {
-                  event.preventDefault()
-                  return
-                }
-                setQuestion('')
-                for (const file of files) removeFile(file.local)
-                setError('')
-                setOptimistic(null)
-                request.current = null
-                setHistoryOpen(false)
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-[var(--mist)]"
-            >
-              <Plus size={15} aria-hidden />
-              New chat
-            </Link>
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-[var(--mist)]"
+              >
+                <Plus size={15} aria-hidden />
+                New chat
+              </Link>
+            </div>
           </div>
-        </div>
+        ) : null}
+        {intro ? (
+          <div className="mx-auto w-full max-w-[840px] px-6 py-5 sm:px-10">
+            <CampaignReplyContext.Provider
+              value={(text) => {
+                void send(text)
+              }}
+            >
+              {intro}
+            </CampaignReplyContext.Provider>
+          </div>
+        ) : null}
         {view.missing ? (
           <div role="alert" className="m-8">
             <h2 className="text-lg font-semibold">Chat not available</h2>
@@ -516,7 +539,7 @@ export function Conversation({
             {!hasMessages ? (
               <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-center px-6 pt-10 pb-12 sm:px-10">
                 <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
-                  What can I help you do?
+                  {embedded ? embedded.title : 'What can I help you do?'}
                 </h2>
                 <div className="mb-7" />
                 <Composer
@@ -539,7 +562,7 @@ export function Conversation({
                       document.getElementById('gros-message')?.focus()
                     }}
                   />
-                ) : (
+                ) : !embedded ? (
                   <div className="mt-6 grid gap-3 sm:grid-cols-3">
                     {[starters[1]!, starters[3]!, starters[5]!].map(
                       ({ icon: Icon, ...s }) => (
@@ -565,7 +588,7 @@ export function Conversation({
                       )
                     )}
                   </div>
-                )}
+                ) : null}
               </div>
             ) : (
               <>
@@ -607,8 +630,20 @@ export function Conversation({
                             ) : (
                               <>
                                 <AnswerBody
+                                  renderArtifact={
+                                    embedded
+                                      ? (id) => <InlineCampaignWork id={id} />
+                                      : undefined
+                                  }
                                   owner={view.owner}
                                   chat={chat?.id}
+                                  onReply={
+                                    embedded
+                                      ? (text) => {
+                                          void send(text)
+                                        }
+                                      : undefined
+                                  }
                                   body={
                                     m.turn === turnId && turnState?.body
                                       ? turnState.body
@@ -654,9 +689,21 @@ export function Conversation({
                           {optimistic.body ? (
                             <>
                               <AnswerBody
+                                renderArtifact={
+                                  embedded
+                                    ? (id) => <InlineCampaignWork id={id} />
+                                    : undefined
+                                }
                                 body={optimistic.body}
                                 owner={view.owner}
                                 chat={chat?.id}
+                                onReply={
+                                  embedded
+                                    ? (text) => {
+                                        void send(text)
+                                      }
+                                    : undefined
+                                }
                               />
                               <CopyAnswer body={optimistic.body} />
                             </>

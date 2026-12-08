@@ -9,7 +9,7 @@ test('PICK-102 owner creates every email of the plan at once, with progress', as
 }) => {
   test.setTimeout(180_000)
   await newOwner(page, { prefix: 'allmail', name: 'All emails studio' })
-  await page.goto('/plan')
+  await page.goto('/plan/strategy')
   await page.getByRole('button', { name: 'Plan next 15 days' }).click()
   await expect(
     page.getByRole('heading', { name: 'Which offers should we run?' })
@@ -31,7 +31,7 @@ test('PICK-102 owner creates every email of the plan at once, with progress', as
 
   // Another tab still shows the button.
   const other = await page.context().newPage()
-  await other.goto('/plan')
+  await other.goto('/plan/strategy')
   const otherButton = other.getByRole('button', {
     name: `Create all ${total} emails`
   })
