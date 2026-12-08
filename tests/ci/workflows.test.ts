@@ -445,7 +445,7 @@ describe('CI workflows', () => {
   })
   it('tries each scheduled call once more after 2 minutes and says the app’s error (CI-005)', () => {
     const scheduled = [
-      ['scheduled-jobs.yml', 7],
+      ['scheduled-jobs.yml', 12],
       ['onboarding-readers.yml', 10],
       ['inbox-tagging.yml', 6],
       ['inbox-screenshots.yml', 30],
@@ -535,7 +535,8 @@ describe('CI workflows', () => {
     try {
       const flaky = runWith([
         '500 {"error":"Job run failed"}',
-        '200 {"live":false,"failed":0}'
+        '200 {"live":false,"failed":0}',
+        '200 {"processed":1}'
       ])
       expect(flaky.code).toBe(0)
       expect(flaky.out).toContain(
@@ -554,7 +555,10 @@ describe('CI workflows', () => {
       expect(down.out).toContain(
         '::error::The app returned HTTP 503 (setup) on both tries.'
       )
-      const fine = runWith(['200 {"live":false,"failed":0}'])
+      const fine = runWith([
+        '200 {"live":false,"failed":0}',
+        '200 {"processed":0}'
+      ])
       expect(fine).toMatchObject({ code: 0, slept: '' })
     } finally {
       rmSync(dir, { recursive: true, force: true })

@@ -1,6 +1,12 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import { z } from 'zod'
 import { cn } from '@/lib/utils'
 import { frameSandbox } from './render'
@@ -118,9 +124,13 @@ export function PreviewFrame({
   }, [fit])
   // Read through refs so the listener is not re-attached on every change.
   const readyRef = useRef(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     readyRef.current = false
   }, [document])
+  const attachFrame = useCallback((node: HTMLIFrameElement | null) => {
+    frame.current = node
+    readyRef.current = false
+  }, [])
   const onEventRef = useRef(onEvent)
   const simulateRef = useRef(simulate)
   const codeRef = useRef(code ?? null)
@@ -166,7 +176,8 @@ export function PreviewFrame({
           '*'
         )
       if (type === 'step' && data.step) setLast(data.step)
-      if (type === 'step' && data.step) onStepChangeRef.current?.(data.step)
+      if (type === 'step' && data.step && readyRef.current)
+        onStepChangeRef.current?.(data.step)
       if (type === 'close') setClosedAt(previewStepRef.current ?? 'initial')
       if (type === 'submit')
         setTimeout(() => {
@@ -276,7 +287,7 @@ export function PreviewFrame({
             ) : (
               <iframe
                 key={`${run}-${device}`}
-                ref={frame}
+                ref={attachFrame}
                 title={title}
                 sandbox={frameSandbox}
                 referrerPolicy="no-referrer"

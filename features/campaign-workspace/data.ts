@@ -13,6 +13,9 @@ import { readAnswer } from '@/features/gros/answer'
 import { readKlaviyoHistory } from '@/features/brand/onboarding/history/read'
 import { observerAllowed } from '@/features/competitors/inbox/observer-access'
 import { originalPreviews } from '@/features/competitors/inbox/original-previews'
+import { campaignTable } from '@/features/email-replica/campaign-store'
+import { referenceCampaignSchema } from '@/features/email-replica/campaign-contract'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 import { monthValue, type CampaignCard } from './contracts'
 
 export async function campaignPageData(
@@ -43,6 +46,7 @@ export async function campaignPageData(
     runs,
     campaigns,
     works,
+    referenceCampaigns,
     brand,
     subscriptions,
     savedPlans,
@@ -73,6 +77,12 @@ export async function campaignPageData(
     db
       .from('gros_work_items')
       .select('id,conversation_id,proposal,status,updated_at')
+      .eq('tenant_id', t)
+      .eq('actor_id', context.userId)
+      .order('updated_at', { ascending: false })
+      .limit(60),
+    campaignTable(db)
+      .select('*')
       .eq('tenant_id', t)
       .eq('actor_id', context.userId)
       .order('updated_at', { ascending: false })
@@ -260,6 +270,38 @@ export async function campaignPageData(
       chat: w.conversation_id
     })
   }
+  for (const raw of referenceCampaigns.data ?? []) {
+    const parsed = referenceCampaignSchema.safeParse(raw)
+    if (!parsed.success) continue
+    const c = parsed.data
+    const date = c.send_at
+      ? localDateTime(c.send_at, c.timezone).slice(0, 10)
+      : c.edits?.date || null
+    cards.push({
+      id: c.id,
+      title: c.edits?.subject || c.draft?.subject || 'Your reference design',
+      channel: 'email_design',
+      state:
+        c.state === 'scheduled'
+          ? 'scheduled'
+          : ['failed', 'unknown'].includes(c.state)
+            ? 'failed'
+            : c.state === 'ready'
+              ? 'draft'
+              : 'working',
+      date,
+      time: c.send_at
+        ? localDateTime(c.send_at, c.timezone).slice(11)
+        : (c.edits?.time ?? null),
+      subject: c.edits?.subject ?? c.draft?.subject ?? null,
+      html: c.draft
+        ? originalPreviewHtml(previewFooterTags(c.draft.html, null))
+        : null,
+      text: null,
+      href: `/campaign-design/${c.id}`,
+      referenceCampaign: c.id
+    })
+  }
   const plannedChats = new Set<string>()
   for (const message of savedPlans.data ?? []) {
     const ui = readAnswer(message.body)?.campaignUi
@@ -331,6 +373,7 @@ export async function campaignPageData(
       runs,
       campaigns,
       works,
+      referenceCampaigns,
       brand,
       subscriptions,
       synced,

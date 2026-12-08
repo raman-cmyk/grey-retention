@@ -1,0 +1,198 @@
+import 'server-only'
+import { checkCopy } from '@/features/email/copy-qa/check'
+import { hardProblems } from '@/features/email/build/hard-checks'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
+import { offersAt } from '@/features/email/build/ports'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
+import { readKlaviyoHistory } from '@/features/brand/onboarding/history/read'
+import {
+  readCampaignMessages,
+  readAudiences
+} from '@/lib/providers/klaviyo/history'
+import { liveSource } from '@/features/klaviyo/push/live'
+import { imageSources } from '@/features/klaviyo/push/html'
+import { replicaAssets } from './compile'
+import { editedCampaign } from './campaign-content'
+import { localDateTime } from '@/lib/local-time'
+import { sendInstant, type ReferenceCampaign } from './campaign-contract'
+import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
+import { onboardedStrategyData } from '@/features/brand/onboarding/strategy-data'
+import { emailLinks } from '@/features/email/release-qa/checks'
+import type { CampaignDb } from './campaign-store'
+
+/** Until advanced exposure rules are available, retain the safe engaged
+ * segments and the conservative occupied-date rule for every new send. */
+export const safeEngagedName = (name: string) =>
+  /\bengaged(?=[\s_(-]|90|180)[^\n]*(?:90|180)(?!\d)|(?:\b90\b|\b180\b)[^\n]*\bengaged\b/i.test(
+    name
+  )
+export async function campaignAudiences(db: CampaignDb, tenant: string) {
+  const saved = await readKlaviyoHistory(db, tenant)
+  if (!saved?.live || !saved.history.parts.audiences) return []
+  return saved.history.audiences
+    .filter(
+      (a) =>
+        a.active &&
+        !a.excludedOnly &&
+        a.kind === 'segment' &&
+        safeEngagedName(a.name)
+    )
+    .map((a) => ({ id: a.id, label: a.name }))
+}
+export async function checkCampaignContent(
+  db: CampaignDb,
+  row: ReferenceCampaign
+) {
+  if (!row.draft || !row.edits)
+    throw new Error('Save the subject, preview text and campaign links first.')
+  const store = await ownStoreSource(db).read(row.tenant_id)
+  if (store.sample)
+    throw new Error('Connect your real brand and catalog before scheduling.')
+  if (store.timezone !== row.timezone)
+    throw new Error(
+      'Your store timezone changed. Reopen this design and review the send time.'
+    )
+  const at = row.edits.date
+    ? sendInstant(
+        row.edits,
+        row.timezone,
+        Date.now(),
+        ['pushing', 'scheduling'].includes(row.state) ? 60000 : 15 * 60000
+      )
+    : new Date().toISOString()
+  const content = editedCampaign(row.draft, row.edits, store.brand.site)
+  const offers = await offersAt(new SupabaseOfferSource(db), row.tenant_id, at)
+  const qa = checkCopy({
+    draft: {
+      subject: content.subject,
+      preview: content.preview,
+      blocks: [{ id: 'email', text: content.html }]
+    },
+    facts: {
+      ...store.facts,
+      bannedPhrases: [...store.facts.bannedPhrases, ...(store.neverWords ?? [])]
+    },
+    ...offers,
+    productNames: store.products.map((p) => p.title),
+    sendAt: at
+  })
+  const problems = [
+    ...qa.failures.map((f) => f.reason),
+    ...hardProblems(content.html, {
+      maxDiscountPercent: offers.maxDiscountPercent,
+      known: store.products.map((p) => p.title),
+      brandName: store.brand.name,
+      subject: content.subject,
+      preheader: content.preview
+    }).map((p) => p.problem)
+  ]
+  const assets = replicaAssets({
+    ...store,
+    products: store.products.filter((p) => p.featurable)
+  })
+  if (imageSources(content.html).some((image) => !assets.has(image)))
+    problems.push(
+      'A featured product or image is no longer available in your brand catalog.'
+    )
+  if (problems.length) throw new Error(problems.slice(0, 3).join(' '))
+  return { store, content, at }
+}
+export async function schedulePreflight(
+  db: CampaignDb,
+  row: ReferenceCampaign
+) {
+  const checked = await checkCampaignContent(db, row)
+  const { store, content, at } = checked
+  if (
+    !row.image_path ||
+    !row.phone_path ||
+    !row.send_at ||
+    Date.parse(row.send_at) !== Date.parse(at)
+  )
+    throw new Error(
+      'Review the completed desktop and phone render and the saved send time.'
+    )
+  const source = liveSource(db)
+  const client = await source.client(row.tenant_id)
+  if (!client)
+    throw new Error('Reconnect Klaviyo before scheduling this campaign.')
+  const day = localDateTime(at, row.timezone).slice(0, 10)
+  const deadline = Date.now() + 25000
+  const [scheduled, audiences, strategy] = await Promise.all([
+    readCampaignMessages(
+      client,
+      'scheduled',
+      null,
+      () => Date.now() < deadline
+    ),
+    readAudiences(client, 'segment', () => Date.now() < deadline),
+    onboardedStrategyData(db).load({ tenantId: row.tenant_id, start: day })
+  ])
+  if (
+    !scheduled.complete ||
+    scheduled.skipped ||
+    !audiences.complete ||
+    audiences.skipped ||
+    strategy.sample
+  )
+    throw new Error(
+      'Current Klaviyo audiences and scheduled campaigns could not be checked completely. Refresh the connection and try again.'
+    )
+  const audience = audiences.records.find((a) => a.id === row.edits!.audience)
+  if (!audience || !safeEngagedName(audience.name))
+    throw new Error(
+      'Choose a current Engaged 90 or 180 day segment for this campaign.'
+    )
+  const ownMessage = (
+    row.checkpoint.delivery as { messageId?: string } | undefined
+  )?.messageId
+  if (
+    scheduled.records.some(
+      (message) =>
+        message.id !== ownMessage &&
+        (!message.sendAt ||
+          localDateTime(message.sendAt, row.timezone).slice(0, 10) === day)
+    )
+  )
+    throw new Error(
+      'Another campaign already sends on that date. Choose a free day.'
+    )
+  if (strategy.plan.blackouts.includes(day))
+    throw new Error('That date is blocked in your campaign rules.')
+  const weekStart = Date.parse(`${day}T00:00:00Z`) - 6 * 86400000
+  if (
+    strategy.plan.existing.filter(
+      (s) => Date.parse(`${s.date}T00:00:00Z`) >= weekStart && s.date <= day
+    ).length >= strategy.plan.sendsPerWeek
+  )
+    throw new Error(
+      'That week has reached your campaign frequency limit. Choose a later date.'
+    )
+  const host = new URL(store.brand.site).hostname.replace(/^www\./, '')
+  const fetcher = createImageFetcher({
+    types: /^(?:text\/html|application\/xhtml\+xml)/i,
+    accept: 'text/html',
+    protocols: ['https:'],
+    ports: ['443'],
+    allowHost: (h) => h.replace(/^www\./, '') === host
+  })
+  const links = emailLinks(content.html)
+  const checks = await Promise.all(
+    links.map(async (url) => {
+      const got = await fetcher.fetch(url, {
+        maxBytes: 3_000_000,
+        timeoutMs: 6000
+      })
+      return (
+        got.ok &&
+        new URL(got.url ?? url).pathname.replace(/\/$/, '') ===
+          new URL(url).pathname.replace(/\/$/, '')
+      )
+    })
+  )
+  if (!checks.length || checks.some((ok) => !ok))
+    throw new Error(
+      'A campaign link is unavailable or redirects away from its intended page. Fix the link before scheduling.'
+    )
+  return { ...checked, client }
+}

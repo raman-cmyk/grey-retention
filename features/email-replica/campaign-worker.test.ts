@@ -1,0 +1,294 @@
+// @vitest-environment node
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
+const m = vi.hoisted(() => ({
+  source: vi.fn(),
+  original: vi.fn(),
+  remote: vi.fn(),
+  schedule: vi.fn(),
+  client: vi.fn(),
+  replicate: vi.fn(),
+  capture: vi.fn(),
+  preflight: vi.fn()
+}))
+vi.mock('./source', () => ({ readReplicaSource: m.source }))
+vi.mock('./run', () => ({ runReplica: m.replicate }))
+vi.mock('@/features/campaign-workspace/reference-layout', () => ({
+  readReferenceOriginal: m.original
+}))
+vi.mock('@/features/ai/setup', () => ({
+  aiSetup: () => ({ ready: true, provider: 'gemini' }),
+  cappedAiEnv: vi.fn()
+}))
+vi.mock('@/features/agents/supabase-stores', () => ({
+  SupabaseMemoryStore: class {},
+  SupabaseRunLog: class {}
+}))
+vi.mock('@/features/ai/budget-ledger', () => ({
+  SupabaseBudgetLedger: class {}
+}))
+vi.mock('@/features/klaviyo/push/live', () => ({
+  liveSource: () => ({ client: m.client })
+}))
+vi.mock('@/features/klaviyo/push/pusher', () => ({ liveDraftPusher: vi.fn() }))
+vi.mock('@/lib/providers/klaviyo/drafts', () => ({ readDraft: m.remote }))
+vi.mock('@/features/gros/work-worker', () => ({
+  draftCreationEnabled: () => true
+}))
+import { runReferenceCampaign } from './campaign-worker'
+import type { CampaignDb } from './campaign-store'
+import type { ReferenceCampaign } from './campaign-contract'
+const id = '00000000-0000-4000-8000-000000000001'
+const tenant = '00000000-0000-4000-8000-000000000101'
+const request = {
+  source: 'library',
+  id,
+  title: 'Your campaign',
+  brief: 'Brand replica',
+  plannedDate: null
+}
+function setup(
+  state: ReferenceCampaign['state'],
+  checkpoint: Record<string, unknown> = {}
+) {
+  const row = {
+    id,
+    tenant_id: tenant,
+    actor_id: id,
+    reference_id: id,
+    revision: 1,
+    timezone: 'UTC',
+    state,
+    progress: 'Working',
+    error: null,
+    draft: {
+      subject: 'Subject',
+      preview: 'Preview',
+      html: '<h1>Your collection</h1>',
+      links: ['https://brand.example/p']
+    },
+    edits: {
+      subject: 'Subject',
+      preview: 'Preview',
+      links: [
+        { from: 'https://brand.example/p', to: 'https://brand.example/p' }
+      ],
+      date: '2027-04-01',
+      time: '10:00',
+      audience: 'Engaged90'
+    },
+    checkpoint,
+    send_at: '2027-04-01T10:00:00.000Z',
+    image_path: `${tenant}/${id}/design.jpg`,
+    phone_path: `${tenant}/${id}/phone.jpg`,
+    source_path: `${tenant}/${id}/reference.jpg`,
+    lease_token: id,
+    lease_until: '2099-04-01T00:00:00Z'
+  }
+  const rpc = vi.fn(async (name: string) => ({
+    data: name === 'claim_reference_campaign' ? row : null,
+    error: null
+  }))
+  const upload = vi.fn(async () => ({ error: null }))
+  const download = vi.fn(async () => ({
+    data: new Blob([
+      JSON.stringify({
+        html: '<p>Reference</p>',
+        sections: [],
+        images: [],
+        visualMap: [],
+        names: [],
+        subject: 'Reference',
+        digest: 'digest'
+      })
+    ]),
+    error: null
+  }))
+  const db = {
+    rpc,
+    storage: { from: () => ({ upload, download }) }
+  } as unknown as CampaignDb
+  return {
+    db,
+    rpc,
+    upload,
+    row,
+    saves: () =>
+      rpc.mock.calls
+        .filter((c) => c[0] === 'save_reference_campaign_progress')
+        .map(
+          (c) =>
+            (c as unknown as [string, { patch: Record<string, unknown> }])[1]
+              .patch
+        )
+  }
+}
+beforeEach(() => {
+  vi.clearAllMocks()
+  m.original.mockResolvedValue({ html: '<p>Reference</p>' })
+  m.source.mockResolvedValue({
+    html: '<p>Full reference</p>',
+    images: [{ mediaType: 'image/jpeg', base64: 'aW1hZ2U=' }],
+    digest: 'digest'
+  })
+  m.capture.mockResolvedValue({
+    bytes: new Uint8Array([255, 216, 255]),
+    width: 375,
+    height: 2200
+  })
+  m.client.mockResolvedValue({ scheduleMessage: m.schedule })
+  m.preflight.mockResolvedValue({
+    store: { sample: false },
+    content: { subject: 'Subject', preview: 'Preview', html: '<h1>Own</h1>' },
+    at: '2027-04-01T10:00:00.000Z'
+  })
+})
+describe('durable campaign design and schedule worker', () => {
+  it('saves the complete automatically captured reference before generation', async () => {
+    const s = setup('capturing')
+    await runReferenceCampaign(s.db, id)
+    expect(m.source).toHaveBeenCalledWith(
+      s.db,
+      tenant,
+      id,
+      expect.objectContaining({ source: 'library', id })
+    )
+    expect(s.upload).toHaveBeenCalledTimes(2)
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'generating',
+      source_path: `${tenant}/${id}/reference.jpg`
+    })
+    expect(m.replicate).not.toHaveBeenCalled()
+  })
+  it('does not replay a generation whose outcome is unknown', async () => {
+    const s = setup('generating', {
+      replica: { request, attempt: 0, inFlight: true }
+    })
+    await runReferenceCampaign(s.db, id)
+    expect(m.replicate).not.toHaveBeenCalled()
+    expect(s.saves().at(-1)).toMatchObject({ state: 'unknown' })
+  })
+  it('rechecks reference visibility before resuming a saved design', async () => {
+    m.original.mockResolvedValue(null)
+    const s = setup('generating', {
+      replica: { request, attempt: 0, inFlight: false }
+    })
+    await runReferenceCampaign(s.db, id)
+    expect(m.replicate).not.toHaveBeenCalled()
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'failed',
+      error: expect.stringContaining('no longer available')
+    })
+  })
+  it('persists generation intent before the model call and saves the complete email without a chat', async () => {
+    const s = setup('generating', {
+      replica: { request, attempt: 0, inFlight: false, digest: 'digest' }
+    })
+    m.replicate.mockImplementation(async () => {
+      expect(s.saves().at(-1)).toMatchObject({
+        checkpoint: { replica: { inFlight: true } }
+      })
+      return {
+        kind: 'ready',
+        proposal: {
+          kind: 'email',
+          title: 'Your campaign',
+          summary: 'Brand design',
+          content:
+            'Subject: Your brand\n\nPreheader: Your preview\n\n```html\n<h1>Your design</h1>\n```',
+          steps: []
+        },
+        limitations: []
+      }
+    })
+    await runReferenceCampaign(s.db, id)
+    expect(m.replicate).toHaveBeenCalledOnce()
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'rendering',
+      draft: { subject: 'Your brand', html: '<h1>Your design</h1>\n' }
+    })
+    expect(
+      s.rpc.mock.calls.every((call) =>
+        [
+          'claim_reference_campaign',
+          'save_reference_campaign_progress'
+        ].includes(call[0])
+      )
+    ).toBe(true)
+  })
+  it('records a known failed design response as retryable rather than an unknown charge', async () => {
+    const s = setup('generating', {
+      replica: { request, attempt: 0, inFlight: false, digest: 'digest' }
+    })
+    m.replicate.mockResolvedValue({
+      kind: 'blocked',
+      message: 'The design still needs corrections.'
+    })
+    await runReferenceCampaign(s.db, id)
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'failed',
+      checkpoint: { replica: { inFlight: false } }
+    })
+  })
+  it('renders desktop and phone previews from the saved design without repeating the model', async () => {
+    const s = setup('rendering')
+    await runReferenceCampaign(s.db, id, { capture: m.capture })
+    expect(m.capture).toHaveBeenCalledTimes(2)
+    expect(m.capture.mock.calls[1]![1]).toBe(375)
+    expect(m.replicate).not.toHaveBeenCalled()
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'ready',
+      image_path: `${tenant}/${id}/design.jpg`,
+      phone_path: `${tenant}/${id}/phone.jpg`
+    })
+  })
+  it('never declares success from the scheduling POST alone', async () => {
+    const s = setup('scheduling', {
+      delivery: { campaignId: 'Campaign1', messageId: 'Message1' }
+    })
+    m.remote.mockResolvedValue({ status: 'draft', campaignId: 'Campaign1' })
+    m.schedule.mockResolvedValue({
+      data: { type: 'campaign-message-schedule' }
+    })
+    await runReferenceCampaign(s.db, id, { preflight: m.preflight })
+    expect(m.schedule).toHaveBeenCalledExactlyOnceWith(
+      'Message1',
+      '2027-04-01T10:00:00.000Z'
+    )
+    expect(s.saves().at(-1)).not.toHaveProperty('state', 'scheduled')
+    expect(
+      s
+        .saves()
+        .some(
+          (p) =>
+            (p.checkpoint as { scheduleStarted?: boolean })?.scheduleStarted
+        )
+    ).toBe(true)
+  })
+  it('does not replay a schedule if the previous answer was lost', async () => {
+    const s = setup('scheduling', {
+      delivery: { campaignId: 'Campaign1', messageId: 'Message1' },
+      scheduleStarted: true,
+      scheduleChecks: 6
+    })
+    m.remote.mockResolvedValue({ status: 'draft', campaignId: 'Campaign1' })
+    await runReferenceCampaign(s.db, id)
+    expect(m.schedule).not.toHaveBeenCalled()
+    expect(s.saves().at(-1)).toMatchObject({ state: 'unknown' })
+  })
+  it('requires exact Klaviyo identity, state and send time to report scheduled', async () => {
+    const s = setup('scheduling', {
+      delivery: { campaignId: 'Campaign1', messageId: 'Message1' },
+      scheduleStarted: true,
+      scheduleChecks: 6
+    })
+    m.remote.mockResolvedValue({
+      status: 'scheduled',
+      campaignId: 'Campaign1',
+      sendTime: '2027-04-01T10:00:00.000Z'
+    })
+    await runReferenceCampaign(s.db, id)
+    expect(s.saves().at(-1)).toMatchObject({ state: 'scheduled' })
+    expect(m.schedule).not.toHaveBeenCalled()
+  })
+})

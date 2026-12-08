@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 9 Dec 2026 (approved, GROS-REPLICA-002, in progress): replace the chat handoff with a dedicated campaign modal. Automatically capture the whole reference, reverse-engineer it with brand DNA, show rendering and the finished design, edit subject/preview/links, choose the store-local date/time and explicitly schedule the reviewed campaign. Preserve drafts, audiences, revision checks and server write locks. Supersedes the chat-based Competitors entry point from REPLICA-001.
+
 - 9 Dec 2026 (approved, GROS-REPLICA-001): build a reference email replication agent that keeps the chosen design's composition while applying the workspace's brand DNA, real assets and fresh copy. Implementation adds library and screenshot/HTML inputs, section-order and brand/content checks, one bounded repair and comparison previews. Rendered match scoring and a live-model quality proof remain unverified; do not claim universal or pixel-perfect replication.
 
 - 5 Dec 2026 (approved, GROS-OBS-004): verify the existing Observer Gmail configuration, sync the human-approved originals and assign imported brands their niches. Live diagnostics show successful login but no ingestion progress; fix the worker before reporting completion. Never copy credentials into the repository.

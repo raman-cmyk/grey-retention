@@ -1,0 +1,295 @@
+'use server'
+import { after } from 'next/server'
+import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { resolveRequestContext } from '@/features/auth/application/request-context'
+import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
+import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import { draftCreationEnabled } from '@/features/gros/work-worker'
+import {
+  campaignEditSchema,
+  campaignIsActive,
+  sendInstant,
+  type CampaignEdits
+} from './campaign-contract'
+import {
+  campaignRpc,
+  campaignTable,
+  ownReferenceCampaign,
+  type CampaignDb
+} from './campaign-store'
+import { runReferenceCampaign } from './campaign-worker'
+import { campaignAudiences, checkCampaignContent } from './campaign-checks'
+
+function kick(id: string) {
+  after(async () => {
+    const db = createServiceClient()
+    if (!db) return
+    const until = Date.now() + 110000
+    for (let step = 0; step < 5; step++) {
+      const read = await campaignTable(db)
+        .select('state,lease_until,available_at')
+        .eq('id', id)
+        .maybeSingle()
+      if (
+        read.error ||
+        !read.data ||
+        !campaignIsActive(read.data.state) ||
+        Date.parse(read.data.available_at) > Date.now() ||
+        (read.data.lease_until &&
+          Date.parse(read.data.lease_until) > Date.now())
+      )
+        return
+      const allowance = ['generating', 'repairing'].includes(read.data.state)
+        ? 70000
+        : 35000
+      if (Date.now() + allowance > until) return
+      await runReferenceCampaign(db, id)
+    }
+  })
+}
+async function session() {
+  const context = await resolveRequestContext('client')
+  if (!context || context.kind !== 'client')
+    throw new Error('Sign in to continue this campaign.')
+  if (context.tenantRole !== 'owner')
+    throw new Error(
+      'Only the workspace owner can create and schedule campaigns.'
+    )
+  const db = await createClient()
+  if (!db || process.env.AUTH_MODE === 'demo')
+    throw new Error('Sign in to your workspace to create this campaign.')
+  return { context, db }
+}
+async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
+  const row = await ownReferenceCampaign(db, tenant, actor, id)
+  const source = createServiceClient() ?? db
+  const [original, audiences] = await Promise.all([
+    readReferenceOriginal(source, tenant, row.reference_id).catch(() => null),
+    campaignAudiences(db, tenant)
+  ])
+  const sign = async (path: string | null) => {
+    if (!path || !path.startsWith(`${tenant}/${id}/`)) return null
+    return (
+      (
+        await source.storage
+          .from('reference-campaigns')
+          .createSignedUrl(path, 600)
+      ).data?.signedUrl ?? null
+    )
+  }
+  const [referenceImage, image, phone] = await Promise.all([
+    sign(original ? row.source_path : null),
+    sign(row.image_path),
+    sign(row.phone_path)
+  ])
+  const edits: CampaignEdits = row.edits ?? {
+    subject: row.draft?.subject ?? '',
+    preview: row.draft?.preview ?? '',
+    links: (row.draft?.links ?? []).map((url) => ({ from: url, to: url })),
+    date: '',
+    time: '10:00',
+    audience: audiences.length === 1 ? audiences[0]!.id : ''
+  }
+  return {
+    id: row.id,
+    revision: row.revision,
+    state: row.state,
+    progress: row.progress,
+    error: row.error,
+    timezone: row.timezone,
+    edits,
+    reference: {
+      title: original?.subject ?? 'Selected design',
+      html: original ? originalPreviewHtml(original.html) : null,
+      image: referenceImage
+    },
+    image,
+    phone,
+    audiences,
+    ready: !!row.draft,
+    sendAt: row.send_at,
+    schedulingEnabled: draftCreationEnabled(),
+    klaviyoUrl:
+      typeof (row.checkpoint.delivery as { campaignId?: unknown } | undefined)
+        ?.campaignId === 'string'
+        ? `https://www.klaviyo.com/campaign/${encodeURIComponent((row.checkpoint.delivery as { campaignId: string }).campaignId)}/wizard`
+        : null
+  }
+}
+export type ReferenceCampaignView = Awaited<ReturnType<typeof view>>
+const failure = (e: unknown) => ({
+  error:
+    e instanceof Error
+      ? e.message
+      : 'The campaign could not be loaded. Try again.'
+})
+export async function startReferenceCampaign(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const value = z
+      .object({ reference: z.uuid(), request: z.uuid() })
+      .strict()
+      .parse(input)
+    // Validate the selected source before creating any job or spending AI.
+    if (
+      !(await readReferenceOriginal(
+        createServiceClient() ?? db,
+        context.tenantId,
+        value.reference
+      ))
+    )
+      throw new Error(
+        'This design is hidden, removed or unavailable. Choose another email from Competitors.'
+      )
+    const r = await campaignRpc(db)('begin_reference_campaign', {
+      t: context.tenantId,
+      reference: value.reference,
+      request: value.request
+    })
+    if (r.error || typeof r.data !== 'string')
+      throw new Error(
+        r.error?.code === '23514'
+          ? 'Wait a minute before starting another design.'
+          : 'This campaign could not be saved. Retry from the selected email.'
+      )
+    kick(r.data)
+    return {
+      campaign: await view(db, context.tenantId, context.userId, r.data)
+    }
+  } catch (e) {
+    return failure(e)
+  }
+}
+export async function getReferenceCampaign(id: unknown) {
+  try {
+    const { context, db } = await session(),
+      key = z.uuid().parse(id)
+    const row = await ownReferenceCampaign(
+      db,
+      context.tenantId,
+      context.userId,
+      key
+    )
+    if (
+      campaignIsActive(row.state) &&
+      (!row.lease_until || Date.parse(row.lease_until) < Date.now())
+    )
+      kick(row.id)
+    return { campaign: await view(db, context.tenantId, context.userId, key) }
+  } catch (e) {
+    return failure(e)
+  }
+}
+export async function saveReferenceCampaign(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const x = z
+      .object({
+        id: z.uuid(),
+        revision: z.number().int().positive(),
+        edits: campaignEditSchema
+      })
+      .strict()
+      .parse(input)
+    const row = await ownReferenceCampaign(
+      db,
+      context.tenantId,
+      context.userId,
+      x.id
+    )
+    if (row.revision !== x.revision || row.state !== 'ready')
+      throw new Error('This design changed. Reopen it before saving.')
+    await checkCampaignContent(db, { ...row, edits: x.edits })
+    const r = await campaignRpc(db)('edit_reference_campaign', {
+      t: context.tenantId,
+      campaign: x.id,
+      expected: x.revision,
+      input: x.edits
+    })
+    if (r.error)
+      throw new Error(
+        'This design changed or could not be saved. Reopen it to review the latest version.'
+      )
+    revalidatePath('/plan')
+    return { campaign: await view(db, context.tenantId, context.userId, x.id) }
+  } catch (e) {
+    return failure(e)
+  }
+}
+export async function scheduleReferenceCampaign(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const x = z
+      .object({
+        id: z.uuid(),
+        revision: z.number().int().positive(),
+        confirmed: z.literal(true)
+      })
+      .strict()
+      .parse(input)
+    if (!draftCreationEnabled())
+      throw new Error(
+        'Klaviyo scheduling is not enabled for this workspace. Your design can still be saved.'
+      )
+    const row = await ownReferenceCampaign(
+      db,
+      context.tenantId,
+      context.userId,
+      x.id
+    )
+    if (row.revision !== x.revision || row.state !== 'ready' || !row.edits)
+      throw new Error('Save and review the latest design before scheduling.')
+    const instant = sendInstant(row.edits, row.timezone)
+    await checkCampaignContent(db, row)
+    const r = await campaignRpc(db)('queue_reference_campaign', {
+      t: context.tenantId,
+      campaign: x.id,
+      expected: x.revision,
+      instant,
+      confirmed: true
+    })
+    if (r.error)
+      throw new Error(
+        r.error.code === '23514'
+          ? 'That date is occupied, or the audience and time need review. Choose another date.'
+          : 'The campaign changed. Reopen it before scheduling.'
+      )
+    kick(x.id)
+    revalidatePath('/plan')
+    return { campaign: await view(db, context.tenantId, context.userId, x.id) }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
+export async function retryReferenceCampaign(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const x = z
+      .object({ id: z.uuid(), revision: z.number().int().positive() })
+      .strict()
+      .parse(input)
+    const row = await ownReferenceCampaign(
+      db,
+      context.tenantId,
+      context.userId,
+      x.id
+    )
+    if (row.state !== 'failed')
+      throw new Error('Check the saved campaign status before retrying.')
+    const r = await campaignRpc(db)('retry_reference_campaign', {
+      t: context.tenantId,
+      campaign: x.id,
+      expected: x.revision
+    })
+    if (r.error)
+      throw new Error('This campaign needs a status check before retrying.')
+    kick(x.id)
+    return { campaign: await view(db, context.tenantId, context.userId, x.id) }
+  } catch (e) {
+    return failure(e)
+  }
+}

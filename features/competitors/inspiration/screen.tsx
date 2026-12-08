@@ -752,9 +752,7 @@ function galleryItem(
   const nicheDesign =
     email.source === 'competitor' && view.selection.source === 'niche'
   const usable = email.source === 'competitor' && (followed || nicheDesign)
-  const designHref = nicheDesign
-    ? (`/plan?mode=single&reference=${encodeURIComponent(email.id)}` as Route)
-    : (referenceHref(email) as Route)
+  const designHref = referenceHref(email) as Route
   const action = !view.owner ? null : usable && !email.sample ? (
     <UseReferenceDesign id={email.id} href={designHref} />
   ) : usable ? (

@@ -27,6 +27,7 @@ import {
   type CampaignCard
 } from './contracts'
 import type { CampaignPageData } from './data'
+import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
 import type { CampaignDesign } from './design-model'
 import {
@@ -71,6 +72,13 @@ export function CampaignScreen({
   const [opening, setOpening] = useState<Opening | null>(initial)
   const [filter, setFilter] = useState('all')
   const [selected, setSelected] = useState<CampaignCard | null>(null)
+  const [referenceCampaign, setReferenceCampaign] = useState<string | null>(
+    null
+  )
+  function selectCampaign(c: CampaignCard) {
+    if (c.referenceCampaign) setReferenceCampaign(c.referenceCampaign)
+    else setSelected(c)
+  }
   const [chosenDesign, setChosenDesign] = useState<CampaignDesign | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const previewDialog = useRef<HTMLDialogElement>(null)
@@ -273,7 +281,7 @@ export function CampaignScreen({
                           onClick={() => {
                             origin.current =
                               document.activeElement as HTMLElement
-                            setSelected(c)
+                            selectCampaign(c)
                           }}
                         >
                           <Icon size={14} />
@@ -333,7 +341,7 @@ export function CampaignScreen({
           empty="No campaigns scheduled yet."
           onSelect={(c) => {
             origin.current = document.activeElement as HTMLElement
-            setSelected(c)
+            selectCampaign(c)
           }}
         />
         <CampaignSection
@@ -342,7 +350,7 @@ export function CampaignScreen({
           empty="Your next campaign starts with GROS."
           onSelect={(c) => {
             origin.current = document.activeElement as HTMLElement
-            setSelected(c)
+            selectCampaign(c)
           }}
           create={() => open('single', data.today)}
         />
@@ -357,6 +365,15 @@ export function CampaignScreen({
           }}
         />
       </div>
+      {referenceCampaign ? (
+        <ReferenceCampaignModal
+          campaignId={referenceCampaign}
+          onClose={() => {
+            setReferenceCampaign(null)
+            router.refresh()
+          }}
+        />
+      ) : null}
       <dialog
         ref={dialog}
         className="campaign-dialog"

@@ -7,51 +7,215 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentProps } from 'react'
-const m = vi.hoisted(() => ({ ask: vi.fn(), push: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: m.push }) }))
-vi.mock('@/features/gros/agent-action', () => ({ askAssistant: m.ask }))
+import type { ReferenceCampaignView } from './campaign-actions'
+const m = vi.hoisted(() => ({ fetch: vi.fn() }))
 vi.mock('@/components/gros/navigation-link', () => ({
   NavigationLink: (props: ComponentProps<'a'>) => <a {...props} />
 }))
 import { UseReferenceDesign } from './use-reference'
 const id = '00000000-0000-4000-8000-000000000001'
-beforeEach(() => vi.clearAllMocks())
-afterEach(cleanup)
-describe('Competitors Use this design', () => {
-  it('starts the selected reference build on the first click and opens its saved conversation', async () => {
-    m.ask.mockResolvedValue({ chat: 'saved-chat', turn: 'turn' })
+const base: ReferenceCampaignView = {
+  id,
+  revision: 1,
+  state: 'ready',
+  progress: 'Your design is ready',
+  error: null,
+  timezone: 'America/New_York',
+  edits: {
+    subject: 'Your everyday collection',
+    preview: 'Made for your next day',
+    links: [{ from: 'https://brand.example/p', to: 'https://brand.example/p' }],
+    date: '',
+    time: '10:00',
+    audience: 'Engaged90'
+  },
+  reference: {
+    title: 'Selected competitor campaign',
+    html: '<p>Reference</p>',
+    image: 'https://images.example/reference.jpg'
+  },
+  image: 'https://images.example/design.jpg',
+  phone: 'https://images.example/phone.jpg',
+  audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }],
+  ready: true,
+  sendAt: null,
+  schedulingEnabled: true,
+  klaviyoUrl: null
+}
+let saved = base
+beforeEach(() => {
+  vi.clearAllMocks()
+  sessionStorage.clear()
+  saved = structuredClone(base)
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+  })
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    }
+  })
+  m.fetch.mockImplementation(async (_url: string, init: RequestInit) => {
+    const { op, input } = JSON.parse(init.body as string)
+    if (op === 'save') {
+      saved = { ...saved, revision: saved.revision + 1, edits: input.edits }
+    }
+    if (op === 'schedule')
+      saved = { ...saved, state: 'pushing', progress: 'Preparing the campaign' }
+    return new Response(JSON.stringify({ campaign: saved }), { status: 200 })
+  })
+  vi.stubGlobal('fetch', m.fetch)
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+function open() {
+  render(<UseReferenceDesign id={id} href="/inspiration/use" />)
+  fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
+}
+describe('dedicated reference campaign modal', () => {
+  it('opens over Competitors, starts the exact selected design and never navigates to chat', async () => {
     render(<UseReferenceDesign id={id} href="/inspiration/use" />)
-    expect(m.ask).not.toHaveBeenCalled()
+    expect(m.fetch).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
+    expect(
+      await screen.findByRole('dialog', { name: 'Make this design yours' })
+    ).toBeVisible()
+    await screen.findByAltText('Your rendered brand email design')
+    expect(JSON.parse(m.fetch.mock.calls[0]![1].body)).toEqual({
+      op: 'start',
+      input: { reference: id, request: expect.any(String) }
+    })
+    expect(screen.getByAltText('Full selected reference design')).toBeVisible()
+    expect(screen.queryByText(/Ask GROS/)).toBeNull()
+  })
+  it('keeps normal modified-click behavior without starting billable work', () => {
+    render(<UseReferenceDesign id={id} href="/inspiration/use" />)
+    fireEvent.click(screen.getByRole('link'), { ctrlKey: true })
+    expect(m.fetch).not.toHaveBeenCalled()
+  })
+  it('shows real capture/render progress while keeping the selected email visible', async () => {
+    saved = {
+      ...saved,
+      state: 'rendering',
+      image: null,
+      phone: null,
+      progress: 'Rendering your desktop and phone previews'
+    }
+    open()
+    expect(
+      await screen.findByText('Rendering your desktop and phone previews')
+    ).toBeVisible()
+    expect(screen.getByRole('list', { name: 'Design progress' })).toBeVisible()
+    expect(screen.getByAltText('Full selected reference design')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Review schedule' })
+    ).toBeDisabled()
+  })
+  it('saves editable subject, preview and links with the expected version', async () => {
+    open()
+    await screen.findByAltText('Your rendered brand email design')
+    fireEvent.change(screen.getByLabelText('Subject line'), {
+      target: { value: 'A new subject' }
+    })
+    fireEvent.change(screen.getByLabelText('Preview text'), {
+      target: { value: 'A complementary preview' }
+    })
+    fireEvent.click(screen.getByText('Links attached'))
+    fireEvent.change(screen.getByLabelText('Link 1'), {
+      target: { value: 'https://brand.example/new' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await screen.findByText('Draft saved')
+    const writes = m.fetch.mock.calls
+      .map((c) => JSON.parse(c[1].body))
+      .filter((c) => c.op === 'save')
+    expect(writes).toEqual([
+      {
+        op: 'save',
+        input: {
+          id,
+          revision: 1,
+          edits: expect.objectContaining({
+            subject: 'A new subject',
+            preview: 'A complementary preview',
+            links: [
+              {
+                from: 'https://brand.example/p',
+                to: 'https://brand.example/new'
+              }
+            ]
+          })
+        }
+      }
+    ])
+  })
+  it('reviews the saved date, store timezone and audience before explicit scheduling', async () => {
+    open()
+    await screen.findByAltText('Your rendered brand email design')
+    fireEvent.change(screen.getByLabelText('Date'), {
+      target: { value: '2027-04-01' }
+    })
+    fireEvent.change(screen.getByLabelText('Time'), {
+      target: { value: '14:30' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Review schedule' }))
+    await screen.findByText('Ready to schedule?')
+    expect(screen.getByText('2027-04-01 at 14:30')).toBeVisible()
+    expect(screen.getByText('America/New_York')).toBeVisible()
+    expect(
+      m.fetch.mock.calls
+        .map((c) => JSON.parse(c[1].body))
+        .filter((c) => c.op === 'schedule')
+    ).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule campaign' }))
     await waitFor(() =>
-      expect(m.push).toHaveBeenCalledWith('/gros?chat=saved-chat')
-    )
-    expect(m.ask).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        question: expect.stringContaining(`library email ${id}`),
-        chat: null,
-        campaign: null,
-        request: expect.any(String)
+      expect(
+        m.fetch.mock.calls.map((c) => JSON.parse(c[1].body))
+      ).toContainEqual({
+        op: 'schedule',
+        input: { id, revision: 2, confirmed: true }
       })
     )
   })
-  it('preserves normal open-in-new-tab behavior without starting a build', () => {
-    render(<UseReferenceDesign id={id} href="/inspiration/use" />)
-    fireEvent.click(screen.getByRole('link'), { ctrlKey: true })
-    expect(m.ask).not.toHaveBeenCalled()
-  })
-  it('reuses the same request key after a failed click', async () => {
-    m.ask.mockResolvedValue({ error: 'Please retry' })
-    render(<UseReferenceDesign id={id} href="/inspiration/use" />)
-    fireEvent.click(screen.getByRole('link'))
-    await screen.findByRole('alert')
+  it('preserves unsaved edits and the same job request when the modal is closed and reopened', async () => {
+    open()
+    await screen.findByAltText('Your rendered brand email design')
+    fireEvent.change(screen.getByLabelText('Subject line'), {
+      target: { value: 'Keep this edit' }
+    })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close campaign designer' })
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
     await waitFor(() =>
-      expect(screen.getByRole('link')).toHaveAttribute('aria-busy', 'false')
+      expect(screen.getByLabelText('Subject line')).toHaveValue(
+        'Keep this edit'
+      )
     )
-    fireEvent.click(screen.getByRole('link'))
-    await waitFor(() => expect(m.ask).toHaveBeenCalledTimes(2))
-    expect(m.ask.mock.calls[0]![0].request).toBe(
-      m.ask.mock.calls[1]![0].request
+    const starts = m.fetch.mock.calls
+      .map((c) => JSON.parse(c[1].body))
+      .filter((c) => c.op === 'start')
+    expect(starts).toHaveLength(2)
+    expect(starts[0].input.request).toBe(starts[1].input.request)
+  })
+  it('does not report a schedule as complete while Klaviyo confirmation is pending', async () => {
+    saved = {
+      ...saved,
+      state: 'scheduling',
+      progress: 'Waiting for Klaviyo to confirm the scheduled campaign'
+    }
+    open()
+    await screen.findByText(
+      'Waiting for Klaviyo to confirm the scheduled campaign'
     )
+    expect(screen.queryByText('Scheduled in Klaviyo')).toBeNull()
+    expect(screen.getByLabelText('Subject line')).toBeDisabled()
   })
 })

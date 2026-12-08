@@ -9,7 +9,7 @@ import { offersAt, endOfLocalDay } from '@/features/email/build/ports'
 import { checkedWork, type WorkProposal } from '@/features/gros/work-contract'
 import { replicaAgent } from './agent'
 import { replicaCheckpointSchema, type ReplicaOutput } from './contracts'
-import { readReplicaSource } from './source'
+import { readReplicaSource, type ReplicaSource } from './source'
 import { compileReplica, replicaIssues } from './compile'
 import type { z } from 'zod'
 
@@ -27,12 +27,14 @@ export async function runReplica(
     chat: string
     turn: string
     progress: ReplicaProgress
+    reference?: ReplicaSource
   },
   ctx: { ai: AiCall; memory: MemoryStore; log: RunLog }
 ): Promise<ReplicaResult> {
   const p = input.progress
   const [reference, savedStore] = await Promise.all([
-    readReplicaSource(db, input.tenant, input.chat, p.request),
+    input.reference ??
+      readReplicaSource(db, input.tenant, input.chat, p.request),
     ownStoreSource(db).read(input.tenant)
   ])
   if (p.digest && p.digest !== reference.digest)

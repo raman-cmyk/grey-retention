@@ -1,0 +1,235 @@
+import 'server-only'
+import { parse, serialize, type DefaultTreeAdapterTypes as T } from 'parse5'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import {
+  imageRefs,
+  dataUri,
+  sniffImage
+} from '@/features/competitors/inbox/images'
+import {
+  liveImageFetcher,
+  createImageFetcher
+} from '@/features/competitors/inbox/image-fetch'
+import type { ImageFetcher } from '@/lib/providers/image-fetch'
+
+export type DesignCapture = { bytes: Uint8Array; width: number; height: number }
+export type CaptureDesign = (
+  html: string,
+  width?: number
+) => Promise<DesignCapture>
+
+/** All network access happens through the DNS-pinned downloader. The browser
+ * receives only sanitized markup and embedded pixels, and cannot make requests. */
+export async function captureDocument(
+  html: string,
+  fetcher: ImageFetcher = liveImageFetcher
+) {
+  if (Buffer.byteLength(html) > 2_000_000)
+    throw new Error('This email exceeds the full-design capture limit.')
+  const until = Date.now() + 45000
+  const remainingMs = () => {
+    const ms = until - Date.now()
+    if (ms <= 0)
+      throw new Error(
+        'The reference capture timed out. Retry this saved design.'
+      )
+    return ms
+  }
+  const doc = parse(originalPreviewHtml(html))
+  const walk = (parent: T.ParentNode) => {
+    for (const node of parent.childNodes) {
+      if (!('tagName' in node)) continue
+      node.attrs = node.attrs.filter((a) => a.name !== 'srcset')
+      if (
+        node.tagName === 'meta' &&
+        node.attrs.some(
+          (a) =>
+            a.name === 'http-equiv' &&
+            a.value.toLowerCase() === 'content-security-policy'
+        )
+      ) {
+        const policy = node.attrs.find((a) => a.name === 'content')
+        if (policy)
+          policy.value =
+            "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox"
+      }
+      if (node.tagName === 'style') {
+        for (const child of node.childNodes)
+          if (child.nodeName === '#text') {
+            const text = child as T.TextNode
+            text.value = text.value
+              .replace(/@import[^;]*;/gi, '')
+              .replace(/(?:animation|transition)[^:;{}]*:[^;}]*;?/gi, '')
+          }
+      }
+      walk(node)
+    }
+  }
+  walk(doc)
+  let safe = serialize(doc)
+  // Preserve saved brand web fonts in the preview. They are downloaded through
+  // the same public-DNS/redirect guards and embedded before Chromium starts.
+  const faces = [...safe.matchAll(/@font-face\s*\{[^}]*\}/gi)].map((m) => m[0])
+  const fontRefs = [
+    ...new Map(
+      faces
+        .flatMap((face) => imageRefs(`<style>${face}</style>`))
+        .map((ref) => [ref.ref, ref])
+    ).values()
+  ]
+  if (fontRefs.length > 8)
+    throw new Error('This design exceeds the web-font capture budget.')
+  const fonts = createImageFetcher({
+    accept: 'font/woff2,font/woff,application/octet-stream',
+    types: /^(?:font\/|application\/(?:font|x-font|octet-stream))/i,
+    protocols: ['https:'],
+    ports: ['443']
+  })
+  for (const ref of fontRefs) {
+    const font = await fonts.fetch(ref.target, {
+      maxBytes: 2_000_000,
+      timeoutMs: Math.min(5000, remainingMs())
+    })
+    if (!font.ok)
+      throw new Error(
+        'A font needed by this design could not load. Retry the render.'
+      )
+    const bytes = Buffer.from(font.bytes),
+      magic = bytes.subarray(0, 4).toString('ascii')
+    const type =
+      magic === 'wOF2'
+        ? 'font/woff2'
+        : magic === 'wOFF'
+          ? 'font/woff'
+          : magic === 'OTTO'
+            ? 'font/otf'
+            : bytes[0] === 0 &&
+                bytes[1] === 1 &&
+                bytes[2] === 0 &&
+                bytes[3] === 0
+              ? 'font/ttf'
+              : null
+    if (!type) throw new Error('A design font could not be read.')
+    safe = safe.replaceAll(
+      ref.ref,
+      `data:${type};base64,${bytes.toString('base64')}`
+    )
+  }
+  // imageRefs deliberately caps ingestion at 60. Capture counts all distinct
+  // resources itself, so a long sliced email is not silently truncated at 60.
+  const targets = new Map<string, ReturnType<typeof imageRefs>[number]>()
+  let remaining = safe.replace(/@font-face\s*\{[^}]*\}/gi, '')
+  for (let batch = 0; batch < 3; batch++) {
+    const refs = imageRefs(remaining)
+    for (const ref of refs) {
+      targets.set(ref.ref, ref)
+      remaining = remaining.replaceAll(ref.ref, '')
+    }
+    if (refs.length < 60) break
+  }
+  if (targets.size > 120)
+    throw new Error('This design has too many resources to capture safely.')
+  let total = 0
+  const refs = [...targets.values()]
+  // Six concurrent downloads; neither image count nor total network time grows unbounded.
+  const embedded = new Map<string, string>()
+  let next = 0
+  await Promise.all(
+    Array.from({ length: Math.min(6, refs.length) }, async () => {
+      while (next < refs.length) {
+        const ref = refs[next++]!
+        if (ref.source === 'cid')
+          throw new Error(
+            'The archived email is missing an embedded picture. Choose another reference.'
+          )
+        const inline = ref.source === 'inline' ? dataUri(ref.target) : null
+        const result = inline
+          ? { ok: true as const, bytes: inline }
+          : await fetcher.fetch(ref.target, {
+              maxBytes: 3_000_000,
+              timeoutMs: Math.min(7000, remainingMs())
+            })
+        if (!result.ok)
+          throw new Error(
+            'A picture in this reference could not load. Retry the capture or choose another design.'
+          )
+        const type = sniffImage(result.bytes)
+        if (!type)
+          throw new Error('A picture in this reference could not be rendered.')
+        total += result.bytes.length
+        if (total > 24_000_000)
+          throw new Error('This design exceeds the capture image budget.')
+        embedded.set(
+          ref.ref,
+          `data:${type.contentType};base64,${Buffer.from(result.bytes).toString('base64')}`
+        )
+      }
+    })
+  )
+  // Longest first prevents a URL that is a prefix of another changing both.
+  for (const [ref, image] of [...embedded].sort(
+    (a, b) => b[0].length - a[0].length
+  ))
+    safe = safe.replaceAll(ref, image)
+  return safe
+}
+
+export const captureDesign: CaptureDesign = async (html, width = 600) => {
+  const htmlDocument = await captureDocument(html)
+  const [{ default: binary }, { chromium }] = await Promise.all([
+    import('@sparticuz/chromium'),
+    import('playwright-core')
+  ])
+  const browser = await chromium.launch({
+    executablePath: await binary.executablePath(),
+    args: binary.args.filter((arg) => arg !== '--disable-web-security'),
+    headless: true,
+    timeout: 15000
+  })
+  try {
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+      deviceScaleFactor: 1,
+      javaScriptEnabled: false,
+      serviceWorkers: 'block'
+    })
+    await context.route('**/*', (route) => route.abort())
+    const page = await context.newPage()
+    await page.setContent(htmlDocument, { waitUntil: 'load', timeout: 15000 })
+    const size = await page.evaluate(async (canvasWidth) => {
+      await Promise.all(
+        Array.from(document.images, (image) =>
+          image.decode().catch(() => undefined)
+        )
+      )
+      if (
+        Array.from(document.images).some(
+          (image) => !image.complete || image.naturalWidth === 0
+        )
+      )
+        throw new Error('A reference picture failed to decode.')
+      return {
+        width: Math.max(canvasWidth, document.documentElement.scrollWidth),
+        height: Math.max(
+          1,
+          document.documentElement.scrollHeight,
+          document.body.scrollHeight
+        )
+      }
+    }, width)
+    if (size.width > 1200 || size.height > 20000)
+      throw new Error('This email exceeds the full-length render dimensions.')
+    const bytes = await page.screenshot({
+      type: 'jpeg',
+      quality: 82,
+      fullPage: true,
+      animations: 'disabled',
+      timeout: 15000
+    })
+    if (bytes.length > 6_000_000)
+      throw new Error('The full-length preview exceeds the image budget.')
+    return { bytes, ...size }
+  } finally {
+    await browser.close()
+  }
+}
