@@ -7,7 +7,7 @@ import { ErrorState } from '@/components/gros/states'
 /** Plan could not open: what happened, what to do, one button. */
 export default function PlanError({ retry }: { retry: () => void }) {
   return (
-    <AppPage current="plan" title="Plan">
+    <AppPage current="plan" title="Plan" hideHeading>
       <ErrorState
         title="The plan did not open"
         reason="We could not read your plan just now. Your emails are safe."

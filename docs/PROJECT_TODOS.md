@@ -215,6 +215,8 @@ GROS-CHAT-013 UI clarification: the owner explicitly requested stronger contrast
 
 6 Dec 2026 verified continuation: PR #713 deployed the inline-draft persistence correction. Live create/save/edit/reload/version restore/chat refinement and image paste/analysis/reload passed. No new live-send or write-lock approval is implied. Manual CSV verification remains limited by the browser's download automation; automated CSV upload/reload checks passed.
 
+- 8 Dec 2026 (approved, HOME-QUALITY-001, built; release verification in progress): audit Home and fix broken interactions, draft loss, results accuracy and unclear empty/error states. Preserve the approved simple Home and campaign automation direction; do not activate sending.
+
 ### 8 December 2026 — Home as the GROS workspace (HOME-CHAT-001)
 
 Approved owner direction: put Ask GROS on Home, add a campaign calendar and useful information below, and replace the changing greeting/page-name navigation with a stable identity. Implemented on `codex/home-ask-gros`: the existing conversation, private attachments, history and proposals are available on Home; a month calendar shows all slots in the latest plan, links to drafts, and keeps store-local dates. Next emails, planning controls, performance, learned rules and offers remain below. The header keeps GROS and the same destinations across loading and ready pages. Chat and overview stream independently. No provider, database, sending or audience-policy changes. Hosted checks and live visual verification follow publication.
@@ -253,3 +255,7 @@ Owner authorized implementation on the actual website after reviewing the protot
 ### 8 December 2026 — Clean, organized Settings
 
 Approved: reorganize Settings into a clean, focused experience. GROS-SET-001 implements General, Campaign rules, Connections, Team & access, Activity, and Help & feedback with persistent navigation, one visible panel and preserved unfinished inputs. Settings use one shared surface and smaller values; connected API-key editing is progressively disclosed. Existing forms, permissions and account/holiday pages remain available. Legacy entry points and deep links open their matching sections. 128 targeted tests, desktop/phone interaction checks, the broader 5,753-test run (one known local TCP test excluded), lint, typecheck and production build passed. Publication and live deployment verification follow.
+
+### 8 December 2026 — Remove redundant Campaigns and Competitors headings
+
+Approved: remove the visible page-title text above the Campaigns workspace and Competitors collection. GROS-UI-HEADINGS makes the shared page heading optionally screen-reader-only for those screens and their error states. Navigation labels, browser titles and useful section headings stay available. Targeted tests (159), the broader 5,880-test run (one known local TCP test excluded), typecheck, lint and production build passed; publication and live verification follow.
