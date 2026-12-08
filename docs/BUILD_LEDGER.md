@@ -5143,3 +5143,14 @@ POP-002 production verification (9 Dec): #753 merged as `537dfd7d59ca51b1d68f566
 User authorizes using designs already visible in the workspace’s niche without following the source brand. The Campaigns handoff and selected-reference original reader must preserve current tenant/industry eligibility, hidden-brand, synthetic, removal, age and human-curation checks. No new bulk inbox access, subscription mutation, provider write or paid generation.
 
 GROS-NICHE-DESIGN-001 handoff — Status: review. Niche email cards and their full-email viewer now show Use this design, opening the existing Campaigns single-campaign dialog with that exact reference ID. No follow mutation or available follow slot is required, and unrelated followed-library read failure does not block a displayed niche design. Removed the obsolete follow-to-use guidance. Other sources and owner-only creation remain unchanged. The selected-reference original reader now permits a current niche suggestion as well as a followed brand; it repeats tenant-scoped niche matching, hidden-brand, real/non-removed/fresh email and current human-curation checks before original access. It returns the existing bounded structural summary, never competitor copy or private assets. Source access fails closed and no bulk library/search expansion or RLS change is introduced. Verification: 159 focused Inspiration/Campaigns/GROS tests passed; typecheck, zero-warning touched-file lint, formatting, production build and diff whitespace passed. Tests cover the selected URL, full follow quota, unread follow data, current niche eligibility, foreign/hidden sources, eligibility read failure and curator denial. No migration, dependency, subscription mutation, model call or send. Required CI, Browser and live deployment verification follow.
+
+### 2026-12-08 — IMG-CUT-001b — The cut-out job's packages, pinned for the runner's Python
+
+- Status: review
+- Branch/worktree: see the pull request
+- Commit(s): see the pull request
+- Changed contracts: `product-cutouts.yml` gains a `try` job on pull requests that touch the worker's files (no secret, a test picture only). `--try` prints why the model did not run.
+- Migrations: none.
+- Verification run: the list was installed with Python 3.12 and `--require-hashes` and the sandboxed try passed in the cloud session; typecheck, lint, the worker's and workflow tests pass. The `try` job on the pull request runs it on a real runner.
+- Known issues: the first scheduled run (8 Dec 2026, 19:44 UTC) stopped at the install (the list was made on Python 3.13 and lacked `typing-extensions`, which Python 3.12 needs); no photo was taken from the queue, 47 wait. GitHub starts each scheduled job here only once or twice a day, so the first cut-outs can take hours after a merge.
+- Next consumer: IMG-CUT-002 (emails use the cut-outs).
