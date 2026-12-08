@@ -85,9 +85,8 @@ test('UI-LRNb owner pins, unpins and removes what GROS learned, and hears each a
     { kind: 'do', rule: lead },
     { kind: 'dont', rule: caps, source: 'inspector' }
   ])
-  // Home's card opens Learned.
-  await page.goto('/home')
-  await page.getByRole('link', { name: 'Open what GROS learned' }).click()
+  // Learned remains available independently of Home's reduced dashboard.
+  await page.goto('/learned')
   await expect(page).toHaveURL(/\/learned$/)
   await expect(
     page.getByRole('heading', { level: 1, name: 'Learned' })
