@@ -199,7 +199,8 @@ const helper = join(dirname(fileURLToPath(import.meta.url)), 'cutout.py')
  */
 export function cutCommand(input, output, ms, env = process.env) {
   const python = env.CUTOUT_PYTHON || 'python3'
-  const run = [python, '-I', helper, input, output]
+  // On the runner the script is copied where the model's user can read it.
+  const run = [python, '-I', env.CUTOUT_HELPER || helper, input, output]
   const names = ['PATH', 'U2NET_HOME', 'NUMBA_CACHE_DIR', 'OMP_NUM_THREADS']
   const kept = Object.fromEntries(
     names.filter((name) => env[name]).map((name) => [name, env[name]])
@@ -240,7 +241,10 @@ export function cutCommand(input, output, ms, env = process.env) {
  */
 export async function cutOut(photo, ms, env = process.env) {
   if (ms < 5_000) throw new Error('failed')
-  const dir = await mkdtemp(join(tmpdir(), 'cutout-'))
+  // The model's user must reach the folder: /tmp, never a home folder.
+  const dir = await mkdtemp(
+    join(env.CUTOUT_SANDBOX === '1' ? '/tmp' : tmpdir(), 'cutout-')
+  )
   try {
     const input = join(dir, 'in')
     const output = join(dir, 'out.png')

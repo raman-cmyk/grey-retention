@@ -120,18 +120,21 @@ jobs:
           sudo mkdir -p /opt/cutout-model /opt/cutout-cache
           sudo chown "$USER" /opt/cutout-model
           sudo chmod 1777 /opt/cutout-cache
+          # The model's user cannot read the checkout (a home folder).
+          sudo install -m 644 scripts/cutout.py /opt/cutout-model/cutout.py
           python -m pip install --quiet --only-binary :all: --require-hashes -r scripts/cutout-requirements.txt
           python="$(command -v python)"
           {
             echo "CUTOUT_PYTHON=$python"
             echo "CUTOUT_SANDBOX=1"
+            echo "CUTOUT_HELPER=/opt/cutout-model/cutout.py"
             echo "U2NET_HOME=/opt/cutout-model"
             echo "NUMBA_CACHE_DIR=/opt/cutout-cache"
           } >> "$GITHUB_ENV"
           # Fetches the model once (rembg checks the file it downloads).
           U2NET_HOME=/opt/cutout-model python -c "from rembg import new_session; new_session('isnet-general-use')"
           chmod -R a+rX /opt/cutout-model
-          CUTOUT_PYTHON="$python" CUTOUT_SANDBOX=1 U2NET_HOME=/opt/cutout-model NUMBA_CACHE_DIR=/opt/cutout-cache \
+          CUTOUT_PYTHON="$python" CUTOUT_SANDBOX=1 CUTOUT_HELPER=/opt/cutout-model/cutout.py U2NET_HOME=/opt/cutout-model NUMBA_CACHE_DIR=/opt/cutout-cache \
             node scripts/product-cutouts.mjs --try
       - name: Cut out the product photos
         if: steps.peek.outputs.waiting != '0'
@@ -159,16 +162,19 @@ jobs:
           sudo mkdir -p /opt/cutout-model /opt/cutout-cache
           sudo chown "$USER" /opt/cutout-model
           sudo chmod 1777 /opt/cutout-cache
+          # The model's user cannot read the checkout (a home folder).
+          sudo install -m 644 scripts/cutout.py /opt/cutout-model/cutout.py
           python -m pip install --quiet --only-binary :all: --require-hashes -r scripts/cutout-requirements.txt
           python="$(command -v python)"
           {
             echo "CUTOUT_PYTHON=$python"
             echo "CUTOUT_SANDBOX=1"
+            echo "CUTOUT_HELPER=/opt/cutout-model/cutout.py"
             echo "U2NET_HOME=/opt/cutout-model"
             echo "NUMBA_CACHE_DIR=/opt/cutout-cache"
           } >> "$GITHUB_ENV"
           # Fetches the model once (rembg checks the file it downloads).
           U2NET_HOME=/opt/cutout-model python -c "from rembg import new_session; new_session('isnet-general-use')"
           chmod -R a+rX /opt/cutout-model
-          CUTOUT_PYTHON="$python" CUTOUT_SANDBOX=1 U2NET_HOME=/opt/cutout-model NUMBA_CACHE_DIR=/opt/cutout-cache \
+          CUTOUT_PYTHON="$python" CUTOUT_SANDBOX=1 CUTOUT_HELPER=/opt/cutout-model/cutout.py U2NET_HOME=/opt/cutout-model NUMBA_CACHE_DIR=/opt/cutout-cache \
             node scripts/product-cutouts.mjs --try
