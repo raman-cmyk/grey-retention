@@ -17,6 +17,7 @@ import {
 } from '@/features/library/reference-library/model'
 import { FollowForm } from './follow-form'
 import { BrowseFilters } from './browse-filters'
+import { BrandLogo } from './brand-logo'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
 import { topicNames } from './breakdown'
 import {
@@ -44,11 +45,11 @@ export function InspirationScreen({
   previews?: Promise<LibraryItem[]>
 }) {
   return (
-    <AppPage current="inspiration" title="Inspiration">
+    <AppPage current="inspiration" title="Competitors">
       {view.unread.includes('library') &&
       view.unread.includes('suggestions') ? (
         <ErrorState
-          title="Inspiration did not open"
+          title="Competitors did not open"
           reason="We could not read the brands you follow just now. Nothing was changed. Try again in a minute."
           action={<ButtonLink href={inspirationHref} label="Try again" />}
         />
@@ -65,7 +66,7 @@ export function InspirationScreen({
             </div>
             {uploads || library ? (
               <nav
-                aria-label="Inspiration tools"
+                aria-label="Competitor tools"
                 className="flex flex-wrap gap-2"
               >
                 {uploads ? (
@@ -141,7 +142,7 @@ function FollowedCard({ view }: { view: InspirationView }) {
             {unread ? (
               <p className="type-body text-[var(--stone)]">
                 The brands you follow could not be read just now. Open
-                Inspiration again in a minute.
+                Competitors again in a minute.
               </p>
             ) : view.tracked.length === 0 ? (
               <p className="type-body py-4 text-[var(--stone)]">
@@ -354,7 +355,7 @@ function EmailsCard({
       {unread ? (
         <div className="py-8">
           <p className="type-body text-[var(--stone)]">
-            The emails could not be read just now. Open Inspiration again in a
+            The emails could not be read just now. Open Competitors again in a
             minute.
           </p>
           <ButtonLink
@@ -365,8 +366,7 @@ function EmailsCard({
             className="mt-4"
           />
         </div>
-      ) : selection.source === 'competitors' &&
-        (view.sections.length || view.added.length) ? (
+      ) : selection.source === 'competitors' && view.sections.length ? (
         previews ? (
           <Suspense
             key={selectionHref(selection)}
@@ -453,6 +453,18 @@ async function ResolvedSections({
   )
 }
 
+/**
+ * Ask GROS about one brand: opens a new chat with the question filled in.
+ * The owner sends it, so nothing runs (or costs) until he does.
+ */
+export function askAbout(section: Pick<BrandSection, 'name' | 'domain'>) {
+  const name = Array.from(section.name).slice(0, 80).join('')
+  const question = `Break down ${name}'s emails (${section.domain}) for me: how often they send, the offers and designs they repeat, what seems to work, and three ideas I should borrow for my brand.`
+  // The Ask GROS page keeps a question of up to 500 characters.
+  const fitted = Array.from(question).slice(0, 500).join('')
+  return `/gros?ask=${encodeURIComponent(fitted)}` as Route
+}
+
 /** Your competitors (INS-BRK-001): one section per followed brand. */
 function BrandSections({
   view,
@@ -479,28 +491,6 @@ function BrandSections({
           }
         />
       ))}
-      {view.added.length ? (
-        <section
-          aria-labelledby="emails-you-added"
-          className="flex flex-col gap-6 rounded-[var(--radius-md)] bg-[var(--white)] p-6"
-        >
-          <h3 id="emails-you-added" className="type-heading">
-            Emails you added
-          </h3>
-          <EmailGallery
-            row={{
-              label: 'Emails you added',
-              caption:
-                view.added.length === 1
-                  ? '1 email · Newest first'
-                  : `${view.added.length} emails · Newest first`
-            }}
-            items={view.added.map((email) =>
-              galleryItem(email, view, timezone)
-            )}
-          />
-        </section>
-      ) : null}
     </div>
   )
 }
@@ -535,7 +525,11 @@ function BrandSectionCard({
       className="flex flex-col gap-6 rounded-[var(--radius-md)] bg-[var(--white)] p-6"
     >
       <header className="flex flex-wrap items-center gap-4">
-        <BrandLogo name={section.name} logo={section.logo} />
+        <BrandLogo
+          name={section.name}
+          domain={section.domain}
+          logo={section.logo}
+        />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h3
@@ -560,12 +554,19 @@ function BrandSectionCard({
             <ArrowUpRight size={14} aria-hidden />
             <span className="sr-only">(opens in a new tab)</span>
           </a>
+          {facts.length ? (
+            <p className="type-caption text-[var(--stone)]">
+              {facts.join(' · ')}
+            </p>
+          ) : null}
         </div>
-        {facts.length ? (
-          <p className="type-caption text-[var(--stone)] xl:shrink-0 xl:text-right">
-            {facts.join(' · ')}
-          </p>
-        ) : null}
+        <Link
+          href={askAbout(section)}
+          aria-label={`Ask GROS about ${section.name}`}
+          className={buttonClasses('main', 'row')}
+        >
+          Ask GROS
+        </Link>
       </header>
       {breakdown ? (
         <div className="flex flex-col gap-5">
@@ -650,26 +651,6 @@ function BrandSectionCard({
 }
 
 /** The brand's logo as found on its site, else its first letter. */
-function BrandLogo({ name, logo }: { name: string; logo: string | null }) {
-  return (
-    <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--white)]">
-      {logo ? (
-        // eslint-disable-next-line @next/next/no-img-element -- the brand's own logo from its site, small and as found
-        <img
-          src={logo}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="max-h-10 max-w-11 object-contain"
-        />
-      ) : (
-        <span aria-hidden className="type-heading text-[var(--stone)]">
-          {name.trim().charAt(0).toUpperCase() || '?'}
-        </span>
-      )}
-    </div>
-  )
-}
-
 async function ResolvedGallery({
   view,
   timezone,
@@ -795,7 +776,7 @@ function galleryItem(
   const help = !view.owner
     ? 'Only the workspace owner can follow brands and create emails.'
     : view.unread.includes('library')
-      ? 'We could not check your followed brands. Reopen Inspiration in a minute.'
+      ? 'We could not check your followed brands. Reopen Competitors in a minute.'
       : usable
         ? 'Choose a planned campaign next. GROS adapts this design to your brand.'
         : email.source === 'import'

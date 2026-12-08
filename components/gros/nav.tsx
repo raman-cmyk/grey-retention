@@ -23,7 +23,7 @@ import { NoticesButton, type NoticeCount } from './notices-button'
 export const navItems = [
   { key: 'home', label: 'Home', href: '/home' },
   { key: 'plan', label: 'Plan', href: '/plan' },
-  { key: 'inspiration', label: 'Inspiration', href: '/inspiration' },
+  { key: 'inspiration', label: 'Competitors', href: '/inspiration' },
   { key: 'audiences', label: 'Audiences', href: '/audiences' },
   { key: 'results', label: 'Results', href: '/results' },
   // UI-BRAND-2 (owner decision of 25 Nov): Brand is a main page, with the

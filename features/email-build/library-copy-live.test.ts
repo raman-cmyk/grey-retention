@@ -216,7 +216,7 @@ describe('which inspiration email a brand may copy (DES-ENGINE-002b2)', () => {
     const ports = libraryPortsFor(hidden.db, { tenant, build, lease })
     expect(await ports.blueprint('e1')).toEqual({
       state: 'unusable',
-      reason: 'you no longer follow its brand, or you hid it in Inspiration'
+      reason: 'you no longer follow its brand, or you hid it in Competitors'
     })
     expect(hidden.calls).toEqual([])
     const states = async (answer: string, rows: Rows = {}) =>

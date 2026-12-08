@@ -1129,7 +1129,7 @@ const scratchWords = {
   reference_remix_no_ai:
     'Remixing an email needs the AI email planner, which could not be used for this email, so it is designed from scratch.',
   reference_unreadable:
-    'The Inspiration inbox could not be read just now, so this email is designed from scratch.',
+    'The Competitor inbox could not be read just now, so this email is designed from scratch.',
   reference_no_offer:
     'None of the matching emails from the brands you follow shows an offer, and this email has one, so it is designed from scratch.',
   reference_no_idea:
@@ -1137,11 +1137,11 @@ const scratchWords = {
   reference_remix_planner:
     'The AI email planner could not remix the chosen email, so this email is designed from scratch.',
   reference_chosen_remix_no_ai:
-    'Remixing the email you chose in Inspiration needs the AI email planner, which could not be used for this email, so it is designed from scratch.',
+    'Remixing the email you chose in Competitors needs the AI email planner, which could not be used for this email, so it is designed from scratch.',
   reference_chosen_no_offer:
-    'The email you chose in Inspiration shows no offer, and this email has one, so it is designed from scratch.',
+    'The email you chose in Competitors shows no offer, and this email has one, so it is designed from scratch.',
   reference_chosen_no_idea:
-    'The email you chose in Inspiration has no clear idea to remix, so this email is designed from scratch.'
+    'The email you chose in Competitors has no clear idea to remix, so this email is designed from scratch.'
 } as const
 
 /** Records why a Copy or Remix email is made from scratch (D16). */

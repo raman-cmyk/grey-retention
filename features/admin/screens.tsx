@@ -16,7 +16,7 @@ export const adminAreas: { built: Area[]; planned: Area[] } = {
       label: 'Open operations'
     },
     {
-      title: 'Inspiration inbox',
+      title: 'Competitor inbox',
       details: ['Inbox tasks', 'Brand directory'],
       href: '/admin/inbox',
       label: 'Open inbox'

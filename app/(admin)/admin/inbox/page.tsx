@@ -75,7 +75,7 @@ export default async function InboxAdminPage({
       .catch(() => null)
   ])
   return (
-    <AdminPage current="inbox" title="Inspiration inbox" member={member}>
+    <AdminPage current="inbox" title="Competitor inbox" member={member}>
       {params.view === 'diagnostics' ? (
         <ButtonLink href="/admin/inbox" label="Back to brands" kind="quiet" />
       ) : null}

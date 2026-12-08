@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validChatId, validMessageCursor } from './params'
+import { validChatId, validDraft, validMessageCursor } from './params'
 
 describe('Ask GROS address parameters (UI-ASK)', () => {
   it('keeps only a chat id', () => {
@@ -23,5 +23,12 @@ describe('Ask GROS address parameters (UI-ASK)', () => {
       String(Number.MAX_SAFE_INTEGER + 2)
     ])
       expect(validMessageCursor(bad)).toBeUndefined()
+  })
+
+  it('keeps a filled-in question of up to 500 characters, trimmed', () => {
+    expect(validDraft('  Break down Northwind  ')).toBe('Break down Northwind')
+    expect(validDraft('a'.repeat(500))).toHaveLength(500)
+    for (const bad of [undefined, '', '   ', ['a'], 'a'.repeat(501)])
+      expect(validDraft(bad)).toBeUndefined()
   })
 })

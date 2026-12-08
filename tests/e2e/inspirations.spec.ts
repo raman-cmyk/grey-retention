@@ -43,17 +43,17 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   page
 }) => {
   test.setTimeout(90_000)
-  await newOwner(page, { prefix: 'inspire', name: 'Inspiration studio' })
-  // The top bar's Inspiration link opens the new screen (UI-BRAND-2: Brand
+  await newOwner(page, { prefix: 'inspire', name: 'Competitors studio' })
+  // The top bar's Competitors link opens the new screen (UI-BRAND-2: Brand
   // assets is a page under Brand now).
   await page.goto('/brand/assets')
   await expect(page.locator('a[href="/inspiration"]').first()).toBeAttached()
   // The old address still opens it.
   await page.goto('/library/inspirations')
   await expect(page).toHaveURL(/\/inspiration$/)
-  await expect(page).toHaveTitle(/Inspiration/)
+  await expect(page).toHaveTitle(/Competitors/)
   await expect(
-    page.getByRole('heading', { name: 'Inspiration', level: 1 })
+    page.getByRole('heading', { name: 'Competitors', level: 1 })
   ).toBeVisible()
   await expect(page.locator('details')).not.toHaveAttribute('open')
   await page.getByText('Manage brands', { exact: true }).click()
@@ -160,7 +160,7 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   ).toBeVisible()
 })
 
-test('UI-INSa staff see Inspiration but cannot follow, stop, hide or build', async ({
+test('UI-INSa staff see Competitors but cannot follow, stop, hide or build', async ({
   page
 }, info) => {
   test.skip(
@@ -171,7 +171,7 @@ test('UI-INSa staff see Inspiration but cannot follow, stop, hide or build', asy
   await page.goto('/inspiration')
   await page.getByText('Manage brands', { exact: true }).click()
   await expect(
-    page.getByRole('heading', { name: 'Inspiration', level: 1 })
+    page.getByRole('heading', { name: 'Competitors', level: 1 })
   ).toBeVisible()
   await expect(page.getByLabel('Brand website', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Unfollow:/ })).toHaveCount(0)
@@ -181,7 +181,7 @@ test('UI-INSa staff see Inspiration but cannot follow, stop, hide or build', asy
   )
 })
 
-test('UI-INSa Inspiration fits 375px: empty, then a followed brand and its emails', async ({
+test('UI-INSa Competitors fits 375px: empty, then a followed brand and its emails', async ({
   page
 }, info) => {
   test.skip(info.project.name.startsWith('mobile'), 'Sets its own viewport')
@@ -189,7 +189,7 @@ test('UI-INSa Inspiration fits 375px: empty, then a followed brand and its email
   await page.setViewportSize({ width: 375, height: 812 })
   await newOwner(page, {
     prefix: 'inspire-phone',
-    name: 'Inspiration phone studio'
+    name: 'Competitors phone studio'
   })
   await page.goto('/inspiration')
   await page.getByText('Manage brands', { exact: true }).click()

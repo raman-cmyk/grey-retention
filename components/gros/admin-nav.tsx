@@ -77,7 +77,7 @@ export const adminNavGroups = [
     items: [
       {
         key: 'inbox',
-        label: 'Inspiration inbox',
+        label: 'Competitor inbox',
         href: '/admin/inbox',
         icon: Inbox
       },

@@ -97,7 +97,7 @@ describe('sidebar (expanded)', () => {
       'Brand',
       'Plan next 15 days',
       'Ask GROS',
-      'Inspiration'
+      'Competitors'
     ])
     expect(
       within(desktopNav()).getByRole('link', { name: 'Home' })
@@ -420,7 +420,7 @@ describe('small screens', () => {
       screen.getByRole('button', { name: 'Open navigation' })
     )
     const inspiration = within(drawer).getByRole('link', {
-      name: 'Inspiration'
+      name: 'Competitors'
     })
     inspiration.addEventListener('click', (event) => event.preventDefault())
     await userEvent.click(inspiration)

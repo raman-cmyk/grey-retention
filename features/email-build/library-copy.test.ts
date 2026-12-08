@@ -194,7 +194,7 @@ describe('the library copy’s input (DES-ENGINE-002b2)', () => {
         ]
       })
     ).toEqual([
-      'The design was copied from the email you chose in Inspiration, with your brand’s colours, fonts, logo, words and photos. Some sections were built differently:',
+      'The design was copied from the email you chose in Competitors, with your brand’s colours, fonts, logo, words and photos. Some sections were built differently:',
       'Section 3 (offer) has a countdown timer, so it was built from the library’s Offer banner block.'
     ])
     expect(
@@ -204,7 +204,7 @@ describe('the library copy’s input (DES-ENGINE-002b2)', () => {
         ]
       })
     ).toEqual([
-      'Every section was copied from the email you chose in Inspiration, with your brand’s colours, fonts, logo, words and photos.'
+      'Every section was copied from the email you chose in Competitors, with your brand’s colours, fonts, logo, words and photos.'
     ])
   })
 })

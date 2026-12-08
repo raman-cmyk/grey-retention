@@ -10,7 +10,7 @@ import { kindWords } from './count'
 import type { LibraryView, ShownBlock } from './screen-read'
 
 /**
- * DES-ENGINE-004b: the block library (Inspiration → Block library). The
+ * DES-ENGINE-004b: the block library (Competitors → Block library). The
  * layouts GROS builds Scratch emails from, by kind, each drawn in the
  * brand's own look (never another brand's words or pictures), with how
  * often the layout is used; the workspace's own blocks (from its own
@@ -31,7 +31,7 @@ export function LibraryScreen({ view }: { view: LibraryView }) {
             title="Your store is not read yet"
             reason="The layouts are shown in your brand’s own look, and GROS has not read your store yet. Finish setup, then open this page again."
             action={
-              <ButtonLink href={inspirationHref} label="Back to Inspiration" />
+              <ButtonLink href={inspirationHref} label="Back to Competitors" />
             }
           />
         ) : view.on ? (
@@ -39,14 +39,14 @@ export function LibraryScreen({ view }: { view: LibraryView }) {
             title="The library did not open"
             reason="We could not read the block library or your brand’s look just now. Nothing was changed."
             action={
-              <ButtonLink href={inspirationHref} label="Back to Inspiration" />
+              <ButtonLink href={inspirationHref} label="Back to Competitors" />
             }
           />
         ) : (
           <EmptyState
             title="The block library is not turned on yet"
             action={
-              <ButtonLink href={inspirationHref} label="Back to Inspiration" />
+              <ButtonLink href={inspirationHref} label="Back to Competitors" />
             }
           />
         )}
@@ -70,7 +70,7 @@ export function LibraryScreen({ view }: { view: LibraryView }) {
         <EmptyState
           title="No layouts yet: they arrive as the brands you follow send emails"
           action={
-            <ButtonLink href={inspirationHref} label="Back to Inspiration" />
+            <ButtonLink href={inspirationHref} label="Back to Competitors" />
           }
         />
       ) : (

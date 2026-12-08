@@ -48,7 +48,7 @@ function Body({ view, requestKey }: { view: UploadsView; requestKey: string }) {
     return (
       <EmptyState
         title="Not turned on yet"
-        action={<ButtonLink href={inspirationHref} label="Open Inspiration" />}
+        action={<ButtonLink href={inspirationHref} label="Open Competitors" />}
       />
     )
   if (!view.ok)

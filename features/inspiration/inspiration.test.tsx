@@ -198,12 +198,11 @@ describe('inspirationView (UI-INSa)', () => {
       ['wild.test', false]
     ])
     // Saved templates live in the email library. INS-BRK-001: brand by
-    // brand, newest first, then the emails the workspace added.
-    expect(view.emails.map((e) => e.id)).toEqual(['b', 'a', 'i'])
+    // brand, newest first; the workspace's own uploads are not listed here.
+    expect(view.emails.map((e) => e.id)).toEqual(['b', 'a'])
     expect(
       view.sections.map((s) => [s.domain, s.emails.map((e) => e.id), s.total])
     ).toEqual([['northwind.example', ['b', 'a'], 2]])
-    expect(view.added.map((e) => e.id)).toEqual(['i'])
     expect(view.unread).toEqual([])
   })
 
@@ -486,7 +485,7 @@ describe('hideBrand (UI-INSa)', () => {
     // The database's own refusals, in the owner's words.
     for (const [code, words] of [
       ['42501', 'Only the workspace owner can hide a brand.'],
-      ['23514', 'That brand is no longer suggested. Open Inspiration again.'],
+      ['23514', 'That brand is no longer suggested. Open Competitors again.'],
       ['XX000', 'That brand could not be hidden. Try again.']
     ]) {
       mocks.setBrandHidden.mockRejectedValueOnce({ code })
@@ -513,16 +512,16 @@ describe('hideBrand (UI-INSa)', () => {
 
 const region = (name: string) => screen.getByRole('region', { name })
 
-describe('Inspiration screen (UI-INSa)', () => {
+describe('Competitors screen (UI-INSa)', () => {
   it('shows only followed brands, a compact add form and the email collection', () => {
     render(<InspirationScreen view={inspirationView(input())} timezone="UTC" />)
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Inspiration' })
+      screen.getByRole('heading', { level: 1, name: 'Competitors' })
     ).toBeInTheDocument()
     expect(
       within(screen.getByRole('navigation', { name: 'Main' })).getByRole(
         'link',
-        { name: 'Inspiration' }
+        { name: 'Competitors' }
       )
     ).toHaveAttribute('aria-current', 'page')
     const followed = region('Brands you follow')
@@ -549,18 +548,15 @@ describe('Inspiration screen (UI-INSa)', () => {
     expect(screen.queryByRole('button', { name: 'Hide' })).toBeNull()
 
     const rows = within(region('Latest emails')).getAllByRole('listitem')
-    expect(rows).toHaveLength(3)
+    expect(rows).toHaveLength(2)
     expect(
       within(rows[0]!).getByRole('link', { name: 'Use this design' })
     ).toHaveAttribute('href', '/inspiration/use?reference=b')
     expect(
       within(rows[1]!).getByRole('img', { name: 'Screenshot of Email a' })
     ).toHaveAttribute('src', 'https://cdn.example/a.jpg')
-    expect(rows[2]).toHaveTextContent('Added by you')
-    // UI-USE: Create email follows only a followed brand's email.
-    expect(
-      within(rows[2]!).queryByRole('link', { name: 'Use this design' })
-    ).toBeNull()
+    // The workspace's own uploads are not listed under Your competitors.
+    expect(screen.queryByText('Added by you')).toBeNull()
   })
 
   it('gives staff the same screen without the owner’s actions', () => {
@@ -670,8 +666,8 @@ describe('Inspiration screen (UI-INSa)', () => {
   })
 })
 
-describe('Inspiration states (UI-INSb)', () => {
-  const later = 'Open Inspiration again in a minute.'
+describe('Competitors states (UI-INSb)', () => {
+  const later = 'Open Competitors again in a minute.'
 
   it('says which part could not be read, what to do, and still shows the rest', () => {
     render(
@@ -711,7 +707,7 @@ describe('Inspiration states (UI-INSb)', () => {
       />
     )
     const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent('Inspiration did not open')
+    expect(alert).toHaveTextContent('Competitors did not open')
     expect(alert).toHaveTextContent(
       'Nothing was changed. Try again in a minute.'
     )
@@ -779,15 +775,15 @@ describe('Inspiration states (UI-INSb)', () => {
     }
   })
 
-  it('opens on the loading page: the bar with Inspiration current, its words, busy, and no main', () => {
+  it('opens on the loading page: the bar with Competitors current, its words, busy, and no main', () => {
     const { container } = render(<InspirationLoading />)
     expect(
       within(screen.getByRole('navigation', { name: 'Main' })).getByRole(
         'link',
-        { name: 'Inspiration' }
+        { name: 'Competitors' }
       )
     ).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByText('Opening Inspiration')).toHaveAttribute(
+    expect(screen.getByText('Opening Competitors')).toHaveAttribute(
       'aria-live',
       'polite'
     )
@@ -801,7 +797,7 @@ describe('Inspiration states (UI-INSb)', () => {
     render(<InspirationError retry={retry} />)
     expect(screen.getAllByRole('main')).toHaveLength(1)
     const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent('Inspiration did not open')
+    expect(alert).toHaveTextContent('Competitors did not open')
     expect(alert).toHaveTextContent('Nothing was changed.')
     expect(alert).not.toHaveTextContent(/Something went wrong|error/i)
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -811,14 +807,14 @@ describe('Inspiration states (UI-INSb)', () => {
       'href',
       '/home'
     )
-    expect(menu.getByRole('link', { name: 'Inspiration' })).toHaveAttribute(
+    expect(menu.getByRole('link', { name: 'Competitors' })).toHaveAttribute(
       'aria-current',
       'page'
     )
   })
 })
 
-describe('Inspiration answers (UI-INSb review)', () => {
+describe('Competitors answers (UI-INSb review)', () => {
   it('shows no suggestion actions or add form while the followed brands are unread', () => {
     render(
       <InspirationScreen
@@ -875,7 +871,7 @@ describe('Inspiration answers (UI-INSb review)', () => {
   })
 })
 
-describe('Inspiration sources and filters (GROS-INS-002)', () => {
+describe('Competitors sources and filters (GROS-INS-002)', () => {
   const niche = [
     item('n1', '2026-11-14T10:00:00Z', {
       domain: 'bark.example',
@@ -1403,7 +1399,7 @@ it('explains unavailable follow information without inventing a full brand limit
   const viewer = screen.getByRole('dialog')
   expect(
     within(viewer).getByText(
-      'We could not check your followed brands. Reopen Inspiration in a minute.'
+      'We could not check your followed brands. Reopen Competitors in a minute.'
     )
   ).toBeInTheDocument()
   expect(viewer).not.toHaveTextContent('You follow 10 brands')
@@ -1477,8 +1473,18 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
     expect(
       within(brand).getByRole('button', { name: /^Earlier view:/ })
     ).toBeDisabled()
-    // The uploads have their own row.
-    expect(region('Emails you added')).toHaveTextContent('Added by you')
+    // Uploads are not shown here; each brand has its Ask GROS button.
+    expect(
+      screen.queryByRole('region', { name: 'Emails you added' })
+    ).not.toBeInTheDocument()
+    const ask = within(brand).getByRole('link', {
+      name: 'Ask GROS about Northwind'
+    })
+    const asked = new URL(ask.getAttribute('href')!, 'https://app.test')
+    expect(asked.pathname).toBe('/gros')
+    expect(asked.searchParams.get('ask')).toMatch(
+      /^Break down Northwind's emails \(northwind\.example\) for me:/
+    )
   })
 
   it('says when a brand has no breakdown or no emails yet, never a sample as real', () => {

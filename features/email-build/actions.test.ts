@@ -241,8 +241,8 @@ describe('creating an email from an inspiration email (UI-USE)', () => {
 
   it('refuses a broken form: a missing email, a planned email, or Copy or Remix', async () => {
     const cases: [Record<string, string>, string][] = [
-      [{ reference: 'x' }, 'Choose an email in Inspiration first.'],
-      [{ reference: '' }, 'Choose an email in Inspiration first.'],
+      [{ reference: 'x' }, 'Choose an email in Competitors first.'],
+      [{ reference: '' }, 'Choose an email in Competitors first.'],
       [{ slot: '' }, 'Choose a planned email.'],
       [{ slot: '20' }, 'Choose a planned email.'],
       [{ run: 'x' }, 'Choose a planned email.'],
@@ -271,7 +271,7 @@ describe('creating an email from an inspiration email (UI-USE)', () => {
           message: 'This inspiration email is not one you can use',
           hint: 'build_reference_unknown'
         },
-        'This email is no longer in your Inspiration. Choose another one there.'
+        'This email is no longer under Competitors. Choose another one there.'
       ],
       [
         {

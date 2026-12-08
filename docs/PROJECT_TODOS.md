@@ -210,3 +210,7 @@ GROS-CHAT-013 UI clarification: the owner explicitly requested stronger contrast
 6 Dec 2026 continuation: finish live Ask GROS verification. The deployed layout matches the requested reduction in controls. A saved-work check found inline email output could omit the persistent proposal; GROS-CHAT-013 is correcting that path before repeating edit, version and refinement checks. Browser file download automation is unavailable; automated CSV upload/reload checks have passed.
 
 6 Dec 2026 verified continuation: PR #713 deployed the inline-draft persistence correction. Live create/save/edit/reload/version restore/chat refinement and image paste/analysis/reload passed. No new live-send or write-lock approval is implied. Manual CSV verification remains limited by the browser's download automation; automated CSV upload/reload checks passed.
+
+### 8 December 2026 — Competitors section name
+
+Approved: rename Inspiration to Competitors. GROS-NAV-001 updates navigation, page metadata, loading/error states, admin inbox naming and links/copy referring to the section. Existing URLs are retained. Targeted tests, typecheck, lint, formatting and production build passed. The owner approved push and deployment on 8 December 2026; publication proceeds through the connected GitHub account.

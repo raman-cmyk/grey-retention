@@ -83,7 +83,7 @@ export function startedFrom(value: unknown) {
     parsed.structureSource === 'imported_reference'
       ? 'An email you added'
       : parsed.structureSource === 'reference_structure'
-        ? 'An Inspiration email'
+        ? 'A competitor email'
         : parsed.structureSource
           ? 'A saved layout'
           : 'Scratch'

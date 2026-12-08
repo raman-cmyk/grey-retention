@@ -144,7 +144,7 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
           label: 'Your own emails',
           state: 'on',
           detail:
-            'On: owners can add their own emails (.html or .eml) on Inspiration; the design copies job measures them (where the scheduled jobs are on, SCHEDULED_JOBS_ENABLED).'
+            'On: owners can add their own emails (.html or .eml) on Competitors; the design copies job measures them (where the scheduled jobs are on, SCHEDULED_JOBS_ENABLED).'
         }
       : {
           label: 'Your own emails',
@@ -158,7 +158,7 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
           label: 'Scratch from the library',
           state: 'on',
           detail:
-            'On: a Scratch email picks its sections from the block library (layouts captured from the Inspiration inbox and your own emails) and is drawn in the brand’s look by the copying job (where the scheduled jobs are on, SCHEDULED_JOBS_ENABLED).'
+            'On: a Scratch email picks its sections from the block library (layouts captured from the Competitor inbox and your own emails) and is drawn in the brand’s look by the copying job (where the scheduled jobs are on, SCHEDULED_JOBS_ENABLED).'
         }
       : {
           label: 'Scratch from the library',
