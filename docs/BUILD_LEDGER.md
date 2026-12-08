@@ -5136,6 +5136,8 @@ POP-002 final local handoff (9 Dec): integrated main #748 and preserved its page
 
 POP-002 release authorization (9 Dec): the owner explicitly authorized pushing the update to `raman-cmyk/grey-retention` and deploying it to the actual GROS app. Local Git has no HTTPS credential; publication uses the connected GitHub account. Existing green local checks remain applicable; hosted CI, SQL/browser checks and deployment must pass before completion.
 
+POP-002 production verification (9 Dec): #753 merged as `537dfd7d59ca51b1d68f566b38d8dd5498c353e6`; Vercel production deployment and migration 141 succeeded. Hosted CI passed 5,940 tests and the production build; database checks passed 5,408 assertions. Live library, tenant-branded draft creation, approved offer, logo, persisted reload and mobile preview passed. Admin check/original preview and the Add to popup library control passed. No test template was published to the shared library. Found a sample-only admin preview defect: plain signup templates inherited the default game headline. Follow-up uses the same deterministic style-aware content generator as real draft creation, with regressions for signup and question styles. No schema or provider changes. Full Browser workflow is still running.
+
 ### 2026-12-08 — GROS-NICHE-DESIGN-001 — Niche email designs in Campaigns
 
 User authorizes using designs already visible in the workspace’s niche without following the source brand. The Campaigns handoff and selected-reference original reader must preserve current tenant/industry eligibility, hidden-brand, synthetic, removal, age and human-curation checks. No new bulk inbox access, subscription mutation, provider write or paid generation.
