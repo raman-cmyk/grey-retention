@@ -44,7 +44,15 @@ export function EmailScreen({
         ? view.email.title
         : 'Your email'
   return (
-    <AppPage current="plan" title={title}>
+    <AppPage
+      current="plan"
+      title={title}
+      hideHeading={
+        view.kind === 'working' ||
+        view.kind === 'unreadable' ||
+        (view.kind === 'failed' && !view.email)
+      }
+    >
       <Body view={view} />
       {versions && <Versions panel={versions} owner={owner} />}
     </AppPage>
