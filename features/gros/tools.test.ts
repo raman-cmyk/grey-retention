@@ -22,6 +22,73 @@ function database() {
   return { db: { rpc } as unknown as SupabaseClient<Database>, rpc }
 }
 beforeEach(() => vi.clearAllMocks())
+describe('real-brand campaign planning', () => {
+  it.each(['plan', 'pulse'])(
+    'does not hand the assistant example facts from a sample %s',
+    async (source) => {
+      const row = {
+        id: 'run',
+        state: 'waiting_offers',
+        plan: {
+          sample: source === 'plan',
+          slots: [{ title: 'Example product' }]
+        },
+        pulse: { sample: source === 'pulse', facts: ['Example sales'] }
+      }
+      const eq = vi.fn().mockReturnThis()
+      const query = {
+        select: vi.fn().mockReturnThis(),
+        eq,
+        order: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({ data: [row], error: null })
+      }
+      const db = {
+        from: vi.fn(() => query)
+      } as unknown as SupabaseClient<Database>
+      const result = await databaseGrosTools(db, tenant).execute({
+        name: 'plan',
+        question: null,
+        id: null
+      })
+      expect(eq).toHaveBeenCalledWith('tenant_id', tenant)
+      expect(result.data).toEqual([
+        expect.objectContaining({
+          sample: true,
+          note: expect.stringContaining('example data')
+        })
+      ])
+      expect(JSON.stringify(result.data)).not.toMatch(
+        /Example product|Example sales/
+      )
+    }
+  )
+  it('keeps the full saved real plan available for follow-up work', async () => {
+    const row = {
+      id: 'real-run',
+      state: 'planned',
+      plan: { sample: false, slots: [] },
+      pulse: { sample: false }
+    }
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [row], error: null })
+    }
+    const db = {
+      from: vi.fn(() => query)
+    } as unknown as SupabaseClient<Database>
+    expect(
+      (
+        await databaseGrosTools(db, tenant).execute({
+          name: 'plan',
+          question: null,
+          id: null
+        })
+      ).data
+    ).toEqual([row])
+  })
+})
 describe('analytics metric preservation', () => {
   it('sends the original LTV request to native analytics even when the model proposes AOV', async () => {
     const { db } = database()

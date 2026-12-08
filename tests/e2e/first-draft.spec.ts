@@ -136,7 +136,6 @@ test('Use this design runs Create email on a planned email, with the chosen insp
   // No plan yet: one button plans the next 15 days.
   await expect(page.getByRole('heading', { name: 'No plan yet' })).toBeVisible()
   await page.getByRole('button', { name: 'Plan next 15 days' }).click()
-  // The strategy builder lives on /plan/strategy since the Campaigns page (#739).
   await expect(page).toHaveURL(/\/plan\/strategy$/)
   await expect(
     page.getByRole('heading', { name: 'Which offers should we run?' })
