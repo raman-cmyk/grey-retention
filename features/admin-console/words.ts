@@ -29,6 +29,18 @@ const teamRole = label(adminRoleLabel)
 const money = (micro: unknown) =>
   typeof micro === 'number' ? `$${(micro / 1_000_000).toFixed(2)}` : 'unknown'
 
+/** "section-tagger" as "Section tagger". */
+const agentName = (key: string) =>
+  (key.charAt(0).toUpperCase() + key.slice(1))
+    .replaceAll('-', ' ')
+    .replace(/^Gros /, 'GROS ')
+const tierName: Record<string, string> = {
+  label: 'Labels',
+  copy: 'Writing',
+  plan: 'Planning',
+  review: 'Checking'
+}
+
 export function auditWords(
   action: string,
   target: string | null,
@@ -82,6 +94,12 @@ export function auditWords(
       return `Ended the support visit to ${who}`
     case 'support_ended_by_store':
       return `The store ${who} ended GROS support’s visit`
+    case 'prompt_saved':
+      return `Saved version ${String(detail.version)} of the ${agentName(who)} instructions${typeof detail.purpose === 'string' && tierName[detail.purpose] ? ` (tier ${tierName[detail.purpose]})` : ''}${detail.note ? `: ${String(detail.note)}` : ''}`
+    case 'prompt_used':
+      return `Put version ${String(detail.version)} of the ${agentName(who)} instructions back in use`
+    case 'prompt_reset':
+      return `Put the ${agentName(who)} back on its instructions in code`
     case 'user_switched_on':
       return `Switched on the account ${who}`
     default:
@@ -117,6 +135,7 @@ export function refusal(e: DbError): string {
       return 'Every store needs one active owner. Add another owner first.'
     if (says(e, 'Only owner of a store'))
       return 'This person is the only owner of a store. Add another owner there first.'
+    if (says(e, 'Agent unavailable')) return 'This agent cannot be edited here.'
     if (says(e, 'Store unavailable'))
       return 'This store is paused or gone. Reopen it before you visit.'
     if (/unavailable$/.test(e.message ?? ''))

@@ -226,6 +226,86 @@ export type Database = {
           }
         ]
       }
+      agent_prompt_active: {
+        Row: {
+          agent: string
+          updated_at: string
+          updated_by: string | null
+          version_id: string
+        }
+        Insert: {
+          agent: string
+          updated_at?: string
+          updated_by?: string | null
+          version_id: string
+        }
+        Update: {
+          agent?: string
+          updated_at?: string
+          updated_by?: string | null
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'agent_prompt_active_agent_version_id_fkey'
+            columns: ['agent', 'version_id']
+            isOneToOne: false
+            referencedRelation: 'agent_prompt_versions'
+            referencedColumns: ['agent', 'id']
+          },
+          {
+            foreignKeyName: 'agent_prompt_active_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      agent_prompt_versions: {
+        Row: {
+          agent: string
+          code_version: string
+          created_at: string
+          created_by: string | null
+          id: string
+          instructions: string
+          n: number
+          note: string | null
+          purpose: string | null
+        }
+        Insert: {
+          agent: string
+          code_version: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          instructions: string
+          n: number
+          note?: string | null
+          purpose?: string | null
+        }
+        Update: {
+          agent?: string
+          code_version?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          instructions?: string
+          n?: number
+          note?: string | null
+          purpose?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'agent_prompt_versions_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       agent_runs: {
         Row: {
           agent: string
@@ -8650,6 +8730,16 @@ export type Database = {
         Returns: Database['public']['Enums']['platform_admin_role']
       }
       accept_team_invite: { Args: { invite: string }; Returns: string }
+      active_agent_prompts: {
+        Args: never
+        Returns: {
+          agent: string
+          code_version: string
+          instructions: string
+          n: number
+          purpose: string
+        }[]
+      }
       add_campaign_note: {
         Args: { body: string; t: string; target_id: string }
         Returns: undefined
@@ -8787,6 +8877,8 @@ export type Database = {
         Args: { block_type: string; section: string }
         Returns: undefined
       }
+      admin_prompt: { Args: { agent_name: string }; Returns: Json }
+      admin_prompts: { Args: never; Returns: Json }
       admin_save_inbox_brand: {
         Args: {
           alias: string
@@ -8796,6 +8888,17 @@ export type Database = {
           senders?: string[]
         }
         Returns: string
+      }
+      admin_save_prompt: {
+        Args: {
+          agent_name: string
+          code_version: string
+          instructions: string
+          note: string
+          purpose: string
+          shown: string
+        }
+        Returns: number
       }
       admin_set_ai_daily_cap: { Args: { cap: number }; Returns: undefined }
       admin_set_best_pick: {
@@ -8833,6 +8936,10 @@ export type Database = {
           store: string
           timezone: string
         }
+        Returns: undefined
+      }
+      admin_use_prompt: {
+        Args: { agent_name: string; shown: string; version: string }
         Returns: undefined
       }
       admin_users: {

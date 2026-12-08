@@ -55,6 +55,12 @@ export const adminAreas: { built: Area[] } = {
       details: ['Keys, history reads and drafts per store'],
       href: '/admin/klaviyo',
       label: 'Open Klaviyo health'
+    },
+    {
+      title: 'Prompts and models',
+      details: ['Agent instructions, versions and tiers'],
+      href: '/admin/prompts',
+      label: 'Open prompts'
     }
   ]
 }
@@ -89,8 +95,8 @@ function AreaCard({ title, areas }: { title: string; areas: Area[] }) {
 }
 
 /**
- * The admin Dashboard (UI-ADM): the areas that work today. Prompts and
- * Templates were empty "Not built yet" pages, removed in the cleanup (A3).
+ * The admin Dashboard (UI-ADM): the areas that work today. Templates was
+ * an empty "Not built yet" page, removed in the cleanup (A3).
  */
 export function AdminDashboard() {
   return <AreaCard title="Tools" areas={adminAreas.built} />

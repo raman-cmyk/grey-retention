@@ -19,7 +19,8 @@ describe('the admin Dashboard (UI-ADM)', () => {
       ['Open admin team', '/admin/team'],
       ['Open admin log', '/admin/log'],
       ['Open AI cost', '/admin/ai'],
-      ['Open Klaviyo health', '/admin/klaviyo']
+      ['Open Klaviyo health', '/admin/klaviyo'],
+      ['Open prompts', '/admin/prompts']
     ])
     // No main (forest) button: every row is a second action.
     for (const link of screen.getAllByRole('link'))

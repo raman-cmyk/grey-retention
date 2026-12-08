@@ -11,6 +11,8 @@ import {
 } from '@/features/auth/application/request-context'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
+import { editableAgent } from './agents'
+import { tierModels } from './tiers'
 import { adminRoleLabel, refusal, storeRoleLabel } from './words'
 
 /**
@@ -406,4 +408,92 @@ export async function endSupport(
   if (jar.get(activeTenantCookieName)?.value === store.data)
     jar.delete(activeTenantCookieName)
   redirect(`/admin/clients/${store.data}` as Route)
+}
+
+const tier = z.enum(['label', 'copy', 'plan', 'review'])
+/** The version the page showed in use: null for the code, undefined if bad. */
+const shownVersion = (form: FormData) => {
+  const raw = text(form, 'shown')
+  if (!raw) return null
+  const v = id.safeParse(raw)
+  return v.success ? v.data : undefined
+}
+
+/**
+ * ADM-PROMPTS: saves new instructions (and maybe another model tier) for
+ * one agent and puts them in use. Saved against the agent's code version,
+ * so a later code change stops the edit until it is saved again.
+ */
+export async function savePrompt(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const agent = editableAgent(text(form, 'agent'))
+  if (!agent) return { error: 'This agent cannot be edited here.' }
+  const v = z
+    .object({
+      instructions: z
+        .string()
+        .trim()
+        .min(20, 'Write at least 20 letters of instructions.')
+        .max(40000, 'Keep the instructions under 40,000 letters.'),
+      purpose: z.union([z.literal(''), tier], 'Choose a model tier.'),
+      note: z.string().trim().max(300, 'Keep the note under 300 letters.')
+    })
+    .safeParse({
+      instructions: text(form, 'instructions').replace(/\r\n/g, '\n'),
+      purpose: text(form, 'purpose'),
+      note: text(form, 'note')
+    })
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the instructions.' }
+  if (v.data.purpose && agent.tierFixed)
+    return { error: 'This agent’s tier is set in code for each call.' }
+  if (
+    v.data.purpose &&
+    !tierModels().find((t) => t.tier === v.data.purpose)?.ready
+  )
+    return {
+      error: 'That tier’s model is not in the price list. Choose another.'
+    }
+  const shown = shownVersion(form)
+  if (shown === undefined) return { error: 'Reload the page and try again.' }
+  const answer = await call(
+    'admin_save_prompt',
+    {
+      agent_name: agent.key,
+      code_version: agent.codeVersion,
+      instructions: v.data.instructions,
+      purpose: v.data.purpose || null,
+      note: v.data.note || null,
+      shown
+    },
+    ['/admin/prompts', `/admin/prompts/${agent.key}`]
+  )
+  if (answer.error) return { error: answer.error }
+  return {
+    message: `Saved as version ${String(answer.data)}. The ${agent.label} uses it from its next run (within a minute).`
+  }
+}
+
+/** ADM-PROMPTS: uses a saved version again, or the instructions in code. */
+export async function usePrompt(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const agent = editableAgent(text(form, 'agent'))
+  if (!agent) return { error: 'This agent cannot be edited here.' }
+  const raw = text(form, 'version')
+  const version = raw ? id.safeParse(raw) : null
+  const shown = shownVersion(form)
+  if ((version && !version.success) || shown === undefined)
+    return { error: 'Reload the page and try again.' }
+  return run(
+    'admin_use_prompt',
+    { agent_name: agent.key, version: version?.data ?? null, shown },
+    version
+      ? `The ${agent.label} now uses this version (from its next run).`
+      : `The ${agent.label} now uses the instructions in code again.`,
+    ['/admin/prompts', `/admin/prompts/${agent.key}`]
+  )
 }

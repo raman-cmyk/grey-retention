@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   LogOut,
+  MessageSquareCode,
   PlugZap,
   ScrollText,
   ShieldCheck,
@@ -70,9 +71,15 @@ export const adminNavGroups = [
         label: 'Inspiration inbox',
         href: '/admin/inbox',
         icon: Inbox
+      },
+      {
+        key: 'prompts',
+        label: 'Prompts and models',
+        href: '/admin/prompts',
+        icon: MessageSquareCode
       }
-      // Templates and Prompts were empty "Not built yet" pages, removed in
-      // the cleanup (A3): admins never approve prompts or templates (D16).
+      // Templates was an empty "Not built yet" page, removed in the
+      // cleanup (A3).
     ]
   },
   {

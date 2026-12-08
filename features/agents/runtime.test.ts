@@ -8,7 +8,9 @@ import {
   maxBrandBookChars,
   maxRulesInPrompt,
   selectRules,
-  type MemoryRule
+  type MemoryRule,
+  type MemoryStore,
+  type PromptEdit
 } from './memory'
 import {
   InMemoryRunLog,
@@ -464,5 +466,92 @@ describe('runAgent', () => {
     const [a, b, c] = log.entries.map((e) => e.promptDigest)
     expect(a).toBe(b)
     expect(c).not.toBe(a)
+  })
+})
+
+describe('admin prompt edits (ADM-PROMPTS)', () => {
+  const edited = (over: Partial<PromptEdit> = {}) => {
+    return Object.assign(new InMemoryMemoryStore(), {
+      promptEdit: vi.fn(async (): Promise<PromptEdit> => ({
+        n: 3,
+        codeVersion: '2026-11-11.1',
+        instructions: 'Tag the section. Prefer the narrowest family.',
+        purpose: 'review',
+        ...over
+      }))
+    })
+  }
+  const run = async (
+    memory: MemoryStore,
+    purpose?: 'label' | 'copy' | 'plan' | 'review'
+  ) => {
+    const ai = ok({ family: 'hero', confidence: 1 })
+    const log = new InMemoryRunLog()
+    await runAgent(
+      tagger,
+      { html: '<td>x</td>' },
+      {
+        tenantId,
+        industry: null,
+        callerKey: 's',
+        memory,
+        log,
+        ai,
+        now,
+        ...(purpose ? { purpose } : {})
+      }
+    )
+    return { call: (ai as ReturnType<typeof vi.fn>).mock.calls[0][0], log }
+  }
+
+  it('uses the edit and its tier, and logs the edited version', async () => {
+    const { call, log } = await run(edited())
+    expect(call.request.system).toContain('Prefer the narrowest family.')
+    expect(call.request.system).not.toContain('Tag the email section.')
+    expect(call.purpose).toBe('review')
+    expect(log.entries[0].version).toBe('2026-11-11.1~e3')
+  })
+
+  it('ignores an edit written for older code', async () => {
+    const { call, log } = await run(edited({ codeVersion: '2026-10-01.1' }))
+    expect(call.request.system).toContain('Tag the email section.')
+    expect(call.purpose).toBe('label')
+    expect(log.entries[0].version).toBe('2026-11-11.1')
+  })
+
+  it("keeps the agent's tier when the edit has none, and the call's own tier wins", async () => {
+    expect((await run(edited({ purpose: null }))).call.purpose).toBe('label')
+    expect((await run(edited(), 'copy')).call.purpose).toBe('copy')
+  })
+
+  it('never replaces instructions built per call (the copywriter)', async () => {
+    const memory = edited()
+    const ai = ok({ family: 'hero', confidence: 1 })
+    await runAgent(
+      { ...tagger, name: 'copywriter' },
+      { html: 'x' },
+      {
+        tenantId,
+        industry: null,
+        callerKey: 's',
+        memory,
+        log: new InMemoryRunLog(),
+        ai,
+        now
+      }
+    )
+    expect(memory.promptEdit).not.toHaveBeenCalled()
+    const call = (ai as ReturnType<typeof vi.fn>).mock.calls[0][0]
+    expect(call.request.system).toContain('Tag the email section.')
+  })
+
+  it('runs the code when the edit cannot be read', async () => {
+    const memory = Object.assign(new InMemoryMemoryStore(), {
+      promptEdit: vi.fn(async (): Promise<PromptEdit | null> => {
+        throw new Error('down')
+      })
+    })
+    const { call } = await run(memory)
+    expect(call.request.system).toContain('Tag the email section.')
   })
 })

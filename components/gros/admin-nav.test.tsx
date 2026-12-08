@@ -21,6 +21,7 @@ describe('the admin sidebar (UI-ADM-2)', () => {
       ['Stores', '/admin/clients'],
       ['Users', '/admin/users'],
       ['Inspiration inbox', '/admin/inbox'],
+      ['Prompts and models', '/admin/prompts'],
       ['Operations', '/admin/operations'],
       ['AI cost', '/admin/ai'],
       ['Klaviyo health', '/admin/klaviyo'],

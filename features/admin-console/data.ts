@@ -281,3 +281,45 @@ export type SupportVisits = z.infer<typeof supportVisitsSchema>
 
 export const readSupportVisits = (store: string) =>
   call(supportVisitsSchema, (db) => db.rpc('admin_support_visits', { store }))
+
+const purpose = z.enum(['label', 'copy', 'plan', 'review']).nullable()
+export const promptsSchema = z.object({
+  super: z.boolean(),
+  active: z.array(
+    z.object({
+      agent: z.string(),
+      versionId: z.uuid(),
+      n: z.number(),
+      codeVersion: z.string(),
+      purpose,
+      updatedAt: z.string(),
+      by: z.string().nullable()
+    })
+  ),
+  counts: z.record(z.string(), z.number())
+})
+export type Prompts = z.infer<typeof promptsSchema>
+export const promptSchema = z.object({
+  super: z.boolean(),
+  activeId: z.uuid().nullable(),
+  versions: z.array(
+    z.object({
+      id: z.uuid(),
+      n: z.number(),
+      codeVersion: z.string(),
+      instructions: z.string(),
+      purpose,
+      note: z.string().nullable(),
+      at: z.string(),
+      by: z.string().nullable()
+    })
+  )
+})
+export type PromptVersions = z.infer<typeof promptSchema>
+
+/** ADM-PROMPTS: the edits in use, and how many versions each agent has. */
+export const readPrompts = () =>
+  call(promptsSchema, (db) => db.rpc('admin_prompts'))
+/** ADM-PROMPTS: one agent's saved versions, newest first. */
+export const readPrompt = (agent: string) =>
+  call(promptSchema, (db) => db.rpc('admin_prompt', { agent_name: agent }))
