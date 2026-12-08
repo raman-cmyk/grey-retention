@@ -219,6 +219,7 @@ export function AppPage({
   title,
   assistant,
   notices,
+  hideHeading = false,
   children
 }: {
   current?: NavPlace
@@ -226,6 +227,8 @@ export function AppPage({
   assistant?: string
   /** The bell's count when the page read it (see `TopBar`). */
   notices?: NoticeCount
+  /** Keep the page name accessible when navigation already identifies it. */
+  hideHeading?: boolean
   children: ReactNode
 }) {
   return (
@@ -241,7 +244,9 @@ export function AppPage({
     >
       <h1
         className={
-          current === 'home' || current === 'ask' ? 'sr-only' : 'type-heading'
+          hideHeading || current === 'home' || current === 'ask'
+            ? 'sr-only'
+            : 'type-heading'
         }
       >
         {title}
