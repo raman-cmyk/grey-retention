@@ -47,6 +47,22 @@ export interface MemoryStore {
     now: string
   }): Promise<MemoryRule[]>
   brandBook(tenantId: string): Promise<BrandBook | null>
+  /**
+   * ADM-PROMPTS: the admin's edit of an agent's instructions, if one is in
+   * use. Stores without edits (tests, samples) leave it out.
+   */
+  promptEdit?(agent: string): Promise<PromptEdit | null>
+}
+
+/** An admin edit of an agent's instructions (ADM-PROMPTS). */
+export type PromptEdit = {
+  /** The edit's number, shown in run logs as `<code version>~e<n>`. */
+  n: number
+  /** The code version it was written for; it applies only to that one. */
+  codeVersion: string
+  instructions: string
+  /** The model tier to use instead of the agent's own, if any. */
+  purpose: 'label' | 'copy' | 'plan' | 'review' | null
 }
 
 /** At most this many rules go into one prompt, best first. */

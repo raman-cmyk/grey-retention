@@ -2,7 +2,11 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { AdminPage } from '@/components/gros/admin-nav'
-import { readStore } from '@/features/admin-console/data'
+import {
+  readPlans,
+  readStore,
+  readSupportVisits
+} from '@/features/admin-console/data'
 import { StoreScreen } from '@/features/admin-console/stores-screen'
 import { adminAlsoMember } from '@/features/auth/application/admin-member'
 
@@ -18,14 +22,21 @@ export default async function AdminStorePage({
 }) {
   const id = z.uuid().safeParse((await params).storeId)
   if (!id.success) notFound()
-  const [store, member, query] = await Promise.all([
+  const [store, visits, plans, member, query] = await Promise.all([
     readStore(id.data),
+    readSupportVisits(id.data),
+    readPlans(),
     adminAlsoMember(),
     searchParams
   ])
   return (
     <AdminPage current="clients" title={store?.name ?? 'Store'} member={member}>
-      <StoreScreen store={store} created={query.created === '1'} />
+      <StoreScreen
+        store={store}
+        visits={visits}
+        plans={plans}
+        created={query.created === '1'}
+      />
     </AdminPage>
   )
 }

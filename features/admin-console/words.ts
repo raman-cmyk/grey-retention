@@ -29,6 +29,42 @@ const teamRole = label(adminRoleLabel)
 const money = (micro: unknown) =>
   typeof micro === 'number' ? `$${(micro / 1_000_000).toFixed(2)}` : 'unknown'
 
+/** "section-tagger" as "Section tagger". */
+const agentName = (key: string) =>
+  (key.charAt(0).toUpperCase() + key.slice(1))
+    .replaceAll('-', ' ')
+    .replace(/^Gros /, 'GROS ')
+const tierName: Record<string, string> = {
+  label: 'Labels',
+  copy: 'Writing',
+  plan: 'Planning',
+  review: 'Checking'
+}
+
+/** A billing status in words: "trial for 14 days", "past due". */
+/** A block kind in words: "product grid". */
+export const blockWord = (kind: unknown) =>
+  typeof kind === 'string' ? kind.replaceAll('_', ' ') : 'library'
+
+export function billingName(status: unknown, trialDays?: unknown) {
+  switch (status) {
+    case 'trial':
+      return typeof trialDays === 'number'
+        ? `trial for ${trialDays} ${trialDays === 1 ? 'day' : 'days'}`
+        : 'trial'
+    case 'paying':
+      return 'paying'
+    case 'past_due':
+      return 'past due'
+    case 'free':
+      return 'free'
+    case 'cancelled':
+      return 'cancelled'
+    default:
+      return 'no status'
+  }
+}
+
 export function auditWords(
   action: string,
   target: string | null,
@@ -76,6 +112,34 @@ export function auditWords(
       return `Changed GROS’s own daily AI cap from ${money(detail.fromMicro)} to ${money(detail.toMicro)}`
     case 'user_switched_off':
       return `Switched off the account ${who}`
+    case 'support_started':
+      return `Opened ${who} as support for ${String(detail.hours)} ${detail.hours === 1 ? 'hour' : 'hours'}: ${String(detail.reason)}`
+    case 'support_ended':
+      return `Ended the support visit to ${who}`
+    case 'support_ended_by_store':
+      return `The store ${who} ended GROS support’s visit`
+    case 'prompt_saved':
+      return `Saved version ${String(detail.version)} of the ${agentName(who)} instructions${typeof detail.purpose === 'string' && tierName[detail.purpose] ? ` (tier ${tierName[detail.purpose]})` : ''}${detail.note ? `: ${String(detail.note)}` : ''}`
+    case 'prompt_used':
+      return `Put version ${String(detail.version)} of the ${agentName(who)} instructions back in use`
+    case 'prompt_reset':
+      return `Put the ${agentName(who)} back on its instructions in code`
+    case 'plan_created':
+      return `Created the plan ${who}`
+    case 'plan_changed':
+      return detail.active === false && detail.wasActive !== false
+        ? `Retired the plan ${who}`
+        : `Changed the plan ${who}`
+    case 'store_plan_set':
+      return `Put ${who} on ${String(detail.plan)}${detail.fromPlan ? ` (was ${String(detail.fromPlan)})` : ''}, ${billingName(detail.billing, detail.trialDays)}`
+    case 'billing_set':
+      return `Set ${who}’s billing to ${billingName(detail.billing, detail.trialDays)}${detail.note ? `: ${String(detail.note)}` : ''}`
+    case 'block_retired':
+      return `Retired a ${blockWord(detail.kind)} block for every store${detail.reason ? `: ${String(detail.reason)}` : ''}`
+    case 'block_restored':
+      return `Put a ${blockWord(detail.kind)} block back in use`
+    case 'block_fixed':
+      return `Relabelled a ${blockWord(detail.kind)} block as ${blockWord(detail.family)}${detail.fromFamily ? ` (was ${blockWord(detail.fromFamily)})` : ''}`
     case 'user_switched_on':
       return `Switched on the account ${who}`
     default:
@@ -111,6 +175,23 @@ export function refusal(e: DbError): string {
       return 'Every store needs one active owner. Add another owner first.'
     if (says(e, 'Only owner of a store'))
       return 'This person is the only owner of a store. Add another owner there first.'
+    if (says(e, 'Already on this plan'))
+      return 'The store is already on this plan. To change only its billing, use Change billing status.'
+    if (says(e, 'The default plan stays offered'))
+      return 'The default plan is what stores without a plan use, so it cannot be retired.'
+    if (says(e, 'Plan name taken'))
+      return 'Another plan has this name. Choose another.'
+    if (says(e, 'AI work running'))
+      return 'AI work is running for this store. Try again in a few minutes.'
+    if (says(e, 'Block already retired'))
+      return 'This block is already retired. Reload the page.'
+    if (says(e, 'Block already in use'))
+      return 'This block is already in use. Reload the page.'
+    if (says(e, 'Block labels unchanged'))
+      return 'Nothing changed. Choose another section type.'
+    if (says(e, 'Agent unavailable')) return 'This agent cannot be edited here.'
+    if (says(e, 'Store unavailable'))
+      return 'This store is paused or gone. Reopen it before you visit.'
     if (/unavailable$/.test(e.message ?? ''))
       return 'This is no longer here. Reload the page.'
     return 'This changed in another window. Reload the page and try again.'
