@@ -18,7 +18,7 @@ afterEach(cleanup)
 describe('admin loading states', () => {
   it.each([
     ['Admin', AdminLoading, 'Opening the admin pages', null],
-    ['Inbox', InboxLoading, 'Opening the inbox', 'Inspiration inbox'],
+    ['Inbox', InboxLoading, 'Opening the inbox', 'Competitor inbox'],
     ['Operations', OperationsLoading, 'Opening Operations', 'Operations']
   ])(
     '%s opens with its words and the admin menu, busy, and no main',

@@ -83,7 +83,7 @@ export function navigationLinks(navigation: ShellNavigation) {
 /**
  * Brand-owner sidebar: layout from docs/UI_REBUILD_SPEC.md §2, labels and
  * items from docs/OWNER_JOURNEYS.md §2 and §18 (which win where they differ):
- * "Campaigns" and "Inspiration" instead of "… Agent", Team and Request a
+ * "Campaigns" and "Competitors" instead of "… Agent", Team and Request a
  * Feature in Workspace. "More tools" holds pages the old app did not have;
  * they move into the rebuilt screens as those land. The weekly copy review
  * is retired (D17, RET-002).
@@ -97,7 +97,7 @@ export function createClientNavigation(assistantName: string): ShellNavigation {
       { label: 'Plan next 15 days', href: '/plan', icon: 'plan' },
       { label: `Ask ${assistantName}`, href: '/gros', icon: 'gros' },
       {
-        label: 'Inspiration',
+        label: 'Competitors',
         href: '/inspiration',
         icon: 'inspirations'
       }

@@ -14,7 +14,7 @@ import { AdminTable, ClosedForm, NotOpened, day } from './ui'
  * layout GROS builds Scratch emails from, drawn in a made-up sample brand,
  * with how often it is used. A super admin retires a block for every
  * store (with a reason), brings it back, or fixes its labels when the
- * tagger named it wrong. New blocks come in from the Inspiration inbox.
+ * tagger named it wrong. New blocks come in from the Competitor inbox.
  */
 
 export const kindName: Record<BlockKind, string> = {
@@ -75,13 +75,13 @@ export function BlocksScreen({
                 <h2 className="type-heading">Email block library</h2>
                 <p className="type-body text-[var(--stone)]">
                   The layouts GROS builds emails from. New ones come in from the
-                  emails in the Inspiration inbox. Each is drawn here in a
+                  emails in the Competitor inbox. Each is drawn here in a
                   made-up sample brand; stores see it in their own look.
                 </p>
               </div>
               <ButtonLink
                 href="/admin/inbox"
-                label="Open the Inspiration inbox"
+                label="Open the Competitor inbox"
                 kind="outline"
                 size="row"
               />
@@ -139,7 +139,7 @@ export function BlocksScreen({
                   ? 'No retired blocks.'
                   : filter.state === 'failed'
                     ? 'No block failed its check.'
-                    : 'No blocks here yet. They come in as the Inspiration inbox reads emails.'}
+                    : 'No blocks here yet. They come in as the Competitor inbox reads emails.'}
               </p>
             ) : (
               <ul

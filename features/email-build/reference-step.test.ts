@@ -166,7 +166,7 @@ describe('the sections step and the owner’s mode (DST-002b)', () => {
     expect(output.layout.mode).toBe('scratch')
     expect(log.map((e) => e.reasonCode)).toEqual(['reference_unreadable'])
     expect(log[0].reason).toBe(
-      'The Inspiration inbox could not be read just now, so this email is designed from scratch.'
+      'The Competitor inbox could not be read just now, so this email is designed from scratch.'
     )
   })
 
@@ -367,7 +367,7 @@ describe('the inspiration email the owner chose (UI-USE)', () => {
     expect(output.layout.mode).toBe('copy')
     expect(output.reference?.emailId).toBe('chosen')
     expect(output.reference?.reason).toMatch(
-      /^We copy Pine & Co’s email “The cedar sale” \(.+\), the email you chose in Inspiration\.$/
+      /^We copy Pine & Co’s email “The cedar sale” \(.+\), the email you chose in Competitors\.$/
     )
     expect(log).toEqual([])
   })
@@ -424,7 +424,7 @@ describe('the inspiration email the owner chose (UI-USE)', () => {
       'reference_chosen_remix_no_ai'
     ])
     expect(log[0].reason).toBe(
-      'Remixing the email you chose in Inspiration needs the AI email planner, which could not be used for this email, so it is designed from scratch.'
+      'Remixing the email you chose in Competitors needs the AI email planner, which could not be used for this email, so it is designed from scratch.'
     )
   })
 
@@ -439,7 +439,7 @@ describe('the inspiration email the owner chose (UI-USE)', () => {
     expect(gone.output).not.toHaveProperty('reference')
     expect(gone.log.map((e) => e.reasonCode)).toEqual(['reference_chosen'])
     expect(gone.log[0].reason).toMatch(
-      /^The email you chose in Inspiration cannot be followed: it is still being read.*so this email is designed from scratch\.$/
+      /^The email you chose in Competitors cannot be followed: it is still being read.*so this email is designed from scratch\.$/
     )
     // A brand that is neither followed nor a sample is not followed.
     const unfollowed = await run({
@@ -503,7 +503,7 @@ describe('the inspiration email the owner chose (UI-USE)', () => {
     expect(output.layout.mode).toBe('scratch')
     expect(log.map((e) => e.reasonCode)).toEqual(['reference_chosen_no_offer'])
     expect(log[0].reason).toBe(
-      'The email you chose in Inspiration shows no offer, and this email has one, so it is designed from scratch.'
+      'The email you chose in Competitors shows no offer, and this email has one, so it is designed from scratch.'
     )
   })
 })

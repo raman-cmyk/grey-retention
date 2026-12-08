@@ -280,7 +280,7 @@ describe('the "Use this design" screen (UI-USE)', () => {
     draw(input(run(), { email: null }))
     expect(screen.getByRole('alert')).toHaveTextContent('This email is gone')
     expect(
-      screen.getByRole('link', { name: 'Open Inspiration' })
+      screen.getByRole('link', { name: 'Open Competitors' })
     ).toHaveAttribute('href', '/inspiration')
     cleanup()
     draw({ ok: false })
@@ -288,7 +288,7 @@ describe('the "Use this design" screen (UI-USE)', () => {
       'This page did not open'
     )
     expect(
-      screen.getByRole('link', { name: 'Back to Inspiration' })
+      screen.getByRole('link', { name: 'Back to Competitors' })
     ).toBeInTheDocument()
   })
 

@@ -618,7 +618,7 @@ describe('the design reasons on an email’s page (PICK-104)', () => {
     facts: [{ from: 'plan', key: 'timing' }]
   })
   const layout =
-    'We copy Glow Co’s email “The candle edit” (2 Nov 2026), the email you chose in Inspiration.'
+    'We copy Glow Co’s email “The candle edit” (2 Nov 2026), the email you chose in Competitors.'
 
   it('shows the reasons the build stored, each once', () => {
     const reasons = [

@@ -333,7 +333,7 @@ describe('inboxAdminAction: competitor tools (GROS-INS-003)', () => {
       data: null,
       error: {
         code: 'PT409',
-        message: 'This email was removed from Inspiration. Restore it first'
+        message: 'This email was removed from Competitors. Restore it first'
       }
     })
     expect(
@@ -342,7 +342,7 @@ describe('inboxAdminAction: competitor tools (GROS-INS-003)', () => {
         form({ kind: 'best_pick', email, note: 'Clear hero' })
       )
     ).toEqual({
-      error: 'This email was removed from Inspiration. Restore it first.'
+      error: 'This email was removed from Competitors. Restore it first.'
     })
   })
 })

@@ -5,7 +5,7 @@ import { kindWords, type BlockLibraryCount } from './count'
 const n = (v: number) => new Intl.NumberFormat('en-GB').format(v)
 
 /**
- * DES-ENGINE-004: the block library's count on the Admin's Inspiration
+ * DES-ENGINE-004: the block library's count on the Admin's Competitors
  * inbox page, in plain words: how many blocks GROS can build Scratch
  * emails from, toward 2,000, by kind and by where they came from, with
  * how many sections were folded into a block that already had their
@@ -32,7 +32,7 @@ export function BlockLibraryCard({
             </p>
             <p className="type-body">
               {n(count.seeds)} coded seed blocks and {n(count.inbox)} blocks
-              from the Inspiration inbox. Across the inbox&rsquo;s emails these
+              from the Competitor inbox. Across the inbox&rsquo;s emails these
               layouts are used {n(count.sections)} times (an email counts once
               per layout); {n(count.merged)} of those uses were a layout the
               library already had, so they count as uses, not as new blocks.{' '}

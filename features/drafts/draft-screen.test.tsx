@@ -105,7 +105,7 @@ describe('a draft in words', () => {
     )
     expect(
       startedFrom({ structureSource: 'reference_structure', structure: ['A'] })
-    ).toBe('An Inspiration email (A)')
+    ).toBe('A competitor email (A)')
     expect(startedFrom({})).toBe('Scratch')
     expect(startedFrom('junk')).toBe('Scratch')
   })
@@ -179,7 +179,7 @@ describe('the draft screen', () => {
       '2026-12-01T10:00'
     )
     expect(
-      screen.getByText('An Inspiration email (Hero, Products)')
+      screen.getByText('A competitor email (Hero, Products)')
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Approve date' })

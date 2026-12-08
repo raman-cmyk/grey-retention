@@ -10,7 +10,7 @@ import { Select } from './select'
  * as the command) says what leads his emails, how the main photo sits and
  * whether GROS may plan text emails; staff read the same choices without
  * Save. Spacing, corners and buttons live in the Brand book; designs he
- * likes are added under Inspiration.
+ * likes are added under Competitors.
  */
 export function DesignCard({
   view,
@@ -115,7 +115,7 @@ export function DesignCard({
           <div className="flex flex-col gap-[var(--space-3)]">
             <p className="type-body text-[var(--stone)]">
               Spacing, corners and buttons are in your Brand book. To show{' '}
-              {assistant} a design you like, add the email under Inspiration.
+              {assistant} a design you like, add the email under Competitors.
             </p>
             <div className="flex flex-wrap gap-[var(--space-3)]">
               <ButtonLink

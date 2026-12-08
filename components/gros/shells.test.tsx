@@ -13,15 +13,15 @@ afterEach(cleanup)
 
 describe('TopBar and AppPage (UI-DS)', () => {
   it('has the six menu items, the current one marked, and Ask GROS and Settings', () => {
-    render(<TopBar current="inspiration" title="Inspiration" />)
+    render(<TopBar current="inspiration" title="Competitors" />)
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Inspiration' })
+      screen.getByRole('heading', { level: 1, name: 'Competitors' })
     ).toBeInTheDocument()
     const menu = within(screen.getByRole('navigation', { name: 'Main' }))
     expect(menu.getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Home',
       'Plan',
-      'Inspiration',
+      'Competitors',
       'Audiences',
       'Results',
       // UI-BRAND-2: Brand is a main page (owner decision of 25 Nov).
@@ -31,7 +31,7 @@ describe('TopBar and AppPage (UI-DS)', () => {
       'href',
       '/brand'
     )
-    const here = menu.getByRole('link', { name: 'Inspiration' })
+    const here = menu.getByRole('link', { name: 'Competitors' })
     expect(here).toHaveAttribute('aria-current', 'page')
     expect(here.className).toContain('bg-[var(--lime)]')
     expect(menu.getByRole('link', { name: 'Home' })).not.toHaveAttribute(
@@ -227,7 +227,7 @@ describe('ListRow (UI-DS)', () => {
   })
 
   // UI-AUDb: Home, Plan and Results keep one-line rows on a laptop; only
-  // `wrap` rows (Audiences, Inspiration, Learned, Settings) show all words.
+  // `wrap` rows (Audiences, Competitors, Learned, Settings) show all words.
   it('cuts a title and its details to one line, unless the row wraps', () => {
     render(
       <RowList label="Rows">

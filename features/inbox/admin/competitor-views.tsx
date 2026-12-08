@@ -182,7 +182,7 @@ function EmailTile({ email }: { email: AdminEmail }) {
             day(email.receivedAt),
             typeWords(email),
             email.sample ? 'Sample' : '',
-            email.removed ? 'Removed from Inspiration' : ''
+            email.removed ? 'Removed from Competitors' : ''
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -238,10 +238,10 @@ export function EmailActions({ email }: { email: AdminEmail }) {
         ) : null}
         <ActionButton
           action={inboxAdminAction}
-          label={email.removed ? 'Restore' : 'Remove from Inspiration'}
+          label={email.removed ? 'Restore' : 'Remove from Competitors'}
           kind={email.removed ? 'outline' : 'quiet'}
           size="row"
-          spokenLabel={`${email.removed ? 'Restore' : 'Remove from Inspiration'}: ${name}`}
+          spokenLabel={`${email.removed ? 'Restore' : 'Remove from Competitors'}: ${name}`}
           confirm={
             email.removed
               ? undefined
@@ -291,7 +291,7 @@ export function EmailActions({ email }: { email: AdminEmail }) {
 /**
  * The latest competitor emails (GROS-INS-003): correct Design or Text,
  * make one a best pick with why, or remove one from every store's
- * Inspiration (and from the emails a build may follow).
+ * Competitors (and from the emails a build may follow).
  */
 export function RecentEmails({ emails }: { emails: AdminEmail[] }) {
   const title = 'Latest competitor emails'

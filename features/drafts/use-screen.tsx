@@ -53,15 +53,15 @@ export function UseDesignScreen({ view }: { view: UseDesignView }) {
           title="This page did not open"
           reason="We could not read your emails just now. Nothing was saved. Try again in a minute."
           action={
-            <ButtonLink href={inspirationHref} label="Back to Inspiration" />
+            <ButtonLink href={inspirationHref} label="Back to Competitors" />
           }
         />
       ) : view.kind === 'missing' ? (
         <ErrorState
           title="This email is gone"
-          reason="The email you chose is no longer in your Inspiration. Choose another one there."
+          reason="The email you chose is no longer under Competitors. Choose another one there."
           action={
-            <ButtonLink href={inspirationHref} label="Open Inspiration" />
+            <ButtonLink href={inspirationHref} label="Open Competitors" />
           }
         />
       ) : view.kind === 'staff' ? (
@@ -70,7 +70,7 @@ export function UseDesignScreen({ view }: { view: UseDesignView }) {
             <h2 className="type-heading">Only the owner creates drafts</h2>
             <ButtonLink
               href={inspirationHref}
-              label="Back to Inspiration"
+              label="Back to Competitors"
               kind="outline"
             />
           </div>
