@@ -30,6 +30,7 @@ import { toolSchemaView } from './tool-schema'
 import { draftToolNames } from '@/lib/providers/klaviyo/mcp-policy'
 import { z } from 'zod'
 import { planningKeyDates } from '@/features/holidays/key-dates'
+import { originalReferenceLayout } from '@/features/campaign-workspace/reference-layout'
 import {
   readReferenceRows,
   toReferences
@@ -321,10 +322,12 @@ export function databaseGrosTools(
             timezone: 'UTC'
           }).emails.find((e) => e.id === tool.id && !e.synthetic)
           if (!reference)
-            return {
-              error:
-                'This reference layout is unavailable, hidden or no longer authorized. Choose another reference or create from brand guidelines.'
-            }
+            return (
+              (await originalReferenceLayout(db, tenant, tool.id, now)) ?? {
+                error:
+                  'This reference layout is unavailable, hidden or no longer authorized. Choose another reference or create from brand guidelines.'
+              }
+            )
           const layout = {
             id: reference.id,
             subject: reference.subject.slice(0, 300),

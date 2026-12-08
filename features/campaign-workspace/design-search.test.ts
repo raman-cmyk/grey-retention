@@ -23,6 +23,7 @@ vi.mock('@/features/inbox/original-previews', () => ({
 import { searchCampaignDesigns } from './design-search'
 import { designScore } from './design-model'
 import { openingContext, openingQuery } from './creation'
+import { originalReferenceLayout } from './reference-layout'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -53,7 +54,7 @@ beforeEach(() => {
   mocks.context.mockResolvedValue({ tenantId: 'session-tenant' })
   mocks.allowed.mockImplementation(async (rows) => rows)
   mocks.originals.mockResolvedValue(
-    new Map([['reference', { html: '<h1>Authorized original</h1>' }]])
+    new Map([['message', { html: '<h1>Authorized original</h1>' }]])
   )
   mocks.client.mockResolvedValue({
     from: (table: string) => {
@@ -82,7 +83,65 @@ beforeEach(() => {
   })
 })
 describe('campaign design discovery', () => {
-  it('uses session membership, excludes hidden brands, samples and removed/stale/untagged emails before returning originals', async () => {
+  it('reads an untagged original by its inbox-message key and exposes structure without source copy or assets', async () => {
+    mocks.originals.mockResolvedValue(
+      new Map([
+        [
+          'message',
+          {
+            html: '<table width="600"><tr><td><img width="600" src="https://private.example/image.jpg"></td></tr><tr><td><p>Private competitor words 987</p></td></tr></table>'
+          }
+        ]
+      ])
+    )
+    const got = await originalReferenceLayout(
+      await mocks.client(),
+      'session-tenant',
+      'reference',
+      Date.now()
+    )
+    expect(got?.sections).toEqual(
+      expect.arrayContaining([expect.objectContaining({ type: 'wide_image' })])
+    )
+    expect(JSON.stringify(got)).not.toMatch(
+      /private.example|Private competitor words|image.jpg|<table/
+    )
+    expect(got?.note).toMatch(/inferred from markup/)
+    expect(mocks.calls).toContainEqual({
+      table: 'competitor_emails',
+      method: 'in',
+      args: ['capture_id', ['visible']]
+    })
+    expect(mocks.calls).toContainEqual({
+      table: 'competitor_emails',
+      method: 'eq',
+      args: ['synthetic', false]
+    })
+  })
+  it('never reads originals from hidden or curator-denied references', async () => {
+    mocks.rows.competitor_subscriptions = [{ capture_id: 'hidden' }]
+    expect(
+      await originalReferenceLayout(
+        await mocks.client(),
+        'session-tenant',
+        'reference',
+        Date.now()
+      )
+    ).toBeNull()
+    expect(mocks.originals).not.toHaveBeenCalled()
+    mocks.rows.competitor_subscriptions = [{ capture_id: 'visible' }]
+    mocks.allowed.mockResolvedValue([])
+    expect(
+      await originalReferenceLayout(
+        await mocks.client(),
+        'session-tenant',
+        'reference',
+        Date.now()
+      )
+    ).toBeNull()
+    expect(mocks.originals).not.toHaveBeenCalled()
+  })
+  it('uses session membership, excludes hidden brands, samples and removed or stale emails before returning originals', async () => {
     const result = await searchCampaignDesigns('product drop')
     expect(result.error).toBeNull()
     expect(result.items).toEqual([
@@ -93,6 +152,7 @@ describe('campaign design discovery', () => {
         html: expect.stringContaining('Authorized original')
       })
     ])
+    expect(mocks.calls.some((c) => c.args[0] === 'labels_state')).toBe(false)
     expect(mocks.context).toHaveBeenCalledWith('client')
     for (const table of ['competitor_subscriptions', 'competitor_hidden'])
       expect(mocks.calls).toContainEqual({
@@ -107,7 +167,6 @@ describe('campaign design discovery', () => {
     })
     for (const [method, args] of [
       ['eq', ['synthetic', false]],
-      ['eq', ['labels_state', 'tagged']],
       ['is', ['removed_at', null]],
       ['limit', [400]]
     ] as const)
