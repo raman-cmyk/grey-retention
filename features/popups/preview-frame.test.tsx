@@ -50,7 +50,7 @@ describe('selected popup preview step', () => {
     )
     const frame = () => screen.getByTitle('Step preview') as HTMLIFrameElement
     send(frame(), 'ready')
-    fireEvent.click(screen.getByRole('button', { name: 'Mobile', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mobile' }))
     send(frame(), 'step', 'ask')
     expect(change).not.toHaveBeenCalled()
     send(frame(), 'ready')
