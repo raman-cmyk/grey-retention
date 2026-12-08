@@ -5725,6 +5725,12 @@ GROS-CAM-002 live verification and follow-up — #741 merged as `e5c28628f6b6633
 
 GROS-CAM-002 original-reference follow-up handoff — Status: review. Search now reads the same untagged real originals already shown by Campaigns and looks up cached previews by inbox message ID, with original-derived format classification. The selected-reference tool first uses editorial section labels where available, then derives a bounded structural summary from an authorized original with the existing HTML section parser. The fallback rechecks tenant subscriptions, hidden brands, synthetic status, removal, freshness and human curation before private original access; it returns no source copy, image URLs, markup or private paths. Approximate section types are explicitly labeled. Read-only live diagnostics confirmed 29 eligible originals and that none have background section labels. Verification: 46 targeted Campaigns/GROS tests passed; TypeScript, changed-file lint and diff whitespace passed. Tests cover the real inbox-message cache key, untagged originals, source-content exclusion, follow/hide/curation denial and tool fallback. Full required CI and live search verification follow publication.
 
+### 2026-12-08 — GROS-CAM-003 — Five to six designs across
+
+- Status: in progress. Branch: `codex/gros-campaign-grid-density`. Owner asks for 5–6 Campaigns designs across instead of three. Owns Campaigns CSS only plus owner/handoff records. Use five columns on laptop desktops and six at wide desktop widths; keep existing small-screen fallbacks and full-size preview behavior.
+
+GROS-CAM-003 handoff — Status: review. Campaign lists and design-search results now use five columns from 1200–1599px and six from 1600px upward, with four at 1001–1199px and the existing two/one small-screen fallbacks. Reduced grid gaps and card padding, kept readable titles, and fit the design-use button within narrower cards. Calendar, sequence choices and full-size preview behavior are unchanged. Verification: TypeScript and diff whitespace passed; formatting checked. CSS-only change, no new implementation-mirroring tests. Required CI and live checks at laptop/wide-desktop sizes follow.
+
 ### 2026-12-08 — GROS-UI-HEADINGS — Remove redundant page headings
 
 - Status: review. Branch: `codex/remove-redundant-page-titles`.

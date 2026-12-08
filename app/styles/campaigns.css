@@ -140,7 +140,13 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  padding: 20px;
+  padding: 16px;
+}
+.campaign-reference-result .campaign-button {
+  width: 100%;
+  padding-inline: 12px;
+  gap: 8px;
+  font-size: 15px;
 }
 .campaign-reference-result > div:last-child p {
   color: var(--stone);
@@ -374,8 +380,8 @@
 }
 .campaign-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
   margin-top: 22px;
 }
 .campaign-card {
@@ -401,7 +407,7 @@
   outline-offset: 3px;
 }
 .campaign-card-info {
-  padding: 20px;
+  padding: 16px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -416,7 +422,7 @@
   color: var(--stone);
 }
 .campaign-card h3 {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   line-height: 1.25;
 }
@@ -806,8 +812,16 @@
   margin-top: 0;
 }
 @media (min-width: 1600px) {
+  .campaign-card-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
   .campaign-day {
     min-height: 135px;
+  }
+}
+@media (min-width: 1001px) and (max-width: 1199px) {
+  .campaign-card-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @media (max-width: 1000px) {
