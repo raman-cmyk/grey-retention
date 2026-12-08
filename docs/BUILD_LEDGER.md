@@ -58,6 +58,11 @@ Verification: 133 targeted Inspiration tests passed, including multi-benefit ext
 
 - Owner explicitly approved PR #758 merge and live deployment, and requested removal of Update report because reports should refresh every ten days. Removed both manual report buttons and the paid server-action/runner path; source previews remain read-only. First reports are still generated after captured emails arrive. The hourly worker now skips saved reports for the full ten days, including new-email arrivals and facts-only/failed-AI fallbacks, before any body reads, AI calls or writes. One shared report serves all followers. The UI and editable prompt execution guide state the automatic cadence; no new prompt, provider setup, dependency or schema change. Exact-boundary and no-early-AI tests cover the scheduled path. Release validation: 133 focused checks and scoped lint passed. A current-main popup test used an unsupported Testing Library `exact` option; removed that option as the minimal integration build fix. TypeScript and hosted release checks are in progress.
 
+### 2026-12-09 — INS-OFFERS-003 — Live acceptance and gift grouping cleanup
+
+- PR #758 merged and production deployment succeeded. Required CI passed with 6,117 tests and 38 gated skips; local build, typecheck and 133 focused checks passed. Live acceptance verified the ten-day notice, absence of both manual report buttons, expandable offer evidence and sandboxed original-email previews. Visual inspection confirmed the prominent offer/metrics band and split report hierarchy.
+- Expanding real captured evidence exposed duplicated gift rows from capitalization, full-size/full size and threshold notation. Normalize those spellings and numeric amounts. Show the neutral order-threshold amount while retaining each source's exact rule in its snippet, so over/plus wording is not silently rewritten as an inclusive checkout guarantee. Different amounts and differently named gifts remain separate. This read-only cleanup adds no AI calls or cadence changes; 134 focused checks passed, including the new source-preserving grouping regression; hosted release checks pending.
+
 ## Competitor report reliability
 
 | Task           | Owner | Status | Scope                                                                                                                                                  |
