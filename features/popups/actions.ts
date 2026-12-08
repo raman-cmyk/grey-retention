@@ -137,14 +137,27 @@ export async function checkTemplate(input: {
     css: parsed.data.css,
     schema
   })
-  const sample = parseContent({
-    offer: {
-      mode: 'code',
-      codeId: '00000000-0000-4000-8000-000000000000',
-      code: 'SAMPLE10',
-      percent: 10
-    }
-  }).content
+  const { content: sample } = generateContent(
+    compiled,
+    {
+      brandName: 'Sample brand',
+      domain: null,
+      logo: null,
+      colors: [],
+      fonts: [],
+      photos: [],
+      codes: [
+        {
+          id: '00000000-0000-4000-8000-000000000000',
+          code: 'SAMPLE10',
+          percent: 10
+        }
+      ],
+      maxDiscountPercent: 10,
+      lists: []
+    },
+    { askFirst: input.questions === true }
+  )
   const { document } = buildPopup(compiled, sample, {
     brandName: 'Sample brand',
     mode: 'preview'
