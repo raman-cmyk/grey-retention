@@ -61,12 +61,13 @@ describe('TopBar and AppPage (UI-DS)', () => {
 
   it('wraps a page in the GROS tokens and font', () => {
     const { container } = render(
-      <AppPage current="home" title="Good morning, Cedar Lane">
+      <AppPage current="results" title="Results">
         <p>Cards</p>
       </AppPage>
     )
     expect(container.firstElementChild).toHaveClass('gros', 'urbanist-variable')
     expect(screen.getByRole('main')).toHaveTextContent('Cards')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('sr-only')
     // The first thing to tab to skips the bar.
     const skip = screen.getAllByRole('link')[0]!
     expect(skip).toHaveTextContent('Skip to content')

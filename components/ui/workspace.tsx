@@ -12,10 +12,8 @@ export function PageHeading({
   return (
     <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
       <div className="min-w-0 flex-1 basis-72">
-        <h1 className="tracking-display font-serif text-[1.875rem] leading-tight font-normal break-words">
-          {title}
-        </h1>
-        <p className="mt-2 max-w-[72ch] text-sm leading-6 text-[var(--text-muted)]">
+        <h1 className="sr-only">{title}</h1>
+        <p className="max-w-[72ch] text-sm leading-6 text-[var(--text-muted)]">
           {description}
         </p>
       </div>

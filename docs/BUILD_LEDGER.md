@@ -8,6 +8,12 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ---------------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GROS-REPLICA-001 | Codex | review | A durable reference-to-brand email agent in Campaigns and Ask GROS, using authorized originals or attached screenshots, real brand DNA and deterministic output checks. |
 
+## All-page title cleanup
+
+| Task                 | Owner | Status | Scope                                                                                                    |
+| -------------------- | ----- | ------ | -------------------------------------------------------------------------------------------------------- |
+| GROS-UI-HEADINGS-ALL | Codex | review | Remove redundant page-name headings throughout member and admin screens; preserve useful content titles. |
+
 ## Page-title cleanup
 
 | Task             | Owner | Status | Scope                                                                                                                       |
@@ -486,6 +492,10 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+### GROS-UI-HEADINGS-ALL — Page names stay in navigation
+
+`AppPage.hideHeading` now defaults to true across member screens, replacing the earlier per-page opt-in. `AdminPage` uses the same default and removes the title block from layout flow. Accessible page names and browser titles remain. Unique selected content names (campaigns, emails, audience lists/segments, popup templates, stores and agent editors) explicitly show their title; section headings, onboarding instructions and problem messages remain visible. Saved work no longer repeats its page name inside the content. The older `PageHeading` used by designer overview/help and the admin assignment queue follows the same accessible-only treatment.
 
 ### GROS-UI-HEADINGS — Optional page-heading visibility
 
@@ -5769,3 +5779,9 @@ GROS-CAM-003 handoff — Status: review. Campaign lists and design-search result
 - Bounds: 80,000 characters of source HTML, ten visual assets, six MB of visual input, forty sections and a 12,000-character structured model response. GIF/SVG or otherwise unreadable visual references require a screenshot. Screenshot section boundaries are inferred; code checks do not establish a visual match score. No universal or pixel-perfect fidelity claim. A live-model quality proof and automated rendered source/output match scoring remain outstanding.
 - Validation: 5,953 unit/component tests passed, 37 skipped, excluding the unchanged local TCP-dependent `features/design-engine/photos.test.ts` with its documented timeout. Both explicit Chromium rendered-email checks passed at 600px/375px. TypeScript, changed-file lint and whitespace checks passed. Production build passed on the final source. Local full application E2E requires a disposable Supabase stack unavailable here; hosted CI/browser results are not yet claimed.
 - Migrations: none. New dependencies: none. No live paid model test, Klaviyo mutation, scheduling or send was performed. Owner approved pushing and deploying this change on 9 Dec 2026. The Competitors email action now starts the selected reference build directly on a deliberate click and opens its saved conversation; ordinary prefetch does not create work. Modified-click navigation retains the optional-brief page. Three direct-click tests and all 87 targeted replication/Competitors tests passed; required hosted checks follow publication.
+
+### 2026-12-09 — GROS-UI-HEADINGS-ALL — Remove redundant page names throughout GROS
+
+- Owner: Codex; user requested the same page-title cleanup on every page. Member and admin layouts now hide generic page headings by default, and designer overview/help uses the same treatment. Removed the separate Saved work heading. Individual campaign/email, audience, store, agent and popup-template names remain explicit; navigation, meaningful sections, onboarding prompts, errors and browser titles are retained.
+- Owned paths: shared member/admin page layouts, legacy `PageHeading`, the narrow detail-screen visibility overrides, Saved work, existing shell assertions and these notes. No data, providers, permissions, sending or schema changes. Shared contract decision recorded above.
+- Verification: shell/admin layout tests 21/21, production webpack build (including TypeScript), standalone typecheck, touched-file lint/format and diff checks passed. First parallel wider run was interrupted after memory contention; the two-worker retry passed 5,917 tests in 588 files, with 35 gated tests skipped and the known local TCP photo test excluded. Publication and live visual checks follow.
