@@ -3150,6 +3150,47 @@ export type Database = {
           }
         ]
       }
+      customer_insights: {
+        Row: {
+          claim_token: string | null
+          failed_at: string | null
+          failure: string | null
+          insights: Json | null
+          read_at: string | null
+          reading_since: string | null
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          claim_token?: string | null
+          failed_at?: string | null
+          failure?: string | null
+          insights?: Json | null
+          read_at?: string | null
+          reading_since?: string | null
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          claim_token?: string | null
+          failed_at?: string | null
+          failure?: string | null
+          insights?: Json | null
+          read_at?: string | null
+          reading_since?: string | null
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'customer_insights_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       delivery_packages: {
         Row: {
           campaign_id: string
@@ -5969,6 +6010,62 @@ export type Database = {
           }
         ]
       }
+      klaviyo_hygiene_segments: {
+        Row: {
+          claim_build: string | null
+          counted_at: string | null
+          create_started_at: string | null
+          created_at: string
+          fingerprint: string | null
+          klaviyo_account_id: string | null
+          profile_count: number | null
+          reason: string | null
+          rule_key: string
+          segment_id: string | null
+          state: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          claim_build?: string | null
+          counted_at?: string | null
+          create_started_at?: string | null
+          created_at?: string
+          fingerprint?: string | null
+          klaviyo_account_id?: string | null
+          profile_count?: number | null
+          reason?: string | null
+          rule_key: string
+          segment_id?: string | null
+          state: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          claim_build?: string | null
+          counted_at?: string | null
+          create_started_at?: string | null
+          created_at?: string
+          fingerprint?: string | null
+          klaviyo_account_id?: string | null
+          profile_count?: number | null
+          reason?: string | null
+          rule_key?: string
+          segment_id?: string | null
+          state?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'klaviyo_hygiene_segments_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       klaviyo_key_checks: {
         Row: {
           checked_at: string
@@ -6598,6 +6695,48 @@ export type Database = {
             columns: ['tenant_id']
             isOneToOne: false
             referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      list_hygiene_settings: {
+        Row: {
+          days: number
+          enabled: boolean
+          revision: number
+          tenant_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          days: number
+          enabled: boolean
+          revision?: number
+          tenant_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          days?: number
+          enabled?: boolean
+          revision?: number
+          tenant_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'list_hygiene_settings_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'list_hygiene_settings_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
             referencedColumns: ['id']
           }
         ]
@@ -9286,6 +9425,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_customer_insights_read: { Args: { t: string }; Returns: string }
       claim_email_build: {
         Args: { target?: string }
         Returns: {
@@ -9877,6 +10017,10 @@ export type Database = {
         }
         Returns: string
       }
+      fail_customer_insights_read: {
+        Args: { reason: string; t: string; token: string }
+        Returns: undefined
+      }
       fail_email_file_import: {
         Args: { failure: Json; job: string; lease: string }
         Returns: string
@@ -10290,6 +10434,10 @@ export type Database = {
           outcome: string
         }
         Returns: Json
+      }
+      record_customer_insights: {
+        Args: { insights: Json; t: string; token: string }
+        Returns: undefined
       }
       record_design_upload: {
         Args: {
@@ -10706,6 +10854,7 @@ export type Database = {
         Args: { job: string; t: string }
         Returns: undefined
       }
+      retry_list_hygiene: { Args: { t: string }; Returns: number }
       reverse_fixture_suppression: {
         Args: { expected_revision: number; profile: string; t: string }
         Returns: undefined
@@ -10882,6 +11031,10 @@ export type Database = {
         }
         Returns: Json
       }
+      save_hygiene_segment: {
+        Args: { build: string; lease: string; rule: string; step: Json }
+        Returns: undefined
+      }
       save_klaviyo_mcp_connection: {
         Args: {
           account: string
@@ -10970,6 +11123,15 @@ export type Database = {
       set_library_block_hidden: {
         Args: { block: string; hide: boolean; t: string }
         Returns: boolean
+      }
+      set_list_hygiene: {
+        Args: {
+          expected_revision: number
+          hygiene_days: number
+          hygiene_on: boolean
+          t: string
+        }
+        Returns: number
       }
       set_margin_floor: {
         Args: {

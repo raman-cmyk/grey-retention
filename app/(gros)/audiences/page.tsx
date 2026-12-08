@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { hygieneReadModel } from '@/features/audiences/hygiene-view'
 import { readCustomerInsightsSoon } from '@/features/audiences/insights-live'
 import { audiencesReadModel } from '@/features/audiences/read-model'
 import { AudiencesScreen, audienceTab } from '@/features/audiences/screen'
@@ -25,11 +26,17 @@ export default async function AudiencesPage({
   // hours, GET only, this workspace only) is read after the page is sent.
   if (getServerEnvironment().ADAPTER_MODE === 'real')
     readCustomerInsightsSoon(createServiceClient(), context.tenantId)
+  // PICK-101: the "Left out" card is on the Segments tab only.
+  const [view, hygiene] = await Promise.all([
+    audiencesReadModel(context),
+    tab === 'segments' ? hygieneReadModel(context) : undefined
+  ])
   return (
     <AudiencesScreen
-      view={await audiencesReadModel(context)}
+      view={view}
       owner={context.tenantRole === 'owner'}
       tab={tab}
+      hygiene={hygiene}
     />
   )
 }

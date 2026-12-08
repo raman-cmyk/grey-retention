@@ -5,6 +5,8 @@ import { Card, Tile } from '@/components/gros/card'
 import { AppPage } from '@/components/gros/nav'
 import { NavigationLink } from '@/components/gros/navigation-link'
 import { EmptyState, ErrorState } from '@/components/gros/states'
+import { HygieneCard } from './hygiene-card'
+import type { HygieneView } from './hygiene-view'
 import { relativeTime } from '@/lib/brand-time'
 import { cn } from '@/lib/utils'
 import {
@@ -71,12 +73,15 @@ export function AudiencesScreen({
   view,
   owner,
   tab = 'customers',
-  now = new Date()
+  now = new Date(),
+  hygiene
 }: {
   view: AudiencesView
   owner: boolean
   tab?: AudienceTab
   now?: Date
+  /** PICK-101: who every email leaves out (missing: not shown). */
+  hygiene?: HygieneView
 }) {
   return (
     <AppPage current="audiences" title="Audiences">
@@ -96,6 +101,9 @@ export function AudiencesScreen({
             <Segments
               insights={view.insights}
               source={sourceWords(view, now)}
+              hygiene={
+                hygiene ? <HygieneCard view={hygiene} owner={owner} /> : null
+              }
             />
           )}
         </>
@@ -524,10 +532,13 @@ function NoOrders() {
 
 function Segments({
   insights,
-  source
+  source,
+  hygiene
 }: {
   insights: StoredInsights
   source: string
+  /** PICK-101: the "Left out" card, after the segments to leave out. */
+  hygiene?: ReactNode
 }) {
   const full = 'empty' in insights ? null : insights
   return (
@@ -550,6 +561,7 @@ function Segments({
           />
         </>
       ) : null}
+      {hygiene}
       <Pair>
         <Existing
           title="Your Klaviyo segments"
