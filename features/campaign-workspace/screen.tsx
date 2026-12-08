@@ -370,6 +370,12 @@ export function CampaignScreen({
                 assistant="GROS"
                 embedded={{
                   base: modalBase,
+                  context:
+                    opening.mode === 'month'
+                      ? `Help me plan campaigns for ${data.month}.`
+                      : opening.mode === 'sequence'
+                        ? 'Help me plan a campaign sequence. Ask me to confirm the launch date.'
+                        : `Help me plan one campaign for ${opening.date}.`,
                   title:
                     opening.mode === 'month'
                       ? 'Let’s plan your month.'
