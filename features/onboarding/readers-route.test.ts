@@ -54,6 +54,28 @@ describe('GET /api/internal/onboarding/readers', () => {
     expect(readers.runSourceReadings).not.toHaveBeenCalled()
   })
 
+  it('queues the brand reads due again before it counts (BRAND-FRESH-001)', async () => {
+    const order: string[] = []
+    rpc.mockImplementation(async (name: string) => {
+      order.push(name)
+      return { data: name === 'queue_brand_refresh' ? 2 : 0, error: null }
+    })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await GET(request(`Bearer ${secret}`, '?peek=1'))
+    expect(order[0]).toBe('queue_brand_refresh')
+    expect(order).toContain('source_readings_waiting')
+    // A refused refresh never stops the peek.
+    rpc.mockImplementation(async (name: string) =>
+      name === 'queue_brand_refresh'
+        ? { data: null, error: { code: '42501' } }
+        : { data: name === 'source_readings_waiting' ? 1 : 0, error: null }
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(
+      await (await GET(request(`Bearer ${secret}`, '?peek=1'))).json()
+    ).toEqual({ waiting: 1 })
+  })
+
   it('counts the Brand book rewrites waiting too (UI-BRAND-2)', async () => {
     rpc.mockImplementation(async (name: string) => ({
       data: name === 'source_readings_waiting' ? 0 : 1,
