@@ -1,4 +1,5 @@
 import 'server-only'
+import { popupEditorAgent } from '@/features/popups/edit-agent'
 import type { AiPurpose } from '@/lib/providers/gemini-pricing'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import { contentLockerAgent } from '@/features/email-build/content'
@@ -129,6 +130,12 @@ const from = (
 const d = (def: unknown) => def as AnyDef
 
 const entries: AgentEntry[] = [
+  from(
+    d(popupEditorAgent),
+    'Popup editor',
+    'Edits the selected popup step using brand memory; returns an undoable draft, never publishes.',
+    'Ask GROS chat'
+  ),
   from(
     d(siteReader),
     'Site reader',

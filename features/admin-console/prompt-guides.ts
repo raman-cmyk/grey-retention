@@ -17,6 +17,19 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'popup-editor': guide(
+    'When an owner requests an edit in the popup studio.',
+    [
+      'Selected visitor step',
+      'Current local popup draft',
+      'Recent conversation',
+      'Real brand photos and fonts'
+    ],
+    'A validated, undoable draft patch and explanation; no save or publish action.',
+    'Runtime adds the brand book and learned rules. Code protects offers, list destinations, consent and asset provenance.',
+    'features/popups/edit-agent.ts',
+    'features/popups/edit-action.ts'
+  ),
   'site-reader': guide(
     'During brand setup and a website refresh.',
     ['Website page extracts', 'Store URL and detected products'],
@@ -108,9 +121,9 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/email-build/sections.ts'
   ),
   'reference-email-replicator': guide(
-    'When Use this design starts a reference-led email build, or when its candidate needs repair.',
+    'When the dedicated Use this design campaign modal starts a reference-led build, Ask GROS requests a replica, or its candidate needs repair.',
     [
-      'Reference HTML, section order and visual inputs',
+      'Automatically captured full reference, original HTML and section order',
       'Own-brand identity, catalog photos, fonts and verified facts',
       'Approved offers, owner brief and repair findings'
     ],
@@ -271,7 +284,7 @@ export const promptGuides: Record<string, PromptGuide> = {
   },
   'competitor-breakdown': {
     ...guide(
-      'For a scheduled competitor report or Write report now.',
+      'Automatically after a followed brand receives emails, then every ten days.',
       [
         'Observed sending cadence and offers',
         'Subjects, themes, layouts and repeated patterns'

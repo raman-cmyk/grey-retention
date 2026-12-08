@@ -15,6 +15,9 @@ import type { DetectedOffer } from './offers'
  * sharper words, and never adds a number of its own.
  */
 
+/** Minimum interval between automatic strategy reports. */
+export const reportRefreshDays = 10
+
 /** The recent month the breakdown is about. */
 export const monthDays = 30
 /** The longer window "what repeats" looks at. */

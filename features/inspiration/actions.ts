@@ -7,8 +7,6 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { setBrandHidden } from '@/features/onboarding/suggested-competitors'
 import { defaultBrandPresentation } from '@/lib/branding/presentation'
 import { createClient } from '@/lib/supabase/server'
-import { createServiceClient } from '@/lib/supabase/service'
-import { onDemandEveryMinutes, writeBreakdownNow } from './breakdown-run'
 import { readOfferEmail, type OfferPreviewResult } from './offers-read'
 
 /**
@@ -65,7 +63,7 @@ export async function hideBrand(
   }
 }
 
-const reportForm = z.object({
+const sourceForm = z.object({
   domain: z
     .string()
     .trim()
@@ -73,10 +71,8 @@ const reportForm = z.object({
     .min(3)
     .max(253)
     .regex(/^[a-z0-9.-]+$/),
-  name: z.unknown().optional().transform(answerName)
+  id: z.uuid()
 })
-
-const sourceForm = reportForm.pick({ domain: true }).extend({ id: z.uuid() })
 
 export async function previewOfferEmail(input: {
   domain: string
@@ -87,7 +83,7 @@ export async function previewOfferEmail(input: {
   if (!parsed.success)
     return {
       ok: false,
-      error: 'This email could not be opened. Refresh the report and try again.'
+      error: 'This email could not be opened. Reload the page and try again.'
     }
   try {
     return await readOfferEmail(
@@ -98,57 +94,4 @@ export async function previewOfferEmail(input: {
   } catch {
     return { ok: false, error: 'The email could not be loaded. Try again.' }
   }
-}
-
-/**
- * Write report now (INS-BRK-001, owner's ask of 8 Dec): writes the report
- * on one followed brand straight away instead of waiting for the hourly
- * run. Owner only, as it can use the platform's AI. The brand must be one
- * this workspace follows, read with the owner's own rights; only then is
- * the shared report written with the service role.
- */
-export async function writeReportNow(
-  _state: ActionResult,
-  form: FormData
-): Promise<ActionResult> {
-  const context = await requireRequestContext('client')
-  if (context.tenantRole !== 'owner')
-    return { error: 'Only the workspace owner can write a report.' }
-  const parsed = reportForm.safeParse(Object.fromEntries(form))
-  if (!parsed.success) return { error: 'Reload the page and try again.' }
-  const db = await createClient()
-  const service = createServiceClient()
-  if (!db || !service || process.env.AUTH_MODE === 'demo')
-    return { error: 'Please sign in again.' }
-  const followed = await db
-    .from('competitor_subscriptions')
-    .select('capture_id,competitor_captures!inner(domain)')
-    .eq('tenant_id', context.tenantId)
-    .eq('active', true)
-    .eq('competitor_captures.domain', parsed.data.domain)
-    .limit(1)
-  if (followed.error)
-    return { error: 'The report could not be written. Try again in a minute.' }
-  const capture = followed.data?.[0]?.capture_id
-  if (!capture)
-    return { error: 'You no longer follow this brand. Open Competitors again.' }
-  const brand = parsed.data.name || parsed.data.domain
-  const result = await writeBreakdownNow(service, capture)
-  revalidatePath('/inspiration')
-  if (result.state === 'written')
-    return {
-      message:
-        result.source === 'ai'
-          ? `Report on ${brand} written.`
-          : `Report on ${brand} written from the captured emails.`
-    }
-  if (result.state === 'fresh')
-    return {
-      message: `The report on ${brand} was written in the last ${onDemandEveryMinutes} minutes. It is up to date.`
-    }
-  if (result.state === 'no_emails')
-    return {
-      error: `No available emails from ${brand} were captured in the last 90 days. The report will be available once an email arrives.`
-    }
-  return { error: 'The report could not be written. Try again in a minute.' }
 }

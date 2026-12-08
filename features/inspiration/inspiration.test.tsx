@@ -1517,13 +1517,14 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
     expect(
       within(brand).getByRole('button', { name: /^Earlier view:/ })
     ).toBeDisabled()
-    // Uploads are not shown here; the owner can write the report now.
+    // Report generation is automatic; no manual spending control is exposed.
     expect(
       screen.queryByRole('region', { name: 'Emails you added' })
     ).not.toBeInTheDocument()
     expect(
-      within(brand).getByRole('button', { name: 'Update report: Northwind' })
-    ).toBeInTheDocument()
+      within(brand).queryByRole('button', { name: /(?:Update|Write) report/ })
+    ).not.toBeInTheDocument()
+    expect(brand).toHaveTextContent('Refreshes automatically every 10 days.')
     expect(within(brand).queryByRole('link', { name: /Ask GROS/ })).toBeNull()
   })
 
@@ -1550,13 +1551,13 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
       />
     )
     expect(region('Northwind')).toHaveTextContent(
-      'Write a report to see their cadence, creative patterns and an idea to test.'
+      'Their first report will appear automatically from captured emails.'
     )
     expect(
-      within(region('Northwind')).getByRole('button', {
-        name: 'Write report now: Northwind'
+      within(region('Northwind')).queryByRole('button', {
+        name: /(?:Update|Write) report/
       })
-    ).toBeInTheDocument()
+    ).not.toBeInTheDocument()
     // No emails yet: nothing to write a report from.
     expect(
       within(region('Quiet')).queryByRole('button', { name: /report/ })

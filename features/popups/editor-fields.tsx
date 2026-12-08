@@ -155,7 +155,7 @@ export function MainFields(
 }
 
 /** Up to four one-tap questions before the sign-up; each answer reaches Klaviyo. */
-function Questions(props: EditorSectionProps & { brandName: string }) {
+export function Questions(props: EditorSectionProps & { brandName: string }) {
   const { content, change, readOnly, brandName } = props
   const setQuestions = (questions: Question[]) =>
     change({ ...content, questions })

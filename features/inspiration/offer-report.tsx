@@ -6,7 +6,7 @@ import type { BrandBreakdown } from './read-model'
 import type { OfferEvidence, OfferInventory, ObservedOffer } from './offers'
 import { previewOfferEmail } from './actions'
 import type { OfferPreviewResult } from './offers-read'
-import { topicNames } from './breakdown'
+import { reportRefreshDays, topicNames } from './breakdown'
 
 const date = (at: string, timezone: string) =>
   new Intl.DateTimeFormat('en-GB', {
@@ -174,7 +174,10 @@ export function OfferReport({
 
         <div className="flex flex-col gap-7 lg:border-l lg:border-[var(--line)] lg:pl-8">
           <section aria-label="Sending patterns">
-            <h4 className="mb-5 text-xl font-semibold">How they’re sending</h4>
+            <h4 className="mb-2 text-xl font-semibold">How they’re sending</h4>
+            <p className="type-caption mb-5 text-[var(--stone)]">
+              Refreshes automatically every {reportRefreshDays} days.
+            </p>
             {patterns.length ? (
               <dl className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
                 {patterns.map((point) => (
@@ -190,8 +193,8 @@ export function OfferReport({
               </dl>
             ) : (
               <p className="type-body text-[var(--stone)]">
-                Write a report to see their cadence, creative patterns and an
-                idea to test.
+                Their first report will appear automatically from captured
+                emails.
               </p>
             )}
           </section>

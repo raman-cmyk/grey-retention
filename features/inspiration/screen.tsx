@@ -17,8 +17,6 @@ import {
 } from '@/features/library/reference-library/model'
 import { FollowForm } from './follow-form'
 import { BrowseFilters } from './browse-filters'
-import { writeReportNow } from './actions'
-import { ReportButton } from './report-button'
 import { BrandLogo } from './brand-logo'
 import { BrandManager, BrandManagerTrigger } from './brand-manager'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
@@ -575,14 +573,6 @@ function BrandSectionCard({
             </p>
           ) : null}
         </div>
-        {view.owner && section.total > 0 ? (
-          <ReportButton
-            action={writeReportNow}
-            domain={section.domain}
-            name={section.name}
-            hasReport={!!breakdown}
-          />
-        ) : null}
       </header>
       {section.total > 0 || breakdown ? (
         <ReportPanel
@@ -758,9 +748,7 @@ function galleryItem(
   const nicheDesign =
     email.source === 'competitor' && view.selection.source === 'niche'
   const usable = email.source === 'competitor' && (followed || nicheDesign)
-  const designHref = nicheDesign
-    ? (`/plan?mode=single&reference=${encodeURIComponent(email.id)}` as Route)
-    : (referenceHref(email) as Route)
+  const designHref = referenceHref(email) as Route
   const action = !view.owner ? null : usable && !email.sample ? (
     <UseReferenceDesign id={email.id} href={designHref} />
   ) : usable ? (

@@ -1,0 +1,658 @@
+/* Full email captures keep their exact dimensions and private signed URLs. */
+/* eslint-disable @next/next/no-img-element */
+'use client'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Check, ChevronLeft, Link2, Monitor, Smartphone, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { grosRoot } from '@/components/gros/font'
+import type { ReferenceCampaignView } from './campaign-actions'
+import { localTimeCandidates } from '@/lib/local-time'
+import { campaignIsActive, type CampaignEdits } from './campaign-contract'
+import './campaign-modal.css'
+
+const subscribeClient = () => () => {}
+const clientSnapshot = () => true
+const serverSnapshot = () => false
+
+type Reply = { campaign: ReferenceCampaignView } | { error: string }
+export async function campaignRequest(
+  op: string,
+  input: unknown
+): Promise<Reply> {
+  const response = await fetch('/api/v1/reference-campaigns', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ op, input })
+  })
+  if (!response.ok)
+    throw new Error(
+      'The campaign request could not finish. Your saved design is safe; try again.'
+    )
+  return response.json() as Promise<Reply>
+}
+const initialEdits: CampaignEdits = {
+  subject: '',
+  preview: '',
+  links: [],
+  date: '',
+  time: '10:00',
+  audience: ''
+}
+export function ReferenceCampaignModal({
+  referenceId,
+  campaignId,
+  onClose
+}: {
+  referenceId?: string
+  campaignId?: string
+  onClose: () => void
+}) {
+  const mounted = useSyncExternalStore(
+    subscribeClient,
+    clientSnapshot,
+    serverSnapshot
+  )
+  const portalHost = mounted ? document.body : null
+  const dialog = useRef<HTMLDialogElement>(null)
+  const request = useRef<string | null>(null)
+  const hydrated = useRef(false)
+  const draftCache = useRef<string | null>(null)
+  const [data, setData] = useState<ReferenceCampaignView | null>(null)
+  const [edits, setEdits] = useState<CampaignEdits>(initialEdits)
+  const [error, setError] = useState(''),
+    [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false),
+    [review, setReview] = useState(false),
+    [phone, setPhone] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return
+    const origin = document.activeElement as HTMLElement | null
+    el.showModal()
+    const before = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      el.close()
+      document.body.style.overflow = before
+      origin?.focus()
+    }
+  }, [portalHost])
+  useEffect(() => {
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const accept = (next: ReferenceCampaignView) => {
+      if (cancelled) return
+      setData(next)
+      if (!draftCache.current) {
+        draftCache.current = `gros-reference-edits:${next.id}`
+        try {
+          const stored = sessionStorage.getItem(draftCache.current)
+          if (stored) {
+            const restored = JSON.parse(stored) as CampaignEdits
+            setEdits(
+              next.ready
+                ? {
+                    ...next.edits,
+                    ...restored,
+                    subject: restored.subject || next.edits.subject,
+                    preview: restored.preview || next.edits.preview,
+                    links: restored.links?.length
+                      ? restored.links
+                      : next.edits.links
+                  }
+                : restored
+            )
+            if (next.ready) hydrated.current = true
+          }
+        } catch {
+          /* A blocked browser store never blocks campaign creation. */
+        }
+      }
+      if (next.ready && !hydrated.current) {
+        hydrated.current = true
+        setEdits((current) => ({
+          ...next.edits,
+          date: current.date || next.edits.date,
+          time: current.time === '10:00' ? next.edits.time : current.time
+        }))
+      }
+      if (campaignIsActive(next.state))
+        timer = setTimeout(() => void poll(next.id), 2500)
+      else if (next.state === 'ready')
+        timer = setTimeout(() => void poll(next.id), 240000)
+    }
+    async function poll(id: string) {
+      try {
+        const result = await campaignRequest('read', id)
+        if (cancelled) return
+        if ('error' in result) setError(result.error)
+        else accept(result.campaign)
+      } catch (e) {
+        if (!cancelled)
+          setError(
+            e instanceof Error
+              ? e.message
+              : 'The design status could not be read.'
+          )
+      }
+    }
+    async function start() {
+      setError('')
+      try {
+        if (campaignId) {
+          await poll(campaignId)
+          return
+        }
+        if (!referenceId) throw new Error('Choose a design from Competitors.')
+        if (!request.current) {
+          const key = `gros-reference-request:${referenceId}`
+          try {
+            request.current = sessionStorage.getItem(key) ?? crypto.randomUUID()
+            sessionStorage.setItem(key, request.current)
+          } catch {
+            request.current = crypto.randomUUID()
+          }
+        }
+        const result = await campaignRequest('start', {
+          reference: referenceId,
+          request: request.current
+        })
+        if (cancelled) return
+        if ('error' in result) setError(result.error)
+        else accept(result.campaign)
+      } catch (e) {
+        if (!cancelled)
+          setError(
+            e instanceof Error ? e.message : 'The design could not start.'
+          )
+      }
+    }
+    void start()
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [referenceId, campaignId, attempt])
+  function change<K extends keyof CampaignEdits>(
+    key: K,
+    value: CampaignEdits[K]
+  ) {
+    setEdits((e) => {
+      const updated = { ...e, [key]: value }
+      if (draftCache.current)
+        try {
+          sessionStorage.setItem(draftCache.current, JSON.stringify(updated))
+        } catch {}
+      return updated
+    })
+    setReview(false)
+    setNotice('')
+  }
+  const active = data ? campaignIsActive(data.state) : true
+  const ready = data?.state === 'ready'
+  const locked =
+    !!data &&
+    ['pushing', 'scheduling', 'scheduled', 'unknown'].includes(data.state)
+  async function save(schedule = false) {
+    if (!data) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const r = await campaignRequest('save', {
+        id: data.id,
+        revision: data.revision,
+        edits
+      })
+      if ('error' in r) {
+        setError(r.error)
+        return
+      }
+      setData(r.campaign)
+      setEdits(r.campaign.edits)
+      if (schedule) setReview(true)
+      else setNotice('Draft saved')
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Your edits could not be saved. They are still here.'
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function schedule() {
+    if (!data) return
+    setBusy(true)
+    setError('')
+    try {
+      const r = await campaignRequest('schedule', {
+        id: data.id,
+        revision: data.revision,
+        confirmed: true
+      })
+      if ('error' in r) {
+        setError(r.error)
+        return
+      }
+      setData(r.campaign)
+      setReview(false)
+      setAttempt((a) => a + 1)
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'The request could not be confirmed. Check the saved campaign before trying again.'
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  const state = data?.state
+  const steps = [
+    { label: 'Capture reference', done: !!data?.reference.image },
+    { label: 'Apply your brand', done: !!data?.ready },
+    { label: 'Render previews', done: !!data?.image && !!data?.phone }
+  ]
+  const resultImage = phone ? data?.phone : data?.image
+  const ambiguous =
+    !!data &&
+    !!edits.date &&
+    localTimeCandidates(`${edits.date}T${edits.time}`, data.timezone).length > 1
+  if (!portalHost) return null
+  return createPortal(
+    <dialog
+      ref={dialog}
+      className={grosRoot('reference-campaign-modal')}
+      aria-labelledby="reference-campaign-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div className="reference-campaign-shell">
+        <header className="reference-campaign-header">
+          <div>
+            <h2 id="reference-campaign-title">
+              {state === 'scheduled'
+                ? 'Your campaign is scheduled'
+                : 'Make this design yours'}
+            </h2>
+            <p>{data?.reference.title ?? 'Opening your selected design…'}</p>
+          </div>
+          <button
+            type="button"
+            className="reference-icon-button"
+            aria-label="Close campaign designer"
+            onClick={onClose}
+          >
+            <X size={20} />
+          </button>
+        </header>
+        <div className="reference-campaign-body">
+          <section className="reference-source" aria-label="Selected design">
+            <h3>Selected design</h3>
+            <div className="reference-design-scroll">
+              {data?.reference.image ? (
+                <img
+                  src={data.reference.image}
+                  alt="Full selected reference design"
+                />
+              ) : data?.reference.html ? (
+                <iframe
+                  title="Selected reference email"
+                  srcDoc={data.reference.html}
+                  sandbox=""
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <p className="reference-preview-message">Opening reference…</p>
+              )}
+            </div>
+          </section>
+          <section className="reference-result" aria-label="Your brand design">
+            <div className="reference-result-heading">
+              <h3>Your design</h3>
+              <div
+                className="reference-preview-controls"
+                aria-label="Preview size"
+              >
+                <button
+                  type="button"
+                  aria-label="Desktop preview"
+                  aria-pressed={!phone}
+                  onClick={() => setPhone(false)}
+                >
+                  <Monitor size={16} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Phone preview"
+                  aria-pressed={phone}
+                  onClick={() => setPhone(true)}
+                >
+                  <Smartphone size={16} />
+                </button>
+              </div>
+            </div>
+            <div
+              className="reference-design-scroll reference-brand-canvas"
+              aria-busy={active}
+            >
+              {resultImage ? (
+                <img
+                  src={resultImage}
+                  alt={
+                    phone
+                      ? 'Your rendered phone email design'
+                      : 'Your rendered brand email design'
+                  }
+                />
+              ) : (
+                <div className="reference-render-state">
+                  <div className="reference-render-placeholder">
+                    <div />
+                    <div />
+                    <div />
+                  </div>
+                  <p role="status">
+                    {data?.progress ?? 'Opening your campaign…'}
+                  </p>
+                  <ol aria-label="Design progress">
+                    {steps.map((step) => (
+                      <li key={step.label} data-done={step.done}>
+                        {step.done ? (
+                          <Check size={16} />
+                        ) : (
+                          <span className="reference-step-dot" />
+                        )}
+                        {step.label}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+            </div>
+            {resultImage && active && !locked ? (
+              <p className="reference-live-status" role="status">
+                {data?.progress}
+              </p>
+            ) : null}
+          </section>
+          <section
+            className="reference-campaign-settings"
+            aria-label="Campaign settings"
+          >
+            {state === 'scheduled' ? (
+              <div className="reference-scheduled">
+                <Check size={30} />
+                <h3>Scheduled in Klaviyo</h3>
+                <p>
+                  {edits.date} at {edits.time}
+                </p>
+                <p>{data?.timezone}</p>
+                <p>{edits.subject}</p>
+                <button className="reference-primary" onClick={onClose}>
+                  Done
+                </button>
+              </div>
+            ) : review ? (
+              <div className="reference-send-review">
+                <button
+                  className="reference-back"
+                  type="button"
+                  onClick={() => setReview(false)}
+                >
+                  <ChevronLeft size={16} />
+                  Back to editing
+                </button>
+                <h3>Ready to schedule?</h3>
+                <dl>
+                  <dt>Send time</dt>
+                  <dd>
+                    {edits.date} at {edits.time}
+                    <span>{data?.timezone}</span>
+                  </dd>
+                  <dt>Audience</dt>
+                  <dd>
+                    {data?.audiences.find((a) => a.id === edits.audience)
+                      ?.label ?? 'Choose an audience'}
+                  </dd>
+                  <dt>Subject line</dt>
+                  <dd>{edits.subject}</dd>
+                  <dt>Preview text</dt>
+                  <dd>{edits.preview || 'No preview text'}</dd>
+                </dl>
+                <button
+                  type="button"
+                  className="reference-primary"
+                  disabled={busy}
+                  onClick={() => void schedule()}
+                >
+                  {busy ? 'Saving schedule…' : 'Schedule campaign'}
+                </button>
+              </div>
+            ) : (
+              <>
+                <label>
+                  Subject line
+                  <input
+                    value={edits.subject}
+                    maxLength={120}
+                    disabled={!data?.ready || locked || busy}
+                    onChange={(e) => change('subject', e.target.value)}
+                    placeholder="Written for your brand"
+                  />
+                </label>
+                <label>
+                  Preview text
+                  <textarea
+                    aria-label="Preview text"
+                    value={edits.preview}
+                    rows={2}
+                    maxLength={200}
+                    disabled={!data?.ready || locked || busy}
+                    onChange={(e) => change('preview', e.target.value)}
+                    placeholder="The text beside your subject line"
+                  />
+                </label>
+                <details className="reference-links">
+                  <summary>
+                    <Link2 size={16} />
+                    Links attached <span>{edits.links.length || ''}</span>
+                  </summary>
+                  {edits.links.map((link, index) => (
+                    <label key={link.from}>
+                      Link {index + 1}
+                      <input
+                        type="url"
+                        value={link.to}
+                        disabled={locked || busy}
+                        onChange={(e) =>
+                          change(
+                            'links',
+                            edits.links.map((l, i) =>
+                              i === index ? { ...l, to: e.target.value } : l
+                            )
+                          )
+                        }
+                      />
+                    </label>
+                  ))}
+                  {!edits.links.length ? (
+                    <p>Product and button links appear with your design.</p>
+                  ) : null}
+                </details>
+                <div className="reference-send-settings">
+                  <h3>When do you want to send it?</h3>
+                  <div className="reference-date-time">
+                    <label>
+                      Date
+                      <input
+                        type="date"
+                        value={edits.date}
+                        disabled={locked || busy}
+                        onChange={(e) => change('date', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Time
+                      <input
+                        type="time"
+                        value={edits.time}
+                        disabled={locked || busy}
+                        onChange={(e) => change('time', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  {ambiguous ? (
+                    <label>
+                      Time occurrence
+                      <select
+                        value={edits.occurrence ?? ''}
+                        disabled={locked || busy}
+                        onChange={(e) =>
+                          change(
+                            'occurrence',
+                            e.target.value as 'earlier' | 'later'
+                          )
+                        }
+                      >
+                        <option value="">Choose which occurrence</option>
+                        <option value="earlier">First occurrence</option>
+                        <option value="later">Second occurrence</option>
+                      </select>
+                    </label>
+                  ) : null}
+                  <p className="reference-timezone">
+                    {data?.timezone ?? 'Your store timezone'}
+                  </p>
+                </div>
+                <label>
+                  Audience
+                  <select
+                    value={edits.audience}
+                    disabled={locked || busy}
+                    onChange={(e) => change('audience', e.target.value)}
+                  >
+                    <option value="">Choose an engaged audience</option>
+                    {data?.audiences.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="reference-campaign-actions">
+                  <button
+                    className="reference-primary"
+                    type="button"
+                    disabled={
+                      !ready ||
+                      busy ||
+                      !edits.date ||
+                      !edits.audience ||
+                      !data?.schedulingEnabled
+                    }
+                    onClick={() => void save(true)}
+                  >
+                    {busy
+                      ? 'Saving…'
+                      : active && locked
+                        ? 'Scheduling campaign…'
+                        : 'Review schedule'}
+                  </button>
+                  <button
+                    className="reference-secondary"
+                    type="button"
+                    disabled={!ready || busy}
+                    onClick={() => void save()}
+                  >
+                    Save draft
+                  </button>
+                </div>
+                {!data?.schedulingEnabled && ready ? (
+                  <p className="reference-muted">
+                    Klaviyo scheduling is not enabled for this workspace. You
+                    can save this design as a draft.
+                  </p>
+                ) : null}
+                {locked && active ? (
+                  <p role="status" className="reference-live-status">
+                    {data?.progress}
+                  </p>
+                ) : null}
+              </>
+            )}
+            {data?.klaviyoUrl ? (
+              <a
+                href={data.klaviyoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="reference-back"
+              >
+                Review in Klaviyo
+              </a>
+            ) : null}
+            {notice ? (
+              <p role="status" className="reference-saved">
+                <Check size={16} />
+                {notice}
+              </p>
+            ) : null}
+            {error || data?.error ? (
+              <div role="alert" className="reference-error">
+                <p>{error || data?.error}</p>
+                {!data || active ? (
+                  <button
+                    type="button"
+                    onClick={() => setAttempt((a) => a + 1)}
+                  >
+                    Retry status
+                  </button>
+                ) : state === 'failed' ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (!data) return
+                      setBusy(true)
+                      try {
+                        const r = await campaignRequest('retry', {
+                          id: data.id,
+                          revision: data.revision
+                        })
+                        if ('error' in r) setError(r.error)
+                        else {
+                          setData(r.campaign)
+                          setAttempt((a) => a + 1)
+                        }
+                      } catch {
+                        setError(
+                          'The retry could not start. Reopen this saved campaign.'
+                        )
+                      } finally {
+                        setBusy(false)
+                      }
+                    }}
+                  >
+                    Retry design
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            <p className="reference-save-note">
+              Your design is saved. Save draft to keep your campaign edits.
+            </p>
+          </section>
+        </div>
+      </div>
+    </dialog>,
+    portalHost
+  )
+}

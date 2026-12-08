@@ -21,7 +21,7 @@ export default async function PopupPage({
   const view = await popupEditorPage(context, popupId)
   if (!view) notFound()
   return (
-    <AppPage current="popups" title={view.popup.name} hideHeading={false}>
+    <AppPage current="popups" title={view.popup.name} hideHeading>
       <PopupEditor
         key={`${view.popup.id}-${view.popup.templateVersion}`}
         view={view}

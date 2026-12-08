@@ -23,6 +23,7 @@ import {
   checkedBreakdown,
   factsBreakdown,
   repeatDays,
+  reportRefreshDays,
   storedBreakdown,
   type Breakdown,
   type BreakdownEmail
@@ -37,10 +38,8 @@ type Db = SupabaseClient<Database>
  * runs); one run writes at most `brandsPerRun` brands, oldest first, so it
  * fits the route's 60 seconds and the AI spend stays small.
  *
- * A brand is due when it has no breakdown yet, when its breakdown is a week
- * old, or when new emails arrived and the breakdown is two days old. A
- * breakdown written from the numbers only (no live AI, or the AI answer
- * failed) is tried again with the AI a day later. Brands are global: one
+ * A brand is due once it has emails and no report, then every ten days.
+ * New arrivals and facts-only fallbacks never shorten that interval. Brands are global: one
  * breakdown serves every workspace that follows the brand. The workflow
  * never runs two at once, and a repeated write only replaces the row, so
  * a run cut short is safe to repeat.
@@ -53,9 +52,7 @@ export const brandMs = 25_000
 /** The longest one AI call may take. */
 export const callTimeoutMs = 12_000
 const dayMs = 86_400_000
-export const staleAfterDays = 7
-export const newEmailsAfterDays = 2
-export const retryAiAfterDays = 1
+export const staleAfterDays = reportRefreshDays
 export const logoEveryDays = 30
 /** The most emails read for one brand (90 days). */
 const emailLimit = 500
@@ -106,20 +103,12 @@ export type Candidate = {
 /** Whether a brand's breakdown is due now. Pure. */
 export function isDue(
   c: Pick<Candidate, 'stored' | 'newestEmailAt'>,
-  { now, live }: { now: number; live: boolean }
+  { now }: { now: number; live: boolean }
 ) {
   // No email left: a stored breakdown is taken away, nothing is written.
   if (c.newestEmailAt === null) return c.stored !== null
   if (!c.stored) return true
-  const age = now - c.stored.writtenAt
-  if (age >= staleAfterDays * dayMs) return true
-  if (live && c.stored.source === 'facts' && age >= retryAiAfterDays * dayMs)
-    return true
-  return (
-    (c.stored.latestEmailAt === null ||
-      c.newestEmailAt > c.stored.latestEmailAt) &&
-    age >= newEmailsAfterDays * dayMs
-  )
+  return now - c.stored.writtenAt >= staleAfterDays * dayMs
 }
 
 /** The followed brands, with what is stored and their newest email. */
@@ -320,7 +309,6 @@ type WriteContext = {
   env?: NodeJS.ProcessEnv
   now: () => number
   deadline: number
-  readLogo?: boolean
 }
 
 /**
@@ -331,7 +319,7 @@ type WriteContext = {
 async function writeBrand(
   db: Db,
   brand: Candidate,
-  { live, ai, env, now, deadline, readLogo = true }: WriteContext
+  { live, ai, env, now, deadline }: WriteContext
 ): Promise<'ai' | 'facts' | 'skipped'> {
   const at = now()
   const stats = breakdownStats(await brandEmails(db, brand.captureId, at), {
@@ -367,14 +355,13 @@ async function writeBrand(
   const logoDue =
     !brand.stored?.logoCheckedAt ||
     now() - brand.stored.logoCheckedAt >= logoEveryDays * dayMs
-  const logo =
-    logoDue && readLogo
-      ? await brandLogo(
-          brand.domain,
-          env ?? process.env,
-          Math.min(deadline, now() + 8_000)
-        )
-      : { checked: false, url: null }
+  const logo = logoDue
+    ? await brandLogo(
+        brand.domain,
+        env ?? process.env,
+        Math.min(deadline, now() + 8_000)
+      )
+    : { checked: false, url: null }
   const saved = await db.rpc('save_competitor_breakdown', {
     capture: brand.captureId,
     breakdown: breakdown as unknown as Json,
@@ -422,10 +409,10 @@ export async function runBreakdowns(
       skipped = 0
     for (const brand of all) {
       if (written >= brandsPerRun || now() + brandMs > deadline) break
-      // A breakdown fresher than the shortest wait is never due.
+      // No AI, email-body reads or report writes before the ten-day interval.
       if (
         brand.stored &&
-        now() - brand.stored.writtenAt < retryAiAfterDays * dayMs
+        now() - brand.stored.writtenAt < staleAfterDays * dayMs
       )
         continue
       brand.newestEmailAt = await newestEmail(db, brand.captureId)
@@ -458,90 +445,6 @@ export async function runBreakdowns(
   } catch (error) {
     const code = (error as { code?: string }).code ?? 'breakdown_run_error'
     logger.error('Competitor breakdown run failed', { code })
-    return { state: 'failed', code }
-  }
-}
-
-/** A report written on demand is not written again within this time. */
-export const onDemandEveryMinutes = 10
-
-export type BreakdownNow =
-  | { state: 'written'; source: 'ai' | 'facts' }
-  | { state: 'no_emails' }
-  | { state: 'fresh' }
-  | { state: 'failed'; code: string }
-
-/**
- * Writes one followed brand's breakdown now (the owner's Write report now
- * button, 8 Dec): the same work as the scheduled run, for that brand only,
- * whether or not it is due. The caller has checked that the workspace
- * follows the brand. A report written in the last `onDemandEveryMinutes`
- * is kept, so repeated clicks never pay for the AI twice. Never throws.
- */
-const reportsInFlight = new Map<string, Promise<BreakdownNow>>()
-
-export async function writeBreakdownNow(
-  db: Db,
-  captureId: string,
-  options: Parameters<typeof writeBreakdownNowOnce>[2] = {}
-): Promise<BreakdownNow> {
-  const running = reportsInFlight.get(captureId)
-  if (running) return running
-  const pending = writeBreakdownNowOnce(db, captureId, options)
-  reportsInFlight.set(captureId, pending)
-  try {
-    return await pending
-  } finally {
-    reportsInFlight.delete(captureId)
-  }
-}
-
-async function writeBreakdownNowOnce(
-  db: Db,
-  captureId: string,
-  options: {
-    env?: NodeJS.ProcessEnv
-    now?: () => number
-    ai?: (call: Parameters<typeof runAi>[0]) => ReturnType<typeof runAi>
-  } = {}
-): Promise<BreakdownNow> {
-  const now = options.now ?? Date.now
-  const deadline = now() + runBudgetMs
-  const env = cappedAiEnv('review', options.env ?? process.env, callTimeoutMs)
-  const live = aiSetup('review', env).provider !== 'fake'
-  let ledger: SupabaseBudgetLedger | null = null
-  const ai =
-    options.ai ??
-    ((call: Parameters<typeof runAi>[0]) =>
-      runAi(call, { ledger: (ledger ??= new SupabaseBudgetLedger(db)), env }))
-  try {
-    const [brand] = await brandsById(db, [captureId])
-    if (!brand) return { state: 'failed', code: 'brand_unknown' }
-    brand.newestEmailAt = await newestEmail(db, captureId)
-    if (
-      brand.stored &&
-      brand.newestEmailAt !== null &&
-      brand.stored.latestEmailAt !== null &&
-      brand.newestEmailAt <= brand.stored.latestEmailAt &&
-      now() - brand.stored.writtenAt < onDemandEveryMinutes * 60_000
-    )
-      return { state: 'fresh' }
-    // Captured emails are usable before the background tagger completes.
-    const outcome = await writeBrand(db, brand, {
-      live,
-      ai,
-      env: options.env,
-      now,
-      deadline,
-      // Reading an unrelated website must not hold up the requested report.
-      readLogo: false
-    })
-    if (outcome === 'skipped') return { state: 'no_emails' }
-    logger.info('Competitor breakdown written on demand', { source: outcome })
-    return { state: 'written', source: outcome }
-  } catch (error) {
-    const code = (error as { code?: string }).code ?? 'breakdown_now_error'
-    logger.error('Competitor breakdown on demand failed', { code })
     return { state: 'failed', code }
   }
 }
