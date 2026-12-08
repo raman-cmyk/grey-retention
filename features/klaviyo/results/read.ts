@@ -58,7 +58,36 @@ export async function listEmailResults(
     .order('created_at', { ascending: false })
     .limit(Math.max(1, Math.min(200, limit)))
   if (error) throw error
-  return (data ?? []).map((r) => ({
+  return (data ?? []).map(emailResult)
+}
+
+/** Confirmed genuine sends in a bounded reporting window, regardless of creation date. */
+export async function listSentEmailResults(
+  db: Db,
+  tenantId: string,
+  start: string,
+  end: string,
+  limit = 200
+): Promise<EmailResult[]> {
+  const { data, error } = await db
+    .from('klaviyo_email_results')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('sample', false)
+    .eq('status', 'sent')
+    .gte('sent_at', start)
+    .lte('sent_at', end)
+    .order('sent_at', { ascending: false })
+    .order('build_id')
+    .limit(Math.max(1, Math.min(200, limit)))
+  if (error) throw error
+  return (data ?? []).map(emailResult)
+}
+
+function emailResult(
+  r: Database['public']['Tables']['klaviyo_email_results']['Row']
+): EmailResult {
+  return {
     buildId: r.build_id,
     runId: r.run_id,
     slot: r.slot,
@@ -79,5 +108,5 @@ export async function listEmailResults(
     final: r.final,
     paused: r.paused,
     checkedAt: r.checked_at
-  }))
+  }
 }

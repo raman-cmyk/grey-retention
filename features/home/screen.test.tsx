@@ -8,6 +8,8 @@ import {
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
+const refresh = vi.hoisted(() => vi.fn())
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
 vi.mock('@/features/competitors/inspiration/follow-form', () => ({
   FollowForm: () => <div>Follow website form</div>
 }))
@@ -56,6 +58,30 @@ function ComposerProbe() {
   )
 }
 describe('simple Home', () => {
+  it('offers an inline retry when results fail without rendering false empty metrics', async () => {
+    render(<HomeScreen view={view({ performance: null })} />)
+    expect(screen.queryByText('Attributed revenue')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(refresh).toHaveBeenCalled()
+  })
+  it('distinguishes an unavailable source from a source still collecting emails', async () => {
+    render(
+      <HomeScreen
+        view={view({ brands: [{ ...brand, emails: [], unavailable: true }] })}
+      />
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Put GROS to work' })
+    )
+    await userEvent.click(screen.getByRole('button', { name: /Test brand/ }))
+    expect(
+      screen.getByText(/This brand’s emails couldn’t be loaded/)
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Prepare setup' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(refresh).toHaveBeenCalled()
+  })
+
   it('shows the automation setup and honest results, without the rejected calendar and cards', () => {
     render(<HomeScreen view={view()} />)
     expect(
@@ -63,13 +89,14 @@ describe('simple Home', () => {
     ).toHaveTextContent('Let GROS run')
     expect(
       screen.getByRole('region', { name: 'Campaign results' })
-    ).toHaveTextContent('Your next send starts the story.')
+    ).toHaveTextContent('Your next send starts the story')
     expect(screen.queryByText('Your next 15 days')).not.toBeInTheDocument()
     expect(screen.queryByText('Campaign calendar')).not.toBeInTheDocument()
     expect(screen.queryByText('Biggest discount')).not.toBeInTheDocument()
+    expect(screen.queryByText('Attributed revenue')).not.toBeInTheDocument()
     expect(
-      screen.getByText('Attributed revenue').parentElement
-    ).toHaveTextContent('—')
+      screen.getByRole('link', { name: 'Create a campaign' })
+    ).toHaveAttribute('href', '/plan')
     expect(
       screen.queryByText('A little direction. A lot less work.')
     ).not.toBeInTheDocument()
@@ -215,6 +242,10 @@ describe('simple Home', () => {
     expect(
       results.getByText(/Some campaign results are still incomplete/)
     ).toBeInTheDocument()
-    expect(results.getByText(/latest 200 stored campaigns/)).toBeInTheDocument()
+    expect(results.getByText(/latest 200 sent campaigns/)).toBeInTheDocument()
+    expect(results.getByRole('link', { name: /Winter edit/ })).toHaveAttribute(
+      'href',
+      '/plan/email/e1'
+    )
   })
 })

@@ -130,3 +130,24 @@ it('uses the whole source automatically and records the sending preference witho
   expect(review).toContain('Review first')
   expect(review).toContain('every generated campaign for my approval')
 })
+
+it('bounds large collected references without losing mode or activation instructions', () => {
+  const brief = automationBrief(
+    {
+      id: 'brand',
+      name: 'Long name'.repeat(500),
+      domain: 'domain'.repeat(500),
+      emails: Array.from({ length: 30 }, (_, index) => ({
+        id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+        subject: '"Long\\subject"'.repeat(200),
+        at: '',
+        angle: null
+      }))
+    },
+    'auto'
+  )
+  expect(brief.length).toBeLessThanOrEqual(5000)
+  expect(brief).toContain('[reference 00000000-0000-4000-8000-000000000000]')
+  expect(brief).toContain('Sending preference: Auto-send')
+  expect(brief).toContain('Do not send campaigns or enable ongoing delivery')
+})

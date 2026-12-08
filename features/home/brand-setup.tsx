@@ -7,6 +7,7 @@ import { FollowForm } from '@/features/competitors/inspiration/follow-form'
 import { buttonClasses } from '@/components/gros/button'
 import { useHomePrompt } from './prompt-context'
 import { CampaignTransformation } from './campaign-transformation'
+import { RefreshHome } from './refresh'
 import {
   automationBrief,
   type AutomationBrand,
@@ -87,7 +88,9 @@ export function BrandSetup({
             <button
               type="button"
               className={buttonClasses('main', 'row')}
-              disabled={!owner || !prompt || !brand.emails.length}
+              disabled={
+                !owner || !prompt || !brand.emails.length || brand.unavailable
+              }
               onClick={() => {
                 const brief = automationBrief(brand, mode)
                 setPrepared(true)
@@ -103,6 +106,10 @@ export function BrandSetup({
       >
         {brand ? (
           <>
+            <p className="mb-5 text-sm leading-6 text-[var(--stone)]">
+              This prepares a setup brief in Ask GROS. Sending stays off until
+              automation is available and separately activated.
+            </p>
             <div className="mb-6 flex items-center justify-between gap-4">
               <div>
                 <p className="text-base font-semibold">{brand.name}</p>
@@ -126,8 +133,12 @@ export function BrandSetup({
                 role="status"
                 className="mb-5 text-sm leading-6 text-[var(--stone)]"
               >
-                We’re waiting for this brand’s emails. Setup can continue once
-                campaigns arrive.
+                {brand.unavailable
+                  ? 'This brand’s emails couldn’t be loaded. Try again to check its references.'
+                  : 'We’re waiting for this brand’s emails. Setup can continue once campaigns arrive.'}
+                <span className="block">
+                  <RefreshHome />
+                </span>
               </p>
             )}
             <fieldset>
@@ -143,7 +154,7 @@ export function BrandSetup({
                   {
                     value: 'auto' as const,
                     title: 'Auto-send',
-                    text: 'GROS creates and sends, using your brand and campaign rules.',
+                    text: 'Prepare automatic sending using your brand and campaign rules.',
                     icon: Send
                   }
                 ].map(({ value, title, text, icon: Icon }) => (
@@ -183,7 +194,10 @@ export function BrandSetup({
           <>
             {brands === null ? (
               <p role="status" className="mb-5 text-sm">
-                Your followed brands couldn’t be loaded. Try opening Home again.
+                Your followed brands couldn’t be loaded.
+                <span className="block">
+                  <RefreshHome />
+                </span>
               </p>
             ) : brands.length ? (
               <>
@@ -202,7 +216,7 @@ export function BrandSetup({
                     .filter((b) =>
                       `${b.name} ${b.domain}`
                         .toLowerCase()
-                        .includes(search.toLowerCase())
+                        .includes(search.trim().toLowerCase())
                     )
                     .map((b) => (
                       <li key={b.id}>
@@ -220,7 +234,11 @@ export function BrandSetup({
                             </span>
                             <span className="mt-1 block text-sm text-[var(--stone)]">
                               {b.domain}
-                              {!b.emails.length ? ' · Waiting for emails' : ''}
+                              {b.unavailable
+                                ? ' · Unavailable'
+                                : !b.emails.length
+                                  ? ' · Waiting for emails'
+                                  : ''}
                             </span>
                           </span>
                         </button>
@@ -229,7 +247,7 @@ export function BrandSetup({
                   {!brands.some((b) =>
                     `${b.name} ${b.domain}`
                       .toLowerCase()
-                      .includes(search.toLowerCase())
+                      .includes(search.trim().toLowerCase())
                   ) ? (
                     <li className="py-3 text-sm text-[var(--stone)]">
                       No matching followed brands.
@@ -254,9 +272,7 @@ export function BrandSetup({
         )}
       </Modal>
       <p role="status" className="sr-only">
-        {prepared
-          ? 'Setup brief prepared in Ask GROS. Sending has not been activated.'
-          : ''}
+        {prepared ? 'Sending has not been activated.' : ''}
       </p>
     </>
   )
