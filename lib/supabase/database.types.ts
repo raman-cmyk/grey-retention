@@ -6417,6 +6417,42 @@ export type Database = {
           }
         ]
       }
+      library_block_retired: {
+        Row: {
+          block_id: string
+          reason: string
+          retired_at: string
+          retired_by: string | null
+        }
+        Insert: {
+          block_id: string
+          reason: string
+          retired_at?: string
+          retired_by?: string | null
+        }
+        Update: {
+          block_id?: string
+          reason?: string
+          retired_at?: string
+          retired_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'library_block_retired_block_id_fkey'
+            columns: ['block_id']
+            isOneToOne: true
+            referencedRelation: 'library_blocks'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'library_block_retired_retired_by_fkey'
+            columns: ['retired_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       library_block_sources: {
         Row: {
           block_id: string
@@ -8898,6 +8934,10 @@ export type Database = {
           workspace: string
         }[]
       }
+      admin_fix_block: {
+        Args: { block: string; new_family: string; shown: string }
+        Returns: undefined
+      }
       admin_followed_brands: {
         Args: never
         Returns: {
@@ -8934,9 +8974,17 @@ export type Database = {
         Args: { block_type: string; section: string }
         Returns: undefined
       }
+      admin_library_blocks: {
+        Args: { kind_filter?: string; page?: number; state?: string }
+        Returns: Json
+      }
       admin_plans: { Args: never; Returns: Json }
       admin_prompt: { Args: { agent_name: string }; Returns: Json }
       admin_prompts: { Args: never; Returns: Json }
+      admin_retire_block: {
+        Args: { block: string; retire: boolean; shown: string; why: string }
+        Returns: undefined
+      }
       admin_save_inbox_brand: {
         Args: {
           alias: string
