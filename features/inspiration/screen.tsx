@@ -22,6 +22,7 @@ import { BrandLogo } from './brand-logo'
 import { BrandManager, BrandManagerTrigger } from './brand-manager'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
 import { topicNames } from './breakdown'
+import { UseReferenceDesign } from '@/features/email-replica/use-reference'
 import {
   emailsPerPage,
   shownOf,
@@ -754,7 +755,12 @@ function galleryItem(
   const nicheDesign =
     email.source === 'competitor' && view.selection.source === 'niche'
   const usable = email.source === 'competitor' && (followed || nicheDesign)
-  const action = !view.owner ? null : usable ? (
+  const designHref = nicheDesign
+    ? (`/plan?mode=single&reference=${encodeURIComponent(email.id)}` as Route)
+    : (referenceHref(email) as Route)
+  const action = !view.owner ? null : usable && !email.sample ? (
+    <UseReferenceDesign id={email.id} href={designHref} />
+  ) : usable ? (
     <ButtonLink
       href={
         nicheDesign

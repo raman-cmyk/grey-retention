@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { campaignWork } from './work-action'
 import { saveGrosWork, confirmGrosWork } from '@/features/gros/work-actions'
 import { CampaignPreview } from './preview'
+import { ReplicaComparison } from '@/features/email-replica/comparison'
 
 type Loaded = Exclude<
   Awaited<ReturnType<typeof campaignWork>>,
@@ -63,7 +64,9 @@ export function InlineCampaignWork({ id }: { id: string }) {
         <h3 className="type-heading">{work.proposal.title}</h3>
         <span className="campaign-status">Saved · v{work.revision}</span>
       </div>
-      {preview ? (
+      {preview?.html && data.reference ? (
+        <ReplicaComparison html={preview.html} reference={data.reference} />
+      ) : preview ? (
         <CampaignPreview
           title={preview.title}
           channel={preview.channel}

@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { workProposalSchema } from './work-contract'
 import { campaignUiSchema } from '@/features/campaign-workspace/contracts'
+import {
+  replicaRequestSchema,
+  replicaCheckpointSchema
+} from '@/features/email-replica/contracts'
 
 export const toolNames = [
   'workspace',
@@ -51,6 +55,7 @@ export const decisionSchema = z.object({
   followUps: z.array(z.string().min(1).max(200)).max(3),
   draft: draftSchema.nullable(),
   proposal: workProposalSchema.nullable().default(null),
+  replica: replicaRequestSchema.nullable().default(null),
   campaignUi: campaignUiSchema.nullable().default(null),
   actions: z.array(workflowSchema).max(2).default([])
 })
@@ -66,14 +71,16 @@ export const checkpointSchema = z.object({
     .max(12),
   steps: z.number().int().min(0).max(8),
   analyticsCalls: z.number().int().min(0).max(2),
-  pendingTools: z.array(toolSchema).max(3).default([])
+  pendingTools: z.array(toolSchema).max(3).default([]),
+  replica: replicaCheckpointSchema.nullable().default(null)
 })
 export type ChatCheckpoint = z.infer<typeof checkpointSchema>
 export const emptyCheckpoint = (): ChatCheckpoint => ({
   observations: [],
   steps: 0,
   analyticsCalls: 0,
-  pendingTools: []
+  pendingTools: [],
+  replica: null
 })
 export type TurnStatus = {
   id: string

@@ -8,14 +8,15 @@ import { readCompetitorSuggestions } from '@/features/onboarding/suggested-compe
 import { maxAgeDays } from '@/features/studio/reference'
 
 /** A selected original can be read before the background labeler finishes.
- * The privileged chat reader must repeat workspace, followed-or-niche, hide and curation gates.
- * Only structural summaries leave this function, never HTML, copy or URLs.
+ * The privileged reader repeats workspace, followed-or-niche, hide and curation gates.
+ * Raw markup is server-only input for replication and sandboxed comparison.
+ * The ordinary inspiration tool returns structural summaries only.
  */
-export async function originalReferenceLayout(
+export async function readReferenceOriginal(
   db: SupabaseClient<Database>,
   tenant: string,
   id: string,
-  now: number
+  now: number = Date.now()
 ) {
   const [subscriptions, hidden] = await Promise.all([
     db
@@ -66,7 +67,23 @@ export async function originalReferenceLayout(
   const originals = await originalPreviews([row])
   const html = originals.get(row.inbox_message_id ?? '')?.html ?? row.safe_html
   if (!html || html.length > 2_000_000) return null
-  const sections = sectionEmail(html).sections.map((section) => ({
+  return {
+    id: row.id,
+    subject: row.subject ?? 'Reference email',
+    html,
+    captureId: row.capture_id
+  }
+}
+
+export async function originalReferenceLayout(
+  db: SupabaseClient<Database>,
+  tenant: string,
+  id: string,
+  now: number
+) {
+  const original = await readReferenceOriginal(db, tenant, id, now)
+  if (!original) return null
+  const sections = sectionEmail(original.html).sections.map((section) => ({
     type:
       section.images > 1
         ? 'image_group'
@@ -83,8 +100,8 @@ export async function originalReferenceLayout(
   }))
   if (!sections.length) return null
   return {
-    id: row.id,
-    subject: (row.subject ?? 'Reference email').slice(0, 300),
+    id: original.id,
+    subject: original.subject.slice(0, 300),
     sections,
     note: 'Authorized original HTML structure, in top-to-bottom order. Section types are inferred from markup; exact heights and editorial labels are not available yet. Adapt the layout with our own brand assets and fresh copy. Competitor copy, images, HTML and private paths are not provided.'
   }

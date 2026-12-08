@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 9 Dec 2026 (approved, GROS-REPLICA-001): build a reference email replication agent that keeps the chosen design's composition while applying the workspace's brand DNA, real assets and fresh copy. Implementation adds library and screenshot/HTML inputs, section-order and brand/content checks, one bounded repair and comparison previews. Rendered match scoring and a live-model quality proof remain unverified; do not claim universal or pixel-perfect replication.
+
 - 5 Dec 2026 (approved, GROS-OBS-004): verify the existing Observer Gmail configuration, sync the human-approved originals and assign imported brands their niches. Live diagnostics show successful login but no ingestion progress; fix the worker before reporting completion. Never copy credentials into the repository.
 
 Updated: 4 December 2026. Canonical owner follow-up record for future project discussions. Technical implementation and verification history stays in [BUILD_LEDGER.md](BUILD_LEDGER.md).
