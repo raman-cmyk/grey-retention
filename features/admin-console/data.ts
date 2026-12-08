@@ -281,3 +281,99 @@ export type SupportVisits = z.infer<typeof supportVisitsSchema>
 
 export const readSupportVisits = (store: string) =>
   call(supportVisitsSchema, (db) => db.rpc('admin_support_visits', { store }))
+
+const purpose = z.enum(['label', 'copy', 'plan', 'review']).nullable()
+export const promptsSchema = z.object({
+  super: z.boolean(),
+  active: z.array(
+    z.object({
+      agent: z.string(),
+      versionId: z.uuid(),
+      n: z.number(),
+      codeVersion: z.string(),
+      purpose,
+      updatedAt: z.string(),
+      by: z.string().nullable()
+    })
+  ),
+  counts: z.record(z.string(), z.number())
+})
+export type Prompts = z.infer<typeof promptsSchema>
+export const promptSchema = z.object({
+  super: z.boolean(),
+  activeId: z.uuid().nullable(),
+  versions: z.array(
+    z.object({
+      id: z.uuid(),
+      n: z.number(),
+      codeVersion: z.string(),
+      instructions: z.string(),
+      purpose,
+      note: z.string().nullable(),
+      at: z.string(),
+      by: z.string().nullable()
+    })
+  )
+})
+export type PromptVersions = z.infer<typeof promptSchema>
+
+/** ADM-PROMPTS: the edits in use, and how many versions each agent has. */
+export const readPrompts = () =>
+  call(promptsSchema, (db) => db.rpc('admin_prompts'))
+/** ADM-PROMPTS: one agent's saved versions, newest first. */
+export const readPrompt = (agent: string) =>
+  call(promptSchema, (db) => db.rpc('admin_prompt', { agent_name: agent }))
+
+export const billingStatuses = [
+  'trial',
+  'paying',
+  'past_due',
+  'free',
+  'cancelled'
+] as const
+export type BillingStatus = (typeof billingStatuses)[number]
+export const plansSchema = z.object({
+  super: z.boolean(),
+  plans: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      revision: z.number(),
+      priceMinor: z.number(),
+      currency: z.string(),
+      cycleDays: z.number(),
+      allocationMicro: micro,
+      dailyMicro: micro,
+      emailsPerMonth: z.number().nullable(),
+      trialDays: z.number(),
+      description: z.string().nullable(),
+      active: z.boolean(),
+      isDefault: z.boolean(),
+      stores: z.number()
+    })
+  ),
+  stores: z.array(
+    z.object({
+      storeId: z.uuid(),
+      store: z.string(),
+      storeStatus: z.string(),
+      cycleId: z.uuid().nullable(),
+      planId: z.uuid().nullable(),
+      plan: z.string().nullable(),
+      priceMinor: z.number().nullable(),
+      billing: z.enum(billingStatuses).nullable(),
+      trialEndsAt: z.string().nullable(),
+      note: z.string().nullable(),
+      cycleStarts: z.string().nullable(),
+      cycleEnds: z.string().nullable(),
+      emailsUsed: z.number(),
+      emailsLimit: z.number().nullable(),
+      aiUsedMicro: micro.nullable(),
+      aiAllocationMicro: micro.nullable()
+    })
+  )
+})
+export type Plans = z.infer<typeof plansSchema>
+
+/** ADM-PLANS: every plan, and every store's plan, billing and usage. */
+export const readPlans = () => call(plansSchema, (db) => db.rpc('admin_plans'))

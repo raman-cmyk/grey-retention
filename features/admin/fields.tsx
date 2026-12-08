@@ -56,10 +56,13 @@ export function TextAreaField({
   onTile = false,
   required = true,
   minLength,
-  maxLength = 5000
+  maxLength = 5000,
+  defaultValue
 }: {
   label: string
   name: string
+  /** The text it opens with (an agent's instructions to edit). */
+  defaultValue?: string
   rows?: number
   onTile?: boolean
   required?: boolean
@@ -79,6 +82,7 @@ export function TextAreaField({
         required={required}
         minLength={minLength}
         maxLength={maxLength}
+        defaultValue={defaultValue}
         className={cn(box(onTile), 'px-[var(--space-4)] py-[var(--space-3)]')}
       />
     </div>

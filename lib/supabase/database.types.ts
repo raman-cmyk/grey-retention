@@ -226,6 +226,86 @@ export type Database = {
           }
         ]
       }
+      agent_prompt_active: {
+        Row: {
+          agent: string
+          updated_at: string
+          updated_by: string | null
+          version_id: string
+        }
+        Insert: {
+          agent: string
+          updated_at?: string
+          updated_by?: string | null
+          version_id: string
+        }
+        Update: {
+          agent?: string
+          updated_at?: string
+          updated_by?: string | null
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'agent_prompt_active_agent_version_id_fkey'
+            columns: ['agent', 'version_id']
+            isOneToOne: false
+            referencedRelation: 'agent_prompt_versions'
+            referencedColumns: ['agent', 'id']
+          },
+          {
+            foreignKeyName: 'agent_prompt_active_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      agent_prompt_versions: {
+        Row: {
+          agent: string
+          code_version: string
+          created_at: string
+          created_by: string | null
+          id: string
+          instructions: string
+          n: number
+          note: string | null
+          purpose: string | null
+        }
+        Insert: {
+          agent: string
+          code_version: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          instructions: string
+          n: number
+          note?: string | null
+          purpose?: string | null
+        }
+        Update: {
+          agent?: string
+          code_version?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          instructions?: string
+          n?: number
+          note?: string | null
+          purpose?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'agent_prompt_versions_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       agent_runs: {
         Row: {
           agent: string
@@ -7238,11 +7318,16 @@ export type Database = {
           currency: string
           cycle_days: number
           daily_micro: number
+          description: string | null
+          emails_per_month: number | null
           id: string
+          is_default: boolean
           name: string
           price_minor: number
           revision: number
           synthetic: boolean
+          trial_days: number
+          updated_at: string
         }
         Insert: {
           active?: boolean
@@ -7251,11 +7336,16 @@ export type Database = {
           currency?: string
           cycle_days?: number
           daily_micro: number
+          description?: string | null
+          emails_per_month?: number | null
           id?: string
+          is_default?: boolean
           name: string
           price_minor?: number
           revision?: number
           synthetic?: boolean
+          trial_days?: number
+          updated_at?: string
         }
         Update: {
           active?: boolean
@@ -7264,11 +7354,16 @@ export type Database = {
           currency?: string
           cycle_days?: number
           daily_micro?: number
+          description?: string | null
+          emails_per_month?: number | null
           id?: string
+          is_default?: boolean
           name?: string
           price_minor?: number
           revision?: number
           synthetic?: boolean
+          trial_days?: number
+          updated_at?: string
         }
         Relationships: []
       }
@@ -8007,6 +8102,48 @@ export type Database = {
           }
         ]
       }
+      store_billing: {
+        Row: {
+          note: string | null
+          status: string
+          tenant_id: string
+          trial_ends_at: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          note?: string | null
+          status: string
+          tenant_id: string
+          trial_ends_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          note?: string | null
+          status?: string
+          tenant_id?: string
+          trial_ends_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'store_billing_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'store_billing_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       strategy_runs: {
         Row: {
           attempts: number
@@ -8650,6 +8787,16 @@ export type Database = {
         Returns: Database['public']['Enums']['platform_admin_role']
       }
       accept_team_invite: { Args: { invite: string }; Returns: string }
+      active_agent_prompts: {
+        Args: never
+        Returns: {
+          agent: string
+          code_version: string
+          instructions: string
+          n: number
+          purpose: string
+        }[]
+      }
       add_campaign_note: {
         Args: { body: string; t: string; target_id: string }
         Returns: undefined
@@ -8787,6 +8934,9 @@ export type Database = {
         Args: { block_type: string; section: string }
         Returns: undefined
       }
+      admin_plans: { Args: never; Returns: Json }
+      admin_prompt: { Args: { agent_name: string }; Returns: Json }
+      admin_prompts: { Args: never; Returns: Json }
       admin_save_inbox_brand: {
         Args: {
           alias: string
@@ -8796,6 +8946,33 @@ export type Database = {
           senders?: string[]
         }
         Returns: string
+      }
+      admin_save_plan: {
+        Args: {
+          active: boolean
+          allocation_micro: number
+          cycle_days: number
+          daily_micro: number
+          description: string
+          emails_per_month: number
+          plan: string
+          plan_name: string
+          price_minor: number
+          revision: number
+          trial_days: number
+        }
+        Returns: string
+      }
+      admin_save_prompt: {
+        Args: {
+          agent_name: string
+          code_version: string
+          instructions: string
+          note: string
+          purpose: string
+          shown: string
+        }
+        Returns: number
       }
       admin_set_ai_daily_cap: { Args: { cap: number }; Returns: undefined }
       admin_set_best_pick: {
@@ -8808,6 +8985,26 @@ export type Database = {
       }
       admin_set_email_removed: {
         Args: { email: string; removed: boolean }
+        Returns: undefined
+      }
+      admin_set_store_billing: {
+        Args: {
+          billing: string
+          note: string
+          store: string
+          trial_days: number
+        }
+        Returns: undefined
+      }
+      admin_set_store_plan: {
+        Args: {
+          billing: string
+          note: string
+          plan: string
+          shown_cycle: string
+          store: string
+          trial_days: number
+        }
         Returns: undefined
       }
       admin_set_user_status: {
@@ -8833,6 +9030,10 @@ export type Database = {
           store: string
           timezone: string
         }
+        Returns: undefined
+      }
+      admin_use_prompt: {
+        Args: { agent_name: string; shown: string; version: string }
         Returns: undefined
       }
       admin_users: {

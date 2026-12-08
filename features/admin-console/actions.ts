@@ -11,6 +11,8 @@ import {
 } from '@/features/auth/application/request-context'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
+import { editableAgent } from './agents'
+import { tierModels } from './tiers'
 import { adminRoleLabel, refusal, storeRoleLabel } from './words'
 
 /**
@@ -406,4 +408,277 @@ export async function endSupport(
   if (jar.get(activeTenantCookieName)?.value === store.data)
     jar.delete(activeTenantCookieName)
   redirect(`/admin/clients/${store.data}` as Route)
+}
+
+const tier = z.enum(['label', 'copy', 'plan', 'review'])
+/** The version the page showed in use: null for the code, undefined if bad. */
+const shownVersion = (form: FormData) => {
+  const raw = text(form, 'shown')
+  if (!raw) return null
+  const v = id.safeParse(raw)
+  return v.success ? v.data : undefined
+}
+
+/**
+ * ADM-PROMPTS: saves new instructions (and maybe another model tier) for
+ * one agent and puts them in use. Saved against the agent's code version,
+ * so a later code change stops the edit until it is saved again.
+ */
+export async function savePrompt(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const agent = editableAgent(text(form, 'agent'))
+  if (!agent) return { error: 'This agent cannot be edited here.' }
+  const v = z
+    .object({
+      instructions: z
+        .string()
+        .trim()
+        .min(20, 'Write at least 20 letters of instructions.')
+        .max(40000, 'Keep the instructions under 40,000 letters.'),
+      purpose: z.union([z.literal(''), tier], 'Choose a model tier.'),
+      note: z.string().trim().max(300, 'Keep the note under 300 letters.')
+    })
+    .safeParse({
+      instructions: text(form, 'instructions').replace(/\r\n/g, '\n'),
+      purpose: text(form, 'purpose'),
+      note: text(form, 'note')
+    })
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the instructions.' }
+  if (v.data.purpose && agent.tierFixed)
+    return { error: 'This agent’s tier is set in code for each call.' }
+  if (
+    v.data.purpose &&
+    !tierModels().find((t) => t.tier === v.data.purpose)?.ready
+  )
+    return {
+      error: 'That tier’s model is not in the price list. Choose another.'
+    }
+  const shown = shownVersion(form)
+  if (shown === undefined) return { error: 'Reload the page and try again.' }
+  const answer = await call(
+    'admin_save_prompt',
+    {
+      agent_name: agent.key,
+      code_version: agent.codeVersion,
+      instructions: v.data.instructions,
+      purpose: v.data.purpose || null,
+      note: v.data.note || null,
+      shown
+    },
+    ['/admin/prompts', `/admin/prompts/${agent.key}`]
+  )
+  if (answer.error) return { error: answer.error }
+  return {
+    message: `Saved as version ${String(answer.data)}. The ${agent.label} uses it from its next run (within a minute).`
+  }
+}
+
+/** ADM-PROMPTS: uses a saved version again, or the instructions in code. */
+export async function usePrompt(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const agent = editableAgent(text(form, 'agent'))
+  if (!agent) return { error: 'This agent cannot be edited here.' }
+  const raw = text(form, 'version')
+  const version = raw ? id.safeParse(raw) : null
+  const shown = shownVersion(form)
+  if ((version && !version.success) || shown === undefined)
+    return { error: 'Reload the page and try again.' }
+  return run(
+    'admin_use_prompt',
+    { agent_name: agent.key, version: version?.data ?? null, shown },
+    version
+      ? `The ${agent.label} now uses this version (from its next run).`
+      : `The ${agent.label} now uses the instructions in code again.`,
+    ['/admin/prompts', `/admin/prompts/${agent.key}`]
+  )
+}
+
+const billing = z.enum(
+  ['trial', 'paying', 'past_due', 'free', 'cancelled'],
+  'Choose a billing status.'
+)
+const dollarsToMinor = (label: string, max: number) => {
+  const Label = label[0].toUpperCase() + label.slice(1)
+  return z.coerce
+    .number(`Write ${label} in dollars with a dot, such as 49.00.`)
+    .min(0, `${Label} cannot be below $0.`)
+    .max(max, `${Label} is at most $${max.toLocaleString('en')}.`)
+    .refine(
+      (d) => Math.abs(d * 100 - Math.round(d * 100)) < 1e-6,
+      `Write ${label} in whole cents.`
+    )
+    .transform((d) => Math.round(d * 100))
+}
+const whole = (min: number, max: number, words: string) =>
+  z.coerce.number(words).int(words).min(min, words).max(max, words)
+/** A dollar amount as typed: "$49.00" is fine; a comma is refused
+ * ("49,99" must not become $4,999), and empty stays empty. */
+const money = (form: FormData, key: string) => {
+  const v = text(form, key).replace(/[$\s]/g, '')
+  if (!v) return undefined
+  return v.includes(',') ? 'comma' : v
+}
+const count = (form: FormData, key: string) =>
+  text(form, key).trim() || undefined
+
+/**
+ * ADM-PLANS: creates or changes a plan. Running cycles keep the plan as it
+ * was; stores get the change at their next cycle. Payments stay fake.
+ */
+export async function savePlan(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      plan: z.union([z.literal(''), id]),
+      revision: z.union([z.literal(''), z.coerce.number().int()]),
+      name: z
+        .string()
+        .trim()
+        .min(2, 'Give the plan a name.')
+        .max(80, 'Keep the name under 80 letters.'),
+      price: dollarsToMinor('the price', 100000),
+      cycleDays: whole(1, 366, 'A cycle is 1 to 366 days.'),
+      budget: dollarsToMinor('the AI budget', 1000).refine(
+        (c) => c >= 1,
+        'The AI budget is at least $0.01.'
+      ),
+      daily: dollarsToMinor('the daily AI cap', 1000).refine(
+        (c) => c >= 1,
+        'The daily AI cap is at least $0.01.'
+      ),
+      emails: z.union([
+        z.literal(''),
+        whole(1, 1000, 'Emails a cycle: 1 to 1,000, or empty for no limit.')
+      ]),
+      trialDays: whole(0, 90, 'A trial is 0 to 90 days.'),
+      description: z
+        .string()
+        .trim()
+        .max(300, 'Keep the description under 300 letters.'),
+      active: z.enum(['yes', 'no'])
+    })
+    .refine((p) => p.daily <= p.budget, {
+      message: 'The daily AI cap cannot be above the AI budget.'
+    })
+    .safeParse({
+      plan: text(form, 'plan'),
+      revision: text(form, 'revision'),
+      name: text(form, 'name'),
+      price: money(form, 'price'),
+      cycleDays: count(form, 'cycleDays'),
+      budget: money(form, 'budget'),
+      daily: money(form, 'daily'),
+      emails: text(form, 'emails').trim(),
+      trialDays: count(form, 'trialDays') ?? '0',
+      description: text(form, 'description'),
+      active: text(form, 'active') || 'yes'
+    })
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the plan.' }
+  const p = v.data
+  const answer = await call(
+    'admin_save_plan',
+    {
+      plan: p.plan || null,
+      revision: p.revision === '' ? null : p.revision,
+      plan_name: p.name,
+      price_minor: p.price,
+      cycle_days: p.cycleDays,
+      allocation_micro: p.budget * 10_000,
+      daily_micro: p.daily * 10_000,
+      emails_per_month: p.emails === '' ? null : p.emails,
+      trial_days: p.trialDays,
+      description: p.description || null,
+      active: p.active === 'yes'
+    },
+    ['/admin/plans']
+  )
+  if (answer.error) return { error: answer.error }
+  return {
+    message: p.plan
+      ? `Saved ${p.name}. Stores on it get the change at their next cycle.`
+      : `Created ${p.name}.`
+  }
+}
+
+const storeBillingForm = (form: FormData, planTrial = false) =>
+  z
+    .object({
+      store: id,
+      billing,
+      trialDays: z.union([
+        z.literal(''),
+        whole(1, 90, 'A trial is 1 to 90 days.')
+      ]),
+      note: z.string().trim().max(300, 'Keep the note under 300 letters.')
+    })
+    .refine((b) => planTrial || b.billing !== 'trial' || b.trialDays !== '', {
+      message: 'Say how many days the trial runs.'
+    })
+    .safeParse({
+      store: form.get('store'),
+      billing: text(form, 'billing'),
+      trialDays: text(form, 'trialDays').trim(),
+      note: text(form, 'note')
+    })
+
+/**
+ * ADM-PLANS: puts a store on a plan. A new cycle starts now with the
+ * plan's limits (emails and AI budget), and the billing status is set.
+ */
+export async function setStorePlan(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const plan = id.safeParse(form.get('plan'))
+  if (!plan.success) return { error: 'Choose a plan.' }
+  const cycle = text(form, 'cycle')
+  const shown = cycle ? id.safeParse(cycle) : null
+  if (shown && !shown.success)
+    return { error: 'Reload the page and try again.' }
+  // An empty trial length means the plan's own trial.
+  const v = storeBillingForm(form, true)
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the plan.' }
+  return run(
+    'admin_set_store_plan',
+    {
+      store: v.data.store,
+      plan: plan.data,
+      billing: v.data.billing,
+      trial_days: v.data.trialDays === '' ? null : v.data.trialDays,
+      note: v.data.note || null,
+      shown_cycle: shown?.data ?? null
+    },
+    'Saved. A new cycle started now with this plan’s limits.',
+    ['/admin/plans', `/admin/clients/${v.data.store}`]
+  )
+}
+
+/** ADM-PLANS: changes only the billing status; the cycle keeps running. */
+export async function setStoreBilling(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = storeBillingForm(form)
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the status.' }
+  return run(
+    'admin_set_store_billing',
+    {
+      store: v.data.store,
+      billing: v.data.billing,
+      trial_days: v.data.trialDays === '' ? null : v.data.trialDays,
+      note: v.data.note || null
+    },
+    'Billing status saved.',
+    ['/admin/plans', `/admin/clients/${v.data.store}`]
+  )
 }
