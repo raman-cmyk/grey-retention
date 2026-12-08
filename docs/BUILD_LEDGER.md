@@ -4,8 +4,8 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## All-page title cleanup
 
-| Task | Owner | Status | Scope |
-| --- | --- | --- | --- |
+| Task                 | Owner | Status | Scope                                                                                                    |
+| -------------------- | ----- | ------ | -------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS-ALL | Codex | review | Remove redundant page-name headings throughout member and admin screens; preserve useful content titles. |
 
 ## Page-title cleanup
@@ -25,6 +25,16 @@ This file is the durable cross-task memory. Every implementation task must updat
 | Task         | Owner | Status | Scope                                                                                                                |
 | ------------ | ----- | ------ | -------------------------------------------------------------------------------------------------------------------- |
 | GROS-CAM-001 | Codex | review | Replace Plan with the desktop Campaigns calendar, real campaign previews, and three guided GROS chat planning paths. |
+
+## Niche design selection
+
+| Task                  | Owner | Status | Scope                                                            |
+| --------------------- | ----- | ------ | ---------------------------------------------------------------- |
+| GROS-NICHE-DESIGN-001 | Codex | review | Direct niche-email design selection and scoped reference access. |
+
+User authorizes using designs already visible in the workspace’s niche without following the source brand. The Campaigns handoff and selected-reference original reader must preserve current tenant/industry eligibility, hidden-brand, synthetic, removal, age and human-curation checks. No new bulk inbox access, subscription mutation, provider write or paid generation.
+
+GROS-NICHE-DESIGN-001 handoff — Status: review. Niche email cards and their full-email viewer now show Use this design, opening the existing Campaigns single-campaign dialog with that exact reference ID. No follow mutation or available follow slot is required, and unrelated followed-library read failure does not block a displayed niche design. Removed the obsolete follow-to-use guidance. Other sources and owner-only creation remain unchanged. The selected-reference original reader now permits a current niche suggestion as well as a followed brand; it repeats tenant-scoped niche matching, hidden-brand, real/non-removed/fresh email and current human-curation checks before original access. It returns the existing bounded structural summary, never competitor copy or private assets. Source access fails closed and no bulk library/search expansion or RLS change is introduced. Verification: 159 focused Inspiration/Campaigns/GROS tests passed; typecheck, zero-warning touched-file lint, formatting, production build and diff whitespace passed. Tests cover the selected URL, full follow quota, unread follow data, current niche eligibility, foreign/hidden sources, eligibility read failure and curator denial. No migration, dependency, subscription mutation, model call or send. Required CI, Browser and live deployment verification follow.
 
 ## Competitor page simplification
 
