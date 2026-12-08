@@ -45,8 +45,12 @@ export function stateWords(
     case 'draft':
       return 'Draft: not on your website'
     case 'paused':
+      if (p.klaviyo.formId && p.klaviyo.state !== 'off')
+        return `Waiting: pause has not been confirmed in Klaviyo. ${p.klaviyo.note ?? ''}`.trim()
       return `Off: your website does not show it${changed}`
     case 'archived':
+      if (p.klaviyo.formId && p.klaviyo.state !== 'off')
+        return `Waiting: archived in GROS; Klaviyo has not confirmed it is off. ${p.klaviyo.note ?? ''}`.trim()
       return 'Archived'
     case 'published':
       return p.klaviyo.state === 'live'

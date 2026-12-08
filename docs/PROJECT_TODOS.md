@@ -278,6 +278,10 @@ Approved: bring every prompt used by GROS into the admin backend, explain what i
 
 - **INS-REPORT-002 — built, in review (9 Dec 2026):** Make the competitor report action work on the captured emails already visible before background classification finishes. Keep loading and error feedback at the report control, preserve the page layout, and verify repeated clicks and retries.
 
+### 2026-12-09 — Popup editor (POP-STUDIO-002)
+
+Owner decision: replace the long popup settings form with a preview-first workspace and contextual AI changes; expose the teaser and each visitor step. Research Klaviyo form/teaser controls and exact-design publishing requirements. Implemented and tested locally on `codex/popup-ai-studio`. Publication review distinguishes native Klaviyo conversion from the exact GROS embed. The owner approved push and deployment; hosted checks and live browser validation are in progress. Live popup publication is not requested.
+
 ### 9 December 2026 — Include prompts in every AI feature
 
 Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.

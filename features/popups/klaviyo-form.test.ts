@@ -143,17 +143,22 @@ describe('klaviyoFormDefinition', () => {
       { type: 'device', properties: { device: 'mobile' } },
       {
         type: 'url_patterns',
-        properties: { allow_list: ['/collections/*'], deny_list: ['/cart'] }
+        properties: {
+          allow_list: ['https://shop.example.com/collections/*'],
+          deny_list: ['https://shop.example.com/cart']
+        }
       }
     ])
     expect(v.teasers).toEqual([
-      expect.objectContaining({ content: 'Get 10% off' })
+      expect.objectContaining({
+        content: expect.stringContaining('Get 10% off')
+      })
     ])
     // The brand's colours reach the compiled CSS through its variables.
     const css = (v.styles as { custom_css: { css: string } }).custom_css.css
     expect(css).toContain('.gros-popup{--gp-primary:#0b7a3b')
     expect(css).toContain('var(--gp-primary, #112233)')
-    expect(form.warnings).toEqual([])
+    expect(form.warnings.join(' ')).toContain('Native Klaviyo fields')
   })
 
   it('puts each question on its own step as a radio block named after the question', () => {

@@ -72,6 +72,10 @@ export type DisplayRules = {
   submitDays: number
   /** A small tab that reopens it after a dismissal. */
   teaser: boolean
+  teaserPosition?: 'bottom_left' | 'bottom_right'
+  teaserTiming?: 'after' | 'before' | 'before_and_after'
+  teaserShape?: 'pill' | 'rectangle'
+  teaserClose?: boolean
 }
 
 export const defaultDisplay: DisplayRules = {
@@ -172,7 +176,11 @@ const displaySchema = z.object({
   exclude: z.array(path).max(20),
   dismissDays: z.coerce.number().int().min(0).max(365),
   submitDays: z.coerce.number().int().min(1).max(3650),
-  teaser: z.boolean()
+  teaser: z.boolean(),
+  teaserPosition: z.enum(['bottom_left', 'bottom_right']).optional(),
+  teaserTiming: z.enum(['after', 'before', 'before_and_after']).optional(),
+  teaserShape: z.enum(['pill', 'rectangle']).optional(),
+  teaserClose: z.boolean().optional()
 })
 
 /** A storefront origin: https://shop.example.com, or http://localhost for testing. */

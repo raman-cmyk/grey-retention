@@ -17,6 +17,19 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'popup-editor': guide(
+    'When an owner requests an edit in the popup studio.',
+    [
+      'Selected visitor step',
+      'Current local popup draft',
+      'Recent conversation',
+      'Real brand photos and fonts'
+    ],
+    'A validated, undoable draft patch and explanation; no save or publish action.',
+    'Runtime adds the brand book and learned rules. Code protects offers, list destinations, consent and asset provenance.',
+    'features/popups/edit-agent.ts',
+    'features/popups/edit-action.ts'
+  ),
   'site-reader': guide(
     'During brand setup and a website refresh.',
     ['Website page extracts', 'Store URL and detected products'],

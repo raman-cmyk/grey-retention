@@ -240,6 +240,17 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
       'Klaviyo forms run no JavaScript: the cards show as designed, but the pick-and-reveal animation does not run there. The visitor sees the reward after signing up.'
     )
 
+  warnings.push(
+    'Native Klaviyo fields, buttons and question steps have their own layout. Compare the Klaviyo form with this preview before relying on a visual match.'
+  )
+  if (content.display.submitDays !== content.display.dismissDays)
+    warnings.push(
+      'Klaviyo uses one shared close/sign-up cooldown. The separate sign-up cooldown in GROS is applied by the storefront embed only.'
+    )
+  if (content.fontFaces.length)
+    warnings.push(
+      'Brand font files are included as custom CSS; confirm that Klaviyo and your store load them correctly.'
+    )
   const steps: Step[] = []
   const listId = content.list?.id ?? null
   const list = listId ? { list_id: listId } : {}
@@ -331,17 +342,27 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
     { type: 'delay', properties: { seconds: d.delaySeconds } },
     {
       type: 'after_close_or_submit_timeout',
-      properties: { timeout_days: Math.max(1, d.dismissDays) }
+      properties: { timeout_days: d.dismissDays }
     }
   ]
   if (d.devices !== 'all')
     triggers.push({ type: 'device', properties: { device: d.devices } })
-  if (d.include.length || d.exclude.length)
+  if (content.origins.length || d.include.length || d.exclude.length)
     triggers.push({
       type: 'url_patterns',
       properties: {
-        ...(d.include.length ? { allow_list: d.include } : {}),
-        ...(d.exclude.length ? { deny_list: d.exclude } : {})
+        allow_list: content.origins.flatMap((origin) =>
+          d.include.length
+            ? d.include.map((path) => `${origin}${path}`)
+            : [`${origin}/*`]
+        ),
+        ...(d.exclude.length
+          ? {
+              deny_list: content.origins.flatMap((origin) =>
+                d.exclude.map((path) => `${origin}${path}`)
+              )
+            }
+          : {})
       }
     })
 
@@ -371,10 +392,16 @@ ${brandDesignStyles(v, content.design)}`
       ? {
           teasers: [
             {
-              content: escapeText(v.teaserLabel),
-              location: 'bottom_left',
+              content: `<span style="color:${escapeAttr(v.onPrimary)}">${escapeText(v.teaserLabel)}</span>`,
+              location: d.teaserPosition ?? 'bottom_left',
               size: 'small',
-              display_order: 'after'
+              display_order: d.teaserTiming ?? 'after',
+              teaser_type: 'rectangle',
+              close_button: d.teaserClose ?? false,
+              styles: {
+                background_color: v.primary,
+                corner_radius: d.teaserShape === 'rectangle' ? 4 : 24
+              }
             }
           ]
         }
