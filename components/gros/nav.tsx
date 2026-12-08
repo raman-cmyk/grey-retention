@@ -68,7 +68,7 @@ export function MenuBar({
       <Link
         href="/home"
         aria-label={`${title} home`}
-        className="flex shrink-0 items-center gap-2.5"
+        className="flex min-h-11 shrink-0 items-center gap-2.5"
       >
         <Mark size={36} />
         <span className="text-2xl font-semibold">{title}</span>
