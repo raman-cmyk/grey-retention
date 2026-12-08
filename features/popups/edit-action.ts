@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
 import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
@@ -92,6 +93,14 @@ export async function editPopup(input: {
     ]
   }
   try {
+    // Resource authorization and all popup reads above use the member client.
+    // Metering, shared memory and run logging use existing server-only RPCs.
+    const service = createServiceClient()
+    if (!service)
+      return {
+        error:
+          'AI editing is temporarily unavailable. You can still edit in Settings.'
+      }
     const result = await runAgent(
       popupEditorAgent,
       {
@@ -111,11 +120,11 @@ export async function editPopup(input: {
         tenantId: context.tenantId,
         industry: null,
         callerKey: `popup:${found.popup.id}`,
-        memory: new SupabaseMemoryStore(db),
-        log: new SupabaseRunLog(db),
+        memory: new SupabaseMemoryStore(service),
+        log: new SupabaseRunLog(service),
         ai: (call) =>
           runAi(call, {
-            ledger: new SupabaseBudgetLedger(db),
+            ledger: new SupabaseBudgetLedger(service),
             env: cappedAiEnv(call.purpose, process.env, 25000)
           })
       }

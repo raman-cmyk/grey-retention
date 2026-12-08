@@ -99,6 +99,8 @@ export function StepSettings(
   if (props.step === 'ask')
     return (
       <div className={styles.settings}>
+        <SourcedField {...props} slot="heading" />
+        <SourcedField {...props} slot="body" />
         <Questions {...props} brandName={props.view.brandName} />
         <SourcedField {...props} slot="askHint" />
       </div>
