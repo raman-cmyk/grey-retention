@@ -39,6 +39,7 @@ import { plainAnswer } from './gros-button'
 import { HomePromptProvider } from '@/features/home/prompt-context'
 import { useHomePrompt } from '@/features/home/prompt-context'
 import { AskContent, AskScreen } from './screen'
+import { Conversation } from './conversation'
 
 beforeAll(installDialogPolyfill)
 beforeEach(() => {
@@ -98,6 +99,46 @@ const ready = (
 })
 
 describe('Conversational Ask GROS', () => {
+  it('keeps the selected campaign date in free-form chat and preserves the retry request', async () => {
+    const view = ready({ open: null })
+    if (view.kind !== 'ready') throw new Error('Ready chat required')
+    vi.mocked(askAssistant)
+      .mockResolvedValueOnce({ error: 'Try again' })
+      .mockResolvedValueOnce({
+        chat: chatA,
+        turn: '00000000-0000-4000-8000-000000000101'
+      })
+    render(
+      <Conversation
+        view={view}
+        assistant="GROS"
+        proposals={null}
+        embedded={{
+          base: '/plan?mode=single&date=2026-12-25',
+          title: 'What should we send?',
+          context: 'Help me plan one campaign for 2026-12-25.'
+        }}
+      />
+    )
+    const user = userEvent.setup()
+    await user.type(
+      screen.getByRole('textbox', { name: 'Your question' }),
+      'A founder note, please.'
+    )
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await screen.findByText('Try again')
+    const first = vi.mocked(askAssistant).mock.calls[0]![0]
+    expect(first).toMatchObject({
+      question:
+        'Help me plan one campaign for 2026-12-25.\n\nA founder note, please.'
+    })
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(vi.mocked(askAssistant).mock.calls[1]![0]).toEqual(first)
+    expect(router.replace).toHaveBeenCalledWith(
+      `/plan?mode=single&date=2026-12-25&chat=${chatA}`,
+      { scroll: false }
+    )
+  })
   it('shows a completed follow-up while refreshed messages still contain its placeholder', async () => {
     const firstTurn = '00000000-0000-4000-8000-000000000101'
     const secondTurn = '00000000-0000-4000-8000-000000000102'
