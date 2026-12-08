@@ -55,8 +55,11 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   await expect(
     page.getByRole('heading', { name: 'Competitors', level: 1 })
   ).toBeVisible()
-  await expect(page.locator('details')).not.toHaveAttribute('open')
-  await page.getByText('Manage brands', { exact: true }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'Manage brands' })
+  ).not.toBeVisible()
+  await expect(page.getByText('Find your next email idea')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Manage brands,/ }).click()
   await expect(
     page.getByRole('region', { name: 'Brands like yours' })
   ).toHaveCount(0)
@@ -91,7 +94,7 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   // this in the app; here the local fixture dispatch runs it now).
   await runWorkspaceJobs(page)
   await page.goto('/inspiration')
-  await page.getByText('Manage brands', { exact: true }).click()
+  await page.getByRole('button', { name: /^Manage brands,/ }).click()
   await expect(brands.getByText(/10 emails/)).toBeVisible()
   const emails = page
     .getByRole('region', { name: 'Latest emails' })
@@ -103,7 +106,7 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   ).toHaveAttribute('href', /^\/inspiration\/use\?reference=/)
 
   // Discovery stays in the collection: search, recover, inspect and return.
-  await page.getByText('Manage brands', { exact: true }).click()
+  await page.getByRole('button', { name: 'Close brand manager' }).click()
   await page.getByRole('searchbox').fill('no-matching-campaign-idea')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page).toHaveURL(/q=no-matching-campaign-idea/)
@@ -141,7 +144,7 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   await expect(viewer.getByText('2 of 10', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(viewer).not.toBeVisible()
-  await page.getByText('Manage brands', { exact: true }).click()
+  await page.getByRole('button', { name: /^Manage brands,/ }).click()
 
   // Stop: its emails leave the library.
   await brands.getByRole('button', { name: /^Unfollow:/ }).click()
@@ -169,7 +172,7 @@ test('UI-INSa staff see Competitors but cannot follow, stop, hide or build', asy
   )
   await login(page, 'staff')
   await page.goto('/inspiration')
-  await page.getByText('Manage brands', { exact: true }).click()
+  await page.getByRole('button', { name: /^Manage brands,/ }).click()
   await expect(
     page.getByRole('heading', { name: 'Competitors', level: 1 })
   ).toBeVisible()
@@ -192,7 +195,7 @@ test('UI-INSa Competitors fits 375px: empty, then a followed brand and its email
     name: 'Competitors phone studio'
   })
   await page.goto('/inspiration')
-  await page.getByText('Manage brands', { exact: true }).click()
+  await page.getByRole('button', { name: /^Manage brands,/ }).click()
   const followed = page.getByRole('region', { name: 'Brands you follow' })
   const latest = page.getByRole('region', { name: 'Latest emails' })
   await expect(followed.getByText('No brands followed yet.')).toBeVisible()
@@ -213,11 +216,12 @@ test('UI-INSa Competitors fits 375px: empty, then a followed brand and its email
   await expect(page.getByText(`Following ${domain}.`)).toBeVisible()
   await runWorkspaceJobs(page)
   await page.goto('/inspiration')
-  await page.getByText('Manage brands', { exact: true }).click()
+  await page.getByRole('button', { name: /^Manage brands,/ }).click()
   await expect(followed.getByText(domain, { exact: true })).toBeVisible()
   const emails = latest.getByRole('listitem')
   await expect(emails).toHaveCount(10)
   await fitsPhone(page)
+  await page.getByRole('button', { name: 'Close brand manager' }).click()
   const last = emails.last().getByRole('link', { name: 'Use this design' })
   await last.scrollIntoViewIfNeeded()
   await expect(last).toBeInViewport()
