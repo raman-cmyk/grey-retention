@@ -10,6 +10,8 @@ After each discussion, capture explicit owner to-dos here, deduplicate, and pres
 
 ## Confirmed direction
 
+- 9 Dec 2026 (approved, GROS-NICHE-DESIGN-001, built; release checks pending): replace Follow on Niche emails with Use this design. Open Campaigns with the selected reference without requiring a followed brand; keep current niche eligibility, hide and curator checks.
+
 - 8 Dec 2026 (approved, GROS-CAM-003): show 5–6 campaign designs across desktop rows instead of three, including campaign lists and design-search results.
 
 - 8 Dec 2026 (approved, GROS-CAM-002): remove Plan a month from Campaigns; provide a dedicated sequence chooser and bottom campaign-design search with real reference suggestions that open GROS. Keep the holiday calendar, scheduled campaigns, drafts and date-click planning. Built with tests for selection, reference handoff, real-library search and error states; release verification in progress.

@@ -279,7 +279,7 @@ function EmailsCard({
   }
   const description =
     selection.source === 'niche'
-      ? `Emails from brands${view.niche ? ` in ${view.niche}` : ' in your industry'}. Follow one to use its designs.`
+      ? `Emails from brands${view.niche ? ` in ${view.niche}` : ' in your industry'}.`
       : selection.source === 'picks'
         ? 'Picked by our team, with a reason for each. Brands like yours come first.'
         : null
@@ -748,10 +748,16 @@ function galleryItem(
   timezone: string
 ): GalleryEmail {
   const followed = view.followed.includes(email.domain ?? '')
-  const usable = email.source === 'competitor' && followed
+  const nicheDesign =
+    email.source === 'competitor' && view.selection.source === 'niche'
+  const usable = email.source === 'competitor' && (followed || nicheDesign)
   const action = !view.owner ? null : usable ? (
     <ButtonLink
-      href={referenceHref(email) as Route}
+      href={
+        nicheDesign
+          ? (`/plan?mode=single&reference=${encodeURIComponent(email.id)}` as Route)
+          : (referenceHref(email) as Route)
+      }
       label="Use this design"
       kind="main"
       size="row"
@@ -768,10 +774,12 @@ function galleryItem(
   ) : null
   const help = !view.owner
     ? 'Only the workspace owner can follow brands and create emails.'
-    : view.unread.includes('library')
+    : !nicheDesign && view.unread.includes('library')
       ? 'We could not check your followed brands. Reopen Competitors in a minute.'
       : usable
-        ? 'Choose a planned campaign next. GROS adapts this design to your brand.'
+        ? nicheDesign
+          ? null
+          : 'Choose a planned campaign next. GROS adapts this design to your brand.'
         : email.source === 'import'
           ? 'Manage your uploaded emails from Add your own email.'
           : followed

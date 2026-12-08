@@ -8,12 +8,6 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | POP-002 | Codex | review | Admin uploads a popup to the library; owners use the original design to generate an independent draft with current brand assets and design rules. |
 
-## Competitor report reliability
-
-| Task           | Owner | Status | Scope                                                                                                                                                  |
-| -------------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| INS-REPORT-002 | Codex | review | Generate reports from captured emails before background tagging, preserve immediate repeat-click behavior and keep progress beside the report control. |
-
 ## All-page title cleanup
 
 | Task                 | Owner | Status | Scope                                                                                                    |
@@ -26,6 +20,20 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS | Codex | review | Remove redundant visible page headings from Campaigns and Competitors while retaining accessible page names and navigation. |
 
+## Competitor report reliability
+
+| Task           | Owner | Status | Scope                                                                                                                                                  |
+| -------------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| INS-REPORT-002 | Codex | review | Generate reports from captured emails before background tagging, preserve immediate repeat-click behavior and keep progress beside the report control. |
+
+### 2026-12-09 — INS-REPORT-002 — Reliable competitor report action
+
+- Status: review. Branch: `codex/fix-competitor-report`. Owner reports that Write report now fails despite visible emails and its working feedback disrupts the page. Owns Inspiration report reading/action/control/tests and these handoff notes. Reuse authorized captured originals with honest missing-data handling; retain tenant/follow/curation boundaries. No migration, provider setup, email send or unrelated redesign.
+
+INS-REPORT-002 handoff — Status: review. Reports now derive deterministic facts from authorized captured originals when background facts are absent or invalid, with the same removal and human-curation gates before Storage access. Original reads have a five-second fallback; AI failures retain an evidence-based report, and on-demand logo fetching is removed. Missing bodies/design and captured-only cadence are stated honestly. A 90-day window is disclosed when there are no recent-month emails; saved text is bounded to remain readable. Recent valid reports are reused; newer emails and malformed saved reports refresh immediately, overlapping calls on one worker coalesce, and failed writes can retry. A dedicated brand-local report control puts progress inside the button, disables duplicate submission and contains errors; success is announced without extra page text. No shared ActionButton behavior, schema, provider setup or email sending changes.
+
+Verification: 119 focused Inspiration checks passed across the targeted runs, including unclassified originals, original-message keys, curation/removal, Storage failure/stall, AI failure, cache freshness, corrupt reports, concurrent clicks and retry. TypeScript, touched-file lint, production webpack build and whitespace checks passed. The final broader run passed 5,943 tests with 35 gated skips, excluding the unchanged local TCP photo test. Hosted CI/Browser checks are pending. The existing browser journey now generates and reopens a report. Integration includes the concurrent popup-library release; no migration needed. Live acceptance follows publication.
+
 ## Settings organization
 
 | Task         | Owner | Status | Scope                                                                                         |
@@ -37,6 +45,16 @@ This file is the durable cross-task memory. Every implementation task must updat
 | Task         | Owner | Status | Scope                                                                                                                |
 | ------------ | ----- | ------ | -------------------------------------------------------------------------------------------------------------------- |
 | GROS-CAM-001 | Codex | review | Replace Plan with the desktop Campaigns calendar, real campaign previews, and three guided GROS chat planning paths. |
+
+## Niche design selection
+
+| Task                  | Owner | Status | Scope                                                            |
+| --------------------- | ----- | ------ | ---------------------------------------------------------------- |
+| GROS-NICHE-DESIGN-001 | Codex | review | Direct niche-email design selection and scoped reference access. |
+
+User authorizes using designs already visible in the workspace’s niche without following the source brand. The Campaigns handoff and selected-reference original reader must preserve current tenant/industry eligibility, hidden-brand, synthetic, removal, age and human-curation checks. No new bulk inbox access, subscription mutation, provider write or paid generation.
+
+GROS-NICHE-DESIGN-001 handoff — Status: review. Niche email cards and their full-email viewer now show Use this design, opening the existing Campaigns single-campaign dialog with that exact reference ID. No follow mutation or available follow slot is required, and unrelated followed-library read failure does not block a displayed niche design. Removed the obsolete follow-to-use guidance. Other sources and owner-only creation remain unchanged. The selected-reference original reader now permits a current niche suggestion as well as a followed brand; it repeats tenant-scoped niche matching, hidden-brand, real/non-removed/fresh email and current human-curation checks before original access. It returns the existing bounded structural summary, never competitor copy or private assets. Source access fails closed and no bulk library/search expansion or RLS change is introduced. Verification: 159 focused Inspiration/Campaigns/GROS tests passed; typecheck, zero-warning touched-file lint, formatting, production build and diff whitespace passed. Tests cover the selected URL, full follow quota, unread follow data, current niche eligibility, foreign/hidden sources, eligibility read failure and curator denial. No migration, dependency, subscription mutation, model call or send. Required CI, Browser and live deployment verification follow.
 
 ## Competitor page simplification
 
@@ -5795,10 +5813,4 @@ POP-002 final local handoff (9 Dec): integrated main #748 and preserved its page
 
 POP-002 release authorization (9 Dec): the owner explicitly authorized pushing the update to `raman-cmyk/grey-retention` and deploying it to the actual GROS app. Local Git has no HTTPS credential; publication uses the connected GitHub account. Existing green local checks remain applicable; hosted CI, SQL/browser checks and deployment must pass before completion.
 
-### 2026-12-09 — INS-REPORT-002 — Reliable competitor report action
-
-- Status: in progress. Branch: `codex/fix-competitor-report`. Owner reports that Write report now fails despite visible emails and its working feedback disrupts the page. Owns Inspiration report reading/action/control/tests and these handoff notes. Reuse authorized captured originals with honest missing-data handling; retain tenant/follow/curation boundaries. No migration, provider setup, email send or unrelated redesign.
-
-INS-REPORT-002 handoff — Status: review. Reports now derive deterministic facts from authorized captured originals when background facts are absent or invalid, with the same removal and human-curation gates before Storage access. Original reads have a five-second fallback; AI failures retain an evidence-based report, and on-demand logo fetching is removed. Missing bodies/design and captured-only cadence are stated honestly. A 90-day window is disclosed when there are no recent-month emails; saved text is bounded to remain readable. Recent valid reports are reused; newer emails and malformed saved reports refresh immediately, overlapping calls on one worker coalesce, and failed writes can retry. A dedicated brand-local report control puts progress inside the button, disables duplicate submission and contains errors; success is announced without extra page text. No shared ActionButton behavior, schema, provider setup or email sending changes.
-
-Verification: 119 focused Inspiration checks passed across the targeted runs, including unclassified originals, original-message keys, curation/removal, Storage failure/stall, AI failure, cache freshness, corrupt reports, concurrent clicks and retry. TypeScript, touched-file lint, production webpack build and whitespace checks passed. The broader suite and hosted CI/Browser checks are pending. The existing browser journey now generates and reopens a report. Integration includes the concurrent popup-library release; no migration needed. Live acceptance follows publication.
+POP-002 production verification (9 Dec): #753 merged as `537dfd7d59ca51b1d68f566b38d8dd5498c353e6`; Vercel production deployment and migration 141 succeeded. Hosted CI passed 5,940 tests and the production build; database checks passed 5,408 assertions. Live library, tenant-branded draft creation, approved offer, logo, persisted reload and mobile preview passed. Admin check/original preview and the Add to popup library control passed. No test template was published to the shared library. Found a sample-only admin preview defect: plain signup templates inherited the default game headline. Follow-up uses the same deterministic style-aware content generator as real draft creation, with regressions for signup and question styles. No schema or provider changes. Full Browser workflow is still running.

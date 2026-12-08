@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   allowed: vi.fn(),
   originals: vi.fn(),
+  niche: vi.fn(),
   rows: {} as Record<string, unknown[]>,
   calls: [] as { table: string; method: string; args: unknown[] }[],
   failed: ''
@@ -20,6 +21,9 @@ vi.mock('@/features/inbox/observer-access', () => ({
 vi.mock('@/features/inbox/original-previews', () => ({
   originalPreviews: mocks.originals
 }))
+vi.mock('@/features/onboarding/suggested-competitors', () => ({
+  readCompetitorSuggestions: mocks.niche
+}))
 import { searchCampaignDesigns } from './design-search'
 import { designScore } from './design-model'
 import { openingContext, openingQuery } from './creation'
@@ -29,6 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.calls.length = 0
   mocks.failed = ''
+  mocks.niche.mockResolvedValue([])
   mocks.rows = {
     competitor_subscriptions: [
       { capture_id: 'visible' },
@@ -130,6 +135,70 @@ describe('campaign design discovery', () => {
     ).toBeNull()
     expect(mocks.originals).not.toHaveBeenCalled()
     mocks.rows.competitor_subscriptions = [{ capture_id: 'visible' }]
+    mocks.allowed.mockResolvedValue([])
+    expect(
+      await originalReferenceLayout(
+        await mocks.client(),
+        'session-tenant',
+        'reference',
+        Date.now()
+      )
+    ).toBeNull()
+    expect(mocks.originals).not.toHaveBeenCalled()
+  })
+  it('uses a current niche original without a subscription and rechecks the same tenant suggestions', async () => {
+    mocks.rows.competitor_subscriptions = []
+    mocks.niche.mockResolvedValue([
+      { captureId: 'visible', domain: 'fixture.test', name: 'Fixture sender' }
+    ])
+    const db = await mocks.client()
+    const now = Date.now()
+    const got = await originalReferenceLayout(
+      db,
+      'session-tenant',
+      'reference',
+      now
+    )
+    expect(got?.id).toBe('reference')
+    expect(mocks.niche).toHaveBeenCalledWith(db, 'session-tenant', {
+      service: db,
+      now: new Date(now)
+    })
+    expect(mocks.calls).toContainEqual({
+      table: 'competitor_emails',
+      method: 'eq',
+      args: ['id', 'reference']
+    })
+    expect(mocks.calls).toContainEqual({
+      table: 'competitor_emails',
+      method: 'in',
+      args: ['capture_id', ['visible']]
+    })
+    expect(
+      mocks.calls.some((c) => ['insert', 'update', 'upsert'].includes(c.method))
+    ).toBe(false)
+  })
+  it('denies references outside the current niche, hidden brands and failed eligibility reads before loading originals', async () => {
+    mocks.rows.competitor_subscriptions = []
+    const db = await mocks.client()
+    const now = Date.now()
+    mocks.niche.mockResolvedValue([{ captureId: 'other-niche' }])
+    expect(
+      await originalReferenceLayout(db, 'session-tenant', 'reference', now)
+    ).toBeNull()
+    mocks.niche.mockResolvedValue([{ captureId: 'hidden' }])
+    expect(
+      await originalReferenceLayout(db, 'session-tenant', 'reference', now)
+    ).toBeNull()
+    mocks.niche.mockRejectedValue(Error('niche unavailable'))
+    expect(
+      await originalReferenceLayout(db, 'session-tenant', 'reference', now)
+    ).toBeNull()
+    expect(mocks.originals).not.toHaveBeenCalled()
+  })
+  it('does not load a niche original after human curation denies it', async () => {
+    mocks.rows.competitor_subscriptions = []
+    mocks.niche.mockResolvedValue([{ captureId: 'visible' }])
     mocks.allowed.mockResolvedValue([])
     expect(
       await originalReferenceLayout(
