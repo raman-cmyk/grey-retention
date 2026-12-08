@@ -17,6 +17,7 @@ import {
 } from '@/features/library/reference-library/model'
 import { FollowForm } from './follow-form'
 import { BrowseFilters } from './browse-filters'
+import { BrandLogo } from './brand-logo'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
 import { topicNames } from './breakdown'
 import {
@@ -524,7 +525,11 @@ function BrandSectionCard({
       className="flex flex-col gap-6 rounded-[var(--radius-md)] bg-[var(--white)] p-6"
     >
       <header className="flex flex-wrap items-center gap-4">
-        <BrandLogo name={section.name} logo={section.logo} />
+        <BrandLogo
+          name={section.name}
+          domain={section.domain}
+          logo={section.logo}
+        />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h3
@@ -646,26 +651,6 @@ function BrandSectionCard({
 }
 
 /** The brand's logo as found on its site, else its first letter. */
-function BrandLogo({ name, logo }: { name: string; logo: string | null }) {
-  return (
-    <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--white)]">
-      {logo ? (
-        // eslint-disable-next-line @next/next/no-img-element -- the brand's own logo from its site, small and as found
-        <img
-          src={logo}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="max-h-10 max-w-11 object-contain"
-        />
-      ) : (
-        <span aria-hidden className="type-heading text-[var(--stone)]">
-          {name.trim().charAt(0).toUpperCase() || '?'}
-        </span>
-      )}
-    </div>
-  )
-}
-
 async function ResolvedGallery({
   view,
   timezone,
