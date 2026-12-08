@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Automatic prompt inclusion in AI builds
+
+| Task | Owner | Status | Scope |
+| --- | --- | --- | --- |
+| GROS-PROMPTS-002 | Codex | review | Make prompt-library wiring part of every AI feature and enforce source-to-library coverage in build tests. |
+
 ## Admin prompt library
 
 | Task             | Owner | Status | Scope                                                                                                                                   |
@@ -558,6 +564,10 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+### GROS-PROMPTS-002 — Prompt-library integration is part of every AI feature
+
+The owner must not register new feature prompts manually. `AGENTS.md` now requires the implementation to include every template's editable library entry, execution guide and actual runtime edit wiring before the feature is complete. CI source coverage checks scan TypeScript and TSX in `features` and `lib`, validate agent/variant keys and direct request references against the real catalog, require complete guides/editable bases, and allow the catalog to grow without fixed entry counts. This is an implementation/release requirement; catalog creation remains part of the feature's code change rather than an owner admin task.
 
 ### GROS-PROMPTS-001 — Complete versioned prompt library
 
@@ -5886,6 +5896,12 @@ GROS-PROMPTS-001 latest-main integration: included the new reference-email-repli
 
 GROS-PROMPTS-001 release recheck: production webpack build/typecheck passed on the integrated replica/report head. 99 targeted prompt/replica/chat/report checks passed, with two gated visual replica tests skipped. Prompt detail frames use the shared hidden generic heading so the actual prompt title appears once. Final publication and live library/editor verification follow.
 
+### 2026-12-09 — GROS-PROMPTS-002 — Include prompts with every AI build
+
+- Owner direction: new AI work must include prompt-library setup without asking the owner to create entries. Added the repository-wide requirement to AGENTS.md and the prompt-library guide.
+- Expanded source guard to features/lib TypeScript and TSX, resolve stable module keys, validate known direct template keys and versions, catch missing agent/critique variants and require documented context/source locations. Removed fixed prompt/builder counts so additions do not require a count update. Added negative and positive regression cases for future features.
+- Verification: 74 prompt coverage, runtime, direct AI and editor-action tests passed; touched-file lint/format passed. Typecheck passed. Publication follows. No production runtime, database, paid AI, provider or sending changes.
+
 ### 2026-12-08 — META-ADS-001 — Read the brand's own Meta ad account (free)
 
 - Status: review
@@ -5896,3 +5912,5 @@ GROS-PROMPTS-001 release recheck: production webpack build/typecheck passed on t
 - Verification run: `pnpm verify`; new pgTAP `supabase/tests/meta_ad_account.test.sql` (CI only, no Docker here); unit tests with a fake Graph API; the Settings card looked at at 1440 px (`/mnt/project-files/meta-ads/settings-meta-card.png`). No real Meta call was made (no Meta app yet).
 - Known issues: Meta's field names are from its published Marketing API docs (v26); watch the first real read. Before Meta's App Review (Advanced Access for `ads_read`, Business Verification) only people with a role on the Meta app can connect. Meta runs live as soon as `META_APP_ID` and `META_APP_SECRET` are set (they are the switch; there is no fake Graph client beyond the tests' and no `ADAPTER_MODE` gate). Reads follow at most 3 pages of 100 ads, not sorted by spend. A long-lived token lasts about 60 days; Meta's refusal then marks it expired and the card asks the owner to connect again (no silent refresh). The model analyst does not see results; only code states them. A brand without a connected account still has no ads read (the free Ad Library API, EU ads only, is not built). Onboarding itself has no Meta step yet; the Brand page Ads row and Settings point to it.
 - Next consumer: the Brand book's marketing lines carry the `performance` findings; the email writers read them through the Brand book.
+
+GROS-PROMPTS-002 integration: retained the current Meta account reader release, refreshed the Ads analyst guide for its authorized account data, and reran coverage/runtime/direct AI/editor/ads checks: 90 passed. The original typecheck passed; the integration typecheck also passed on a bounded-heap retry after host memory pressure. No runtime prompt logic was changed.

@@ -12,6 +12,8 @@ After each discussion, capture explicit owner to-dos here, deduplicate, and pres
 
 ## Confirmed direction
 
+- **INS-OFFERS-003 — built, in review (9 Dec 2026):** Show each distinct competitor offer with supporting emails and counts, including simultaneous benefits; redesign the report with clear visual hierarchy and a prominent offer log.
+
 - 9 Dec 2026 (approved, GROS-NICHE-DESIGN-001, built; release checks pending): replace Follow on Niche emails with Use this design. Open Campaigns with the selected reference without requiring a followed brand; keep current niche eligibility, hide and curator checks.
 
 - 8 Dec 2026 (approved, GROS-CAM-003): show 5–6 campaign designs across desktop rows instead of three, including campaign lists and design-search results.
@@ -278,4 +280,6 @@ Approved: bring every prompt used by GROS into the admin backend, explain what i
 
 - **INS-REPORT-002 — built, in review (9 Dec 2026):** Make the competitor report action work on the captured emails already visible before background classification finishes. Keep loading and error feedback at the report control, preserve the page layout, and verify repeated clicks and retries.
 
-- **INS-OFFERS-003 — built, in review (9 Dec 2026):** Show each distinct competitor offer with supporting emails and counts, including simultaneous benefits; redesign the report with clear visual hierarchy and a prominent offer log.
+### 9 December 2026 — Include prompts in every AI feature
+
+Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.
