@@ -10,6 +10,7 @@ import {
   LayoutTemplate,
   LogOut,
   MessageSquareCode,
+  PanelTop,
   PlugZap,
   ScrollText,
   ShieldCheck,
@@ -85,6 +86,12 @@ export const adminNavGroups = [
         label: 'Templates',
         href: '/admin/templates',
         icon: LayoutTemplate
+      },
+      {
+        key: 'popups',
+        label: 'Popups',
+        href: '/admin/popups',
+        icon: PanelTop
       },
       {
         key: 'prompts',

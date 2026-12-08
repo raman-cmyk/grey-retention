@@ -14,6 +14,8 @@ const sample = (prefix: string) =>
 
 async function connectKlaviyo(page: Page, key: string) {
   const card = page.getByRole('region', { name: 'Klaviyo', exact: true })
+  const editor = card.getByText('Update API key', { exact: true })
+  if (await editor.isVisible()) await editor.click()
   await card.getByLabel(/^(New private|Private) API key$/).fill(key)
   await card
     .getByRole('button', { name: /^(Connect Klaviyo|Change key|Reconnect)$/ })
@@ -27,8 +29,8 @@ test('UIR-013 owner connects a sample Klaviyo account on Settings; there is no S
   await newOwner(page, { prefix: 'connect', name: 'Connections studio' })
   // The old address opens Settings.
   await page.goto('/connections')
-  await expect(page).toHaveURL(/\/settings$/)
-  const mcp = page.getByRole('region', { name: 'Klaviyo MCP', exact: true })
+  await expect(page).toHaveURL(/\/settings\?section=connections$/)
+  const mcp = page.getByRole('region', { name: 'Ask GROS access', exact: true })
   await expect(
     page.getByRole('region', { name: 'Connections', exact: true })
   ).toBeVisible()

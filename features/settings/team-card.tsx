@@ -1,7 +1,7 @@
 import { Mail } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
-import { Card, Tile } from '@/components/gros/card'
+import { Card } from './settings-card'
 import { ListRow, RowList } from '@/components/gros/list-row'
 import {
   cancelInvite,
@@ -45,15 +45,25 @@ export function TeamCard({
   return (
     <Card label={title}>
       <div className="flex flex-col gap-[var(--space-5)]">
-        <h2 className="type-heading">{title}</h2>
+        <h3 className="type-body-strong text-xl">{title}</h3>
         {!team ? (
           unread
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-[var(--space-3)]">
-              <Tile label="Members" value={team.members} />
+            <div className="flex flex-wrap gap-8">
+              <div>
+                <span className="type-caption text-[var(--stone)]">
+                  Members
+                </span>
+                <p className="type-heading mt-1">{team.members}</p>
+              </div>
               {team.openInvites !== null ? (
-                <Tile label="Open invites" value={team.openInvites} />
+                <div>
+                  <span className="type-caption text-[var(--stone)]">
+                    Open invites
+                  </span>
+                  <p className="type-heading mt-1">{team.openInvites}</p>
+                </div>
               ) : null}
             </div>
             <ActionAnswers>

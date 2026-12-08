@@ -1,0 +1,457 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/supabase/database.types'
+import { brandFonts } from '@/features/onboarding/brand-fonts'
+import { readPhotoLibrary } from '@/features/onboarding/photo-library'
+import { hostOf } from '@/features/onboarding/suggested-competitors'
+import { discountCap } from '@/features/offers/cap'
+import { SupabaseOfferSource } from '@/features/offers/source'
+import { logger } from '@/lib/logger'
+import type { BrandInputs } from './brand-values'
+import {
+  COMPILER_VERSION,
+  compileTemplate,
+  parseSchema,
+  type CompiledTemplate,
+  type TemplateSchema
+} from './compile'
+import { parseContent, type PopupContent } from './content'
+import type { Issue } from './issues'
+import { readLists } from './lists'
+
+/**
+ * POP-001: the popup library's reads. Members and admins read with their
+ * own client, so the row rules decide what they see (`popup_*` tables in
+ * migration 090137). The new tables are not in the generated types until
+ * the next `pnpm supabase:types`, so they are reached through the narrow
+ * untyped signature below.
+ */
+
+type Db = SupabaseClient<Database>
+type Row = Record<string, unknown>
+type Result<T> = PromiseLike<{
+  data: T | null
+  error: { message?: string; code?: string } | null
+}>
+type Query = Result<Row[]> & {
+  eq(column: string, value: unknown): Query
+  in(column: string, values: unknown[]): Query
+  neq(column: string, value: unknown): Query
+  order(column: string, options?: { ascending?: boolean }): Query
+  limit(n: number): Query
+  maybeSingle(): Result<Row>
+}
+export type Untyped = {
+  from(table: string): { select(columns: string): Query }
+  rpc(fn: string, args?: Record<string, unknown>): Result<unknown>
+}
+export const untyped = (db: unknown) => db as Untyped
+
+export type TemplateStatus = 'draft' | 'published' | 'archived'
+export type TemplateSummary = {
+  id: string
+  slug: string
+  title: string
+  description: string
+  category: string
+  tags: string[]
+  coverUrl: string | null
+  status: TemplateStatus
+  latestVersion: number
+  publishedVersion: number | null
+  updatedAt: string
+}
+export type TemplateVersion = {
+  version: number
+  sourceHtml: string
+  sourceCss: string
+  schema: TemplateSchema
+  compiled: CompiledTemplate
+  issues: Issue[]
+  note: string
+  createdAt: string
+}
+
+const templateColumns =
+  'id,slug,title,description,category,tags,cover_url,status,latest_version,published_version,updated_at'
+
+function toTemplate(r: Row): TemplateSummary {
+  return {
+    id: String(r.id),
+    slug: String(r.slug),
+    title: String(r.title),
+    description: String(r.description ?? ''),
+    category: String(r.category ?? ''),
+    tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
+    coverUrl: typeof r.cover_url === 'string' ? r.cover_url : null,
+    status: r.status as TemplateStatus,
+    latestVersion: Number(r.latest_version),
+    publishedVersion:
+      r.published_version == null ? null : Number(r.published_version),
+    updatedAt: String(r.updated_at)
+  }
+}
+
+/**
+ * A stored version, compiled by the current compiler: a version saved by
+ * an older compiler is compiled again from its kept source and schema.
+ */
+export function toVersion(r: Row): TemplateVersion {
+  const schema = parseSchema(r.schema)
+  const stored = r.compiled as CompiledTemplate | null
+  const fresh =
+    Number(r.compiler_version) === COMPILER_VERSION &&
+    stored &&
+    typeof stored.html === 'string'
+      ? {
+          compiled: stored,
+          issues: (Array.isArray(r.issues) ? r.issues : []) as Issue[]
+        }
+      : compileTemplate({
+          html: String(r.source_html),
+          css: String(r.source_css ?? ''),
+          schema
+        })
+  return {
+    version: Number(r.version),
+    sourceHtml: String(r.source_html),
+    sourceCss: String(r.source_css ?? ''),
+    schema,
+    compiled: fresh.compiled,
+    issues: fresh.issues,
+    note: String(r.note ?? ''),
+    createdAt: String(r.created_at)
+  }
+}
+
+const versionColumns =
+  'version,source_html,source_css,schema,compiled,compiler_version,issues,note,created_at'
+
+/** Every template (platform admins; the row rules refuse anyone else). */
+export async function listTemplates(db: Db): Promise<TemplateSummary[]> {
+  const { data, error } = await untyped(db)
+    .from('popup_templates')
+    .select(templateColumns)
+    .order('updated_at', { ascending: false })
+    .limit(200)
+  if (error) throw new Error(error.message ?? 'popup templates')
+  return (data ?? []).map(toTemplate)
+}
+
+export async function readTemplate(db: Db, id: string) {
+  const [t, v] = await Promise.all([
+    untyped(db)
+      .from('popup_templates')
+      .select(templateColumns)
+      .eq('id', id)
+      .maybeSingle(),
+    untyped(db)
+      .from('popup_template_versions')
+      .select(versionColumns)
+      .eq('template_id', id)
+      .order('version', { ascending: false })
+      .limit(50)
+  ])
+  if (t.error || v.error)
+    throw new Error(t.error?.message ?? v.error?.message ?? 'popup template')
+  if (!t.data) return null
+  return {
+    template: toTemplate(t.data),
+    versions: (v.data ?? []).map(toVersion)
+  }
+}
+
+/** One template version (members see published ones and their own popups'). */
+export async function readVersion(db: Db, templateId: string, version: number) {
+  const { data, error } = await untyped(db)
+    .from('popup_template_versions')
+    .select(versionColumns)
+    .eq('template_id', templateId)
+    .eq('version', version)
+    .maybeSingle()
+  if (error) throw new Error(error.message ?? 'popup template version')
+  return data ? toVersion(data) : null
+}
+
+/** The gallery: published templates with the version owners start from. */
+export async function readGallery(db: Db) {
+  const { data, error } = await untyped(db)
+    .from('popup_templates')
+    .select(templateColumns)
+    .eq('status', 'published')
+    .order('updated_at', { ascending: false })
+    .limit(100)
+  if (error) throw new Error(error.message ?? 'popup gallery')
+  const templates = (data ?? []).map(toTemplate)
+  const versions = await Promise.all(
+    templates.map((t) =>
+      t.publishedVersion ? readVersion(db, t.id, t.publishedVersion) : null
+    )
+  )
+  return templates.flatMap((t, i) =>
+    versions[i] ? [{ template: t, version: versions[i]! }] : []
+  )
+}
+
+export type PopupStatus = 'draft' | 'published' | 'paused' | 'archived'
+export type BrandPopup = {
+  id: string
+  publicId: string
+  name: string
+  status: PopupStatus
+  templateId: string
+  templateVersion: number
+  content: PopupContent
+  revision: number
+  publishedRevision: number | null
+  publishedAt: string | null
+  installedSeenAt: string | null
+  installedOrigin: string | null
+  updatedAt: string
+  /** The Klaviyo form this popup became, and what the last push did. */
+  klaviyo: {
+    formId: string | null
+    state: 'none' | 'live' | 'off' | 'held' | 'failed'
+    note: string | null
+    syncedAt: string | null
+  }
+}
+
+const popupColumns =
+  'id,public_id,name,status,template_id,template_version,content,revision,published_revision,published_at,installed_seen_at,installed_origin,updated_at,klaviyo_form_id,klaviyo_state,klaviyo_note,klaviyo_synced_at'
+
+function toPopup(r: Row): BrandPopup {
+  return {
+    id: String(r.id),
+    publicId: String(r.public_id),
+    name: String(r.name),
+    status: r.status as PopupStatus,
+    templateId: String(r.template_id),
+    templateVersion: Number(r.template_version),
+    content: parseContent(r.content).content,
+    revision: Number(r.revision),
+    publishedRevision:
+      r.published_revision == null ? null : Number(r.published_revision),
+    publishedAt: (r.published_at as string | null) ?? null,
+    installedSeenAt: (r.installed_seen_at as string | null) ?? null,
+    installedOrigin: (r.installed_origin as string | null) ?? null,
+    updatedAt: String(r.updated_at),
+    klaviyo: {
+      formId: (r.klaviyo_form_id as string | null) ?? null,
+      state: (r.klaviyo_state as BrandPopup['klaviyo']['state']) ?? 'none',
+      note: (r.klaviyo_note as string | null) ?? null,
+      syncedAt: (r.klaviyo_synced_at as string | null) ?? null
+    }
+  }
+}
+
+export type PopupStats = {
+  views: number
+  submissions: number
+  held: number
+  requested: number
+  failed: number
+}
+
+export async function listBrandPopups(db: Db, tenantId: string) {
+  const [rows, stats] = await Promise.all([
+    untyped(db)
+      .from('brand_popups')
+      .select(popupColumns)
+      .eq('tenant_id', tenantId)
+      .order('updated_at', { ascending: false })
+      .limit(100),
+    untyped(db).rpc('brand_popup_stats', { t: tenantId })
+  ])
+  if (rows.error) throw new Error(rows.error.message ?? 'brand popups')
+  if (stats.error)
+    logger.warn('popups.stats_unavailable', { code: stats.error.code })
+  const byId = (stats.data ?? {}) as Record<string, PopupStats>
+  return (rows.data ?? []).map((r) => {
+    const p = toPopup(r)
+    return { popup: p, stats: byId[p.id] ?? null }
+  })
+}
+
+/** What visitors answered in a popup's questions: counts per answer. */
+export type AnswerCounts = {
+  question: string
+  answers: { answer: string; count: number }[]
+}
+export async function readPopupAnswers(
+  db: Db,
+  tenantId: string,
+  id: string
+): Promise<AnswerCounts[]> {
+  const { data, error } = await untyped(db).rpc('brand_popup_answers', {
+    t: tenantId,
+    popup: id
+  })
+  if (error) {
+    logger.warn('popups.answers_unavailable', { code: error.code })
+    return []
+  }
+  return Array.isArray(data) ? (data as AnswerCounts[]) : []
+}
+
+export async function readBrandPopup(db: Db, tenantId: string, id: string) {
+  const { data, error } = await untyped(db)
+    .from('brand_popups')
+    .select(popupColumns)
+    .eq('tenant_id', tenantId)
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw new Error(error.message ?? 'brand popup')
+  if (!data) return null
+  const popup = toPopup(data)
+  const [version, template] = await Promise.all([
+    readVersion(db, popup.templateId, popup.templateVersion),
+    untyped(db)
+      .from('popup_templates')
+      .select(templateColumns)
+      .eq('id', popup.templateId)
+      .maybeSingle()
+  ])
+  return {
+    popup,
+    version,
+    template: template.data ? toTemplate(template.data) : null
+  }
+}
+
+/** Active, unexpired codes within the owner's max discount (and margin floor). */
+export type ApprovedCode = {
+  id: string
+  code: string
+  percent: number
+  /** When it stops working, ISO; null when it has no end date. */
+  expiresAt: string | null
+}
+
+export async function approvedCodes(
+  db: Db,
+  tenantId: string
+): Promise<{ codes: ApprovedCode[]; maxDiscountPercent: number | null }> {
+  const managed = await new SupabaseOfferSource(db).managed(tenantId)
+  if (!managed) return { codes: [], maxDiscountPercent: null }
+  const { maxDiscountPercent } = discountCap(managed)
+  return {
+    maxDiscountPercent,
+    codes:
+      maxDiscountPercent == null
+        ? []
+        : managed.codes
+            .filter((c) => !c.ended && c.percent <= maxDiscountPercent)
+            .map((c) => ({
+              id: c.id,
+              code: c.code,
+              percent: c.percent,
+              expiresAt: c.expiresAt
+            }))
+  }
+}
+
+/**
+ * Everything the generator needs, read with the member's own client
+ * through GROS's existing brand readers (no second intake). A part that
+ * cannot be read counts as missing rather than failing the whole popup.
+ */
+export async function readBrandInputs(
+  db: Db,
+  tenantId: string,
+  context: { tenantName: string; timezone: string }
+): Promise<
+  BrandInputs & { listsAreSample: boolean; listsError: string | null }
+> {
+  const soft = async <T>(
+    what: string,
+    read: () => Promise<T>,
+    fallback: T
+  ): Promise<T> => {
+    try {
+      return await read()
+    } catch (e) {
+      logger.warn('popups.brand_input_unavailable', {
+        what,
+        error: e instanceof Error ? e.message : 'unknown'
+      })
+      return fallback
+    }
+  }
+  const [profile, logo, kit, fonts, photos, offers, lists] = await Promise.all([
+    soft(
+      'profile',
+      async () =>
+        (
+          await db
+            .from('brand_profiles')
+            .select('brand_name,domain')
+            .eq('tenant_id', tenantId)
+            .maybeSingle()
+        ).data,
+      null
+    ),
+    soft(
+      'logo',
+      async () =>
+        (
+          await db
+            .from('brand_logos')
+            .select('domain,on_light')
+            .eq('tenant_id', tenantId)
+            .maybeSingle()
+        ).data,
+      null
+    ),
+    soft(
+      'kit',
+      async () =>
+        (
+          await db
+            .from('brand_kits')
+            .select('colors')
+            .eq('tenant_id', tenantId)
+            .maybeSingle()
+        ).data,
+      null
+    ),
+    soft('fonts', () => brandFonts(db, tenantId), []),
+    soft('photos', () => readPhotoLibrary(db, tenantId), []),
+    soft('offers', () => approvedCodes(db, tenantId), {
+      codes: [],
+      maxDiscountPercent: null
+    }),
+    soft('lists', () => readLists(db, tenantId, context.timezone), {
+      lists: [],
+      sample: false,
+      error: 'Your Klaviyo lists could not be read.'
+    })
+  ])
+  const site = hostOf(profile?.domain ?? '')
+  return {
+    brandName: profile?.brand_name?.trim() || context.tenantName,
+    domain: site || null,
+    // A logo read from a website the owner has since changed is not theirs.
+    logo: logo && site && logo.domain === site ? logo.on_light : null,
+    colors: kit?.colors ?? [],
+    fonts: fonts.map((f) => ({
+      family: f.family,
+      roles: f.roles,
+      faces: f.faces.map((x) => ({
+        family: x.family,
+        url: x.url,
+        weight: x.weight ?? 400,
+        italic: x.italic ?? false
+      }))
+    })),
+    photos: photos.map((p) => ({
+      url: p.url,
+      kind: p.kind === 'product' ? 'product' : 'lifestyle'
+    })),
+    codes: offers.codes,
+    maxDiscountPercent: offers.maxDiscountPercent,
+    lists: lists.lists,
+    listsAreSample: lists.sample,
+    listsError: lists.error ?? null
+  }
+}

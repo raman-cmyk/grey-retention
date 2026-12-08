@@ -10,7 +10,6 @@ After each discussion, capture explicit owner to-dos here, deduplicate, and pres
 
 ## Confirmed direction
 
-- 8 Dec 2026 (approved, HOME-QUALITY-001, built; release verification in progress): audit Home and fix broken interactions, draft loss, results accuracy and unclear empty/error states. Preserve the approved simple Home and campaign automation direction; do not activate sending.
 - 8 Dec 2026 (approved, GROS-CAM-002): remove Plan a month from Campaigns; provide a dedicated sequence chooser and bottom campaign-design search with real reference suggestions that open GROS. Keep the holiday calendar, scheduled campaigns, drafts and date-click planning. Built with tests for selection, reference handoff, real-library search and error states; release verification in progress.
 
 - 7 Dec 2026 (approved, brand data intake, BDI-001 onward): build a complete brand data intake so GROS has everything it needs to write top-quality emails. It extends the existing onboarding readers and Brand book (no parallel system) and adds one **Brand data** checklist on the Brand page that shows what was found, what is missing and where each fact came from. Areas: logo, colors, fonts, brand guidelines upload, photos and product cut-outs, products, best sellers, bundles, per-product knowledge (benefits, how to use, FAQs, objections, proof), main and side offers with full offer rules (dates, eligible products and customers, minimum spend, exclusions, code, stacking, link), shipping, returns, reasons to buy, customer data as totals only, a typical customer, customer groups (engaged non-buyers, first-time, repeat, lapsed, reorder timing), brand voice with approved and rejected example emails, founder story, positioning, business priorities (push or exclude products, goal, discount limit per product), upcoming launches and events with exact times, sent/scheduled emails and live flows memory, performance learning by audience, product, offer, angle and design, design preferences, socials and the Meta ad account. Order (proposal for the parts not yet built): 1 checklist, guidelines upload, example emails, design preferences, stronger site reader; 2 product details, bundles, reasons to buy, offer rules, priorities; 3 events and sent/scheduled memory; 4 customer totals and groups; 5 performance learning; 6 cut-outs (needs an image service the owner picks); 7 socials and Meta ad account (needs a Meta app and Meta's review). Shopify stays out (D2). Built so far: BDI-001 checklist (merged, #715); BDI-002 example emails (merged, #716: the owner marks sent emails he likes or never wants again, with a reason, and the writers follow them); BDI-003 design preferences (review: pictures or words first, the main photo edge to edge or with space around it, and no text emails if he says so); BDI-004 brand guidelines upload (review: a private PDF up to 4 MB and 20 pages, at most 3 files; stored and listed, not read yet: reading it into the Brand book is the next part).
@@ -118,6 +117,8 @@ Owner picks #4, #12 and #15 (IMG-ADAPTER, 20 Nov 2026, `lib/providers/image-work
 
 ## Open decisions
 
+- Popups (approved decision, 7 Dec 2026, POP-001): the owner chose "Yes, popup sign-ups only": a visitor's popup sign-up may be written to the brand's Klaviyo list. Implemented as Klaviyo's subscribe job, the one write the client allows beyond drafts; it runs only once the owner sets `KLAVIYO_WRITE_LOCK=unlocked` on the server himself ([KLAVIYO_WRITE_LOCK.md](KLAVIYO_WRITE_LOCK.md)). Not verified against a real Klaviyo account yet (fake providers in the build). See [POPUPS.md](POPUPS.md).
+
 - What counts as one reusable block: type, structural variant or template?
 - What exposure cap/window and campaign priorities should apply? An average of 12 does not answer this.
 - Which segment events/fields are reliably available in the initial Klaviyo integration?
@@ -212,6 +213,8 @@ GROS-CHAT-013 UI clarification: the owner explicitly requested stronger contrast
 
 6 Dec 2026 verified continuation: PR #713 deployed the inline-draft persistence correction. Live create/save/edit/reload/version restore/chat refinement and image paste/analysis/reload passed. No new live-send or write-lock approval is implied. Manual CSV verification remains limited by the browser's download automation; automated CSV upload/reload checks passed.
 
+- 8 Dec 2026 (approved, HOME-QUALITY-001, built; release verification in progress): audit Home and fix broken interactions, draft loss, results accuracy and unclear empty/error states. Preserve the approved simple Home and campaign automation direction; do not activate sending.
+
 ### 8 December 2026 — Home as the GROS workspace (HOME-CHAT-001)
 
 Approved owner direction: put Ask GROS on Home, add a campaign calendar and useful information below, and replace the changing greeting/page-name navigation with a stable identity. Implemented on `codex/home-ask-gros`: the existing conversation, private attachments, history and proposals are available on Home; a month calendar shows all slots in the latest plan, links to drafts, and keeps store-local dates. Next emails, planning controls, performance, learned rules and offers remain below. The header keeps GROS and the same destinations across loading and ready pages. Chat and overview stream independently. No provider, database, sending or audience-policy changes. Hosted checks and live visual verification follow publication.
@@ -246,3 +249,7 @@ Owner authorized implementation on the actual website after reviewing the protot
 - [x] Inline structured choices and plan cards in chat; select references, let GROS choose, or create from brand guidelines.
 - [x] Keep file attachments, real saved conversations, editable saved work and confirmed Klaviyo draft export.
 - [x] Publish and verify the live desktop page, all three planning modals, selected dates, format filters and authorized reference previews. Retain all sending and QA guards.
+
+### 8 December 2026 — Clean, organized Settings
+
+Approved: reorganize Settings into a clean, focused experience. GROS-SET-001 implements General, Campaign rules, Connections, Team & access, Activity, and Help & feedback with persistent navigation, one visible panel and preserved unfinished inputs. Settings use one shared surface and smaller values; connected API-key editing is progressively disclosed. Existing forms, permissions and account/holiday pages remain available. Legacy entry points and deep links open their matching sections. 128 targeted tests, desktop/phone interaction checks, the broader 5,753-test run (one known local TCP test excluded), lint, typecheck and production build passed. Publication and live deployment verification follow.
