@@ -537,8 +537,11 @@ function BrandSectionCard({
       <header className="flex flex-wrap items-center gap-4">
         <BrandLogo name={section.name} logo={section.logo} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-3">
-            <h3 id={headingId} className="type-heading break-words">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3
+              id={headingId}
+              className="type-heading min-w-0 [overflow-wrap:anywhere]"
+            >
               {section.name}
             </h3>
             {section.sample ? (
