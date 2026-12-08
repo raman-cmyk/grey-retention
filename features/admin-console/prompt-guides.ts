@@ -40,10 +40,10 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/brand/onboarding/reviews/reader.ts'
   ),
   'ads-analyst': guide(
-    'When an authorized ad-library source is available.',
+    'When the brand connects its Meta ad account or another authorized ad source is available.',
     ['Collected ad text and creative facts'],
     'Angles, offers and positioning supported by those ads.',
-    'No ad-account performance is inferred from public ads.',
+    'The reader supplies ad creative and landing-page evidence; this prompt does not receive ad-account performance metrics.',
     'features/brand/onboarding/ads/analyst.ts'
   ),
   'klaviyo-historian': guide(

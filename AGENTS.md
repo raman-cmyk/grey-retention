@@ -33,6 +33,16 @@ For screens, read `docs/DESIGN_RULES.md` and `docs/DESIGN_RESET.md` first. The h
 - Update the task row and append the prescribed handoff entry before declaring completion.
 - Do not deploy, connect live providers, send email, consume paid AI, or mutate external accounts unless the user explicitly authorizes that step.
 
+## Every AI feature includes its prompt library entry
+
+Owner requirement, 9 December 2026: the owner must never add new feature prompts to the admin library manually. Updating the library is part of implementing and shipping every AI feature.
+
+- Before calling an AI feature complete, include each writing, planning, analysis, repair and critique template in `features/admin-console/agents.ts`, with its execution guide in `prompt-guides.ts`. This is the implementation agent's work, not an admin setup task for the owner.
+- Wire the entry to the actual model call through `runAgent` or the versioned prompt resolver. A catalog-only description that cannot affect execution is incomplete.
+- Give each template a stable key, compatible code version, editable base, workflow, real source locations, trigger, inputs, output and an explanation of generated context. Keep private brand/user inputs out of the stored base; add them per run.
+- Reuse prompt history, rollback, authorization, model constraints and output validation. Distinct repair/critique variants need their own entry when their base instructions differ.
+- Run `features/admin-console/prompt-inventory.test.ts` and the affected runtime tests. The build's test checks discover source prompts and reject missing/unknown entries. Do not disable those checks, pin the catalog to a fixed count, or leave registration as an owner follow-up.
+
 ## Shared code ownership
 
 - Foundation/integration owner: root configs, lockfile, dependency changes, shared result/error/env/logging contracts, generated database types, CI.
