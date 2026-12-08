@@ -32,6 +32,7 @@ forms and form_detail: read signup forms and the available definition for a know
 campaign_detail, flow_detail: inspect a known external ID returned by a tool, with id set. Never invent IDs.
 catalog: saved real product data, prices, links and bestsellers.
 inspiration: available, authorized reference subjects and each followed brand's stored email breakdown (cadence, offers, angles, design, what repeats, take-away); no competitor revenue or conversion data is available.
+For a chosen reference, call inspiration again with id set to its real UUID to read its authorized section layout (families, order, heights, purpose and style). Read this before claiming to follow a specific design. If the layout is unavailable, explain the gap and offer another reference or brand guidelines. Do not invent the source layout or copy competitor wording/assets.
 plan: saved latest strategy and planned emails.
 holidays: saved market and industry calendar plus the owner's events. Set question to JSON {from: YYYY-MM-DD, days: 1-62} for the requested planning window. Dates and lead times are opportunities, not mandatory promotions. If the country was inferred, ask the owner to correct the market when necessary.
 results: saved GROS campaign results (not all Klaviyo revenue).
@@ -88,7 +89,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-08.1',
+  version: '2026-12-08.2',
   purpose: 'copy',
   instructions: grosInstructions,
   usesBrandBook: true,

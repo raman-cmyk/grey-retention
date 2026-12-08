@@ -126,7 +126,7 @@ export function Conversation({
   home?: boolean
   draft?: string
   /** Retain the same durable chat and uploads inside the Campaigns dialog. */
-  embedded?: { base: string; title: string }
+  embedded?: { base: string; title: string; context?: string }
   intro?: ReactNode
 }) {
   const basePath = home ? '/home' : '/gros'
@@ -310,7 +310,13 @@ export function Conversation({
       (!(override ?? question).trim() && !files.length)
     )
       return
-    const text = (override ?? question).trim() || 'Analyze the attached files.'
+    const entered =
+      (override ?? question).trim() || 'Analyze the attached files.'
+    const context = !chat?.id && !override ? embedded?.context : undefined
+    const text =
+      context && !entered.startsWith(`${context}\n\n`)
+        ? `${context}\n\n${entered}`
+        : entered
     const attached = files.flatMap((f) =>
       f.id
         ? [{ id: f.id, name: f.name, bytes: f.bytes, mediaType: f.mediaType }]

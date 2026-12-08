@@ -30,6 +30,10 @@ import { toolSchemaView } from './tool-schema'
 import { draftToolNames } from '@/lib/providers/klaviyo/mcp-policy'
 import { z } from 'zod'
 import { planningKeyDates } from '@/features/plan/holidays/key-dates'
+import {
+  readReferenceRows,
+  toReferences
+} from '@/features/email/build/reference-source'
 
 type Db = SupabaseClient<Database>
 export interface GrosTools {
@@ -305,6 +309,41 @@ export function databaseGrosTools(
           note: 'Saved GROS-built emails only; sample rows are not real performance.'
         }
       case 'inspiration': {
+        if (tool.id) {
+          if (!z.uuid().safeParse(tool.id).success)
+            return {
+              error: 'Choose a reference ID from the authorized library.'
+            }
+          const now = Date.now()
+          const rows = await readReferenceRows(db, tenant, now, tool.id)
+          const reference = toReferences(rows, {
+            now,
+            timezone: 'UTC'
+          }).emails.find((e) => e.id === tool.id && !e.synthetic)
+          if (!reference)
+            return {
+              error:
+                'This reference layout is unavailable, hidden or no longer authorized. Choose another reference or create from brand guidelines.'
+            }
+          const layout = {
+            id: reference.id,
+            subject: reference.subject.slice(0, 300),
+            sections: reference.sections.slice(0, 40).map((s) => ({
+              type: s.blockType.slice(0, 60),
+              height: s.height,
+              purpose: s.purpose?.slice(0, 80) ?? null,
+              styles: s.styles?.slice(0, 2).map((v) => v.slice(0, 32)) ?? []
+            })),
+            note: 'Authorized layout only, in top-to-bottom order. Rebuild with this brand’s own assets and fresh copy. Competitor words, images and private storage paths are not provided.'
+          }
+          if (JSON.stringify(layout).length > 9000)
+            layout.sections = layout.sections.map((s) => ({
+              ...s,
+              purpose: s.purpose?.slice(0, 20) ?? null,
+              styles: s.styles.slice(0, 1).map((v) => v.slice(0, 20))
+            }))
+          return layout
+        }
         const [r, brands] = await Promise.all([
           conversationReferenceChoices(db, tenant),
           followedBrandBreakdowns(db, tenant)
@@ -326,7 +365,19 @@ export function databaseGrosTools(
           .order('created_at', { ascending: false })
           .limit(1)
         if (r.error) throw new Error('plan_unavailable')
-        return r.data
+        return (r.data ?? []).map((row) => {
+          const sample =
+            (row.plan as { sample?: unknown } | null)?.sample === true ||
+            (row.pulse as { sample?: unknown } | null)?.sample === true
+          return sample
+            ? {
+                id: row.id,
+                state: row.state,
+                sample: true,
+                note: 'This legacy plan is example data, not this brand’s products, dates or results. Read workspace, catalog, audiences, holidays and real campaign history to plan for this brand.'
+              }
+            : row
+        })
       }
       case 'campaigns':
         return summarizeKlaviyo(

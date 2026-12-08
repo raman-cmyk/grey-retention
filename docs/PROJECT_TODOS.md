@@ -242,4 +242,4 @@ Owner authorized implementation on the actual website after reviewing the protot
 - [x] Sequence planning collects launch type, product, date, offer, audience and assets before proposing preparation, launch and follow-up.
 - [x] Inline structured choices and plan cards in chat; select references, let GROS choose, or create from brand guidelines.
 - [x] Keep file attachments, real saved conversations, editable saved work and confirmed Klaviyo draft export.
-- [ ] Complete publication and live UI verification after automated authorization, persistence, failure and desktop-interaction checks. Retain all sending and QA guards.
+- [x] Publish and verify the live desktop page, all three planning modals, selected dates, format filters and authorized reference previews. Retain all sending and QA guards.
