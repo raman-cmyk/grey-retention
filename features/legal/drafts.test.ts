@@ -2,12 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  legalDraftsOn,
-  missingFields,
-  operator,
-  termsDraft
-} from './drafts'
+import { legalDraftsOn, missingFields, operator, termsDraft } from './drafts'
 
 /** POLICY-DRAFT: the Terms draft states only confirmed facts and stays hidden. */
 const everyWord = (d: typeof termsDraft) =>

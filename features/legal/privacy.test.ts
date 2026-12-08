@@ -34,9 +34,8 @@ describe('the published Privacy Policy (PRIVACY-PUBLISH)', () => {
   })
 
   it('is public: shown without a switch, not hidden from search, not guarded by sign-in', async () => {
-    const { default: Page, metadata } = await import(
-      '@/app/(auth)/privacy/page'
-    )
+    const { default: Page, metadata } =
+      await import('@/app/(auth)/privacy/page')
     expect(Page().props.draft).toBe(privacyPolicy)
     expect(metadata.robots).toBeUndefined()
     expect(readFileSync('proxy.ts', 'utf8')).not.toMatch(/\/privacy/)
