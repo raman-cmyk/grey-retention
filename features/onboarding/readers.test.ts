@@ -140,8 +140,34 @@ describe('runSourceReadings', () => {
     // By default the run claims them itself, as the worker.
     const plain = database([])
     await runSourceReadings(plain.db, noBooks)
-    expect(plain.calls[0]).toEqual({ name: 'claim_brand_book_write', args: {} })
+    // BRAND-FRESH-001: first the reads due again are queued, then the rewrites.
+    expect(plain.calls[0]).toEqual({
+      name: 'queue_brand_refresh',
+      args: { lim: 25 }
+    })
+    expect(plain.calls[1]).toEqual({ name: 'claim_brand_book_write', args: {} })
     expect(calls.map((c) => c.name)).not.toContain('claim_brand_book_write')
+  })
+
+  it('queues the reads due again before it claims any, and goes on when that fails', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const order: string[] = []
+    const { db } = database(['j1'])
+    const run = await runSourceReadings(db, {
+      ...noBooks,
+      rewrites: async () => order.push('rewrites'),
+      refresh: async () => {
+        order.push('refresh')
+        throw new Error('down')
+      },
+      read: async () => {
+        order.push('read')
+        return 'read' as const
+      }
+    })
+    expect(order).toEqual(['refresh', 'rewrites', 'read'])
+    expect(run).toEqual({ state: 'done', reads: 1, failed: 0, paused: 0 })
   })
 
   it('asks the Brand strategist once, after the reads, when its call still ends inside the route (ONB-106c)', async () => {
