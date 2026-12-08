@@ -328,14 +328,12 @@ export function databaseGrosTools(
           const layout = {
             id: reference.id,
             subject: reference.subject.slice(0, 300),
-            sections: reference.sections
-              .slice(0, 40)
-              .map((s) => ({
-                type: s.blockType.slice(0, 60),
-                height: s.height,
-                purpose: s.purpose?.slice(0, 80) ?? null,
-                styles: s.styles?.slice(0, 2).map((v) => v.slice(0, 32)) ?? []
-              })),
+            sections: reference.sections.slice(0, 40).map((s) => ({
+              type: s.blockType.slice(0, 60),
+              height: s.height,
+              purpose: s.purpose?.slice(0, 80) ?? null,
+              styles: s.styles?.slice(0, 2).map((v) => v.slice(0, 32)) ?? []
+            })),
             note: 'Authorized layout only, in top-to-bottom order. Rebuild with this brand’s own assets and fresh copy. Competitor words, images and private storage paths are not provided.'
           }
           if (JSON.stringify(layout).length > 9000)
