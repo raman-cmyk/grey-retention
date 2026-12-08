@@ -96,3 +96,36 @@ test('the super admin reads AI cost and Klaviyo health and sets the cap', async 
     page.getByRole('table', { name: 'Klaviyo switches' })
   ).toBeVisible()
 })
+
+// ADM-SUPPORT: the admin opens a store as support, sees the banner inside
+// the app, ends the visit and finds it on the store page and in the log.
+test('the admin visits a store as support and ends the visit', async ({
+  page
+}, info) => {
+  test.skip(info.project.name.includes('mobile'), 'desktop admin only')
+  await login(page, 'admin')
+  await page.goto('/admin/clients/00000000-0000-4000-8000-000000000102')
+  await page.getByText('Open as support').click()
+  await page.getByLabel('Why (the store sees this)').fill('Check the drafts')
+  await page.getByRole('button', { name: 'Open the store' }).click()
+  const banner = page.getByRole('region', { name: 'GROS support visit' })
+  await expect(banner).toContainText(
+    'You are inside Isolation Fixture as GROS support until'
+  )
+  await banner.getByRole('button', { name: 'End my visit' }).click()
+  await expect(page).toHaveURL(
+    /\/admin\/clients\/00000000-0000-4000-8000-000000000102$/
+  )
+  const visits = page.getByRole('table', { name: 'Support visits' })
+  await expect(visits.getByText('Check the drafts').first()).toBeVisible()
+  await expect(visits.getByText(/^Ended/).first()).toBeVisible()
+  await page.goto('/admin/log?store=00000000-0000-4000-8000-000000000102')
+  await expect(
+    page
+      .getByRole('table', { name: 'Admin log' })
+      .getByText(
+        'Opened Isolation Fixture as support for 1 hour: Check the drafts'
+      )
+      .first()
+  ).toBeVisible()
+})

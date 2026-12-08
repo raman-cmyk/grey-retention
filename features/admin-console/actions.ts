@@ -4,7 +4,11 @@ import { redirect } from 'next/navigation'
 import type { Route } from 'next'
 import { z } from 'zod'
 import type { ActionResult } from '@/components/gros/action'
-import { requireRequestContext } from '@/features/auth/application/request-context'
+import { cookies } from 'next/headers'
+import {
+  activeTenantCookieName,
+  requireRequestContext
+} from '@/features/auth/application/request-context'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
 import { adminRoleLabel, refusal, storeRoleLabel } from './words'
@@ -339,4 +343,67 @@ export async function setAiDailyCap(
     `Saved. GROS's own AI now stops at $${(cap / 1_000_000).toFixed(2)} a day.`,
     ['/admin/ai']
   )
+}
+
+/**
+ * ADM-SUPPORT: opens the store as GROS support for 1, 4 or 24 hours, then
+ * switches the app to it. The visit acts as Staff and ends by itself.
+ */
+export async function startSupport(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      store: id,
+      hours: z.coerce
+        .number()
+        .refine((h) => [1, 4, 24].includes(h), 'Choose how long.'),
+      reason: z
+        .string()
+        .trim()
+        .min(3, 'Say why, so the store can see it.')
+        .max(300, 'Keep the reason under 300 letters.')
+    })
+    .safeParse({
+      store: form.get('store'),
+      hours: form.get('hours'),
+      reason: text(form, 'reason')
+    })
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the visit.' }
+  const answer = await call('admin_start_support', v.data, [
+    `/admin/clients/${v.data.store}`
+  ])
+  if (answer.error) return { error: answer.error }
+  const ends = Date.parse(String(answer.data))
+  const seconds = Number.isNaN(ends)
+    ? v.data.hours * 60 * 60
+    : Math.ceil((ends - Date.now()) / 1000)
+  const jar = await cookies()
+  jar.set(activeTenantCookieName, v.data.store, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: Math.max(60, seconds)
+  })
+  redirect('/home')
+}
+
+/** ADM-SUPPORT: ends the admin's own visit and goes back to the store page. */
+export async function endSupport(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const store = id.safeParse(form.get('store'))
+  if (!store.success) return { error: 'Reload the page and try again.' }
+  const answer = await call('admin_end_support', { store: store.data }, [
+    `/admin/clients/${store.data}`
+  ])
+  if (answer.error) return { error: answer.error }
+  const jar = await cookies()
+  if (jar.get(activeTenantCookieName)?.value === store.data)
+    jar.delete(activeTenantCookieName)
+  redirect(`/admin/clients/${store.data}` as Route)
 }

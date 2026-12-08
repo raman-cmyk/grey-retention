@@ -264,3 +264,20 @@ export const readAiUsage = (days: number) =>
   call(aiUsageSchema, (db) => db.rpc('admin_ai_usage', { days }))
 export const readKlaviyoHealth = () =>
   call(klaviyoHealthSchema, (db) => db.rpc('admin_klaviyo_health'))
+
+export const supportVisitsSchema = z.array(
+  z.object({
+    id: z.uuid(),
+    admin: z.string().nullable(),
+    mine: z.boolean(),
+    reason: z.string(),
+    startsAt: z.string(),
+    endsAt: z.string(),
+    endedAt: z.string().nullable(),
+    open: z.boolean()
+  })
+)
+export type SupportVisits = z.infer<typeof supportVisitsSchema>
+
+export const readSupportVisits = (store: string) =>
+  call(supportVisitsSchema, (db) => db.rpc('admin_support_visits', { store }))
