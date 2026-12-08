@@ -200,3 +200,79 @@ test('the super admin edits agent instructions and goes back to code', async ({
       .first()
   ).toBeVisible()
 })
+
+// ADM-PLANS: the super admin creates a plan, puts a new store on it in a
+// trial, marks it paying, and finds it all in the admin log.
+test('the super admin makes a plan and puts a store on it', async ({
+  page
+}, info) => {
+  test.skip(info.project.name.includes('mobile'), 'desktop admin only')
+  const tag = `${Date.now().toString(36)}${info.workerIndex}`
+  await login(page, 'admin')
+  await page
+    .getByRole('navigation', { name: 'Admin' })
+    .getByRole('link', { name: 'Plans and billing' })
+    .click()
+  await expect(page.getByRole('table', { name: 'Store plans' })).toBeVisible()
+
+  // The form is closed until asked.
+  await expect(page.getByLabel('Price in US dollars')).toBeHidden()
+  await page.getByText('Create a plan').click()
+  await page.getByLabel('Name', { exact: true }).fill(`Plan ${tag}`)
+  await page.getByLabel('Price in US dollars').fill('49')
+  await page.getByLabel('Emails a cycle (empty: no limit)').fill('8')
+  await page.getByLabel('Trial days (0: no trial)').fill('14')
+  await page.getByLabel('AI budget a cycle, US dollars').fill('5')
+  await page.getByLabel('Daily AI cap, US dollars').fill('0.50')
+  await page.getByRole('button', { name: 'Create plan' }).click()
+  await expect(page.getByText(`Created Plan ${tag}.`)).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('table', { name: 'Plans' }).getByText(`Plan ${tag}`)
+  ).toBeVisible()
+
+  // A new store goes on the plan, in a trial.
+  await page.goto('/admin/clients')
+  await page.getByText('Create a store').click()
+  await page.getByLabel('Store name').fill(`Plan Store ${tag}`)
+  await page
+    .getByLabel('Store address (letters, numbers and hyphens)')
+    .fill(`plan-${tag}`)
+  await page.getByLabel("Owner's email").fill('owner@grey-retention.test')
+  await page.getByRole('button', { name: 'Create store' }).click()
+  await expect(page).toHaveURL(/\/admin\/clients\/[0-9a-f-]+\?created=1/, {
+    timeout: 15_000
+  })
+  const card = page.getByRole('region', { name: 'Plan and billing' })
+  await card.getByText('Change plan').click()
+  await card.getByLabel('Plan', { exact: true }).selectOption({
+    label: `Plan ${tag}: $49.00 every 30 days, 14-day trial`
+  })
+  await card.getByLabel('Billing status', { exact: true }).selectOption('trial')
+  page.once('dialog', (d) => d.accept())
+  await card.getByRole('button', { name: 'Start this plan now' }).click()
+  await expect(
+    page.getByText('Saved. A new cycle started now with this plan’s limits.')
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('region', { name: 'Plan and billing' }).getByText('0 of 8')
+  ).toBeVisible()
+
+  // Then it pays.
+  await card.getByText('Change billing status').click()
+  await card.getByLabel('New billing status').selectOption('paying')
+  page.once('dialog', (d) => d.accept())
+  await card.getByRole('button', { name: 'Save status' }).click()
+  await expect(page.getByText('Billing status saved.')).toBeVisible()
+
+  await page.goto('/admin/log')
+  const log = page.getByRole('table', { name: 'Admin log' })
+  await expect(log.getByText(`Created the plan Plan ${tag}`)).toBeVisible()
+  await expect(
+    log.getByText(`Put Plan Store ${tag} on Plan ${tag}, trial for 14 days`)
+  ).toBeVisible()
+  await expect(
+    log.getByText(`Set Plan Store ${tag}’s billing to paying`)
+  ).toBeVisible()
+})
