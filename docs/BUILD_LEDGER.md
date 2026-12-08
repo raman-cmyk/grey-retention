@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Competitor page simplification
+
+| Task         | Owner | Status | Scope                                                                   |
+| ------------ | ----- | ------ | ----------------------------------------------------------------------- |
+| GROS-INS-012 | Codex | review | Remove introductory copy and move visual brand management into a modal. |
+
 ## Current naming update
 
 | Task         | Owner | Status | Scope                                                                                                 |
@@ -5598,3 +5604,10 @@ HOME-CHAT-001 automation visual verification: 68 focused Home/chat/follow/naviga
 - Next consumer: none.
 
 HOME-CHAT-001 release authorization and integration (8 Dec): owner explicitly approved pushing this design to the actual GROS app. Merged current main a97b73c5, preserving Competitors naming and the newer /gros?ask= draft-prefill behavior. The Home calendar component/endpoint/tests and their legacy read-model additions are removed from the final release because the owner removed that direction; preview history remains in local commits only. The ignored preview route was moved out of the app before the release build. Production build/TypeScript, complete formatting and lint passed. Full suite: 5,719 passed, 35 skipped, one unchanged local HTTPS connection-test timeout in features/design-engine/photos.test.ts. Local git push lacked HTTPS credentials; publication proceeds through the connected, owner-authorized GitHub account with a single final-tree release commit. No migration, dependency, paid call, live sending or provider lock change.
+
+### 2026-12-08 — GROS-INS-012 — Compact competitor page and brand manager
+
+- Status: review. Branch: `codex/competitor-brands-modal`.
+- Removed the email-idea headline, its supporting sentence, and the followed-brand explanation. Tabs and filters lead the page. A compact brand-logo stack and plus control open Manage brands in a native modal beside the tabs. Existing follow/unfollow actions, owner permissions, limits and feedback are retained.
+- The modal supports Escape, backdrop dismissal, native background isolation and focus return, scroll locking, and preservation of an unfinished website entry. A view-emails link closes it. Small brand logos support the toolbar and management rows; cached image failures now reach the initials fallback after hydration. No schema, provider, permission or sending changes.
+- Verification: 103 Inspiration unit/component tests passed. A local Chromium check of the actual page with synthetic data passed at 1440px and 375px: open/close/Escape/backdrop, background focus isolation, focus return, scroll restoration, retained input, existing controls and no horizontal overflow. Desktop and phone screenshots inspected. Lint, typecheck, formatting and production build passed. The temporary fixture route is removed before publication.
