@@ -1473,18 +1473,14 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
     expect(
       within(brand).getByRole('button', { name: /^Earlier view:/ })
     ).toBeDisabled()
-    // Uploads are not shown here; each brand has its Ask GROS button.
+    // Uploads are not shown here; the owner can write the report now.
     expect(
       screen.queryByRole('region', { name: 'Emails you added' })
     ).not.toBeInTheDocument()
-    const ask = within(brand).getByRole('link', {
-      name: 'Ask GROS about Northwind'
-    })
-    const asked = new URL(ask.getAttribute('href')!, 'https://app.test')
-    expect(asked.pathname).toBe('/gros')
-    expect(asked.searchParams.get('ask')).toMatch(
-      /^Break down Northwind's emails \(northwind\.example\) for me:/
-    )
+    expect(
+      within(brand).getByRole('button', { name: 'Update report: Northwind' })
+    ).toBeInTheDocument()
+    expect(within(brand).queryByRole('link', { name: /Ask GROS/ })).toBeNull()
   })
 
   it('says when a brand has no breakdown or no emails yet, never a sample as real', () => {
@@ -1510,8 +1506,17 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
       />
     )
     expect(region('Northwind')).toHaveTextContent(
-      'The breakdown of how this brand emails is written once its emails are read.'
+      'No report on this brand yet. Write report now to get it straight away'
     )
+    expect(
+      within(region('Northwind')).getByRole('button', {
+        name: 'Write report now: Northwind'
+      })
+    ).toBeInTheDocument()
+    // No emails yet: nothing to write a report from.
+    expect(
+      within(region('Quiet')).queryByRole('button', { name: /report/ })
+    ).toBeNull()
     const quiet = region('Quiet')
     expect(quiet).toHaveTextContent(
       'Requested: we are subscribing to its emails'

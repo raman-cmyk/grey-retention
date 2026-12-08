@@ -5,7 +5,7 @@ vi.mock('server-only', () => ({}))
 
 import { NextRequest } from 'next/server'
 import { breakdownTopics } from './breakdown'
-import { isDue, runBreakdowns } from './breakdown-run'
+import { isDue, runBreakdowns, writeBreakdownNow } from './breakdown-run'
 
 const now = Date.parse('2026-12-07T12:00:00Z')
 const day = 86_400_000
@@ -218,6 +218,105 @@ describe('runBreakdowns (INS-BRK-001)', () => {
       }
     } as never
     expect(await runBreakdowns(broken, { env: offline })).toEqual({
+      state: 'failed',
+      code: 'boom'
+    })
+  })
+})
+
+describe('writeBreakdownNow: Write report now (INS-BRK-001)', () => {
+  const offline = {
+    AI_DEFAULT_PROVIDER: 'fake',
+    SITE_READER_MODE: 'sample'
+  } as unknown as NodeJS.ProcessEnv
+  const live = {
+    ...offline,
+    AI_DEFAULT_PROVIDER: 'gemini',
+    GEMINI_API_KEY: 'k'
+  } as NodeJS.ProcessEnv
+  const stored = (daysAgo: number) => ({
+    capture_id: 'cap-1',
+    written_at: iso(daysAgo),
+    latest_email_at: iso(1),
+    source: 'ai',
+    logo_checked_at: null
+  })
+
+  it('writes a brand that is not due yet, with the AI when it is live', async () => {
+    // Written 6 hours ago: the hourly run would wait; the button does not.
+    const { db, rpc } = fakeDb({
+      ...tables(),
+      competitor_breakdowns: [stored(0.25)]
+    })
+    const answer = Object.fromEntries([
+      ['headline', 'A discount-led sender.'],
+      ...breakdownTopics.map((t) => [t, `Line about ${t}.`])
+    ])
+    const ai = vi.fn(async () => ({ ok: true, content: answer }) as never)
+    expect(
+      await writeBreakdownNow(db, 'cap-1', { env: live, now: () => now, ai })
+    ).toEqual({ state: 'written', source: 'ai' })
+    expect(ai).toHaveBeenCalledOnce()
+    expect(rpc.mock.calls[0]![0]).toBe('save_competitor_breakdown')
+    expect(rpc.mock.calls[0]![1]).toMatchObject({
+      capture: 'cap-1',
+      source: 'ai'
+    })
+  })
+
+  it('writes from the numbers without live AI, and never sends a sample brand to it', async () => {
+    const offlineRun = fakeDb(tables())
+    expect(
+      await writeBreakdownNow(offlineRun.db, 'cap-1', {
+        env: offline,
+        now: () => now
+      })
+    ).toEqual({ state: 'written', source: 'facts' })
+    const sample = fakeDb(tables(true))
+    const unused = vi.fn()
+    expect(
+      await writeBreakdownNow(sample.db, 'cap-1', {
+        env: live,
+        now: () => now,
+        ai: unused
+      })
+    ).toEqual({ state: 'written', source: 'facts' })
+    expect(unused).not.toHaveBeenCalled()
+  })
+
+  it('keeps a report written minutes ago, says when there are no emails, and never throws', async () => {
+    const fresh = fakeDb({
+      ...tables(),
+      competitor_breakdowns: [stored(5 / (24 * 60))]
+    })
+    const ai = vi.fn()
+    expect(
+      await writeBreakdownNow(fresh.db, 'cap-1', {
+        env: live,
+        now: () => now,
+        ai
+      })
+    ).toEqual({ state: 'fresh' })
+    expect(ai).not.toHaveBeenCalled()
+    expect(fresh.rpc).not.toHaveBeenCalled()
+    const empty = fakeDb({ ...tables(), competitor_emails: [] })
+    expect(
+      await writeBreakdownNow(empty.db, 'cap-1', {
+        env: offline,
+        now: () => now
+      })
+    ).toEqual({ state: 'no_emails' })
+    expect(empty.rpc).not.toHaveBeenCalled()
+    const unknown = fakeDb({ ...tables(), competitor_captures: [] })
+    expect(
+      await writeBreakdownNow(unknown.db, 'cap-1', { env: offline })
+    ).toEqual({ state: 'failed', code: 'brand_unknown' })
+    const broken = {
+      from: () => {
+        throw Object.assign(Error(), { code: 'boom' })
+      }
+    } as never
+    expect(await writeBreakdownNow(broken, 'cap-1', { env: offline })).toEqual({
       state: 'failed',
       code: 'boom'
     })

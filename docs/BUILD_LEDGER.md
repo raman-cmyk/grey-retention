@@ -5564,3 +5564,14 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Logos (8 Dec, owner: logos not pulling properly): the stored logo is read only by the hourly run, only with `SITE_READER_MODE=live`, and only as PNG, JPEG or GIF (the email rule), so many brands (SVG or WebP logos) had none. `BrandLogo` (`features/inspiration/brand-logo.tsx`, client) now falls back in the browser: stored logo, else the brand's site icon from Google's public icon service (only the brand's website is sent, no referrer; a blank globe under 32 px is skipped), else the first letter. A logo that fails to load moves on to the next.
 - Known issues: the workspace's uploaded emails are no longer shown on Inspiration's Your competitors tab (they stay in the email library). The Google icon service could not be reached from the build sandbox, so its behaviour on the live app is checked only by unit tests. The answer's quality depends on the live AI provider; with the fake provider GROS answers from fixtures.
 - Next consumer: none.
+
+### 2026-12-08 — INS-BRK-001 — Write report now instead of Ask GROS
+
+- Status: review
+- Branch/worktree: claude/project-thread-cc6mw0
+- Commit(s): see the pull request
+- Changed contracts: the owner (8 Dec) did not want Ask GROS on each competitor: a newly onboarded client should get the report as soon as emails arrive, not after the scheduled wait. The Ask GROS link is replaced by an owner-only **Write report now** button (**Update report** once one exists) on each followed brand with emails. Server action `writeReportNow` (`features/inspiration/actions.ts`): owner only; the brand must be one this workspace follows (read with the owner's own rights), then `writeBreakdownNow(service, captureId)` in `breakdown-run.ts` writes that brand's report straight away, whether or not the hourly run would find it due (same work: AI when live and the brand is real, else from the numbers; logo every 30 days). A report written in the last 10 minutes is kept (`onDemandEveryMinutes`), so repeated clicks never pay twice. `runBreakdowns` now shares `writeBrand` and `brandsById` with it. The Competitors page has `maxDuration = 60`. The `/gros?ask=` prefill and GROS's breakdown reading from the previous change stay.
+- Migrations: none.
+- Verification run: `pnpm verify`; the button clicked on the local stack with sample brands (answer seen under it).
+- Known issues: an email can only be used once the inbox tagging run has read it (its facts); until then the button says no emails are ready. The report is in words only when the platform's live AI is set in production; otherwise it is written from the numbers and says so. Calls to the action are not rate limited beyond the 10 minutes per brand.
+- Next consumer: none.
