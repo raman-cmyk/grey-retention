@@ -77,6 +77,9 @@ describe('start a reference replica', () => {
     const { rerender } = render(
       <ReferenceReplicaScreen reference={null} owner />
     )
+    expect(
+      screen.getByRole('heading', { name: 'This email is gone' })
+    ).toBeVisible()
     expect(screen.queryByRole('button')).toBeNull()
     rerender(<ReferenceReplicaScreen reference={reference} owner={false} />)
     expect(

@@ -29,10 +29,13 @@ export function ReferenceReplicaScreen({
           Back to Competitors
         </NavigationLink>
         {!reference ? (
-          <p role="alert">
-            This reference is unavailable or its brand is no longer followed.
-            Choose another email from Competitors.
-          </p>
+          <div role="alert" className="space-y-3">
+            <h2 className="text-lg font-semibold">This email is gone</h2>
+            <p>
+              This reference is unavailable or its brand is no longer followed.
+              Choose another email from Competitors.
+            </p>
+          </div>
         ) : (
           <div className="grid items-start gap-8 lg:grid-cols-2">
             <section
