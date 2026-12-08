@@ -110,7 +110,11 @@ async function candidates(db: Db): Promise<Candidate[]> {
     throw Object.assign(Error(), { code: 'subscriptions_unread' })
   // A workspace's own label for a brand is its data: it never goes into a
   // breakdown every follower reads.
-  const ids = [...new Set(subs.data.map((s) => s.capture_id))]
+  return brandsById(db, [...new Set(subs.data.map((s) => s.capture_id))])
+}
+
+/** The brands with these capture ids, with what is stored for each. */
+async function brandsById(db: Db, ids: string[]): Promise<Candidate[]> {
   const out: Candidate[] = []
   for (let i = 0; i < ids.length; i += 100) {
     const batch = ids.slice(i, i + 100)
@@ -222,6 +226,80 @@ async function brandLogo(
   }
 }
 
+type WriteContext = {
+  live: boolean
+  ai: (call: Parameters<typeof runAi>[0]) => ReturnType<typeof runAi>
+  /** The site reader's settings (the AI's come with `ai`). */
+  env?: NodeJS.ProcessEnv
+  now: () => number
+  deadline: number
+}
+
+/**
+ * Writes one brand's breakdown now, from its emails of the last 90 days:
+ * the AI's words when it is live and the brand is real, else the numbers'.
+ * With no email left, a stored breakdown is taken away. Throws a coded error.
+ */
+async function writeBrand(
+  db: Db,
+  brand: Candidate,
+  { live, ai, env, now, deadline }: WriteContext
+): Promise<'ai' | 'facts' | 'skipped'> {
+  const at = now()
+  const stats = breakdownStats(await brandEmails(db, brand.captureId, at), {
+    now: at
+  })
+  if (!stats) {
+    if (brand.stored) {
+      const cleared = await db.rpc('clear_competitor_breakdown', {
+        capture: brand.captureId
+      })
+      if (cleared.error) throw Object.assign(Error(), { code: 'clear_failed' })
+    }
+    return 'skipped'
+  }
+  let breakdown: Breakdown = factsBreakdown(stats)
+  let source: 'ai' | 'facts' = 'facts'
+  if (live && !brand.synthetic) {
+    const answer = await ai({
+      tenantId: null,
+      callerKey: `breakdown:${brand.captureId}`,
+      purpose: 'review',
+      request: breakdownRequest(brand.name, stats)
+    }).catch(() => null)
+    const checked = answer?.ok ? checkedBreakdown(answer.content) : null
+    if (checked) {
+      breakdown = checked
+      source = 'ai'
+    } else
+      logger.warn('Competitor breakdown AI answer not used', {
+        code: answer && !answer.ok ? answer.code : 'invalid_output'
+      })
+  }
+  const logoDue =
+    !brand.stored?.logoCheckedAt ||
+    now() - brand.stored.logoCheckedAt >= logoEveryDays * dayMs
+  const logo = logoDue
+    ? await brandLogo(
+        brand.domain,
+        env ?? process.env,
+        Math.min(deadline, now() + 8_000)
+      )
+    : { checked: false, url: null }
+  const saved = await db.rpc('save_competitor_breakdown', {
+    capture: brand.captureId,
+    breakdown: breakdown as unknown as Json,
+    source,
+    emails_read: stats.emails,
+    window_days: monthDays,
+    latest_email_at: new Date(brand.newestEmailAt ?? at).toISOString(),
+    logo_url: logo.url ?? '',
+    logo_checked: logo.checked
+  })
+  if (saved.error) throw Object.assign(Error(), { code: 'save_failed' })
+  return source
+}
+
 /** One run. Never throws. */
 export async function runBreakdowns(
   db: Db,
@@ -264,61 +342,18 @@ export async function runBreakdowns(
       brand.newestEmailAt = await newestEmail(db, brand.captureId)
       if (!isDue(brand, { now: now(), live })) continue
       due++
-      const at = now()
-      const stats = breakdownStats(await brandEmails(db, brand.captureId, at), {
-        now: at
+      const outcome = await writeBrand(db, brand, {
+        live,
+        ai,
+        env: options.env,
+        now,
+        deadline
       })
-      if (!stats) {
-        if (brand.stored) {
-          const cleared = await db.rpc('clear_competitor_breakdown', {
-            capture: brand.captureId
-          })
-          if (cleared.error)
-            throw Object.assign(Error(), { code: 'clear_failed' })
-        }
+      if (outcome === 'skipped') {
         skipped++
         continue
       }
-      let breakdown: Breakdown = factsBreakdown(stats)
-      let source: 'ai' | 'facts' = 'facts'
-      if (live && !brand.synthetic) {
-        const answer = await ai({
-          tenantId: null,
-          callerKey: `breakdown:${brand.captureId}`,
-          purpose: 'review',
-          request: breakdownRequest(brand.name, stats)
-        }).catch(() => null)
-        const checked = answer?.ok ? checkedBreakdown(answer.content) : null
-        if (checked) {
-          breakdown = checked
-          source = 'ai'
-          viaAi++
-        } else
-          logger.warn('Competitor breakdown AI answer not used', {
-            code: answer && !answer.ok ? answer.code : 'invalid_output'
-          })
-      }
-      const logoDue =
-        !brand.stored?.logoCheckedAt ||
-        now() - brand.stored.logoCheckedAt >= logoEveryDays * dayMs
-      const logo = logoDue
-        ? await brandLogo(
-            brand.domain,
-            options.env ?? process.env,
-            Math.min(deadline, now() + 8_000)
-          )
-        : { checked: false, url: null }
-      const saved = await db.rpc('save_competitor_breakdown', {
-        capture: brand.captureId,
-        breakdown: breakdown as unknown as Json,
-        source,
-        emails_read: stats.emails,
-        window_days: monthDays,
-        latest_email_at: new Date(brand.newestEmailAt ?? at).toISOString(),
-        logo_url: logo.url ?? '',
-        logo_checked: logo.checked
-      })
-      if (saved.error) throw Object.assign(Error(), { code: 'save_failed' })
+      if (outcome === 'ai') viaAi++
       written++
     }
     const run = {
@@ -334,6 +369,67 @@ export async function runBreakdowns(
   } catch (error) {
     const code = (error as { code?: string }).code ?? 'breakdown_run_error'
     logger.error('Competitor breakdown run failed', { code })
+    return { state: 'failed', code }
+  }
+}
+
+/** A report written on demand is not written again within this time. */
+export const onDemandEveryMinutes = 10
+
+export type BreakdownNow =
+  | { state: 'written'; source: 'ai' | 'facts' }
+  | { state: 'no_emails' }
+  | { state: 'fresh' }
+  | { state: 'failed'; code: string }
+
+/**
+ * Writes one followed brand's breakdown now (the owner's Write report now
+ * button, 8 Dec): the same work as the scheduled run, for that brand only,
+ * whether or not it is due. The caller has checked that the workspace
+ * follows the brand. A report written in the last `onDemandEveryMinutes`
+ * is kept, so repeated clicks never pay for the AI twice. Never throws.
+ */
+export async function writeBreakdownNow(
+  db: Db,
+  captureId: string,
+  options: {
+    env?: NodeJS.ProcessEnv
+    now?: () => number
+    ai?: (call: Parameters<typeof runAi>[0]) => ReturnType<typeof runAi>
+  } = {}
+): Promise<BreakdownNow> {
+  const now = options.now ?? Date.now
+  const deadline = now() + runBudgetMs
+  const env = cappedAiEnv('review', options.env ?? process.env, callTimeoutMs)
+  const live = aiSetup('review', env).provider !== 'fake'
+  let ledger: SupabaseBudgetLedger | null = null
+  const ai =
+    options.ai ??
+    ((call: Parameters<typeof runAi>[0]) =>
+      runAi(call, { ledger: (ledger ??= new SupabaseBudgetLedger(db)), env }))
+  try {
+    const [brand] = await brandsById(db, [captureId])
+    if (!brand) return { state: 'failed', code: 'brand_unknown' }
+    if (
+      brand.stored &&
+      now() - brand.stored.writtenAt < onDemandEveryMinutes * 60_000
+    )
+      return { state: 'fresh' }
+    brand.newestEmailAt = await newestEmail(db, captureId)
+    // No email with facts yet: nothing to write (a stored one is cleared).
+    const outcome = await writeBrand(db, brand, {
+      live,
+      ai,
+      env: options.env,
+      now,
+      deadline
+    })
+    if (outcome === 'skipped') return { state: 'no_emails' }
+    logger.info('Competitor breakdown written on demand', { source: outcome })
+    return { state: 'written', source: outcome }
+  } catch (error) {
+    const code = (error as { code?: string }).code ?? 'breakdown_now_error'
+    logger.error('Competitor breakdown on demand failed', { code })
     return { state: 'failed', code }
   }
 }

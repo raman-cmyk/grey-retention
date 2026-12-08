@@ -9,6 +9,8 @@ import { libraryScratchOn } from '@/features/email/build/scratch-switch'
 import { InspirationScreen } from '@/features/competitors/inspiration/screen'
 
 export const metadata: Metadata = { title: 'Competitors' }
+// Write report now waits for one AI call and the brand's logo.
+export const maxDuration = 60
 
 /**
  * Competitors (UI-INSa): replaces the old library of inspirations.

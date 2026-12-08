@@ -7,6 +7,8 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { setBrandHidden } from '@/features/brand/onboarding/suggested-competitors'
 import { defaultBrandPresentation } from '@/lib/branding/presentation'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
+import { onDemandEveryMinutes, writeBreakdownNow } from './breakdown-run'
 
 /**
  * The brand's name, for the answer only: never trusted for anything and
@@ -60,4 +62,68 @@ export async function hideBrand(
   return {
     message: `Hidden. ${defaultBrandPresentation.assistantName} won’t suggest ${brand} again.`
   }
+}
+
+const reportForm = z.object({
+  domain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3)
+    .max(253)
+    .regex(/^[a-z0-9.-]+$/),
+  name: z.unknown().optional().transform(answerName)
+})
+
+/**
+ * Write report now (INS-BRK-001, owner's ask of 8 Dec): writes the report
+ * on one followed brand straight away instead of waiting for the hourly
+ * run. Owner only, as it can use the platform's AI. The brand must be one
+ * this workspace follows, read with the owner's own rights; only then is
+ * the shared report written with the service role.
+ */
+export async function writeReportNow(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const context = await requireRequestContext('client')
+  if (context.tenantRole !== 'owner')
+    return { error: 'Only the workspace owner can write a report.' }
+  const parsed = reportForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success) return { error: 'Reload the page and try again.' }
+  const db = await createClient()
+  const service = createServiceClient()
+  if (!db || !service || process.env.AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  const followed = await db
+    .from('competitor_subscriptions')
+    .select('capture_id,competitor_captures!inner(domain)')
+    .eq('tenant_id', context.tenantId)
+    .eq('active', true)
+    .eq('competitor_captures.domain', parsed.data.domain)
+    .limit(1)
+  if (followed.error)
+    return { error: 'The report could not be written. Try again in a minute.' }
+  const capture = followed.data?.[0]?.capture_id
+  if (!capture)
+    return { error: 'You no longer follow this brand. Open Competitors again.' }
+  const brand = parsed.data.name || parsed.data.domain
+  const result = await writeBreakdownNow(service, capture)
+  revalidatePath('/inspiration')
+  if (result.state === 'written')
+    return {
+      message:
+        result.source === 'ai'
+          ? `Report on ${brand} written.`
+          : `Report on ${brand} written from the numbers. ${defaultBrandPresentation.assistantName} words it once its AI is switched on.`
+    }
+  if (result.state === 'fresh')
+    return {
+      message: `The report on ${brand} was written in the last ${onDemandEveryMinutes} minutes. It is up to date.`
+    }
+  if (result.state === 'no_emails')
+    return {
+      error: `No emails from ${brand} are ready yet. Each email is read a few minutes after it arrives. Try again soon.`
+    }
+  return { error: 'The report could not be written. Try again in a minute.' }
 }
