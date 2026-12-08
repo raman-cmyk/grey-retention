@@ -112,7 +112,7 @@ export function emailOffers(input: {
       )
     const condition =
       ['shipping', 'gift'].includes(kind) && minimum
-        ? `Orders ${minimum[1] ? 'over' : 'of'} ${(minimum[1] ?? minimum[2])!.replace(/\s+/g, '')}${minimum[2] ? '+' : ''}`
+        ? `Order threshold ${(minimum[1] ?? minimum[2])!.replace(/\s+/g, '').replace(/\d+(?:\.\d{1,2})?/, (n) => String(Number(n)))}`
         : ['percent', 'amount', 'bogo'].includes(kind)
           ? (scope
               ?.toLowerCase()
@@ -165,7 +165,11 @@ export function emailOffers(input: {
       kind: 'gift',
       regex:
         /\bfree\s+(?!shipping\b|delivery\b|returns?\b|gift\b)([a-z][a-z0-9 &-]{1,45}?)\s+(?:with|on)\s+(?:any\b|every\b|your\b|orders?\b|purchase\b)/gi,
-      label: (m) => `Free ${m[1]!.trim()}`
+      label: (m) =>
+        `Free ${m[1]!
+          .trim()
+          .toLowerCase()
+          .replace(/\bfull[ -]+size\b/g, 'full-size')}`
     },
     {
       kind: 'bogo',
