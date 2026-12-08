@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Home quality audit
+
+| Task             | Owner | Status | Scope                                                                           |
+| ---------------- | ----- | ------ | ------------------------------------------------------------------------------- |
+| HOME-QUALITY-001 | Codex | review | Home draft preservation, reporting accuracy, bounded setup and recovery states. |
+
 ## Campaigns workspace
 
 | Task         | Owner | Status | Scope                                                                                                                |
@@ -5645,8 +5651,14 @@ GROS-CAM-001 selected-design integration: GROS can now read a chosen inspiration
 
 GROS-CAM-001 free-form context: a new Campaigns chat also carries its selected month or single day, or asks for confirmation of the sequence launch date, when the owner types directly instead of using the guided action. A retry keeps exactly the same saved request key and does not duplicate the context. Normal Ask GROS and Home conversations retain their existing behavior. Added a component test covering the day, retry payload and in-modal chat address.
 
+### HOME-QUALITY-001 — Home quality audit (8 Dec 2026)
+
+Status: in progress. Task owner: Codex. Scope: features/home, Home preset handling in features/gros/conversation, additive sent-window reader in features/results, related tests and these task documents. Audit and fix draft replacement, unbounded setup briefs, send-window accuracy, source failure isolation and recovery/empty-state usability. Preserve Campaigns integration. No migration, paid AI or provider writes.
+
 ### 2026-12-08 — GROS-CAM-002 — Sequence chooser and design search
 
 - Status: in progress. Branch: `codex/gros-sequences-and-design-search`. Owner asks to remove month planning, give launch sequences a dedicated chooser and place a real campaign-design search at the bottom. Preserve the calendar and saved campaign work. Owned paths: Campaigns route, campaign-workspace, campaigns CSS and tests; no migration or provider changes.
 
 GROS-CAM-002 handoff — Status: review. Removed the month-planning UI and mode; retained calendar month navigation and single-day planning. Added a dedicated four-choice launch section with suggested preparation/launch/follow-up stages. A selected purpose survives modal navigation and reaches both guided and free-form GROS chat. Added bottom design search over real, recent tagged emails in the workspace’s followed competitor library, respecting hidden brands, human curation and membership. Search ranks at most 400 metadata rows, loads only six matching previews and opens GROS with the exact chosen reference. No synthetic results or claimed competitor performance. The selected-design reader rechecks authorization on use. Search loading, stale responses, failures and empty states are handled. No schema migration, provider write, send or paid model test. Verification: 37 Campaigns tests passed; changed-file lint, TypeScript and production build passed. Desktop/mobile browser journey updated for the four sequence choices, absence of month planning, search and date-click flow. Required CI and deployment verification follow.
+
+HOME-QUALITY-001 handoff — Status: review. Preserved the approved Home layout. Setup and quick starters now protect existing composer text and file-only drafts; replacing text is explicit and attachments remain intact. Setup briefs stay below the assistant input limit. Home reads genuine confirmed sends by sent_at inside the trailing 30 days before applying its 200-row cap, independent of draft creation order. Failed source reads/curation fail closed per brand and retain usable sources. Added in-place read retries, an actionable compact empty-results state, links to real campaign detail routes, honest unreported values and clearer setup-only wording. Increased the starter close target and restores trigger focus. Additive results reader reuses the unchanged stored-result mapping; no schema or shared contract change. No provider writes, sends or paid model calls. Integrated main #741 without replacing its Campaigns work. Verification: 100 scoped tests passed, lint and production build/typecheck passed. Local full run: 5,762 passed, 35 skipped; the pre-existing real TCP/TLS photo test timed out, and the temporary preview route failed the title guard before removal (title guard subsequently passed). Local browser verified setup, keep-draft and explicit replacement/focus with no horizontal overflow. CI/full authenticated Browser checks and production deployment remain to be verified on this release.

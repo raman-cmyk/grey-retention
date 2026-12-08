@@ -550,6 +550,29 @@ function ChooseIdea() {
 }
 
 describe('Ask GROS on Home', () => {
+  it('protects an unsent draft when a setup brief is chosen and only replaces on explicit choice', async () => {
+    render(
+      <HomePromptProvider>
+        <AskContent view={ready({ open: null })} home />
+        <ChooseIdea />
+      </HomePromptProvider>
+    )
+    const composer = screen.getByLabelText('Your question')
+    await userEvent.type(composer, 'Keep my unfinished email')
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Prepare a brief' })
+    )
+    expect(composer).toHaveValue('Keep my unfinished email')
+    await userEvent.click(screen.getByRole('button', { name: 'Keep my draft' }))
+    expect(composer).toHaveValue('Keep my unfinished email')
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Prepare a brief' })
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Use new brief' }))
+    expect(composer).toHaveValue('Draft an email from a verified review')
+    expect(askAssistant).not.toHaveBeenCalled()
+  })
+
   it('brings a chosen idea into the composer without submitting it', async () => {
     const rendered = render(
       <HomePromptProvider>
@@ -572,6 +595,68 @@ describe('Ask GROS on Home', () => {
       </HomePromptProvider>
     )
     expect(screen.getByLabelText('Your question')).toHaveValue('')
+  })
+
+  it('protects a file-only draft and retains attachments when a new brief is explicitly accepted', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          id: '00000000-0000-4000-8000-000000000110',
+          name: 'sales.csv',
+          mediaType: 'text/csv',
+          bytes: 7
+        })
+      }))
+    )
+    render(
+      <HomePromptProvider>
+        <AskContent view={ready({ open: null })} home />
+        <ChooseIdea />
+      </HomePromptProvider>
+    )
+    await userEvent.upload(
+      screen.getByLabelText('Choose attachments'),
+      new File(['a,b\n1,2'], 'sales.csv', { type: 'text/csv' })
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Prepare a brief' })
+    )
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'Your attached files will stay attached.'
+    )
+    expect(screen.getByLabelText('Your question')).toHaveValue('')
+    await userEvent.click(screen.getByRole('button', { name: 'Use new brief' }))
+    expect(
+      screen.getByRole('list', { name: 'Attached files' })
+    ).toHaveTextContent('sales.csv')
+    expect(screen.getByLabelText('Your question')).toHaveValue(
+      'Draft an email from a verified review'
+    )
+    expect(askAssistant).not.toHaveBeenCalled()
+  })
+
+  it('protects a typed draft from the Home quick starters too', async () => {
+    render(<AskContent view={ready({ open: null })} home />)
+    await userEvent.type(
+      screen.getByLabelText('Your question'),
+      'Still working on this'
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Pick an email to send' })
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: /Product spotlight/ })
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Keep my draft' }))
+    expect(screen.getByLabelText('Your question')).toHaveValue(
+      'Still working on this'
+    )
+    expect(askAssistant).not.toHaveBeenCalled()
   })
 
   it('starts a saved conversation on Home and keeps history links there', async () => {
