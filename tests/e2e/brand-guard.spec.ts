@@ -9,8 +9,10 @@ const key = (suffix: string) =>
 
 /** Connects (or changes the key) on Settings' Klaviyo card (UI-OLDc). */
 async function connectKlaviyo(page: Page, apiKey: string) {
-  await page.goto('/settings')
+  await page.goto('/settings?section=connections')
   const card = page.getByRole('region', { name: 'Klaviyo', exact: true })
+  const editor = card.getByText('Update API key', { exact: true })
+  if (await editor.isVisible()) await editor.click()
   await card.getByLabel(/^(New private|Private) API key$/).fill(apiKey)
   await card
     .getByRole('button', { name: /^(Connect Klaviyo|Change key|Reconnect)$/ })

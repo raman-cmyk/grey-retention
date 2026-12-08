@@ -1,12 +1,13 @@
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
   within
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/features/auth/presentation/actions', () => ({
@@ -48,6 +49,7 @@ import type { SettingsView } from './page-model'
 import { SettingsScreen } from './screen'
 
 afterEach(cleanup)
+beforeEach(() => window.history.replaceState(null, '', '/settings'))
 
 function view(over: Partial<SettingsView> = {}): SettingsView {
   return {
@@ -152,7 +154,32 @@ function view(over: Partial<SettingsView> = {}): SettingsView {
   }
 }
 
-const card = (name: string) => screen.getByRole('region', { name })
+const openSection = (name: string) =>
+  fireEvent.click(
+    within(
+      screen.getByRole('navigation', { name: 'Settings sections' })
+    ).getByRole('link', { name })
+  )
+const card = (name: string) => {
+  const sections: Record<string, string> = {
+    'Biggest discount': 'Campaign rules',
+    'Margin floor': 'Campaign rules',
+    'Revenue goal': 'Campaign rules',
+    'Discount codes': 'Campaign rules',
+    Klaviyo: 'Connections',
+    'Ask GROS access': 'Connections',
+    Team: 'Team & access',
+    'Recent changes': 'Activity',
+    Support: 'Help & feedback',
+    'Feature requests': 'Help & feedback'
+  }
+  openSection(sections[name] ?? 'General')
+  const result = screen.getByRole('region', { name })
+  result.querySelectorAll('details').forEach((el) => {
+    el.open = true
+  })
+  return result
+}
 const formOf = (button: HTMLElement) =>
   Object.fromEntries(
     new FormData(button.closest('form')!) as unknown as [string, string][]
@@ -518,7 +545,7 @@ describe('Settings screen (UI-SETa)', () => {
     expect(account).toHaveTextContent('Sam Cedar')
     expect(account).toHaveTextContent('owner@cedarlane.example')
     expect(
-      within(account).getByRole('link', { name: 'Change' })
+      within(account).getByRole('link', { name: 'Edit account' })
     ).toHaveAttribute('href', '/settings/account')
     expect(
       within(account).getByRole('button', { name: 'Log out' })
@@ -541,6 +568,7 @@ describe('Settings screen (UI-SETa)', () => {
     expect(card('Recent changes')).toHaveTextContent(
       'Max discount set to 20%by you · Nov 16, 2026 · 5:45 PM'
     )
+    openSection('Campaign rules')
     expect(
       screen.getByRole('button', { name: 'Save biggest discount' })
     ).toBeVisible()
@@ -585,10 +613,14 @@ describe('Settings screen (UI-SETa)', () => {
         })}
       />
     )
+    openSection('General')
     // Staff change nothing here, but any member may ask support and send
     // a feature request (UI-SETd).
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Log out',
+      'Log out'
+    ])
+    openSection('Help & feedback')
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Send to support',
       'Send request'
     ])
@@ -652,9 +684,13 @@ describe('Settings screen (UI-SETa)', () => {
       ['Feature requests', 'Your feature requests could not be read just now.']
     ])
       expect(card(name)).toHaveTextContent(words)
+    openSection('General')
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Connect Klaviyo MCP',
       'Log out'
+    ])
+    openSection('Connections')
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Connect Klaviyo MCP'
     ])
     expect(
       screen.getByRole('button', { name: 'Connect Klaviyo MCP' })
