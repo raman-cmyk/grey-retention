@@ -365,8 +365,7 @@ function EmailsCard({
             className="mt-4"
           />
         </div>
-      ) : selection.source === 'competitors' &&
-        (view.sections.length || view.added.length) ? (
+      ) : selection.source === 'competitors' && view.sections.length ? (
         previews ? (
           <Suspense
             key={selectionHref(selection)}
@@ -453,6 +452,16 @@ async function ResolvedSections({
   )
 }
 
+/**
+ * Ask GROS about one brand: opens a new chat with the question filled in.
+ * The owner sends it, so nothing runs (or costs) until he does.
+ */
+export function askAbout(section: Pick<BrandSection, 'name' | 'domain'>) {
+  const name = Array.from(section.name).slice(0, 80).join('')
+  const question = `Break down ${name}'s emails (${section.domain}) for me: how often they send, the offers and designs they repeat, what seems to work, and three ideas I should borrow for my brand.`
+  return `/gros?ask=${encodeURIComponent(question)}` as Route
+}
+
 /** Your competitors (INS-BRK-001): one section per followed brand. */
 function BrandSections({
   view,
@@ -479,28 +488,6 @@ function BrandSections({
           }
         />
       ))}
-      {view.added.length ? (
-        <section
-          aria-labelledby="emails-you-added"
-          className="flex flex-col gap-6 rounded-[var(--radius-md)] bg-[var(--white)] p-6"
-        >
-          <h3 id="emails-you-added" className="type-heading">
-            Emails you added
-          </h3>
-          <EmailGallery
-            row={{
-              label: 'Emails you added',
-              caption:
-                view.added.length === 1
-                  ? '1 email · Newest first'
-                  : `${view.added.length} emails · Newest first`
-            }}
-            items={view.added.map((email) =>
-              galleryItem(email, view, timezone)
-            )}
-          />
-        </section>
-      ) : null}
     </div>
   )
 }
@@ -560,12 +547,19 @@ function BrandSectionCard({
             <ArrowUpRight size={14} aria-hidden />
             <span className="sr-only">(opens in a new tab)</span>
           </a>
+          {facts.length ? (
+            <p className="type-caption text-[var(--stone)]">
+              {facts.join(' · ')}
+            </p>
+          ) : null}
         </div>
-        {facts.length ? (
-          <p className="type-caption text-[var(--stone)] xl:shrink-0 xl:text-right">
-            {facts.join(' · ')}
-          </p>
-        ) : null}
+        <Link
+          href={askAbout(section)}
+          aria-label={`Ask GROS about ${section.name}`}
+          className={buttonClasses('main', 'row')}
+        >
+          Ask GROS
+        </Link>
       </header>
       {breakdown ? (
         <div className="flex flex-col gap-5">

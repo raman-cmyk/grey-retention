@@ -11,7 +11,10 @@ import { SupabaseOfferSource } from '@/features/offers/source'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { listEmailResults } from '@/features/results/read'
 import { resultLine } from '@/features/results/read-model'
-import { conversationReferenceChoices } from './reference-choices'
+import {
+  conversationReferenceChoices,
+  followedBrandBreakdowns
+} from './reference-choices'
 import type { ChatTool, ToolObservation } from './agent-contract'
 import { connectedMcp, executeMcpRead } from './mcp-connection'
 import {
@@ -270,11 +273,16 @@ export function databaseGrosTools(
           note: 'Saved GROS-built emails only; sample rows are not real performance.'
         }
       case 'inspiration': {
-        const r = await conversationReferenceChoices(db, tenant)
+        const [r, brands] = await Promise.all([
+          conversationReferenceChoices(db, tenant),
+          followedBrandBreakdowns(db, tenant)
+        ])
         if (r.error) throw new Error('references_unavailable')
         return {
           items: r.data,
-          note: 'Authorized reference subjects only. Repetition does not establish competitor revenue or conversions.'
+          // A failed breakdown read leaves the subjects usable.
+          brands: brands.data,
+          note: 'Authorized reference subjects and each followed brand’s stored breakdown (written from its received emails). Repetition does not establish competitor revenue or conversions.'
         }
       }
       case 'plan': {

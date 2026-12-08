@@ -196,6 +196,27 @@ describe('Conversational Ask GROS', () => {
       )
     ).toBe(false)
   })
+  it('fills in a question another screen asked for, for a new chat only', () => {
+    const { unmount } = render(
+      <AskScreen
+        view={ready({ chats: [], open: null })}
+        draft="Break down Northwind's emails"
+      />
+    )
+    expect(screen.getByLabelText('Your question')).toHaveValue(
+      "Break down Northwind's emails"
+    )
+    // Nothing is sent until the owner presses Send.
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+    unmount()
+    render(
+      <AskScreen
+        view={ready({ open: open() })}
+        draft="Break down Northwind's emails"
+      />
+    )
+    expect(screen.getByLabelText('Your question')).toHaveValue('')
+  })
   it('starts with a prompt and task starters without requiring a chat name or campaign', async () => {
     render(<AskScreen view={ready({ chats: [], open: null, campaigns: [] })} />)
     expect(

@@ -198,12 +198,11 @@ describe('inspirationView (UI-INSa)', () => {
       ['wild.test', false]
     ])
     // Saved templates live in the email library. INS-BRK-001: brand by
-    // brand, newest first, then the emails the workspace added.
-    expect(view.emails.map((e) => e.id)).toEqual(['b', 'a', 'i'])
+    // brand, newest first; the workspace's own uploads are not listed here.
+    expect(view.emails.map((e) => e.id)).toEqual(['b', 'a'])
     expect(
       view.sections.map((s) => [s.domain, s.emails.map((e) => e.id), s.total])
     ).toEqual([['northwind.example', ['b', 'a'], 2]])
-    expect(view.added.map((e) => e.id)).toEqual(['i'])
     expect(view.unread).toEqual([])
   })
 
@@ -549,18 +548,15 @@ describe('Inspiration screen (UI-INSa)', () => {
     expect(screen.queryByRole('button', { name: 'Hide' })).toBeNull()
 
     const rows = within(region('Latest emails')).getAllByRole('listitem')
-    expect(rows).toHaveLength(3)
+    expect(rows).toHaveLength(2)
     expect(
       within(rows[0]!).getByRole('link', { name: 'Use this design' })
     ).toHaveAttribute('href', '/inspiration/use?reference=b')
     expect(
       within(rows[1]!).getByRole('img', { name: 'Screenshot of Email a' })
     ).toHaveAttribute('src', 'https://cdn.example/a.jpg')
-    expect(rows[2]).toHaveTextContent('Added by you')
-    // UI-USE: Create email follows only a followed brand's email.
-    expect(
-      within(rows[2]!).queryByRole('link', { name: 'Use this design' })
-    ).toBeNull()
+    // The workspace's own uploads are not listed under Your competitors.
+    expect(screen.queryByText('Added by you')).toBeNull()
   })
 
   it('gives staff the same screen without the owner’s actions', () => {
@@ -1477,8 +1473,18 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
     expect(
       within(brand).getByRole('button', { name: /^Earlier view:/ })
     ).toBeDisabled()
-    // The uploads have their own row.
-    expect(region('Emails you added')).toHaveTextContent('Added by you')
+    // Uploads are not shown here; each brand has its Ask GROS button.
+    expect(
+      screen.queryByRole('region', { name: 'Emails you added' })
+    ).not.toBeInTheDocument()
+    const ask = within(brand).getByRole('link', {
+      name: 'Ask GROS about Northwind'
+    })
+    const asked = new URL(ask.getAttribute('href')!, 'https://app.test')
+    expect(asked.pathname).toBe('/gros')
+    expect(asked.searchParams.get('ask')).toMatch(
+      /^Break down Northwind's emails \(northwind\.example\) for me:/
+    )
   })
 
   it('says when a brand has no breakdown or no emails yet, never a sample as real', () => {

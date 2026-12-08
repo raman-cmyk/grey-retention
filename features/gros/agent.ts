@@ -31,7 +31,7 @@ campaigns, flows, audiences, metrics: read current Klaviyo summaries.
 forms and form_detail: read signup forms and the available definition for a known form ID. If the API does not expose design or performance, say what could and could not be audited.
 campaign_detail, flow_detail: inspect a known external ID returned by a tool, with id set. Never invent IDs.
 catalog: saved real product data, prices, links and bestsellers.
-inspiration: available, authorized reference subjects; no competitor revenue or conversion data is available.
+inspiration: available, authorized reference subjects and each followed brand's stored email breakdown (cadence, offers, angles, design, what repeats, take-away); no competitor revenue or conversion data is available.
 plan: saved latest strategy and planned emails.
 results: saved GROS campaign results (not all Klaviyo revenue).
 capabilities: discover additional Klaviyo MCP tools. With question set to a group (account, campaigns, flows, audiences, catalog, forms, brand, reporting, or drafts) lists names; with id set to one listed tool returns its current input schema. If complete=false this is an outline: fetch needed schema sections by setting id to the same tool and question to a JSON pointer such as #/properties/definition or #/$defs/Definition. Never guess a tool's arguments. A tool can exist in the public documentation but be unavailable to this account.
