@@ -87,6 +87,7 @@ export function buildPopup(
       template.boundSlots.includes('offerValue'),
     sms: content.sms.enabled,
     fontFaces: content.fontFaces,
+    design: content.design,
     questions: content.questions,
     mode: options.mode
   }

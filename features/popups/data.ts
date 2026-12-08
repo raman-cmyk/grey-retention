@@ -1,6 +1,15 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
+import { brandTokens } from '@/features/brand/onboarding/brand-tokens'
+import {
+  listCorrections,
+  ownerTokens
+} from '@/features/brand/onboarding/brand-book-corrections'
+import {
+  givenTokens,
+  resolveTokens
+} from '@/features/email/design-engine/tokens'
 import { brandFonts } from '@/features/brand/onboarding/brand-fonts'
 import { readPhotoLibrary } from '@/features/brand/onboarding/photo-library'
 import { hostOf } from '@/features/brand/onboarding/suggested-competitors'
@@ -193,6 +202,23 @@ export async function readGallery(db: Db) {
   )
 }
 
+/** Rechecks the chosen published design at the time of generation. */
+export async function readPublishedTemplate(db: Db, id: string) {
+  const { data, error } = await untyped(db)
+    .from('popup_templates')
+    .select(templateColumns)
+    .eq('id', id)
+    .eq('status', 'published')
+    .maybeSingle()
+  if (error) throw new Error(error.message ?? 'popup template')
+  if (!data) return null
+  const template = toTemplate(data)
+  const version = template.publishedVersion
+    ? await readVersion(db, id, template.publishedVersion)
+    : null
+  return version ? { template, version } : null
+}
+
 export type PopupStatus = 'draft' | 'published' | 'paused' | 'archived'
 export type BrandPopup = {
   id: string
@@ -378,7 +404,17 @@ export async function readBrandInputs(
       return fallback
     }
   }
-  const [profile, logo, kit, fonts, photos, offers, lists] = await Promise.all([
+  const [
+    profile,
+    logo,
+    kit,
+    fonts,
+    photos,
+    offers,
+    lists,
+    tokens,
+    corrections
+  ] = await Promise.all([
     soft(
       'profile',
       async () =>
@@ -425,7 +461,9 @@ export async function readBrandInputs(
       lists: [],
       sample: false,
       error: 'Your Klaviyo lists could not be read.'
-    })
+    }),
+    soft('design', () => brandTokens(db, tenantId), null),
+    soft('design corrections', () => listCorrections(db, tenantId), [])
   ])
   const site = hostOf(profile?.domain ?? '')
   return {
@@ -450,6 +488,9 @@ export async function readBrandInputs(
     })),
     codes: offers.codes,
     maxDiscountPercent: offers.maxDiscountPercent,
+    design: givenTokens(
+      resolveTokens({ site: tokens, owner: ownerTokens(corrections) })
+    ),
     lists: lists.lists,
     listsAreSample: lists.sample,
     listsError: lists.error ?? null

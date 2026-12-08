@@ -1,4 +1,6 @@
 import type { CompiledTemplate } from './compile'
+import type { SiteTokens } from '@/features/email/design-engine/tokens'
+import { brandDesignStyles } from './design'
 import type { Question } from './content'
 import { escapeAttr, escapeText } from './escape'
 import { colorVar } from './css'
@@ -35,6 +37,7 @@ export type RenderOptions = {
   placeholder: boolean
   sms: boolean
   fontFaces?: FontFace[]
+  design?: SiteTokens
   /** First-party data: questions asked before the sign-up (none by default). */
   questions?: Question[]
   /** Preview frames say so on the popup itself. */
@@ -46,9 +49,13 @@ const fontStack = (family: string, fallback: string) =>
 
 /** Fills `{{gros:slot}}` markers with escaped text. */
 export function fillSlots(html: string, values: SlotValues) {
-  return html.replace(/\{\{gros:([A-Za-z]+)\}\}/g, (_, key: string) =>
-    (textSlots as readonly string[]).includes(key)
-      ? escapeText(values[key as TextSlot])
+  const pictures = html.replace(
+    /<img\b[^>]*data-gros-image="(logo|image)"[^>]*>/g,
+    (tag, slot: 'logo' | 'image') => (values[slot] ? tag : '')
+  )
+  return pictures.replace(/\{\{gros:([A-Za-z]+)\}\}/g, (_, key: string) =>
+    (['logo', 'image', ...textSlots] as readonly string[]).includes(key)
+      ? escapeText(values[key as keyof SlotValues])
       : ''
   )
 }
@@ -67,12 +74,15 @@ export function popupMarkup(
     template.interaction.kind === 'reveal' ? template.interaction : null
   const nextClass = reveal?.nextClass ? ` ${escapeAttr(reveal.nextClass)}` : ''
   const rewardText = options.offer ? options.offer.label : ''
-  const logo = values.logo
-    ? `<img class="gros-logo" src="${escapeAttr(values.logo)}" alt="${escapeAttr(options.brandName)}">`
-    : `<p class="gros-brand">${escapeText(options.brandName)}</p>`
-  const image = values.image
-    ? `<div class="gros-media"><img class="gros-image" src="${escapeAttr(values.image)}" alt=""></div>`
-    : ''
+  const logo = template.boundImages?.includes('logo')
+    ? ''
+    : values.logo
+      ? `<img class="gros-logo" src="${escapeAttr(values.logo)}" alt="${escapeAttr(options.brandName)}">`
+      : `<p class="gros-brand">${escapeText(options.brandName)}</p>`
+  const image =
+    !template.boundImages?.includes('image') && values.image
+      ? `<div class="gros-media"><img class="gros-image" src="${escapeAttr(values.image)}" alt=""></div>`
+      : ''
   const privacy = values.privacyUrl
     ? ` <a class="gros-privacy" href="#" data-gros-privacy>${v('privacyLabel')}</a>`
     : ''
@@ -88,8 +98,8 @@ export function popupMarkup(
       : ''
   const game = reveal
     ? `<section class="gros-step" data-gros-section="game">
-<h2 class="gros-heading" id="gros-title">${v('heading')}</h2>
-<p class="gros-text">${v('body')}</p>
+<h2 class="gros-heading" id="gros-title"${template.boundSlots.includes('heading') ? ' hidden' : ''}>${v('heading')}</h2>
+${template.boundSlots.includes('body') ? '' : `<p class="gros-text">${v('body')}</p>`}
 <p class="gros-hint">${v('gameHint')}</p>
 <div class="gros-tpl">${fillSlots(template.html, values)}</div>
 <button class="gros-button gros-next${nextClass}" type="button"${reveal.nextClass ? '' : ' hidden'}>${v('nextLabel')}</button>
@@ -105,7 +115,7 @@ export function popupMarkup(
   const ask = asks
     ? `<section class="gros-step" data-gros-section="ask" hidden>
 <h2 class="gros-heading" id="${reveal ? 'gros-ask-title' : 'gros-title'}">${v('heading')}</h2>
-<p class="gros-text">${v('body')}</p>
+${template.boundSlots.includes('body') ? '' : `<p class="gros-text">${v('body')}</p>`}
 ${reveal ? '' : layout}
 <div class="gros-bar" aria-hidden="true"><span class="gros-bar-fill"></span></div>
 <p class="gros-progress"></p>
@@ -138,8 +148,8 @@ ${badge}
 ${game}
 ${ask}
 <section class="gros-step" data-gros-section="signup" hidden>
-<h2 class="gros-heading" id="${signupHeadingId}">${v(prior ? 'signupHeading' : 'heading')}</h2>
-<p class="gros-text">${v(prior ? 'signupBody' : 'body')}</p>
+<h2 class="gros-heading" id="${signupHeadingId}"${!prior && template.boundSlots.includes('heading') ? ' hidden' : ''}>${v(prior ? 'signupHeading' : 'heading')}</h2>
+${!prior && template.boundSlots.includes('body') ? '' : `<p class="gros-text">${v(prior ? 'signupBody' : 'body')}</p>`}
 ${layoutOnly}
 ${rewardText ? `<p class="gros-reward">${escapeText(rewardText)}</p>` : ''}
 <div class="gros-form">
@@ -166,6 +176,16 @@ ${smsFields}
 </div>`
 }
 
+/** Font files already checked by parseContent/the brand font reader. */
+export function popupFontStyles(faces: FontFace[]) {
+  return faces
+    .map(
+      (f) =>
+        `@font-face { font-family: "${f.family}"; src: url("${f.url}"); font-weight: ${f.weight}; font-style: ${f.italic ? 'italic' : 'normal'}; font-display: swap; }`
+    )
+    .join('\n')
+}
+
 /** The shell's own styles; the template's come after them. */
 export function popupStyles(
   template: CompiledTemplate,
@@ -173,12 +193,7 @@ export function popupStyles(
   options: RenderOptions
 ) {
   const vars = colorSlots.map((s) => `${colorVar(s)}: ${values[s]};`).join(' ')
-  const faces = (options.fontFaces ?? [])
-    .map(
-      (f) =>
-        `@font-face { font-family: "${f.family}"; src: url("${f.url}"); font-weight: ${f.weight}; font-style: ${f.italic ? 'italic' : 'normal'}; font-display: swap; }`
-    )
-    .join('\n')
+  const faces = popupFontStyles(options.fontFaces ?? [])
   const body = fontStack(
     values.bodyFont,
     'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
@@ -246,7 +261,8 @@ html, body { margin: 0; padding: 0; background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .gros-root *, .gros-root *::before, .gros-root *::after { transition-duration: 0.01ms !important; transition-delay: 0s !important; animation: none !important; scroll-behavior: auto !important; }
 }
-${template.css}`
+${template.css}
+${brandDesignStyles(values, options.design)}`
 }
 
 /** The whole frame document. */

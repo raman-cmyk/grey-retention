@@ -1,4 +1,8 @@
 import type { Route } from 'next'
+import {
+  clampTokens,
+  type SiteTokens
+} from '@/features/email/design-engine/tokens'
 import type { CompiledTemplate } from './compile'
 import {
   cleanOrigin,
@@ -38,6 +42,7 @@ export type BrandInputs = {
   codes: { id: string; code: string; percent: number }[]
   maxDiscountPercent: number | null
   lists: PopupList[]
+  design?: SiteTokens
 }
 
 export type Missing = {
@@ -318,7 +323,8 @@ export function generateContent(
       display: defaultDisplay,
       origins: origin ? [origin] : [],
       fontFaces,
-      questions
+      questions,
+      ...(brand.design ? { design: clampTokens(brand.design) } : {})
     },
     missing
   }
