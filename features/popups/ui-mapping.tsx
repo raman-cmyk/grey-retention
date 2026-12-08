@@ -15,12 +15,14 @@ export function MappingTable({
   schema,
   onColor,
   onText,
+  onImage,
   onNext
 }: {
   detected: { colors: { literal: string; count: number }[]; classes: string[] }
   schema: TemplateSchema | null
   onColor: (literal: string, slot: string) => void
   onText: (className: string, slot: string) => void
+  onImage: (className: string, slot: string) => void
   onNext: (className: string) => void
 }) {
   const classes = detected.classes.slice(0, 40)
@@ -105,6 +107,26 @@ export function MappingTable({
                     {slotLabels[s]}
                   </option>
                 ))}
+              </BareSelect>
+            </td>
+          </tr>
+        ))}
+        {(schema?.images ?? []).map((i) => (
+          <tr key={`image-${i.className}`}>
+            <th
+              scope="row"
+              className="px-[var(--space-3)] text-left text-[15px] font-normal"
+            >
+              .{i.className} picture
+            </th>
+            <td className="px-[var(--space-3)]">
+              <BareSelect
+                label={`Brand picture for .${i.className}`}
+                value={i.slot}
+                onChange={(value) => onImage(i.className, value)}
+              >
+                <option value="logo">Brand logo</option>
+                <option value="image">Brand photo</option>
               </BareSelect>
             </td>
           </tr>

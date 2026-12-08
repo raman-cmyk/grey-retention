@@ -20,11 +20,13 @@
  * Pure: no network, no database. `warnings` says what Klaviyo cannot do.
  */
 
+import { brandDesignStyles } from './design'
 import { colorVar } from './css'
-import { fillSlots } from './render'
+import { fillSlots, popupFontStyles } from './render'
 import { escapeAttr, escapeText } from './escape'
 import type { CompiledTemplate } from './compile'
-import type { PopupContent } from './content'
+import { offerSlotValues, type PopupContent } from './content'
+import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
 import type { ColorSlot } from './slots'
 
 export type FormSource = {
@@ -177,13 +179,19 @@ const text = (content: string, classname?: string): Block => ({
 const button = (
   label: string,
   action: Record<string, unknown>,
-  primary = true
+  primary = true,
+  design?: SiteTokens
 ): Block => ({
   type: 'button',
   properties: { label },
   action,
   styles: primary
-    ? { width: 'fill', border_styles: { radius: 999 } }
+    ? {
+        width: 'fill',
+        border_styles: {
+          radius: clampTokens(design ?? {})['radius.button'] ?? 999
+        }
+      }
     : { width: 'fit', background_color: 'rgba(0,0,0,0)' }
 })
 
@@ -215,10 +223,10 @@ export function brandCss(values: PopupContent['values']) {
 /** The whole form body for Create Form (no id) or Update Form (with id). */
 export function klaviyoFormDefinition(source: FormSource): FormDefinition {
   const { template, content, brandName } = source
-  const v = content.values
+  const v = { ...content.values, ...offerSlotValues(content.offer) }
   const warnings: string[] = []
   const layout = klaviyoHtml(
-    `<div class="gros-popup gros-tpl">${fillSlots(template.html, v)}</div>`
+    `<div class="gros-root gros-popup"><div class="gros-tpl">${fillSlots(template.html, v)}</div></div>`
   )
   if (layout.dropped.length)
     warnings.push(
@@ -235,7 +243,9 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
 
   // 1. The design, and the questions, each on its own step.
   const opening: Block[] = [
-    text(`<h2>${escapeText(v.heading)}</h2><p>${escapeText(v.body)}</p>`),
+    text(
+      `${template.boundSlots.includes('heading') ? '' : `<h2>${escapeText(v.heading)}</h2>`}${template.boundSlots.includes('body') ? '' : `<p>${escapeText(v.body)}</p>`}`
+    ),
     { type: 'custom_html', properties: { content: layout.html } }
   ]
   const questions = content.questions.slice(0, 4)
@@ -251,7 +261,12 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
     steps.push(
       step('Design', 'gros-open', [
         ...opening,
-        button(v.nextLabel || 'Continue', { type: 'next_step', submit: false })
+        button(
+          v.nextLabel || 'Continue',
+          { type: 'next_step', submit: false },
+          true,
+          content.design
+        )
       ])
     )
     questions.forEach((q, i) => {
@@ -269,7 +284,12 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
             },
             styles: { arrangement: 'vertical', alignment: 'left' }
           },
-          button('Continue', { type: 'next_step', submit: false })
+          button(
+            'Continue',
+            { type: 'next_step', submit: false },
+            true,
+            content.design
+          )
         ])
       )
     })
@@ -336,10 +356,11 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
     styles: {
       background_color: v.surface || '#ffffff',
       width: 'medium',
-      border_styles: { radius: 12 },
+      border_styles: { radius: content.design?.['radius.card'] ?? 12 },
       custom_css: {
         enabled: true,
-        css: `${brandCss(v)}\n${template.css}`
+        css: `${popupFontStyles(content.fontFaces)}\n${brandCss(v)}\n${template.css}
+${brandDesignStyles(v, content.design)}`
       }
     },
     triggers,
@@ -401,7 +422,12 @@ function signupBlocks(
     : ''
   blocks.push(text(`<p>${escapeText(v.consentText)}${privacy}</p>`))
   blocks.push(
-    button(v.submitLabel, { type: 'next_step', submit: true, properties: list })
+    button(
+      v.submitLabel,
+      { type: 'next_step', submit: true, properties: list },
+      true,
+      source.content.design
+    )
   )
   return blocks
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COMPILER_VERSION, compileTemplate, parseSchema } from './compile'
+import { compileTemplate, parseSchema } from './compile'
 import { askFirstCss, askFirstHtml } from './samples/ask-first'
 import { nineCardCss, nineCardHtml } from './samples/nine-card'
 
@@ -31,9 +31,7 @@ describe('the seeded nine-card template', () => {
     })
     expect(JSON.parse(quoted[3]!)).toEqual(compiled)
     expect(JSON.parse(quoted[4]!)).toEqual(issues)
-    expect(sql).toContain(
-      `::jsonb, ${COMPILER_VERSION}, $seed$[{"severity":"note"`
-    )
+    expect(sql).toContain(`::jsonb, 1, $seed$[{"severity":"note"`)
   })
 
   it('says 10% off on every card in the example (an example, not an offer)', () => {
@@ -66,6 +64,6 @@ describe('the seeded Ask first template', () => {
     })
     expect(JSON.parse(askQuoted[3]!)).toEqual(compiled)
     expect(JSON.parse(askQuoted[4]!)).toEqual(issues)
-    expect(askSql).toContain(`::jsonb, ${COMPILER_VERSION}, $seed$[]$seed$`)
+    expect(askSql).toContain(`::jsonb, 1, $seed$[]$seed$`)
   })
 })

@@ -2,10 +2,16 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Popup workflow
+
+| Task    | Owner | Status | Scope                                                                                                                                             |
+| ------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POP-002 | Codex | review | Admin uploads a popup to the library; owners use the original design to generate an independent draft with current brand assets and design rules. |
+
 ## All-page title cleanup
 
-| Task | Owner | Status | Scope |
-| --- | --- | --- | --- |
+| Task                 | Owner | Status | Scope                                                                                                    |
+| -------------------- | ----- | ------ | -------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS-ALL | Codex | review | Remove redundant page-name headings throughout member and admin screens; preserve useful content titles. |
 
 ## Page-title cleanup
@@ -486,6 +492,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+- POP-002 (9 December 2026): the popup library displays the uploaded reference before workspace branding. `PopupContent.design` optionally snapshots known site/owner tokens; unknown defaults leave the selected layout alone. Compiler v2 supports image slots and automatic headline/image mapping for new uploads. `save_popup_template_to_library` atomically saves and publishes the library version; `create_brand_popup_from_version` checks the displayed/generated version under the template lock after the tenant editor check. These actions create no live storefront form.
 
 ### GROS-UI-HEADINGS-ALL — Page names stay in navigation
 
@@ -5763,8 +5771,20 @@ GROS-CAM-003 handoff — Status: review. Campaign lists and design-search result
 - Known issues: Check now cannot read a source twice on one day (the start commands' daily key). The change lines compare Brand book versions, so a change shows only once the book is rewritten. Ads still read nothing for a real brand (no live Ad Library yet): its row says Not read yet. Each weekly website and reviews read uses the platform's AI when it is live.
 - Next consumer: public Meta ads reading (owner's next pick) fills the Ads row without further changes here.
 
+### 2026-12-09 — POP-002 — Admin design to brand popup
+
+- Status: review. Branch: `codex/popup-brand-workflow`. Owner requires admin upload → same design in the library → Use for my brand → editable popup using saved brand rules. Owns features/popups, popup E2E coverage, the additive migration and tests, and these task records.
+- The admin can add a checked upload directly to the library with one atomic save/publication command or retain a draft. Original/brand previews are explicit. Library references retain source colors, copy and images; the legacy bundled fragment styles use a neutral sample shell. Use for my brand reads only the selected published template, verifies the displayed version, reads current tenant data, and creates an independent draft under a version lock. Existing popups and sources are preserved.
+- New uploads infer main copy, image and palette bindings, including inline colors and classes without CSS rules. Bound brand pictures never fall back to source pictures, mapped headings do not duplicate the shell headline, and template layout/grid rules remain. Saved site/owner design tokens, current Brand book token corrections, logo, photos, fonts and approved offers survive content reload and rendering. Klaviyo export carries the font files, source CSS scope, mapped offers and known corner rules. Unknown tokens do not replace source layout defaults. The separately tracked PDF guideline reader remains unimplemented; this path uses saved brand data.
+- Migration: `20260914090141_popup_brand_workflow.sql`, selected after main 140 and rechecked before merge. Existing public RPCs remain compatible; both added commands retain existing operator/editor authorization. 16 pgTAP checks cover publication, invalid uploads, roles, tenant isolation, pinned versions and withdrawal. No dependency, credential, provider lock, paid AI, sending or scheduling changes.
+- Local verification: 126 popup tests pass; changed-file lint, TypeScript and production webpack build pass. Full suite: 5,938 tests pass, 35 skipped, with the unchanged local loopback HTTPS timeout in features/design-engine/photos.test.ts. Docker/Postgres is unavailable here, so SQL and the expanded desktop/phone admin-upload → owner-generation browser journey run in hosted CI. Required hosted checks, migration application and production publication are pending at this handoff.
+
 ### 2026-12-09 — GROS-UI-HEADINGS-ALL — Remove redundant page names throughout GROS
 
 - Owner: Codex; user requested the same page-title cleanup on every page. Member and admin layouts now hide generic page headings by default, and designer overview/help uses the same treatment. Removed the separate Saved work heading. Individual campaign/email, audience, store, agent and popup-template names remain explicit; navigation, meaningful sections, onboarding prompts, errors and browser titles are retained.
 - Owned paths: shared member/admin page layouts, legacy `PageHeading`, the narrow detail-screen visibility overrides, Saved work, existing shell assertions and these notes. No data, providers, permissions, sending or schema changes. Shared contract decision recorded above.
 - Verification: shell/admin layout tests 21/21, production webpack build (including TypeScript), standalone typecheck, touched-file lint/format and diff checks passed. First parallel wider run was interrupted after memory contention; the two-worker retry passed 5,917 tests in 588 files, with 35 gated tests skipped and the known local TCP photo test excluded. Publication and live visual checks follow.
+
+POP-002 final local handoff (9 Dec): integrated main #748 and preserved its page-title changes. Standard Turbopack production build, TypeScript, scoped lint, formatting and 126 popup tests pass. Integration run after that merge: 5,933 tests pass, 35 skipped, with only the previously failing local TCP photo test file excluded. No conflict markers or unrelated working changes remain. Automatic approval review rejected the push to `raman-cmyk/grey-retention`, citing code egress to a destination without explicit authorization. No alternate publication route was attempted. The local implementation is committed; push, hosted SQL/browser checks, merge and deployment wait for the owner's explicit authorization for that repository and release. The remote branch was created from existing main before the rejection; it contains no POP-002 implementation.
+
+POP-002 release authorization (9 Dec): the owner explicitly authorized pushing the update to `raman-cmyk/grey-retention` and deploying it to the actual GROS app. Local Git has no HTTPS credential; publication uses the connected GitHub account. Existing green local checks remain applicable; hosted CI, SQL/browser checks and deployment must pass before completion.

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
 import type { FontFace } from './render'
 import {
   cleanSlotValues,
@@ -104,6 +105,8 @@ export type PopupContent = {
   origins: string[]
   fontFaces: FontFace[]
   questions: Question[]
+  /** Snapshot of known website/owner design rules, never unknown defaults. */
+  design?: SiteTokens
 }
 
 const questionSchema = z.object({
@@ -301,7 +304,10 @@ export function parseContent(input: unknown): {
       display: display.success ? display.data : defaultDisplay,
       origins,
       fontFaces,
-      questions: asked.questions
+      questions: asked.questions,
+      ...(o.design && typeof o.design === 'object' && !Array.isArray(o.design)
+        ? { design: clampTokens(o.design as Record<string, unknown>) }
+        : {})
     },
     problems
   }

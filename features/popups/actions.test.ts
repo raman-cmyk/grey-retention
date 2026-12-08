@@ -1,0 +1,192 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
+const mocks = vi.hoisted(() => ({
+  context: vi.fn(),
+  db: vi.fn(),
+  rpc: vi.fn(),
+  chosen: vi.fn(),
+  brand: vi.fn(),
+  revalidate: vi.fn(),
+  redirect: vi.fn()
+}))
+vi.mock('@/features/auth/application/request-context', () => ({
+  requireRequestContext: mocks.context
+}))
+vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.db }))
+vi.mock('@/lib/env/server', () => ({
+  getServerEnvironment: () => ({ AUTH_MODE: 'supabase' })
+}))
+vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }))
+vi.mock('next/navigation', () => ({ redirect: mocks.redirect }))
+vi.mock('./data', async (original) => ({
+  ...(await original<typeof import('./data')>()),
+  readPublishedTemplate: mocks.chosen,
+  readBrandInputs: mocks.brand
+}))
+import { chooseStyle, saveTemplate } from './actions'
+import { compileTemplate } from './compile'
+
+const templateId = '00000000-0000-4000-8000-000000000010'
+const popupId = '00000000-0000-4000-8000-000000000011'
+const tenantId = '00000000-0000-4000-8000-000000000101'
+const input = () => ({
+  templateId: null,
+  meta: {
+    title: 'Split popup',
+    description: '',
+    category: 'Signup',
+    tags: [],
+    coverUrl: ''
+  },
+  html: '<h1>Hello</h1>',
+  css: '',
+  schema: { colors: [], texts: [], nextClass: null },
+  note: ''
+})
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.context.mockResolvedValue({
+    kind: 'client',
+    tenantId,
+    tenantRole: 'owner',
+    tenantName: 'Meadow',
+    timezone: 'UTC'
+  })
+  mocks.db.mockResolvedValue({ rpc: mocks.rpc })
+  mocks.redirect.mockImplementation((href) => {
+    throw new Error(`redirect:${href}`)
+  })
+  mocks.rpc.mockResolvedValue({ data: popupId, error: null })
+  mocks.chosen.mockResolvedValue({
+    template: { id: templateId, title: 'Split', category: 'Signup', tags: [] },
+    version: {
+      version: 3,
+      compiled: compileTemplate({
+        html: '<h1 data-gros-slot="heading">Original</h1>',
+        css: ''
+      }).compiled
+    }
+  })
+  mocks.brand.mockResolvedValue({
+    brandName: 'Meadow',
+    domain: null,
+    logo: null,
+    colors: ['#345621'],
+    fonts: [],
+    photos: [],
+    codes: [],
+    maxDiscountPercent: 20,
+    lists: []
+  })
+})
+
+describe('admin adds a popup to the library', () => {
+  it('saves and publishes through one atomic command, then refreshes the owner library', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: { id: templateId, version: 1 },
+      error: null
+    })
+    await expect(saveTemplate({ ...input(), publish: true })).rejects.toThrow(
+      `redirect:/admin/popups/${templateId}?saved=1`
+    )
+    expect(mocks.context).toHaveBeenCalledWith('admin')
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(
+      'save_popup_template_to_library',
+      expect.objectContaining({
+        source_html: '<h1>Hello</h1>',
+        compiler_version: 2
+      })
+    )
+    expect(mocks.revalidate).toHaveBeenCalledWith('/popups')
+  })
+  it('can still save a private draft', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: { id: templateId, version: 1 },
+      error: null
+    })
+    await expect(saveTemplate(input())).rejects.toThrow('redirect:')
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      'save_popup_template',
+      expect.anything()
+    )
+  })
+  it('refuses unsafe markup and malformed publish input before any write', async () => {
+    expect(
+      await saveTemplate({
+        ...input(),
+        publish: true,
+        html: '<script>alert(1)</script>'
+      })
+    ).toHaveProperty('error')
+    expect(
+      await saveTemplate({ ...input(), publish: 'yes' as unknown as boolean })
+    ).toHaveProperty('error')
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('Use for my brand', () => {
+  it('reads just the selected published template and pins generation to that version and session workspace', async () => {
+    await expect(chooseStyle(templateId)).rejects.toThrow(
+      `redirect:/popups/${popupId}?made=1`
+    )
+    expect(mocks.chosen).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      templateId
+    )
+    expect(mocks.brand).toHaveBeenCalledWith(
+      expect.anything(),
+      tenantId,
+      expect.objectContaining({ tenantRole: 'owner' })
+    )
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(
+      'create_brand_popup_from_version',
+      expect.objectContaining({
+        t: tenantId,
+        template: templateId,
+        expected_version: 3,
+        content: expect.objectContaining({
+          values: expect.objectContaining({ heading: 'Join the Meadow list' })
+        })
+      })
+    )
+  })
+  it('rejects staff before looking at templates or brand data', async () => {
+    mocks.context.mockResolvedValue({ tenantId, tenantRole: 'staff' })
+    expect(await chooseStyle(templateId)).toHaveProperty(
+      'error',
+      'Only the owner or an admin can change popups.'
+    )
+    expect(mocks.chosen).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+  it('does not create drafts for withdrawn or unknown templates', async () => {
+    mocks.chosen.mockResolvedValue(null)
+    expect(await chooseStyle(templateId)).toHaveProperty('error')
+    expect(mocks.brand).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+  it('does not silently swap the design shown on a stale library page', async () => {
+    expect(await chooseStyle(templateId, 2)).toHaveProperty(
+      'error',
+      'This popup design changed. Reload the library and choose it again.'
+    )
+    expect(mocks.brand).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+  it('shows the version conflict if the admin changed the design during generation', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: 'PT409',
+        message:
+          'This popup design changed. Reload the library and choose it again.'
+      }
+    })
+    expect(await chooseStyle(templateId)).toEqual({
+      error:
+        'This popup design changed. Reload the library and choose it again.'
+    })
+    expect(mocks.redirect).not.toHaveBeenCalled()
+  })
+})

@@ -116,7 +116,7 @@ describe('klaviyoFormDefinition', () => {
       'button'
     ])
     const custom = blocks[1] as unknown as { properties: { content: string } }
-    expect(custom.properties.content).toContain('class="gros-popup gros-tpl"')
+    expect(custom.properties.content).toContain('class="gros-root gros-popup"')
     expect(custom.properties.content).toContain('class="t"')
     expect(custom.properties.content).not.toContain('<script')
     const submit = blocks[4] as unknown as { action: Record<string, unknown> }
