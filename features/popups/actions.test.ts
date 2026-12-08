@@ -23,7 +23,7 @@ vi.mock('./data', async (original) => ({
   readPublishedTemplate: mocks.chosen,
   readBrandInputs: mocks.brand
 }))
-import { chooseStyle, saveTemplate } from './actions'
+import { checkTemplate, chooseStyle, saveTemplate } from './actions'
 import { compileTemplate } from './compile'
 
 const templateId = '00000000-0000-4000-8000-000000000010'
@@ -188,5 +188,34 @@ describe('Use for my brand', () => {
         'This popup design changed. Reload the library and choose it again.'
     })
     expect(mocks.redirect).not.toHaveBeenCalled()
+  })
+})
+
+describe('admin brand preview uses the selected style', () => {
+  it('shows signup copy for a plain template and retains the original reference', async () => {
+    const result = await checkTemplate({
+      html: '<h1 data-gros-slot="heading">Original heading</h1>',
+      css: '',
+      schema: null
+    })
+    expect(result).toHaveProperty('preview')
+    if (!('preview' in result)) return
+    expect(result.preview).toContain('Join the Sample brand list')
+    expect(result.preview).not.toContain('Pick 3 cards')
+    expect(result.reference).toContain('Original heading')
+  })
+  it('shows question copy when the style asks questions', async () => {
+    const result = await checkTemplate({
+      html: '<div>Question decoration</div>',
+      css: '',
+      schema: null,
+      questions: true
+    })
+    expect(result).toHaveProperty('preview')
+    if (!('preview' in result)) return
+    expect(result.preview).toContain(
+      'Answer 3 quick questions to unlock your reward'
+    )
+    expect(result.preview).not.toContain('Pick 3 cards')
   })
 })

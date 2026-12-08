@@ -25,7 +25,7 @@ export async function replicaReview(
   try {
     if (match[1] === 'library') {
       const original = await readReferenceOriginal(
-        db,
+        createServiceClient() ?? db,
         tenant,
         match[2]!,
         Date.now()
