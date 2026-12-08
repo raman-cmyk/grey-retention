@@ -64,11 +64,17 @@ export const resolveRequestContext = cache(
       const cookieStore = await cookies()
       const rawTenant = cookieStore.get(activeTenantCookieName)?.value
       const requestedTenant = uuidSchema.safeParse(rawTenant)
-      const { data, error } = await supabase.rpc('resolve_client_context', {
-        requested_tenant_id: requestedTenant.success
-          ? requestedTenant.data
-          : undefined
-      })
+      const ask = (tenant?: string) =>
+        supabase.rpc('resolve_client_context', { requested_tenant_id: tenant })
+      let { data, error } = await ask(
+        requestedTenant.success ? requestedTenant.data : undefined
+      )
+      // ADM-SUPPORT: the chosen store is closed to them now (a support
+      // visit ended, or they left it): open their own first store instead
+      // of sending them to sign in.
+      if (!error && !data?.[0] && requestedTenant.success) {
+        ;({ data, error } = await ask())
+      }
       const row = data?.[0]
       if (error || !row) return null
 

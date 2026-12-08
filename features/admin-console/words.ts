@@ -76,6 +76,12 @@ export function auditWords(
       return `Changed GROS’s own daily AI cap from ${money(detail.fromMicro)} to ${money(detail.toMicro)}`
     case 'user_switched_off':
       return `Switched off the account ${who}`
+    case 'support_started':
+      return `Opened ${who} as support for ${String(detail.hours)} ${detail.hours === 1 ? 'hour' : 'hours'}: ${String(detail.reason)}`
+    case 'support_ended':
+      return `Ended the support visit to ${who}`
+    case 'support_ended_by_store':
+      return `The store ${who} ended GROS support’s visit`
     case 'user_switched_on':
       return `Switched on the account ${who}`
     default:
@@ -111,6 +117,8 @@ export function refusal(e: DbError): string {
       return 'Every store needs one active owner. Add another owner first.'
     if (says(e, 'Only owner of a store'))
       return 'This person is the only owner of a store. Add another owner there first.'
+    if (says(e, 'Store unavailable'))
+      return 'This store is paused or gone. Reopen it before you visit.'
     if (/unavailable$/.test(e.message ?? ''))
       return 'This is no longer here. Reload the page.'
     return 'This changed in another window. Reload the page and try again.'
