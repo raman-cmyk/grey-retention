@@ -8117,6 +8117,61 @@ export type Database = {
           }
         ]
       }
+      support_access: {
+        Row: {
+          ended_at: string | null
+          ended_by: string | null
+          ends_at: string
+          id: string
+          profile_id: string
+          reason: string
+          starts_at: string
+          tenant_id: string
+        }
+        Insert: {
+          ended_at?: string | null
+          ended_by?: string | null
+          ends_at: string
+          id?: string
+          profile_id: string
+          reason: string
+          starts_at?: string
+          tenant_id: string
+        }
+        Update: {
+          ended_at?: string | null
+          ended_by?: string | null
+          ends_at?: string
+          id?: string
+          profile_id?: string
+          reason?: string
+          starts_at?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'support_access_ended_by_fkey'
+            columns: ['ended_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'support_access_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'support_access_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       support_messages: {
         Row: {
           actor_id: string
@@ -8722,6 +8777,7 @@ export type Database = {
         }
         Returns: string
       }
+      admin_end_support: { Args: { store: string }; Returns: undefined }
       admin_fallback_log: {
         Args: { max_rows?: number }
         Returns: {
@@ -8805,8 +8861,13 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_start_support: {
+        Args: { hours: number; reason: string; store: string }
+        Returns: string
+      }
       admin_store: { Args: { store: string }; Returns: Json }
       admin_stores: { Args: never; Returns: Json }
+      admin_support_visits: { Args: { store: string }; Returns: Json }
       admin_team: { Args: never; Returns: Json }
       admin_unset_best_pick: { Args: { email: string }; Returns: undefined }
       admin_update_store: {
@@ -9555,6 +9616,7 @@ export type Database = {
           id: string
         }[]
       }
+      end_store_support: { Args: { store: string }; Returns: number }
       enqueue_cancel: {
         Args: { campaign: string; expected_revision: number; t: string }
         Returns: string
@@ -10827,6 +10889,7 @@ export type Database = {
           synthetic: boolean
         }[]
       }
+      support_status: { Args: { store: string }; Returns: Json }
       team_members: {
         Args: { t: string }
         Returns: {
