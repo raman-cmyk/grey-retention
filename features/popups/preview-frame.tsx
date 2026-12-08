@@ -1,6 +1,12 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import { z } from 'zod'
 import { cn } from '@/lib/utils'
 import { frameSandbox } from './render'
@@ -81,7 +87,9 @@ export function PreviewFrame({
   initialDevice = 'desktop',
   onEvent,
   simulate = 'received',
-  fit = false
+  fit = false,
+  previewStep,
+  onStepChange
 }: {
   document: string
   /** The code a preview sign-up shows (the owner's chosen code). */
@@ -94,10 +102,13 @@ export function PreviewFrame({
   simulate?: SimulatedResult
   /** Shrink the real layout to the width available (a side column). */
   fit?: boolean
+  previewStep?: 'game' | 'ask' | 'signup' | 'success'
+  onStepChange?: (step: string) => void
 }) {
   const [device, setDevice] = useState(initialDevice)
   const [run, setRun] = useState(0)
-  const [closed, setClosed] = useState(false)
+  const [closedAt, setClosedAt] = useState<string | null>(null)
+  const closed = closedAt === (previewStep ?? 'initial')
   const [last, setLast] = useState<string>('')
   const frame = useRef<HTMLIFrameElement>(null)
   const room = useRef<HTMLDivElement>(null)
@@ -112,9 +123,34 @@ export function PreviewFrame({
     return () => observer.disconnect()
   }, [fit])
   // Read through refs so the listener is not re-attached on every change.
+  const readyRef = useRef(false)
+  useLayoutEffect(() => {
+    readyRef.current = false
+  }, [document])
+  const attachFrame = useCallback((node: HTMLIFrameElement | null) => {
+    frame.current = node
+    readyRef.current = false
+  }, [])
   const onEventRef = useRef(onEvent)
   const simulateRef = useRef(simulate)
   const codeRef = useRef(code ?? null)
+  const previewStepRef = useRef(previewStep)
+  const onStepChangeRef = useRef(onStepChange)
+  useEffect(() => {
+    previewStepRef.current = previewStep
+    onStepChangeRef.current = onStepChange
+    if (previewStep)
+      frame.current?.contentWindow?.postMessage(
+        {
+          gros: 'popup',
+          v: 1,
+          type: 'preview_step',
+          step: previewStep,
+          code: code ?? null
+        },
+        '*'
+      )
+  }, [previewStep, code, onStepChange])
   useEffect(() => {
     onEventRef.current = onEvent
     simulateRef.current = simulate
@@ -127,8 +163,22 @@ export function PreviewFrame({
       const parsed = frameMessage.safeParse(event.data)
       if (!parsed.success) return
       const { type, ...data } = parsed.data
+      if (type === 'ready') readyRef.current = true
+      if (type === 'ready' && previewStepRef.current)
+        frame.current?.contentWindow?.postMessage(
+          {
+            gros: 'popup',
+            v: 1,
+            type: 'preview_step',
+            step: previewStepRef.current,
+            code: codeRef.current
+          },
+          '*'
+        )
       if (type === 'step' && data.step) setLast(data.step)
-      if (type === 'close') setClosed(true)
+      if (type === 'step' && data.step && readyRef.current)
+        onStepChangeRef.current?.(data.step)
+      if (type === 'close') setClosedAt(previewStepRef.current ?? 'initial')
       if (type === 'submit')
         setTimeout(() => {
           frame.current?.contentWindow?.postMessage(
@@ -149,7 +199,7 @@ export function PreviewFrame({
   }, [])
 
   const restart = () => {
-    setClosed(false)
+    setClosedAt(null)
     setLast('')
     setRun((r) => r + 1)
   }
@@ -237,7 +287,7 @@ export function PreviewFrame({
             ) : (
               <iframe
                 key={`${run}-${device}`}
-                ref={frame}
+                ref={attachFrame}
                 title={title}
                 sandbox={frameSandbox}
                 referrerPolicy="no-referrer"

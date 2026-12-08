@@ -17,12 +17,7 @@ afterEach(() => vi.useRealTimers())
 
 import { NextRequest } from 'next/server'
 import { breakdownTopics, factsBreakdown, breakdownStats } from './breakdown'
-import {
-  isDue,
-  originalReadMs,
-  runBreakdowns,
-  writeBreakdownNow
-} from './breakdown-run'
+import { isDue, originalReadMs, runBreakdowns } from './breakdown-run'
 
 const now = Date.parse('2026-12-07T12:00:00Z')
 const day = 86_400_000
@@ -44,16 +39,22 @@ describe('isDue (INS-BRK-001)', () => {
     expect(due({ stored: null, newestEmailAt: null })).toBe(false)
     expect(due({ stored: stored(0.5), newestEmailAt: null })).toBe(true)
   })
-  it('refreshes weekly, sooner after new emails, and retries the AI a day on', () => {
-    const newest = now - 3 * day
-    expect(due({ stored: stored(7), newestEmailAt: newest })).toBe(true)
-    expect(due({ stored: stored(3), newestEmailAt: newest })).toBe(false)
-    expect(due({ stored: stored(3), newestEmailAt: now - day })).toBe(true)
-    expect(due({ stored: stored(1), newestEmailAt: now - day / 2 })).toBe(false)
-    const facts = stored(1, { source: 'facts' })
-    expect(due({ stored: facts, newestEmailAt: newest })).toBe(true)
-    // Without a live AI, a breakdown from the numbers is not retried.
-    expect(due({ stored: facts, newestEmailAt: newest }, false)).toBe(false)
+  it('refreshes at ten days and never earlier for new emails or facts-only reports', () => {
+    for (const source of ['ai', 'facts']) {
+      for (const live of [true, false]) {
+        for (const daysAgo of [0, 1, 2, 7, 9, 10 - 1 / day]) {
+          expect(
+            due(
+              { stored: stored(daysAgo, { source }), newestEmailAt: now },
+              live
+            )
+          ).toBe(false)
+        }
+        expect(
+          due({ stored: stored(10, { source }), newestEmailAt: now }, live)
+        ).toBe(true)
+      }
+    }
   })
 })
 
@@ -234,7 +235,7 @@ describe('runBreakdowns (INS-BRK-001)', () => {
         {
           breakdown: storedReport(),
           capture_id: 'cap-1',
-          written_at: iso(3),
+          written_at: iso(10),
           latest_email_at: iso(4),
           source: 'ai',
           logo_checked_at: null
@@ -260,7 +261,7 @@ describe('runBreakdowns (INS-BRK-001)', () => {
   })
 })
 
-describe('writeBreakdownNow: Write report now (INS-BRK-001)', () => {
+describe('automatic report cadence and recovery (INS-OFFERS-003)', () => {
   const offline = {
     AI_DEFAULT_PROVIDER: 'fake',
     SITE_READER_MODE: 'sample'
@@ -279,46 +280,58 @@ describe('writeBreakdownNow: Write report now (INS-BRK-001)', () => {
     logo_checked_at: null
   })
 
-  it('writes a brand that is not due yet, with the AI when it is live', async () => {
-    // Written 6 hours ago: the hourly run would wait; the button does not.
+  it.each(['ai', 'facts'])(
+    'does no AI or report work before ten days for a %s report, even with new emails',
+    async (source) => {
+      const { db, rpc, queries } = fakeDb({
+        ...tables(),
+        competitor_breakdowns: [
+          { ...stored(10 - 1 / day), source, latest_email_at: iso(7) }
+        ]
+      })
+      const ai = vi.fn()
+      expect(
+        await runBreakdowns(db, { env: live, now: () => now, ai })
+      ).toMatchObject({ due: 0, written: 0, ai: 0 })
+      expect(ai).not.toHaveBeenCalled()
+      expect(rpc).not.toHaveBeenCalled()
+      expect(readers.originals).not.toHaveBeenCalled()
+      expect(queries.some((q) => q.table === 'competitor_emails')).toBe(false)
+    }
+  )
+
+  it('automatically refreshes a ten-day-old report once using the live AI', async () => {
     const { db, rpc } = fakeDb({
       ...tables(),
-      competitor_breakdowns: [stored(0.25)]
+      competitor_breakdowns: [stored(10)]
     })
-    const answer = Object.fromEntries([
+    const content = Object.fromEntries([
       ['headline', 'A discount-led sender.'],
       ...breakdownTopics.map((t) => [t, `Line about ${t}.`])
     ])
-    const ai = vi.fn(async () => ({ ok: true, content: answer }) as never)
+    const ai = vi.fn(async () => ({ ok: true, content }) as never)
     expect(
-      await writeBreakdownNow(db, 'cap-1', { env: live, now: () => now, ai })
-    ).toEqual({ state: 'written', source: 'ai' })
+      await runBreakdowns(db, { env: live, now: () => now, ai })
+    ).toMatchObject({ due: 1, written: 1, ai: 1 })
     expect(ai).toHaveBeenCalledOnce()
-    expect(rpc.mock.calls[0]![0]).toBe('save_competitor_breakdown')
-    expect(rpc.mock.calls[0]![1]).toMatchObject({
-      capture: 'cap-1',
-      source: 'ai'
-    })
+    expect(rpc).toHaveBeenCalledOnce()
   })
 
-  it('writes from the numbers without live AI, and never sends a sample brand to it', async () => {
-    const offlineRun = fakeDb(tables())
+  it('falls back without throwing when the AI fails and reports save failures', async () => {
+    const { db, rpc } = fakeDb(tables())
+    const ai = vi.fn().mockRejectedValue(new Error('AI unavailable'))
     expect(
-      await writeBreakdownNow(offlineRun.db, 'cap-1', {
-        env: offline,
-        now: () => now
-      })
-    ).toEqual({ state: 'written', source: 'facts' })
-    const sample = fakeDb(tables(true))
-    const unused = vi.fn()
-    expect(
-      await writeBreakdownNow(sample.db, 'cap-1', {
-        env: live,
-        now: () => now,
-        ai: unused
-      })
-    ).toEqual({ state: 'written', source: 'facts' })
-    expect(unused).not.toHaveBeenCalled()
+      await runBreakdowns(db, { env: live, now: () => now, ai })
+    ).toMatchObject({ written: 1, ai: 0 })
+    expect(rpc.mock.calls[0]![1]).toMatchObject({ source: 'facts' })
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'unavailable' }
+    } as never)
+    expect(await runBreakdowns(db, { env: live, now: () => now, ai })).toEqual({
+      state: 'failed',
+      code: 'save_failed'
+    })
   })
 
   it('reads captured originals immediately when no background facts exist', async () => {
@@ -344,8 +357,8 @@ describe('writeBreakdownNow: Write report now (INS-BRK-001)', () => {
       ]
     })
     expect(
-      await writeBreakdownNow(db, 'cap-1', { env: offline, now: () => now })
-    ).toEqual({ state: 'written', source: 'facts' })
+      await runBreakdowns(db, { env: offline, now: () => now })
+    ).toMatchObject({ state: 'done', written: 1, ai: 0 })
     expect(readers.originals).toHaveBeenCalledWith([
       expect.objectContaining({ id: 'untagged' })
     ])
@@ -391,8 +404,8 @@ describe('writeBreakdownNow: Write report now (INS-BRK-001)', () => {
       ]
     })
     expect(
-      await writeBreakdownNow(db, 'cap-1', { env: offline, now: () => now })
-    ).toMatchObject({ state: 'written' })
+      await runBreakdowns(db, { env: offline, now: () => now })
+    ).toMatchObject({ state: 'done', written: 1 })
     const report = rpc.mock.calls[0]![1].breakdown as {
       points: { topic: string; text: string }[]
     }
@@ -419,12 +432,12 @@ describe('writeBreakdownNow: Write report now (INS-BRK-001)', () => {
         }
       ]
     })
-    const result = writeBreakdownNow(db, 'cap-1', {
+    const result = runBreakdowns(db, {
       env: offline,
       now: () => now
     })
     await vi.advanceTimersByTimeAsync(originalReadMs + 1)
-    expect(await result).toMatchObject({ state: 'written' })
+    expect(await result).toMatchObject({ state: 'done', written: 1 })
     expect(rpc).toHaveBeenCalledOnce()
   })
 
@@ -433,23 +446,15 @@ describe('writeBreakdownNow: Write report now (INS-BRK-001)', () => {
     const { db, rpc } = fakeDb(tables())
     const ai = vi.fn()
     expect(
-      await writeBreakdownNow(db, 'cap-1', { env: live, now: () => now, ai })
-    ).toEqual({ state: 'no_emails' })
-    expect(readers.originals).toHaveBeenCalledWith([])
+      await runBreakdowns(db, { env: live, now: () => now, ai })
+    ).toMatchObject({
+      state: 'done',
+      written: 0,
+      skipped: 0
+    })
+    expect(readers.originals).not.toHaveBeenCalled()
     expect(rpc).not.toHaveBeenCalled()
     expect(ai).not.toHaveBeenCalled()
-  })
-
-  it('refreshes within the cooldown when a new email arrives', async () => {
-    const fresh = stored(5 / (24 * 60))
-    const { db, rpc } = fakeDb({
-      ...tables(),
-      competitor_breakdowns: [{ ...fresh, latest_email_at: iso(2) }]
-    })
-    expect(
-      await writeBreakdownNow(db, 'cap-1', { env: offline, now: () => now })
-    ).toMatchObject({ state: 'written' })
-    expect(rpc).toHaveBeenCalledOnce()
   })
 
   it('rebuilds an invalid cached report instead of claiming it is fresh', async () => {
@@ -458,78 +463,11 @@ describe('writeBreakdownNow: Write report now (INS-BRK-001)', () => {
       competitor_breakdowns: [{ ...stored(0), breakdown: { broken: true } }]
     })
     expect(
-      await writeBreakdownNow(db, 'cap-1', { env: offline, now: () => now })
-    ).toMatchObject({ state: 'written' })
+      await runBreakdowns(db, { env: offline, now: () => now })
+    ).toMatchObject({ state: 'done', written: 1 })
     expect(rpc).toHaveBeenCalledOnce()
   })
 
-  it('coalesces overlapping clicks, falls back after AI failure and allows a retry', async () => {
-    const { db, rpc } = fakeDb(tables())
-    const ai = vi.fn().mockRejectedValue(new Error('AI unavailable'))
-    const options = { env: live, now: () => now, ai }
-    const results = await Promise.all([
-      writeBreakdownNow(db, 'cap-1', options),
-      writeBreakdownNow(db, 'cap-1', options)
-    ])
-    expect(results).toEqual([
-      { state: 'written', source: 'facts' },
-      { state: 'written', source: 'facts' }
-    ])
-    expect(ai).toHaveBeenCalledOnce()
-    expect(rpc).toHaveBeenCalledOnce()
-    rpc.mockResolvedValueOnce({
-      data: null,
-      error: { code: 'unavailable' }
-    } as never)
-    expect(await writeBreakdownNow(db, 'cap-1', options)).toMatchObject({
-      state: 'failed',
-      code: 'save_failed'
-    })
-    expect(await writeBreakdownNow(db, 'cap-1', options)).toMatchObject({
-      state: 'written'
-    })
-  })
-
-  it('keeps a report written minutes ago, says when there are no emails, and never throws', async () => {
-    const fresh = fakeDb({
-      ...tables(),
-      competitor_breakdowns: [stored(5 / (24 * 60))]
-    })
-    const ai = vi.fn()
-    expect(
-      await writeBreakdownNow(fresh.db, 'cap-1', {
-        env: live,
-        now: () => now,
-        ai
-      })
-    ).toEqual({ state: 'fresh' })
-    expect(ai).not.toHaveBeenCalled()
-    expect(fresh.rpc).not.toHaveBeenCalled()
-    const empty = fakeDb({ ...tables(), competitor_emails: [] })
-    expect(
-      await writeBreakdownNow(empty.db, 'cap-1', {
-        env: offline,
-        now: () => now
-      })
-    ).toEqual({ state: 'no_emails' })
-    expect(empty.rpc).not.toHaveBeenCalled()
-    const unknown = fakeDb({ ...tables(), competitor_captures: [] })
-    expect(
-      await writeBreakdownNow(unknown.db, 'cap-1', { env: offline })
-    ).toEqual({ state: 'failed', code: 'brand_unknown' })
-    const broken = {
-      from: () => {
-        throw Object.assign(Error(), { code: 'boom' })
-      }
-    } as never
-    expect(await writeBreakdownNow(broken, 'cap-1', { env: offline })).toEqual({
-      state: 'failed',
-      code: 'boom'
-    })
-  })
-})
-
-describe('GET /api/internal/inspiration/breakdowns', () => {
   it('refuses a call without the cron secret', async () => {
     vi.stubEnv('CRON_SECRET', 'synthetic-breakdown-cron-secret-32-chars')
     const { GET } =

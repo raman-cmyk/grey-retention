@@ -92,7 +92,28 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   typedRoutes: true,
   // The IMAP client (INB-001) loads its parts at run time; keep it unbundled.
-  serverExternalPackages: ['imapflow'],
+  serverExternalPackages: [
+    'imapflow',
+    '@sparticuz/chromium',
+    'playwright-core'
+  ],
+  // Turbopack cannot infer these packages' runtime-resolved data files.
+  // Keep both the browser registry and compressed Lambda binaries in the
+  // functions that capture references or render generated emails.
+  outputFileTracingIncludes: Object.fromEntries(
+    [
+      '/api/v1/reference-campaigns',
+      '/api/internal/reference-campaigns',
+      '/api/v1/gros/**',
+      '/gros'
+    ].map((route) => [
+      route,
+      [
+        './node_modules/playwright-core/browsers.json',
+        './node_modules/@sparticuz/chromium/bin/*.br'
+      ]
+    ])
+  ),
   experimental: { serverActions: { bodySizeLimit: '12mb' } },
   // UI-HOMEb: the old dashboard is retired; its address (and old
   // bookmarks and emails pointing at it) opens Home.

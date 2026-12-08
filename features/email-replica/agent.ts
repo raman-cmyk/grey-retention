@@ -29,7 +29,7 @@ export type ReplicaInput = {
 
 export const replicaAgent: AgentDefinition<ReplicaInput, ReplicaOutput> = {
   name: 'reference-email-replicator',
-  version: '2026-12-09.1',
+  version: '2026-12-09.2',
   purpose: 'plan',
   usesBrandBook: true,
   reasoningEffort: 'low',
@@ -43,7 +43,29 @@ Each section html is an inner HTML fragment for a table cell, without html/head/
 Only use supplied product prices, verified facts and non-expired approved codes within the maximum discount. No invented urgency, stock, deadlines, shipping, guarantees or testimonials. With no suitable code use a non-discount message. A section promoting an unsupported claim keeps its design with truthful replacement copy.
 The compiler appends Klaviyo's legal footer. If the source has a legal footer, preserve its visual spacing using a short brand signoff rather than copying its address or unsubscribe links. Do not insert template tags yourself.
 Return a complete subject, complementary preview text, all sections, and honest limitations. Keep the JSON under 12,000 characters. Do not include Markdown fences in HTML. On a repair, fix every reported issue and keep all correctly matched layout details.`,
-  task: (input) => JSON.stringify({ ...input, images: undefined }),
+  task: (input) =>
+    JSON.stringify({
+      ...input,
+      images: undefined,
+      reference: {
+        ...input.reference,
+        // The complete screenshot is authoritative. Avoid sending repeated styles,
+        // base64 images or huge archived markup to the language-model text window.
+        html:
+          input.reference.html && input.reference.html.length <= 80000
+            ? input.reference.html
+            : null,
+        sections: input.reference.sections.map((s) => ({
+          ...s,
+          html: s.html
+            .replace(
+              /data:image\/[^;]+;base64,[a-zA-Z0-9+/=]+/g,
+              '[embedded picture]'
+            )
+            .slice(0, 2000)
+        }))
+      }
+    }),
   images: (input) => input.images,
   schema: {
     name: 'reference_email_replica',

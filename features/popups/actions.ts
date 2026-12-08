@@ -462,6 +462,15 @@ export async function publishBrandPopup(input: {
   if (blockers.length)
     return { error: blockers.map((b) => b.message).join(' ') }
   const inputs = await readBrandInputs(db, context.tenantId, context)
+  if (inputs.listsAreSample || inputs.listsError)
+    return {
+      error:
+        'Connect Klaviyo and load your real sign-up lists before publishing.'
+    }
+  if (!inputs.lists.some((list) => list.id === popup.content.list?.id))
+    return {
+      error: 'Choose a current list from your connected Klaviyo account.'
+    }
   const payload = publishPayload(
     version.compiled,
     popup.content,

@@ -1,5 +1,9 @@
 # Project to-dos and owner decisions
 
+- 9 Dec 2026 (approved, GROS-REPLICA-002, in progress): replace the chat handoff with a dedicated campaign modal. Automatically capture the whole reference, reverse-engineer it with brand DNA, show rendering and the finished design, edit subject/preview/links, choose the store-local date/time and explicitly schedule the reviewed campaign. Preserve drafts, audiences, revision checks and server write locks. Supersedes the chat-based Competitors entry point from REPLICA-001.
+
+- 9 Dec 2026 (approved verification, GROS-REPLICA-002): owner authorized one live generation, with no scheduling or sending. The modal is live; initial capture failed before AI because runtime data files were omitted from the deployed function. Package those files, deploy the fix and retry the same saved job before claiming live model verification.
+
 - 9 Dec 2026 (approved, GROS-REPLICA-001): build a reference email replication agent that keeps the chosen design's composition while applying the workspace's brand DNA, real assets and fresh copy. Implementation adds library and screenshot/HTML inputs, section-order and brand/content checks, one bounded repair and comparison previews. Rendered match scoring and a live-model quality proof remain unverified; do not claim universal or pixel-perfect replication.
 
 - 5 Dec 2026 (approved, GROS-OBS-004): verify the existing Observer Gmail configuration, sync the human-approved originals and assign imported brands their niches. Live diagnostics show successful login but no ingestion progress; fix the worker before reporting completion. Never copy credentials into the repository.
@@ -11,6 +15,8 @@ Updated: 4 December 2026. Canonical owner follow-up record for future project di
 After each discussion, capture explicit owner to-dos here, deduplicate, and preserve unresolved questions. Label proposed details as proposals. Add an issue/PR link when work is assigned; record verification before marking done. Do not claim live provider health from a conversational decision.
 
 ## Confirmed direction
+
+- **INS-OFFERS-003 — built, release approved (9 Dec 2026):** Show each distinct competitor offer with supporting emails and counts, including simultaneous benefits; redesign the report with clear visual hierarchy and a prominent offer log. Remove Write/Update report and its server action. Reports are automatic on first captured emails, then every 10 days; new emails and facts-only fallbacks must not trigger earlier AI work. Owner explicitly approved merging and deploying PR #758 with these changes; verification in progress.
 
 - 9 Dec 2026 (approved, GROS-NICHE-DESIGN-001, built; release checks pending): replace Follow on Niche emails with Use this design. Open Campaigns with the selected reference without requiring a followed brand; keep current niche eligibility, hide and curator checks.
 
@@ -277,6 +283,10 @@ Approved: extend the Campaigns/Competitors page-title cleanup to every page with
 Approved: bring every prompt used by GROS into the admin backend, explain what it computes and how it works, and let the owner improve it with ecommerce/email expertise. GROS-PROMPTS-001 extends the existing versioned prompt editor to uncovered AI paths, adds search and execution guides, and preserves per-brand context, output validation and permissions. Implemented: 31 searchable editable templates with execution guides, retained per-run context, local preview, versions/rollback and stale-tab checks. 151 targeted tests, 5,928 wider tests and desktop/phone browser checks passed; production build/typecheck and 215 integration checks passed after current popup/Niche integration. Publication and live admin verification follow.
 
 - **INS-REPORT-002 — built, in review (9 Dec 2026):** Make the competitor report action work on the captured emails already visible before background classification finishes. Keep loading and error feedback at the report control, preserve the page layout, and verify repeated clicks and retries.
+
+### 2026-12-09 — Popup editor (POP-STUDIO-002)
+
+Owner decision: replace the long popup settings form with a preview-first workspace and contextual AI changes; expose the teaser and each visitor step. Research Klaviyo form/teaser controls and exact-design publishing requirements. Implemented and tested locally on `codex/popup-ai-studio`. Publication review distinguishes native Klaviyo conversion from the exact GROS embed. The owner approved push and deployment; hosted checks and live browser validation are in progress. Live popup publication is not requested.
 
 ### 9 December 2026 — Include prompts in every AI feature
 
