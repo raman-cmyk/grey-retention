@@ -11,7 +11,10 @@ import nextConfig from '@/next.config'
 const expected: Record<string, string> = {
   '/first-draft': '/inspiration/use',
   '/campaigns/:campaignId': '/plan/draft/:campaignId',
-  '/connections': '/settings',
+  '/connections': '/settings?section=connections',
+  '/team': '/settings?section=team',
+  '/support': '/settings?section=help#support',
+  '/feedback': '/settings?section=help#requests',
   '/reports': '/results',
   '/competitor-agent': '/inspiration',
   '/competitor-agent/:subscriptionId': '/inspiration',

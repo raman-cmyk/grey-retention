@@ -243,3 +243,7 @@ Owner authorized implementation on the actual website after reviewing the protot
 - [x] Inline structured choices and plan cards in chat; select references, let GROS choose, or create from brand guidelines.
 - [x] Keep file attachments, real saved conversations, editable saved work and confirmed Klaviyo draft export.
 - [x] Publish and verify the live desktop page, all three planning modals, selected dates, format filters and authorized reference previews. Retain all sending and QA guards.
+
+### 8 December 2026 — Clean, organized Settings
+
+Approved: reorganize Settings into a clean, focused experience. GROS-SET-001 implements General, Campaign rules, Connections, Team & access, Activity, and Help & feedback with persistent navigation, one visible panel and preserved unfinished inputs. Settings use one shared surface and smaller values; connected API-key editing is progressively disclosed. Existing forms, permissions and account/holiday pages remain available. Legacy entry points and deep links open their matching sections. 128 targeted tests, desktop/phone interaction checks, the broader 5,753-test run (one known local TCP test excluded), lint, typecheck and production build passed. Publication and live deployment verification follow.

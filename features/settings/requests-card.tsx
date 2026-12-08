@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
-import { Card } from '@/components/gros/card'
+import { Card } from './settings-card'
 import { Field } from '@/components/gros/input'
 import { sendFeatureRequest } from '@/features/feedback/actions'
 import {
@@ -38,9 +38,9 @@ export function RequestsCard({
     <Card label={title}>
       <div className="flex flex-col gap-[var(--space-5)]">
         <ActionAnswers>
-          <h2 id="requests" className="type-heading">
+          <h3 id="requests" className="type-body-strong text-xl">
             {title}
-          </h2>
+          </h3>
           {!requests ? (
             unread
           ) : (
@@ -60,9 +60,9 @@ export function RequestsCard({
                       className="gros-tile flex flex-col gap-[var(--space-3)] rounded-[var(--radius-md)] bg-[var(--mist)]"
                     >
                       <div className="flex flex-col gap-[var(--space-1)]">
-                        <h3 className="type-body-strong break-words">
+                        <h4 className="type-body-strong break-words">
                           {request.subject}
-                        </h3>
+                        </h4>
                         <p className="type-caption text-[var(--stone)]">
                           {[
                             request.category

@@ -65,7 +65,7 @@ test('UIR-014 owner updates details and changes password with inline checks', as
   await page.goto('/settings')
   await page
     .getByRole('region', { name: 'Account' })
-    .getByRole('link', { name: 'Change' })
+    .getByRole('link', { name: 'Edit account' })
     .click()
   await expect(page).toHaveURL(/\/settings\/account$/)
   await expect(

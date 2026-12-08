@@ -76,7 +76,7 @@ describe('Feature requests on Settings (UI-SETd)', () => {
         more: false
       })
     )
-    const items = within(card()).getAllByRole('heading', { level: 3 })
+    const items = within(card()).getAllByRole('heading', { level: 4 })
     expect(items.map((h) => h.textContent)).toEqual([
       'Duplicate an email',
       'Old idea'
