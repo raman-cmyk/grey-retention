@@ -271,3 +271,5 @@ Approved owner requirement: an admin uploads a popup; that original design appea
 ### 9 December 2026 — Remove redundant titles across GROS
 
 Approved: extend the Campaigns/Competitors page-title cleanup to every page with the same redundant heading. GROS-UI-HEADINGS-ALL applies the accessible-only default to member and admin layouts and removes the additional Saved work heading. Useful content names, section headings, onboarding instructions and problem messages remain. Implemented and checked: 5,917 tests passed (35 gated tests skipped; known local TCP photo test excluded), shell checks, production build, typecheck, lint and formatting. Publication and live verification follow.
+
+- **INS-REPORT-002 — built, in review (9 Dec 2026):** Make the competitor report action work on the captured emails already visible before background classification finishes. Keep loading and error feedback at the report control, preserve the page layout, and verify repeated clicks and retries.

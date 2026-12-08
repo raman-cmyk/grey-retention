@@ -20,6 +20,20 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS | Codex | review | Remove redundant visible page headings from Campaigns and Competitors while retaining accessible page names and navigation. |
 
+## Competitor report reliability
+
+| Task           | Owner | Status | Scope                                                                                                                                                  |
+| -------------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| INS-REPORT-002 | Codex | review | Generate reports from captured emails before background tagging, preserve immediate repeat-click behavior and keep progress beside the report control. |
+
+### 2026-12-09 — INS-REPORT-002 — Reliable competitor report action
+
+- Status: review. Branch: `codex/fix-competitor-report`. Owner reports that Write report now fails despite visible emails and its working feedback disrupts the page. Owns Inspiration report reading/action/control/tests and these handoff notes. Reuse authorized captured originals with honest missing-data handling; retain tenant/follow/curation boundaries. No migration, provider setup, email send or unrelated redesign.
+
+INS-REPORT-002 handoff — Status: review. Reports now derive deterministic facts from authorized captured originals when background facts are absent or invalid, with the same removal and human-curation gates before Storage access. Original reads have a five-second fallback; AI failures retain an evidence-based report, and on-demand logo fetching is removed. Missing bodies/design and captured-only cadence are stated honestly. A 90-day window is disclosed when there are no recent-month emails; saved text is bounded to remain readable. Recent valid reports are reused; newer emails and malformed saved reports refresh immediately, overlapping calls on one worker coalesce, and failed writes can retry. A dedicated brand-local report control puts progress inside the button, disables duplicate submission and contains errors; success is announced without extra page text. No shared ActionButton behavior, schema, provider setup or email sending changes.
+
+Verification: 119 focused Inspiration checks passed across the targeted runs, including unclassified originals, original-message keys, curation/removal, Storage failure/stall, AI failure, cache freshness, corrupt reports, concurrent clicks and retry. TypeScript, touched-file lint, production webpack build and whitespace checks passed. The final broader run passed 5,943 tests with 35 gated skips, excluding the unchanged local TCP photo test. Hosted CI/Browser checks are pending. The existing browser journey now generates and reopens a report. Integration includes the concurrent popup-library release; no migration needed. Live acceptance follows publication.
+
 ## Settings organization
 
 | Task         | Owner | Status | Scope                                                                                         |
