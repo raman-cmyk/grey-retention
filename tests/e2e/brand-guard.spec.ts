@@ -12,8 +12,13 @@ async function connectKlaviyo(page: Page, apiKey: string) {
   await page.goto('/settings?section=connections')
   const card = page.getByRole('region', { name: 'Klaviyo', exact: true })
   const editor = card.getByText('Update API key', { exact: true })
+  const field = card.getByLabel(/^(New private|Private) API key$/)
+  // Wait for the card to show either the closed key editor (connected) or
+  // the key field (not connected) before deciding: an instant isVisible()
+  // can run before the card is drawn and skip opening the editor.
+  await expect(editor.or(field).first()).toBeVisible()
   if (await editor.isVisible()) await editor.click()
-  await card.getByLabel(/^(New private|Private) API key$/).fill(apiKey)
+  await field.fill(apiKey)
   await card
     .getByRole('button', { name: /^(Connect Klaviyo|Change key|Reconnect)$/ })
     .click()
