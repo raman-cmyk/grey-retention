@@ -28,6 +28,8 @@ import { workRpc } from './work-store'
 import { queryGrosFile } from './file-store'
 import { toolSchemaView } from './tool-schema'
 import { draftToolNames } from '@/lib/providers/klaviyo/mcp-policy'
+import { z } from 'zod'
+import { planningKeyDates } from '@/features/plan/holidays/key-dates'
 
 type Db = SupabaseClient<Database>
 export interface GrosTools {
@@ -47,6 +49,7 @@ export const toolLabels: Record<ChatTool['name'], string> = {
   form_detail: 'Klaviyo signup form detail',
   inspiration: 'Followed-brand inspiration',
   plan: 'Saved email plan',
+  holidays: 'Brand holiday calendar',
   results: 'Saved GROS results',
   capabilities: 'Available Klaviyo tools',
   klaviyo_read: 'Klaviyo account inspection',
@@ -129,6 +132,34 @@ export function databaseGrosTools(
   }
   const read = async (tool: ChatTool): Promise<unknown> => {
     switch (tool.name) {
+      case 'holidays': {
+        const range = z
+          .object({ from: z.iso.date(), days: z.number().int().min(1).max(62) })
+          .safeParse(JSON.parse(tool.question ?? '{}'))
+        if (!range.success)
+          return {
+            error:
+              'Supply {from: YYYY-MM-DD, days: 1-62} for the planning period.'
+          }
+        const [workspace, profile] = await Promise.all([
+          db.from('tenants').select('timezone').eq('id', tenant).single(),
+          db
+            .from('brand_profiles')
+            .select('positioning')
+            .eq('tenant_id', tenant)
+            .maybeSingle()
+        ])
+        if (workspace.error || profile.error)
+          return { error: 'Brand calendar unavailable.' }
+        return (
+          (await planningKeyDates(db, {
+            tenantId: tenant,
+            timezone: workspace.data.timezone,
+            industry: profile.data?.positioning ?? '',
+            ...range.data
+          })) ?? { error: 'Holiday calendar unavailable.' }
+        )
+      }
       case 'file_query': {
         if (!tool.id || !tool.question)
           return {

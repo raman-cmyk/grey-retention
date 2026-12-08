@@ -10,16 +10,18 @@ test('UI-PLAN-b owner plans the next 15 days, picks an offer and creates an emai
   await newOwner(page, { prefix: 'plan', name: 'Plan studio' })
   // Home's top bar opens the plan, on a laptop and a phone alike.
   const menu = page.getByRole('navigation', { name: 'Main' })
-  await menu.getByRole('link', { name: 'Plan', exact: true }).click()
+  await menu.getByRole('link', { name: 'Campaigns', exact: true }).click()
   await expect(page).toHaveURL(/\/plan$/)
   await expect(
-    page.getByRole('heading', { name: 'Plan', level: 1 })
+    page.getByRole('heading', { name: 'Campaigns', level: 1 })
   ).toBeVisible()
   await expect(
-    menu.getByRole('link', { name: 'Plan', exact: true })
+    menu.getByRole('link', { name: 'Campaigns', exact: true })
   ).toHaveAttribute('aria-current', 'page')
 
-  // No plan yet: one button.
+  await page.getByRole('link', { name: 'Existing strategy' }).click()
+
+  // The preserved strategy builder.
   await expect(page.getByRole('heading', { name: 'No plan yet' })).toBeVisible()
   await page.getByRole('button', { name: 'Plan next 15 days' }).click()
 
@@ -113,6 +115,8 @@ test('UI-PLAN-b owner plans the next 15 days, picks an offer and creates an emai
   await page.goto(emailUrl)
   await page.getByRole('link', { name: 'Back to the plan' }).click()
   await expect(page).toHaveURL(/\/plan$/)
+
+  await page.getByRole('link', { name: 'Existing strategy' }).click()
 
   // Reloading keeps the plan; a new plan can start.
   await page.reload()

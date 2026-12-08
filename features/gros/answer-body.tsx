@@ -4,6 +4,7 @@ import { ArrowUpRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { readAnswer } from './answer'
 import { WorkflowActions } from './workflow-actions'
+import { CampaignChatUi } from '@/features/campaign-workspace/chat-ui'
 
 /** Plain React text only: neither stored answers nor Markdown can inject HTML. */
 function inline(text: string): ReactNode {
@@ -175,11 +176,15 @@ export function MarkdownText({ text }: { text: string }) {
 export function AnswerBody({
   body,
   chat,
-  owner = false
+  owner = false,
+  onReply,
+  renderArtifact
 }: {
   body: string
   chat?: string
   owner?: boolean
+  onReply?: (text: string) => void
+  renderArtifact?: (id: string) => ReactNode
 }) {
   const answer = readAnswer(body)
   if (!answer)
@@ -190,6 +195,14 @@ export function AnswerBody({
     )
   return (
     <div className="min-w-0 text-[15px] leading-7 break-words">
+      {onReply && answer.campaignUi ? (
+        <CampaignChatUi ui={answer.campaignUi} reply={onReply} />
+      ) : null}
+      {renderArtifact
+        ? answer.artifacts?.map((w) => (
+            <div key={w.id}>{renderArtifact(w.id)}</div>
+          ))
+        : null}
       {answer.blocks.map((block, index) => {
         switch (block.type) {
           case 'text':

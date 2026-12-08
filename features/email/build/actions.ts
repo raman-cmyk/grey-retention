@@ -137,7 +137,8 @@ export async function createEmail(
     return { error: 'We could not create the email. Try again.' }
   buildSoon(started, data)
   revalidatePath('/plan')
-  redirect('/plan' as Route)
+  revalidatePath('/plan/strategy')
+  redirect('/plan/strategy' as Route)
 }
 
 /** The command's refusals in the owner's words (its codes and hints). */

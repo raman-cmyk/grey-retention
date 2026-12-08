@@ -95,7 +95,7 @@ async function addAndMeasure(
 }
 
 async function plan(page: Page) {
-  await page.goto('/plan')
+  await page.goto('/plan/strategy')
   await page.getByRole('button', { name: 'Plan next 15 days' }).click()
   await expect(
     page.getByRole('heading', { name: 'Which offers should we run?' })

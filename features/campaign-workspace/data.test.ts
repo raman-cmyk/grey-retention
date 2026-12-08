@@ -1,0 +1,212 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
+const mocks = vi.hoisted(() => ({
+  client: vi.fn(),
+  history: vi.fn(),
+  allowed: vi.fn(),
+  originals: vi.fn(),
+  calls: [] as { table: string; method: string; args: unknown[] }[],
+  rows: {} as Record<string, unknown>,
+  failed: ''
+}))
+vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }))
+vi.mock('@/features/plan/strategy/load', () => ({
+  storeToday: () => '2026-12-08'
+}))
+vi.mock('@/features/brand/onboarding/history/read', () => ({
+  readKlaviyoHistory: mocks.history
+}))
+vi.mock('@/features/competitors/inbox/observer-access', () => ({
+  observerAllowed: mocks.allowed
+}))
+vi.mock('@/features/competitors/inbox/original-previews', () => ({
+  originalPreviews: mocks.originals
+}))
+vi.mock('@/features/plan/holidays/key-dates', () => ({
+  planningKeyDates: async () => ({
+    country: 'US',
+    countrySource: 'saved',
+    dates: []
+  })
+}))
+import { campaignPageData } from './data'
+import type { ClientRequestContext } from '@/features/auth/domain/types'
+const context: ClientRequestContext = {
+  kind: 'client',
+  userId: 'owner-id',
+  tenantId: 'session-tenant',
+  tenantRole: 'owner',
+  tenantName: 'Fixture studio',
+  tenantSlug: 'fixture',
+  timezone: 'America/New_York'
+}
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.calls.length = 0
+  mocks.failed = ''
+  mocks.rows = {}
+  mocks.history.mockResolvedValue(null)
+  mocks.allowed.mockImplementation(async (x) => x)
+  mocks.originals.mockResolvedValue(new Map())
+  mocks.client.mockResolvedValue({
+    from: (table: string) => {
+      const query: Record<string, unknown> = {}
+      for (const method of [
+        'select',
+        'eq',
+        'is',
+        'in',
+        'like',
+        'order',
+        'limit',
+        'maybeSingle'
+      ])
+        query[method] = (...args: unknown[]) => {
+          mocks.calls.push({ table, method, args })
+          return query
+        }
+      query.then = (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({
+          data: mocks.rows[table] ?? (table === 'brand_profiles' ? null : []),
+          error: mocks.failed === table ? { code: 'unavailable' } : null
+        }).then(resolve)
+      return query
+    }
+  })
+})
+describe('real campaign workspace reads', () => {
+  it('restores proposed dates and SMS copy from durable work without declaring them scheduled', async () => {
+    mocks.rows.gros_work_items = [
+      {
+        id: 'work',
+        conversation_id: 'chat',
+        status: 'draft',
+        proposal: {
+          kind: 'campaign',
+          title: 'Launch reminder',
+          summary: 'One message',
+          content:
+            'Format: SMS\nPlanned date: 2026-12-18\nYour launch reminder.',
+          steps: []
+        }
+      }
+    ]
+    mocks.rows.chat_messages = [
+      {
+        id: 'message',
+        conversation_id: 'chat',
+        body: JSON.stringify({
+          format: 'gros-answer-v1',
+          source: 'Brand',
+          blocks: [{ type: 'text', text: 'A plan' }],
+          campaignUi: {
+            type: 'plan',
+            title: 'December',
+            campaigns: [
+              {
+                date: '2026-12-20',
+                title: 'Founder letter',
+                channel: 'email_text',
+                goal: 'Tell our story',
+                reference: null
+              }
+            ]
+          }
+        })
+      }
+    ]
+    const result = await campaignPageData(context, '2026-12')
+    expect(result.cards).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'work',
+          channel: 'sms',
+          state: 'draft',
+          text: 'Your launch reminder.'
+        }),
+        expect.objectContaining({
+          title: 'Founder letter',
+          date: '2026-12-20',
+          state: 'draft'
+        })
+      ])
+    )
+    for (const table of [
+      'email_builds',
+      'strategy_runs',
+      'campaigns',
+      'gros_work_items',
+      'brand_profiles',
+      'competitor_subscriptions',
+      'chat_messages'
+    ])
+      expect(mocks.calls).toContainEqual({
+        table,
+        method: 'eq',
+        args: ['tenant_id', 'session-tenant']
+      })
+    expect(mocks.calls).toContainEqual({
+      table: 'gros_work_items',
+      method: 'eq',
+      args: ['actor_id', 'owner-id']
+    })
+  })
+  it('uses only live cached Klaviyo schedules and never treats samples as real schedules', async () => {
+    const history = {
+      live: false,
+      history: {
+        scheduled: [
+          {
+            id: 'external-message',
+            campaignId: 'external-campaign',
+            subject: 'Upcoming launch',
+            sendAt: '2026-12-20T15:00:00Z'
+          }
+        ]
+      }
+    }
+    mocks.history.mockResolvedValue(history)
+    expect((await campaignPageData(context, '2026-12')).cards).toHaveLength(0)
+    mocks.history.mockResolvedValue({ ...history, live: true })
+    expect((await campaignPageData(context, '2026-12')).cards).toContainEqual(
+      expect.objectContaining({
+        state: 'scheduled',
+        date: '2026-12-20',
+        time: '10:00',
+        href: 'https://www.klaviyo.com/campaign/external-campaign/wizard'
+      })
+    )
+  })
+  it('loads reference images only for the modal, after follow and observer selection checks', async () => {
+    mocks.rows.competitor_subscriptions = [{ capture_id: 'followed-capture' }]
+    mocks.rows.competitor_emails = [
+      {
+        id: 'reference',
+        inbox_message_id: 'inbox',
+        synthetic: false,
+        subject: 'Reference',
+        safe_html: '<p>Layout</p>'
+      }
+    ]
+    await campaignPageData(context, '2026-12')
+    expect(mocks.calls.some((c) => c.table === 'competitor_emails')).toBe(false)
+    mocks.originals.mockResolvedValue(
+      new Map([['inbox', { html: '<p>Authorized original</p>' }]])
+    )
+    const result = await campaignPageData(context, '2026-12', true)
+    expect(mocks.calls).toContainEqual({
+      table: 'competitor_emails',
+      method: 'in',
+      args: ['capture_id', ['followed-capture']]
+    })
+    expect(mocks.allowed).toHaveBeenLastCalledWith(mocks.rows.competitor_emails)
+    expect(result.references[0]?.html).toBe('<p>Authorized original</p>')
+  })
+  it('surfaces unavailable data without substituting a sample store', async () => {
+    mocks.failed = 'email_builds'
+    const result = await campaignPageData(context, '2026-12')
+    expect(result.error).toContain('could not be read')
+    expect(result.cards).toHaveLength(0)
+  })
+})

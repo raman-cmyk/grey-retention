@@ -228,3 +228,18 @@ Approved: rename Inspiration to Competitors. GROS-NAV-001 updates navigation, pa
 ### 8 December 2026 — Simplify Competitors and use a brand-management modal
 
 Approved: remove the Find your next email idea heading and supporting line, remove the Each brand you follow description, and replace the Manage brands dropdown with a visual control opening a modal. GROS-INS-012 implements a logo stack beside the collection tabs and preserves existing follow/unfollow controls inside a modal. Component tests, desktop/phone Chromium checks, lint, typecheck and production build passed; deployment verification follows publication.
+
+### 8 December 2026 — Campaigns workspace (GROS-CAM-001)
+
+Owner authorized implementation on the actual website after reviewing the prototype. Follow the existing GROS brand tokens and desktop layout.
+
+- [x] Rename Plan to Campaigns; preserve existing email and strategy workflows.
+- [x] Month calendar with market/industry holidays and click-a-day single-campaign planning.
+- [x] Scheduled campaigns above draft campaigns; distinguish ready unscheduled work, unfinished drafts, designed email, text email and SMS.
+- [x] Show actual designs or message content in campaign cards.
+- [x] Three paths in a GROS modal: plan a month, launch a campaign sequence, pick one campaign.
+- [x] Month planning investigates competitor sends, holidays, audience needs and existing campaigns.
+- [x] Sequence planning collects launch type, product, date, offer, audience and assets before proposing preparation, launch and follow-up.
+- [x] Inline structured choices and plan cards in chat; select references, let GROS choose, or create from brand guidelines.
+- [x] Keep file attachments, real saved conversations, editable saved work and confirmed Klaviyo draft export.
+- [ ] Complete publication and live UI verification after automated authorization, persistence, failure and desktop-interaction checks. Retain all sending and QA guards.

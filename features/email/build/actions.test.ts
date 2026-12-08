@@ -45,7 +45,7 @@ describe('creating an email', () => {
       slot: 2
     })
     expect(after).toHaveBeenCalledOnce()
-    expect(redirect).toHaveBeenCalledWith('/plan')
+    expect(redirect).toHaveBeenCalledWith('/plan/strategy')
   })
 
   it('makes it in the owner’s mode, and leaves Scratch to the command’s default', async () => {

@@ -1,0 +1,357 @@
+import 'server-only'
+import { z } from 'zod'
+import type { ClientRequestContext } from '@/features/auth/domain/types'
+import { createClient } from '@/lib/supabase/server'
+import { storeToday } from '@/features/plan/strategy/load'
+import { planningKeyDates } from '@/features/plan/holidays/key-dates'
+import { builtEmail } from '@/features/email/build/build'
+import { htmlToText } from '@/features/email/generation/html'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import { localDateTime } from '@/lib/local-time'
+import { workPreview } from './work-preview'
+import { readAnswer } from '@/features/gros/answer'
+import { readKlaviyoHistory } from '@/features/brand/onboarding/history/read'
+import { observerAllowed } from '@/features/competitors/inbox/observer-access'
+import { originalPreviews } from '@/features/competitors/inbox/original-previews'
+import { monthValue, type CampaignCard } from './contracts'
+
+export async function campaignPageData(
+  context: ClientRequestContext,
+  rawMonth: unknown,
+  withReferences = false
+) {
+  const today = storeToday(context.timezone)
+  const month = monthValue(rawMonth, today)
+  const db = await createClient()
+  const base = {
+    today,
+    month,
+    timezone: context.timezone,
+    owner: context.tenantRole === 'owner'
+  }
+  if (!db || process.env.AUTH_MODE === 'demo')
+    return {
+      ...base,
+      cards: [] as CampaignCard[],
+      holidays: null,
+      references: [],
+      error: 'Sign in to read your saved campaigns.'
+    }
+  const t = context.tenantId
+  const [
+    builds,
+    runs,
+    campaigns,
+    works,
+    brand,
+    subscriptions,
+    savedPlans,
+    history
+  ] = await Promise.all([
+    db
+      .from('email_builds')
+      .select(
+        'id,run_id,slot,state,email,sample_draft,created_at,klaviyo_campaign_id'
+      )
+      .eq('tenant_id', t)
+      .order('created_at', { ascending: false })
+      .limit(100),
+    db
+      .from('strategy_runs')
+      .select('id,plan')
+      .eq('tenant_id', t)
+      .order('created_at', { ascending: false })
+      .limit(50),
+    db
+      .from('campaigns')
+      .select('id,title,channel,planned_at,copy_revision,copy_state,synthetic')
+      .eq('tenant_id', t)
+      .eq('synthetic', false)
+      .is('superseded_by_plan', null)
+      .order('planned_at', { ascending: false })
+      .limit(100),
+    db
+      .from('gros_work_items')
+      .select('id,conversation_id,proposal,status,updated_at')
+      .eq('tenant_id', t)
+      .eq('actor_id', context.userId)
+      .order('updated_at', { ascending: false })
+      .limit(60),
+    db
+      .from('brand_profiles')
+      .select('positioning')
+      .eq('tenant_id', t)
+      .maybeSingle(),
+    db
+      .from('competitor_subscriptions')
+      .select('capture_id')
+      .eq('tenant_id', t)
+      .eq('active', true)
+      .limit(50),
+    db
+      .from('chat_messages')
+      .select('id,conversation_id,body')
+      .eq('tenant_id', t)
+      .eq('role', 'assistant')
+      .eq('synthetic', false)
+      .like('body', '%"campaignUi"%')
+      .order('created_at', { ascending: false })
+      .limit(100),
+    readKlaviyoHistory(db, t).catch(() => null)
+  ])
+  const ids = (builds.data ?? []).map((b) => b.id)
+  const cids = (campaigns.data ?? []).map((c) => c.id)
+  const captures = (subscriptions.data ?? []).map((s) => s.capture_id)
+  const [synced, content, holidays, refs] = await Promise.all([
+    ids.length
+      ? db
+          .from('klaviyo_email_results')
+          .select('build_id,status,scheduled_for,sent_at')
+          .eq('tenant_id', t)
+          .in('build_id', ids)
+      : null,
+    cids.length
+      ? db
+          .from('campaign_content')
+          .select('campaign_id,revision,subject,body')
+          .eq('tenant_id', t)
+          .in('campaign_id', cids)
+          .order('revision', { ascending: false })
+          .limit(300)
+      : null,
+    planningKeyDates(db, {
+      tenantId: t,
+      timezone: context.timezone,
+      from: `${month}-01`,
+      days: 62,
+      industry: brand.data?.positioning ?? ''
+    }),
+    captures.length && withReferences
+      ? db
+          .from('competitor_emails')
+          .select('id,subject,safe_html,inbox_message_id,synthetic')
+          .in('capture_id', captures)
+          .is('removed_at', null)
+          .eq('synthetic', false)
+          .order('received_at', { ascending: false })
+          .limit(9)
+      : null
+  ])
+  const cards: CampaignCard[] = []
+  const plans = new Map((runs.data ?? []).map((r) => [r.id, r.plan]))
+  const seen = new Set<string>()
+  for (const b of builds.data ?? []) {
+    const key = `${b.run_id}:${b.slot}`
+    if (seen.has(key) || b.sample_draft) continue
+    seen.add(key)
+    const email = builtEmail.safeParse(b.email)
+    if (email.success && email.data.sample) continue
+    const plan = plans.get(b.run_id) as
+      | {
+          slots?: {
+            date?: string
+            time?: string
+            title?: string
+            angle?: string
+            format?: string
+          }[]
+        }
+      | undefined
+    const slot = plan?.slots?.[b.slot]
+    const state = synced?.data?.find((s) => s.build_id === b.id)
+    const actualAt =
+      state?.status === 'sent'
+        ? state.sent_at
+        : state?.status === 'scheduled'
+          ? state.scheduled_for
+          : null
+    const actualLocal = actualAt
+      ? localDateTime(actualAt, context.timezone)
+      : null
+    cards.push({
+      id: b.id,
+      title: email.success
+        ? email.data.name
+        : (slot?.title ?? slot?.angle ?? 'Campaign in progress'),
+      channel:
+        (email.success && email.data.text) || slot?.format === 'text'
+          ? 'email_text'
+          : 'email_design',
+      state:
+        state?.status === 'scheduled'
+          ? 'scheduled'
+          : state?.status === 'sent'
+            ? 'sent'
+            : b.state === 'failed'
+              ? 'failed'
+              : b.state === 'drafted'
+                ? 'ready'
+                : 'working',
+      date: actualLocal?.slice(0, 10) ?? slot?.date ?? null,
+      time: actualLocal?.slice(11, 16) ?? slot?.time ?? null,
+      subject: email.success ? email.data.subject : null,
+      html: email.success ? originalPreviewHtml(email.data.html) : null,
+      text: email.success
+        ? (email.data.text ?? htmlToText(email.data.html))
+        : null,
+      href: `/plan/email/${b.id}`
+    })
+  }
+  for (const c of campaigns.data ?? []) {
+    const copy = content?.data?.find(
+      (x) => x.campaign_id === c.id && x.revision === c.copy_revision
+    )
+    const local = localDateTime(c.planned_at, context.timezone)
+    cards.push({
+      id: c.id,
+      title: c.title,
+      channel: c.channel === 'email_text' ? 'email_text' : 'email_design',
+      state:
+        c.copy_state === 'writing' ? 'working' : copy?.body ? 'ready' : 'draft',
+      date: local.slice(0, 10),
+      time: local.slice(11, 16),
+      subject: copy?.subject ?? null,
+      html: null,
+      text: copy?.body ?? null,
+      href: `/plan/draft/${c.id}`
+    })
+  }
+  const latestPlan = z
+    .object({
+      sample: z.boolean().optional(),
+      slots: z
+        .array(
+          z.object({
+            date: z.iso.date(),
+            time: z.string(),
+            angle: z.string(),
+            format: z.enum(['text', 'designed']).optional()
+          })
+        )
+        .max(20)
+    })
+    .safeParse(runs.data?.[0]?.plan)
+  if (latestPlan.success && !latestPlan.data.sample) {
+    for (const [index, slot] of latestPlan.data.slots.entries()) {
+      if (seen.has(`${runs.data![0]!.id}:${index}`)) continue
+      cards.push({
+        id: `strategy-${runs.data![0]!.id}-${index}`,
+        title: slot.angle,
+        channel: slot.format === 'text' ? 'email_text' : 'email_design',
+        state: 'draft',
+        date: slot.date,
+        time: slot.time,
+        subject: null,
+        html: null,
+        text: null,
+        href: '/plan/strategy'
+      })
+    }
+  }
+  for (const w of works.data ?? []) {
+    const preview = workPreview(w.proposal)
+    if (!preview) continue
+    cards.push({
+      id: w.id,
+      ...preview,
+      state: ['queued', 'running'].includes(w.status) ? 'working' : 'draft',
+      time: null,
+      href: `/gros/work/${w.id}`,
+      chat: w.conversation_id
+    })
+  }
+  const plannedChats = new Set<string>()
+  for (const message of savedPlans.data ?? []) {
+    const ui = readAnswer(message.body)?.campaignUi
+    if (ui?.type !== 'plan' || plannedChats.has(message.conversation_id))
+      continue
+    plannedChats.add(message.conversation_id)
+    for (const [index, planned] of ui.campaigns.entries()) {
+      if (
+        cards.some(
+          (c) =>
+            c.chat === message.conversation_id &&
+            c.title === planned.title &&
+            c.date === planned.date
+        )
+      )
+        continue
+      cards.push({
+        id: `${message.id}-${index}`,
+        title: planned.title,
+        channel: planned.channel,
+        state: 'draft',
+        date: planned.date,
+        time: null,
+        subject: null,
+        html: null,
+        text: null,
+        href: `/gros?chat=${message.conversation_id}`,
+        chat: message.conversation_id
+      })
+    }
+  }
+  if (history?.live) {
+    const builtCampaigns = new Set(
+      (builds.data ?? []).map((b) => b.klaviyo_campaign_id).filter(Boolean)
+    )
+    for (const email of history.history.scheduled) {
+      if (email.campaignId && builtCampaigns.has(email.campaignId)) continue
+      const local = localDateTime(email.sendAt, context.timezone)
+      cards.push({
+        id: `klaviyo-${email.id}`,
+        title: email.subject ?? 'Klaviyo campaign',
+        channel: 'email_design',
+        state: 'scheduled',
+        date: local.slice(0, 10),
+        time: local.slice(11, 16),
+        subject: email.subject,
+        html: null,
+        text: null,
+        href: email.campaignId
+          ? `https://www.klaviyo.com/campaign/${encodeURIComponent(email.campaignId)}/wizard`
+          : 'https://www.klaviyo.com/campaigns'
+      })
+    }
+  }
+  let referencesUnavailable = false
+  const allowedReferences = await observerAllowed(refs?.data ?? []).catch(
+    () => {
+      referencesUnavailable = true
+      return []
+    }
+  )
+  const originals = await originalPreviews(allowedReferences).catch(
+    () => new Map()
+  )
+  const errors =
+    referencesUnavailable ||
+    [
+      builds,
+      runs,
+      campaigns,
+      works,
+      brand,
+      subscriptions,
+      synced,
+      content,
+      refs,
+      savedPlans
+    ].some((r) => r?.error)
+  return {
+    ...base,
+    cards,
+    holidays,
+    references: allowedReferences.map((r) => ({
+      id: r.id,
+      subject: r.subject,
+      html:
+        originals.get(r.inbox_message_id ?? '')?.html ??
+        originalPreviewHtml(r.safe_html)
+    })),
+    error: errors
+      ? 'Some campaigns or previews could not be read. Refresh to try again.'
+      : null
+  }
+}
+export type CampaignPageData = Awaited<ReturnType<typeof campaignPageData>>
