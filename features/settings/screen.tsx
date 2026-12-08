@@ -1,10 +1,10 @@
 import { TicketPercent } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { Button, ButtonLink } from '@/components/gros/button'
-import { Card } from '@/components/gros/card'
+import { Card } from './settings-card'
 import { Field } from '@/components/gros/input'
 import { ListRow, RowList } from '@/components/gros/list-row'
-import { AppPage, CardRow, defaultAssistant } from '@/components/gros/nav'
+import { AppPage, defaultAssistant } from '@/components/gros/nav'
 import { Status } from '@/components/gros/status'
 import { signOut } from '@/features/auth/presentation/actions'
 import {
@@ -32,6 +32,8 @@ import { SupportCard } from './support-card'
 import { TeamCard } from './team-card'
 import { saveBrandTimezone, switchToKlaviyoTimezone } from './timezone-actions'
 import { KlaviyoMcpCard } from './klaviyo-mcp-card'
+import { SettingsWorkspace, type SettingsPanel } from './workspace'
+import type { SettingsSection } from './sections'
 
 /**
  * Settings (UI-SETa) on the GROS components: the biggest discount, codes,
@@ -46,54 +48,96 @@ import { KlaviyoMcpCard } from './klaviyo-mcp-card'
 export function SettingsScreen({
   view,
   connection,
+  initialSection = 'general',
   assistant = defaultAssistant
 }: {
   view: SettingsView
   connection?: string
+  initialSection?: SettingsSection
   /** The assistant's name (the white label may rename it). */
   assistant?: string
 }) {
+  const panels: SettingsPanel[] = [
+    {
+      id: 'general',
+      content: (
+        <div className="space-y-8">
+          <div className="grid gap-10 xl:grid-cols-2">
+            <AccountCard view={view} />
+            <TimezoneCard view={view} />
+          </div>
+          <div className="border-t border-[var(--line)] pt-8">
+            <HolidaysCard assistant={assistant} />
+          </div>
+        </div>
+      )
+    },
+    {
+      id: 'campaigns',
+      content: (
+        <div className="space-y-8">
+          <div className="grid gap-10 xl:grid-cols-2">
+            <MaxDiscountCard view={view} />
+            <MarginFloorCard view={view} />
+          </div>
+          <div className="border-t border-[var(--line)] pt-8">
+            <CodesCard view={view} />
+          </div>
+          <div className="border-t border-[var(--line)] pt-8">
+            <GoalCard view={view} />
+          </div>
+        </div>
+      )
+    },
+    {
+      id: 'connections',
+      content: (
+        <div id="connections" className="space-y-8">
+          <KlaviyoCard view={view} assistant={assistant} />
+          <div className="border-t border-[var(--line)] pt-8">
+            <KlaviyoMcpCard view={view} notice={connection} />
+          </div>
+        </div>
+      )
+    },
+    {
+      id: 'team',
+      content: (
+        <TeamCard view={view} unread={<Unread view={view} part="team" />} />
+      )
+    },
+    ...(view.editor
+      ? [
+          {
+            id: 'activity' as const,
+            content: (
+              <ChangesCard
+                view={view}
+                unread={<Unread view={view} part="changes" />}
+              />
+            )
+          }
+        ]
+      : []),
+    {
+      id: 'help',
+      content: (
+        <div className="grid gap-10 xl:grid-cols-2">
+          <SupportCard
+            view={view}
+            unread={<Unread view={view} part="support" />}
+          />
+          <RequestsCard
+            view={view}
+            unread={<Unread view={view} part="requests" />}
+          />
+        </div>
+      )
+    }
+  ]
   return (
     <AppPage current="settings" title="Settings" assistant={assistant}>
-      <section
-        id="connections"
-        aria-label="Connections"
-        className="space-y-[var(--space-5)]"
-      >
-        <h2 className="type-heading">Connections</h2>
-        <CardRow>
-          <KlaviyoCard view={view} assistant={assistant} />
-          <KlaviyoMcpCard view={view} notice={connection} />
-        </CardRow>
-      </section>
-      <CardRow columns={3}>
-        <MaxDiscountCard view={view} />
-        <MarginFloorCard view={view} />
-        <GoalCard view={view} />
-      </CardRow>
-      <CardRow>
-        <CodesCard view={view} />
-        <TimezoneCard view={view} />
-      </CardRow>
-      <CardRow>
-        <TeamCard view={view} unread={<Unread view={view} part="team" />} />
-        <AccountCard view={view} />
-      </CardRow>
-      {/* UI-BRAND-2: Brand (with Brand assets) is a main page now, in the
-          top bar; Settings no longer repeats it. */}
-      <HolidaysCard assistant={assistant} />
-      <SupportCard view={view} unread={<Unread view={view} part="support" />} />
-      <RequestsCard
-        view={view}
-        unread={<Unread view={view} part="requests" />}
-      />
-      {/* Who changed what: the owner and managers only (UI-SETc). */}
-      {view.editor ? (
-        <ChangesCard
-          view={view}
-          unread={<Unread view={view} part="changes" />}
-        />
-      ) : null}
+      <SettingsWorkspace panels={panels} initialSection={initialSection} />
     </AppPage>
   )
 }
@@ -124,9 +168,9 @@ function Unread({ view, part }: { view: SettingsView; part: SettingsPart }) {
 /** A card's title; `id` is the anchor other pages open (`/settings#klaviyo`). */
 function Title({ text, id }: { text: string; id?: string }) {
   return (
-    <h2 id={id} className="type-heading">
+    <h3 id={id} className="type-body-strong text-xl">
       {text}
-    </h2>
+    </h3>
   )
 }
 
@@ -140,7 +184,7 @@ function MaxDiscountCard({ view }: { view: SettingsView }) {
         {offers ? (
           <>
             <div className="flex flex-col gap-[var(--space-1)]">
-              <p className="type-number-lg">
+              <p className="type-heading text-2xl">
                 {offers.maxDiscountPercent === null
                   ? 'Not set'
                   : `${offers.maxDiscountPercent}%`}
@@ -206,7 +250,7 @@ function MarginFloorCard({ view }: { view: SettingsView }) {
         {offers ? (
           <>
             <div className="flex flex-col gap-[var(--space-1)]">
-              <p className="type-number-lg">
+              <p className="type-heading text-2xl">
                 {set ? `${set.floor}%` : 'Not set'}
               </p>
               <p className="type-caption text-[var(--stone)]">
@@ -262,7 +306,7 @@ function GoalCard({ view }: { view: SettingsView }) {
           {goal && now && next ? (
             <>
               <div className="flex flex-col gap-[var(--space-1)]">
-                <p className="type-number-lg">
+                <p className="type-heading text-2xl">
                   {now.goal ? goalMoney(now.goal) : 'Not set'}
                 </p>
                 <p className="type-caption text-[var(--stone)]">
@@ -482,6 +526,20 @@ function KlaviyoCard({
     k.missingLater.includes('flows:read') ? 'read your flows' : '',
     k.missingLater.some((s) => s !== 'flows:read') ? 'send emails' : ''
   ].filter(Boolean)
+  const keyEditor = (
+    <ActionButton
+      action={connectKlaviyo}
+      label={working ? 'Change key' : problem ? 'Reconnect' : 'Connect Klaviyo'}
+      kind={working ? 'outline' : 'main'}
+      clear="always"
+    >
+      <Field
+        label={working ? 'New private API key' : 'Private API key'}
+        name="apiKey"
+        {...secret}
+      />
+    </ActionButton>
+  )
   return (
     <Card label={title}>
       <div className="flex flex-col gap-[var(--space-5)]">
@@ -525,24 +583,16 @@ function KlaviyoCard({
             <p className="type-body text-[var(--stone)]">Not connected.</p>
           )}
           {view.owner ? (
-            <ActionButton
-              action={connectKlaviyo}
-              label={
-                working
-                  ? 'Change key'
-                  : problem
-                    ? 'Reconnect'
-                    : 'Connect Klaviyo'
-              }
-              kind={working ? 'outline' : 'main'}
-              clear="always"
-            >
-              <Field
-                label={working ? 'New private API key' : 'Private API key'}
-                name="apiKey"
-                {...secret}
-              />
-            </ActionButton>
+            working ? (
+              <details>
+                <summary className="type-body-strong inline-flex min-h-11 cursor-pointer items-center text-[var(--forest)] underline underline-offset-4">
+                  Update API key
+                </summary>
+                <div className="mt-4 max-w-xl">{keyEditor}</div>
+              </details>
+            ) : (
+              keyEditor
+            )
           ) : (
             <p className="type-body text-[var(--stone)]">
               Only the workspace owner can change Klaviyo.
@@ -653,15 +703,18 @@ function HolidaysCard({ assistant }: { assistant: string }) {
   const title = 'Holidays and events'
   return (
     <Card size="small" label={title}>
-      <div className="flex flex-col gap-[var(--space-5)]">
-        <Title text={title} />
-        <p className="type-body text-[var(--stone)]">
-          Your own dates, and the holidays {assistant} plans around.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-5">
+        <div className="space-y-2">
+          <Title text={title} />
+          <p className="type-body text-[var(--stone)]">
+            Your own dates, and the holidays {assistant} plans around.
+          </p>
+        </div>
         <ButtonLink
           href="/settings/holidays"
           label="Open holidays"
           kind="outline"
+          size="row"
         />
       </div>
     </Card>
@@ -690,8 +743,8 @@ function AccountCard({ view }: { view: SettingsView }) {
         <div className="flex flex-wrap gap-[var(--space-3)]">
           <ButtonLink
             href="/settings/account"
-            label="Change"
-            kind="quiet"
+            label="Edit account"
+            kind="outline"
             size="row"
           />
           <form action={signOut}>

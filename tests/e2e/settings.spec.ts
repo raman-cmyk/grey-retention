@@ -24,6 +24,10 @@ test('UI-SETa the owner sets the biggest discount and adds and removes a code', 
     /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2} \d{4} · \d{1,2}:\d{2} [AP]M$/
   )
 
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Campaign rules' })
+    .click()
   const max = page.getByRole('region', { name: 'Biggest discount' })
   await expect(max).toContainText('Not set')
   await max.getByLabel('Percent off, 0 to 100').fill('120')
@@ -70,6 +74,10 @@ test('UI-SETa the owner sets the biggest discount and adds and removes a code', 
 
   // Who changed what, newest first, each by you (UI-SETc).
   await page.reload()
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Activity', exact: true })
+    .click()
   const changes = page
     .getByRole('region', { name: 'Recent changes' })
     .getByRole('listitem')
@@ -83,17 +91,29 @@ test('UI-SETa the owner sets the biggest discount and adds and removes a code', 
   }
 
   // Klaviyo is not connected here; the team and the account link on.
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Connections', exact: true })
+    .click()
   const klaviyo = page.getByRole('region', { name: 'Klaviyo', exact: true })
   await expect(klaviyo.getByText('Needs you')).toBeVisible()
   await expect(
     klaviyo.getByRole('button', { name: 'Connect Klaviyo' })
   ).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Team & access', exact: true })
+    .click()
   await expect(
     page.getByRole('region', { name: 'Team' }).getByText('Members')
   ).toBeVisible()
   await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'General', exact: true })
+    .click()
+  await page
     .getByRole('region', { name: 'Account' })
-    .getByRole('link', { name: 'Change' })
+    .getByRole('link', { name: 'Edit account' })
     .click()
   await expect(page).toHaveURL(/\/settings\/account$/)
 })
@@ -103,6 +123,10 @@ test('UI-SETb the owner invites, resends and cancels on the Team card', async ({
 }) => {
   await newOwner(page, { prefix: 'settings-team', name: 'Settings team' })
   await page.goto('/settings')
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Team & access', exact: true })
+    .click()
   const team = page.getByRole('region', { name: 'Team' })
   const me = team.getByRole('list', { name: 'Members' }).getByRole('listitem')
   await expect(me).toHaveCount(1)
@@ -157,6 +181,11 @@ test('UI-SETb the owner invites, resends and cancels on the Team card', async ({
   await page.reload()
   await expect(team.getByText(newcomer)).toHaveCount(0)
   // Recent changes says so, by you (UI-SETc).
+  await expect(team.getByRole('link')).toHaveCount(0)
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Activity', exact: true })
+    .click()
   await expect(
     page
       .getByRole('region', { name: 'Recent changes' })
@@ -164,9 +193,8 @@ test('UI-SETb the owner invites, resends and cancels on the Team card', async ({
       .filter({ hasText: `Invite to ${newcomer} cancelled` })
   ).toContainText('by you')
   // The old Team page is retired: its address opens Settings (UI-SETc).
-  await expect(team.getByRole('link')).toHaveCount(0)
   await page.goto('/team')
-  await expect(page).toHaveURL(/\/settings$/)
+  await expect(page).toHaveURL(/\/settings\?section=team$/)
   await expect(
     page.getByRole('heading', { name: 'Settings', level: 1 })
   ).toBeVisible()
@@ -180,6 +208,10 @@ test('UI-SETb the owner makes a teammate Manager, then Staff, and deactivates an
     name: 'Mates'
   })
   await page.goto('/settings')
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Team & access', exact: true })
+    .click()
   const team = page.getByRole('region', { name: 'Team' })
   const email = team.getByLabel('Email', { exact: true })
   const invite = async (refusal: RegExp | string) => {
@@ -219,6 +251,10 @@ test('UI-SETb the owner makes a teammate Manager, then Staff, and deactivates an
     row.getByRole('button', { name: 'Deactivate: Sam Teammate' })
   ).toBeVisible()
   // Who changed what, each by you (UI-SETc).
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Activity', exact: true })
+    .click()
   const changes = page
     .getByRole('region', { name: 'Recent changes' })
     .getByRole('listitem')
@@ -242,6 +278,10 @@ test('PICK-WIRE the owner sets a margin floor and a revenue goal in Settings (#3
   )
   await newOwner(page, { prefix: 'settings-floor', name: 'Floor studio' })
   await page.goto('/settings')
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Campaign rules', exact: true })
+    .click()
   const floor = page.getByRole('region', { name: 'Margin floor' })
   await expect(floor).toContainText('Not set')
   await floor.getByLabel('Your usual margin on a sale, %').fill('60')
@@ -302,7 +342,7 @@ test('UI-SETa staff see Settings without the owner’s controls', async ({
   await expect(
     page.getByRole('heading', { name: 'Settings', level: 1 })
   ).toBeVisible()
-  for (const name of [
+  const forbidden = [
     'Save biggest discount',
     'Save margin floor',
     'Save goal',
@@ -320,8 +360,25 @@ test('UI-SETa staff see Settings without the owner’s controls', async ({
     'Make Staff',
     'Deactivate',
     'Reactivate'
-  ])
-    await expect(page.getByRole('button', { name })).toHaveCount(0)
+  ]
+  for (const section of [
+    'General',
+    'Campaign rules',
+    'Connections',
+    'Team & access',
+    'Help & feedback'
+  ]) {
+    await page
+      .getByRole('navigation', { name: 'Settings sections' })
+      .getByRole('link', { name: section, exact: true })
+      .click()
+    for (const name of forbidden)
+      await expect(page.getByRole('button', { name })).toHaveCount(0)
+  }
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Team & access', exact: true })
+    .click()
   const team = page.getByRole('region', { name: 'Team' })
   await expect(
     team
@@ -330,6 +387,10 @@ test('UI-SETa staff see Settings without the owner’s controls', async ({
       .filter({ hasText: '(you)' })
   ).toContainText('Staff')
   await expect(team.getByLabel('Email', { exact: true })).toHaveCount(0)
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Connections', exact: true })
+    .click()
   await expect(
     page.getByText('Only the workspace owner can change Klaviyo.')
   ).toBeVisible()
@@ -348,9 +409,22 @@ test('UI-SETa Settings fits 375px', async ({ page }, info) => {
   await expect(
     page.getByRole('heading', { name: 'Settings', level: 1 })
   ).toBeVisible()
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth
-    )
-  ).toBe(true)
+  for (const section of [
+    'General',
+    'Campaign rules',
+    'Connections',
+    'Team & access',
+    'Activity',
+    'Help & feedback'
+  ]) {
+    await page
+      .getByRole('navigation', { name: 'Settings sections' })
+      .getByRole('link', { name: section, exact: true })
+      .click()
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth
+      )
+    ).toBe(true)
+  }
 })

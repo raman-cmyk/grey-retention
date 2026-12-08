@@ -1,6 +1,6 @@
 import { History } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Card } from '@/components/gros/card'
+import { Card } from './settings-card'
 import { ListRow, RowList } from '@/components/gros/list-row'
 import { formatBrandDateTime } from '@/lib/brand-time'
 import type { SettingsView } from './page-model'
@@ -31,7 +31,7 @@ export function ChangesCard({
   return (
     <Card label={title}>
       <div className="flex flex-col gap-[var(--space-5)]">
-        <h2 className="type-heading">{title}</h2>
+        <h3 className="type-body-strong text-xl">{title}</h3>
         {!changes ? (
           unread
         ) : changes.items.length === 0 && !changes.partial ? (

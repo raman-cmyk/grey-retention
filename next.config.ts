@@ -46,7 +46,7 @@ const oldClientPages: [source: string, destination: string][] = [
   ['/campaigns/:campaignId', '/plan'],
   ['/plan/draft/:campaignId', '/plan'],
   // The Klaviyo key is on Settings.
-  ['/connections', '/settings'],
+  ['/connections', '/settings?section=connections'],
   // Results replaces "Results & learning".
   ['/reports', '/results'],
   // Following brands and their emails are on Inspiration.
@@ -108,7 +108,11 @@ const nextConfig: NextConfig = {
       },
       // UI-SETc: the old Team page is retired; the team and who changed
       // what are on Settings.
-      { source: '/team', destination: '/settings', permanent: false },
+      {
+        source: '/team',
+        destination: '/settings?section=team',
+        permanent: false
+      },
       // UI-SETd: holidays and events are a page under Settings.
       {
         source: '/holidays',
@@ -116,8 +120,16 @@ const nextConfig: NextConfig = {
         permanent: false
       },
       // UI-SETd: support and feature requests are cards on Settings.
-      { source: '/support', destination: '/settings', permanent: false },
-      { source: '/feedback', destination: '/settings', permanent: false },
+      {
+        source: '/support',
+        destination: '/settings?section=help#support',
+        permanent: false
+      },
+      {
+        source: '/feedback',
+        destination: '/settings?section=help#requests',
+        permanent: false
+      },
       // UI-AUTH: the old Profile page is Account, a GROS page under Settings.
       {
         source: '/profile',
