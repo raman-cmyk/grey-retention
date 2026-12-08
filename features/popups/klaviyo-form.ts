@@ -358,7 +358,7 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
     steps
   }
   return {
-    name: `${source.name} · GROS`,
+    name: `GROS popup · ${source.name}`,
     definition: { versions: [version] },
     warnings
   }

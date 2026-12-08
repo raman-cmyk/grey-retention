@@ -101,7 +101,7 @@ describe('klaviyoHtml keeps the design inside Klaviyo’s custom HTML rules', ()
 describe('klaviyoFormDefinition', () => {
   it('builds a draft popup form with the design, the sign-up blocks, the reward and the rules', () => {
     const form = klaviyoFormDefinition(source(plainHtml, plainCss))
-    expect(form.name).toBe('Spring offer · GROS')
+    expect(form.name).toBe('GROS popup · Spring offer')
     const v = form.definition.versions[0]!
     expect(v.status).toBe('draft')
     expect(v.type).toBe('popup')
