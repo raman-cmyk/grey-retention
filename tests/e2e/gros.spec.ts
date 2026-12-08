@@ -79,7 +79,7 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
 }, info) => {
   await login(page)
   // The team is on Settings (UI-SETb, UI-SETc).
-  await page.goto('/settings')
+  await page.goto('/settings?section=team')
   const email = `synthetic-${info.project.name}-${Date.now()}@grey-retention.test`
   const team = page.getByRole('region', { name: 'Team' })
   await team.getByLabel('Email', { exact: true }).fill(email)
@@ -98,6 +98,10 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
   await page.reload()
   await expect(team.getByText(email)).toHaveCount(0)
   // The audit survives the refresh.
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Activity', exact: true })
+    .click()
   await expect(
     page
       .getByRole('region', { name: 'Recent changes' })
@@ -123,8 +127,12 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
   ).toBeVisible()
   // Support is a card on Settings (UI-SETd).
   await page.goto('/support')
-  await expect(page).toHaveURL(/\/settings$/)
+  await expect(page).toHaveURL(/\/settings\?section=help#support$/)
   const subject = `Synthetic support ${info.project.name}`
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Help & feedback', exact: true })
+    .click()
   const support = page.getByRole('region', { name: 'Support' })
   await support.getByLabel('Subject', { exact: true }).fill(subject)
   await support
@@ -174,7 +182,7 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
   ).toHaveCount(0)
   await page.context().clearCookies()
   await login(page)
-  await page.goto('/settings')
+  await page.goto('/settings?section=help#support')
   await expect(
     question.getByText(
       'Original operator response; fixture outcome inspected.',

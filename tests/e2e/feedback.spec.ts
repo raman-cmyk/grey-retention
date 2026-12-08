@@ -9,7 +9,7 @@ test('UI-SETd the owner sends a feature request on Settings and finds it again',
   await newOwner(page, { prefix: 'feedback', name: 'Feedback studio' })
   // The old address opens Settings, where the card is.
   await page.goto('/feedback')
-  await expect(page).toHaveURL(/\/settings$/)
+  await expect(page).toHaveURL(/\/settings\?section=help#requests$/)
   const requests = page.getByRole('region', { name: 'Feature requests' })
   await expect(requests.getByText('No requests yet.')).toBeVisible()
 
@@ -48,7 +48,7 @@ test('UI-SETd staff can send feature requests too', async ({ page }, info) => {
     'Role check; one layout is enough'
   )
   await login(page, 'staff')
-  await page.goto('/settings')
+  await page.goto('/settings?section=help')
   const requests = page.getByRole('region', { name: 'Feature requests' })
   const subject = `Staff idea ${randomUUID().slice(0, 6)}`
   await requests.getByLabel('Type', { exact: true }).selectOption('bug')

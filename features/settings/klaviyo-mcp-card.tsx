@@ -1,6 +1,6 @@
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { Button, buttonClasses } from '@/components/gros/button'
-import { Card } from '@/components/gros/card'
+import { Card } from './settings-card'
 import { disconnectKlaviyoMcp } from '@/features/connections/mcp-actions'
 import { mcpConnectionNotices } from '@/features/connections/mcp-state'
 import { formatBrandDate } from '@/lib/brand-time'
@@ -20,11 +20,11 @@ export function KlaviyoMcpCard({
   const authorized = mcp?.configured && mcp.matched && apiReady
   const words = notice ? mcpConnectionNotices[notice] : null
   return (
-    <Card label="Klaviyo MCP">
+    <Card label="Ask GROS access">
       <div className="flex flex-col gap-[var(--space-5)]">
-        <h2 id="klaviyo-mcp" className="type-heading">
-          Klaviyo MCP
-        </h2>
+        <h3 id="klaviyo-mcp" className="type-body-strong text-xl">
+          Ask GROS access
+        </h3>
         <ActionAnswers>
           {words ? (
             <p
@@ -39,8 +39,8 @@ export function KlaviyoMcpCard({
             </p>
           ) : null}
           <p className="type-body text-[var(--stone)]">
-            Give Ask GROS an additional connection to Klaviyo’s account tools.
-            Authorize the same account as your API key.
+            Connect Ask GROS to Klaviyo’s account tools using the same account
+            as your API key.
           </p>
           {view.demo ? (
             <p className="type-body text-[var(--stone)]">
@@ -75,8 +75,8 @@ export function KlaviyoMcpCard({
           )}
           {!apiReady ? (
             <p className="type-body text-[var(--stone)]">
-              Connect or reconnect your live Klaviyo API key above before
-              authorizing MCP.
+              Connect or reconnect your live Klaviyo API key before authorizing
+              MCP.
             </p>
           ) : null}
           <details className="type-caption text-[var(--stone)]">

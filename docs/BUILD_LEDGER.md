@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Settings organization
+
+| Task         | Owner | Status | Scope                                                                                         |
+| ------------ | ----- | ------ | --------------------------------------------------------------------------------------------- |
+| GROS-SET-001 | Codex | review | Organize Settings into focused sections with persistent navigation and a cleaner form layout. |
+
 ## Campaigns workspace
 
 | Task         | Owner | Status | Scope                                                                                                                |
@@ -466,6 +472,10 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+### GROS-SET-001 — Settings sections
+
+Settings uses the `section` query parameter for General, Campaign rules, Connections, Team & access, Activity and Help & feedback. Legacy Klaviyo, MCP, support and request anchors select their containing section. `/connections`, `/team`, `/support` and `/feedback` preserve their intended destination through section-aware redirects. Navigation changes browser history without a reload; all permitted panels remain mounted to preserve unfinished fields. Activity is rendered only for existing editors. Server actions, role checks, tenant reads, OAuth and sending policy are unchanged.
 
 - BRAND-FRESH-001 (8 Dec 2026): **brand reads repeat on a schedule.** `queue_brand_refresh` (service only) re-queues reader jobs (catalog daily, the rest weekly) with the start commands' own daily keys; the onboarding readers' route calls it on every peek and run. `runSourceReadings` gains optional `refresh`; `BrandPageView` (ready) gains `freshness`.
 - AUD-INSIGHTS-001 (7 Dec 2026): `AudiencesView` is replaced (ready: `sample`, `insights: StoredInsights`, `refreshing`; new `reading`); `audiencesView` is gone; `AudiencesProblem` excludes `reading`. `AudiencesScreen` takes `tab` (`customers` | `segments`). Segment and list rows on Audiences no longer link to their GROS pages (those pages stay, still on the sample reader). `customer_insights` holds sums only, never a profile id.
@@ -5649,6 +5659,13 @@ GROS-CAM-001 Browser result on the initial release: 151 journeys passed; six fai
 GROS-CAM-001 selected-design integration: GROS can now read a chosen inspiration ID through the existing reference-source service, including its tenant follow/hide rules and observer authorization. It receives bounded section order, families, height, purpose and styles; no competitor wording, image assets or private storage paths. Agent instructions require this read before following a specific design and require an honest fallback when unavailable. Added tests for tenant-scoped selection, sample/unavailable references, invalid IDs, sensitive-field exclusion and the complete-section tool budget.
 
 GROS-CAM-001 free-form context: a new Campaigns chat also carries its selected month or single day, or asks for confirmation of the sequence launch date, when the owner types directly instead of using the guided action. A retry keeps exactly the same saved request key and does not duplicate the context. Normal Ask GROS and Home conversations retain their existing behavior. Added a component test covering the day, retry payload and in-modal chat address.
+
+### 2026-12-08 — GROS-SET-001 — Organized Settings
+
+- Status: review. Branch: `codex/organized-settings`.
+- Replaced the long mixed card stack with six focused sections and persistent desktop navigation; phones use a horizontal section menu. One shared surface, smaller values, compact team counts, and appropriate heading levels reduce clutter. Connected API-key editing is disclosed on request; the separate Ask GROS connection keeps its existing authorization and consent details. General links to the real account and holidays pages.
+- Existing save, add/remove code, invite, membership, support, feedback, disconnect and account actions are retained. No data migration, live provider action, credential change or send was performed. The Settings route only parses a bounded known section; existing read-model behavior and failure isolation remain. The redirect changes are limited to retired Settings entry points.
+- Verification: 128 focused settings/redirect tests passed. Broader unit run: 5,753 passed and 35 skipped, excluding the unchanged local TCP-dependent `features/design-engine/photos.test.ts` with its previously documented timeout. Production build, typecheck, formatting and lint passed. Chromium checks of the actual screen with synthetic data passed at 1440px and 375px for all six sections, one visible panel, preserved inputs, Back/Forward/reload, legacy anchors, key-editor disclosure, staff restrictions and no horizontal overflow. Desktop/phone screenshots inspected; no hydration warnings. Temporary fixture routes are removed. Browser journeys updated to navigate explicitly to their section. Integrated the concurrent Campaigns changes: application code merged automatically, both documentation handoffs were retained, and all 278 combined Settings/Campaigns/GROS tests plus typecheck passed. Hosted CI and deployment checks follow publication.
 
 ### 2026-12-08 — GROS-CAM-002 — Sequence chooser and design search
 
