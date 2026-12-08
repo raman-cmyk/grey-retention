@@ -1,0 +1,72 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/supabase/database.types'
+import { observerAllowed } from '@/features/inbox/observer-access'
+import { originalPreviews } from '@/features/inbox/original-previews'
+import { sectionEmail } from '@/features/inbox/sections'
+import { maxAgeDays } from '@/features/studio/reference'
+
+/** A selected original can be read before the background labeler finishes.
+ * The privileged chat reader must repeat workspace/follow/hide/curation gates.
+ * Only structural summaries leave this function, never HTML, copy or URLs.
+ */
+export async function originalReferenceLayout(
+  db: SupabaseClient<Database>,
+  tenant: string,
+  id: string,
+  now: number
+) {
+  const [subscriptions, hidden] = await Promise.all([
+    db
+      .from('competitor_subscriptions')
+      .select('capture_id')
+      .eq('tenant_id', tenant)
+      .eq('active', true),
+    db.from('competitor_hidden').select('capture_id').eq('tenant_id', tenant)
+  ])
+  if (subscriptions.error || hidden.error) throw Error('Reference unavailable')
+  const denied = new Set(hidden.data.map((row) => row.capture_id))
+  const ids = subscriptions.data
+    .map((row) => row.capture_id)
+    .filter((capture) => !denied.has(capture))
+  if (!ids.length) return null
+  const result = await db
+    .from('competitor_emails')
+    .select(
+      'id,capture_id,external_id,subject,safe_html,inbox_message_id,synthetic'
+    )
+    .eq('id', id)
+    .in('capture_id', ids)
+    .eq('synthetic', false)
+    .is('removed_at', null)
+    .gte('received_at', new Date(now - maxAgeDays * 86400000).toISOString())
+    .limit(1)
+  if (result.error) throw Error('Reference unavailable')
+  const row = (await observerAllowed(result.data))[0]
+  if (!row) return null
+  const originals = await originalPreviews([row])
+  const html = originals.get(row.inbox_message_id ?? '')?.html ?? row.safe_html
+  if (!html || html.length > 2_000_000) return null
+  const sections = sectionEmail(html).sections.map((section) => ({
+    type:
+      section.images > 1
+        ? 'image_group'
+        : section.wideImages
+          ? 'wide_image'
+          : section.images
+            ? 'image'
+            : section.links.length && section.words < 12
+              ? 'call_to_action'
+              : 'text',
+    height: null,
+    purpose: section.kind === 'design' ? 'Visual section' : 'Copy section',
+    styles: [] as string[]
+  }))
+  if (!sections.length) return null
+  return {
+    id: row.id,
+    subject: (row.subject ?? 'Reference email').slice(0, 300),
+    sections,
+    note: 'Authorized original HTML structure, in top-to-bottom order. Section types are inferred from markup; exact heights and editorial labels are not available yet. Adapt the layout with our own brand assets and fresh copy. Competitor copy, images, HTML and private paths are not provided.'
+  }
+}

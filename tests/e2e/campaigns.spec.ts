@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { newOwner } from './new-owner'
 
-test('Campaigns calendar opens all three GROS planning paths and a selected day', async ({
+test('Campaigns offers launch choices, design search and selected-day planning', async ({
   page
 }) => {
   await newOwner(page, { prefix: 'campaigns', name: 'Campaign studio' })
@@ -18,14 +18,30 @@ test('Campaigns calendar opens all three GROS planning paths and a selected day'
   await expect(
     page.getByRole('region', { name: 'Draft campaigns' })
   ).toBeVisible()
-  for (const [name, field] of [
-    ['Plan a month', 'Month'],
-    ['Launch a campaign sequence', 'Launch date'],
-    ['Pick a campaign', 'Send date']
+  await expect(
+    page.getByRole('button', { name: 'Plan a month', exact: true })
+  ).toHaveCount(0)
+  for (const purpose of [
+    'Product drop',
+    'Restock',
+    'Collection launch',
+    'Sale or event'
   ]) {
-    await page.getByRole('button', { name, exact: true }).click()
-    const dialog = page.getByRole('dialog', { name, exact: true })
-    await expect(dialog.getByLabel(field!)).toBeVisible()
+    await page
+      .getByRole('region', { name: 'Launch a sequence' })
+      .getByRole('button', { name: new RegExp(purpose) })
+      .click()
+    const dialog = page.getByRole('dialog', {
+      name: 'Launch a campaign sequence',
+      exact: true
+    })
+    await expect(dialog.getByLabel('Launch date')).toBeVisible()
+    await expect(
+      dialog.getByRole('combobox', {
+        name: 'What are you launching?',
+        exact: true
+      })
+    ).toHaveValue(purpose)
     await dialog
       .getByRole('combobox', { name: 'Format', exact: true })
       .selectOption('SMS')
@@ -35,6 +51,12 @@ test('Campaigns calendar opens all three GROS planning paths and a selected day'
     await page.keyboard.press('Escape')
     await expect(dialog).not.toBeVisible()
   }
+  const finder = page.getByRole('region', { name: 'Find a campaign design' })
+  await finder
+    .getByRole('textbox', { name: 'Search campaign designs' })
+    .fill('no-matching-fixture-campaign')
+  await finder.getByRole('button', { name: 'Find designs' }).click()
+  await expect(finder.getByText(/No matching designs yet/)).toBeVisible()
   const day = page
     .getByRole('button', { name: /^Plan a campaign for/ })
     .and(page.locator('button:not(:disabled)'))

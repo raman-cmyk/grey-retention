@@ -1,0 +1,132 @@
+'use client'
+import { useRef, useState } from 'react'
+import { ArrowRight, Search } from 'lucide-react'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import { CampaignPreview } from './preview'
+import { formatLabel } from './contracts'
+import { searchCampaignDesigns } from './design-search'
+import type { CampaignDesign, DesignSearchResult } from './design-model'
+
+export function DesignFinder({
+  choose
+}: {
+  choose: (design: CampaignDesign) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [result, setResult] = useState<DesignSearchResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  const request = useRef(0)
+  async function search(value: string) {
+    const current = ++request.current
+    setBusy(true)
+    setResult(null)
+    try {
+      const next = await searchCampaignDesigns(value)
+      if (current === request.current) setResult(next)
+    } catch {
+      if (current === request.current)
+        setResult({
+          items: [],
+          error: 'Could not search your campaign library. Try again.'
+        })
+    } finally {
+      if (current === request.current) setBusy(false)
+    }
+  }
+  return (
+    <section
+      className="campaign-section campaign-design-finder"
+      aria-label="Find a campaign design"
+    >
+      <div className="campaign-section-heading">
+        <div>
+          <h2 className="type-heading">Find a campaign design</h2>
+          <p>Tell us what you want to send. Steal a design, make it yours.</p>
+        </div>
+        <Link href="/inspiration" className="campaign-text-button">
+          Your competitor library <ArrowRight size={16} />
+        </Link>
+      </div>
+      <form
+        className="campaign-design-search"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void search(query)
+        }}
+        role="search"
+      >
+        <Search size={22} aria-hidden="true" />
+        <input
+          aria-label="Search campaign designs"
+          value={query}
+          maxLength={120}
+          placeholder="Try a product drop, founder note, or a summer sale…"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button className="campaign-button" type="submit">
+          Find designs <ArrowRight size={18} />
+        </button>
+      </form>
+      <div
+        className="campaign-search-suggestions"
+        aria-label="Campaign search ideas"
+      >
+        {['Product drop', 'Restock', 'Founder note', 'Sale'].map((term) => (
+          <button
+            key={term}
+            type="button"
+            onClick={() => {
+              setQuery(term)
+              void search(term)
+            }}
+          >
+            {term}
+          </button>
+        ))}
+      </div>
+      <div aria-live="polite" aria-busy={busy}>
+        {busy ? (
+          <p role="status">Finding designs in your competitor library…</p>
+        ) : result?.error ? (
+          <p role="alert" className="campaign-error">
+            {result.error}
+          </p>
+        ) : result ? (
+          result.items.length ? (
+            <div className="campaign-card-grid campaign-design-results">
+              {result.items.map((design) => (
+                <article key={design.id} className="campaign-reference-result">
+                  <CampaignPreview
+                    title={design.subject}
+                    channel={design.channel}
+                    html={design.html}
+                    text={design.text}
+                  />
+                  <div>
+                    <p>
+                      {design.source} · {formatLabel[design.channel]}
+                    </p>
+                    <h3 className="type-body-strong">{design.subject}</h3>
+                    <button
+                      type="button"
+                      className="campaign-button"
+                      onClick={() => choose(design)}
+                    >
+                      Use this design <ArrowRight size={18} />
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p>
+              No matching designs yet. Try another search or{' '}
+              <Link href="/inspiration">follow more competitors</Link> to grow
+              your library.
+            </p>
+          )
+        ) : null}
+      </div>
+    </section>
+  )
+}
