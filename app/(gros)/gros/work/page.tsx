@@ -29,7 +29,6 @@ export default async function WorkListPage() {
         <Link href="/gros" className="text-sm font-semibold underline">
           Back to Ask GROS
         </Link>
-        <h1 className="text-3xl font-semibold">Saved work</h1>
         {!rows.length ? (
           <p>
             Campaigns, flows, segments and reports you create in chat will
