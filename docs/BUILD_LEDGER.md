@@ -4,8 +4,8 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## Automatic prompt inclusion in AI builds
 
-| Task | Owner | Status | Scope |
-| --- | --- | --- | --- |
+| Task             | Owner | Status | Scope                                                                                                      |
+| ---------------- | ----- | ------ | ---------------------------------------------------------------------------------------------------------- |
 | GROS-PROMPTS-002 | Codex | review | Make prompt-library wiring part of every AI feature and enforce source-to-library coverage in build tests. |
 
 ## Admin prompt library
@@ -5898,3 +5898,14 @@ GROS-PROMPTS-001 release recheck: production webpack build/typecheck passed on t
 - Next consumer: the Brand book's marketing lines carry the `performance` findings; the email writers read them through the Brand book.
 
 GROS-PROMPTS-002 integration: retained the current Meta account reader release, refreshed the Ads analyst guide for its authorized account data, and reran coverage/runtime/direct AI/editor/ads checks: 90 passed. The original typecheck passed; the integration typecheck also passed on a bounded-heap retry after host memory pressure. No runtime prompt logic was changed.
+
+### 2026-12-09 — PRIVACY-001 — Short public Privacy Policy for Meta App Review
+
+- Status: review
+- Branch/worktree: claude/privacy-policy-meta-1796768826
+- Commit(s): see the pull request
+- Changed contracts: `PolicyDraft.draftNotice` is optional (drafts still set it). `/privacy` now serves the short published policy (`features/legal/published.ts`); with `LEGAL_DRAFTS=on` it serves the full draft instead. `/terms` is unchanged (draft only).
+- Migrations: none.
+- Verification run: `features/legal` tests, typecheck, lint; page looked at at 1440 px (`/mnt/project-files/meta-ads/privacy-page.png`).
+- Known issues: the full policy (docs/legal/CHECKLIST.md fields) is still a draft; the short policy states only what the app does today, including what is read from Meta (META-ADS-001) and how to delete it. Published only after the owner read it.
+- Next consumer: Meta App Review (Privacy policy URL `https://grey-retention-app.vercel.app/privacy`).

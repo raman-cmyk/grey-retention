@@ -1,15 +1,17 @@
 import type { PolicyDraft } from './drafts'
 
-/** A policy draft as a plain page: its draft notice first, always. */
+/** A policy as a plain page; a draft shows its draft notice first. */
 export function PolicyPage({ draft }: { draft: PolicyDraft }) {
   return (
     <article>
-      <p
-        role="note"
-        className="mb-6 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 text-sm leading-6 text-[var(--text)]"
-      >
-        {draft.draftNotice}
-      </p>
+      {draft.draftNotice ? (
+        <p
+          role="note"
+          className="mb-6 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 text-sm leading-6 text-[var(--text)]"
+        >
+          {draft.draftNotice}
+        </p>
+      ) : null}
       <h1 className="tracking-display font-[family-name:var(--font-display)] text-3xl leading-tight font-normal">
         {draft.title}
       </h1>

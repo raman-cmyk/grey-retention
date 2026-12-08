@@ -21,8 +21,8 @@ export const operator = needs('confirm legal entity and registered address')
 export type PolicySection = { heading: string; paragraphs: string[] }
 export type PolicyDraft = {
   title: string
-  /** Shown at the top of the page, always. */
-  draftNotice: string
+  /** Shown at the top of the page when set (drafts always set it). */
+  draftNotice?: string
   sections: PolicySection[]
 }
 

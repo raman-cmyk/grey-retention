@@ -1,17 +1,13 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
 import { legalDraftsOn, privacyDraft } from '@/features/legal/drafts'
+import { privacyPolicy } from '@/features/legal/published'
 import { PolicyPage } from '@/features/legal/policy-page'
 
-// POLICY-DRAFT: a draft, shown only with LEGAL_DRAFTS=on, never indexed and
-// never linked from sign-up until Raman confirms it.
+// PRIVACY-001: the short published policy is public. With LEGAL_DRAFTS=on
+// the full draft (POLICY-DRAFT) shows instead, for review.
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = {
-  title: 'Privacy Policy (draft)',
-  robots: { index: false, follow: false }
-}
+export const metadata: Metadata = { title: 'Privacy Policy' }
 
 export default function Page() {
-  if (!legalDraftsOn()) notFound()
-  return <PolicyPage draft={privacyDraft} />
+  return <PolicyPage draft={legalDraftsOn() ? privacyDraft : privacyPolicy} />
 }

@@ -9,6 +9,7 @@ import {
   privacyDraft,
   termsDraft
 } from './drafts'
+import { privacyPolicy } from './published'
 
 /** POLICY-DRAFT: the drafts state only confirmed facts and stay hidden. */
 const everyWord = (d: typeof privacyDraft) =>
@@ -101,22 +102,40 @@ describe('the Privacy Policy and Terms drafts (POLICY-DRAFT)', () => {
 })
 
 describe('the draft pages', () => {
-  it('are not found with the switch off, and say draft with it on', async () => {
+  it('terms: not found with the switch off, and say draft with it on', async () => {
     const notFound = vi.fn(() => {
       throw new Error('NEXT_NOT_FOUND')
     })
     vi.doMock('next/navigation', () => ({ notFound }))
-    for (const path of [
-      '@/app/(auth)/privacy/page',
-      '@/app/(auth)/terms/page'
-    ]) {
-      vi.stubEnv('LEGAL_DRAFTS', '')
-      const { default: Page, metadata } = await import(path)
-      expect(() => Page(), path).toThrow('NEXT_NOT_FOUND')
-      expect(metadata.robots).toEqual({ index: false, follow: false })
-      vi.stubEnv('LEGAL_DRAFTS', 'on')
-      expect(Page().props.draft.draftNotice).toMatch(/^Draft for review/)
-    }
+    vi.stubEnv('LEGAL_DRAFTS', '')
+    const { default: Page, metadata } = await import('@/app/(auth)/terms/page')
+    expect(() => Page()).toThrow('NEXT_NOT_FOUND')
+    expect(metadata.robots).toEqual({ index: false, follow: false })
+    vi.stubEnv('LEGAL_DRAFTS', 'on')
+    expect(Page().props.draft.draftNotice).toMatch(/^Draft for review/)
     vi.unstubAllEnvs()
+  })
+
+  it('privacy: the short published policy, or the full draft with the switch on', async () => {
+    vi.stubEnv('LEGAL_DRAFTS', '')
+    const { default: Page } = await import('@/app/(auth)/privacy/page')
+    expect(Page().props.draft).toBe(privacyPolicy)
+    vi.stubEnv('LEGAL_DRAFTS', 'on')
+    expect(Page().props.draft).toBe(privacyDraft)
+    vi.unstubAllEnvs()
+  })
+})
+
+describe('the published privacy policy (PRIVACY-001)', () => {
+  const words = everyWord(privacyPolicy)
+  it('has no draft notice and no unconfirmed field', () => {
+    expect(privacyPolicy.draftNotice).toBeUndefined()
+    expect(words).not.toMatch(/NEEDS RAMAN/)
+  })
+  it('says what is read from Meta, that it is read only, and how to delete it', () => {
+    expect(words).toMatch(/ads_read/)
+    expect(words).toMatch(/never create, change, pause or delete ads/)
+    expect(words).toMatch(/Disconnect\. We delete your access token/)
+    expect(words).toMatch(/ask us to delete your data/)
   })
 })
