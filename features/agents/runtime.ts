@@ -103,6 +103,12 @@ export function buildInstructions(
     .join('\n\n')
 }
 
+/**
+ * ADM-PROMPTS: agents whose instructions are built for each call (from the
+ * email's brief). A saved edit never replaces them.
+ */
+const builtPerCall = new Set(['copywriter', 'letter-writer'])
+
 export async function runAgent<I, O>(
   def: AgentDefinition<I, O>,
   input: I,
@@ -123,6 +129,21 @@ export async function runAgent<I, O>(
   }
 ): Promise<AgentResult<O>> {
   const now = ctx.now ?? new Date().toISOString()
+  // ADM-PROMPTS: an admin's edit replaces the instructions (and may pick
+  // another model tier) only while it was written for this code version;
+  // a failed read falls back to the code. A call's own tier (the second,
+  // stronger try of a tagger) still wins.
+  const edit = builtPerCall.has(def.name)
+    ? null
+    : await ctx.memory.promptEdit?.(def.name).catch(() => null)
+  if (edit && edit.codeVersion === def.version) {
+    def = {
+      ...def,
+      version: `${def.version}~e${edit.n}`,
+      instructions: edit.instructions,
+      ...(edit.purpose ? { purpose: edit.purpose } : {})
+    }
+  }
   const rules = await ctx.memory.rulesFor({
     tenantId: ctx.tenantId,
     industry: ctx.industry,

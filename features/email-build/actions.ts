@@ -3,6 +3,7 @@
 import type { Route } from 'next'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { planStop } from './plan-stop'
 import { after } from 'next/server'
 import { z } from 'zod'
 import { uploadCopyOn } from '@/features/email-uploads/switch'
@@ -144,6 +145,8 @@ function refusal(
   error: { code?: string; message?: string; hint?: string } | null
 ): CreateEmailState | null {
   if (!error) return null
+  const plan = planStop(error)
+  if (plan) return { error: plan }
   if (error.code === 'PT409' && /failed 5 times/.test(error.message ?? ''))
     return {
       error:
@@ -405,6 +408,8 @@ function queueAnswer(
 ): QueueAnswer {
   if (error?.code === '42501')
     return { ok: false, stop: 'Only this workspace’s owner creates emails.' }
+  const plan = planStop(error)
+  if (plan) return { ok: false, stop: plan }
   if (error?.code === 'PT409' && wholePlan.test(error.message ?? ''))
     return {
       ok: false,

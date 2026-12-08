@@ -7,7 +7,8 @@ import {
   selectRules,
   type BrandBook,
   type MemoryRule,
-  type MemoryStore
+  type MemoryStore,
+  type PromptEdit
 } from './memory'
 import type { AgentRunEntry, RunLog } from './runtime'
 
@@ -73,10 +74,69 @@ function toRule(r: Row): MemoryRule | null {
   return parsed.success ? parsed.data : null
 }
 
+const promptPurposes = new Set(['label', 'copy', 'plan', 'review'])
+/**
+ * Admin prompt edits, read at most once a minute per server process (one
+ * read for calls that arrive together). A failed read means no edits, so
+ * the code's own instructions run, and it is tried again after 10 seconds.
+ */
+let promptCache: {
+  until: number
+  edits: Promise<Map<string, PromptEdit>>
+} | null = null
+const promptCacheMs = 60_000
+const promptRetryMs = 10_000
+
+/** For tests: forget the cached admin prompt edits. */
+export function clearPromptCache() {
+  promptCache = null
+}
+
+async function readPromptEdits(
+  db: SupabaseClient<Database>
+): Promise<Map<string, PromptEdit> | null> {
+  try {
+    const { data, error } = await db.rpc('active_agent_prompts')
+    if (error || !data) return null
+    const edits = new Map<string, PromptEdit>()
+    for (const row of data)
+      edits.set(row.agent, {
+        n: Number(row.n),
+        codeVersion: row.code_version,
+        instructions: row.instructions,
+        purpose: promptPurposes.has(row.purpose ?? '')
+          ? (row.purpose as PromptEdit['purpose'])
+          : null
+      })
+    return edits
+  } catch {
+    return null
+  }
+}
+
 export class SupabaseMemoryStore implements MemoryStore {
   private readonly db: Untyped
+  private readonly typed: SupabaseClient<Database>
   constructor(db: SupabaseClient<Database>) {
     this.db = db as unknown as Untyped
+    this.typed = db
+  }
+
+  /** ADM-PROMPTS: the edit an admin put in use for this agent, if any. */
+  async promptEdit(agent: string): Promise<PromptEdit | null> {
+    const now = Date.now()
+    if (!promptCache || now > promptCache.until) {
+      const cache = {
+        until: now + promptCacheMs,
+        edits: readPromptEdits(this.typed).then((edits) => {
+          if (edits) return edits
+          cache.until = Date.now() + promptRetryMs
+          return new Map<string, PromptEdit>()
+        })
+      }
+      promptCache = cache
+    }
+    return (await promptCache.edits).get(agent) ?? null
   }
 
   async rulesFor(input: Parameters<MemoryStore['rulesFor']>[0]) {

@@ -129,3 +129,202 @@ test('the admin visits a store as support and ends the visit', async ({
       .first()
   ).toBeVisible()
 })
+
+// ADM-PROMPTS: the super admin edits an agent's instructions, sees the
+// version in use and in the log, then puts the agent back on its code.
+test('the super admin edits agent instructions and goes back to code', async ({
+  page
+}, info) => {
+  test.skip(info.project.name.includes('mobile'), 'desktop admin only')
+  const tag = `${Date.now().toString(36)}${info.workerIndex}`
+  await login(page, 'admin')
+  await page
+    .getByRole('navigation', { name: 'Admin' })
+    .getByRole('link', { name: 'Prompts and models' })
+    .click()
+  await expect(
+    page.getByRole('table', { name: 'Model per tier' })
+  ).toBeVisible()
+  await page
+    .getByRole('table', { name: 'Building an email agents' })
+    .getByRole('link', { name: 'Open Brand inspector' })
+    .click()
+  await expect(
+    page.getByRole('heading', { name: /^Instructions in use: / })
+  ).toBeVisible()
+
+  // The form is closed until asked, and opens with the instructions in use.
+  await expect(page.getByLabel('Instructions', { exact: true })).toBeHidden()
+  await page.getByText('Edit instructions').click()
+  const box = page.getByLabel('Instructions', { exact: true })
+  await expect(box).not.toHaveValue('')
+  await box.fill(`Check the email against the brand book. Test ${tag}.`)
+  await page.getByLabel('Tier (which model runs it)').selectOption('plan')
+  await page.getByLabel('What changed (shown in the admin log)').fill(tag)
+  await page.getByRole('button', { name: 'Save and use' }).click()
+  await expect(page.getByText(/^Saved as version \d+\./)).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: /^Instructions in use: edit \d+$/ })
+  ).toBeVisible()
+  await expect(page.locator('pre').getByText(`Test ${tag}.`)).toBeVisible()
+  await expect(
+    page.getByRole('table', { name: 'Saved versions' }).getByText(tag)
+  ).toBeVisible()
+
+  // Back to code: the edit stays saved, the code runs again.
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Back to code' }).click()
+  await expect(
+    page.getByText(
+      'The Brand inspector now uses the instructions in code again.'
+    )
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Instructions in use: code' })
+  ).toBeVisible()
+
+  await page.goto('/admin/log')
+  const log = page.getByRole('table', { name: 'Admin log' })
+  await expect(
+    log.getByText(
+      new RegExp(
+        `Saved version \\d+ of the Brand inspector instructions \\(tier Planning\\): ${tag}`
+      )
+    )
+  ).toBeVisible()
+  await expect(
+    log
+      .getByText('Put the Brand inspector back on its instructions in code')
+      .first()
+  ).toBeVisible()
+})
+
+// ADM-PLANS: the super admin creates a plan, puts a new store on it in a
+// trial, marks it paying, and finds it all in the admin log.
+test('the super admin makes a plan and puts a store on it', async ({
+  page
+}, info) => {
+  test.skip(info.project.name.includes('mobile'), 'desktop admin only')
+  const tag = `${Date.now().toString(36)}${info.workerIndex}`
+  await login(page, 'admin')
+  await page
+    .getByRole('navigation', { name: 'Admin' })
+    .getByRole('link', { name: 'Plans and billing' })
+    .click()
+  await expect(page.getByRole('table', { name: 'Store plans' })).toBeVisible()
+
+  // The form is closed until asked.
+  await expect(page.getByLabel('Price in US dollars')).toBeHidden()
+  await page.getByText('Create a plan').click()
+  await page.getByLabel('Name', { exact: true }).fill(`Plan ${tag}`)
+  await page.getByLabel('Price in US dollars').fill('49')
+  await page.getByLabel('Emails a cycle (empty: no limit)').fill('8')
+  await page.getByLabel('Trial days (0: no trial)').fill('14')
+  await page.getByLabel('AI budget a cycle, US dollars').fill('5')
+  await page.getByLabel('Daily AI cap, US dollars').fill('0.50')
+  await page.getByRole('button', { name: 'Create plan' }).click()
+  await expect(page.getByText(`Created Plan ${tag}.`)).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('table', { name: 'Plans' }).getByText(`Plan ${tag}`)
+  ).toBeVisible()
+
+  // A new store goes on the plan, in a trial.
+  await page.goto('/admin/clients')
+  await page.getByText('Create a store').click()
+  await page.getByLabel('Store name').fill(`Plan Store ${tag}`)
+  await page
+    .getByLabel('Store address (letters, numbers and hyphens)')
+    .fill(`plan-${tag}`)
+  await page.getByLabel("Owner's email").fill('owner@grey-retention.test')
+  await page.getByRole('button', { name: 'Create store' }).click()
+  await expect(page).toHaveURL(/\/admin\/clients\/[0-9a-f-]+\?created=1/, {
+    timeout: 15_000
+  })
+  const card = page.getByRole('region', { name: 'Plan and billing' })
+  await card.getByText('Change plan').click()
+  await card.getByLabel('Plan', { exact: true }).selectOption({
+    label: `Plan ${tag}: $49.00 every 30 days, 14-day trial`
+  })
+  await card.getByLabel('Billing status', { exact: true }).selectOption('trial')
+  page.once('dialog', (d) => d.accept())
+  await card.getByRole('button', { name: 'Start this plan now' }).click()
+  await expect(
+    page.getByText('Saved. A new cycle started now with this plan’s limits.')
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('region', { name: 'Plan and billing' }).getByText('0 of 8')
+  ).toBeVisible()
+
+  // Then it pays.
+  await card.getByText('Change billing status').click()
+  await card.getByLabel('New billing status').selectOption('paying')
+  page.once('dialog', (d) => d.accept())
+  await card.getByRole('button', { name: 'Save status' }).click()
+  await expect(page.getByText('Billing status saved.')).toBeVisible()
+
+  await page.goto('/admin/log')
+  const log = page.getByRole('table', { name: 'Admin log' })
+  await expect(log.getByText(`Created the plan Plan ${tag}`)).toBeVisible()
+  await expect(
+    log.getByText(`Put Plan Store ${tag} on Plan ${tag}, trial for 14 days`)
+  ).toBeVisible()
+  await expect(
+    log.getByText(`Set Plan Store ${tag}’s billing to paying`)
+  ).toBeVisible()
+})
+
+// ADM-TEMPLATES: the super admin opens the email block library; when the
+// library has blocks, retires one for every store and brings it back.
+test('the super admin sees the email block library and retires a block', async ({
+  page
+}, info) => {
+  test.skip(info.project.name.includes('mobile'), 'desktop admin only')
+  await login(page, 'admin')
+  await page
+    .getByRole('navigation', { name: 'Admin' })
+    .getByRole('link', { name: 'Templates' })
+    .click()
+  await expect(
+    page.getByRole('heading', { name: 'Email block library' })
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole('table', { name: 'Section types' })
+      .getByText('Product hero', { exact: true })
+  ).toBeVisible()
+
+  const items = page
+    .getByRole('list', { name: 'Block list' })
+    .getByRole('listitem')
+  if ((await items.count()) > 0) {
+    const first = items.first()
+    const name = await first.getAttribute('aria-label')
+    await first.getByText('Retire for every store').click()
+    await first.getByLabel('Why (the admin log keeps it)').fill('E2E check')
+    await first.getByRole('button', { name: /Retire this block/ }).click()
+    await expect(
+      page.getByText('Retired. No store gets this block in a new email.')
+    ).toBeVisible()
+    await page
+      .getByRole('navigation', { name: 'Block state' })
+      .getByRole('link', { name: /^Retired/ })
+      .click()
+    await expect(page).toHaveURL(/state=retired/)
+    const back = page
+      .getByRole('list', { name: 'Block list' })
+      .getByRole('listitem', { name: name ?? '' })
+      .filter({ hasText: 'E2E check' })
+      .first()
+    await expect(back.getByText(/E2E check/)).toBeVisible()
+    await back.getByRole('button', { name: /Use it again/ }).click()
+    await expect(
+      page.getByText('Back in use. Stores can get this block again.')
+    ).toBeVisible()
+  } else {
+    await expect(page.getByText(/No blocks here yet/)).toBeVisible()
+  }
+})
