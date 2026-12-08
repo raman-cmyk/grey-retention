@@ -12,6 +12,7 @@ import {
   analystInput,
   checkedAdFindings,
   countedAdFindings,
+  performanceFindings,
   sampleAdFindings
 } from './analyst'
 
@@ -381,5 +382,58 @@ describe('asking the Ads analyst', () => {
       })
     ])
     expect(kept.map((f) => f.adId)).toEqual([video.id])
+  })
+})
+
+describe('what the connected account’s results say (performanceFindings)', () => {
+  const withResults = (
+    ad: LibraryAd,
+    spend: number,
+    purchases: number,
+    value: number,
+    clicks = 50
+  ): LibraryAd => ({
+    ...ad,
+    source: 'account',
+    results: {
+      days: 30,
+      spend,
+      impressions: 10_000,
+      clicks,
+      purchases,
+      purchaseValue: value,
+      currency: 'USD'
+    }
+  })
+
+  it('says what the ads spent and returned, and which returned the most', () => {
+    const found = performanceFindings([
+      withResults(sale, 600, 20, 1800),
+      withResults(shipping, 300, 10, 1500),
+      withResults(gift, 10, 1, 500) // too small a share to be a winner
+    ])
+    expect(found.map((f) => f.statement)).toEqual([
+      'Ads spent USD 910 in the last 30 days and brought 31 purchases worth USD 3,800 (4.2x return).',
+      'A winning ad: it returned 5.0x its spend in the last 30 days (USD 300 spent, 10 purchases).',
+      'A winning ad: it returned 3.0x its spend in the last 30 days (USD 600 spent, 20 purchases).'
+    ])
+    expect(found[0]!.evidence).toEqual({
+      url: `https://adsmanager.facebook.com/adsmanager/manage/ads?selected_ad_ids=${sale.id}`,
+      quote: expect.any(String)
+    })
+    for (const f of found) expect(f.topic).toBe('performance')
+  })
+
+  it('names the most clicked ad when no purchases are tracked, and nothing without spend', () => {
+    const found = performanceFindings([
+      withResults(sale, 200, 0, 0, 100),
+      withResults(shipping, 200, 0, 0, 300)
+    ])
+    expect(found.map((f) => f.statement)).toEqual([
+      'Ads spent USD 400 in the last 30 days, with no purchases tracked.',
+      'The most clicked ad: 3.0% of the people who saw it clicked in the last 30 days.'
+    ])
+    expect(found[1]!.adId).toBe(shipping.id)
+    expect(performanceFindings(ads)).toEqual([])
   })
 })
