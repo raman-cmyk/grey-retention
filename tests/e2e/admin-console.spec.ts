@@ -129,3 +129,74 @@ test('the admin visits a store as support and ends the visit', async ({
       .first()
   ).toBeVisible()
 })
+
+// ADM-PROMPTS: the super admin edits an agent's instructions, sees the
+// version in use and in the log, then puts the agent back on its code.
+test('the super admin edits agent instructions and goes back to code', async ({
+  page
+}, info) => {
+  test.skip(info.project.name.includes('mobile'), 'desktop admin only')
+  const tag = `${Date.now().toString(36)}${info.workerIndex}`
+  await login(page, 'admin')
+  await page
+    .getByRole('navigation', { name: 'Admin' })
+    .getByRole('link', { name: 'Prompts and models' })
+    .click()
+  await expect(
+    page.getByRole('table', { name: 'Model per tier' })
+  ).toBeVisible()
+  await page
+    .getByRole('table', { name: 'Building an email agents' })
+    .getByRole('link', { name: 'Open Brand inspector' })
+    .click()
+  await expect(
+    page.getByRole('heading', { name: /^Instructions in use: / })
+  ).toBeVisible()
+
+  // The form is closed until asked, and opens with the instructions in use.
+  await expect(page.getByLabel('Instructions', { exact: true })).toBeHidden()
+  await page.getByText('Edit instructions').click()
+  const box = page.getByLabel('Instructions', { exact: true })
+  await expect(box).not.toHaveValue('')
+  await box.fill(`Check the email against the brand book. Test ${tag}.`)
+  await page.getByLabel('Tier (which model runs it)').selectOption('plan')
+  await page.getByLabel('What changed (shown in the admin log)').fill(tag)
+  await page.getByRole('button', { name: 'Save and use' }).click()
+  await expect(page.getByText(/^Saved as version \d+\./)).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: /^Instructions in use: edit \d+$/ })
+  ).toBeVisible()
+  await expect(page.locator('pre').getByText(`Test ${tag}.`)).toBeVisible()
+  await expect(
+    page.getByRole('table', { name: 'Saved versions' }).getByText(tag)
+  ).toBeVisible()
+
+  // Back to code: the edit stays saved, the code runs again.
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Back to code' }).click()
+  await expect(
+    page.getByText(
+      'The Brand inspector now uses the instructions in code again.'
+    )
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Instructions in use: code' })
+  ).toBeVisible()
+
+  await page.goto('/admin/log')
+  const log = page.getByRole('table', { name: 'Admin log' })
+  await expect(
+    log.getByText(
+      new RegExp(
+        `Saved version \\d+ of the Brand inspector instructions \\(tier Planning\\): ${tag}`
+      )
+    )
+  ).toBeVisible()
+  await expect(
+    log
+      .getByText('Put the Brand inspector back on its instructions in code')
+      .first()
+  ).toBeVisible()
+})
