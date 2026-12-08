@@ -62,10 +62,10 @@ create function public.claim_reference_campaign(campaign uuid) returns jsonb
 declare c public.reference_campaigns;
 begin
  select r.* into c from public.reference_campaigns r join public.tenants t on t.id=r.tenant_id and t.status='active'
- where r.id=campaign and r.state in ('capturing','generating','repairing','rendering','pushing','scheduling')
+ where (campaign is null or r.id=campaign) and r.state in ('capturing','generating','repairing','rendering','pushing','scheduling')
  and r.available_at<=now() and (r.lease_until is null or r.lease_until<now())
  and exists(select 1 from public.tenant_memberships m where m.tenant_id=r.tenant_id and m.profile_id=r.actor_id and m.role='owner' and m.status='active')
- for update of r skip locked;
+ order by r.updated_at limit 1 for update of r skip locked;
  if not found then return null;end if;
  if c.attempts>=16 then update public.reference_campaigns set state='unknown',progress='This job needs a status check',error='The retry limit was reached. Review this campaign before creating another copy.' where id=c.id;return null;end if;
  update public.reference_campaigns set lease_token=gen_random_uuid(),lease_until=now()+interval '3 minutes',attempts=attempts+1,updated_at=now() where id=c.id returning * into c;

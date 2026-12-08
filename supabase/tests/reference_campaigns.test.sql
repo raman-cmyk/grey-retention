@@ -41,5 +41,9 @@ select is((select count(*)::integer from public.reference_campaign_events),1,'th
 select throws_ok($$select public.queue_reference_campaign('00000000-0000-4000-8000-000000000101',(select value from rc_fixture where key='job'),2,'2099-04-01T10:00:00Z',true)$$,'PT409',null,'duplicate confirmation cannot queue a second provider mutation');
 select throws_ok($$select public.retry_reference_campaign('00000000-0000-4000-8000-000000000101',(select value from rc_fixture where key='job'),2)$$,'PT409',null,'design retry cannot replay a provider mutation');
 reset role;
+set local role service_role;
+select is(public.claim_reference_campaign(null)->>'id',(select value::text from rc_fixture where key='job'),'background dispatch claims the oldest eligible confirmed campaign');
+select is(public.claim_reference_campaign(null),null::jsonb,'background dispatch cannot claim an active worker lease twice');
+reset role;
 select * from finish();
 rollback;

@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { cronAuthorized } from '@/features/cron/gate'
 import { createServiceClient } from '@/lib/supabase/service'
-import { campaignTable } from '@/features/email-replica/campaign-store'
 import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
 export const runtime = 'nodejs'
 export const maxDuration = 120
@@ -16,28 +15,11 @@ export async function GET(request: NextRequest) {
   const db = createServiceClient()
   if (!db)
     return NextResponse.json({ error: 'Server unavailable' }, { status: 503 })
-  const rows = await campaignTable(db)
-    .select('id')
-    .in('state', [
-      'capturing',
-      'generating',
-      'repairing',
-      'rendering',
-      'pushing',
-      'scheduling'
-    ])
-    .lte('available_at', new Date().toISOString())
-    .or(`lease_until.is.null,lease_until.lt.${new Date().toISOString()}`)
-    .order('updated_at')
-    .limit(1)
-  if (rows.error)
-    return NextResponse.json(
-      { error: 'Campaign queue unavailable' },
-      { status: 503 }
-    )
-  for (const row of rows.data) await runReferenceCampaign(db, row.id)
+  // The claim selects the oldest due job whose workspace and owner remain
+  // active. An abandoned/inaccessible job cannot starve another workspace.
+  await runReferenceCampaign(db, null)
   return NextResponse.json(
-    { processed: rows.data.length },
+    { checked: true },
     { headers: { 'cache-control': 'no-store' } }
   )
 }

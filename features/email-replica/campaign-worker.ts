@@ -33,7 +33,7 @@ import { replicaAgent } from './agent'
 
 export async function runReferenceCampaign(
   db: CampaignDb,
-  id: string,
+  id: string | null,
   deps: {
     capture?: CaptureDesign
     replicate?: typeof runReplica
