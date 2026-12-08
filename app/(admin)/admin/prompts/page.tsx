@@ -1,22 +1,31 @@
 import type { Metadata } from 'next'
 import { AdminPage } from '@/components/gros/admin-nav'
-import { NotBuiltYet } from '@/features/admin/screens'
+import { agentEntries, agentStages } from '@/features/admin-console/agents'
+import { readAiUsage, readPrompts } from '@/features/admin-console/data'
+import { PromptsScreen } from '@/features/admin-console/prompts-screen'
+import { tierModels } from '@/features/admin-console/tiers'
 import { adminAlsoMember } from '@/features/auth/application/admin-member'
+import { requireRequestContext } from '@/features/auth/application/request-context'
 
-export const metadata: Metadata = { title: 'Prompts' }
+export const metadata: Metadata = { title: 'Prompts and models' }
 
-/**
- * Not built yet (UI-ADM): the GROS empty state with the way back. Opened
- * from Dashboard, so Dashboard is its menu item.
- */
+/** Every GROS agent, its tier and instructions (ADM-PROMPTS, owner pick 11). */
 export default async function AdminPromptsPage() {
+  await requireRequestContext('admin')
+  const [prompts, usage, member] = await Promise.all([
+    readPrompts(),
+    readAiUsage(30),
+    adminAlsoMember()
+  ])
   return (
-    <AdminPage
-      current="prompts"
-      title="Prompts"
-      member={await adminAlsoMember()}
-    >
-      <NotBuiltYet />
+    <AdminPage current="prompts" title="Prompts and models" member={member}>
+      <PromptsScreen
+        tiers={tierModels()}
+        entries={agentEntries}
+        stages={agentStages}
+        prompts={prompts}
+        usage={usage}
+      />
     </AdminPage>
   )
 }
