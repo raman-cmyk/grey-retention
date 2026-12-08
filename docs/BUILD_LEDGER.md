@@ -5089,3 +5089,9 @@ GROS-CAM-002 original-reference follow-up handoff — Status: review. Search now
 - Status: review. Branch: `codex/remove-redundant-page-titles`.
 - Owner asks to remove Campaigns above its workspace and Competitors above its collection. Both main screens and error frames opt into the existing screen-reader-only page-title treatment through an optional shared-shell prop. It removes the visual heading and its occupied space while retaining the accessible h1, browser title and navigation. Inner email and strategy pages retain their own headings. No layout redesign, data or provider changes.
 - Verification: 159 targeted shell, Campaigns and Inspiration tests passed; typecheck and changed-file lint passed. The broader run passed 5,880 tests with 35 skipped, excluding the unchanged local TCP photo test with its documented timeout; production build and formatting passed.
+
+### 2026-12-08 — GROS-CAM-003 — Five to six designs across
+
+- Status: in progress. Branch: `codex/gros-campaign-grid-density`. Owner asks for 5–6 Campaigns designs across instead of three. Owns Campaigns CSS only plus owner/handoff records. Use five columns on laptop desktops and six at wide desktop widths; keep existing small-screen fallbacks and full-size preview behavior.
+
+GROS-CAM-003 handoff — Status: review. Campaign lists and design-search results now use five columns from 1200–1599px and six from 1600px upward, with four at 1001–1199px and the existing two/one small-screen fallbacks. Reduced grid gaps and card padding, kept readable titles, and fit the design-use button within narrower cards. Calendar, sequence choices and full-size preview behavior are unchanged. Verification: TypeScript and diff whitespace passed; formatting checked. CSS-only change, no new implementation-mirroring tests. Required CI and live checks at laptop/wide-desktop sizes follow.
