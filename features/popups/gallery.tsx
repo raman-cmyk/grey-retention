@@ -33,12 +33,13 @@ export type PopupRow = {
 
 export type GalleryItem = {
   id: string
+  version?: number
   title: string
   description: string
   category: string
   tags: string[]
   coverUrl: string | null
-  /** The style in this brand's look (a sandboxed preview document). */
+  /** The admin's original design, before brand generation. */
   preview: string
   code: string | null
   /** What this style still needs from the brand, in the owner's words. */
@@ -98,12 +99,6 @@ export function rowNumbers(counts: string): {
   return { views: n(m[1]!), signups: n(m[2]!), rate: m[3]! }
 }
 
-/** The style a popup was made from, by its title ("Nine-card reveal v2"). */
-function styleOf(row: PopupRow, gallery: GalleryItem[]) {
-  const title = row.style.replace(/ v\d+$/, '')
-  return gallery.find((g) => g.title === title) ?? null
-}
-
 export function PopupsScreen({
   popups,
   gallery,
@@ -131,12 +126,18 @@ export function PopupsScreen({
       gallery.some((x) => byGoal.get(x.id)?.includes(g.id))
     )
   ]
-  const use = (id: string) => {
+  const use = (id: string, version?: number) => {
     setChoosing(id)
     start(async () => {
-      const result = await chooseStyle(id)
-      if (result) setAnswer(result)
-      setChoosing(null)
+      setAnswer({})
+      try {
+        const result = await chooseStyle(id, version)
+        if (result) setAnswer(result)
+      } catch {
+        setAnswer({ error: 'Your popup could not be generated. Try again.' })
+      } finally {
+        setChoosing(null)
+      }
     })
   }
   return (
@@ -151,7 +152,7 @@ export function PopupsScreen({
             {popups.map((p) => {
               const word = stateWord(p.state)
               const n = rowNumbers(p.counts)
-              const picture = p.preview ?? styleOf(p, gallery)?.preview
+              const picture = p.preview
               return (
                 <li key={p.id}>
                   <Link
@@ -201,7 +202,7 @@ export function PopupsScreen({
       ) : null}
 
       <Card>
-        <h2 className="type-heading">Styles</h2>
+        <h2 className="type-heading">Popup library</h2>
         <Answer error={answer.error} message={answer.message} />
         {gallery.length >= chipsFrom ? (
           <div
@@ -238,19 +239,10 @@ export function PopupsScreen({
           >
             {shown.map((g) => (
               <li key={g.id} className="flex flex-col gap-[var(--space-3)]">
-                {g.coverUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- an admin's https cover picture
-                  <img
-                    src={g.coverUrl}
-                    alt=""
-                    className="h-[260px] w-full rounded-[var(--radius-md)] bg-[var(--mist)] object-cover"
-                  />
-                ) : (
-                  <PreviewThumb
-                    document={g.preview}
-                    title={`${g.title} preview`}
-                  />
-                )}
+                <PreviewThumb
+                  document={g.preview}
+                  title={`${g.title} preview`}
+                />
                 <div className="flex items-center justify-between gap-[var(--space-3)]">
                   <h3 className="type-body-strong min-w-0 break-words">
                     {g.title}
@@ -258,10 +250,12 @@ export function PopupsScreen({
                   {canEdit ? (
                     <Button
                       size="row"
-                      label={choosing === g.id ? 'Making it…' : 'Use'}
-                      aria-label={`Use this style: ${g.title}`}
+                      label={
+                        choosing === g.id ? 'Generating…' : 'Use for my brand'
+                      }
+                      aria-label={`Use for my brand: ${g.title}`}
                       disabled={pending}
-                      onClick={() => use(g.id)}
+                      onClick={() => use(g.id, g.version)}
                     />
                   ) : null}
                 </div>

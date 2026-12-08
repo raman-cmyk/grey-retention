@@ -5,7 +5,7 @@ import type { Database, Json } from '@/lib/supabase/database.types'
 
 /**
  * META-ADS-001: the brand's connected Meta ad account, through the
- * commands of migration 20260914090141 (a local type overlay until the
+ * commands of migration 20260914090142 (a local type overlay until the
  * generated types are regenerated). The token only ever leaves the
  * database for the server's own reads; pages get `metaAdsStatus`.
  */

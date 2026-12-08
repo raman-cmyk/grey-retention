@@ -25,10 +25,11 @@ import {
   approvedCodes,
   readBrandInputs,
   readBrandPopup,
-  readGallery,
+  readPublishedTemplate,
   readTemplate,
   untyped
 } from './data'
+import { templateReference } from './reference'
 import { hasErrors, type Issue } from './issues'
 import { slotLabels, type SlotKey } from './slots'
 
@@ -108,6 +109,7 @@ export type CheckAnswer = {
   interaction: string
   boundSlots: string[]
   preview: string
+  reference?: string
 }
 
 /** "Check and preview": compiles without saving, for the admin's editor. */
@@ -115,6 +117,7 @@ export async function checkTemplate(input: {
   html: string
   css: string
   schema: unknown | null
+  questions?: boolean
 }): Promise<CheckAnswer | ActionAnswer> {
   await requireRequestContext('admin')
   const parsed = sourceSchema.safeParse(input)
@@ -156,7 +159,10 @@ export async function checkTemplate(input: {
         ? `Card reveal: ${compiled.interaction.cards} cards, ${compiled.interaction.picks} picks`
         : 'No game: the signup form shows straight away',
     boundSlots: compiled.boundSlots.map((s) => slotLabels[s]),
-    preview: document
+    preview: document,
+    reference: templateReference(parsed.data.html, parsed.data.css, {
+      questions: input.questions === true
+    })
   }
 }
 
@@ -168,9 +174,12 @@ export async function saveTemplate(input: {
   css: string
   schema: unknown
   note: string
+  publish?: boolean
 }): Promise<ActionAnswer> {
   const db = await adminDb()
   if (!db) return { error: 'Please sign in again.' }
+  const publish = z.boolean().safeParse(input.publish ?? false)
+  if (!publish.success) return { error: 'Choose save draft or add to library.' }
   const meta = metaSchema.safeParse(input.meta)
   if (!meta.success)
     return { error: meta.error.issues[0]?.message ?? 'Check the details' }
@@ -189,17 +198,20 @@ export async function saveTemplate(input: {
   })
   if (hasErrors(issues))
     return { error: 'Fix the errors listed under Check before saving.' }
-  const { data, error } = await untyped(db).rpc('save_popup_template', {
-    template: input.templateId,
-    meta: meta.data,
-    source_html: source.data.html,
-    source_css: source.data.css,
-    schema,
-    compiled,
-    compiler_version: COMPILER_VERSION,
-    issues,
-    note: String(input.note ?? '').slice(0, 300)
-  })
+  const { data, error } = await untyped(db).rpc(
+    publish.data ? 'save_popup_template_to_library' : 'save_popup_template',
+    {
+      template: input.templateId,
+      meta: meta.data,
+      source_html: source.data.html,
+      source_css: source.data.css,
+      schema,
+      compiled,
+      compiler_version: COMPILER_VERSION,
+      issues,
+      note: String(input.note ?? '').slice(0, 300)
+    }
+  )
   if (error)
     return {
       error: explain(
@@ -209,6 +221,7 @@ export async function saveTemplate(input: {
     }
   const saved = data as { id: string; version: number }
   revalidatePath('/admin/popups')
+  revalidatePath('/popups')
   redirect(`/admin/popups/${saved.id}?saved=${saved.version}`)
 }
 
@@ -288,26 +301,45 @@ export async function duplicateTemplate(
 // ------------------------------------------------------------------ brand
 
 /** "Use this style": the brand's own draft, generated from its brand data. */
-export async function chooseStyle(templateId: string): Promise<ActionAnswer> {
+export async function chooseStyle(
+  templateId: string,
+  expectedVersion?: number
+): Promise<ActionAnswer> {
   const session = await editorSession()
   if ('error' in session) return { error: session.error }
   if (!uuid.safeParse(templateId).success)
     return { error: 'Reload the page and try again.' }
+  if (
+    expectedVersion !== undefined &&
+    (!Number.isInteger(expectedVersion) || expectedVersion < 1)
+  )
+    return { error: 'Reload the library and choose the design again.' }
   const { context, db } = session
-  const gallery = await readGallery(db).catch(() => null)
-  const chosen = gallery?.find((g) => g.template.id === templateId)
+  const chosen = await readPublishedTemplate(db, templateId).catch(() => null)
   if (!chosen)
     return { error: 'This style is no longer available. Reload the page.' }
+  if (
+    expectedVersion !== undefined &&
+    chosen.version.version !== expectedVersion
+  )
+    return {
+      error:
+        'This popup design changed. Reload the library and choose it again.'
+    }
   const inputs = await readBrandInputs(db, context.tenantId, context)
   const { content } = generateContent(chosen.version.compiled, inputs, {
     askFirst: asksFirst(chosen.template)
   })
-  const { data, error } = await untyped(db).rpc('create_brand_popup', {
-    t: context.tenantId,
-    template: templateId,
-    name: chosen.template.title,
-    content
-  })
+  const { data, error } = await untyped(db).rpc(
+    'create_brand_popup_from_version',
+    {
+      t: context.tenantId,
+      template: templateId,
+      name: chosen.template.title,
+      expected_version: chosen.version.version,
+      content
+    }
+  )
   if (error)
     return {
       error: explain(
@@ -578,7 +610,8 @@ export async function brandStyleReset(
       privacyUrl: found.popup.content.values.privacyUrl
     },
     sources: fresh.sources,
-    fontFaces: fresh.fontFaces
+    fontFaces: fresh.fontFaces,
+    design: fresh.design
   }
   return {
     content,

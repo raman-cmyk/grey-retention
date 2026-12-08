@@ -2,7 +2,8 @@ import 'server-only'
 import { headers } from 'next/headers'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
-import { generateContent, type Missing } from './brand-values'
+import { asksFirst } from './brand-values'
+import { templateReference } from './reference'
 import { readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
 import { buildPopup, publishBlockers } from './build'
@@ -94,37 +95,25 @@ export async function popupsPage(context: ClientRequestContext) {
         ...(own ? { preview: own } : {})
       }
     })
-  // What the owner still has to add: shown once above the styles (from the
-  // first style) and per style, since a style with a game needs an offer
-  // and a plain sign-up does not.
-  const hidden = ['privacyUrl', 'list', 'origins']
-  const needs = (list: Missing[]) =>
-    list.filter((m) => !hidden.includes(m.field)).map((m) => m.label)
-  let missing: Missing[] = []
-  const items: GalleryItem[] = gallery.map(({ template, version }, i) => {
-    const made = generateContent(version.compiled, inputs)
-    if (i === 0) missing = made.missing
-    const built = buildPopup(version.compiled, made.content, {
-      brandName: inputs.brandName,
-      mode: 'preview'
-    })
-    return {
-      id: template.id,
-      title: template.title,
-      description: template.description,
-      category: template.category,
-      tags: template.tags,
-      coverUrl: template.coverUrl,
-      preview: built.document,
-      code: made.content.offer.mode === 'code' ? made.content.offer.code : null,
-      missing: needs(made.missing)
-    }
-  })
+  const items: GalleryItem[] = gallery.map(({ template, version }) => ({
+    id: template.id,
+    version: version.version,
+    title: template.title,
+    description: template.description,
+    category: template.category,
+    tags: template.tags,
+    coverUrl: template.coverUrl,
+    preview: templateReference(version.sourceHtml, version.sourceCss, {
+      questions: asksFirst(template)
+    }),
+    code: null,
+    missing: []
+  }))
   return {
     rows,
     gallery: items,
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
-    missing: needs(missing)
+    missing: []
   }
 }
 
