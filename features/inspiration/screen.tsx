@@ -1,7 +1,7 @@
 import type { Route } from 'next'
 import { Suspense } from 'react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { ArrowUpRight, ChevronDown, Users } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink, buttonClasses } from '@/components/gros/button'
 import { AppPage } from '@/components/gros/nav'
@@ -18,6 +18,7 @@ import {
 import { FollowForm } from './follow-form'
 import { BrowseFilters } from './browse-filters'
 import { BrandLogo } from './brand-logo'
+import { BrandManager, BrandManagerTrigger } from './brand-manager'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
 import { topicNames } from './breakdown'
 import {
@@ -55,59 +56,43 @@ export function InspirationScreen({
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-start justify-between gap-4 pt-3 pb-1">
-            <div>
-              <h2 className="type-heading text-[1.75rem]">
-                Find your next email idea
-              </h2>
-              <p className="type-body mt-2 text-[var(--stone)]">
-                Explore real emails. Find a direction. Make it yours.
-              </p>
-            </div>
-            {uploads || library ? (
-              <nav
-                aria-label="Competitor tools"
-                className="flex flex-wrap gap-2"
-              >
-                {uploads ? (
-                  <ButtonLink
-                    href="/inspiration/add"
-                    label="Add your own email"
-                    kind="outline"
-                    size="row"
-                  />
-                ) : null}
-                {library ? (
-                  <ButtonLink
-                    href="/inspiration/library"
-                    label="Block library"
-                    kind="quiet"
-                    size="row"
-                  />
-                ) : null}
-              </nav>
-            ) : null}
-            <details className="group rounded-[var(--radius-md)] bg-[var(--white)] px-5 py-2 open:basis-full">
-              <summary className="type-body-strong flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-3 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 [&::-webkit-details-marker]:hidden">
-                <Users size={19} aria-hidden />
-                <span>Manage brands</span>
-                <span className="type-caption font-normal text-[var(--stone)]">
-                  {view.unread.includes('library')
-                    ? 'Temporarily unavailable'
-                    : `${view.tracked.length} of ${view.limit} followed`}
-                </span>
-                <ChevronDown
-                  size={18}
-                  aria-hidden
-                  className="ml-auto group-open:rotate-180"
+          {uploads || library ? (
+            <nav
+              aria-label="Competitor tools"
+              className="flex flex-wrap justify-end gap-2"
+            >
+              {uploads ? (
+                <ButtonLink
+                  href="/inspiration/add"
+                  label="Add your own email"
+                  kind="outline"
+                  size="row"
                 />
-              </summary>
-              <div className="mt-3 border-t border-[var(--line)] pt-6 pb-3">
-                <FollowedCard view={view} />
-              </div>
-            </details>
-          </div>
-          <EmailsCard view={view} timezone={timezone} previews={previews} />
+              ) : null}
+              {library ? (
+                <ButtonLink
+                  href="/inspiration/library"
+                  label="Block library"
+                  kind="quiet"
+                  size="row"
+                />
+              ) : null}
+            </nav>
+          ) : null}
+          <BrandManager
+            brands={view.tracked.map((brand) => ({
+              name: brand.label,
+              domain: brand.domain,
+              logo:
+                view.sections.find((section) => section.domain === brand.domain)
+                  ?.logo ?? null
+            }))}
+            limit={view.limit}
+            unavailable={view.unread.includes('library')}
+            management={<FollowedCard view={view} />}
+          >
+            <EmailsCard view={view} timezone={timezone} previews={previews} />
+          </BrandManager>
         </>
       )}
     </AppPage>
@@ -158,6 +143,16 @@ function FollowedCard({ view }: { view: InspirationView }) {
                     key={brand.subscriptionId}
                     className="flex flex-wrap items-center gap-x-5 gap-y-3 py-4 first:pt-1"
                   >
+                    <BrandLogo
+                      name={brand.label}
+                      domain={brand.domain}
+                      logo={
+                        view.sections.find(
+                          (section) => section.domain === brand.domain
+                        )?.logo ?? null
+                      }
+                      size="sm"
+                    />
                     <div className="min-w-0 flex-1 basis-44">
                       <p className="type-body-strong break-words">
                         {brand.label}
@@ -285,27 +280,32 @@ function EmailsCard({
       ? `Emails from brands${view.niche ? ` in ${view.niche}` : ' in your industry'}. Follow one to use its designs.`
       : selection.source === 'picks'
         ? 'Picked by our team, with a reason for each. Brands like yours come first.'
-        : 'Each brand you follow: how it runs its emails, then its latest emails.'
+        : null
   return (
     <section aria-label="Latest emails" className="flex flex-col gap-6">
       <div className="flex flex-col gap-5 rounded-[var(--radius-md)] bg-[var(--white)] p-6">
-        <nav aria-label="Whose emails" className="flex flex-wrap gap-2">
-          {(['competitors', 'niche', 'picks'] as const).map((source) => (
-            <Link
-              key={source}
-              scroll={false}
-              href={choose(selection, { source, brand: null })}
-              aria-current={source === selection.source ? 'true' : undefined}
-              className={buttonClasses(
-                source === selection.source ? 'lime' : 'quiet',
-                'row'
-              )}
-            >
-              {sources[source]}
-            </Link>
-          ))}
-        </nav>
-        <p className="type-caption text-[var(--stone)]">{description}</p>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <nav aria-label="Whose emails" className="flex flex-wrap gap-2">
+            {(['competitors', 'niche', 'picks'] as const).map((source) => (
+              <Link
+                key={source}
+                scroll={false}
+                href={choose(selection, { source, brand: null })}
+                aria-current={source === selection.source ? 'true' : undefined}
+                className={buttonClasses(
+                  source === selection.source ? 'lime' : 'quiet',
+                  'row'
+                )}
+              >
+                {sources[source]}
+              </Link>
+            ))}
+          </nav>
+          <BrandManagerTrigger />
+        </div>
+        {description ? (
+          <p className="type-caption text-[var(--stone)]">{description}</p>
+        ) : null}
         <BrowseFilters selection={selection} brands={view.brands} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <nav

@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Competitor page simplification
+
+| Task         | Owner | Status | Scope                                                                   |
+| ------------ | ----- | ------ | ----------------------------------------------------------------------- |
+| GROS-INS-012 | Codex | review | Remove introductory copy and move visual brand management into a modal. |
+
 ## Current naming update
 
 | Task         | Owner | Status | Scope                                                                                                 |
@@ -5564,3 +5570,10 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Logos (8 Dec, owner: logos not pulling properly): the stored logo is read only by the hourly run, only with `SITE_READER_MODE=live`, and only as PNG, JPEG or GIF (the email rule), so many brands (SVG or WebP logos) had none. `BrandLogo` (`features/inspiration/brand-logo.tsx`, client) now falls back in the browser: stored logo, else the brand's site icon from Google's public icon service (only the brand's website is sent, no referrer; a blank globe under 32 px is skipped), else the first letter. A logo that fails to load moves on to the next.
 - Known issues: the workspace's uploaded emails are no longer shown on Inspiration's Your competitors tab (they stay in the email library). The Google icon service could not be reached from the build sandbox, so its behaviour on the live app is checked only by unit tests. The answer's quality depends on the live AI provider; with the fake provider GROS answers from fixtures.
 - Next consumer: none.
+
+### 2026-12-08 — GROS-INS-012 — Compact competitor page and brand manager
+
+- Status: review. Branch: `codex/competitor-brands-modal`.
+- Removed the email-idea headline, its supporting sentence, and the followed-brand explanation. Tabs and filters lead the page. A compact brand-logo stack and plus control open Manage brands in a native modal beside the tabs. Existing follow/unfollow actions, owner permissions, limits and feedback are retained.
+- The modal supports Escape, backdrop dismissal, native background isolation and focus return, scroll locking, and preservation of an unfinished website entry. A view-emails link closes it. Small brand logos support the toolbar and management rows; cached image failures now reach the initials fallback after hydration. No schema, provider, permission or sending changes.
+- Verification: 103 Inspiration unit/component tests passed. A local Chromium check of the actual page with synthetic data passed at 1440px and 375px: open/close/Escape/backdrop, background focus isolation, focus return, scroll restoration, retained input, existing controls and no horizontal overflow. Desktop and phone screenshots inspected. Lint, typecheck, formatting and production build passed. The temporary fixture route is removed before publication.
