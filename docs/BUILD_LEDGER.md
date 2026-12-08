@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Competitor page simplification
+
+| Task         | Owner | Status | Scope                                                                   |
+| ------------ | ----- | ------ | ----------------------------------------------------------------------- |
+| GROS-INS-012 | Codex | review | Remove introductory copy and move visual brand management into a modal. |
+
 ## Current naming update
 
 | Task         | Owner | Status | Scope                                                                                                 |
@@ -5575,3 +5581,10 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Verification run: `pnpm verify`; the button clicked on the local stack with sample brands (answer seen under it).
 - Known issues: an email can only be used once the inbox tagging run has read it (its facts); until then the button says no emails are ready. The report is in words only when the platform's live AI is set in production; otherwise it is written from the numbers and says so. Calls to the action are not rate limited beyond the 10 minutes per brand.
 - Next consumer: none.
+
+### 2026-12-08 — GROS-INS-012 — Compact competitor page and brand manager
+
+- Status: review. Branch: `codex/competitor-brands-modal`.
+- Removed the email-idea headline, its supporting sentence, and the followed-brand explanation. Tabs and filters lead the page. A compact brand-logo stack and plus control open Manage brands in a native modal beside the tabs. Existing follow/unfollow actions, owner permissions, limits and feedback are retained.
+- The modal supports Escape, backdrop dismissal, native background isolation and focus return, scroll locking, and preservation of an unfinished website entry. A view-emails link closes it. Small brand logos support the toolbar and management rows; cached image failures now reach the initials fallback after hydration. No schema, provider, permission or sending changes.
+- Verification: 103 Inspiration unit/component tests passed. A local Chromium check of the actual page with synthetic data passed at 1440px and 375px: open/close/Escape/backdrop, background focus isolation, focus return, scroll restoration, retained input, existing controls and no horizontal overflow. Desktop and phone screenshots inspected. Lint, typecheck, formatting and production build passed. The temporary fixture route is removed before publication.

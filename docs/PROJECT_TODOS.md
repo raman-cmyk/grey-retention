@@ -212,3 +212,7 @@ GROS-CHAT-013 UI clarification: the owner explicitly requested stronger contrast
 ### 8 December 2026 — Competitors section name
 
 Approved: rename Inspiration to Competitors. GROS-NAV-001 updates navigation, page metadata, loading/error states, admin inbox naming and links/copy referring to the section. Existing URLs are retained. Targeted tests, typecheck, lint, formatting and production build passed. The owner approved push and deployment on 8 December 2026; publication proceeds through the connected GitHub account.
+
+### 8 December 2026 — Simplify Competitors and use a brand-management modal
+
+Approved: remove the Find your next email idea heading and supporting line, remove the Each brand you follow description, and replace the Manage brands dropdown with a visual control opening a modal. GROS-INS-012 implements a logo stack beside the collection tabs and preserves existing follow/unfollow controls inside a modal. Component tests, desktop/phone Chromium checks, lint, typecheck and production build passed; deployment verification follows publication.
