@@ -4,8 +4,8 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## Admin prompt library
 
-| Task | Owner | Status | Scope |
-| --- | --- | --- | --- |
+| Task             | Owner | Status | Scope                                                                                                                                   |
+| ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | GROS-PROMPTS-001 | Codex | review | Searchable complete prompt inventory, editable dynamic-writer bases and direct AI paths, execution guides and versioned admin controls. |
 
 ## Popup workflow
