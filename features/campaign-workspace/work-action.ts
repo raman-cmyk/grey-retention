@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { workRpc, workRecordSchema } from '@/features/gros/work-store'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
 import { workPreview } from './work-preview'
+import { replicaReview } from '@/features/email-replica/review'
 
 export async function campaignWork(id: unknown) {
   const context = await requireRequestContext('client')
@@ -23,6 +24,7 @@ export async function campaignWork(id: unknown) {
   return {
     work: work.data,
     preview: workPreview(work.data.proposal),
+    reference: await replicaReview(db, context.tenantId, work.data),
     owner: context.tenantRole === 'owner',
     exportEnabled: draftCreationEnabled()
   } as const

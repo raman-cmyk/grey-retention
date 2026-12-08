@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Reference email replication
+
+| Task             | Owner | Status | Scope                                                                                                                                                                   |
+| ---------------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GROS-REPLICA-001 | Codex | review | A durable reference-to-brand email agent in Campaigns and Ask GROS, using authorized originals or attached screenshots, real brand DNA and deterministic output checks. |
+
 ## Page-title cleanup
 
 | Task             | Owner | Status | Scope                                                                                                                       |
@@ -5752,3 +5758,14 @@ GROS-CAM-003 handoff — Status: review. Campaign lists and design-search result
 - Verification run: `pnpm verify`; new pgTAP `supabase/tests/brand_refresh.test.sql` runs in CI's Database workflow (not run locally: no Docker); the card looked at at 1440 px with sample data.
 - Known issues: Check now cannot read a source twice on one day (the start commands' daily key). The change lines compare Brand book versions, so a change shows only once the book is rewritten. Ads still read nothing for a real brand (no live Ad Library yet): its row says Not read yet. Each weekly website and reviews read uses the platform's AI when it is live.
 - Next consumer: public Meta ads reading (owner's next pick) fills the Ads row without further changes here.
+
+### 2026-12-09 — GROS-REPLICA-001 — Reference email replication agent
+
+- Status: review. Branch: `codex/gros-reference-replica`. Owner requests a reference email's composition rebuilt with the workspace's own brand DNA.
+- Adds a dedicated, versioned `reference-email-replicator` agent through the existing budgeted runtime and brand memory. Real Competitors > Use this design opens a direct build with an optional promotion brief; no strategy plan is required. Campaigns and Ask GROS can request the same agent for an authorized library reference or an image/HTML attachment. The deterministic synthetic-reference and own-upload journeys retain their existing builders.
+- The server rechecks current tenant subscriptions, hidden/removal/curation gates and conversation attachment binding, reads complete bounded originals and visual inputs, and refuses unreadable or oversized references before generation. Public image reads use the existing DNS-pinned, private-address and redirect-checked adapter. No arbitrary model-selected URL is fetched. Source content never enters ordinary chat-tool observations.
+- A durable turn checkpoint separates generation and one bounded repair. Intent is saved before a model call; an interrupted unknown outcome is not automatically replayed. The checked whole email is saved before its work link appears. Invalid output is blocked without substituting a generic layout. The compiler supplies a responsive canvas, validated saved web fonts and required Klaviyo footer; checks enforce source section order, supplied images/links/fonts/palette, verified prices, claims and offer limits. Draft export retains the existing confirmation and write locks.
+- Adds source/draft comparison with 600px and 375px controls in saved work and embedded Campaigns review. Source previews repeat authorization; losing source access does not remove the owner's saved draft. All email HTML is sandboxed. Rendered browser tests found and corrected the initial desktop stacking breakpoint.
+- Bounds: 80,000 characters of source HTML, ten visual assets, six MB of visual input, forty sections and a 12,000-character structured model response. GIF/SVG or otherwise unreadable visual references require a screenshot. Screenshot section boundaries are inferred; code checks do not establish a visual match score. No universal or pixel-perfect fidelity claim. A live-model quality proof and automated rendered source/output match scoring remain outstanding.
+- Validation: 5,953 unit/component tests passed, 37 skipped, excluding the unchanged local TCP-dependent `features/design-engine/photos.test.ts` with its documented timeout. Both explicit Chromium rendered-email checks passed at 600px/375px. TypeScript, changed-file lint and whitespace checks passed. Production build passed on the final source. Local full application E2E requires a disposable Supabase stack unavailable here; hosted CI/browser results are not yet claimed.
+- Migrations: none. New dependencies: none. No live paid model test, Klaviyo mutation, scheduling or send was performed. Owner approved pushing and deploying this change on 9 Dec 2026. The Competitors email action now starts the selected reference build directly on a deliberate click and opens its saved conversation; ordinary prefetch does not create work. Modified-click navigation retains the optional-brief page. Three direct-click tests and all 87 targeted replication/Competitors tests passed; required hosted checks follow publication.

@@ -22,6 +22,7 @@ import { BrandLogo } from './brand-logo'
 import { BrandManager, BrandManagerTrigger } from './brand-manager'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
 import { topicNames } from './breakdown'
+import { UseReferenceDesign } from '@/features/email-replica/use-reference'
 import {
   emailsPerPage,
   shownOf,
@@ -752,7 +753,9 @@ function galleryItem(
 ): GalleryEmail {
   const followed = view.followed.includes(email.domain ?? '')
   const usable = email.source === 'competitor' && followed
-  const action = !view.owner ? null : usable ? (
+  const action = !view.owner ? null : usable && !email.sample ? (
+    <UseReferenceDesign id={email.id} href={referenceHref(email) as Route} />
+  ) : usable ? (
     <ButtonLink
       href={referenceHref(email) as Route}
       label="Use this design"
