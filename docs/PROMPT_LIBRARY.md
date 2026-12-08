@@ -26,7 +26,7 @@ Platform admins can read; super admins can save or change active versions. The f
 
 ## Coverage and code rules
 
-The inventory includes brand readers, strategy planning, copy and text writing, content locking, visual design and inspection, competitor classification/tagging/reporting, Ask GROS pasted-email rewriting and the reference-email replication agent. `features/admin-console/prompt-inventory.test.ts` checks source agent definitions and direct request builders against the registry. Add a registry entry and execution guide for every new template.
+The inventory includes brand readers, strategy planning, copy and text writing, content locking, visual design and inspection, competitor classification/tagging/reporting, Ask GROS pasted-email rewriting and the reference-email replication agent. `features/admin-console/prompt-inventory.test.ts` checks source agent definitions and direct request builders against the registry. Every AI implementation must include its registry entry, execution guide and runtime edit wiring before release; this is part of building the feature, with no manual admin registration by the owner. Source-coverage tests reject omitted or unknown template keys and continue to work as the catalog grows. See the repository-wide rule in `AGENTS.md`.
 
 Arithmetic, audience calculations, offer eligibility, send permissions, schema validation, retries, HTML assembly and deterministic popup adaptation are code. They have no editable AI prompt. The library says so instead of presenting invented prompts for these paths. Direct workers and shared variants are labeled separately from independent agent-run totals.
 
