@@ -124,3 +124,44 @@ describe('the Copywriter on the agent path (REL-AI part 2b)', () => {
     expect(ai).not.toHaveBeenCalled()
   })
 })
+
+it('edits the reference-layout writer without losing fixed sections or learned rules', async () => {
+  const memory = Object.assign(new InMemoryMemoryStore([rule()]), {
+    promptEdit: vi.fn(async () => ({
+      n: 2,
+      codeVersion: 'fixed-v1',
+      instructions:
+        'Lead with the product benefit and a concrete reason to care.',
+      purpose: null
+    }))
+  })
+  const ai = vi.fn<AiCall>(async () => answer({ subject: 'Hello' }))
+  const log = new InMemoryRunLog()
+  const run = copywriterRun(
+    { memory, ai, log },
+    { tenantId, callerKey: 'fixed:b1', industry: 'home' }
+  )
+  await run({
+    ...request,
+    system: 'Original fixed base.\n1. hero_product: Headline and CTA.',
+    prompt: {
+      key: 'copywriter-fixed',
+      version: 'fixed-v1',
+      context: '1. hero_product: Headline and CTA.'
+    }
+  })
+  expect(memory.promptEdit).toHaveBeenCalledWith('copywriter-fixed')
+  expect(ai.mock.calls[0][0].request.system).toContain(
+    'Lead with the product benefit'
+  )
+  expect(ai.mock.calls[0][0].request.system).toContain(
+    '1. hero_product: Headline and CTA.'
+  )
+  expect(ai.mock.calls[0][0].request.system).toContain(
+    'Never open with a question'
+  )
+  expect(ai.mock.calls[0][0].request.system).not.toContain(
+    'Original fixed base.'
+  )
+  expect(log.entries[0].version).toBe('fixed-v1~e2')
+})

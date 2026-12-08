@@ -396,6 +396,32 @@ describe('worker', () => {
     expect(finish.output.html).toContain('https://cedar.example/')
     expect(calls('finish_email_generation')).toHaveLength(1)
   })
+  it('uses the edited rewrite prompt before reserving spend and records its version', async () => {
+    const fetch = vi.fn(async () => completed(goodOutput))
+    const prompts = vi.fn(async () => ({
+      n: 5,
+      codeVersion: 'email-rewrite-v1',
+      instructions:
+        'Write factual brand-specific ecommerce copy with one focused CTA.',
+      purpose: null
+    }))
+    expect(
+      await runEmailGeneration(clients(), tenant, 'g', { env, fetch, prompts })
+    ).toBe('succeeded')
+    expect(prompts).toHaveBeenCalledWith('email-rewriter')
+    expect(calls('begin_email_dispatch')[0][1].prompt_version).toBe(
+      'email-rewrite-v1~e5'
+    )
+    const sent = JSON.parse(
+      String((fetch.mock.calls[0] as unknown as [unknown, RequestInit])[1].body)
+    )
+    expect(sent.instructions).toBe(
+      'Write factual brand-specific ecommerce copy with one focused CTA.'
+    )
+    expect(sent.text.format.schema.properties.cta_url.enum).toContain(
+      'https://cedar.example/'
+    )
+  })
   it('does nothing when another worker holds the lease', async () => {
     rpc.mockImplementationOnce(async () => ({ data: [], error: null }))
     const fetch = vi.fn()

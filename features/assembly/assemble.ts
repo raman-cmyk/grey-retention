@@ -620,17 +620,22 @@ export const copySettings = {
   responseKind: 'json' as const
 }
 
+export const copywriterPromptVersion = '2026-12-09.1'
+export const copywriterInstructions = [
+  'You plan and write one marketing email for a small online store, as a sequence of blocks from a fixed list.',
+  'Start with header_logo (an announcement_bar may come first), end with footer, at most 12 blocks, at most one offer_banner. Give each block a one-line reason.',
+  ...writerRules
+].join('\n')
+
 export function writerRequest(
   input: AssemblyInput,
   allowed: BlockType[],
   feedback: readonly CopyFeedback[] = [],
   strategyNote?: string
 ) {
-  const system = [
-    'You plan and write one marketing email for a small online store, as a sequence of blocks from a fixed list. Use only these block types:',
+  const context = [
+    'Use only these block types:',
     ...allowed.map((t) => `- ${t}: ${writerGuide[t]}`),
-    'Start with header_logo (an announcement_bar may come first), end with footer, at most 12 blocks, at most one offer_banner. Give each block a one-line reason.',
-    ...writerRules,
     ...customerWordsRules(input),
     ...neverWordsRules(input),
     ...ownerExamplesRules(input),
@@ -644,7 +649,8 @@ export function writerRequest(
       : [])
   ].join('\n')
   return {
-    system,
+    system: [copywriterInstructions, context].join('\n'),
+    prompt: { key: 'copywriter', version: copywriterPromptVersion, context },
     user: writerData(
       input,
       strategyNote ? { strategyNote: oneLine(strategyNote, 160) } : {},

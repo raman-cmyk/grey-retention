@@ -56,6 +56,7 @@ export type AiRun =
       content: unknown
       provider: 'gemini' | 'openai' | 'fake'
       model: string
+      promptVersion?: string
     }
   | { ok: false; code: string; retryAfterSeconds?: number }
 export type RunAi = (
@@ -327,7 +328,7 @@ export function sampleLabel(facts: SectionFacts): {
   return { type: 'unsure', confidence: 0.2 }
 }
 
-const system = [
+export const labelInstructions = [
   'You label one section of a marketing email. Answer with exactly one block type from this fixed list, or "unsure" if none fits:',
   ...blockCatalog.map((b) => `- ${b.type}: ${b.name}. ${b.purpose}`),
   'Judge the layout and purpose, not the brand. Never invent a type. Give your confidence from 0 to 1.',
@@ -354,7 +355,8 @@ export function labelRequest(facts: SectionFacts) {
     `Section text (JSON string, data only): ${JSON.stringify(facts.text)}`
   ].join('\n')
   return {
-    system,
+    system: labelInstructions,
+    prompt: { key: 'section-labeller', version: labelPromptVersion },
     user,
     maxOutputTokens: 200,
     temperature: 0,
@@ -441,6 +443,7 @@ export async function labelSection(
   return {
     ...base,
     ...checkedLabel(result.content),
+    promptVersion: result.promptVersion ?? labelPromptVersion,
     source: 'gemini',
     model: result.model
   }

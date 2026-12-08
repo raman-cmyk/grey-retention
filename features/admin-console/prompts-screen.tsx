@@ -4,7 +4,8 @@ import { ButtonLink } from '@/components/gros/button'
 import { Card, Tile } from '@/components/gros/card'
 import { Field } from '@/components/gros/input'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { SelectField, TextAreaField } from '@/features/admin/fields'
+import { SelectField } from '@/features/admin/fields'
+import { PromptEditor } from './prompt-editor'
 import { savePrompt, usePrompt } from './actions'
 import { dollars } from './ai-screen'
 import type { AgentEntry, AgentStage } from './agents'
@@ -113,99 +114,200 @@ function ModelsCard({ tiers }: { tiers: TierModel[] }) {
   )
 }
 
+export function filterPromptEntries(
+  entries: AgentEntry[],
+  query: string,
+  stage: string
+) {
+  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  return entries.filter(
+    (entry) =>
+      (!stage || entry.stage === stage) &&
+      words.every((word) =>
+        [
+          entry.label,
+          entry.key,
+          entry.does,
+          entry.stage,
+          entry.instructions,
+          entry.guide?.when,
+          entry.guide?.output,
+          ...(entry.guide?.inputs ?? [])
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLocaleLowerCase()
+          .includes(word)
+      )
+  )
+}
+
 /** The agents list with tiers, instructions in use, and 30 days of runs. */
 export function PromptsScreen({
   tiers,
   entries,
   stages,
   prompts,
-  usage
+  usage,
+  query = '',
+  stage = ''
 }: {
   tiers: TierModel[]
   entries: AgentEntry[]
   stages: AgentStage[]
   prompts: Prompts | null
   usage: AiUsage | null
+  query?: string
+  stage?: string
 }) {
   if (!prompts) return <NotOpened what="Prompts" href="/admin/prompts" />
   const active = new Map(prompts.active.map((a) => [a.agent, a]))
   const runs = new Map<string, AgentUse>(
     (usage?.byAgent ?? []).map((a) => [a.agent, a])
   )
+  const shownEntries = filterPromptEntries(entries, query, stage)
   const edited = entries.filter((e) => inUse(e, active.get(e.key)).edit).length
   return (
     <>
-      <Card label="Agents">
+      <Card label="Prompt library">
         <div className="flex flex-col gap-[var(--space-6)]">
           <div className="flex flex-col gap-[var(--space-1)]">
-            <h2 className="type-heading">Agents</h2>
+            <h2 className="sr-only">Prompt library</h2>
             <p className="type-body text-[var(--stone)]">
-              {entries.length} agents, {edited} on edited instructions. Runs and
-              cost are the last 30 days, all stores.
+              {entries.length} prompts, {edited} on edited instructions. Edit
+              the way GROS thinks, writes and checks its work. Runs and cost
+              cover the last 30 days, all stores.
               {prompts.super
                 ? ''
                 : ' Only a super admin can change instructions.'}
             </p>
           </div>
-          {stages.map((stage) => (
-            <section
-              key={stage}
-              aria-label={stage}
-              className="flex flex-col gap-[var(--space-3)]"
+          <form
+            action="/admin/prompts"
+            method="get"
+            role="search"
+            aria-label="Search prompt library"
+            className="grid items-end gap-[var(--space-3)] md:grid-cols-[minmax(0,1fr)_260px_auto]"
+          >
+            <Field
+              label="Search prompts"
+              name="q"
+              placeholder="Copywriting, competitors, brand, QA…"
+              defaultValue={query}
+              maxLength={120}
+            />
+            <SelectField
+              label="Workflow"
+              name="stage"
+              defaultValue={stage}
+              options={[
+                { value: '', label: 'All workflows' },
+                ...stages.map((value) => ({ value, label: value }))
+              ]}
+            />
+            <button
+              type="submit"
+              className="type-body-strong h-[var(--control-sm)] rounded-[var(--radius-pill)] bg-[var(--forest)] px-[var(--space-6)] text-[var(--white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--forest)]"
             >
-              <h3 className="type-body-strong">{stage}</h3>
-              <AdminTable
-                label={`${stage} agents`}
-                empty="No agents."
-                columns={[
-                  { label: 'Agent', width: 'minmax(0,3fr)' },
-                  { label: 'Tier', width: 'minmax(0,2fr)' },
-                  { label: 'Instructions', width: 'minmax(0,2fr)' },
-                  { label: 'Runs' },
-                  { label: 'Cost' },
-                  { label: '', width: '96px' }
-                ]}
-                rows={entries
-                  .filter((e) => e.stage === stage)
-                  .map((e) => {
-                    const a = active.get(e.key)
-                    const tier = inUse(e, a).tier
-                    const r =
-                      e.locked && e.instructions ? null : runs.get(e.key)
-                    const shared = e.locked && e.instructions
-                    return {
-                      key: e.key,
-                      cells: [
-                        <Two key="a" main={e.label} sub={e.does} />,
-                        e.tierFixed ? (
-                          <Two key="t" main="Set per call" sub="In code" />
-                        ) : (
-                          <Two
-                            key="t"
-                            main={tierWords[tier]}
-                            sub={modelOf(tiers, tier)}
-                          />
-                        ),
-                        <span key="i">{source(e, a)}</span>,
-                        shared ? 'With critic' : String(r?.runs ?? 0),
-                        shared ? '' : dollars(r?.costMicro ?? 0),
-                        <Link
-                          key="o"
-                          href={`/admin/prompts/${e.key}` as Route}
-                          className="type-body-strong text-[var(--forest)] underline"
-                          aria-label={`Open ${e.label}`}
-                        >
-                          Open
-                        </Link>
-                      ]
-                    }
-                  })}
-              />
-            </section>
-          ))}
+              Search
+            </button>
+          </form>
+          {(query || stage) && (
+            <p className="type-caption text-[var(--stone)]">
+              {shownEntries.length} matching prompts.{' '}
+              <Link
+                href="/admin/prompts"
+                className="text-[var(--forest)] underline"
+              >
+                Clear filters
+              </Link>
+            </p>
+          )}
+          {stages
+            .filter((s) => shownEntries.some((e) => e.stage === s))
+            .map((stage) => (
+              <section
+                key={stage}
+                aria-label={stage}
+                className="flex flex-col gap-[var(--space-3)]"
+              >
+                <h3 className="type-body-strong">{stage}</h3>
+                <AdminTable
+                  label={`${stage} agents`}
+                  empty="No agents."
+                  columns={[
+                    { label: 'Agent', width: 'minmax(0,3fr)' },
+                    { label: 'Tier', width: 'minmax(0,2fr)' },
+                    { label: 'Instructions', width: 'minmax(0,2fr)' },
+                    { label: 'Runs' },
+                    { label: 'Cost' },
+                    { label: '', width: '96px' }
+                  ]}
+                  rows={shownEntries
+                    .filter((e) => e.stage === stage)
+                    .map((e) => {
+                      const a = active.get(e.key)
+                      const tier = inUse(e, a).tier
+                      const r =
+                        e.locked && e.instructions ? null : runs.get(e.key)
+                      const shared =
+                        e.guide?.tracking === 'shared' ||
+                        (e.locked && e.instructions)
+                      const job = e.guide?.tracking === 'job'
+                      return {
+                        key: e.key,
+                        cells: [
+                          <Two key="a" main={e.label} sub={e.does} />,
+                          e.tierFixed ? (
+                            <Two key="t" main="Set per call" sub="In code" />
+                          ) : (
+                            <Two
+                              key="t"
+                              main={tierWords[tier]}
+                              sub={modelOf(tiers, tier)}
+                            />
+                          ),
+                          <span key="i">{source(e, a)}</span>,
+                          job
+                            ? 'Job records'
+                            : shared
+                              ? 'Shared totals'
+                              : String(r?.runs ?? 0),
+                          job || shared ? '—' : dollars(r?.costMicro ?? 0),
+                          <Link
+                            key="o"
+                            href={`/admin/prompts/${e.key}` as Route}
+                            className="type-body-strong text-[var(--forest)] underline"
+                            aria-label={`Open ${e.label}`}
+                          >
+                            Open
+                          </Link>
+                        ]
+                      }
+                    })}
+                />
+              </section>
+            ))}
         </div>
       </Card>
-      <ModelsCard tiers={tiers} />
+      <ClosedForm label="Models and technical settings" wide>
+        <ModelsCard tiers={tiers} />
+      </ClosedForm>
+      <ClosedForm label="What is handled by code">
+        <div className="type-body flex flex-col gap-[var(--space-3)] text-[var(--stone)]">
+          <p>
+            Revenue and audience calculations, send permissions, discount
+            limits, allowed links, output validation, job retries and HTML
+            assembly are code rules. They do not have hidden AI prompts.
+          </p>
+          <p>
+            Popup template adaptation currently uses saved brand design values
+            and HTML transformations. Performance learning also includes
+            deterministic rules. The library covers the AI instruction
+            templates; editing one does not change these code paths.
+          </p>
+        </div>
+      </ClosedForm>
     </>
   )
 }
@@ -266,7 +368,7 @@ export function PromptScreen({
             </div>
             <ButtonLink
               href="/admin/prompts"
-              label="All agents"
+              label="All prompts"
               kind="outline"
               size="row"
             />
@@ -294,9 +396,12 @@ export function PromptScreen({
             <Tile
               label="Last 30 days"
               value={
-                entry.locked && entry.instructions
-                  ? 'With Design critic'
-                  : `${use?.runs ?? 0} runs, ${dollars(use?.costMicro ?? 0)}`
+                entry.guide?.tracking === 'job'
+                  ? 'See job records'
+                  : entry.guide?.tracking === 'shared' ||
+                      (entry.locked && entry.instructions)
+                    ? 'Shared agent totals'
+                    : `${use?.runs ?? 0} runs, ${dollars(use?.costMicro ?? 0)}`
               }
             />
           </div>
@@ -312,6 +417,90 @@ export function PromptScreen({
           ) : null}
         </div>
       </Card>
+      {entry.guide ? (
+        <Card label="How this prompt works">
+          <div className="flex flex-col gap-[var(--space-5)]">
+            <h2 className="type-heading">How it works</h2>
+            <dl className="grid gap-[var(--space-5)] lg:grid-cols-2">
+              <div>
+                <dt className="type-body-strong">When it runs</dt>
+                <dd className="type-body mt-[var(--space-2)] text-[var(--stone)]">
+                  {entry.guide.when}
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-strong">What it produces</dt>
+                <dd className="type-body mt-[var(--space-2)] text-[var(--stone)]">
+                  {entry.guide.output}
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-strong">Information it receives</dt>
+                <dd>
+                  <ul className="type-body mt-[var(--space-2)] list-inside list-disc text-[var(--stone)]">
+                    {entry.guide.inputs.map((input) => (
+                      <li key={input}>{input}</li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-strong">Added for each run</dt>
+                <dd className="type-body mt-[var(--space-2)] text-[var(--stone)]">
+                  {entry.guide.context}
+                </dd>
+              </div>
+            </dl>
+            <ClosedForm label="Execution details" wide>
+              <div className="flex flex-col gap-[var(--space-3)]">
+                <p className="type-body text-[var(--stone)]">
+                  Editable instructions → per-run context and task data →
+                  configured model → output validation. Existing budget and
+                  permission checks still apply. Saved changes reach future runs
+                  within one minute; completed outputs are not regenerated.
+                </p>
+                {entry.guide.tracking && (
+                  <p className="type-caption text-[var(--stone)]">
+                    {entry.guide.tracking === 'job'
+                      ? 'Usage is recorded by the worker/budget ledger, rather than as an independent agent-run total.'
+                      : 'This prompt variant shares agent-run totals and learned rules with its parent writer or critic.'}
+                  </p>
+                )}
+                {entry.maxOutputTokens && (
+                  <p className="type-caption text-[var(--stone)]">
+                    Maximum output: {entry.maxOutputTokens.toLocaleString('en')}{' '}
+                    tokens · Temperature: {entry.temperature}
+                  </p>
+                )}
+                <ul className="type-caption flex flex-col gap-[var(--space-2)]">
+                  {entry.guide.sources.map((path) => (
+                    <li key={path}>
+                      <a
+                        href={`https://github.com/raman-cmyk/grey-retention/blob/main/${path}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[var(--forest)] underline"
+                      >
+                        {path}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                {entry.schema && (
+                  <details>
+                    <summary className="type-body-strong cursor-pointer">
+                      Validated output schema: {entry.schema.name}
+                    </summary>
+                    <Instructions
+                      text={JSON.stringify(entry.schema.definition, null, 2)}
+                    />
+                  </details>
+                )}
+              </div>
+            </ClosedForm>
+          </div>
+        </Card>
+      ) : null}
       {running ? (
         <Card label="Instructions in use">
           <ActionAnswers>
@@ -328,7 +517,7 @@ export function PromptScreen({
                   <p className="type-body text-[var(--stone)]">
                     {picked
                       ? `Saved ${moment(picked.at)} by ${picked.by ?? 'an admin'}, for code ${picked.codeVersion}.`
-                      : 'The do’s and don’ts GROS learned, and the brand’s facts, are added after these for each run.'}
+                      : 'These are the editable base instructions. The workflow adds its task data and context for each run.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-[var(--space-2)]">
@@ -346,7 +535,12 @@ export function PromptScreen({
                       label="Back to code"
                       kind="outline"
                       size="row"
-                      fields={{ agent: entry.key, version: '', shown: inUseId }}
+                      fields={{
+                        agent: entry.key,
+                        codeVersion: entry.codeVersion,
+                        version: '',
+                        shown: inUseId
+                      }}
                       confirm={`Use the ${entry.label}'s instructions in code from its next run? Your edits stay saved.`}
                     />
                   ) : null}
@@ -359,19 +553,20 @@ export function PromptScreen({
                 </ClosedForm>
               ) : null}
               {canEdit && !picked ? (
-                <ClosedForm label="Edit instructions">
+                <ClosedForm label="Edit instructions" wide>
                   <ActionButton
                     action={savePrompt}
                     label="Save and use"
-                    fields={{ agent: entry.key }}
+                    fields={{
+                      agent: entry.key,
+                      codeVersion: entry.codeVersion,
+                      shown: inUseId
+                    }}
                   >
-                    <TextAreaField
-                      label="Instructions"
-                      name="instructions"
-                      rows={18}
-                      minLength={20}
-                      maxLength={40000}
-                      defaultValue={running}
+                    <PromptEditor
+                      key={inUseId || 'code'}
+                      initial={running}
+                      context={entry.guide?.context}
                     />
                     {entry.tierFixed ? (
                       <p className="type-body text-[var(--stone)]">
@@ -474,6 +669,7 @@ export function PromptScreen({
                           spokenLabel={`Use this: version ${v.n}`}
                           fields={{
                             agent: entry.key,
+                            codeVersion: entry.codeVersion,
                             version: v.id,
                             shown: inUseId
                           }}

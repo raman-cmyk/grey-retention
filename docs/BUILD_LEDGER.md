@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Admin prompt library
+
+| Task | Owner | Status | Scope |
+| --- | --- | --- | --- |
+| GROS-PROMPTS-001 | Codex | review | Searchable complete prompt inventory, editable dynamic-writer bases and direct AI paths, execution guides and versioned admin controls. |
+
 ## Popup workflow
 
 | Task    | Owner | Status | Scope                                                                                                                                             |
@@ -534,6 +540,10 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+### GROS-PROMPTS-001 — Complete versioned prompt library
+
+The existing prompt editor now covers 31 templates, including dynamic-writer bases, fixed reference-layout copy, the whole-email critic and direct worker prompts. `AgentDefinition` gains optional `promptKey` and `instructionContext`; edits select the template key while learned rules/run names remain stable, and generated context survives editing. `AiProviderRequest.prompt` carries internal template/version/context metadata that adapters do not serialize; direct `runAi` calls resolve it through the existing service-only prompt cache before budget reservation. Direct successes may return `promptVersion`. Rewriting records its effective version before dispatch. Admin save/use forms submit the displayed code version and active ID, retaining existing atomic conflict checks, history and super-admin authorization. `ClosedForm.wide` is an additive layout option for long editors/tables. See `docs/PROMPT_LIBRARY.md` for execution and coverage details.
 
 - POP-002 (9 December 2026): the popup library displays the uploaded reference before workspace branding. `PopupContent.design` optionally snapshots known site/owner tokens; unknown defaults leave the selected layout alone. Compiler v2 supports image slots and automatic headline/image mapping for new uploads. `save_popup_template_to_library` atomically saves and publishes the library version; `create_brand_popup_from_version` checks the displayed/generated version under the template lock after the tenant editor check. These actions create no live storefront form.
 
@@ -5827,6 +5837,14 @@ GROS-CAM-003 handoff — Status: review. Campaign lists and design-search result
 - Owned paths: shared member/admin page layouts, legacy `PageHeading`, the narrow detail-screen visibility overrides, Saved work, existing shell assertions and these notes. No data, providers, permissions, sending or schema changes. Shared contract decision recorded above.
 - Verification: shell/admin layout tests 21/21, production webpack build (including TypeScript), standalone typecheck, touched-file lint/format and diff checks passed. First parallel wider run was interrupted after memory contention; the two-worker retry passed 5,917 tests in 588 files, with 35 gated tests skipped and the known local TCP photo test excluded. Publication and live visual checks follow.
 
+### 2026-12-09 — GROS-PROMPTS-001 — Complete backend prompt library
+
+- Owner: Codex. Owner requested every GROS prompt, what it computes/how it works, and an editor for ecommerce/email expertise.
+- Implemented: searchable 31-template library grouped by workflow; execution/input/output/context guides and real source links; current instructions, local template preview, code comparison, saved versions and rollback. Copywriter, fixed-reference writer, letter writer, whole-email critic, legacy section labeling, competitor reports and email rewriting now resolve their own compatible edits. Shared learned rules, dynamic per-brand constraints, schemas, budget checks and server permissions remain.
+- Fixed: editor save forms now carry the active-version ID, preventing repeated-save failures; displayed code versions detect stale tabs. Direct worker edits resolve before request pricing, and rewrite dispatches record the effective version. No migration, paid model call, live prompt activation or sending-policy change.
+- Verification: 151 targeted checks and 5,928 wider tests passed (35 gated tests skipped, known local TCP photo test excluded). Browser fixture verified all 30 entries, search, editable reference-writer base, local preview and concurrency field on desktop, with no page overflow at 390px. Temporary fixture removed. Touched-file lint/format passed; stale generated development route types were removed after preview cleanup. Production webpack build/typecheck and 215 integration checks passed after merging current popup and Niche updates. Publication and live admin verification follow.
+- Shared contracts: recorded under Global decisions; implementation guide in `docs/PROMPT_LIBRARY.md`. Owned paths: prompt registry/admin UI/actions, prompt resolution and request metadata, runtime/writer/direct-call wiring, tests and these notes.
+
 ### 2026-12-08 — IMG-CUT-001b — The cut-out job's packages, pinned for the runner's Python
 
 - Status: review
@@ -5843,3 +5861,7 @@ POP-002 final local handoff (9 Dec): integrated main #748 and preserved its page
 POP-002 release authorization (9 Dec): the owner explicitly authorized pushing the update to `raman-cmyk/grey-retention` and deploying it to the actual GROS app. Local Git has no HTTPS credential; publication uses the connected GitHub account. Existing green local checks remain applicable; hosted CI, SQL/browser checks and deployment must pass before completion.
 
 POP-002 production verification (9 Dec): #753 merged as `537dfd7d59ca51b1d68f566b38d8dd5498c353e6`; Vercel production deployment and migration 141 succeeded. Hosted CI passed 5,940 tests and the production build; database checks passed 5,408 assertions. Live library, tenant-branded draft creation, approved offer, logo, persisted reload and mobile preview passed. Admin check/original preview and the Add to popup library control passed. No test template was published to the shared library. Found a sample-only admin preview defect: plain signup templates inherited the default game headline. Follow-up uses the same deterministic style-aware content generator as real draft creation, with regressions for signup and question styles. No schema or provider changes. Full Browser workflow is still running.
+
+GROS-PROMPTS-001 latest-main integration: included the new reference-email-replicator template (library total 31) and retained the updated competitor-report evidence rules and 30/90-day context. The replicator uses the same editable runtime and keeps its source/compiler/output guards. The earlier local visual fixture covered the original 30 entries; the added entry is covered by the inventory and agent tests, followed by final live review.
+
+GROS-PROMPTS-001 release recheck: production webpack build/typecheck passed on the integrated replica/report head. 99 targeted prompt/replica/chat/report checks passed, with two gated visual replica tests skipped. Prompt detail frames use the shared hidden generic heading so the actual prompt title appears once. Final publication and live library/editor verification follow.

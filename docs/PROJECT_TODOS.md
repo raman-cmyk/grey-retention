@@ -272,4 +272,8 @@ Approved owner requirement: an admin uploads a popup; that original design appea
 
 Approved: extend the Campaigns/Competitors page-title cleanup to every page with the same redundant heading. GROS-UI-HEADINGS-ALL applies the accessible-only default to member and admin layouts and removes the additional Saved work heading. Useful content names, section headings, onboarding instructions and problem messages remain. Implemented and checked: 5,917 tests passed (35 gated tests skipped; known local TCP photo test excluded), shell checks, production build, typecheck, lint and formatting. Publication and live verification follow.
 
+### 9 December 2026 — Complete backend prompt library
+
+Approved: bring every prompt used by GROS into the admin backend, explain what it computes and how it works, and let the owner improve it with ecommerce/email expertise. GROS-PROMPTS-001 extends the existing versioned prompt editor to uncovered AI paths, adds search and execution guides, and preserves per-brand context, output validation and permissions. Implemented: 31 searchable editable templates with execution guides, retained per-run context, local preview, versions/rollback and stale-tab checks. 151 targeted tests, 5,928 wider tests and desktop/phone browser checks passed; production build/typecheck and 215 integration checks passed after current popup/Niche integration. Publication and live admin verification follow.
+
 - **INS-REPORT-002 — built, in review (9 Dec 2026):** Make the competitor report action work on the captured emails already visible before background classification finishes. Keep loading and error feedback at the report control, preserve the page layout, and verify repeated clicks and retries.
