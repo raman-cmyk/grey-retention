@@ -1,5 +1,5 @@
 import { parseFragment, type DefaultTreeAdapterTypes as T } from 'parse5'
-import { cleanDeclarations, compileCss, type ColorMap } from './css'
+import { cleanDeclarations, colorsIn, compileCss, type ColorMap } from './css'
 import { escapeAttr, escapeText } from './escape'
 import type { Issue } from './issues'
 import {
@@ -8,6 +8,7 @@ import {
   safeImageUrl,
   textSlots,
   type ColorSlot,
+  type ImageSlot,
   type TextSlot
 } from './slots'
 
@@ -37,7 +38,7 @@ import {
  * renderer fills with escaped brand text.
  */
 
-export const COMPILER_VERSION = 1
+export const COMPILER_VERSION = 2
 
 export type Interaction =
   | { kind: 'none' }
@@ -56,6 +57,9 @@ export type TemplateSchema = {
   texts: { className: string; slot: TextSlot }[]
   /** Optional: the class the CSS gives the control after the reveal. */
   nextClass: string | null
+  images?: { className: string; slot: ImageSlot }[]
+  /** Infer the headline and pictures for newly uploaded templates. */
+  autoBrand?: boolean
 }
 
 export type CompiledTemplate = {
@@ -64,6 +68,7 @@ export type CompiledTemplate = {
   interaction: Interaction
   /** Text slots the layout itself shows (so the shell can skip them). */
   boundSlots: TextSlot[]
+  boundImages?: ImageSlot[]
   detected: {
     colors: { literal: string; count: number }[]
     classes: string[]
@@ -187,7 +192,6 @@ const attr = (el: El, name: string) =>
 /** The schema an admin starts from: guesses from what the upload uses. */
 export function suggestSchema(compiled: CompiledTemplate): TemplateSchema {
   const colors: TemplateSchema['colors'] = []
-  const used = new Set<ColorSlot>()
   const lum = (h: string) => {
     const [r, g, b] = [1, 3, 5].map((i) =>
       Number.parseInt(h.slice(i, i + 2), 16)
@@ -200,11 +204,11 @@ export function suggestSchema(compiled: CompiledTemplate): TemplateSchema {
   }
   for (const { literal } of compiled.detected.colors) {
     let slot: ColorSlot | null = null
-    if (sat(literal) > 40 && !used.has('primary')) slot = 'primary'
-    else if (lum(literal) > 0.9 && !used.has('onPrimary')) slot = 'onPrimary'
-    else if (lum(literal) < 0.25 && !used.has('text')) slot = 'text'
+    if (sat(literal) > 40) slot = 'primary'
+    else if (lum(literal) > 0.9) slot = 'onPrimary'
+    else if (lum(literal) < 0.25) slot = 'text'
+    else slot = 'muted'
     if (slot) {
-      used.add(slot)
       colors.push({ literal, slot })
     }
   }
@@ -215,11 +219,27 @@ export function suggestSchema(compiled: CompiledTemplate): TemplateSchema {
       texts.push({ className: c, slot: 'offerValue' })
     else if (/(^|-)(off|suffix)$/.test(c))
       texts.push({ className: c, slot: 'offerSuffix' })
+    else if (/(^|-)(headline|heading|title)$/.test(c))
+      texts.push({ className: c, slot: 'heading' })
+    else if (/(^|-)(description|intro|subtitle)$/.test(c))
+      texts.push({ className: c, slot: 'body' })
   }
   const nextClass =
     compiled.detected.classes.find((c) => /(^|-)next$/.test(c) && has(c)) ??
     null
-  return { colors, texts, nextClass }
+  const images: NonNullable<TemplateSchema['images']> = []
+  for (const c of compiled.detected.classes) {
+    if (/(^|-)logo$/.test(c)) images.push({ className: c, slot: 'logo' })
+    else if (/(^|-)(photo|image|hero)$/.test(c))
+      images.push({ className: c, slot: 'image' })
+  }
+  return {
+    colors,
+    texts,
+    nextClass,
+    autoBrand: true,
+    ...(images.length ? { images } : {})
+  }
 }
 
 /** Reads and checks a schema an admin edited (unknown parts dropped). */
@@ -261,7 +281,28 @@ export function parseSchema(input: unknown): TemplateSchema {
   return {
     colors: colors.slice(0, 20),
     texts: texts.slice(0, 30),
-    nextClass: classPattern.test(next) ? next : null
+    nextClass: classPattern.test(next) ? next : null,
+    ...(o.autoBrand === true ? { autoBrand: true } : {}),
+    ...(Array.isArray(o.images)
+      ? {
+          images: o.images
+            .flatMap((raw) => {
+              const value = raw as {
+                className?: unknown
+                slot?: unknown
+              } | null
+              const className = String(value?.className ?? '').replace(
+                /^\./,
+                ''
+              )
+              return classPattern.test(className) &&
+                (value?.slot === 'logo' || value?.slot === 'image')
+                ? [{ className, slot: value.slot as ImageSlot }]
+                : []
+            })
+            .slice(0, 20)
+        }
+      : {})
   }
 }
 
@@ -270,6 +311,8 @@ export function compileTemplate(input: {
   html: string
   css: string
   schema?: TemplateSchema
+  /** Reference previews retain the uploaded words and pictures. */
+  reference?: boolean
 }): CompileResult {
   const issues: Issue[] = []
   const schema = input.schema ?? { colors: [], texts: [], nextClass: null }
@@ -277,6 +320,9 @@ export function compileTemplate(input: {
     schema.colors.map((c) => [c.literal, c.slot])
   )
   const textByClass = new Map(schema.texts.map((t) => [t.className, t.slot]))
+  const imageByClass = new Map(
+    (schema.images ?? []).map((t) => [t.className, t.slot])
+  )
   let css = input.css
   const html = input.html
 
@@ -387,6 +433,9 @@ export function compileTemplate(input: {
   }
 
   const bound = new Set<TextSlot>()
+  const boundImages = new Set<ImageSlot>()
+  const inlineColors: string[] = []
+  const htmlClasses = new Set<string>()
   const dropped = new Map<string, number>()
   const drop = (what: string) => dropped.set(what, (dropped.get(what) ?? 0) + 1)
   const errorOnce = new Set<string>()
@@ -449,6 +498,7 @@ export function compileTemplate(input: {
       const attrs: string[] = []
       const allowed = elementAttrs[tag]
       let textSlot: TextSlot | null = null
+      let imageSlot: ImageSlot | null = null
       const classes: string[] = []
       for (const a of n.attrs) {
         const name = a.name.toLowerCase()
@@ -466,7 +516,10 @@ export function compileTemplate(input: {
           continue
         }
         if (name === 'data-gros-slot') {
-          if ((textSlots as readonly string[]).includes(value))
+          if (input.reference) continue
+          if (tag === 'img' && (value === 'logo' || value === 'image'))
+            imageSlot = value
+          else if ((textSlots as readonly string[]).includes(value))
             textSlot = value as TextSlot
           else drop(`data-gros-slot="${value}"`)
           continue
@@ -505,6 +558,7 @@ export function compileTemplate(input: {
           continue
         }
         if (name === 'style') {
+          inlineColors.push(...colorsIn(value))
           const clean = cleanDeclarations(
             value,
             colorMap,
@@ -537,8 +591,46 @@ export function compileTemplate(input: {
         }
         drop(`the ${name} attribute`)
       }
-      if (!textSlot)
-        for (const c of classes) textSlot ??= textByClass.get(c) ?? null
+      for (const c of classes) htmlClasses.add(c)
+      if (!input.reference) {
+        if (!textSlot)
+          for (const c of classes) textSlot ??= textByClass.get(c) ?? null
+        if (tag === 'img' && !imageSlot)
+          for (const c of classes) imageSlot ??= imageByClass.get(c) ?? null
+      }
+      if (schema.autoBrand && !input.reference) {
+        if (
+          !textSlot &&
+          !bound.has('heading') &&
+          (tag === 'h1' || tag === 'h2')
+        )
+          textSlot = 'heading'
+        if (
+          !textSlot &&
+          !bound.has('body') &&
+          tag === 'p' &&
+          interaction.kind === 'none'
+        )
+          textSlot = 'body'
+        if (tag === 'img' && !imageSlot)
+          imageSlot = /logo/i.test(
+            classes.join(' ') + ' ' + (attr(n, 'alt') ?? '')
+          )
+            ? 'logo'
+            : 'image'
+      }
+      if (imageSlot) {
+        boundImages.add(imageSlot)
+        for (let i = attrs.length - 1; i >= 0; i--)
+          if (/^(src|alt)=/.test(attrs[i]!)) attrs.splice(i, 1)
+        attrs.push(
+          `src="{{gros:${imageSlot}}}"`,
+          `alt=""`,
+          `data-gros-image="${imageSlot}"`
+        )
+      }
+      if (textSlot && (textSlot === 'heading' || textSlot === 'body'))
+        attrs.push(`data-gros-bound="${textSlot}"`)
       if (classes.length)
         attrs.unshift(`class="${escapeAttr(classes.join(' '))}"`)
       // Reveal interaction: cards and their picks.
@@ -605,13 +697,24 @@ export function compileTemplate(input: {
         message: `The colour ${literal} in the mapping is not used by the CSS`
       })
 
+  const detectedColors = new Map(cssOut.colors.map((c) => [c.literal, c.count]))
+  for (const literal of inlineColors)
+    detectedColors.set(literal, (detectedColors.get(literal) ?? 0) + 1)
   return {
     compiled: {
       html: compiledHtml,
       css: cssOut.css,
       interaction,
       boundSlots: [...bound],
-      detected: { colors: cssOut.colors, classes: cssOut.classes }
+      ...(boundImages.size ? { boundImages: [...boundImages] } : {}),
+      detected: {
+        colors: [...detectedColors]
+          .map(([literal, count]) => ({ literal, count }))
+          .sort(
+            (a, b) => b.count - a.count || a.literal.localeCompare(b.literal)
+          ),
+        classes: [...new Set([...cssOut.classes, ...htmlClasses])]
+      }
     },
     issues
   }

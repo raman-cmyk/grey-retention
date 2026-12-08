@@ -115,6 +115,51 @@ test('POP-001 admin checks, saves, publishes, archives and restores a template',
   await expect(mine).toContainText('Published')
 })
 
+test('POP-002 admin adds an uploaded design directly to the library', async ({
+  page
+}) => {
+  await login(page, 'admin')
+  await page.goto('/admin/popups/new')
+  await page.getByLabel('Title', { exact: true }).fill(`Library ${run}`)
+  await page.getByLabel('Upload an HTML file').setInputFiles({
+    name: 'popup.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from(
+      '<section class="split"><h1>Original offer</h1><img class="photo" src="https://reference.example/picture.png" alt=""></section><style>.split{display:grid;grid-template-columns:1fr 1fr;background:#123456}</style>'
+    )
+  })
+  await page.getByRole('button', { name: 'Check and preview' }).click()
+  await expect(page.locator('iframe[title="Template preview"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Add to popup library' }).click()
+  await expect(page).toHaveURL(/\/admin\/popups\/[0-9a-f-]{36}\?saved=1$/)
+  await expect(page.getByText(/Brand owners get version 1/)).toBeVisible()
+  await login(page, 'owner')
+  await page.goto('/popups')
+  const card = page
+    .getByRole('list', { name: 'Popup styles' })
+    .getByRole('listitem')
+    .filter({ hasText: `Library ${run}` })
+  await expect(card.locator('iframe')).toHaveAttribute(
+    'srcdoc',
+    /Original offer/
+  )
+  await card.getByRole('button', { name: /^Use for my brand/ }).click()
+  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\?made=1$/)
+  const frame = previewFrame(page)
+  await expect(frame).toHaveAttribute(
+    'srcdoc',
+    /grid-template-columns: 1fr 1fr/
+  )
+  await expect(frame).not.toHaveAttribute('srcdoc', /Original offer/)
+  await expect(frame).not.toHaveAttribute('srcdoc', /reference.example/)
+  await expect(page.getByRole('switch', { name: 'Live' })).toHaveAttribute(
+    'aria-checked',
+    'false'
+  )
+  await page.reload()
+  await expect(frame).not.toHaveAttribute('srcdoc', /Original offer/)
+})
+
 test('POP-001 the owner previews a style, makes it theirs and edits it', async ({
   page
 }) => {
@@ -136,7 +181,7 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
     'allow-scripts'
   )
 
-  await nine.getByRole('button', { name: /^Use this style/ }).click()
+  await nine.getByRole('button', { name: /^Use for my brand/ }).click()
   await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\?made=1$/, {
     timeout: 20_000
   })
@@ -196,7 +241,7 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
   await expect(row).toBeVisible()
   await expect(row.getByRole('link', { name: popupName })).toBeVisible()
   await expect(
-    page.getByRole('button', { name: /^Use this style/ })
+    page.getByRole('button', { name: /^Use for my brand/ })
   ).toHaveCount(0)
   await expect(
     page.getByRole('list', { name: 'Popup styles' }).getByRole('listitem')
@@ -223,7 +268,7 @@ test('POP-001 another workspace sees none of it', async ({ page }) => {
   await login(page, 'other')
   await page.goto('/popups')
   await expect(
-    page.getByRole('heading', { name: 'Styles', exact: true })
+    page.getByRole('heading', { name: 'Popup library', exact: true })
   ).toBeVisible()
   await expect(page.getByRole('list', { name: 'Your popups' })).toHaveCount(0)
   await expect(page.getByText(popupName)).toHaveCount(0)
