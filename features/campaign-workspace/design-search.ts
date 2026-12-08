@@ -9,7 +9,7 @@ import { emailFormat } from '@/features/library/reference-library/model'
 import { maxAgeDays } from '@/features/studio/reference'
 import { designScore, type DesignSearchResult } from './design-model'
 
-/** Same follow/hide, human curation and freshness gates as GROS reference use. */
+/** Real originals are searchable immediately, before background section tagging. */
 export async function searchCampaignDesigns(
   input: unknown
 ): Promise<DesignSearchResult> {
@@ -49,7 +49,6 @@ export async function searchCampaignDesigns(
       )
       .in('capture_id', ids)
       .eq('synthetic', false)
-      .eq('labels_state', 'tagged')
       .not('inbox_message_id', 'is', null)
       .is('removed_at', null)
       .gte(
@@ -96,6 +95,7 @@ export async function searchCampaignDesigns(
         .filter((row) => markup.data.some((m) => m.id === row.id))
         .map((row) => {
           const brand = brands.data.find((b) => b.id === row.capture_id)
+          const original = originals.get(row.inbox_message_id ?? '')
           const safe_html =
             markup.data.find((m) => m.id === row.id)?.safe_html ?? null
           return {
@@ -104,12 +104,14 @@ export async function searchCampaignDesigns(
             source:
               brand?.brand_name || brand?.domain || 'Your competitor library',
             channel:
-              emailFormat({ ...row, safe_html }) === 'text'
+              emailFormat({
+                ...row,
+                safe_html,
+                original_format: original?.format
+              }) === 'text'
                 ? 'email_text'
                 : 'email_design',
-            html: originalPreviewHtml(
-              originals.get(row.id)?.html ?? safe_html ?? ''
-            ),
+            html: originalPreviewHtml(original?.html ?? safe_html ?? ''),
             text: row.text_content ?? ''
           }
         }),
