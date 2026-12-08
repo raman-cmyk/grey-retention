@@ -181,8 +181,6 @@ export type InspirationView = {
   followed: string[]
   /** Your competitors only: one section per followed brand (INS-BRK-001). */
   sections: BrandSection[]
-  /** Your competitors only: the emails the workspace added itself, newest first. */
-  added: LibraryItem[]
   unread: ('library' | 'suggestions' | 'niche' | 'picks')[]
 }
 
@@ -260,10 +258,6 @@ export function inspirationView(input: InspirationInput): InspirationView {
       ? brandSections(tracked, matching, input.brands ?? {}, selection)
       : []
   const competitors = selection.source === 'competitors'
-  const added =
-    competitors && !selection.brand
-      ? matching.filter((i) => i.source === 'import').slice(0, mostEmails)
-      : []
   return {
     owner: input.context.tenantRole === 'owner',
     tracked,
@@ -292,7 +286,7 @@ export function inspirationView(input: InspirationInput): InspirationView {
     ),
     // Your competitors lists its emails brand by brand.
     emails: competitors
-      ? [...sections.flatMap((s) => s.emails), ...added]
+      ? sections.flatMap((s) => s.emails)
       : matching.slice(0, listed),
     more: competitors
       ? 0
@@ -300,7 +294,6 @@ export function inspirationView(input: InspirationInput): InspirationView {
     total: matching.length,
     followed: [...followed],
     sections,
-    added,
     unread
   }
 }

@@ -18,3 +18,13 @@ export function validMessageCursor(value: unknown) {
     .safeParse(value)
   return parsed.success ? parsed.data : undefined
 }
+
+/**
+ * The `ask` address parameter: a question another screen fills in for the
+ * owner (an Ask GROS button). It only fills the box; the owner sends it.
+ */
+export function validDraft(value: unknown) {
+  if (typeof value !== 'string') return undefined
+  const text = value.trim()
+  return text && Array.from(text).length <= 500 ? text : undefined
+}

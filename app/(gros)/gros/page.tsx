@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { defaultAssistant } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { BrandNote } from '@/features/gros/brand-note'
-import { validMessageCursor } from '@/features/gros/params'
+import { validDraft, validMessageCursor } from '@/features/gros/params'
 import { askReadModel } from '@/features/gros/read-model'
 import { AskScreen } from '@/features/gros/screen'
 
@@ -19,6 +19,7 @@ export default async function AskPage({
   searchParams: Promise<{
     chat?: string | string[]
     before?: string | string[]
+    ask?: string | string[]
     connection?: string
   }>
 }) {
@@ -45,6 +46,7 @@ export default async function AskPage({
   return (
     <AskScreen
       view={view}
+      draft={params.chat ? undefined : validDraft(params.ask)}
       brandNote={
         <>
           {params.connection && connectionWords[params.connection] ? (
