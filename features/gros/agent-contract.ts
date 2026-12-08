@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { workProposalSchema } from './work-contract'
+import { campaignUiSchema } from '@/features/campaign-workspace/contracts'
 
 export const toolNames = [
   'workspace',
@@ -15,6 +16,7 @@ export const toolNames = [
   'form_detail',
   'inspiration',
   'plan',
+  'holidays',
   'results',
   'capabilities',
   'klaviyo_read',
@@ -49,6 +51,7 @@ export const decisionSchema = z.object({
   followUps: z.array(z.string().min(1).max(200)).max(3),
   draft: draftSchema.nullable(),
   proposal: workProposalSchema.nullable().default(null),
+  campaignUi: campaignUiSchema.nullable().default(null),
   actions: z.array(workflowSchema).max(2).default([])
 })
 export type ChatDecision = z.infer<typeof decisionSchema>

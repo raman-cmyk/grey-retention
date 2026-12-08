@@ -15,8 +15,9 @@ test('PICK-107 owner is told the plan is ready and opens it from the notice', as
   // Plan next 15 days on the sample store (fake AI).
   await page
     .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Plan', exact: true })
+    .getByRole('link', { name: 'Campaigns', exact: true })
     .click()
+  await page.getByRole('link', { name: 'Existing strategy' }).click()
   await page.getByRole('button', { name: 'Plan next 15 days' }).click()
   await expect(
     page.getByRole('heading', { name: 'Which offers should we run?' })

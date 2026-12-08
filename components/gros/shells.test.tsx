@@ -19,7 +19,7 @@ describe('TopBar and AppPage (UI-DS)', () => {
     const menu = within(screen.getByRole('navigation', { name: 'Main' }))
     expect(menu.getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Home',
-      'Plan',
+      'Campaigns',
       'Competitors',
       'Audiences',
       'Results',

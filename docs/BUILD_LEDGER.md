@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Campaigns workspace
+
+| Task         | Owner | Status | Scope                                                                                                                |
+| ------------ | ----- | ------ | -------------------------------------------------------------------------------------------------------------------- |
+| GROS-CAM-001 | Codex | review | Replace Plan with the desktop Campaigns calendar, real campaign previews, and three guided GROS chat planning paths. |
+
 ## Competitor page simplification
 
 | Task         | Owner | Status | Scope                                                                   |
@@ -5624,6 +5630,15 @@ HOME-CHAT-001 final release browser preflight: two older first-draft/copy journe
 HOME-CHAT-001 browser regression fix: the archived cancelled browser run identified a real header hit-target regression (GROS link 36px tall, below the existing 44px phone requirement), in addition to the two now-corrected stale brand-manager selectors. Give the stable identity link a 44px minimum height without changing its mark or text styling. Existing phone-fit assertions remain unchanged and will verify the actual geometry across Audiences, Competitors and Learned. Focused shell/Home tests, lint and formatting pass. Publish the correction and await the complete Browser check; no validation is bypassed.
 
 HOME-CHAT-001 full Browser result: 162 journeys passed, 31 skipped; the sole failure is the scheduled-sweep screenshot journey's last obsolete getByText('Manage brands') selector, now ambiguous between the new trigger and modal heading. Replace it with the accessible manager button, preserving email count, screenshot and other-workspace denial assertions. The runtime, Home layout and all desktop/mobile journeys passed on this source. No product-code change is needed. Changed-file format/lint and TypeScript pass; rerun the complete required browser workflow before merge.
+
+### 2026-12-08 — GROS-CAM-001 — Campaigns calendar and GROS planning
+
+- Status: review. Branch: `codex/gros-campaigns-workspace`. Owner explicitly authorized implementation on the actual website.
+- Replaces the Plan landing page and navigation label with the desktop Campaigns workspace. Adds a month calendar with saved market/industry holidays, date-click planning, scheduled/draft sections, format filters, and actual designed-email, text-email and SMS previews. Reads authenticated, tenant-scoped saved work and plans, canonical drafts, real email builds and cached Klaviyo schedule/status records. Synthetic campaigns/builds are excluded; unavailable reads show an error instead of a sample business.
+- Month, sequence and single-campaign paths open the existing durable GROS conversation in a native dialog. Adds typed model-generated inline choices and dated plan cards, a bounded holiday tool, authorized reference selection, sanitized saved creative previews, revision-bound editing and confirmed draft export inside chat. Followed reference previews obey observer selection and use the existing original-preview cache. Uploads, existing write locks, QA, and provider confirmation remain unchanged. Proposed dates never become scheduled status.
+- Existing strategy remains at `/plan/strategy`; strategy actions return there. Email/detail routes remain stable. Merged the concurrent Home implementation and preserved its prompt context and Home chat navigation.
+- Migrations: none. No live sends, scheduling, provider configuration or paid model tests were performed. SMS copy is saved and previewed; external SMS draft creation depends on account capabilities and the existing draft-export gate. Historical external schedules are cached reads, labeled as last-synced data; unread designs open in Klaviyo.
+- Verification: production build passed; typecheck and lint passed. 5,736 tests passed with the unrelated local TCP-dependent `features/design-engine/photos.test.ts` excluded after its existing timeout; 237 targeted GROS/Home/navigation tests passed after integration, and all 26 new Campaigns tests passed (dates, persistence, tenant boundaries, observer authorization, previews, selector interactions and all three modal paths). Added desktop/mobile browser coverage to the repository. Publication and live UI checks follow in this task.
 
 ### 2026-12-08 — BRAND-FRESH-001 — Keep brand info fresh
 
