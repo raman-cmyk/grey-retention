@@ -117,6 +117,7 @@ test('UI-PLAN-b owner plans the next 15 days, picks an offer and creates an emai
   await expect(page).toHaveURL(/\/plan$/)
 
   await page.getByRole('link', { name: 'Existing strategy' }).click()
+  await expect(page).toHaveURL(/\/plan\/strategy$/)
 
   // Reloading keeps the plan; a new plan can start.
   await page.reload()
