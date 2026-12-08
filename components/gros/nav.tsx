@@ -24,7 +24,9 @@ export const navItems = [
   { key: 'results', label: 'Results', href: '/results' },
   // UI-BRAND-2 (owner decision of 25 Nov): Brand is a main page, with the
   // Brand book and Brand assets under it.
-  { key: 'brand', label: 'Brand', href: '/brand' }
+  { key: 'brand', label: 'Brand', href: '/brand' },
+  // POP-001: the brand's signup popups for its website.
+  { key: 'popups', label: 'Popups', href: '/popups' }
 ] as const satisfies readonly {
   key: string
   label: string

@@ -117,6 +117,8 @@ Owner picks #4, #12 and #15 (IMG-ADAPTER, 20 Nov 2026, `lib/providers/image-work
 
 ## Open decisions
 
+- Popups (approved decision, 7 Dec 2026, POP-001): the owner chose "Yes, popup sign-ups only": a visitor's popup sign-up may be written to the brand's Klaviyo list. Implemented as Klaviyo's subscribe job, the one write the client allows beyond drafts; it runs only once the owner sets `KLAVIYO_WRITE_LOCK=unlocked` on the server himself ([KLAVIYO_WRITE_LOCK.md](KLAVIYO_WRITE_LOCK.md)). Not verified against a real Klaviyo account yet (fake providers in the build). See [POPUPS.md](POPUPS.md).
+
 - What counts as one reusable block: type, structural variant or template?
 - What exposure cap/window and campaign priorities should apply? An average of 12 does not answer this.
 - Which segment events/fields are reliably available in the initial Klaviyo integration?

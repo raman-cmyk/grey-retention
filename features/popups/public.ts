@@ -1,0 +1,330 @@
+import 'server-only'
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import { logger } from '@/lib/logger'
+import type { PopupList, Question } from './content'
+import { popupDocument } from './render'
+import type { PopupSubscriber } from './subscribe'
+
+/**
+ * POP-001: the storefront side of a published popup (the embed's three
+ * requests). Every request names the popup's public id and must come from
+ * one of the websites the owner allowed (the browser's `Origin`); only the
+ * published payload is read, through service-only database commands, and
+ * the answer never carries the Klaviyo list, the discount code (except to
+ * a visitor who signed up) or anything the owner did not publish.
+ */
+
+type Rpc = {
+  rpc(
+    fn: string,
+    args: Record<string, unknown>
+  ): PromiseLike<{
+    data: unknown
+    error: { code?: string; message?: string } | null
+  }>
+}
+
+export type Answer = { status: number; body: unknown; origin: string | null }
+
+const publicId = /^gp_[a-f0-9]{32}$/
+
+type Payload = {
+  markup: string
+  styles: string
+  display: Record<string, unknown>
+  origins: string[]
+  reward: { code: string } | null
+  list: PopupList | null
+  sms: { enabled: boolean }
+  privacyUrl: string
+  consentText: string
+  smsConsentText: string | null
+  teaserLabel: string
+  primary: string
+  onPrimary: string
+  questions?: Question[]
+}
+
+async function published(db: Rpc, id: string) {
+  const { data, error } = await db.rpc('popup_public_config', { public_id: id })
+  if (error) throw new Error(error.code ?? 'config')
+  return (
+    (data as {
+      tenant: string
+      popup: string
+      revision: number
+      payload: Payload
+    } | null) ?? null
+  )
+}
+
+const allowed = (payload: Payload, origin: string | null): origin is string =>
+  !!origin && payload.origins.includes(origin)
+
+const notFound: Answer = {
+  status: 404,
+  body: { error: 'Not found' },
+  origin: null
+}
+
+/** GET config: the frame document and the display rules. */
+export async function popupConfig(
+  db: Rpc,
+  id: string,
+  origin: string | null
+): Promise<Answer> {
+  if (!publicId.test(id)) return notFound
+  try {
+    const found = await published(db, id)
+    if (!found || !allowed(found.payload, origin)) return notFound
+    const p = found.payload
+    return {
+      status: 200,
+      origin,
+      body: {
+        revision: found.revision,
+        document: popupDocument(p.markup, p.styles),
+        display: p.display,
+        privacyUrl: p.privacyUrl || null,
+        teaser: {
+          label: p.teaserLabel,
+          primary: p.primary,
+          onPrimary: p.onPrimary
+        }
+      }
+    }
+  } catch (e) {
+    logger.warn('popups.config_failed', {
+      error: e instanceof Error ? e.message : 'unknown'
+    })
+    return { status: 503, body: { error: 'Unavailable' }, origin }
+  }
+}
+
+const eventBody = z.object({
+  kind: z.literal('view'),
+  visitor: z.string().regex(/^[a-f0-9]{32}$/)
+})
+
+/** POST events: one view per visitor per day. */
+export async function popupEvent(
+  db: Rpc,
+  id: string,
+  origin: string | null,
+  body: unknown,
+  now = new Date()
+): Promise<Answer> {
+  if (!publicId.test(id) || !origin) return notFound
+  const parsed = eventBody.safeParse(body)
+  if (!parsed.success)
+    return { status: 400, body: { error: 'Bad request' }, origin }
+  const { data, error } = await db.rpc('record_popup_event', {
+    public_id: id,
+    kind: 'view',
+    dedupe: `view:${parsed.data.visitor}:${now.toISOString().slice(0, 10)}`,
+    origin
+  })
+  if (error) return { status: 503, body: { error: 'Unavailable' }, origin }
+  return data === false
+    ? { status: 202, body: { ok: true, counted: false }, origin }
+    : { status: 202, body: { ok: true, counted: true }, origin }
+}
+
+const signupBody = z.object({
+  submissionId: z.uuid(),
+  email: z
+    .string()
+    .trim()
+    .max(254)
+    .regex(/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/),
+  phone: z
+    .string()
+    .regex(/^\+[1-9][0-9]{6,14}$/)
+    .nullable(),
+  smsConsent: z.boolean(),
+  answers: z
+    .array(
+      z.object({
+        question: z.string().trim().min(1).max(80),
+        answer: z.string().trim().min(1).max(40)
+      })
+    )
+    .max(4)
+    .default([])
+})
+
+/**
+ * Only answers to the questions this popup actually asks, each once, with
+ * one of its own options: nothing else reaches the database or Klaviyo.
+ */
+export function keptAnswers(
+  questions: Question[] | undefined,
+  given: { question: string; answer: string }[]
+): { question: string; answer: string }[] {
+  const out: { question: string; answer: string }[] = []
+  for (const q of questions ?? []) {
+    const a = given.find((g) => g.question === q.text)
+    if (a && q.options.includes(a.answer))
+      out.push({ question: q.text, answer: a.answer })
+  }
+  return out
+}
+
+const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex')
+
+/**
+ * POST signup: GROS keeps the sign-up once (per submission and per email
+ * address), then hands it to the subscriber adapter. The visitor's answer
+ * says only what is true: GROS received it; "check your inbox" only when
+ * Klaviyo accepted a double opt-in request.
+ */
+export async function popupSignup(
+  db: Rpc,
+  id: string,
+  origin: string | null,
+  ip: string,
+  body: unknown,
+  subscriber: PopupSubscriber,
+  now = new Date()
+): Promise<Answer> {
+  if (!publicId.test(id)) return notFound
+  const parsed = signupBody.safeParse(body)
+  if (!parsed.success) {
+    const field = parsed.error.issues[0]?.path[0]
+    return {
+      status: 400,
+      origin,
+      body: {
+        error:
+          field === 'email'
+            ? 'Enter an email address like name@example.com'
+            : field === 'phone'
+              ? 'Enter the phone number with its country code'
+              : 'Something was wrong with the form. Please try again.'
+      }
+    }
+  }
+  const s = parsed.data
+  if (s.phone && !s.smsConsent)
+    return {
+      status: 400,
+      origin,
+      body: { error: 'Tick the box to get texts, or leave the number empty' }
+    }
+  let found: Awaited<ReturnType<typeof published>>
+  try {
+    found = await published(db, id)
+  } catch {
+    return {
+      status: 503,
+      origin,
+      body: {
+        error: 'We could not save your sign-up just now. Please try again.'
+      }
+    }
+  }
+  if (!found)
+    return {
+      status: 404,
+      origin,
+      body: { error: 'This offer is no longer available.' }
+    }
+  if (!allowed(found.payload, origin)) return notFound
+  const p = found.payload
+  if (s.phone && !p.sms.enabled)
+    return {
+      status: 400,
+      origin,
+      body: { error: 'Text messages are not offered here' }
+    }
+  const email = s.email.toLowerCase()
+  const answers = keptAnswers(p.questions, s.answers)
+  const { data, error } = await db.rpc('record_popup_signup', {
+    public_id: id,
+    submission: s.submissionId,
+    email,
+    email_hash: sha(email),
+    phone: s.phone,
+    sms_consent: s.smsConsent && !!s.phone,
+    consent_text: p.consentText,
+    sms_consent_text: s.phone ? p.smsConsentText : null,
+    origin,
+    ip_hash: sha(`gros-popup:${now.toISOString().slice(0, 10)}:${ip}`),
+    answers
+  })
+  if (error) {
+    if (error.code === 'PT429')
+      return {
+        status: 429,
+        origin,
+        body: {
+          error:
+            'Too many sign-ups from this connection. Please try again in a few minutes.'
+        }
+      }
+    if (error.code === 'PT409')
+      return {
+        status: 409,
+        origin,
+        body: { error: 'This offer is no longer available.' }
+      }
+    logger.warn('popups.signup_failed', { code: error.code })
+    return {
+      status: 503,
+      origin,
+      body: {
+        error: 'We could not save your sign-up just now. Please try again.'
+      }
+    }
+  }
+  const saved = data as { id: string; new: boolean; state: string }
+  let state: 'received' | 'requested' | 'duplicate' = saved.new
+    ? 'received'
+    : 'duplicate'
+  if (saved.new) {
+    const outcome = await subscriber
+      .subscribe({
+        email,
+        phone: s.phone,
+        smsConsent: s.smsConsent,
+        listId: p.list?.id ?? null,
+        tenantId: found.tenant,
+        answers
+      })
+      .catch(() => ({
+        state: 'failed' as const,
+        detail: 'The subscriber did not answer',
+        retryable: true
+      }))
+    await db.rpc('finish_popup_signup', {
+      signup: saved.id,
+      state: outcome.state,
+      detail: outcome.detail
+    })
+    if (outcome.state === 'requested') state = 'requested'
+  } else if (saved.state === 'requested') state = 'duplicate'
+  return {
+    status: 200,
+    origin,
+    body: {
+      ok: true,
+      state,
+      code: p.reward?.code ?? null,
+      doubleOptIn: state === 'requested' && p.list?.optIn === 'double'
+    }
+  }
+}
+
+/** CORS for the embed: only the allowed origin, no cookies. */
+export function corsHeaders(origin: string | null): Record<string, string> {
+  return {
+    ...(origin ? { 'access-control-allow-origin': origin } : {}),
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'content-type',
+    'access-control-max-age': '600',
+    vary: 'Origin',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff'
+  }
+}
