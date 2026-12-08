@@ -2708,6 +2708,50 @@ export type Database = {
           }
         ]
       }
+      competitor_breakdowns: {
+        Row: {
+          breakdown: Json
+          capture_id: string
+          emails_read: number
+          latest_email_at: string | null
+          logo_checked_at: string | null
+          logo_url: string | null
+          source: string
+          window_days: number
+          written_at: string
+        }
+        Insert: {
+          breakdown: Json
+          capture_id: string
+          emails_read: number
+          latest_email_at?: string | null
+          logo_checked_at?: string | null
+          logo_url?: string | null
+          source: string
+          window_days: number
+          written_at?: string
+        }
+        Update: {
+          breakdown?: Json
+          capture_id?: string
+          emails_read?: number
+          latest_email_at?: string | null
+          logo_checked_at?: string | null
+          logo_url?: string | null
+          source?: string
+          window_days?: number
+          written_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'competitor_breakdowns_capture_id_fkey'
+            columns: ['capture_id']
+            isOneToOne: true
+            referencedRelation: 'competitor_captures'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       competitor_captures: {
         Row: {
           alias_slug: string | null
@@ -3145,6 +3189,47 @@ export type Database = {
             foreignKeyName: 'copy_review_batches_tenant_id_fkey'
             columns: ['tenant_id']
             isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      customer_insights: {
+        Row: {
+          claim_token: string | null
+          failed_at: string | null
+          failure: string | null
+          insights: Json | null
+          read_at: string | null
+          reading_since: string | null
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          claim_token?: string | null
+          failed_at?: string | null
+          failure?: string | null
+          insights?: Json | null
+          read_at?: string | null
+          reading_since?: string | null
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          claim_token?: string | null
+          failed_at?: string | null
+          failure?: string | null
+          insights?: Json | null
+          read_at?: string | null
+          reading_since?: string | null
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'customer_insights_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
             referencedRelation: 'tenants'
             referencedColumns: ['id']
           }
@@ -9286,6 +9371,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_customer_insights_read: { Args: { t: string }; Returns: string }
       claim_email_build: {
         Args: { target?: string }
         Returns: {
@@ -9589,6 +9675,10 @@ export type Database = {
         }[]
       }
       clean_email_copy: { Args: { build: string }; Returns: undefined }
+      clear_competitor_breakdown: {
+        Args: { capture: string }
+        Returns: undefined
+      }
       clear_klaviyo_design_change: {
         Args: { build: string; reason: string }
         Returns: undefined
@@ -9876,6 +9966,10 @@ export type Database = {
           t: string
         }
         Returns: string
+      }
+      fail_customer_insights_read: {
+        Args: { reason: string; t: string; token: string }
+        Returns: undefined
       }
       fail_email_file_import: {
         Args: { failure: Json; job: string; lease: string }
@@ -10290,6 +10384,10 @@ export type Database = {
           outcome: string
         }
         Returns: Json
+      }
+      record_customer_insights: {
+        Args: { insights: Json; t: string; token: string }
+        Returns: undefined
       }
       record_design_upload: {
         Args: {
@@ -10799,6 +10897,19 @@ export type Database = {
           t: string
         }
         Returns: number
+      }
+      save_competitor_breakdown: {
+        Args: {
+          breakdown: Json
+          capture: string
+          emails_read: number
+          latest_email_at: string
+          logo_checked: boolean
+          logo_url: string
+          source: string
+          window_days: number
+        }
+        Returns: undefined
       }
       save_copy: {
         Args: {

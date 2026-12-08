@@ -67,6 +67,7 @@ import { stopTracking } from '@/features/library/inspirations/actions'
 import type { ReferenceLibraryData } from '@/features/library/reference-library/data'
 import { hideBrand } from './actions'
 import {
+  emailsPerBrand,
   emailsPerPage,
   prepareInspiration,
   inspirationReadModel,
@@ -135,7 +136,8 @@ const library = (
     item('i', '2026-11-11T10:00:00Z', {
       source: 'import',
       tab: 'yours',
-      from: 'You'
+      from: 'You',
+      domain: null
     })
   ],
   tracked: [
@@ -195,8 +197,13 @@ describe('inspirationView (UI-INSa)', () => {
       // A real brand: suggested and hideable, not followable yet (REAL-01b).
       ['wild.test', false]
     ])
-    // Saved templates live in the email library; newest first.
-    expect(view.emails.map((e) => e.id)).toEqual(['b', 'i', 'a'])
+    // Saved templates live in the email library. INS-BRK-001: brand by
+    // brand, newest first, then the emails the workspace added.
+    expect(view.emails.map((e) => e.id)).toEqual(['b', 'a', 'i'])
+    expect(
+      view.sections.map((s) => [s.domain, s.emails.map((e) => e.id), s.total])
+    ).toEqual([['northwind.example', ['b', 'a'], 2]])
+    expect(view.added.map((e) => e.id)).toEqual(['i'])
     expect(view.unread).toEqual([])
   })
 
@@ -311,8 +318,9 @@ describe('inspirationReadModel (UI-INSa)', () => {
       q: 'findme'
     })
     expect(view.total).toBe(30)
-    expect(view.emails).toHaveLength(emailsPerPage)
-    expect(mocks.originalPreviews.mock.calls[0][0]).toHaveLength(emailsPerPage)
+    // INS-BRK-001: Your competitors shows each brand's latest emails.
+    expect(view.emails).toHaveLength(emailsPerBrand)
+    expect(mocks.originalPreviews.mock.calls[0][0]).toHaveLength(emailsPerBrand)
     expect(
       mocks.originalPreviews.mock.calls[0][0].map((r: { id: string }) => r.id)
     ).toEqual(view.emails.map((i) => i.id))
@@ -545,14 +553,14 @@ describe('Inspiration screen (UI-INSa)', () => {
     expect(
       within(rows[0]!).getByRole('link', { name: 'Use this design' })
     ).toHaveAttribute('href', '/inspiration/use?reference=b')
-    expect(rows[1]).toHaveTextContent('Added by you')
+    expect(
+      within(rows[1]!).getByRole('img', { name: 'Screenshot of Email a' })
+    ).toHaveAttribute('src', 'https://cdn.example/a.jpg')
+    expect(rows[2]).toHaveTextContent('Added by you')
     // UI-USE: Create email follows only a followed brand's email.
     expect(
-      within(rows[1]!).queryByRole('link', { name: 'Use this design' })
+      within(rows[2]!).queryByRole('link', { name: 'Use this design' })
     ).toBeNull()
-    expect(
-      within(rows[2]!).getByRole('img', { name: 'Screenshot of Email a' })
-    ).toHaveAttribute('src', 'https://cdn.example/a.jpg')
   })
 
   it('gives staff the same screen without the owner’s actions', () => {
@@ -922,8 +930,22 @@ describe('Inspiration sources and filters (GROS-INS-002)', () => {
         from: 'Acme'
       })
     ]
+    const tracked = [
+      ...library().tracked,
+      {
+        subscriptionId: 's2',
+        revision: 1,
+        domain: 'acme.example',
+        label: 'Acme',
+        status: 'live' as const,
+        emails: 1,
+        sample: true
+      }
+    ]
     const show = (selection: InspirationInput['selection']) =>
-      inspirationView(input({ library: library({ items }), selection }))
+      inspirationView(
+        input({ library: library({ items, tracked }), selection })
+      )
     expect(
       show({ source: 'competitors', show: 'text', brand: null }).emails.map(
         (e) => e.id
@@ -1141,18 +1163,34 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
     const many = Array.from({ length: 30 }, (_, i) =>
       item(`e${i}`, `2026-11-${String(i + 1).padStart(2, '0')}T10:00:00Z`)
     )
+    // INS-BRK-001: Your competitors shows each brand's latest emails, and
+    // all of them for one brand.
     const first = inspirationView(input({ library: library({ items: many }) }))
-    expect(first.emails).toHaveLength(emailsPerPage)
+    expect(first.emails).toHaveLength(emailsPerBrand)
     expect(first.emails[0]?.id).toBe('e29')
-    expect(first.more).toBe(30 - emailsPerPage)
+    expect(first.sections[0]?.total).toBe(30)
+    expect(first.more).toBe(0)
     const all = inspirationView(
       input({
         library: library({ items: many }),
-        selection: { ...pickSelection, source: 'competitors', shown: 48 }
+        selection: {
+          ...pickSelection,
+          source: 'competitors',
+          brand: 'northwind.example'
+        }
       })
     )
     expect(all.emails).toHaveLength(30)
     expect(all.more).toBe(0)
+    // Elsewhere, one page at a time.
+    const picked = inspirationView(
+      input({
+        picks: many.map((e) => ({ ...e, tab: 'best' as const })),
+        selection: pickSelection
+      })
+    )
+    expect(picked.emails).toHaveLength(emailsPerPage)
+    expect(picked.more).toBe(30 - emailsPerPage)
   })
 
   it('shows each pick with why, Follow for a brand not followed and Use this design for one followed', () => {
@@ -1203,7 +1241,7 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
     render(<InspirationScreen view={inspirationView(input())} timezone="UTC" />)
     const cards = within(region('Latest emails')).getAllByRole('listitem')
     expect(
-      within(cards[2]!).getByRole('img', { name: 'Screenshot of Email a' })
+      within(cards[1]!).getByRole('img', { name: 'Screenshot of Email a' })
     ).toHaveAttribute('src', 'https://cdn.example/a.jpg')
     expect(cards[0]).toHaveTextContent('Hello')
   })
@@ -1264,7 +1302,7 @@ describe('Customer discovery journey (GROS-INS-007)', () => {
     )
     expect(container.querySelector('details')).not.toHaveAttribute('open')
     expect(
-      screen.getByRole('list', { name: 'Latest emails' })
+      screen.getByRole('list', { name: 'Latest emails from Northwind' })
     ).toBeInTheDocument()
     expect(screen.getByRole('searchbox')).toBeInTheDocument()
   })
@@ -1372,4 +1410,107 @@ it('explains unavailable follow information without inventing a full brand limit
   expect(
     within(viewer).queryByRole('button', { name: /Follow brand/ })
   ).toBeNull()
+})
+
+describe('Your competitors, brand by brand (INS-BRK-001)', () => {
+  const breakdown = {
+    version: 1 as const,
+    headline: 'A steady sender built around sales.',
+    points: [
+      { topic: 'cadence' as const, text: '9 emails in 30 days.' },
+      { topic: 'offers' as const, text: 'Usually 20% off.' },
+      { topic: 'angles' as const, text: 'Sales (5).' },
+      { topic: 'design' as const, text: 'Designed, image-led emails.' },
+      { topic: 'repeats' as const, text: 'The same layout came back.' },
+      { topic: 'takeaway' as const, text: 'Win on value between sales.' }
+    ]
+  }
+
+  it('shows each brand with its logo, website, breakdown and a row of its emails', () => {
+    render(
+      <InspirationScreen
+        view={inspirationView(
+          input({
+            brands: {
+              'northwind.example': {
+                logo: null,
+                breakdown: {
+                  breakdown,
+                  source: 'facts',
+                  emailsRead: 9,
+                  windowDays: 30,
+                  writtenAt: '2026-12-03T10:00:00Z'
+                }
+              }
+            }
+          })
+        )}
+        timezone="UTC"
+      />
+    )
+    const brand = region('Northwind')
+    expect(
+      within(brand).getByRole('link', { name: /northwind\.example/ })
+    ).toHaveAttribute('href', 'https://northwind.example')
+    expect(brand).toHaveTextContent('Sample')
+    // Honest about who wrote it and when.
+    expect(brand).toHaveTextContent(
+      'Last 30 days · 9 emails read · Updated 3 Dec 2026 · Written from the numbers'
+    )
+    expect(brand).toHaveTextContent('A steady sender built around sales.')
+    expect(
+      within(brand)
+        .getAllByRole('term')
+        .map((t) => t.textContent)
+    ).toEqual([
+      'Cadence',
+      'Offers',
+      'Angles',
+      'Design',
+      'What repeats',
+      'Take-away'
+    ])
+    const row = within(brand).getByRole('list', {
+      name: 'Latest emails from Northwind'
+    })
+    expect(within(row).getAllByRole('listitem')).toHaveLength(2)
+    expect(
+      within(brand).getByRole('button', { name: /^Earlier view:/ })
+    ).toBeDisabled()
+    // The uploads have their own row.
+    expect(region('Emails you added')).toHaveTextContent('Added by you')
+  })
+
+  it('says when a brand has no breakdown or no emails yet, never a sample as real', () => {
+    const waiting = {
+      ...library().tracked[0]!,
+      subscriptionId: 's2',
+      domain: 'quiet.test',
+      label: 'Quiet',
+      status: 'requested' as const,
+      emails: 0,
+      sample: false
+    }
+    render(
+      <InspirationScreen
+        view={inspirationView(
+          input({
+            library: library({
+              tracked: [...library().tracked, waiting]
+            })
+          })
+        )}
+        timezone="UTC"
+      />
+    )
+    expect(region('Northwind')).toHaveTextContent(
+      'The breakdown of how this brand emails is written once its emails are read.'
+    )
+    const quiet = region('Quiet')
+    expect(quiet).toHaveTextContent(
+      'Requested: we are subscribing to its emails'
+    )
+    expect(quiet).not.toHaveTextContent('Sample')
+    expect(within(quiet).queryByRole('list')).toBeNull()
+  })
 })
