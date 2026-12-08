@@ -36,7 +36,9 @@ import type { AskView, ChatProposal, OpenChat } from './read-model'
 import { askAssistant } from './agent-action'
 import { grosAction } from './actions'
 import { plainAnswer } from './gros-button'
-import { AskScreen } from './screen'
+import { HomePromptProvider } from '@/features/home/prompt-context'
+import { useHomePrompt } from '@/features/home/prompt-context'
+import { AskContent, AskScreen } from './screen'
 
 beforeAll(installDialogPolyfill)
 beforeEach(() => {
@@ -492,5 +494,72 @@ describe('Conversational Ask GROS', () => {
     expect(plainAnswer(f, { message: 'persisted' })).toEqual({
       message: 'Saved.'
     })
+  })
+})
+
+function ChooseIdea() {
+  const prompt = useHomePrompt()
+  return (
+    <button
+      onClick={() => prompt?.choose('Draft an email from a verified review')}
+    >
+      Prepare a brief
+    </button>
+  )
+}
+
+describe('Ask GROS on Home', () => {
+  it('brings a chosen idea into the composer without submitting it', async () => {
+    const rendered = render(
+      <HomePromptProvider>
+        <AskContent key="first" view={ready({ open: null })} home />
+        <ChooseIdea />
+      </HomePromptProvider>
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Prepare a brief' })
+    )
+    expect(
+      (screen.getByLabelText('Your question') as HTMLTextAreaElement).value
+    ).toContain('verified review')
+    expect(screen.getByLabelText('Your question')).toHaveFocus()
+    expect(askAssistant).not.toHaveBeenCalled()
+    rendered.rerender(
+      <HomePromptProvider>
+        <AskContent key="new" view={ready({ open: null })} home />
+        <ChooseIdea />
+      </HomePromptProvider>
+    )
+    expect(screen.getByLabelText('Your question')).toHaveValue('')
+  })
+
+  it('starts a saved conversation on Home and keeps history links there', async () => {
+    vi.mocked(askAssistant).mockResolvedValue({
+      chat: chatA,
+      turn: 'turn-home'
+    })
+    render(<AskContent view={ready({ open: null })} home />)
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Your question' }),
+      'Help me plan my next campaigns'
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith(`/home?chat=${chatA}`, {
+        scroll: false
+      })
+    )
+    expect(router.refresh).not.toHaveBeenCalled()
+    cleanup()
+    render(<AskContent view={ready()} home />)
+    await userEvent.click(screen.getByRole('button', { name: 'Chat history' }))
+    expect(screen.getByRole('link', { name: /Team plan/ })).toHaveAttribute(
+      'href',
+      `/home?chat=${chatB}`
+    )
+    expect(screen.getByRole('link', { name: 'New chat' })).toHaveAttribute(
+      'href',
+      '/home'
+    )
   })
 })

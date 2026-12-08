@@ -141,9 +141,7 @@ describe('Learned screen (UI-LRNb)', () => {
 
   it('is titled Learned, with no menu item current', () => {
     render(<LearnedScreen view={view()} />)
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Learned' })
-    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'GROS home' })).toBeVisible()
     const menu = screen.getByRole('navigation', { name: 'Main' })
     for (const link of within(menu).getAllByRole('link'))
       expect(link).not.toHaveAttribute('aria-current')
@@ -246,9 +244,7 @@ describe('Learned screen (UI-LRNb)', () => {
 describe('Learned while it opens or fails to (UI-LRNc)', () => {
   it('opens on the loading page: the bar with no item current, its words, busy, and no main', () => {
     const { container } = render(<LearnedLoading />)
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Learned' })
-    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'GROS home' })).toBeVisible()
     for (const link of within(
       screen.getByRole('navigation', { name: 'Main' })
     ).getAllByRole('link'))

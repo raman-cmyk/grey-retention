@@ -1,6 +1,6 @@
 import type { Route } from 'next'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { MessageCircle, Settings } from 'lucide-react'
+import { Settings } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Card } from './card'
@@ -9,13 +9,9 @@ import { Mark } from './mark'
 import { NoticesButton, type NoticeCount } from './notices-button'
 
 /**
- * Nav (BRAND.md): the top bar is the only navigation. The mark and the page
- * title on the left, a white pill menu of six items in the middle (Brand
- * joined the five on 25 Nov, UI-BRAND-2), and on
- * the right the wide Ask GROS button, the round Notifications button
- * (PICK-107) and the round Settings button. No
- * sidebar. On a narrow screen the three parts wrap onto their own lines;
- * nothing hides behind a menu icon.
+ * Stable member navigation: GROS identity, six destinations, notifications
+ * and settings. Page titles live in the content; Home contains Ask GROS.
+ * The identity and geometry stay consistent through loading and navigation.
  */
 // Until each GROS screen lands, an item opens the old screen that does its
 // job today (typed routes check every address). An item with no screen at
@@ -53,10 +49,8 @@ export const roundPillClass =
   'inline-flex size-[var(--control-md)] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--white)] text-[var(--ink)]'
 
 /**
- * The frame of a top bar: the mark and the title on the left, the pill
- * menu (the current item lime) in the middle and the round buttons on the
- * right (`end`). The members' bar and the admin bar (UI-ADM) differ only
- * in their items and their right side.
+ * Compact top navigation with a stable identity, destinations and utilities.
+ * Page headings belong in the content rather than replacing the identity.
  */
 export function MenuBar({
   title,
@@ -70,24 +64,27 @@ export function MenuBar({
   end: ReactNode
 }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-[var(--space-4)] py-[var(--space-6)]">
-      <div className="flex min-w-0 items-center gap-[var(--space-3)]">
-        <Mark size={44} />
-        {/* The whole title wraps rather than losing the store's name. */}
-        <h1 className="type-page-title min-w-0 break-words">{title}</h1>
-      </div>
+    <header className="gros-topbar flex flex-wrap items-center justify-between gap-5 py-5">
+      <Link
+        href="/home"
+        aria-label={`${title} home`}
+        className="flex min-h-11 shrink-0 items-center gap-2.5"
+      >
+        <Mark size={36} />
+        <span className="text-2xl font-semibold">{title}</span>
+      </Link>
       <nav aria-label="Main">
-        <ul className="gros-menu flex flex-wrap items-center rounded-[var(--radius-pill)] bg-[var(--white)]">
+        <ul className="flex flex-wrap items-center gap-1">
           {items.map((item) => (
             <li key={item.key}>
               <Link
                 href={item.href}
                 aria-current={item.key === current ? 'page' : undefined}
                 className={cn(
-                  'gros-menu-item gros-mark inline-flex items-center rounded-[var(--radius-pill)]',
+                  'inline-flex min-h-11 items-center rounded-xl px-4 text-[15px]',
                   item.key === current
-                    ? 'bg-[var(--lime)] font-semibold text-[var(--forest)]'
-                    : 'font-medium text-[var(--stone)]'
+                    ? 'bg-[var(--lime-soft)] font-semibold text-[var(--forest)]'
+                    : 'font-medium text-[var(--stone)] hover:bg-[var(--white)] hover:text-[var(--ink)]'
                 )}
               >
                 {item.label}
@@ -103,12 +100,11 @@ export function MenuBar({
 
 export function TopBar({
   current,
-  title,
   assistant = defaultAssistant,
   notices = 'ask'
 }: {
   current?: NavPlace
-  /** The page title; on Home it greets the store. */
+  /** Content title retained for existing callers; identity stays fixed. */
   title: string
   assistant?: string
   /**
@@ -121,22 +117,13 @@ export function TopBar({
   const here = (place: NavPlace) => (place === current ? 'page' : undefined)
   return (
     <MenuBar
-      title={title}
+      title={assistant}
       items={navItems.flatMap((item) =>
         item.href ? [{ ...item, href: item.href }] : []
       )}
-      current={current}
+      current={current === 'ask' ? 'home' : current}
       end={
         <>
-          <Link
-            href={askHref}
-            aria-current={here('ask')}
-            className={widePillClass}
-          >
-            <MessageCircle aria-hidden size={20} strokeWidth={2} />
-            Ask {assistant}
-          </Link>
-          {/* PICK-107: the person's notices, with how many are new. */}
           <NoticesButton
             current={current === 'notices'}
             className={roundPillClass}
@@ -250,6 +237,13 @@ export function AppPage({
         />
       }
     >
+      <h1
+        className={
+          current === 'home' || current === 'ask' ? 'sr-only' : 'type-heading'
+        }
+      >
+        {title}
+      </h1>
       {children}
     </PageFrame>
   )

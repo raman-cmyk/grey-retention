@@ -93,6 +93,7 @@ export async function grosAction(
       })
     if (r?.error) throw r.error
     revalidatePath('/gros')
+    revalidatePath('/home')
     revalidatePath('/campaigns', 'layout')
     revalidatePath('/plan')
   } catch (e) {

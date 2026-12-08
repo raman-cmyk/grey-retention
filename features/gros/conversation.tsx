@@ -17,6 +17,8 @@ import {
   FileText,
   X
 } from 'lucide-react'
+import { QuickStart } from '@/features/home/quick-start'
+import { useHomePrompt } from '@/features/home/prompt-context'
 import type { AskView } from './read-model'
 import { AnswerBody } from './answer-body'
 import { answerPlainText } from './answer'
@@ -111,13 +113,17 @@ export function Conversation({
   view,
   assistant,
   proposals,
+  home = false,
   draft
 }: {
   view: Ready
   assistant: string
   proposals: ReactNode
+  home?: boolean
   draft?: string
 }) {
+  const basePath = home ? '/home' : '/gros'
+  const homePrompt = useHomePrompt()
   const router = useRouter()
   const [historyOpen, setHistoryOpen] = useState(false)
   const [question, setQuestion] = useState(draft ?? '')
@@ -130,6 +136,23 @@ export function Conversation({
   const [turnState, setTurnState] = useState<TurnStatus | null>(null)
   const working =
     sending || !!(turnState && ['queued', 'running'].includes(turnState.status))
+  const appliedHomePrompt = useRef<{ text: string } | null>(null)
+  useEffect(() => {
+    if (
+      !home ||
+      !homePrompt?.request ||
+      working ||
+      appliedHomePrompt.current === homePrompt.request
+    )
+      return
+    appliedHomePrompt.current = homePrompt.request
+    setQuestion(homePrompt.request.text)
+    homePrompt.consume(homePrompt.request)
+    document.getElementById('gros-message')?.focus()
+    document
+      .getElementById('gros-message')
+      ?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+  }, [home, homePrompt, working])
   const [error, setError] = useState('')
   const [optimistic, setOptimistic] = useState<{
     question: string
@@ -342,7 +365,7 @@ export function Conversation({
         } else {
           // The new chat mounts its own poller. Refreshing this old address
           // or polling before navigation can race and discard the new view.
-          router.replace(`/gros?chat=${result.chat}` as Route, {
+          router.replace(`${basePath}?chat=${result.chat}` as Route, {
             scroll: false
           })
         }
@@ -357,7 +380,9 @@ export function Conversation({
   }
 
   return (
-    <div className="gros-chat relative flex min-h-[calc(100dvh-155px)] overflow-clip rounded-[20px] bg-white text-[var(--ink)]">
+    <div
+      className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${home ? 'min-h-[430px]' : 'min-h-[calc(100dvh-155px)]'}`}
+    >
       {historyOpen ? (
         <aside
           aria-label="Chats"
@@ -379,7 +404,7 @@ export function Conversation({
               {view.chats.map((c) => (
                 <li key={c.id}>
                   <Link
-                    href={`/gros?chat=${c.id}` as Route}
+                    href={`${basePath}?chat=${c.id}` as Route}
                     aria-current={chat?.id === c.id ? 'page' : undefined}
                     className={`block rounded-xl px-3 py-3 hover:bg-[var(--mist)] ${chat?.id === c.id ? 'bg-[var(--lime-soft)]' : ''}`}
                   >
@@ -429,7 +454,7 @@ export function Conversation({
               </div>
             ) : (
               <span className="text-sm font-semibold text-[var(--forest)]">
-                Ask GROS
+                Ask {assistant}
               </span>
             )}
           </div>
@@ -451,7 +476,7 @@ export function Conversation({
               />
             ) : null}
             <Link
-              href="/gros"
+              href={basePath}
               aria-disabled={working || undefined}
               onClick={(event) => {
                 if (working) {
@@ -479,7 +504,10 @@ export function Conversation({
               It is private to the person who started it, or it belongs to
               another workspace.
             </p>
-            <Link href="/gros" className="mt-4 inline-block text-sm underline">
+            <Link
+              href={basePath}
+              className="mt-4 inline-block text-sm underline"
+            >
               Show your chats
             </Link>
           </div>
@@ -504,31 +532,40 @@ export function Conversation({
                     if (file) void upload(file)
                   }}
                 />
-                <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                  {[starters[1]!, starters[3]!, starters[5]!].map(
-                    ({ icon: Icon, ...s }) => (
-                      <button
-                        type="button"
-                        key={s.title}
-                        onClick={() => {
-                          setQuestion(s.prompt)
-                          document.getElementById('gros-message')?.focus()
-                        }}
-                        className="group flex items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--mist)] px-4 py-3 text-left hover:bg-[var(--lime-soft)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
-                      >
-                        <Icon
-                          aria-hidden
-                          size={20}
-                          strokeWidth={1.6}
-                          className="shrink-0 text-[var(--forest)]"
-                        />
-                        <span className="block text-sm font-medium">
-                          {s.title}
-                        </span>
-                      </button>
-                    )
-                  )}
-                </div>
+                {home ? (
+                  <QuickStart
+                    onChoose={(prompt) => {
+                      setQuestion(prompt)
+                      document.getElementById('gros-message')?.focus()
+                    }}
+                  />
+                ) : (
+                  <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                    {[starters[1]!, starters[3]!, starters[5]!].map(
+                      ({ icon: Icon, ...s }) => (
+                        <button
+                          type="button"
+                          key={s.title}
+                          onClick={() => {
+                            setQuestion(s.prompt)
+                            document.getElementById('gros-message')?.focus()
+                          }}
+                          className="group flex items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--mist)] px-4 py-3 text-left hover:bg-[var(--lime-soft)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+                        >
+                          <Icon
+                            aria-hidden
+                            size={20}
+                            strokeWidth={1.6}
+                            className="shrink-0 text-[var(--forest)]"
+                          />
+                          <span className="block text-sm font-medium">
+                            {s.title}
+                          </span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               <>
@@ -536,7 +573,7 @@ export function Conversation({
                   {chat?.earlier !== null && chat?.earlier !== undefined ? (
                     <Link
                       href={
-                        `/gros?chat=${chat.id}&before=${chat.earlier}` as Route
+                        `${basePath}?chat=${chat.id}&before=${chat.earlier}` as Route
                       }
                       className="mb-6 block text-center text-xs text-[var(--stone)] underline"
                     >
@@ -637,7 +674,7 @@ export function Conversation({
                   </ol>
                   {chat?.paged ? (
                     <Link
-                      href={`/gros?chat=${chat.id}` as Route}
+                      href={`${basePath}?chat=${chat.id}` as Route}
                       className="mt-5 block text-xs underline"
                     >
                       Show latest messages
