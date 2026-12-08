@@ -661,6 +661,10 @@ describe('FreshnessCard (BRAND-FRESH-001)', () => {
       )
     ).toBeInTheDocument()
     expect(screen.getByText('Not read yet')).toBeInTheDocument()
+    // Ads never read: the owner is pointed to connecting Meta.
+    expect(
+      screen.getByRole('link', { name: 'Connect your Meta ad account' })
+    ).toHaveAttribute('href', '/settings?section=connections#meta-ads')
     expect(screen.getByText('New best seller: Trail cap')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Check now' }))
     expect(vi.mocked(checkBrandNowAction)).toHaveBeenCalled()
@@ -678,6 +682,7 @@ describe('FreshnessCard (BRAND-FRESH-001)', () => {
       />
     )
     expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
     expect(
       screen.getByText('No changes found since the first read.')
     ).toBeInTheDocument()

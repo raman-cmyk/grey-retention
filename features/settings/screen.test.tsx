@@ -690,7 +690,8 @@ describe('Settings screen (UI-SETa)', () => {
     ])
     openSection('Connections')
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Connect Klaviyo MCP'
+      'Connect Klaviyo MCP',
+      'Connect Meta'
     ])
     expect(
       screen.getByRole('button', { name: 'Connect Klaviyo MCP' })

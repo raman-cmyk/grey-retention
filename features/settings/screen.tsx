@@ -29,6 +29,7 @@ import { SupportCard } from './support-card'
 import { TeamCard } from './team-card'
 import { saveBrandTimezone, switchToKlaviyoTimezone } from './timezone-actions'
 import { KlaviyoMcpCard } from './klaviyo-mcp-card'
+import { MetaAdsCard } from './meta-ads-card'
 import { SettingsWorkspace, type SettingsPanel } from './workspace'
 import type { SettingsSection } from './sections'
 
@@ -93,6 +94,9 @@ export function SettingsScreen({
           <KlaviyoCard view={view} assistant={assistant} />
           <div className="border-t border-[var(--line)] pt-8">
             <KlaviyoMcpCard view={view} notice={connection} />
+          </div>
+          <div className="border-t border-[var(--line)] pt-8">
+            <MetaAdsCard view={view} notice={connection} />
           </div>
         </div>
       )
