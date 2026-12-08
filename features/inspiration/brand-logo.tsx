@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /**
  * The icon service asked when a brand has no logo of its own, or its logo
@@ -21,31 +21,51 @@ const smallestIcon = 32
 export function BrandLogo({
   name,
   domain,
-  logo
+  logo,
+  size = 'md'
 }: {
   name: string
   domain: string
   logo: string | null
+  size?: 'sm' | 'md'
 }) {
   const sources = [logo, iconFor(domain)].filter(
     (s): s is string => !!s && s.startsWith('https://')
   )
   const [tried, setTried] = useState(0)
+  const picture = useRef<HTMLImageElement>(null)
   const src = sources[tried]
-  const next = () => setTried((n) => n + 1)
+  const next = () => setTried((n) => (n === tried ? n + 1 : n))
+  // An image may fail before React hydrates and attaches its event handlers.
+  useEffect(() => {
+    const img = picture.current
+    if (
+      src &&
+      img?.complete &&
+      (img.naturalWidth === 0 ||
+        (src !== logo && img.naturalWidth < smallestIcon))
+    ) {
+      setTried((n) => (n === tried ? n + 1 : n))
+    }
+  }, [src, logo, tried])
   return (
-    <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--white)]">
+    <div
+      className={`flex shrink-0 items-center justify-center overflow-hidden border border-[var(--line)] bg-[var(--white)] ${size === 'sm' ? 'size-9 rounded-full' : 'size-14 rounded-[var(--radius-md)]'}`}
+    >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element -- the brand's own logo or site icon, small and as found
         <img
           key={src}
+          ref={picture}
           src={src}
           alt=""
           referrerPolicy="no-referrer"
           className={
-            src === logo
-              ? 'max-h-10 max-w-11 object-contain'
-              : 'size-9 rounded-[var(--radius-sm)] object-contain'
+            size === 'sm'
+              ? 'size-6 object-contain'
+              : src === logo
+                ? 'max-h-10 max-w-11 object-contain'
+                : 'size-9 rounded-[var(--radius-sm)] object-contain'
           }
           onError={next}
           onLoad={(event) => {

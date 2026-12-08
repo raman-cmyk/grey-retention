@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BrandLogo, iconFor } from './brand-logo'
 
 const picture = (container: HTMLElement) => container.querySelector('img')
@@ -52,4 +52,28 @@ describe('a followed brand’s logo (INS-BRK-001)', () => {
     fireEvent.load(icon)
     expect(picture(container)).toBe(icon)
   })
+})
+
+it('falls back when an image already failed before hydration attached handlers', () => {
+  const complete = vi
+    .spyOn(HTMLImageElement.prototype, 'complete', 'get')
+    .mockReturnValue(true)
+  const width = vi
+    .spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get')
+    .mockReturnValue(0)
+  try {
+    const { container } = render(
+      <BrandLogo
+        name="Orchard"
+        domain="orchard.example"
+        logo="https://orchard.example/logo.png"
+        size="sm"
+      />
+    )
+    expect(picture(container)).toBeNull()
+    expect(screen.getByText('O')).toBeInTheDocument()
+  } finally {
+    complete.mockRestore()
+    width.mockRestore()
+  }
 })

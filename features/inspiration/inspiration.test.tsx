@@ -1,5 +1,6 @@
 import {
   cleanup,
+  fireEvent,
   render as renderPage,
   screen,
   waitFor,
@@ -16,7 +17,10 @@ import {
   vi
 } from 'vitest'
 
-import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'
+import {
+  installDialogPolyfill,
+  pressEscapeOn
+} from '@/tests/helpers/dialog-polyfill'
 
 vi.mock('server-only', () => ({}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -78,12 +82,11 @@ import {
 } from './read-model'
 import { InspirationScreen, selectionHref } from './screen'
 
-// The existing brand-action cases exercise the expanded management panel.
+// Existing action cases exercise the management modal after opening it.
 const render = (ui: Parameters<typeof renderPage>[0]) => {
   const result = renderPage(ui)
-  result.container.querySelectorAll('details').forEach((el) => {
-    el.open = true
-  })
+  const trigger = result.queryByRole('button', { name: /^Manage brands,/ })
+  if (trigger) fireEvent.click(trigger)
   return result
 }
 
@@ -1292,11 +1295,43 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
 })
 
 describe('Customer discovery journey (GROS-INS-007)', () => {
-  it('starts with emails and keeps brand management collapsed until requested', () => {
+  it('starts with emails and opens brand management in a modal only when requested', async () => {
     const { container } = renderPage(
       <InspirationScreen view={inspirationView(input())} timezone="UTC" />
     )
-    expect(container.querySelector('details')).not.toHaveAttribute('open')
+    expect(container.querySelector('details')).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Manage brands' })).toBeNull()
+    expect(screen.queryByText('Find your next email idea')).toBeNull()
+    expect(
+      screen.queryByText(
+        'Explore real emails. Find a direction. Make it yours.'
+      )
+    ).toBeNull()
+    expect(
+      screen.queryByText(
+        'Each brand you follow: how it runs its emails, then its latest emails.'
+      )
+    ).toBeNull()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^Manage brands,/ }))
+    const modal = screen.getByRole('dialog', { name: 'Manage brands' })
+    expect(
+      within(modal).getByRole('region', { name: 'Brands you follow' })
+    ).toBeInTheDocument()
+    expect(document.body.style.overflow).toBe('hidden')
+    await user.type(
+      within(modal).getByLabelText('Brand website'),
+      'new.example'
+    )
+    pressEscapeOn(modal as HTMLDialogElement)
+    expect(screen.queryByRole('dialog', { name: 'Manage brands' })).toBeNull()
+    expect(document.body.style.overflow).not.toBe('hidden')
+    await user.click(screen.getByRole('button', { name: /^Manage brands,/ }))
+    expect(screen.getByLabelText('Brand website')).toHaveValue('new.example')
+    await user.click(
+      within(modal).getByRole('link', { name: /View .* emails from Northwind/ })
+    )
+    expect(screen.queryByRole('dialog', { name: 'Manage brands' })).toBeNull()
     expect(
       screen.getByRole('list', { name: 'Latest emails from Northwind' })
     ).toBeInTheDocument()
