@@ -211,6 +211,14 @@ export const popupRuntime = `(function () {
     if (ev.source !== window.parent) return;
     var m = ev.data;
     if (!m || m.gros !== 'popup' || m.v !== 1) return;
+    if (m.type === 'preview_step' && root.getAttribute('data-mode') === 'preview') {
+      clearTimeout(timer);
+      if (m.step === 'ask' && qs.length) startAsk();
+      else if (m.step === 'game' && picks > 0) show('game');
+      else if (m.step === 'signup') show('signup');
+      else if (m.step === 'success') { show('success'); var previewCode = root.querySelector('.gros-code'); var previewText = root.querySelector('.gros-code-text'); if (previewCode && previewText) { previewText.textContent = String(m.code || ''); previewCode.hidden = !m.code; } }
+      return;
+    }
     if (m.type === 'result') result(m);
     else if (m.type === 'open') focusFirst();
   });
