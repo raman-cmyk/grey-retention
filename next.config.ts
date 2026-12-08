@@ -1,6 +1,20 @@
 import type { NextConfig } from 'next'
+import { realpathSync } from 'node:fs'
+import { join, relative } from 'node:path'
 
 const isDevelopment = process.env.NODE_ENV === 'development'
+
+// Resolve pnpm's aliases before tracing so one asset is never emitted at both
+// a symlinked package path and its canonical store path.
+const captureRuntimeFiles = [
+  ['playwright-core', 'browsers.json'],
+  ['@sparticuz/chromium', 'bin', '*.br']
+].map(([name, ...parts]) =>
+  relative(
+    process.cwd(),
+    join(realpathSync(join('node_modules', name!)), ...parts)
+  ).replaceAll('\\', '/')
+)
 
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -106,13 +120,7 @@ const nextConfig: NextConfig = {
       '/api/internal/reference-campaigns',
       '/api/v1/gros/**',
       '/gros'
-    ].map((route) => [
-      route,
-      [
-        './node_modules/playwright-core/browsers.json',
-        './node_modules/@sparticuz/chromium/bin/*.br'
-      ]
-    ])
+    ].map((route) => [route, captureRuntimeFiles])
   ),
   experimental: { serverActions: { bodySizeLimit: '12mb' } },
   // UI-HOMEb: the old dashboard is retired; its address (and old
