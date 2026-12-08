@@ -1,0 +1,721 @@
+'use client'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { CampaignReplyContext } from './reply-context'
+import type { Route } from 'next'
+import { useRouter } from 'next/navigation'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  Plus,
+  Sparkles,
+  X
+} from 'lucide-react'
+import { AppPage } from '@/components/gros/nav'
+import { Mark } from '@/components/gros/mark'
+import { Conversation } from '@/features/gros/conversation'
+import { ProposalsCard } from '@/features/gros/screen'
+import type { AskView } from '@/features/gros/read-model'
+import { CampaignPreview } from './preview'
+import { campaignIcon } from './chat-ui'
+import {
+  adjacentMonth,
+  formatLabel,
+  monthDays,
+  type CampaignCard
+} from './contracts'
+import type { CampaignPageData } from './data'
+
+type Mode = 'month' | 'sequence' | 'single'
+type Opening = { mode: Mode; date: string; chat?: string }
+const titles: Record<Mode, string> = {
+  month: 'Plan a month',
+  sequence: 'Launch a campaign sequence',
+  single: 'Pick a campaign'
+}
+const states: Record<CampaignCard['state'], string> = {
+  scheduled: 'Scheduled',
+  sent: 'Sent',
+  ready: 'Ready · unscheduled',
+  draft: 'Draft',
+  working: 'Creating',
+  failed: 'Needs attention'
+}
+const labelDate = (
+  day: string,
+  options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', {
+    ...options,
+    timeZone: 'UTC'
+  })
+
+export function CampaignScreen({
+  data,
+  chat,
+  initial
+}: {
+  data: CampaignPageData
+  chat: AskView | null
+  initial: Opening | null
+}) {
+  const router = useRouter()
+  const [opening, setOpening] = useState<Opening | null>(initial)
+  const [filter, setFilter] = useState('all')
+  const [selected, setSelected] = useState<CampaignCard | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const previewDialog = useRef<HTMLDialogElement>(null)
+  const origin = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return
+    if (opening && !el.open) el.showModal()
+    if (!opening && el.open) el.close()
+    if (!opening) return
+    const before = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = before
+    }
+  }, [opening])
+  useEffect(() => {
+    const el = previewDialog.current
+    if (selected && el && !el.open) el.showModal()
+    if (!selected && el?.open) el.close()
+    if (!selected) return
+    const before = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = before
+    }
+  }, [selected])
+  const base = `/plan?month=${data.month}`
+  function open(mode: Mode, date = `${data.month}-01`, chatId?: string) {
+    origin.current = document.activeElement as HTMLElement | null
+    const next = {
+      mode,
+      date: date < data.today ? data.today : date,
+      chat: chatId
+    }
+    setOpening(next)
+    router.replace(
+      `${base}&mode=${mode}&date=${next.date}${chatId ? `&chat=${chatId}` : ''}` as Route,
+      { scroll: false }
+    )
+  }
+  function close() {
+    setOpening(null)
+    router.replace(base as Route, { scroll: false })
+    origin.current?.focus()
+  }
+  const cards = data.cards.filter(
+    (c) => filter === 'all' || c.channel === filter
+  )
+  const scheduled = cards
+    .filter((c) => c.state === 'scheduled')
+    .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
+  const drafts = cards.filter((c) => !['scheduled', 'sent'].includes(c.state))
+  const calendar = monthDays(data.month)
+  const holidays =
+    data.holidays?.dates.filter((d) => d.date.startsWith(data.month)) ?? []
+  const modalBase = opening
+    ? `${base}&mode=${opening.mode}&date=${opening.date}`
+    : base
+  return (
+    <AppPage current="plan" title="Campaigns">
+      <div className="campaign-workspace">
+        <section className="campaign-starts" aria-label="Create a campaign">
+          <button type="button" onClick={() => open('month')}>
+            <span className="campaign-start-icon">
+              <CalendarDays size={24} />
+            </span>
+            <span>Plan a month</span>
+            <ArrowRight size={20} />
+          </button>
+          <button type="button" onClick={() => open('sequence')}>
+            <span className="campaign-start-icon">
+              <Layers size={24} />
+            </span>
+            <span>Launch a campaign sequence</span>
+            <ArrowRight size={20} />
+          </button>
+          <button type="button" onClick={() => open('single', data.today)}>
+            <span className="campaign-start-icon">
+              <Plus size={24} />
+            </span>
+            <span>Pick a campaign</span>
+            <ArrowRight size={20} />
+          </button>
+        </section>
+        {data.error ? (
+          <p role="alert" className="campaign-error">
+            {data.error}
+          </p>
+        ) : null}
+        <section className="campaign-calendar" aria-label="Campaign calendar">
+          <div className="campaign-section-heading">
+            <div className="campaign-month-control">
+              <h2 className="type-heading">
+                {labelDate(`${data.month}-01`, {
+                  month: 'long',
+                  year: 'numeric'
+                })}
+              </h2>
+              <Link
+                className="campaign-icon-button"
+                aria-label="Previous month"
+                href={`/plan?month=${adjacentMonth(data.month, -1)}` as Route}
+              >
+                <ChevronLeft size={20} />
+              </Link>
+              <Link
+                className="campaign-icon-button"
+                aria-label="Next month"
+                href={`/plan?month=${adjacentMonth(data.month, 1)}` as Route}
+              >
+                <ChevronRight size={20} />
+              </Link>
+              <Link
+                className="campaign-text-button"
+                href={`/plan?month=${data.today.slice(0, 7)}` as Route}
+              >
+                Today
+              </Link>
+            </div>
+            <div className="campaign-legend">
+              <span>
+                <i className="scheduled-dot" />
+                Scheduled
+              </span>
+              <span>
+                <i className="draft-dot" />
+                Draft
+              </span>
+              <span>
+                <i className="holiday-dot" />
+                Opportunity
+              </span>
+            </div>
+          </div>
+          <div
+            className="campaign-calendar-scroll"
+            role="region"
+            aria-label="Month calendar"
+            tabIndex={0}
+          >
+            <div className="campaign-weekdays">
+              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </div>
+            <div className="campaign-calendar-grid">
+              {calendar.map((day) => {
+                const daily = data.cards.filter((c) => c.date === day.date)
+                const dates = holidays.filter((d) => d.date === day.date)
+                return (
+                  <div
+                    key={day.date}
+                    className={`campaign-day ${!day.current ? 'other-month' : ''} ${day.date === data.today ? 'is-today' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="campaign-day-heading"
+                      aria-label={`Plan a campaign for ${labelDate(day.date, { month: 'long', day: 'numeric', year: 'numeric' })}`}
+                      onClick={() => open('single', day.date)}
+                      disabled={day.date < data.today}
+                    >
+                      <span>{Number(day.date.slice(-2))}</span>
+                      <Plus size={14} />
+                    </button>
+                    {dates.map((d) => (
+                      <button
+                        className="campaign-holiday"
+                        key={d.name}
+                        type="button"
+                        onClick={() => open('single', d.date)}
+                        disabled={d.date < data.today}
+                      >
+                        {d.name}
+                      </button>
+                    ))}
+                    {daily.slice(0, 2).map((c) => {
+                      const Icon = campaignIcon[c.channel]
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`campaign-calendar-event ${c.state === 'scheduled' || c.state === 'sent' ? 'is-scheduled' : ''}`}
+                          onClick={() => {
+                            origin.current =
+                              document.activeElement as HTMLElement
+                            setSelected(c)
+                          }}
+                        >
+                          <Icon size={14} />
+                          <span>{c.title}</span>
+                        </button>
+                      )
+                    })}
+                    {daily.length > 2 ? (
+                      <button
+                        type="button"
+                        className="campaign-more"
+                        onClick={() => open('single', day.date)}
+                      >
+                        +{daily.length - 2} campaigns
+                      </button>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+          <div className="campaign-calendar-footer">
+            <span>
+              {data.timezone}
+              {data.holidays
+                ? ` · ${data.holidays.country}${data.holidays.countrySource === 'guess' ? ' (inferred market)' : ''} holidays`
+                : ' · Holiday calendar unavailable'}
+            </span>
+            <Link href="/holidays" className="campaign-text-button">
+              Manage dates
+            </Link>
+          </div>
+        </section>
+        <div className="campaign-section-heading campaign-list-controls">
+          <div className="campaign-filters" aria-label="Campaign format">
+            {(['all', 'email_design', 'email_text', 'sms'] as const).map(
+              (f) => (
+                <button
+                  type="button"
+                  aria-pressed={filter === f}
+                  key={f}
+                  className={filter === f ? 'active' : ''}
+                  onClick={() => setFilter(f)}
+                >
+                  {f === 'all' ? 'All campaigns' : formatLabel[f]}
+                </button>
+              )
+            )}
+          </div>
+          <Link href="/plan/strategy" className="campaign-text-button">
+            Existing strategy <ArrowRight size={16} />
+          </Link>
+        </div>
+        <CampaignSection
+          title="Scheduled campaigns"
+          cards={scheduled}
+          empty="No campaigns scheduled yet."
+          onSelect={(c) => {
+            origin.current = document.activeElement as HTMLElement
+            setSelected(c)
+          }}
+        />
+        <CampaignSection
+          title="Draft campaigns"
+          cards={drafts}
+          empty="Your next campaign starts with GROS."
+          onSelect={(c) => {
+            origin.current = document.activeElement as HTMLElement
+            setSelected(c)
+          }}
+          create={() => open('single', data.today)}
+        />
+        <p className="campaign-reading-note">
+          Latest saved work and GROS campaigns. Scheduled status comes from the
+          last Klaviyo sync.
+        </p>
+      </div>
+      <dialog
+        ref={dialog}
+        className="campaign-dialog"
+        aria-labelledby="campaign-dialog-title"
+        onCancel={(e) => {
+          e.preventDefault()
+          close()
+        }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) close()
+        }}
+      >
+        {opening ? (
+          <>
+            <header className="campaign-dialog-header">
+              <div>
+                <Mark size={36} />
+                <h2 id="campaign-dialog-title" className="type-heading">
+                  {titles[opening.mode]}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="campaign-icon-button"
+                aria-label="Close campaign planner"
+                onClick={close}
+              >
+                <X size={22} />
+              </button>
+            </header>
+            {chat?.kind === 'unread' ? (
+              <p role="alert" className="campaign-modal-error">
+                {chat.reason}
+              </p>
+            ) : chat?.kind === 'ready' ? (
+              <Conversation
+                key={chat.open?.id ?? `${opening.mode}:${opening.date}`}
+                view={chat}
+                assistant="GROS"
+                embedded={{
+                  base: modalBase,
+                  title:
+                    opening.mode === 'month'
+                      ? 'Let’s plan your month.'
+                      : opening.mode === 'sequence'
+                        ? 'What are you launching?'
+                        : 'What should we send?'
+                }}
+                intro={
+                  !chat.open ? (
+                    <PlanningIntro
+                      opening={opening}
+                      month={data.month}
+                      references={data.references}
+                      holidays={holidays
+                        .filter((h) => h.date >= data.today)
+                        .map((h) => `${h.date}: ${h.name}`)}
+                    />
+                  ) : undefined
+                }
+                proposals={
+                  chat.open?.proposals.length ? (
+                    <ProposalsCard proposals={chat.open.proposals} />
+                  ) : null
+                }
+              />
+            ) : (
+              <p role="status" className="campaign-modal-error">
+                Opening GROS…
+              </p>
+            )}
+          </>
+        ) : null}
+      </dialog>
+      <dialog
+        ref={previewDialog}
+        className="campaign-dialog campaign-preview-dialog"
+        aria-labelledby="campaign-preview-title"
+        onCancel={(e) => {
+          e.preventDefault()
+          setSelected(null)
+          origin.current?.focus()
+        }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setSelected(null)
+        }}
+      >
+        {selected ? (
+          <>
+            <header className="campaign-dialog-header">
+              <div>
+                <h2 id="campaign-preview-title" className="type-heading">
+                  {selected.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="campaign-icon-button"
+                aria-label="Close campaign preview"
+                onClick={() => {
+                  setSelected(null)
+                  origin.current?.focus()
+                }}
+              >
+                <X size={22} />
+              </button>
+            </header>
+            <div className="campaign-full-preview">
+              <p>
+                {formatLabel[selected.channel]} · {states[selected.state]}
+                {selected.date ? ` · ${labelDate(selected.date)}` : ''}
+              </p>
+              {selected.subject ? (
+                <h3 className="type-body-strong">{selected.subject}</h3>
+              ) : null}
+              <CampaignPreview
+                {...selected}
+                scheduled={selected.state === 'scheduled'}
+                large
+              />
+              {selected.chat ? (
+                <button
+                  type="button"
+                  className="campaign-button"
+                  onClick={() => {
+                    const c = selected
+                    setSelected(null)
+                    open('single', c.date ?? data.today, c.chat)
+                  }}
+                >
+                  Continue with GROS <ArrowRight size={18} />
+                </button>
+              ) : selected.href.startsWith('https://www.klaviyo.com/') ? (
+                <a
+                  className="campaign-button"
+                  href={selected.href}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in Klaviyo <ArrowRight size={18} />
+                </a>
+              ) : (
+                <Link className="campaign-button" href={selected.href as Route}>
+                  Open campaign <ArrowRight size={18} />
+                </Link>
+              )}
+            </div>
+          </>
+        ) : null}
+      </dialog>
+    </AppPage>
+  )
+}
+
+function CampaignSection({
+  title,
+  cards,
+  empty,
+  onSelect,
+  create
+}: {
+  title: string
+  cards: CampaignCard[]
+  empty: string
+  onSelect: (card: CampaignCard) => void
+  create?: () => void
+}) {
+  return (
+    <section className="campaign-section" aria-label={title}>
+      <div className="campaign-section-heading">
+        <h2 className="type-heading">
+          {title} <span className="campaign-count">{cards.length}</span>
+        </h2>
+        {create ? (
+          <button
+            type="button"
+            className="campaign-text-button"
+            onClick={create}
+          >
+            <Plus size={18} /> New campaign
+          </button>
+        ) : null}
+      </div>
+      {cards.length ? (
+        <div className="campaign-card-grid">
+          {cards.map((c) => {
+            const Icon = campaignIcon[c.channel]
+            return (
+              <button
+                type="button"
+                key={c.id}
+                className={`campaign-card state-${c.state}`}
+                onClick={() => onSelect(c)}
+              >
+                <div className="campaign-card-info">
+                  <div className="campaign-card-type">
+                    <Icon size={18} />
+                    <span>{formatLabel[c.channel]}</span>
+                  </div>
+                  <span className={`campaign-status status-${c.state}`}>
+                    {states[c.state]}
+                  </span>
+                  <h3>{c.title}</h3>
+                  <span className="campaign-card-date">
+                    {c.date
+                      ? `${labelDate(c.date)}${c.time ? ` · ${c.time}` : ''}`
+                      : 'No date selected'}
+                  </span>
+                  {c.subject ? <p>{c.subject}</p> : null}
+                </div>
+                <CampaignPreview
+                  title={c.title}
+                  channel={c.channel}
+                  html={c.html}
+                  text={c.text}
+                  scheduled={c.state === 'scheduled'}
+                />
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="campaign-empty">
+          <CalendarDays size={24} />
+          <p>{empty}</p>
+          {create ? (
+            <button className="campaign-button" type="button" onClick={create}>
+              Create with GROS <Sparkles size={18} />
+            </button>
+          ) : (
+            <span>Approved schedules will appear here.</span>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function PlanningIntro({
+  opening,
+  month,
+  references,
+  holidays
+}: {
+  opening: Opening
+  month: string
+  references: CampaignPageData['references']
+  holidays: string[]
+}) {
+  const reply = useContext(CampaignReplyContext)
+  const [date, setDate] = useState(
+    opening.mode === 'month' ? month : opening.date
+  )
+  const [kind, setKind] = useState(
+    opening.mode === 'sequence' ? 'Product drop' : 'Let GROS recommend'
+  )
+  const [channel, setChannel] = useState('Let GROS recommend')
+  const [direction, setDirection] = useState('GROS picks references')
+  const [reference, setReference] = useState('')
+  return (
+    <form
+      className="campaign-chat-card"
+      onSubmit={(e) => {
+        e.preventDefault()
+        reply?.(
+          `Plan ${opening.mode === 'month' ? `the calendar month ${date}` : opening.mode === 'sequence' ? `a campaign sequence around ${date}` : `one campaign on ${date}`} with me in this conversation. Campaign purpose: ${kind}. Format: ${channel}. Creative direction: ${direction}.${reference ? ` My chosen authorized reference: ${reference}.` : ''}\nSaved calendar opportunities: ${holidays.join('; ') || 'Read the holiday calendar tool.'}\nInvestigate our real brand, products, approved offers, competitor/library emails, existing sends and audiences. ${opening.mode === 'sequence' ? 'Ask for the product, launch details, offer, audience, dates and assets you still need before writing the full preparation, launch and follow-up plan.' : 'Ask only for necessary missing choices, then show a dated plan.'} Use inline campaignUi selectors and plan cards. Save the complete plan and creative work. No scheduling or sending.`
+        )
+      }}
+    >
+      <div className="campaign-fields">
+        <label>
+          <span>
+            {opening.mode === 'month'
+              ? 'Month'
+              : opening.mode === 'sequence'
+                ? 'Launch date'
+                : 'Send date'}
+          </span>
+          <input
+            className="campaign-input"
+            type={opening.mode === 'month' ? 'month' : 'date'}
+            value={date}
+            required
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </label>
+        <label>
+          <span>
+            {opening.mode === 'sequence'
+              ? 'What are you launching?'
+              : 'Campaign purpose'}
+          </span>
+          <select
+            className="campaign-input"
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+          >
+            {(opening.mode === 'sequence'
+              ? [
+                  'Product drop',
+                  'Restock',
+                  'Holiday promotion',
+                  'Collection launch',
+                  'Brand moment'
+                ]
+              : [
+                  'Let GROS recommend',
+                  'New arrival',
+                  'Bestseller',
+                  'Story or education',
+                  'Holiday campaign',
+                  'Offer'
+                ]
+            ).map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Format</span>
+          <select
+            className="campaign-input"
+            value={channel}
+            onChange={(e) => setChannel(e.target.value)}
+          >
+            {[
+              'Let GROS recommend',
+              'Designed email',
+              'Text email',
+              'SMS',
+              'Email and SMS'
+            ].map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Creative direction</span>
+          <select
+            className="campaign-input"
+            value={direction}
+            onChange={(e) => setDirection(e.target.value)}
+          >
+            {[
+              'GROS picks references',
+              'Create from brand guidelines',
+              'I’ll choose each design'
+            ].map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {direction === 'I’ll choose each design' ? (
+        <div
+          className="campaign-reference-grid"
+          aria-label="Choose a library reference"
+        >
+          {references.length ? (
+            references.map((r) => (
+              <button
+                type="button"
+                key={r.id}
+                className={reference === r.id ? 'is-selected' : ''}
+                aria-pressed={reference === r.id}
+                onClick={() => setReference(r.id)}
+              >
+                <CampaignPreview
+                  title={r.subject}
+                  channel="email_design"
+                  html={r.html}
+                  text={null}
+                />
+                <span>{r.subject}</span>
+              </button>
+            ))
+          ) : (
+            <p>
+              No followed-brand references are available yet. GROS can help find
+              a direction from your brand guidelines.
+            </p>
+          )}
+        </div>
+      ) : null}
+      <button type="submit" className="campaign-button">
+        Plan with GROS <ArrowRight size={18} />
+      </button>
+    </form>
+  )
+}

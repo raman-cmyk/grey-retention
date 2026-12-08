@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { draftSchema, workflowSchema } from './agent-contract'
 import { workRefSchema } from './work-contract'
+import { campaignUiSchema } from '@/features/campaign-workspace/contracts'
 
 const short = z.string().max(500)
 const link = z.object({
@@ -56,6 +57,7 @@ export const answerSchema = z.object({
   followUps: z.array(z.string().max(200)).max(3).optional(),
   source: z.string().max(500),
   draft: draftSchema.optional(),
+  campaignUi: campaignUiSchema.optional(),
   artifacts: z.array(workRefSchema).max(1).optional(),
   work: z
     .array(
@@ -117,6 +119,14 @@ export function answerPlainText(body: string) {
     ...(answer.artifacts?.map(
       (w) => `Saved ${w.kind}: ${w.title} (work ID: ${w.id})`
     ) ?? []),
+    ...(answer.campaignUi?.type === 'plan'
+      ? [
+          answer.campaignUi.title,
+          ...answer.campaignUi.campaigns.map(
+            (c) => `${c.date} | ${c.title} | ${c.channel} | ${c.goal}`
+          )
+        ]
+      : []),
     answer.source
   ].join('\n\n')
 }

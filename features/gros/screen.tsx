@@ -94,7 +94,11 @@ const confirmWords: Partial<Record<string, string>> = {
  * confirm or reject one, while it is pending (15 minutes); the command
  * checks the exact change and every campaign version again.
  */
-function ProposalsCard({ proposals }: { proposals: readonly ChatProposal[] }) {
+export function ProposalsCard({
+  proposals
+}: {
+  proposals: readonly ChatProposal[]
+}) {
   const first = proposals.find((p) => p.canDecide)?.id
   return (
     <Card label="Proposals">

@@ -1,33 +1,39 @@
 import type { Metadata } from 'next'
+import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { ErrorState } from '@/components/gros/states'
-import { ButtonLink } from '@/components/gros/button'
-import { AppPage } from '@/components/gros/nav'
-import { latestPlanRun } from '@/features/strategy/load'
-import { planScreen } from '@/features/strategy/plan-screen'
-import { PlanScreen } from '@/features/strategy/screen'
+import { campaignPageData } from '@/features/campaign-workspace/data'
+import { CampaignScreen } from '@/features/campaign-workspace/screen'
+import { askReadModel } from '@/features/gros/read-model'
+import '@/app/styles/campaigns.css'
 
-export const metadata: Metadata = { title: 'Plan' }
-// The "Create email" click builds the email after its reply (REL-AI part 2).
+export const metadata: Metadata = { title: 'Campaigns' }
 export const maxDuration = 120
-
-/** Plan (UI-PLAN-b): the next 15 days on the GROS components. */
-export default async function PlanPage() {
+export default async function CampaignPage({
+  searchParams
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const context = await requireRequestContext('client')
-  const run = await latestPlanRun(context.tenantId, context.timezone)
-  if (!run.ok)
-    return (
-      <AppPage current="plan" title="Plan">
-        <ErrorState
-          title="The plan did not open"
-          reason="We could not read your plan just now. Your emails are safe."
-          action={<ButtonLink href="/plan" label="Try again" />}
-        />
-      </AppPage>
-    )
+  const params = await searchParams
+  const mode = z.enum(['month', 'sequence', 'single']).safeParse(params.mode)
+  const [data, chat] = await Promise.all([
+    campaignPageData(context, params.month, mode.success),
+    mode.success ? askReadModel(context, { chat: params.chat }) : null
+  ])
+  const picked = z.iso.date().safeParse(params.date)
   return (
-    <PlanScreen
-      view={planScreen(run.run, { owner: context.tenantRole === 'owner' })}
+    <CampaignScreen
+      data={data}
+      chat={chat}
+      initial={
+        mode.success
+          ? {
+              mode: mode.data,
+              date: picked.success ? picked.data : data.today,
+              chat: typeof params.chat === 'string' ? params.chat : undefined
+            }
+          : null
+      }
     />
   )
 }

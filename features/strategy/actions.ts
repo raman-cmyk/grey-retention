@@ -41,7 +41,8 @@ function runSoon(run: string) {
 
 function showPlan(): never {
   revalidatePath('/plan')
-  redirect('/plan' as Route)
+  revalidatePath('/plan/strategy')
+  redirect('/plan/strategy' as Route)
 }
 
 /** "Plan next 15 days" (D17): only the workspace's owner starts a plan. */

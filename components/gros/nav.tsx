@@ -18,7 +18,7 @@ import { NoticesButton, type NoticeCount } from './notices-button'
 // all (none today) is left out of the bar rather than leading nowhere.
 export const navItems = [
   { key: 'home', label: 'Home', href: '/home' },
-  { key: 'plan', label: 'Plan', href: '/plan' },
+  { key: 'plan', label: 'Campaigns', href: '/plan' },
   { key: 'inspiration', label: 'Competitors', href: '/inspiration' },
   { key: 'audiences', label: 'Audiences', href: '/audiences' },
   { key: 'results', label: 'Results', href: '/results' },
