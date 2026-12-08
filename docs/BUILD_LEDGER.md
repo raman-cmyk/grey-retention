@@ -8,6 +8,12 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | POP-002 | Codex | review | Admin uploads a popup to the library; owners use the original design to generate an independent draft with current brand assets and design rules. |
 
+## Competitor report reliability
+
+| Task           | Owner | Status | Scope                                                                                                                                                  |
+| -------------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| INS-REPORT-002 | Codex | review | Generate reports from captured emails before background tagging, preserve immediate repeat-click behavior and keep progress beside the report control. |
+
 ## All-page title cleanup
 
 | Task                 | Owner | Status | Scope                                                                                                    |
@@ -5788,3 +5794,11 @@ GROS-CAM-003 handoff — Status: review. Campaign lists and design-search result
 POP-002 final local handoff (9 Dec): integrated main #748 and preserved its page-title changes. Standard Turbopack production build, TypeScript, scoped lint, formatting and 126 popup tests pass. Integration run after that merge: 5,933 tests pass, 35 skipped, with only the previously failing local TCP photo test file excluded. No conflict markers or unrelated working changes remain. Automatic approval review rejected the push to `raman-cmyk/grey-retention`, citing code egress to a destination without explicit authorization. No alternate publication route was attempted. The local implementation is committed; push, hosted SQL/browser checks, merge and deployment wait for the owner's explicit authorization for that repository and release. The remote branch was created from existing main before the rejection; it contains no POP-002 implementation.
 
 POP-002 release authorization (9 Dec): the owner explicitly authorized pushing the update to `raman-cmyk/grey-retention` and deploying it to the actual GROS app. Local Git has no HTTPS credential; publication uses the connected GitHub account. Existing green local checks remain applicable; hosted CI, SQL/browser checks and deployment must pass before completion.
+
+### 2026-12-09 — INS-REPORT-002 — Reliable competitor report action
+
+- Status: in progress. Branch: `codex/fix-competitor-report`. Owner reports that Write report now fails despite visible emails and its working feedback disrupts the page. Owns Inspiration report reading/action/control/tests and these handoff notes. Reuse authorized captured originals with honest missing-data handling; retain tenant/follow/curation boundaries. No migration, provider setup, email send or unrelated redesign.
+
+INS-REPORT-002 handoff — Status: review. Reports now derive deterministic facts from authorized captured originals when background facts are absent or invalid, with the same removal and human-curation gates before Storage access. Original reads have a five-second fallback; AI failures retain an evidence-based report, and on-demand logo fetching is removed. Missing bodies/design and captured-only cadence are stated honestly. A 90-day window is disclosed when there are no recent-month emails; saved text is bounded to remain readable. Recent valid reports are reused; newer emails and malformed saved reports refresh immediately, overlapping calls on one worker coalesce, and failed writes can retry. A dedicated brand-local report control puts progress inside the button, disables duplicate submission and contains errors; success is announced without extra page text. No shared ActionButton behavior, schema, provider setup or email sending changes.
+
+Verification: 119 focused Inspiration checks passed across the targeted runs, including unclassified originals, original-message keys, curation/removal, Storage failure/stall, AI failure, cache freshness, corrupt reports, concurrent clicks and retry. TypeScript, touched-file lint, production webpack build and whitespace checks passed. The broader suite and hosted CI/Browser checks are pending. The existing browser journey now generates and reopens a report. Integration includes the concurrent popup-library release; no migration needed. Live acceptance follows publication.

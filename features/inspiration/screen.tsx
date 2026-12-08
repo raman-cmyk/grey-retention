@@ -18,6 +18,7 @@ import {
 import { FollowForm } from './follow-form'
 import { BrowseFilters } from './browse-filters'
 import { writeReportNow } from './actions'
+import { ReportButton } from './report-button'
 import { BrandLogo } from './brand-logo'
 import { BrandManager, BrandManagerTrigger } from './brand-manager'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
@@ -550,16 +551,12 @@ function BrandSectionCard({
           ) : null}
         </div>
         {view.owner && section.total > 0 ? (
-          <div className="max-w-xs">
-            <ActionButton
-              action={writeReportNow}
-              label={breakdown ? 'Update report' : 'Write report now'}
-              spokenLabel={section.name}
-              kind="main"
-              size="row"
-              fields={{ domain: section.domain, name: section.name }}
-            />
-          </div>
+          <ReportButton
+            action={writeReportNow}
+            domain={section.domain}
+            name={section.name}
+            hasReport={!!breakdown}
+          />
         ) : null}
       </header>
       {breakdown ? (
@@ -587,7 +584,7 @@ function BrandSectionCard({
         <p className="type-body text-[var(--stone)]">
           {section.total > 0
             ? view.owner
-              ? 'No report on this brand yet. Write report now to get it straight away; it also updates on its own as new emails arrive.'
+              ? 'Write a report from the emails collected so far.'
               : 'No report on this brand yet. It is written within a few hours of its emails arriving.'
             : followWords[section.status] ||
               'No emails from this brand yet. The breakdown follows its first emails.'}
