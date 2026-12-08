@@ -152,10 +152,26 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
   )
   await expect(frame).not.toHaveAttribute('srcdoc', /Original offer/)
   await expect(frame).not.toHaveAttribute('srcdoc', /reference.example/)
-  await expect(page.getByRole('switch', { name: 'Live' })).toHaveAttribute(
-    'aria-checked',
-    'false'
-  )
+  await page
+    .getByRole('button', { name: 'Review & publish', exact: true })
+    .click()
+  await expect(
+    page.getByRole('dialog', { name: 'Publish to Klaviyo' })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Publish now', exact: true })
+  ).toBeDisabled()
+  await page
+    .getByRole('button', { name: 'Back to editing', exact: true })
+    .click()
+  await page.getByRole('tab', { name: 'Success', exact: true }).click()
+  await expect(
+    page.frameLocator('iframe[title$=" preview"]').locator('.gros-root')
+  ).toHaveAttribute('data-step', 'success')
+  await page.getByRole('tab', { name: 'Sign-up', exact: true }).click()
+  await expect(
+    page.frameLocator('iframe[title$=" preview"]').locator('.gros-root')
+  ).toHaveAttribute('data-step', 'signup')
   await page.reload()
   await expect(frame).not.toHaveAttribute('srcdoc', /Original offer/)
 })
