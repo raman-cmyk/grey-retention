@@ -109,14 +109,14 @@ test('Use this design runs Create email on a planned email, with the chosen insp
   test.setTimeout(150_000)
   const db = await newOwner(page)
   await page.goto('/inspiration')
-  await page.getByText('Manage brands', { exact: true }).click()
+  await page.getByRole('button', { name: /^Manage brands,/ }).click()
   const domain = sampleDomain('composer')
   await page.getByLabel('Brand website', { exact: true }).fill(domain)
   await page.getByRole('button', { name: 'Follow', exact: true }).click()
   await expect(page.getByText(`Following ${domain}.`)).toBeVisible()
   await runWorkspaceJobs(page)
+  // The brand manager is a modal now (#736): the emails are on the page.
   await page.goto('/inspiration')
-  await page.getByText('Manage brands', { exact: true }).click()
   await page
     .getByRole('region', { name: 'Latest emails' })
     .getByRole('link', { name: 'Use this design' })
