@@ -81,6 +81,17 @@ beforeEach(async () => {
   m.issues.mockReturnValue([])
 })
 describe('reference replication agent orchestration', () => {
+  it.each(['timeout', 'unavailable'])(
+    'preserves an uncertain %s result instead of offering a silent retry',
+    async (code) => {
+      m.agent.mockResolvedValue({ ok: false, code, runId: id })
+      expect(await runReplica(db, input, ctx)).toMatchObject({
+        kind: 'blocked',
+        uncertain: true,
+        message: expect.stringContaining('not repeated')
+      })
+    }
+  )
   it('uses the shared budgeted runtime, brand memory and reference visuals', async () => {
     const r = await runReplica(db, input, ctx)
     expect(r.kind).toBe('ready')

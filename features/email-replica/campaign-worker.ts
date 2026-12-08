@@ -140,13 +140,34 @@ export async function runReferenceCampaign(
           ai: (call) =>
             runAi(call, {
               ledger,
-              env: cappedAiEnv(call.purpose, process.env, 60000)
+              // A complete visual reference needs more time than a chat reply.
+              // Keep token/spend caps intact and bound only this job to 120 s.
+              env: cappedAiEnv(
+                call.purpose,
+                {
+                  ...process.env,
+                  GEMINI_TIMEOUT_MS: '120000',
+                  OPENAI_TIMEOUT_MS: '120000'
+                },
+                120000
+              )
             }),
           memory: new SupabaseMemoryStore(db),
           log: new SupabaseRunLog(db)
         }
       )
       if (result.kind === 'blocked') {
+        if (result.uncertain) {
+          await save(
+            {
+              state: 'unknown',
+              progress: 'The model did not return a complete design',
+              error: result.message
+            },
+            true
+          )
+          return
+        }
         cp.replica = { ...progress, inFlight: false }
         throw new Error(result.message)
       }

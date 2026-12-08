@@ -230,6 +230,23 @@ describe('durable campaign design and schedule worker', () => {
       checkpoint: { replica: { inFlight: false } }
     })
   })
+  it('does not release an uncertain provider timeout as a retryable design failure', async () => {
+    const s = setup('generating', {
+      replica: { request, attempt: 0, inFlight: false, digest: 'digest' }
+    })
+    m.replicate.mockResolvedValue({
+      kind: 'blocked',
+      uncertain: true,
+      message: 'The model timed out and was not repeated.'
+    })
+    await runReferenceCampaign(s.db, id)
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'unknown',
+      checkpoint: { replica: { inFlight: true } },
+      error: expect.stringContaining('not repeated')
+    })
+    expect(m.replicate).toHaveBeenCalledOnce()
+  })
   it('renders desktop and phone previews from the saved design without repeating the model', async () => {
     const s = setup('rendering')
     await runReferenceCampaign(s.db, id, { capture: m.capture })
