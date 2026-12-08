@@ -254,7 +254,7 @@ describe('pickReference', () => {
     const stranger = email({ id: 'x', brandId: 'someone-else' })
     expect(pick([stranger]).email).toBeNull()
     expect(pick([stranger]).reason).toBe(
-      'No email from the brands you follow is in the Inspiration inbox yet, so this email is designed from scratch.'
+      'No email from the brands you follow is in the Competitor inbox yet, so this email is designed from scratch.'
     )
     expect(pick([{ ...stranger, synthetic: true }]).email?.id).toBe('x')
   })

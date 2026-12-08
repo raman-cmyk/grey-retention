@@ -107,7 +107,7 @@ test('Use this design runs Create email on a planned email, with the chosen insp
     await page.reload()
     await expect(
       page
-        .getByText(/the email you chose in Inspiration.*designed from scratch/i)
+        .getByText(/the email you chose in Competitors.*designed from scratch/i)
         .first()
     ).toBeVisible()
   }).toPass({ timeout: 60_000 })
@@ -179,7 +179,7 @@ test('Use this design runs Create email on a planned email, with the chosen insp
     .click()
   await expect(
     page.getByText(
-      'This email is no longer in your Inspiration. Choose another one there.'
+      'This email is no longer under Competitors. Choose another one there.'
     )
   ).toBeVisible()
   await page.reload()

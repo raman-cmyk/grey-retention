@@ -45,11 +45,11 @@ export function InspirationScreen({
   previews?: Promise<LibraryItem[]>
 }) {
   return (
-    <AppPage current="inspiration" title="Inspiration">
+    <AppPage current="inspiration" title="Competitors">
       {view.unread.includes('library') &&
       view.unread.includes('suggestions') ? (
         <ErrorState
-          title="Inspiration did not open"
+          title="Competitors did not open"
           reason="We could not read the brands you follow just now. Nothing was changed. Try again in a minute."
           action={<ButtonLink href={inspirationHref} label="Try again" />}
         />
@@ -66,7 +66,7 @@ export function InspirationScreen({
             </div>
             {uploads || library ? (
               <nav
-                aria-label="Inspiration tools"
+                aria-label="Competitor tools"
                 className="flex flex-wrap gap-2"
               >
                 {uploads ? (
@@ -142,7 +142,7 @@ function FollowedCard({ view }: { view: InspirationView }) {
             {unread ? (
               <p className="type-body text-[var(--stone)]">
                 The brands you follow could not be read just now. Open
-                Inspiration again in a minute.
+                Competitors again in a minute.
               </p>
             ) : view.tracked.length === 0 ? (
               <p className="type-body py-4 text-[var(--stone)]">
@@ -355,7 +355,7 @@ function EmailsCard({
       {unread ? (
         <div className="py-8">
           <p className="type-body text-[var(--stone)]">
-            The emails could not be read just now. Open Inspiration again in a
+            The emails could not be read just now. Open Competitors again in a
             minute.
           </p>
           <ButtonLink
@@ -776,7 +776,7 @@ function galleryItem(
   const help = !view.owner
     ? 'Only the workspace owner can follow brands and create emails.'
     : view.unread.includes('library')
-      ? 'We could not check your followed brands. Reopen Inspiration in a minute.'
+      ? 'We could not check your followed brands. Reopen Competitors in a minute.'
       : usable
         ? 'Choose a planned campaign next. GROS adapts this design to your brand.'
         : email.source === 'import'

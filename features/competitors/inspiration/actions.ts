@@ -50,7 +50,7 @@ export async function hideBrand(
       return { error: 'Only the workspace owner can hide a brand.' }
     if (code === '23514')
       return {
-        error: 'That brand is no longer suggested. Open Inspiration again.'
+        error: 'That brand is no longer suggested. Open Competitors again.'
       }
     return { error: 'That brand could not be hidden. Try again.' }
   }

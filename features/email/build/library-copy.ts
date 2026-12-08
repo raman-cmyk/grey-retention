@@ -262,7 +262,7 @@ export type UploadBlueprintState =
 /** Why a Copy email was drawn with coded blocks, in the owner's words. */
 export const copyWords = {
   waiting:
-    'The design of the email you chose in Inspiration is still being measured, so this email was made with coded blocks. Create it again later to copy its design.',
+    'The design of the email you chose in Competitors is still being measured, so this email was made with coded blocks. Create it again later to copy its design.',
   copying:
     'Copying the design of the email you chose took too long, so this email was made with coded blocks.',
   leaks:
@@ -270,7 +270,7 @@ export const copyWords = {
   checks:
     'The copy of the email you chose did not pass the email checks, so this email was made with coded blocks.',
   failed: (reason: string) =>
-    `The design of the email you chose in Inspiration could not be copied (${reason.replace(/\.$/, '')}), so this email was made with coded blocks.`,
+    `The design of the email you chose in Competitors could not be copied (${reason.replace(/\.$/, '')}), so this email was made with coded blocks.`,
   /** DES-ENGINE-003b: the owner's own uploaded email. */
   uploadWaiting:
     'Your email is still being read, so this email was made with coded blocks. Create it again later to copy its design.',
@@ -318,7 +318,7 @@ export const uploadWords = {
 
 /** Why the chosen email's blueprint cannot be used, in the owner's words. */
 export const blueprintWords = {
-  hidden: 'you no longer follow its brand, or you hid it in Inspiration',
+  hidden: 'you no longer follow its brand, or you hid it in Competitors',
   none: 'it has no stored copy that can be measured'
 } as const
 
@@ -542,8 +542,8 @@ export function copiedLines(library: {
     ]
   return [
     reasons.length
-      ? 'The design was copied from the email you chose in Inspiration, with your brand’s colours, fonts, logo, words and photos. Some sections were built differently:'
-      : 'Every section was copied from the email you chose in Inspiration, with your brand’s colours, fonts, logo, words and photos.',
+      ? 'The design was copied from the email you chose in Competitors, with your brand’s colours, fonts, logo, words and photos. Some sections were built differently:'
+      : 'Every section was copied from the email you chose in Competitors, with your brand’s colours, fonts, logo, words and photos.',
     ...reasons
   ]
 }

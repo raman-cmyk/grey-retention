@@ -75,7 +75,7 @@ const serviceClient = () =>
 
 // INB-002: before the first sweep ever reads the sample inbox, a platform
 // admin registers the sample brand northwind.example (+alias "northwind")
-// and the owner follows it, so its sample newsletter lands in Inspiration.
+// and the owner follows it, so its sample newsletter lands in Competitors.
 test.beforeAll(async () => {
   requireLocal()
   const accounts = localAccounts()
@@ -318,7 +318,7 @@ test('STAB-001 scheduled sweep retries failed jobs and recovers crashed workers'
   })
 })
 
-test('INB-002 a sample inbox email keeps its images and its 600px screenshot shows in Inspiration', async ({
+test('INB-002 a sample inbox email keeps its images and its 600px screenshot shows in Competitors', async ({
   request,
   browser,
   page,
@@ -376,7 +376,7 @@ test('INB-002 a sample inbox email keeps its images and its 600px screenshot sho
     await takeScreenshots({ base: baseURL!, secret, browser, log: () => {} })
   ).toEqual({ taken: 0, failed: 0, unloaded: 0 })
 
-  // The owner, who follows northwind.example, sees the picture in Inspiration.
+  // The owner, who follows northwind.example, sees the picture in Competitors.
   await login(page, 'owner')
   await page.goto('/inspiration')
   const card = page.getByAltText('Screenshot of Spring layers are here')
@@ -524,7 +524,7 @@ test('INB-004 an admin works the inbox queue and keeps the brand directory', asy
   await login(adminPage, 'admin')
   await adminPage.goto('/admin/inbox')
   await expect(
-    adminPage.getByRole('heading', { name: 'Inspiration inbox' })
+    adminPage.getByRole('heading', { name: 'Competitor inbox' })
   ).toBeVisible()
   const queue = adminPage.getByRole('list', { name: 'Inbox tasks' })
   const unknown = queue.getByRole('listitem').filter({
@@ -665,7 +665,7 @@ test('GROS-INS-003 the team reads the inbox, picks an email with why and removes
   // Removed: no store sees it, and its pick is gone; Restore brings the
   // email back (without the pick).
   admin.once('dialog', (dialog) => dialog.accept())
-  await tile.getByRole('button', { name: /^Remove from Inspiration/ }).click()
+  await tile.getByRole('button', { name: /^Remove from Competitors/ }).click()
   await expect(
     admin.getByText('Removed. No store sees it and no email is built from it.')
   ).toBeVisible()

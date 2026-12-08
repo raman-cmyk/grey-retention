@@ -141,13 +141,13 @@ describe('the library step (DES-ENGINE-002b2)', () => {
   it('says in plain words why a blueprint cannot be used (hidden, failed, none)', async () => {
     const { port, asked } = fakePort({
       state: 'unusable',
-      reason: 'you no longer follow its brand, or you hid it in Inspiration'
+      reason: 'you no longer follow its brand, or you hid it in Competitors'
     })
     expect(await step(port)).toEqual({
       kind: 'coded',
       reasonCode: 'library_unusable',
       reason:
-        'The design of the email you chose in Inspiration could not be copied (you no longer follow its brand, or you hid it in Inspiration), so this email was made with coded blocks.'
+        'The design of the email you chose in Competitors could not be copied (you no longer follow its brand, or you hid it in Competitors), so this email was made with coded blocks.'
     })
     expect(asked).toEqual([])
   })
@@ -353,7 +353,7 @@ describe('Copy in the design step, behind the switch (DES-ENGINE-002b2)', () => 
         agent: 'design-library',
         reasonCode: 'library_unusable',
         reason:
-          'The design of the email you chose in Inspiration could not be copied (it has no stored copy that can be measured), so this email was made with coded blocks.',
+          'The design of the email you chose in Competitors could not be copied (it has no stored copy that can be measured), so this email was made with coded blocks.',
         fallback: 'Drew the email with its coded blocks.'
       })
     ])

@@ -171,7 +171,7 @@ function refusal(
   if (error.code === '22023' && error.hint === 'build_reference_unknown')
     return {
       error:
-        'This email is no longer in your Inspiration. Choose another one there.'
+        'This email is no longer under Competitors. Choose another one there.'
     }
   // DES-ENGINE-003b: one of the workspace's own uploaded emails.
   if (error.code === '22023' && error.hint === 'build_upload_unknown')
@@ -193,7 +193,7 @@ const useForm = z.object({
 })
 
 /**
- * UI-USE: "Use this design" on Inspiration (owner decision of 24 Nov): the
+ * UI-USE: "Use this design" on Competitors (owner decision of 24 Nov): the
  * owner's "Create email" on the planned email he picked, copied or remixed
  * from the inspiration email he chose. Only the workspace's owner starts
  * it; the email is built and lands in Klaviyo as a draft, as on the Plan
@@ -217,7 +217,7 @@ export async function createEmailFromInspiration(
     const fields = new Set(parsed.error.issues.map((i) => i.path[0]))
     return {
       error: fields.has('reference')
-        ? 'Choose an email in Inspiration first.'
+        ? 'Choose an email in Competitors first.'
         : fields.has('run') || fields.has('slot')
           ? 'Choose a planned email.'
           : 'Choose Copy or Remix.'

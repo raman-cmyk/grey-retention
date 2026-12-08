@@ -318,7 +318,7 @@ describe('a layout reason (the inspiration email, DST-002b)', () => {
     emailId: 'e1',
     mode: 'copy',
     reason:
-      'We copy Glow Co’s email “The candle edit” (2 Nov 2026), the email you chose in Inspiration.'
+      'We copy Glow Co’s email “The candle edit” (2 Nov 2026), the email you chose in Competitors.'
   }
 
   it('says the reason the sections step saved, first', () => {

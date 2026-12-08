@@ -15,7 +15,7 @@ import type { ChosenEmail, UseEmailView } from './use-view'
 
 /**
  * "Use this design" (UI-USE, owner decision of 24 Nov) on the GROS
- * components: the Inspiration email the owner chose, the planned emails of
+ * components: the Competitors email the owner chose, the planned emails of
  * his current plan that have no email yet, Copy or Remix, and one Create
  * email. It runs Create email on that planned email with this email as the
  * reference (D16, D17) and opens the email's own page. Staff see the email
@@ -59,7 +59,7 @@ function Body({ view, timezone }: { view: UseEmailView; timezone: string }) {
           title="This page did not open"
           reason="We could not read this email or your plan just now. Nothing was made. Try again in a minute."
           action={
-            <ButtonLink href={inspirationHref} label="Back to Inspiration" />
+            <ButtonLink href={inspirationHref} label="Back to Competitors" />
           }
         />
       )
@@ -67,9 +67,9 @@ function Body({ view, timezone }: { view: UseEmailView; timezone: string }) {
       return (
         <ErrorState
           title="This email is gone"
-          reason="The email you chose is no longer in your Inspiration. Choose another one there."
+          reason="The email you chose is no longer under Competitors. Choose another one there."
           action={
-            <ButtonLink href={inspirationHref} label="Open Inspiration" />
+            <ButtonLink href={inspirationHref} label="Open Competitors" />
           }
         />
       )

@@ -168,7 +168,7 @@ describe('Latest competitor emails (GROS-INS-003)', () => {
     for (const name of [
       'Save type: “Thirty percent off”',
       'Save best pick: “Thirty percent off”',
-      'Remove from Inspiration: “Thirty percent off”'
+      'Remove from Competitors: “Thirty percent off”'
     ])
       expect(within(tile).getByRole('button', { name })).toBeInTheDocument()
     expect(
@@ -217,7 +217,7 @@ describe('Latest competitor emails (GROS-INS-003)', () => {
     expect(
       within(picked!).getByRole('button', { name: /^Unpick/ })
     ).toBeInTheDocument()
-    expect(removed).toHaveTextContent('Removed from Inspiration')
+    expect(removed).toHaveTextContent('Removed from Competitors')
     expect(
       within(removed!).getByRole('button', { name: 'Restore: “Gone”' })
     ).toBeInTheDocument()
