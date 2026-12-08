@@ -48,11 +48,16 @@ select public.save_l2_simulation_policy('00000000-0000-4000-8000-000000000102',0
 select set_config('test.pending',pg_temp.pending_fixture(30)::text,true);
 select throws_ok($$select public.prepare_l2_silence('00000000-0000-4000-8000-000000000102',current_setting('test.pending')::uuid,2)$$,'23514',null,'fewer than ten sends cannot enter default L2 simulation');
 select public.advance_results_clock('00000000-0000-4000-8000-000000000102',now()+interval '200 days');
+-- The synthetic clock gives result pulls and the digest the same timestamp.
+-- Claiming an arbitrary tie can return the digest to this result-specific test.
+-- Defer only this fixture's digest until its result-lease assertions finish.
+update public.job_runs set available_at=now()+interval '1 minute' where tenant_id='00000000-0000-4000-8000-000000000102' and kind='reports.digest' and status='queued';
 select set_config('test.pull',(select id::text from public.claim_job('00000000-0000-4000-8000-000000000102')),true);
 select set_config('test.lease',(select lease_token::text from public.job_runs where id=current_setting('test.pull')::uuid),true);
 select throws_ok($$select public.fixture_result_payload(current_setting('test.pull')::uuid,gen_random_uuid(),(select (input->>'deliveryId')::uuid from public.job_runs where id=current_setting('test.pull')::uuid),'48h')$$,'PT409',null,'wrong result lease cannot read fixture provider context');
 select throws_ok($$select public.finish_result_job(current_setting('test.pull')::uuid,current_setting('test.lease')::uuid,'{"source":"provider","revenueMinor":999999}')$$,'23514',null,'caller cannot forge fixture source or revenue');
 select public.finish_result_job(current_setting('test.pull')::uuid,current_setting('test.lease')::uuid,public.fixture_result_payload(current_setting('test.pull')::uuid,current_setting('test.lease')::uuid,(select (input->>'deliveryId')::uuid from public.job_runs where id=current_setting('test.pull')::uuid),(select input->>'window' from public.job_runs where id=current_setting('test.pull')::uuid)));
+update public.job_runs set available_at=now() where tenant_id='00000000-0000-4000-8000-000000000102' and kind='reports.digest' and status='queued';
 select pg_temp.run_reports();
 select is((select count(*) from public.campaign_results),16::bigint,'48-hour and seven-day pulls persist actual provider window payloads');
 select ok(not exists(select 1 from public.campaign_results where collected_at<window_end or source<>'fixture'),'window maturity/source retained');

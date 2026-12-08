@@ -1,0 +1,415 @@
+.reference-campaign-modal {
+  width: min(1180px, calc(100vw - 48px));
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  margin: auto;
+  inset: 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--white);
+  color: var(--forest);
+  box-shadow: 0 24px 80px #132b2226;
+}
+.reference-campaign-modal::backdrop {
+  background: #152c2480;
+}
+.reference-campaign-shell {
+  padding: 24px;
+}
+.reference-campaign-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+.reference-campaign-header h2 {
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 600;
+  margin: 0;
+}
+.reference-campaign-header p {
+  font-size: 13px;
+  color: var(--stone);
+  margin: 6px 0 0;
+  max-width: 660px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reference-icon-button,
+.reference-preview-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.reference-campaign-body {
+  display: grid;
+  grid-template-columns: 190px minmax(260px, 1fr) 330px;
+  gap: 24px;
+  min-height: 570px;
+}
+.reference-campaign-body h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+.reference-source,
+.reference-result {
+  min-width: 0;
+}
+.reference-source > h3,
+.reference-result-heading {
+  height: 34px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.reference-design-scroll {
+  height: min(620px, calc(100dvh - 200px));
+  min-height: 320px;
+  overflow: auto;
+  background: var(--mist);
+  border-radius: 8px;
+  overscroll-behavior: contain;
+}
+.reference-design-scroll img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: white;
+}
+.reference-design-scroll iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: white;
+}
+.reference-brand-canvas {
+  background: var(--mist);
+}
+.reference-preview-controls {
+  display: flex;
+  gap: 2px;
+  margin-top: -6px;
+}
+.reference-preview-controls button {
+  color: var(--stone);
+  padding: 6px;
+}
+.reference-preview-controls button[aria-pressed='true'] {
+  background: var(--mist);
+  color: var(--forest);
+}
+.reference-campaign-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-left: 4px;
+  min-width: 0;
+}
+.reference-campaign-settings label {
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.reference-campaign-settings input,
+.reference-campaign-settings textarea,
+.reference-campaign-settings select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--forest);
+  box-sizing: border-box;
+}
+.reference-campaign-settings input:disabled,
+.reference-campaign-settings textarea:disabled,
+.reference-campaign-settings select:disabled {
+  color: var(--stone);
+  background: var(--mist);
+}
+.reference-campaign-settings textarea {
+  resize: vertical;
+}
+.reference-links {
+  font-size: 13px;
+}
+.reference-links summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 500;
+}
+.reference-links summary::after {
+  content: '＋';
+  margin-left: auto;
+  font-size: 16px;
+}
+.reference-links[open] summary::after {
+  content: '−';
+}
+.reference-links summary span {
+  color: var(--stone);
+  font-weight: 400;
+}
+.reference-links label {
+  margin-top: 12px;
+}
+.reference-links p,
+.reference-muted,
+.reference-save-note,
+.reference-timezone {
+  font-size: 12px;
+  color: var(--stone);
+  line-height: 1.6;
+  margin: 0;
+}
+.reference-date-time {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.reference-timezone {
+  margin-top: 6px;
+}
+.reference-campaign-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: auto;
+}
+.reference-primary,
+.reference-secondary {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.reference-primary {
+  background: var(--forest);
+  color: var(--white);
+}
+.reference-secondary {
+  color: var(--forest);
+  background: var(--mist);
+}
+.reference-primary:disabled,
+.reference-secondary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.reference-render-state {
+  padding: 30px 24px;
+  text-align: center;
+}
+.reference-render-state > p {
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 280px;
+  margin: 24px auto;
+}
+.reference-render-placeholder {
+  width: 80%;
+  margin: 4px auto 0;
+  background: var(--white);
+  padding: 24px 18px;
+  min-height: 230px;
+  border-radius: 4px;
+}
+.reference-render-placeholder > div {
+  height: 10px;
+  background: var(--line);
+  width: 70%;
+  margin: 12px auto;
+}
+.reference-render-placeholder > div:nth-child(2) {
+  height: 130px;
+  width: 100%;
+  background: var(--mist);
+}
+.reference-render-placeholder > div:nth-child(3) {
+  width: 40%;
+  height: 23px;
+  background: var(--lime-soft);
+}
+.reference-render-state ol {
+  padding: 0;
+  margin: 0 auto;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  max-width: 210px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--stone);
+}
+.reference-render-state li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reference-render-state li[data-done='true'] {
+  color: var(--forest);
+}
+.reference-step-dot {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  display: block;
+}
+.reference-preview-message {
+  padding: 22px;
+  font-size: 13px;
+  color: var(--stone);
+}
+.reference-error {
+  font-size: 13px;
+  color: var(--signal-ink);
+  background: var(--signal-soft);
+  padding: 10px 12px;
+  border-radius: 7px;
+}
+.reference-error p {
+  margin: 0;
+  line-height: 1.6;
+}
+.reference-error button {
+  margin-top: 8px;
+  font-weight: 600;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.reference-live-status,
+.reference-saved {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.reference-saved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.reference-back {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin-bottom: 24px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.reference-send-review h3,
+.reference-scheduled h3 {
+  font-size: 20px;
+  margin: 0 0 24px;
+}
+.reference-send-review dl {
+  margin: 0 0 30px;
+}
+.reference-send-review dt {
+  font-size: 12px;
+  color: var(--stone);
+  margin-top: 20px;
+}
+.reference-send-review dd {
+  font-size: 15px;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.reference-send-review dd span {
+  display: block;
+  font-size: 12px;
+  color: var(--stone);
+  margin-top: 3px;
+}
+.reference-scheduled {
+  padding: 24px 0;
+  text-align: center;
+}
+.reference-scheduled > svg {
+  margin: 0 auto 20px;
+}
+.reference-scheduled p {
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 18px;
+}
+.reference-save-note {
+  margin-top: auto;
+}
+.reference-campaign-modal :focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 3px;
+}
+@media (max-width: 1050px) {
+  .reference-campaign-body {
+    grid-template-columns: 140px minmax(220px, 1fr) 290px;
+    gap: 16px;
+  }
+  .reference-campaign-shell {
+    padding: 20px;
+  }
+}
+@media (max-width: 800px) {
+  .reference-campaign-modal {
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+  .reference-campaign-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .reference-campaign-settings {
+    grid-column: 1/-1;
+    padding: 8px 0 0;
+  }
+  .reference-design-scroll {
+    height: 340px;
+    min-height: 0;
+  }
+  .reference-campaign-header h2 {
+    font-size: 21px;
+  }
+  .reference-campaign-header p {
+    max-width: 260px;
+  }
+  .reference-campaign-actions {
+    flex-direction: row;
+  }
+  .reference-date-time {
+    max-width: 440px;
+  }
+  .reference-campaign-header {
+    gap: 12px;
+  }
+}

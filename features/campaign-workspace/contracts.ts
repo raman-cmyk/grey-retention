@@ -47,6 +47,7 @@ export type CampaignCard = {
   text: string | null
   href: string
   chat?: string
+  referenceCampaign?: string
 }
 export const formatLabel: Record<CampaignFormat, string> = {
   email_design: 'Designed email',
