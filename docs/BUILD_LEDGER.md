@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Automatic prompt inclusion in AI builds
+
+| Task | Owner | Status | Scope |
+| --- | --- | --- | --- |
+| GROS-PROMPTS-002 | Codex | review | Make prompt-library wiring part of every AI feature and enforce source-to-library coverage in build tests. |
+
 ## Admin prompt library
 
 | Task | Owner | Status | Scope |
@@ -540,6 +546,10 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+### GROS-PROMPTS-002 — Prompt-library integration is part of every AI feature
+
+The owner must not register new feature prompts manually. `AGENTS.md` now requires the implementation to include every template's editable library entry, execution guide and actual runtime edit wiring before the feature is complete. CI source coverage checks scan TypeScript and TSX in `features` and `lib`, validate agent/variant keys and direct request references against the real catalog, require complete guides/editable bases, and allow the catalog to grow without fixed entry counts. This is an implementation/release requirement; catalog creation remains part of the feature's code change rather than an owner admin task.
 
 ### GROS-PROMPTS-001 — Complete versioned prompt library
 
@@ -5865,3 +5875,9 @@ POP-002 production verification (9 Dec): #753 merged as `537dfd7d59ca51b1d68f566
 GROS-PROMPTS-001 latest-main integration: included the new reference-email-replicator template (library total 31) and retained the updated competitor-report evidence rules and 30/90-day context. The replicator uses the same editable runtime and keeps its source/compiler/output guards. The earlier local visual fixture covered the original 30 entries; the added entry is covered by the inventory and agent tests, followed by final live review.
 
 GROS-PROMPTS-001 release recheck: production webpack build/typecheck passed on the integrated replica/report head. 99 targeted prompt/replica/chat/report checks passed, with two gated visual replica tests skipped. Prompt detail frames use the shared hidden generic heading so the actual prompt title appears once. Final publication and live library/editor verification follow.
+
+### 2026-12-09 — GROS-PROMPTS-002 — Include prompts with every AI build
+
+- Owner direction: new AI work must include prompt-library setup without asking the owner to create entries. Added the repository-wide requirement to AGENTS.md and the prompt-library guide.
+- Expanded source guard to features/lib TypeScript and TSX, resolve stable module keys, validate known direct template keys and versions, catch missing agent/critique variants and require documented context/source locations. Removed fixed prompt/builder counts so additions do not require a count update. Added negative and positive regression cases for future features.
+- Verification: 74 prompt coverage, runtime, direct AI and editor-action tests passed; touched-file lint/format passed. Typecheck passed. Publication follows. No production runtime, database, paid AI, provider or sending changes.
