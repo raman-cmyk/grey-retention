@@ -14,8 +14,8 @@ vi.mock('@/lib/env/server', () => ({
 vi.mock('@/features/inbox/observer-access', () => ({
   observerAllowed: mocks.allowed
 }))
-vi.mock('@/features/results/read-model', () => ({
-  resultsReadModel: mocks.results
+vi.mock('@/features/results/read', () => ({
+  listSentEmailResults: mocks.results
 }))
 vi.mock('./read-model', () => ({ accountCurrency: mocks.currency }))
 import { automationBrands, homeDashboardRead } from './dashboard-read'
@@ -116,6 +116,25 @@ describe('Home scoped metadata', () => {
     ])
     expect(JSON.stringify(calls)).not.toContain('safe_html')
   })
+  it('isolates a failed curation check to its source and preserves usable references', async () => {
+    const { db, rows } = database()
+    rows.competitor_subscriptions.push({
+      capture_id: 'capture-2',
+      label: 'Second brand'
+    })
+    rows.competitor_captures.push({ id: 'capture-2', domain: 'second.example' })
+    mocks.allowed.mockRejectedValueOnce(Error('curation unavailable'))
+    const brands = await automationBrands(db, context.tenantId, now)
+    expect(brands[0]).toMatchObject({
+      id: 'capture-1',
+      emails: [],
+      unavailable: true
+    })
+    expect(brands[1]).toMatchObject({
+      id: 'capture-2',
+      emails: [{ id: 'approved' }]
+    })
+  })
   it('does not query any source emails when there are no subscriptions', async () => {
     const { db, calls, rows } = database()
     rows.competitor_subscriptions = []
@@ -126,20 +145,30 @@ describe('Home scoped metadata', () => {
     const { db } = database('competitor_emails')
     mocks.db.mockResolvedValue(db)
     const view = await homeDashboardRead(context, now)
-    expect(view.brands).toBeNull()
+    expect(view.brands).toMatchObject([
+      { id: 'capture-1', emails: [], unavailable: true }
+    ])
     expect(view.performance?.campaigns).toBe(0)
-    expect(mocks.results).toHaveBeenCalledWith(db, 'tenant-1', 200)
+    expect(mocks.results).toHaveBeenCalledWith(
+      db,
+      'tenant-1',
+      '2026-11-08T10:00:00.000Z',
+      now.toISOString(),
+      200
+    )
   })
   it('fails closed if current source curation cannot be checked', async () => {
     const { db } = database()
     mocks.db.mockResolvedValue(db)
     mocks.allowed.mockRejectedValue(Error('curation unavailable'))
-    expect((await homeDashboardRead(context, now)).brands).toBeNull()
+    expect((await homeDashboardRead(context, now)).brands).toMatchObject([
+      { emails: [], unavailable: true }
+    ])
   })
   it('keeps missing provider reports unavailable and does not claim demo data is real', async () => {
     const { db } = database()
     mocks.db.mockResolvedValue(db)
-    mocks.results.mockResolvedValue(null)
+    mocks.results.mockRejectedValue(Error('results unavailable'))
     expect((await homeDashboardRead(context, now)).performance).toBeNull()
     mocks.db.mockResolvedValue(null)
     expect(

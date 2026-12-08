@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { CalendarDays, Layers, Mail, X } from 'lucide-react'
 import { emailIdeas } from './ideas'
 const choices = [
@@ -13,6 +13,7 @@ export function QuickStart({
   onChoose: (prompt: string) => void
 }) {
   const [open, setOpen] = useState<(typeof choices)[number]['key'] | null>(null)
+  const triggers = useRef<Record<string, HTMLButtonElement | null>>({})
   const [month, setMonth] = useState('')
   const [launch, setLaunch] = useState('')
   const choose = (prompt: string) => {
@@ -25,6 +26,9 @@ export function QuickStart({
         {choices.map(({ key, title, icon: Icon }) => (
           <button
             key={key}
+            ref={(element) => {
+              triggers.current[key] = element
+            }}
             type="button"
             aria-expanded={open === key}
             aria-controls="home-quick-start"
@@ -57,8 +61,11 @@ export function QuickStart({
             <button
               type="button"
               aria-label="Close starting point"
-              onClick={() => setOpen(null)}
-              className="rounded-lg p-1"
+              onClick={() => {
+                triggers.current[open]?.focus()
+                setOpen(null)
+              }}
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-lg"
             >
               <X size={18} />
             </button>

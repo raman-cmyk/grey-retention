@@ -14,6 +14,7 @@ const sample = (prefix: string) =>
 
 async function connectKlaviyo(page: Page, key: string) {
   const card = page.getByRole('region', { name: 'Klaviyo', exact: true })
+  await expect(card).toBeVisible()
   const editor = card.getByText('Update API key', { exact: true })
   if (await editor.isVisible()) await editor.click()
   await card.getByLabel(/^(New private|Private) API key$/).fill(key)

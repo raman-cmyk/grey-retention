@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import type { Route } from 'next'
+import { RefreshHome } from './refresh'
 import { ArrowRight, BarChart3 } from 'lucide-react'
 import { AppPage, defaultAssistant } from '@/components/gros/nav'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
@@ -74,8 +76,34 @@ function PerformanceBreakdown({ view }: { view: HomeDashboardView }) {
           className="mt-7 rounded-xl bg-[var(--mist)] p-5 text-sm leading-6 text-[var(--stone)]"
         >
           Campaign results couldn’t be loaded. Open Results to check the
-          connection or try again.
+          connection or retry here.
+          <span className="block">
+            <RefreshHome />
+          </span>
         </p>
+      ) : p.campaigns === 0 ? (
+        <div className="mt-7 flex items-start gap-4 rounded-xl bg-[var(--mist)] p-5">
+          <BarChart3
+            size={23}
+            className="mt-1 shrink-0 text-[var(--forest)]"
+            aria-hidden
+          />
+          <div>
+            <h3 className="text-base font-semibold">
+              Your next send starts the story
+            </h3>
+            <p className="mt-2 max-w-[620px] text-sm leading-6 text-[var(--stone)]">
+              No GROS emails were sent in the last 30 days. Once a campaign is
+              sent through Klaviyo, its reported results will appear here.
+            </p>
+            <Link
+              href="/plan"
+              className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--forest)]"
+            >
+              Create a campaign <ArrowRight size={16} aria-hidden />
+            </Link>
+          </div>
+        </div>
       ) : (
         <>
           <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-7 border-b border-[var(--line)] pb-8 lg:grid-cols-4">
@@ -108,20 +136,20 @@ function PerformanceBreakdown({ view }: { view: HomeDashboardView }) {
               </div>
             ))}
           </dl>
-          {p.campaigns ? (
-            <div className="mt-6">
-              <div className="mb-2 flex items-center justify-between gap-4 text-sm">
-                <h3 className="font-semibold">Recent campaigns</h3>
-                <span className="text-xs text-[var(--stone)]">Revenue</span>
-              </div>
-              <ul className="divide-y divide-[var(--line)]">
-                {p.recent.map((email) => (
-                  <li
-                    key={email.id}
-                    className="flex items-center justify-between gap-5 py-4"
+          <div className="mt-6">
+            <div className="mb-2 flex items-center justify-between gap-4 text-sm">
+              <h3 className="font-semibold">Recent campaigns</h3>
+              <span className="text-xs text-[var(--stone)]">Revenue</span>
+            </div>
+            <ul className="divide-y divide-[var(--line)]">
+              {p.recent.map((email) => (
+                <li key={email.id}>
+                  <Link
+                    href={`/plan/email/${email.id}` as Route}
+                    className="flex min-h-11 items-center justify-between gap-5 rounded-lg py-4 hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">
+                      <p className="text-sm font-medium break-words">
                         {email.subject}
                       </p>
                       <p className="mt-1 text-xs text-[var(--stone)]">
@@ -132,47 +160,30 @@ function PerformanceBreakdown({ view }: { view: HomeDashboardView }) {
                         }).format(new Date(email.sentAt))}{' '}
                         ·{' '}
                         {email.clicks === null
-                          ? 'Clicks pending'
+                          ? 'Clicks not reported'
                           : `${count(email.clicks)} clicks`}
                       </p>
                     </div>
                     <span className="shrink-0 text-base font-semibold">
                       {email.revenue === null
-                        ? 'Pending'
+                        ? 'Not reported'
                         : money(email.revenue, view.currency)}
                     </span>
-                  </li>
-                ))}
-              </ul>
-              {!p.complete ? (
-                <p className="mt-3 text-xs leading-5 text-[var(--stone)]">
-                  Some campaign results are still incomplete. Totals include
-                  only reported values.
-                </p>
-              ) : null}
-            </div>
-          ) : (
-            <div className="flex items-start gap-4 pt-7">
-              <BarChart3
-                size={23}
-                className="mt-1 shrink-0 text-[var(--forest)]"
-                aria-hidden
-              />
-              <div>
-                <h3 className="text-base font-semibold">
-                  Your next send starts the story.
-                </h3>
-                <p className="mt-1 max-w-[620px] text-sm leading-6 text-[var(--stone)]">
-                  Once an email created in GROS is sent through Klaviyo, its
-                  revenue, clicks and orders will appear here.
-                </p>
-              </div>
-            </div>
-          )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {!p.complete ? (
+              <p className="mt-3 text-xs leading-5 text-[var(--stone)]">
+                Some campaign results are still incomplete. Totals include only
+                reported values.
+              </p>
+            ) : null}
+          </div>
           {view.capped ? (
             <p className="mt-4 text-xs leading-5 text-[var(--stone)]">
-              Based on the latest 200 stored campaigns. Older sends may be
-              missing from this 30-day breakdown.
+              Based on the latest 200 sent campaigns in this 30-day period.
+              Earlier sends in the period may be missing.
             </p>
           ) : null}
         </>

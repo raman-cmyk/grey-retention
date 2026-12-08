@@ -3,7 +3,9 @@
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Modal } from '@/components/ui/modal'
+import { buttonClasses } from '@/components/gros/button'
 import {
   ChartNoAxesCombined,
   Check,
@@ -143,6 +145,24 @@ export function Conversation({
   const [turnState, setTurnState] = useState<TurnStatus | null>(null)
   const working =
     sending || !!(turnState && ['queued', 'running'].includes(turnState.status))
+  const [pendingBrief, setPendingBrief] = useState<string | null>(null)
+  const focusComposer = () => {
+    document.getElementById('gros-message')?.focus()
+    document
+      .getElementById('gros-message')
+      ?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+  }
+  const chooseHomeBrief = useCallback(
+    (text: string) => {
+      if (question.trim() || files.length) {
+        setPendingBrief(text)
+        return
+      }
+      setQuestion(text)
+      focusComposer()
+    },
+    [question, files.length]
+  )
   const appliedHomePrompt = useRef<{ text: string } | null>(null)
   useEffect(() => {
     if (
@@ -153,13 +173,9 @@ export function Conversation({
     )
       return
     appliedHomePrompt.current = homePrompt.request
-    setQuestion(homePrompt.request.text)
+    chooseHomeBrief(homePrompt.request.text)
     homePrompt.consume(homePrompt.request)
-    document.getElementById('gros-message')?.focus()
-    document
-      .getElementById('gros-message')
-      ?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
-  }, [home, homePrompt, working])
+  }, [home, homePrompt, working, chooseHomeBrief])
   const [error, setError] = useState('')
   const [optimistic, setOptimistic] = useState<{
     question: string
@@ -399,6 +415,32 @@ export function Conversation({
     <div
       className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${home ? 'min-h-[430px]' : embedded ? 'min-h-[520px]' : 'min-h-[calc(100dvh-155px)]'}`}
     >
+      <Modal
+        open={pendingBrief !== null}
+        title="Replace your current draft?"
+        cancelLabel="Keep my draft"
+        onClose={() => setPendingBrief(null)}
+        footer={
+          <button
+            type="button"
+            className={buttonClasses('main', 'row')}
+            onClick={() => {
+              if (pendingBrief === null) return
+              setQuestion(pendingBrief)
+              setPendingBrief(null)
+              requestAnimationFrame(focusComposer)
+            }}
+          >
+            Use new brief
+          </button>
+        }
+      >
+        <p className="text-sm leading-6 text-[var(--stone)]">
+          Your unsent text will be replaced by the new brief.
+          {files.length ? ' Your attached files will stay attached.' : ''}{' '}
+          Nothing is sent until you press Send.
+        </p>
+      </Modal>
       {historyOpen ? (
         <aside
           aria-label="Chats"
@@ -562,12 +604,7 @@ export function Conversation({
                   }}
                 />
                 {home ? (
-                  <QuickStart
-                    onChoose={(prompt) => {
-                      setQuestion(prompt)
-                      document.getElementById('gros-message')?.focus()
-                    }}
-                  />
+                  <QuickStart onChoose={chooseHomeBrief} />
                 ) : !embedded ? (
                   <div className="mt-6 grid gap-3 sm:grid-cols-3">
                     {[starters[1]!, starters[3]!, starters[5]!].map(
