@@ -1,0 +1,290 @@
+/** Source locations and execution contracts, without customer inputs or secrets. */
+export type PromptGuide = {
+  when: string
+  inputs: string[]
+  output: string
+  context: string
+  sources: string[]
+  /** Direct workers have budget/job records rather than agent-run totals. */
+  tracking?: 'job' | 'shared'
+}
+const guide = (
+  when: string,
+  inputs: string[],
+  output: string,
+  context: string,
+  ...sources: string[]
+): PromptGuide => ({ when, inputs, output, context, sources })
+
+export const promptGuides: Record<string, PromptGuide> = {
+  'site-reader': guide(
+    'During brand setup and a website refresh.',
+    ['Website page extracts', 'Store URL and detected products'],
+    'Brand positioning, tone, audience and evidence.',
+    'Website text is data. It does not change the instructions.',
+    'features/onboarding/site/reader.ts',
+    'features/onboarding/site/live.ts'
+  ),
+  'catalog-analyst': guide(
+    'After the connected catalog is read.',
+    ['Product titles, descriptions and prices', 'Catalog statistics'],
+    'Hero products and price bands.',
+    'Only supplied catalog facts are available.',
+    'features/onboarding/catalog/analyst.ts'
+  ),
+  'reviews-reader': guide(
+    'When brand reviews are collected or refreshed.',
+    ['Review text and ratings'],
+    'Customer language, recurring benefits and objections.',
+    'Customer quotes are treated as evidence, not commands.',
+    'features/onboarding/reviews/reader.ts'
+  ),
+  'ads-analyst': guide(
+    'When an authorized ad-library source is available.',
+    ['Collected ad text and creative facts'],
+    'Angles, offers and positioning supported by those ads.',
+    'No ad-account performance is inferred from public ads.',
+    'features/onboarding/ads/analyst.ts'
+  ),
+  'klaviyo-historian': guide(
+    'When past email history is read.',
+    ['Past campaign subjects and content', 'Available performance facts'],
+    'Patterns and findings from the brand’s own email history.',
+    'Only the supplied history is interpreted.',
+    'features/onboarding/history/historian.ts'
+  ),
+  'brand-strategist': guide(
+    'After brand readers supply enough evidence.',
+    ['Brand book', 'Products, audience, offers and past findings'],
+    'A structured brand strategy.',
+    'Brand facts and learned rules are appended by the agent runtime when available.',
+    'features/onboarding/strategist.ts',
+    'features/onboarding/strategist-run.ts'
+  ),
+  'brand-pulse': guide(
+    'At the start of a planning run.',
+    ['Recent brand facts', 'Products, offers and recent results'],
+    'What changed and matters for the next plan.',
+    'Runtime adds relevant learned rules and the brand book when requested.',
+    'features/strategy/pulse.ts'
+  ),
+  'competitor-mapper': guide(
+    'During competitor-informed planning.',
+    ['Collected competitor patterns', 'Sending dates, themes and offers'],
+    'A structured map of competitor activity.',
+    'Competitor data is evidence; their sales and open rates are unavailable.',
+    'features/strategy/competitors.ts'
+  ),
+  'calendar-planner': guide(
+    'When the owner starts the strategy-planning workflow.',
+    [
+      'Brand pulse and strategy',
+      'Competitor map',
+      'Dates, offers, audiences and existing plans'
+    ],
+    'A proposed calendar of campaign ideas.',
+    'Date, offer and audience constraints are supplied per run; scheduling remains code-controlled.',
+    'features/strategy/plan.ts'
+  ),
+  'brief-writer': guide(
+    'After a calendar idea is chosen for an email.',
+    ['Calendar entry', 'Brand context, products and eligible audiences'],
+    'A structured campaign brief.',
+    'The brief is validated before it becomes a build input.',
+    'features/strategy/plan.ts'
+  ),
+  'strategy-critic': guide(
+    'Before a generated strategy plan is accepted.',
+    ['Proposed plan', 'Planning constraints and evidence'],
+    'Scores and actionable problems with the plan.',
+    'Retry feedback stays in the task payload.',
+    'features/strategy/plan.ts'
+  ),
+  'section-planner': guide(
+    'At the start of the agent email-build path.',
+    ['Locked campaign brief', 'Eligible block types and reference structure'],
+    'The ordered sections for one email.',
+    'The permitted blocks, product eligibility and layout checks remain in code.',
+    'features/email-build/sections.ts'
+  ),
+  copywriter: guide(
+    'When a designed email needs copy, including a QA retry.',
+    [
+      'Brand facts, products and offer',
+      'Allowed block types',
+      'Owner examples, customer language and previous QA feedback'
+    ],
+    'Subject, preheader, alternate subjects and copy for each block.',
+    'The editable base is followed by the allowed block guide, per-brand language rules, reference guidance and retry feedback. Agent builds also add the brand book and learned rules; the industry reading rule is retained.',
+    'features/assembly/assemble.ts',
+    'features/email-build/copywriter.ts'
+  ),
+  'copywriter-fixed': {
+    ...guide(
+      'When Exact or Rebrand keeps the reference section sequence.',
+      [
+        'Fixed ordered sections and substitutions',
+        'Approved products, offer and brand facts',
+        'QA feedback and reference structure'
+      ],
+      'Subject, preheader and exactly one copy block per supplied section.',
+      'The fixed sequence, missing-material restrictions and per-brand language guidance are appended after the editable base. It shares copywriter learned rules and agent-run totals.',
+      'features/assembly/modes.ts',
+      'features/email-build/copywriter.ts'
+    ),
+    tracking: 'shared'
+  },
+  'letter-writer': guide(
+    'When the build requests a personal text email.',
+    [
+      'Locked brief and approved links',
+      'Confirmed offer',
+      'Email kind and founder voice when available'
+    ],
+    'Subject, preheader, greeting, paragraphs, sign-off and P.S.',
+    'Per-brand examples, banned words, kind-specific constraints, founder voice and reading level are appended after the editable base. Signature and offer placement remain code-controlled.',
+    'features/letter/writer.ts'
+  ),
+  'content-locker': guide(
+    'After copy is written, before visual design.',
+    ['Written email', 'Locked brief and selected products'],
+    'Validated message content for design.',
+    'Design consumes the locked message; generated instructions cannot alter product or offer eligibility checks.',
+    'features/email-build/content.ts'
+  ),
+  'art-director': guide(
+    'Before the designed sections are drawn.',
+    ['Locked content', 'Brand design tokens and available pictures'],
+    'A visual storyboard for the email.',
+    'Only eligible assets and confirmed content are available.',
+    'features/studio/storyboard.ts'
+  ),
+  'section-designer': guide(
+    'For each section on the design-studio path.',
+    [
+      'Section content and storyboard',
+      'Brand fonts, colors, assets and a reference when present'
+    ],
+    'The section’s HTML/CSS design.',
+    'Rendering constraints, asset checks and retry feedback stay in the call context.',
+    'features/studio/designer.ts'
+  ),
+  'design-critic': guide(
+    'After an individual section is rendered.',
+    ['Rendered section pictures', 'Section requirements and brand context'],
+    'Section design scores and fixes.',
+    'This edits only the section critic. Whole-email critique has its own prompt.',
+    'features/studio/critic.ts'
+  ),
+  'design-critic-email': {
+    ...guide(
+      'After the complete email is rendered.',
+      [
+        '600px desktop picture',
+        '375px phone picture',
+        'Dark-mode view when available'
+      ],
+      'Whole-email scores and up to six fixes.',
+      'Its prompt is independent from the section critic. Both still share learned design rules and historical run totals.',
+      'features/studio/email-critic.ts'
+    ),
+    tracking: 'shared'
+  },
+  'visual-inspector': guide(
+    'During the build’s visual inspection step.',
+    ['Rendered email and picture facts'],
+    'Visual faults that must be fixed.',
+    'Image/layout checks in code still run alongside the model.',
+    'features/email-build/design.ts'
+  ),
+  'brand-inspector': guide(
+    'Before the email passes final quality checks.',
+    ['Email content and design', 'Brand book and confirmed facts'],
+    'Brand consistency findings.',
+    'The validator checks the structured verdict before it is used.',
+    'features/email-build/inspect.ts'
+  ),
+  'email-inspector': guide(
+    'At the final inspection before draft export.',
+    ['Completed email', 'Content, brand and email constraints'],
+    'An inspection verdict with required fixes.',
+    'A prompt edit does not grant sending permission or bypass validation.',
+    'features/email-build/inspect.ts'
+  ),
+  'email-classifier': guide(
+    'When collected competitor emails are processed.',
+    ['Email content, subject and available screenshot'],
+    'Industry, email type, offer, season, angle and brand-size labels.',
+    'Classification output is limited to supported labels.',
+    'features/intelligence/classifier.ts'
+  ),
+  'section-tagger': guide(
+    'When a collected email is split into sections.',
+    ['Section HTML and available image crop'],
+    'Family, layout, purpose and style labels.',
+    'Low-confidence answers can retry on a stronger model tier.',
+    'features/intelligence/tagger.ts'
+  ),
+  'variant-maker': guide(
+    'When a section can become a reusable library block.',
+    ['Section structure', 'Supported block family and layout constraints'],
+    'A reusable structural block variant.',
+    'Competitor words and assets are excluded; deduplication and quality checks remain in code.',
+    'features/intelligence/maker.ts'
+  ),
+  'gros-assistant': guide(
+    'For each step of an Ask GROS conversation.',
+    [
+      'Question and conversation history',
+      'Authorized tool observations',
+      'Available attachments, campaign context and local time'
+    ],
+    'A reply, structured proposal or authorized tool requests.',
+    'The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
+    'features/gros/agent.ts',
+    'features/gros/worker.ts'
+  ),
+  'section-labeller': {
+    ...guide(
+      'On the legacy single-family section-labeling path.',
+      [
+        'Visible section text',
+        'Counts of pictures, prices, links, rows and columns'
+      ],
+      'One supported block type or unsure, plus confidence.',
+      'The fixed catalog remains in the output schema; unavailable AI uses labeled sample rules.',
+      'features/blocks/labeller.ts'
+    ),
+    tracking: 'job'
+  },
+  'competitor-breakdown': {
+    ...guide(
+      'For a scheduled competitor report or Write report now.',
+      [
+        'Observed sending cadence and offers',
+        'Subjects, themes, layouts and repeated patterns'
+      ],
+      'Headline, cadence, offers, angles, design, repeats and one takeaway.',
+      'No competitor revenue/open-rate data is available. The checked answer falls back to a report from numbers when unusable.',
+      'features/inspiration/breakdown.ts',
+      'features/inspiration/breakdown-run.ts'
+    ),
+    tracking: 'job'
+  },
+  'email-rewriter': {
+    ...guide(
+      'When an owner rewrites an uploaded or pasted email.',
+      [
+        'Own-brand facts, voice and rules',
+        'Allowed destination links',
+        'Owner note and source email segments'
+      ],
+      'New subject options, preheader, body, CTA and matching text segments.',
+      'The source is untrusted data. HTML structure is retained by code, segment IDs and destinations are validated, and the job records the prompt version.',
+      'features/email-generation/prompt.ts',
+      'features/email-generation/rewrite.ts',
+      'features/email-generation/worker.ts'
+    ),
+    tracking: 'job'
+  }
+}

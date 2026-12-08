@@ -1,3 +1,11 @@
+/** Server-side prompt-template reference; adapters never serialize this metadata. */
+export type PromptReference = {
+  key: string
+  version: string
+  /** Generated per-call constraints retained after the editable base. */
+  context?: string
+}
+
 export type Page<T> = {
   items: T[]
   nextCursor: string | null
@@ -34,6 +42,8 @@ export type AiImage = {
 }
 
 export interface AiProviderRequest {
+  /** Editable base and per-call context; provider adapters send only system. */
+  prompt?: PromptReference
   system: string
   user: string
   model: string

@@ -524,11 +524,15 @@ describe('admin prompt edits (ADM-PROMPTS)', () => {
     expect((await run(edited(), 'copy')).call.purpose).toBe('copy')
   })
 
-  it('never replaces instructions built per call (the copywriter)', async () => {
+  it('edits a writer base while preserving per-call constraints', async () => {
     const memory = edited()
     const ai = ok({ family: 'hero', confidence: 1 })
     await runAgent(
-      { ...tagger, name: 'copywriter' },
+      {
+        ...tagger,
+        name: 'copywriter',
+        instructionContext: 'Fixed sections: header, hero, footer.'
+      },
       { html: 'x' },
       {
         tenantId,
@@ -540,9 +544,13 @@ describe('admin prompt edits (ADM-PROMPTS)', () => {
         now
       }
     )
-    expect(memory.promptEdit).not.toHaveBeenCalled()
+    expect(memory.promptEdit).toHaveBeenCalledWith('copywriter')
     const call = (ai as ReturnType<typeof vi.fn>).mock.calls[0][0]
-    expect(call.request.system).toContain('Tag the email section.')
+    expect(call.request.system).toContain('Prefer the narrowest family.')
+    expect(call.request.system).toContain(
+      'Fixed sections: header, hero, footer.'
+    )
+    expect(call.request.system).not.toContain('Tag the email section.')
   })
 
   it('runs the code when the edit cannot be read', async () => {

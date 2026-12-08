@@ -87,11 +87,14 @@ export function Two({ main, sub }: { main: ReactNode; sub?: ReactNode }) {
 export function ClosedForm({
   label,
   children,
-  kind = 'outline'
+  kind = 'outline',
+  wide = false
 }: {
   label: string
   children: ReactNode
   kind?: 'outline' | 'main'
+  /** Long instruction editors and model tables use the available panel width. */
+  wide?: boolean
 }) {
   return (
     <details className="group flex flex-col">
@@ -106,7 +109,12 @@ export function ClosedForm({
         <span className="group-open:hidden">{label}</span>
         <span className="hidden group-open:inline">Close</span>
       </summary>
-      <div className="flex max-w-[560px] flex-col gap-[var(--space-4)] pt-[var(--space-5)]">
+      <div
+        className={cn(
+          'flex flex-col gap-[var(--space-4)] pt-[var(--space-5)]',
+          !wide && 'max-w-[560px]'
+        )}
+      >
         {children}
       </div>
     </details>

@@ -138,6 +138,7 @@ export const emailCriticAgent: AgentDefinition<EmailCriticTask, EmailCritique> =
   {
     // The same Design critic, on the whole email: its do's and don'ts are one.
     name: 'design-critic',
+    promptKey: 'design-critic-email',
     version: '2026-11-16.email-1',
     // AGENT_MAP.md models: the Design critic runs on Flash with screenshots.
     purpose: 'review',

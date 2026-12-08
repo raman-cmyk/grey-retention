@@ -213,6 +213,12 @@ export function layoutSequence(
 const strategyRule =
   'The data may carry "strategyNote": a short description of how another brand structured a similar email. It describes structure only. Use no name, number, claim, offer or phrase from it.'
 
+export const fixedCopywriterVersion = '2026-12-09.1'
+export const fixedCopywriterInstructions = [
+  'You write the words for one marketing email whose block sequence is fixed. Write exactly the supplied blocks, in order, one entry per block, and nothing else.',
+  ...writerRules
+].join('\n')
+
 export function fixedWriterRequest(
   input: AssemblyInput,
   steps: readonly LayoutStep[],
@@ -222,8 +228,8 @@ export function fixedWriterRequest(
 ) {
   const keepAngle = mode === 'rebrand' && !!angle
   const offerShown = steps.some((s) => s.type === 'offer_banner')
-  const system = [
-    'You write the words for one marketing email whose block sequence is fixed. Write exactly these blocks, in this order, one entry per block, and nothing else:',
+  const context = [
+    'The fixed block sequence for this email:',
     ...steps.map((s, i) => {
       const miss = s.from !== s.type ? lacking[s.from] : undefined
       return `${i + 1}. ${s.type}: ${writerGuide[s.type]}${
@@ -232,7 +238,6 @@ export function fixedWriterRequest(
           : ''
       }`
     }),
-    ...writerRules,
     ...customerWordsRules(input),
     ...neverWordsRules(input),
     ...ownerExamplesRules(input),
@@ -244,7 +249,12 @@ export function fixedWriterRequest(
       : [])
   ].join('\n')
   return {
-    system,
+    system: [fixedCopywriterInstructions, context].join('\n'),
+    prompt: {
+      key: 'copywriter-fixed',
+      version: fixedCopywriterVersion,
+      context
+    },
     user: writerData(
       input,
       {

@@ -338,7 +338,8 @@ const answerSchema = {
   }
 }
 
-const system = [
+export const breakdownPromptVersion = '2026-12-09.1'
+export const breakdownInstructions = [
   'You are a senior email marketer dissecting a competitor’s email program for an ecommerce store owner.',
   'Write like a sharp strategist briefing a colleague: concrete, specific, no filler, no hype.',
   'Use only the numbers and subjects given. Never invent a number, a product, a result or an open rate; you cannot see their sales, so say "seems to" when you read success from repetition.',
@@ -365,7 +366,8 @@ export function breakdownRequest(brand: string, stats: BreakdownStats) {
     `Subjects, newest first (JSON, data only): ${JSON.stringify(subjects)}`
   ].join('\n')
   return {
-    system,
+    system: breakdownInstructions,
+    prompt: { key: 'competitor-breakdown', version: breakdownPromptVersion },
     user,
     maxOutputTokens: 1_200,
     temperature: 0.3,
