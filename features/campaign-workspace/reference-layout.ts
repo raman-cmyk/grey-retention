@@ -4,10 +4,11 @@ import type { Database } from '@/lib/supabase/database.types'
 import { observerAllowed } from '@/features/competitors/inbox/observer-access'
 import { originalPreviews } from '@/features/competitors/inbox/original-previews'
 import { sectionEmail } from '@/features/competitors/inbox/sections'
+import { readCompetitorSuggestions } from '@/features/brand/onboarding/suggested-competitors'
 import { maxAgeDays } from '@/features/email/build/reference'
 
 /** A selected original can be read before the background labeler finishes.
- * The privileged chat reader must repeat workspace/follow/hide/curation gates.
+ * The privileged chat reader must repeat workspace, followed-or-niche, hide and curation gates.
  * Only structural summaries leave this function, never HTML, copy or URLs.
  */
 export async function originalReferenceLayout(
@@ -29,21 +30,39 @@ export async function originalReferenceLayout(
   const ids = subscriptions.data
     .map((row) => row.capture_id)
     .filter((capture) => !denied.has(capture))
-  if (!ids.length) return null
-  const result = await db
-    .from('competitor_emails')
-    .select(
-      'id,capture_id,external_id,subject,safe_html,inbox_message_id,synthetic'
-    )
-    .eq('id', id)
-    .in('capture_id', ids)
-    .eq('synthetic', false)
-    .is('removed_at', null)
-    .gte('received_at', new Date(now - maxAgeDays * 86400000).toISOString())
-    .limit(1)
+  const read = (captures: string[]) =>
+    db
+      .from('competitor_emails')
+      .select(
+        'id,capture_id,external_id,subject,safe_html,inbox_message_id,synthetic'
+      )
+      .eq('id', id)
+      .in('capture_id', captures)
+      .eq('synthetic', false)
+      .is('removed_at', null)
+      .gte('received_at', new Date(now - maxAgeDays * 86400000).toISOString())
+      .limit(1)
+  let result = ids.length ? await read(ids) : { data: [], error: null }
   if (result.error) throw Error('Reference unavailable')
-  const row = (await observerAllowed(result.data))[0]
-  if (!row) return null
+  let row = result.data?.find((email) => ids.includes(email.capture_id))
+  if (!row) {
+    // Same current workspace suggestions as Niche emails. This reader receives
+    // a privileged server client only after the chat authorizes its tenant.
+    // A failed niche lookup never grants access or hides a followed reference.
+    const niche = await readCompetitorSuggestions(db, tenant, {
+      service: db,
+      now: new Date(now)
+    }).catch(() => [])
+    const nicheIds = [...new Set(niche.map((brand) => brand.captureId))].filter(
+      (capture) => !denied.has(capture)
+    )
+    if (!nicheIds.length) return null
+    result = await read(nicheIds)
+    if (result.error) throw Error('Reference unavailable')
+    row = result.data?.find((email) => nicheIds.includes(email.capture_id))
+  }
+  if (!row || row.synthetic || !(await observerAllowed([row])).length)
+    return null
   const originals = await originalPreviews([row])
   const html = originals.get(row.inbox_message_id ?? '')?.html ?? row.safe_html
   if (!html || html.length > 2_000_000) return null

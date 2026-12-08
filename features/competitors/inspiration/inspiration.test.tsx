@@ -994,7 +994,7 @@ describe('Competitors sources and filters (GROS-INS-002)', () => {
     ).toEqual(['niche'])
   })
 
-  it('shows the filters, each email as Design or Text, and Follow for a niche brand not followed', () => {
+  it('shows the filters and lets a niche design open Campaigns without following its brand', () => {
     render(
       <InspirationScreen
         view={inspirationView(
@@ -1028,13 +1028,30 @@ describe('Competitors sources and filters (GROS-INS-002)', () => {
     const rows = within(emails).getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('Design')
     expect(rows[1]).toHaveTextContent('Text')
-    // Not followed: Follow first, never Use this design.
+    const use = within(rows[0]).getByRole('link', { name: 'Use this design' })
+    expect(use).toHaveAttribute('href', '/plan?mode=single&reference=n2')
     expect(
-      within(rows[0]).getByRole('button', { name: 'Follow brand: Bark Co' })
-    ).toBeInTheDocument()
-    expect(
-      within(emails).queryByRole('link', { name: 'Use this design' })
+      within(emails).queryByRole('button', { name: /Follow brand/ })
     ).toBeNull()
+  })
+
+  it('does not require an available follow slot to use a niche design', () => {
+    const view = inspirationView(
+      input({
+        niche,
+        selection: { source: 'niche', show: 'all', brand: null },
+        observer: true
+      })
+    )
+    render(
+      <InspirationScreen view={{ ...view, slotsLeft: 0 }} timezone="UTC" />
+    )
+    expect(
+      within(region('Latest emails')).getAllByRole('link', {
+        name: 'Use this design'
+      })
+    ).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: /Follow brand/ })).toBeNull()
   })
 
   it('says when the niche has no emails yet, and when the choices match none', () => {
@@ -1418,7 +1435,7 @@ describe('Customer discovery journey (GROS-INS-007)', () => {
   })
 })
 
-it('explains unavailable follow information without inventing a full brand limit', async () => {
+it('keeps niche design use available when followed-brand information is unread', async () => {
   renderPage(
     <InspirationScreen
       view={inspirationView(
@@ -1436,9 +1453,7 @@ it('explains unavailable follow information without inventing a full brand limit
   )
   const viewer = screen.getByRole('dialog')
   expect(
-    within(viewer).getByText(
-      'We could not check your followed brands. Reopen Competitors in a minute.'
-    )
+    within(viewer).getByRole('link', { name: 'Use this design' })
   ).toBeInTheDocument()
   expect(viewer).not.toHaveTextContent('You follow 10 brands')
   expect(

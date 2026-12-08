@@ -27,7 +27,7 @@ export type NicheBrand = { captureId: string; domain: string; name: string }
 
 /**
  * "Your niche" (GROS-INS-002): the latest emails of the brands like the
- * store that it does not follow, for it to browse. The brands are the
+ * store that it does not follow, for it to browse and use as design references. The brands are the
  * workspace's own suggestions (`suggestable_inbox_brands`: its kind, its
  * industry, never one it follows or hid); their emails are read with the
  * server's client, since a workspace's own session reads only the brands it
