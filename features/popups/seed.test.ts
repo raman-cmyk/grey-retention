@@ -9,7 +9,7 @@ import { nineCardCss, nineCardHtml } from './samples/nine-card'
 // be the example verbatim, and its stored compiled version must be exactly
 // what today's compiler makes from that source and mapping.
 const sql = readFileSync(
-  join(process.cwd(), 'supabase/migrations/20260914090134_popup_library.sql'),
+  join(process.cwd(), 'supabase/migrations/20260914090135_popup_library.sql'),
   'utf8'
 )
 const quoted = [...sql.matchAll(/\$seed\$([\s\S]*?)\$seed\$/g)].map(
@@ -43,7 +43,7 @@ describe('the seeded nine-card template', () => {
 
 // The questions migration seeds the "Ask first" style the same way.
 const askSql = readFileSync(
-  join(process.cwd(), 'supabase/migrations/20260914090135_popup_questions.sql'),
+  join(process.cwd(), 'supabase/migrations/20260914090136_popup_questions.sql'),
   'utf8'
 )
 const askQuoted = [...askSql.matchAll(/\$seed\$([\s\S]*?)\$seed\$/g)].map(

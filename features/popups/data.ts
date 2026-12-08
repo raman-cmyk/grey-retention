@@ -22,7 +22,7 @@ import { readLists } from './lists'
 /**
  * POP-001: the popup library's reads. Members and admins read with their
  * own client, so the row rules decide what they see (`popup_*` tables in
- * migration 090134). The new tables are not in the generated types until
+ * migration 090135). The new tables are not in the generated types until
  * the next `pnpm supabase:types`, so they are reached through the narrow
  * untyped signature below.
  */
