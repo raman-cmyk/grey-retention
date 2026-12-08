@@ -3,6 +3,7 @@ import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import {
   Building2,
   Coins,
+  CreditCard,
   Inbox,
   LayoutDashboard,
   LayoutGrid,
@@ -60,7 +61,13 @@ export const adminNavGroups = [
         href: '/admin/clients',
         icon: Building2
       },
-      { key: 'users', label: 'Users', href: '/admin/users', icon: Users }
+      { key: 'users', label: 'Users', href: '/admin/users', icon: Users },
+      {
+        key: 'plans',
+        label: 'Plans and billing',
+        href: '/admin/plans',
+        icon: CreditCard
+      }
     ]
   },
   {

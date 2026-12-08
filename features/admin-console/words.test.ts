@@ -54,7 +54,33 @@ describe('the admin log in words (ADM-CONSOLE)', () => {
     ).toBe('Changed GROS’s own daily AI cap from $0.50 to $0.75')
   })
 
+  it('says plan and billing changes plainly (ADM-PLANS)', () => {
+    expect(auditWords('plan_created', 'Growth', {})).toBe(
+      'Created the plan Growth'
+    )
+    expect(
+      auditWords('plan_changed', 'Old', { active: false, wasActive: true })
+    ).toBe('Retired the plan Old')
+    expect(auditWords('plan_changed', 'Growth', { active: true })).toBe(
+      'Changed the plan Growth'
+    )
+    expect(
+      auditWords('store_plan_set', 'Shop', {
+        plan: 'Growth',
+        fromPlan: 'Starter',
+        billing: 'trial',
+        trialDays: 14
+      })
+    ).toBe('Put Shop on Growth (was Starter), trial for 14 days')
+    expect(
+      auditWords('billing_set', 'Shop', {
+        billing: 'past_due',
+        note: 'Card failed'
+      })
+    ).toBe('Set Shop’s billing to past due: Card failed')
+  })
+
   it('falls back to the action name for an action it does not know', () => {
-    expect(auditWords('plan_changed', 'Shop', {})).toBe('plan changed: Shop')
+    expect(auditWords('widget_moved', 'Shop', {})).toBe('widget moved: Shop')
   })
 })
