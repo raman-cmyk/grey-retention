@@ -1503,19 +1503,13 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
     expect(brand).toHaveTextContent(
       'Last 30 days · 9 emails read · Updated 3 Dec 2026 · Written from the numbers'
     )
-    expect(brand).toHaveTextContent('A steady sender built around sales.')
+    expect(brand).toHaveTextContent('How they’re sending')
+    expect(brand).toHaveTextContent('Win on value between sales.')
     expect(
-      within(brand)
+      within(within(brand).getByRole('region', { name: 'Sending patterns' }))
         .getAllByRole('term')
         .map((t) => t.textContent)
-    ).toEqual([
-      'Cadence',
-      'Offers',
-      'Angles',
-      'Design',
-      'What repeats',
-      'Take-away'
-    ])
+    ).toEqual(['Cadence', 'Angles', 'Design', 'What repeats'])
     const row = within(brand).getByRole('list', {
       name: 'Latest emails from Northwind'
     })
@@ -1523,13 +1517,14 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
     expect(
       within(brand).getByRole('button', { name: /^Earlier view:/ })
     ).toBeDisabled()
-    // Uploads are not shown here; the owner can write the report now.
+    // Report generation is automatic; no manual spending control is exposed.
     expect(
       screen.queryByRole('region', { name: 'Emails you added' })
     ).not.toBeInTheDocument()
     expect(
-      within(brand).getByRole('button', { name: 'Update report: Northwind' })
-    ).toBeInTheDocument()
+      within(brand).queryByRole('button', { name: /(?:Update|Write) report/ })
+    ).not.toBeInTheDocument()
+    expect(brand).toHaveTextContent('Refreshes automatically every 10 days.')
     expect(within(brand).queryByRole('link', { name: /Ask GROS/ })).toBeNull()
   })
 
@@ -1556,13 +1551,13 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
       />
     )
     expect(region('Northwind')).toHaveTextContent(
-      'Write a report from the emails collected so far.'
+      'Their first report will appear automatically from captured emails.'
     )
     expect(
-      within(region('Northwind')).getByRole('button', {
-        name: 'Write report now: Northwind'
+      within(region('Northwind')).queryByRole('button', {
+        name: /(?:Update|Write) report/
       })
-    ).toBeInTheDocument()
+    ).not.toBeInTheDocument()
     // No emails yet: nothing to write a report from.
     expect(
       within(region('Quiet')).queryByRole('button', { name: /report/ })

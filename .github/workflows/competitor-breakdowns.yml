@@ -2,8 +2,9 @@ name: Competitor breakdowns
 
 # Refreshes the breakdown of each followed competitor's email strategy on
 # Inspiration (INS-BRK-001). Each run writes at most three brands, oldest
-# first: a brand is due when it has none, when its breakdown is a week old,
-# or when new emails arrived and it is two days old. Brands are shared by
+# first: a brand is due once it has emails and no report, then every ten
+# days. New emails and facts-only fallbacks do not refresh it early. The
+# hourly check runs no AI for a fresh report. Brands are shared by
 # every workspace that follows them, so the AI spend grows with brands, not
 # workspaces, and the platform's daily AI budget (GEM-003) still caps it.
 # Without a live AI the breakdown is written from the numbers only.
