@@ -5650,6 +5650,12 @@ GROS-CAM-001 selected-design integration: GROS can now read a chosen inspiration
 
 GROS-CAM-001 free-form context: a new Campaigns chat also carries its selected month or single day, or asks for confirmation of the sequence launch date, when the owner types directly instead of using the guided action. A retry keeps exactly the same saved request key and does not duplicate the context. Normal Ask GROS and Home conversations retain their existing behavior. Added a component test covering the day, retry payload and in-modal chat address.
 
+### 2026-12-08 — GROS-CAM-002 — Sequence chooser and design search
+
+- Status: in progress. Branch: `codex/gros-sequences-and-design-search`. Owner asks to remove month planning, give launch sequences a dedicated chooser and place a real campaign-design search at the bottom. Preserve the calendar and saved campaign work. Owned paths: Campaigns route, campaign-workspace, campaigns CSS and tests; no migration or provider changes.
+
+GROS-CAM-002 handoff — Status: review. Removed the month-planning UI and mode; retained calendar month navigation and single-day planning. Added a dedicated four-choice launch section with suggested preparation/launch/follow-up stages. A selected purpose survives modal navigation and reaches both guided and free-form GROS chat. Added bottom design search over real, recent tagged emails in the workspace’s followed competitor library, respecting hidden brands, human curation and membership. Search ranks at most 400 metadata rows, loads only six matching previews and opens GROS with the exact chosen reference. No synthetic results or claimed competitor performance. The selected-design reader rechecks authorization on use. Search loading, stale responses, failures and empty states are handled. No schema migration, provider write, send or paid model test. Verification: 37 Campaigns tests passed; changed-file lint, TypeScript and production build passed. Desktop/mobile browser journey updated for the four sequence choices, absence of month planning, search and date-click flow. Required CI and deployment verification follow.
+
 ### 2026-12-08 — BRAND-FRESH-001 — Keep brand info fresh
 
 - Status: review
