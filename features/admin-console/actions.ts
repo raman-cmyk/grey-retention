@@ -431,6 +431,11 @@ export async function savePrompt(
 ): Promise<ActionResult> {
   const agent = editableAgent(text(form, 'agent'))
   if (!agent) return { error: 'This agent cannot be edited here.' }
+  if (text(form, 'codeVersion') !== agent.codeVersion)
+    return {
+      error:
+        'This prompt changed since you opened it. Reload before saving or switching versions.'
+    }
   const v = z
     .object({
       instructions: z
@@ -484,6 +489,11 @@ export async function usePrompt(
 ): Promise<ActionResult> {
   const agent = editableAgent(text(form, 'agent'))
   if (!agent) return { error: 'This agent cannot be edited here.' }
+  if (text(form, 'codeVersion') !== agent.codeVersion)
+    return {
+      error:
+        'This prompt changed since you opened it. Reload before saving or switching versions.'
+    }
   const raw = text(form, 'version')
   const version = raw ? id.safeParse(raw) : null
   const shown = shownVersion(form)

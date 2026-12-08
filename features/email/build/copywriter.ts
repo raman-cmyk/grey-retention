@@ -1,6 +1,11 @@
+import { promptBase } from '@/features/prompts/resolve'
 import { z } from 'zod'
 import { runAgent, type AgentDefinition } from '@/features/agents/runtime'
-import type { AiRun, RunAi } from '@/features/email/assembly/assemble'
+import {
+  copywriterPromptVersion,
+  type AiRun,
+  type RunAi
+} from '@/features/email/assembly/assemble'
 import type { BuildAgents } from './build'
 import { readingRule } from './reading-level'
 
@@ -14,7 +19,7 @@ import { readingRule } from './reading-level'
  * The build has agents only with a live model (`buildAgentsFor`); the
  * answer says which provider gave it.
  */
-export const copywriterVersion = '2026-11-16.5'
+export const copywriterVersion = copywriterPromptVersion
 
 export function copywriterRun(
   agents: BuildAgents,
@@ -25,10 +30,14 @@ export function copywriterRun(
     if (!request.schema) return { ok: false, code: 'rejected_request' }
     const def: AgentDefinition<null, unknown> = {
       name: 'copywriter',
-      version: copywriterVersion,
+      version: request.prompt?.version ?? copywriterVersion,
+      promptKey: request.prompt?.key,
       purpose: 'copy',
       // DST-PIC #28: the industry's words per section and reading level.
-      instructions: `${request.system}\n${readingRule(ctx.industry)}`,
+      instructions: promptBase(request),
+      instructionContext: [request.prompt?.context, readingRule(ctx.industry)]
+        .filter(Boolean)
+        .join('\n'),
       task: () => request.user,
       schema: request.schema,
       output: z.unknown(),

@@ -42,6 +42,9 @@ import { agentEntries, agentEntry, editableAgent } from './agents'
 const form = (values: Record<string, string>) => {
   const data = new FormData()
   for (const [k, v] of Object.entries(values)) data.set(k, v)
+  const entry = agentEntry(values.agent)
+  if (entry && !('codeVersion' in values))
+    data.set('codeVersion', entry.codeVersion)
   return data
 }
 const words = 'Check the email against the brand book, strictly.'
@@ -58,15 +61,29 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks())
 
 describe('the agent list (ADM-PROMPTS)', () => {
-  it('has each run name once, and only fixed instructions are editable', () => {
+  it('has each run name once, and all registered prompt templates are editable', () => {
     const keys = agentEntries.map((a) => a.key)
     expect(new Set(keys).size).toBe(keys.length)
     expect(editableAgent('brand-inspector')?.codeVersion).toBe(
       agentEntry('brand-inspector')?.codeVersion
     )
-    expect(editableAgent('copywriter')).toBeNull()
-    expect(editableAgent('letter-writer')).toBeNull()
-    expect(editableAgent('design-critic-email')).toBeNull()
+    expect(editableAgent('copywriter')?.instructions).toContain(
+      'marketing email'
+    )
+    expect(editableAgent('letter-writer')?.instructions).toContain(
+      'personal email'
+    )
+    // Retired agents (the design studio, D28, and the old rewrite worker)
+    // never run, so they have no prompt to edit.
+    for (const retired of [
+      'art-director',
+      'section-designer',
+      'design-critic',
+      'design-critic-email',
+      'visual-inspector',
+      'email-rewriter'
+    ])
+      expect(agentEntry(retired)).toBeNull()
     expect(editableAgent('nobody')).toBeNull()
     for (const a of agentEntries.filter((e) => !e.locked)) {
       expect(a.instructions?.length).toBeGreaterThanOrEqual(20)
@@ -172,9 +189,9 @@ describe('savePrompt (ADM-PROMPTS)', () => {
     )
   })
 
-  it('refuses agents built per email, short text and unknown tiers', async () => {
+  it('refuses unknown prompts, short text and unknown tiers', async () => {
     expect(
-      await savePrompt({}, form({ agent: 'copywriter', instructions: words }))
+      await savePrompt({}, form({ agent: 'nobody', instructions: words }))
     ).toEqual({ error: 'This agent cannot be edited here.' })
     expect(
       (
@@ -196,6 +213,27 @@ describe('savePrompt (ADM-PROMPTS)', () => {
         )
       ).error
     ).toBe('Choose a model tier.')
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('saves a dynamic writer against the current code and refuses a stale editor', async () => {
+    const current = agentEntry('copywriter')!
+    const first = form({ agent: 'copywriter', instructions: words })
+    expect((await savePrompt({}, first)).message).toContain('Saved as version')
+    expect(rpc).toHaveBeenCalledWith(
+      'admin_save_prompt',
+      expect.objectContaining({
+        agent_name: 'copywriter',
+        code_version: current.codeVersion
+      })
+    )
+    rpc.mockClear()
+    const stale = form({
+      agent: 'copywriter',
+      instructions: words,
+      codeVersion: 'outdated'
+    })
+    expect((await savePrompt({}, stale)).error).toMatch(/Reload/)
     expect(rpc).not.toHaveBeenCalled()
   })
 

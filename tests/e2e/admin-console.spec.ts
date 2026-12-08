@@ -140,8 +140,9 @@ test('the super admin edits agent instructions and goes back to code', async ({
   await login(page, 'admin')
   await page
     .getByRole('navigation', { name: 'Admin' })
-    .getByRole('link', { name: 'Prompts and models' })
+    .getByRole('link', { name: 'Prompt library' })
     .click()
+  await page.getByText('Models and technical settings', { exact: true }).click()
   await expect(
     page.getByRole('table', { name: 'Model per tier' })
   ).toBeVisible()

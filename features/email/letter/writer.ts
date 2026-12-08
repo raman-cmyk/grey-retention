@@ -280,8 +280,8 @@ export const letterWriter = (
   name: 'letter-writer',
   version: letterWriterVersion,
   purpose: 'copy',
-  instructions: [
-    ...letterInstructions,
+  instructions: letterInstructions.join('\n'),
+  instructionContext: [
     ...customerWordsRules(brief.locked.input),
     ...neverWordsRules(brief.locked.input),
     // BDI-002: the owner's example emails (their keys are in the data).

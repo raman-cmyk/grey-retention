@@ -1,3 +1,5 @@
+import { configuredPrompt } from '@/features/prompts/configured'
+import { promptBase, type PromptReader } from '@/features/prompts/resolve'
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -48,6 +50,8 @@ export type AiRunResult =
       inputTokens: number
       outputTokens: number
       settled: boolean
+      /** Exact template/edit used by a direct AI call, when registered. */
+      promptVersion?: string
     }
   | {
       ok: false
@@ -119,6 +123,8 @@ export async function runAi(
     env?: NodeJS.ProcessEnv
     fetch?: typeof fetch
     fake?: AiProvider
+    /** Override reader for isolated tests; production uses the service cache. */
+    prompts?: PromptReader
   }
 ): Promise<AiRunResult> {
   const valid = runInput.safeParse({
@@ -148,6 +154,16 @@ export async function runAi(
       outputTokens: response.outputTokens,
       settled: true
     }
+  }
+  let promptVersion: string | undefined
+  if (request.prompt) {
+    const resolved = await configuredPrompt(
+      request.prompt,
+      promptBase(request),
+      deps.prompts
+    )
+    request.system = resolved.instructions
+    promptVersion = resolved.version
   }
   const live = liveProvider(setup, request, deps.fetch)
   let body: string
@@ -234,6 +250,7 @@ export async function runAi(
     outputTokens: outcome.response.outputTokens,
     // false: the call was paid but not recorded; the reservation (at the
     // estimate) still counts against the cap until ops reconciles it.
+    ...(promptVersion ? { promptVersion } : {}),
     settled
   }
 }

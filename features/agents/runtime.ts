@@ -1,3 +1,4 @@
+import { resolvePrompt } from '@/features/prompts/resolve'
 import { createHash } from 'node:crypto'
 import type { z } from 'zod'
 import type { AiImage, AiProviderRequest } from '@/lib/providers/contracts'
@@ -27,6 +28,10 @@ export type AgentDefinition<I, O> = {
   purpose: AiPurpose
   /** What the agent is and what it must do. Memory is appended after it. */
   instructions: string
+  /** Distinguish prompt variants while retaining shared learned rules/run names. */
+  promptKey?: string
+  /** Generated per-call constraints survive edits to the base instructions. */
+  instructionContext?: string
   /** The task for this call. Untrusted content must be inside JSON here. */
   task: (input: I) => string
   /** Pictures for this call, e.g. a section crop or an email screenshot. */
@@ -103,12 +108,6 @@ export function buildInstructions(
     .join('\n\n')
 }
 
-/**
- * ADM-PROMPTS: agents whose instructions are built for each call (from the
- * email's brief). A saved edit never replaces them.
- */
-const builtPerCall = new Set(['copywriter', 'letter-writer'])
-
 export async function runAgent<I, O>(
   def: AgentDefinition<I, O>,
   input: I,
@@ -129,20 +128,20 @@ export async function runAgent<I, O>(
   }
 ): Promise<AgentResult<O>> {
   const now = ctx.now ?? new Date().toISOString()
-  // ADM-PROMPTS: an admin's edit replaces the instructions (and may pick
-  // another model tier) only while it was written for this code version;
-  // a failed read falls back to the code. A call's own tier (the second,
-  // stronger try of a tagger) still wins.
-  const edit = builtPerCall.has(def.name)
-    ? null
-    : await ctx.memory.promptEdit?.(def.name).catch(() => null)
-  if (edit && edit.codeVersion === def.version) {
-    def = {
-      ...def,
-      version: `${def.version}~e${edit.n}`,
-      instructions: edit.instructions,
-      ...(edit.purpose ? { purpose: edit.purpose } : {})
-    }
+  const resolved = await resolvePrompt(
+    {
+      key: def.promptKey ?? def.name,
+      version: def.version,
+      context: def.instructionContext
+    },
+    def.instructions,
+    ctx.memory.promptEdit ? (key) => ctx.memory.promptEdit!(key) : undefined
+  )
+  def = {
+    ...def,
+    version: resolved.version,
+    instructions: resolved.instructions,
+    ...(resolved.purpose ? { purpose: resolved.purpose } : {})
   }
   const rules = await ctx.memory.rulesFor({
     tenantId: ctx.tenantId,

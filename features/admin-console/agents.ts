@@ -8,11 +8,29 @@ import {
 } from '@/features/email/build/inspect'
 import { sectionPlannerAgent } from '@/features/email/build/sections'
 import { copywriterVersion } from '@/features/email/build/copywriter'
+import { copywriterInstructions } from '@/features/email/assembly/assemble'
+import {
+  fixedCopywriterInstructions,
+  fixedCopywriterVersion
+} from '@/features/email/assembly/modes'
+import {
+  labelInstructions,
+  labelPromptVersion
+} from '@/features/email/blocks/labeller'
+import {
+  breakdownInstructions,
+  breakdownPromptVersion
+} from '@/features/competitors/inspiration/breakdown'
+import { replicaAgent } from '@/features/email-replica/agent'
+import { promptGuides, type PromptGuide } from './prompt-guides'
 import { grosAgent } from '@/features/gros/agent'
 import { emailClassifier } from '@/features/competitors/intelligence/classifier'
 import { variantMaker } from '@/features/competitors/intelligence/maker'
 import { sectionTagger } from '@/features/competitors/intelligence/tagger'
-import { letterWriterVersion } from '@/features/email/letter/writer'
+import {
+  letterWriterVersion,
+  letterInstructions
+} from '@/features/email/letter/writer'
 import { adsAnalyst } from '@/features/brand/onboarding/ads/analyst'
 import { catalogAnalyst } from '@/features/brand/onboarding/catalog/analyst'
 import { historian } from '@/features/brand/onboarding/history/historian'
@@ -29,9 +47,8 @@ import { brandPulseAgent } from '@/features/plan/strategy/pulse'
 
 /**
  * ADM-PROMPTS: every GROS agent the admin can see, in the order the work
- * happens. `key` is the agent's run name, which is what an admin edit is
- * saved under. Agents whose instructions are built for each email, or that
- * share a run name with another agent, are shown but cannot be edited.
+ * happens. `key` identifies the editable template, including direct workers
+ * and variants that share learned rules/run names with a parent agent.
  */
 export type AgentStage =
   | 'Learning the brand'
@@ -39,6 +56,7 @@ export type AgentStage =
   | 'Building an email'
   | 'Block library'
   | 'Ask GROS chat'
+  | 'Competitor analysis'
 
 export type AgentEntry = {
   key: string
@@ -56,6 +74,11 @@ export type AgentEntry = {
    * and the block library), so an edit cannot change it.
    */
   tierFixed: boolean
+  guide?: PromptGuide
+  schema?: { name: string; definition: Record<string, unknown> }
+  maxOutputTokens?: number
+  temperature?: number
+  usesBrandBook?: boolean
 }
 
 type AnyDef = AgentDefinition<never, unknown>
@@ -79,20 +102,24 @@ const from = (
   stage: AgentStage,
   locked: string | null = null
 ): AgentEntry => ({
-  key: def.name,
+  key: def.promptKey ?? def.name,
   label,
   does,
   stage,
   codeVersion: def.version,
   purpose: def.purpose,
   instructions: def.instructions,
+  schema: def.schema,
+  maxOutputTokens: def.maxOutputTokens,
+  temperature: def.temperature,
+  usesBrandBook: def.usesBrandBook,
   locked,
   tierFixed: tierSetPerCall.has(def.name)
 })
 
 const d = (def: unknown) => def as AnyDef
 
-export const agentEntries: AgentEntry[] = [
+const entries: AgentEntry[] = [
   from(
     d(siteReader),
     'Site reader',
@@ -165,6 +192,12 @@ export const agentEntries: AgentEntry[] = [
     'Picks the email’s blocks, top to bottom.',
     'Building an email'
   ),
+  from(
+    d(replicaAgent),
+    'Reference email replicator',
+    'Rebuilds a reference design using the brand’s own identity and assets.',
+    'Building an email'
+  ),
   {
     key: 'copywriter',
     label: 'Copywriter',
@@ -172,9 +205,20 @@ export const agentEntries: AgentEntry[] = [
     stage: 'Building an email',
     codeVersion: copywriterVersion,
     purpose: 'copy',
-    instructions: null,
-    locked: 'Its instructions are built for each email from the brief.',
-    tierFixed: false
+    instructions: copywriterInstructions,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: 'copywriter-fixed',
+    label: 'Reference-layout copywriter',
+    does: 'Writes copy for an exact or rebranded reference layout.',
+    stage: 'Building an email',
+    codeVersion: fixedCopywriterVersion,
+    purpose: 'copy',
+    instructions: fixedCopywriterInstructions,
+    locked: null,
+    tierFixed: true
   },
   {
     key: 'letter-writer',
@@ -183,8 +227,8 @@ export const agentEntries: AgentEntry[] = [
     stage: 'Building an email',
     codeVersion: letterWriterVersion,
     purpose: 'copy',
-    instructions: null,
-    locked: 'Its instructions are built for each email from the brief.',
+    instructions: letterInstructions.join('\n'),
+    locked: null,
     tierFixed: false
   },
   from(
@@ -195,7 +239,7 @@ export const agentEntries: AgentEntry[] = [
   ),
   // The design studio's art director, section designer, design critics
   // and the Visual inspector of its pictures are retired (D28): they no
-  // longer run.
+  // longer run, so they have no prompt to edit.
   from(
     d(brandInspectorAgent),
     'Brand inspector',
@@ -231,14 +275,42 @@ export const agentEntries: AgentEntry[] = [
     'GROS assistant',
     'Answers the owner in the Ask GROS chat.',
     'Ask GROS chat'
-  )
+  ),
+  {
+    key: 'section-labeller',
+    label: 'Section labeller',
+    does: 'Labels one section on the legacy inbox path.',
+    stage: 'Block library',
+    codeVersion: labelPromptVersion,
+    purpose: 'label',
+    instructions: labelInstructions,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: 'competitor-breakdown',
+    label: 'Competitor report',
+    does: 'Explains a competitor’s sending strategy from collected emails.',
+    stage: 'Competitor analysis',
+    codeVersion: breakdownPromptVersion,
+    purpose: 'review',
+    instructions: breakdownInstructions,
+    locked: null,
+    tierFixed: true
+  }
 ]
+
+export const agentEntries: AgentEntry[] = entries.map((entry) => ({
+  ...entry,
+  guide: promptGuides[entry.key]
+}))
 
 export const agentStages: AgentStage[] = [
   'Learning the brand',
   'Planning',
   'Building an email',
   'Block library',
+  'Competitor analysis',
   'Ask GROS chat'
 ]
 
