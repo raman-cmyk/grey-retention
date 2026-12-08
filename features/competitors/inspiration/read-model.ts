@@ -27,6 +27,7 @@ import { industryName } from '@/features/competitors/intelligence/taxonomy'
 import { validTimezone } from '@/lib/brand-time'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
+import { storedBreakdown, type Breakdown } from './breakdown'
 import { nicheEmails } from './niche-read'
 import { bestPicks } from './picks-read'
 
@@ -105,6 +106,36 @@ export function selectionOf(params: {
   }
 }
 
+/** The emails one brand's row shows on Your competitors (INS-BRK-001). */
+export const emailsPerBrand = 12
+
+/** A followed brand's breakdown as the page shows it (INS-BRK-001). */
+export type BrandBreakdown = {
+  breakdown: Breakdown
+  /** Who wrote it: GROS's AI, or code from the numbers only. */
+  source: 'ai' | 'facts'
+  emailsRead: number
+  windowDays: number
+  writtenAt: string
+}
+
+/**
+ * One followed brand on Your competitors (INS-BRK-001): its logo, name and
+ * website, its breakdown when one is written, and its latest emails.
+ */
+export type BrandSection = {
+  domain: string
+  name: string
+  status: ReferenceLibraryData['tracked'][number]['status']
+  sample: boolean
+  logo: string | null
+  breakdown: BrandBreakdown | null
+  /** The emails shown in its row, newest first. */
+  emails: LibraryItem[]
+  /** All its emails that match the filters. */
+  total: number
+}
+
 /** A brand in the brand filter, with how many listed emails it has. */
 export type InspirationBrand = { domain: string; name: string; emails: number }
 
@@ -148,7 +179,17 @@ export type InspirationView = {
   total: number
   /** Websites the workspace follows: their emails can be used as designs. */
   followed: string[]
+  /** Your competitors only: one section per followed brand (INS-BRK-001). */
+  sections: BrandSection[]
+  /** Your competitors only: the emails the workspace added itself, newest first. */
+  added: LibraryItem[]
   unread: ('library' | 'suggestions' | 'niche' | 'picks')[]
+}
+
+/** What is stored for one followed brand, by its website. */
+export type StoredBrand = {
+  breakdown: BrandBreakdown | null
+  logo: string | null
 }
 
 export type InspirationInput = {
@@ -162,6 +203,8 @@ export type InspirationInput = {
   selection?: InspirationSelection
   /** Real brands can be followed (the Observer source is on). */
   observer?: boolean
+  /** Followed brands' breakdowns and logos by website; null when unread. */
+  brands?: Record<string, StoredBrand> | null
   now?: number
 }
 
@@ -212,6 +255,15 @@ export function inspirationView(input: InspirationInput): InspirationView {
   if (selection.source !== 'picks')
     matching.sort((a, b) => b.at.localeCompare(a.at))
   const listed = Math.min(shownOf(selection), mostEmails)
+  const sections =
+    selection.source === 'competitors'
+      ? brandSections(tracked, matching, input.brands ?? {}, selection)
+      : []
+  const competitors = selection.source === 'competitors'
+  const added =
+    competitors && !selection.brand
+      ? matching.filter((i) => i.source === 'import').slice(0, mostEmails)
+      : []
   return {
     owner: input.context.tenantRole === 'owner',
     tracked,
@@ -238,12 +290,109 @@ export function inspirationView(input: InspirationInput): InspirationView {
     brands: distinctNames([...perBrand.values()]).sort((a, b) =>
       a.name.localeCompare(b.name)
     ),
-    emails: matching.slice(0, listed),
-    more: Math.max(0, Math.min(matching.length, mostEmails) - listed),
+    // Your competitors lists its emails brand by brand.
+    emails: competitors
+      ? [...sections.flatMap((s) => s.emails), ...added]
+      : matching.slice(0, listed),
+    more: competitors
+      ? 0
+      : Math.max(0, Math.min(matching.length, mostEmails) - listed),
     total: matching.length,
     followed: [...followed],
+    sections,
+    added,
     unread
   }
+}
+
+/**
+ * One section per followed brand (INS-BRK-001): brands with emails first,
+ * the one that sent most recently first; one brand when the filter names
+ * it. With a search or a kind chosen, a brand with no matching email is
+ * left out. Pure.
+ */
+export function brandSections(
+  tracked: ReferenceLibraryData['tracked'],
+  matching: LibraryItem[],
+  stored: Record<string, StoredBrand>,
+  selection: InspirationSelection
+): BrandSection[] {
+  const filtered = selection.show !== 'all' || !!selection.q
+  const byDomain = new Map<string, LibraryItem[]>()
+  for (const item of matching)
+    if (item.domain && item.source === 'competitor') {
+      const list = byDomain.get(item.domain) ?? []
+      list.push(item)
+      byDomain.set(item.domain, list)
+    }
+  const perBrand = selection.brand ? mostEmails : emailsPerBrand
+  return tracked
+    .filter(
+      (t) => t.domain && (!selection.brand || t.domain === selection.brand)
+    )
+    .map((t) => {
+      const emails = [...(byDomain.get(t.domain) ?? [])].sort((a, b) =>
+        b.at.localeCompare(a.at)
+      )
+      return {
+        domain: t.domain,
+        name: t.label || t.domain,
+        status: t.status,
+        sample: t.sample,
+        logo: stored[t.domain]?.logo ?? null,
+        breakdown: stored[t.domain]?.breakdown ?? null,
+        emails: emails.slice(0, perBrand),
+        total: emails.length
+      }
+    })
+    .filter((s) => !filtered || s.total > 0)
+    .sort(
+      (a, b) =>
+        Number(b.total > 0) - Number(a.total > 0) ||
+        (b.emails[0]?.at ?? '').localeCompare(a.emails[0]?.at ?? '') ||
+        a.name.localeCompare(b.name)
+    )
+}
+
+/**
+ * The followed brands' breakdowns and logos (INS-BRK-001), read with the
+ * member's own session: row-level security returns only brands a
+ * workspace of theirs follows, and only this workspace's are kept.
+ */
+export async function readStoredBrands(
+  db: NonNullable<Awaited<ReturnType<typeof createClient>>>,
+  domains: string[]
+): Promise<Record<string, StoredBrand> | null> {
+  if (!domains.length) return {}
+  const got = await db
+    .from('competitor_breakdowns')
+    .select(
+      'breakdown,source,emails_read,window_days,written_at,logo_url,competitor_captures!inner(domain)'
+    )
+    .in('competitor_captures.domain', domains)
+  if (got.error) return null
+  const out: Record<string, StoredBrand> = {}
+  for (const row of got.data ?? []) {
+    const domain = row.competitor_captures?.domain
+    if (!domain || !domains.includes(domain)) continue
+    const breakdown = storedBreakdown(row.breakdown)
+    out[domain] = {
+      logo:
+        row.logo_url && row.logo_url.startsWith('https://')
+          ? row.logo_url
+          : null,
+      breakdown: breakdown
+        ? {
+            breakdown,
+            source: row.source === 'ai' ? 'ai' : 'facts',
+            emailsRead: row.emails_read,
+            windowDays: row.window_days,
+            writtenAt: row.written_at
+          }
+        : null
+    }
+  }
+  return out
 }
 
 /** Brands sharing a name are told apart by their website. */
@@ -311,12 +460,28 @@ export async function prepareInspiration(
           })
           .catch(() => null)
       : Promise.resolve([])
-  const [readLibrary, suggestions, readNiche, readPicks] = await Promise.all([
-    libraryRead,
-    suggestionsRead,
-    nicheRead,
-    picksRead
-  ])
+  // INS-BRK-001: the followed brands' breakdowns, for Your competitors.
+  const brandsRead =
+    selection.source === 'competitors'
+      ? libraryRead
+          .then((library) =>
+            db && library
+              ? readStoredBrands(
+                  db,
+                  library.tracked.map((t) => t.domain).filter(Boolean)
+                )
+              : null
+          )
+          .catch(() => null)
+      : Promise.resolve({})
+  const [readLibrary, suggestions, readNiche, readPicks, brands] =
+    await Promise.all([
+      libraryRead,
+      suggestionsRead,
+      nicheRead,
+      picksRead,
+      brandsRead
+    ])
   let library = readLibrary,
     niche = readNiche,
     picks = readPicks
@@ -337,7 +502,8 @@ export async function prepareInspiration(
     niche,
     picks,
     selection,
-    observer: observerEnabled()
+    observer: observerEnabled(),
+    brands
   })
   // All-emails browsing filters/searches/sorts before any original download.
   // No off-page original and no other collection is needed for this response.

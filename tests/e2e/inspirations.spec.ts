@@ -21,6 +21,13 @@ async function fitsPhone(page: Page) {
       .filter((el) => {
         const box = el.getBoundingClientRect()
         if (box.width === 0 || el.closest('.sr-only')) return false
+        // INS-BRK-001: a card slid out of a brand's row is reached with
+        // its arrows, not by the page's width.
+        const row = el.closest('ul')
+        if (row && row.scrollWidth > row.clientWidth) {
+          const view = row.getBoundingClientRect()
+          if (box.left >= view.right || box.right <= view.left) return false
+        }
         return box.height < 44 || box.right > innerWidth
       })
       .map((el) => el.textContent?.trim() || el.getAttribute('aria-label')),

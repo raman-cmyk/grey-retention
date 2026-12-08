@@ -1,7 +1,7 @@
 import type { Route } from 'next'
 import { Suspense } from 'react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { ChevronDown, Users } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, Users } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink, buttonClasses } from '@/components/gros/button'
 import { AppPage } from '@/components/gros/nav'
@@ -18,9 +18,11 @@ import {
 import { FollowForm } from './follow-form'
 import { BrowseFilters } from './browse-filters'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
+import { topicNames } from './breakdown'
 import {
   emailsPerPage,
   shownOf,
+  type BrandSection,
   type InspirationSelection,
   type InspirationView
 } from './read-model'
@@ -282,7 +284,7 @@ function EmailsCard({
       ? `Emails from brands${view.niche ? ` in ${view.niche}` : ' in your industry'}. Follow one to use its designs.`
       : selection.source === 'picks'
         ? 'Picked by our team, with a reason for each. Brands like yours come first.'
-        : 'The latest emails from brands you follow, ready to inspire your next campaign.'
+        : 'Each brand you follow: how it runs its emails, then its latest emails.'
   return (
     <section aria-label="Latest emails" className="flex flex-col gap-6">
       <div className="flex flex-col gap-5 rounded-[var(--radius-md)] bg-[var(--white)] p-6">
@@ -363,6 +365,28 @@ function EmailsCard({
             className="mt-4"
           />
         </div>
+      ) : selection.source === 'competitors' &&
+        (view.sections.length || view.added.length) ? (
+        previews ? (
+          <Suspense
+            key={selectionHref(selection)}
+            fallback={
+              <BrandSections view={view} timezone={timezone} galleries={null} />
+            }
+          >
+            <ResolvedSections
+              view={view}
+              timezone={timezone}
+              previews={previews}
+            />
+          </Suspense>
+        ) : (
+          <BrandSections
+            view={view}
+            timezone={timezone}
+            galleries={new Map(view.emails.map((e) => [e.id, e]))}
+          />
+        )
       ) : view.emails.length === 0 ? (
         <EmptyResults view={view} filtered={filtered} />
       ) : (
@@ -407,6 +431,242 @@ function EmailsCard({
         </>
       )}
     </section>
+  )
+}
+
+async function ResolvedSections({
+  view,
+  timezone,
+  previews
+}: {
+  view: InspirationView
+  timezone: string
+  previews: Promise<LibraryItem[]>
+}) {
+  const emails = await previews
+  return (
+    <BrandSections
+      view={view}
+      timezone={timezone}
+      galleries={new Map(emails.map((e) => [e.id, e]))}
+    />
+  )
+}
+
+/** Your competitors (INS-BRK-001): one section per followed brand. */
+function BrandSections({
+  view,
+  timezone,
+  galleries
+}: {
+  view: InspirationView
+  timezone: string
+  /** The emails with their previews, by id; null while they load. */
+  galleries: Map<string, LibraryItem> | null
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      {view.sections.map((section) => (
+        <BrandSectionCard
+          key={section.domain}
+          section={section}
+          view={view}
+          timezone={timezone}
+          emails={
+            galleries
+              ? section.emails.map((e) => galleries.get(e.id) ?? e)
+              : null
+          }
+        />
+      ))}
+      {view.added.length ? (
+        <section
+          aria-labelledby="emails-you-added"
+          className="flex flex-col gap-6 rounded-[var(--radius-md)] bg-[var(--white)] p-6"
+        >
+          <h3 id="emails-you-added" className="type-heading">
+            Emails you added
+          </h3>
+          <EmailGallery
+            row={{
+              label: 'Emails you added',
+              caption:
+                view.added.length === 1
+                  ? '1 email · Newest first'
+                  : `${view.added.length} emails · Newest first`
+            }}
+            items={view.added.map((email) =>
+              galleryItem(email, view, timezone)
+            )}
+          />
+        </section>
+      ) : null}
+    </div>
+  )
+}
+
+function BrandSectionCard({
+  section,
+  view,
+  timezone,
+  emails
+}: {
+  section: BrandSection
+  view: InspirationView
+  timezone: string
+  emails: LibraryItem[] | null
+}) {
+  const { breakdown } = section
+  const headingId = `brand-${section.domain.replace(/[^a-z0-9]/g, '-')}`
+  const facts = [
+    breakdown
+      ? `Last ${breakdown.windowDays} days · ${breakdown.emailsRead === 1 ? '1 email' : `${breakdown.emailsRead} emails`} read`
+      : '',
+    breakdown ? `Updated ${arrived(breakdown.writtenAt, timezone)}` : '',
+    breakdown
+      ? breakdown.source === 'ai'
+        ? 'Written by GROS'
+        : 'Written from the numbers'
+      : ''
+  ].filter(Boolean)
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-6 rounded-[var(--radius-md)] bg-[var(--white)] p-6"
+    >
+      <header className="flex flex-wrap items-center gap-4">
+        <BrandLogo name={section.name} logo={section.logo} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3
+              id={headingId}
+              className="type-heading min-w-0 [overflow-wrap:anywhere]"
+            >
+              {section.name}
+            </h3>
+            {section.sample ? (
+              <span className="type-caption rounded-full bg-[var(--mist)] px-2 py-0.5">
+                Sample
+              </span>
+            ) : null}
+          </div>
+          <a
+            href={`https://${section.domain}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="type-caption inline-flex min-h-11 items-center gap-1 break-all text-[var(--forest)] underline underline-offset-4"
+          >
+            {section.domain}
+            <ArrowUpRight size={14} aria-hidden />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </div>
+        {facts.length ? (
+          <p className="type-caption text-[var(--stone)] xl:shrink-0 xl:text-right">
+            {facts.join(' · ')}
+          </p>
+        ) : null}
+      </header>
+      {breakdown ? (
+        <div className="flex flex-col gap-5">
+          <p className="type-body-strong max-w-4xl text-[1.125rem]">
+            {breakdown.breakdown.headline}
+          </p>
+          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
+            {breakdown.breakdown.points.map((point) => (
+              <div
+                key={point.topic}
+                className={
+                  point.topic === 'takeaway'
+                    ? 'min-w-0 border-l-2 border-[var(--forest)] pl-3'
+                    : 'min-w-0 border-l border-[var(--line)] pl-3'
+                }
+              >
+                <dt className="type-label">{topicNames[point.topic]}</dt>
+                <dd className="type-caption mt-1.5">{point.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : (
+        <p className="type-body text-[var(--stone)]">
+          {section.total > 0
+            ? 'The breakdown of how this brand emails is written once its emails are read. It refreshes every week.'
+            : followWords[section.status] ||
+              'No emails from this brand yet. The breakdown follows its first emails.'}
+        </p>
+      )}
+      {section.total > 0 ? (
+        emails ? (
+          <EmailGallery
+            row={{
+              label: `Latest emails from ${section.name}`,
+              caption: (
+                <span className="flex items-center gap-3">
+                  <span>
+                    {section.emails.length < section.total
+                      ? `Latest ${section.emails.length} of ${section.total} emails`
+                      : section.total === 1
+                        ? '1 email'
+                        : `${section.total} emails`}
+                    {' · Newest first'}
+                  </span>
+                  {section.emails.length < section.total ? (
+                    <Link
+                      scroll={false}
+                      href={choose(view.selection, { brand: section.domain })}
+                      className="text-[var(--forest)] underline underline-offset-4"
+                    >
+                      See all
+                    </Link>
+                  ) : null}
+                </span>
+              )
+            }}
+            items={emails.map((email) => galleryItem(email, view, timezone))}
+          />
+        ) : (
+          <div role="status" aria-label="Loading email previews">
+            <p className="sr-only">Loading email previews…</p>
+            <div
+              aria-hidden
+              className="mt-14 grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-6"
+            >
+              {Array.from(
+                { length: Math.min(6, section.emails.length) },
+                (_, index) => (
+                  <div
+                    key={index}
+                    className="aspect-[2/5] rounded-[var(--radius-md)] bg-[var(--mist)]"
+                  />
+                )
+              )}
+            </div>
+          </div>
+        )
+      ) : null}
+    </section>
+  )
+}
+
+/** The brand's logo as found on its site, else its first letter. */
+function BrandLogo({ name, logo }: { name: string; logo: string | null }) {
+  return (
+    <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--white)]">
+      {logo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the brand's own logo from its site, small and as found
+        <img
+          src={logo}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="max-h-10 max-w-11 object-contain"
+        />
+      ) : (
+        <span aria-hidden className="type-heading text-[var(--stone)]">
+          {name.trim().charAt(0).toUpperCase() || '?'}
+        </span>
+      )}
+    </div>
   )
 }
 
