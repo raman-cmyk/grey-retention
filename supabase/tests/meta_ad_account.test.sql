@@ -82,7 +82,9 @@ select lives_ok($$ select public.begin_meta_oauth('00000000-0000-4000-8000-00000
   '00000000-0000-4000-8000-000000000004', repeat('d', 64)) $$, 'three sign-ins in ten minutes');
 select throws_ok($$ select public.begin_meta_oauth('00000000-0000-4000-8000-000000000102',
   '00000000-0000-4000-8000-000000000004', repeat('e', 64)) $$, 'PT409', null, 'but not a fourth');
+reset role;
 update public.meta_oauth_sessions set expires_at = now() - interval '1 second' where state_hash = repeat('b', 64);
+select pg_temp.as_service();
 select is(public.consume_meta_oauth('00000000-0000-4000-8000-000000000102',
   '00000000-0000-4000-8000-000000000004', repeat('b', 64)), false, 'an expired sign-in cannot be finished');
 select lives_ok($$ select public.save_meta_connection('00000000-0000-4000-8000-000000000102',
@@ -93,9 +95,11 @@ select is(public.read_meta_connection('00000000-0000-4000-8000-000000000102')->>
 select is((public.choose_meta_ad_account('00000000-0000-4000-8000-000000000102',
   '00000000-0000-4000-8000-000000000004', '987654321', 'North Studio', 'USD') is not null), true,
   'choosing the ad account queues an ads read');
+reset role;
 select is((select input->>'mode' from public.job_runs where tenant_id = '00000000-0000-4000-8000-000000000102'
     and idempotency_key like 'brand.read_ads:live:north-studio.com:meta:987654321:%'), 'live',
   'the read is a live read of the brand''s website domain');
+select pg_temp.as_service();
 select throws_ok($$ select pg_temp.record(current_setting('test.model'), 'model', 'done') $$, '23514', null,
   'only code states results');
 select lives_ok($$ select pg_temp.record(current_setting('test.after')) $$,

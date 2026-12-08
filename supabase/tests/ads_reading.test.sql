@@ -156,7 +156,7 @@ select is((select status||'/'||(checkpoint->>'state')||'/'||(checkpoint->>'ads')
 select is(pg_temp.current_ads(),2,'its findings are current');
 reset role;
 select throws_ok($$insert into public.brand_findings(tenant_id,run_id,source,topic,statement,evidence,confidence,pass)
-  values ('00000000-0000-4000-8000-000000000101',current_setting('test.job')::uuid,'ads','performance','What made money.',
+  values ('00000000-0000-4000-8000-000000000101',current_setting('test.job')::uuid,'ads','review_theme','What customers say.',
     '{"ref":"x"}',0.5,'sample')$$,'23514',
   'new row for relation "brand_findings" violates check constraint "brand_findings_ads_topics"','ads state only what ads can');
 
