@@ -4,8 +4,8 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## Published privacy policy
 
-| Task            | Owner       | Status | Scope                                                                                                                         |
-| --------------- | ----------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Task            | Owner       | Status | Scope                                                                                                                        |
+| --------------- | ----------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | PRIVACY-PUBLISH | Claude Code | review | Publish the Privacy Policy at `/privacy` with owner-delegated defaults and a Meta ad account section, for Meta's App Review. |
 
 ### 2026-12-08 — PRIVACY-PUBLISH — Published privacy policy
