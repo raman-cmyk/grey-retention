@@ -51,6 +51,11 @@ export type Known = {
     lifestyle: KnownImage[]
     customer: KnownImage[]
   }
+  /**
+   * IMG-CUT-001: products cut out of their photos by the app's own worker
+   * (see-through PNGs), and how many photos still wait or gave none.
+   */
+  cutouts: { images: KnownImage[]; waiting: number; failed: number }
   facts: KnownFact[]
   /** The owner's biggest discount in percent; null when not set. */
   maxDiscount: number | null
@@ -66,6 +71,7 @@ export const emptyKnown: Known = {
   catalog: null,
   products: [],
   images: { product: [], lifestyle: [], customer: [] },
+  cutouts: { images: [], waiting: 0, failed: 0 },
   facts: [],
   maxDiscount: null,
   codes: [],

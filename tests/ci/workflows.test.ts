@@ -55,6 +55,9 @@ const noJourneyEffect = [
   'scripts/github/**',
   'scripts/*.test.ts',
   'scripts/*.d.mts',
+  // IMG-CUT-001: run only by the cut-out worker on its own runner.
+  'scripts/cutout.py',
+  'scripts/cutout-requirements.txt',
   'eslint.config.mjs',
   'vitest.config.ts',
   'vitest.setup.ts',

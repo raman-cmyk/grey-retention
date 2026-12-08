@@ -450,7 +450,49 @@ describe('BrandScreen', () => {
       'No photos from customer reviews found yet.'
     )
     expect(card('Cut-outs')).toHaveTextContent(
-      'GROS cannot cut products out of their photos yet.'
+      'No cut-outs yet. GROS cuts each product out of its photo by itself'
+    )
+    cleanup()
+    // IMG-CUT-001: the cut-outs made, and how many photos still wait.
+    render(
+      <BrandScreen
+        view={view({
+          known: {
+            ...known,
+            cutouts: {
+              images: [
+                {
+                  url: 'https://db.test/cut/1.png?token=t',
+                  alt: 'Field jacket'
+                }
+              ],
+              waiting: 3,
+              failed: 1
+            }
+          }
+        })}
+        tab="images"
+      />
+    )
+    const cut = card('Cut-outs')
+    expect(cut).toHaveTextContent(
+      '1 image · 3 waiting · 1 with no product to cut out'
+    )
+    expect(within(cut).getByAltText('Field jacket')).toHaveAttribute(
+      'src',
+      'https://db.test/cut/1.png?token=t'
+    )
+    cleanup()
+    render(
+      <BrandScreen
+        view={view({
+          known: { ...known, cutouts: { images: [], waiting: 2, failed: 0 } }
+        })}
+        tab="images"
+      />
+    )
+    expect(card('Cut-outs')).toHaveTextContent(
+      'GROS is cutting your products out of their photos.'
     )
     expect(
       screen.getByRole('link', { name: 'Your own uploads' })

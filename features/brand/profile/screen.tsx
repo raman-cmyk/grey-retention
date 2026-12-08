@@ -680,12 +680,7 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
           )}
         </Section>
       ))}
-      <Section title="Cut-outs" note="0 images">
-        <Quiet>
-          {assistant} cannot cut products out of their photos yet. This needs an
-          image service, which is not connected.
-        </Quiet>
-      </Section>
+      <Cutouts known={known} assistant={assistant} count={count} />
       <p className="type-body px-[var(--space-2)] text-[var(--stone)]">
         {assistant} finds these on your website, in your Klaviyo catalog and in
         reviews.{' '}
@@ -694,6 +689,52 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
         </NavigationLink>
       </p>
     </>
+  )
+}
+
+/**
+ * IMG-CUT-001: the products cut out of their photos (see-through PNGs),
+ * each shown whole on mist. Says plainly how many photos still wait and
+ * how many gave no cut-out.
+ */
+function Cutouts({
+  known,
+  assistant,
+  count
+}: {
+  known: Known
+  assistant: string
+  count: (n: number) => string
+}) {
+  const { images, waiting, failed } = known.cutouts
+  const note = [
+    count(images.length),
+    waiting ? `${number(waiting)} waiting` : '',
+    failed ? `${number(failed)} with no product to cut out` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <Section title="Cut-outs" note={note} id="cutouts">
+      {images.length ? (
+        <ul className="grid grid-cols-6 gap-[var(--space-3)]">
+          {images.map((image) => (
+            <li
+              key={image.url}
+              className="aspect-square overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)] p-[var(--space-3)]"
+            >
+              <Picture image={image} className="size-full object-contain" />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Quiet>
+          {waiting
+            ? `${assistant} is cutting your products out of their photos. The first ones show here within the hour.`
+            : `No cut-outs yet. ${assistant} cuts each product out of its photo by itself, once your Klaviyo catalog is synced.`}
+        </Quiet>
+      )}
+    </Section>
   )
 }
 
