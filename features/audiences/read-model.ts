@@ -1,57 +1,23 @@
 import 'server-only'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { klaviyoData, type KlaviyoData } from '@/features/klaviyo/data/reader'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { klaviyoMode } from '@/features/klaviyo/connections/live-klaviyo'
 import { sourceLine } from '@/features/klaviyo/detail/source'
 import { validTimezone } from '@/lib/brand-time'
-
-/**
- * Audiences (master handoff section 11, basic part): the store's Klaviyo
- * segments and lists with their sizes, each opening its own page. Read
- * through the Klaviyo reader for the signed-in member's workspace (sample
- * data in this version, said plainly). Building a segment from chat text
- * and exposure per customer come later.
- */
-export type AudienceRow = {
-  id: string
-  name: string
-  people: number
-  /** Segments: the rules in plain words; lists: how people join. */
-  detail: string
-  /** A starred segment (the owner's own mark in Klaviyo) comes first. */
-  starred: boolean
-  /** A segment Klaviyo keeps up to date. */
-  active: boolean
-}
-
-export type AudiencesView =
-  | {
-      state: 'ready'
-      /** Where the numbers come from (sample data today), said once. */
-      source: string
-      segments: AudienceRow[]
-      lists: AudienceRow[]
-    }
-  /** Klaviyo was never connected, or was disconnected. */
-  | { state: 'not_connected' }
-  /** The saved key stopped working (expired or refused). */
-  | { state: 'reconnect' }
-  /**
-   * The audiences could not be read: the reason, in the owner's words, and
-   * whether trying again can help (a failed read can; this version's live
-   * mode, which has no Klaviyo reader yet, cannot).
-   */
-  | { state: 'unavailable'; reason: string; retry: boolean }
-
-const byPeople = (a: AudienceRow, b: AudienceRow) =>
-  Number(b.starred) - Number(a.starred) ||
-  b.people - a.people ||
-  a.name.localeCompare(b.name)
-
-/** Klaviyo's rule text without its closing full stop (it sits in a row). */
-const phrase = (text: string) => text.trim().replace(/\.+$/, '')
+import { getServerEnvironment } from '@/lib/env/server'
+import type { Database } from '@/lib/supabase/database.types'
+import { createClient } from '@/lib/supabase/server'
+import { buildInsights } from './insights'
+import { insightsDb } from './insights-db'
+import { sampleCustomerData } from './insights-sample'
+import { storedInsights, type StoredInsights } from './stored'
 
 /** Why Klaviyo's audiences cannot be shown (Audiences and their pages). */
-export type AudiencesProblem = Exclude<AudiencesView, { state: 'ready' }>
+export type AudiencesProblem = Exclude<
+  AudiencesView,
+  { state: 'ready' } | { state: 'reading' }
+>
 
 /**
  * Why Klaviyo data that is not readable cannot be shown: the same answer on
@@ -76,47 +42,148 @@ export function audiencesProblem(
   return { state: 'unavailable', reason: sourceLine(data, now), retry: false }
 }
 
-/** The view from the Klaviyo data. Pure, for tests. */
-export function audiencesView(data: KlaviyoData, now: Date): AudiencesView {
-  if (data.state !== 'sample') return audiencesProblem(data, now)
-  const snapshot = data.snapshot
+/**
+ * Audiences (AUD-INSIGHTS-001): what the store's Klaviyo data says about
+ * its customers, with segment ideas to try and to leave out. Live
+ * workspaces show the newest stored read (worked out after a page view,
+ * at most every 12 hours); sample workspaces show made-up numbers, said
+ * plainly on the page.
+ */
+export type AudiencesView =
+  | {
+      state: 'ready'
+      /** Made-up numbers (fake adapters or a sample connection). */
+      sample: boolean
+      insights: StoredInsights
+      /** A newer read is under way. */
+      refreshing: boolean
+      /** Why the newest read failed, when the numbers shown are older. */
+      stale?: string
+    }
+  /** The first read is under way: nothing stored yet. */
+  | { state: 'reading' }
+  /** Klaviyo was never connected, or was disconnected. */
+  | { state: 'not_connected' }
+  /** The saved key stopped working (expired or refused). */
+  | { state: 'reconnect' }
+  /**
+   * The audiences could not be read: the reason, in the owner's words, and
+   * whether trying again can help.
+   */
+  | { state: 'unavailable'; reason: string; retry: boolean }
+
+type Db = SupabaseClient<Database>
+
+const failureWords: Record<string, { reason: string; retry: boolean }> = {
+  missing_scope: {
+    reason:
+      'Your Klaviyo key cannot read events, segments or lists. Give the key read access to Events, Metrics, Segments and Lists in Klaviyo.',
+    retry: false
+  },
+  rate_limited: {
+    reason: 'Klaviyo asked GROS to slow down.',
+    retry: true
+  }
+}
+
+/** The page's view from the stored row (live workspaces). Pure, for tests. */
+export function liveView(
+  row: {
+    insights: unknown
+    reading_since: string | null
+    failure: string | null
+  } | null,
+  now: Date
+): AudiencesView {
+  const stored = storedInsights(row?.insights)
+  const since = row?.reading_since ? Date.parse(row.reading_since) : NaN
+  const reading = now.getTime() - since < 3 * 60_000
+  const failed = row?.failure
+    ? row.failure === 'bad_key'
+      ? 'Your Klaviyo key stopped working: reconnect it in Settings.'
+      : (failureWords[row.failure]?.reason ??
+        'The last read from Klaviyo failed.')
+    : null
+  if (stored)
+    return {
+      state: 'ready',
+      sample: false,
+      insights: stored,
+      refreshing: reading,
+      ...(failed && !reading ? { stale: failed } : {})
+    }
+  if (reading || (!row?.failure && !row?.reading_since))
+    return { state: 'reading' }
+  if (row?.failure === 'bad_key') return { state: 'reconnect' }
+  // A read that never finished (its 3 minutes are over), or that failed.
+  return {
+    state: 'unavailable',
+    ...(row?.failure && failureWords[row.failure]
+      ? failureWords[row.failure]!
+      : { reason: 'Klaviyo could not be read just now.', retry: true })
+  }
+}
+
+/** The sample view (fake adapters, or a sample connection). */
+export function sampleView(now: Date): AudiencesView {
+  const data = sampleCustomerData(now.getTime())
   return {
     state: 'ready',
-    source: sourceLine(data, now),
-    segments: snapshot.segments
-      .map((s) => ({
-        id: s.id,
-        name: s.name,
-        people: s.profileCount,
-        detail: phrase(s.rules),
-        starred: s.starred,
-        active: s.active
-      }))
-      .sort(byPeople),
-    lists: snapshot.lists
-      .map((l) => ({
-        id: l.id,
-        name: l.name,
-        people: l.profileCount,
-        detail: l.optIn === 'double' ? 'Double opt-in' : 'Single opt-in',
-        starred: false,
-        active: true
-      }))
-      .sort(byPeople)
+    sample: true,
+    insights: buildInsights(data)!,
+    refreshing: false
   }
 }
 
 /** Audiences for the signed-in member's workspace. */
 export async function audiencesReadModel(
   context: ClientRequestContext,
-  now = new Date()
+  now = new Date(),
+  env: NodeJS.ProcessEnv = process.env
 ): Promise<AudiencesView> {
-  const timezone = validTimezone(context.timezone)
   try {
-    return audiencesView(
-      await klaviyoData(context.tenantId, timezone, now.getTime()),
-      now
-    )
+    if (getServerEnvironment().ADAPTER_MODE !== 'real') {
+      const data = await klaviyoData(
+        context.tenantId,
+        validTimezone(context.timezone),
+        now.getTime()
+      )
+      return data.state === 'sample'
+        ? sampleView(now)
+        : audiencesProblem(data, now)
+    }
+    const db: Db | null = await createClient()
+    if (!db)
+      return {
+        state: 'unavailable',
+        reason: 'The audiences could not be read just now.',
+        retry: true
+      }
+    const connection = await db
+      .from('workspace_connections')
+      .select('mode,status')
+      .eq('tenant_id', context.tenantId)
+      .eq('provider', 'klaviyo')
+      .maybeSingle()
+    if (connection.error) throw connection.error
+    const status = connection.data?.status
+    if (status === 'expired' || status === 'error')
+      return { state: 'reconnect' }
+    if (status !== 'connected') return { state: 'not_connected' }
+    if (connection.data!.mode !== 'live') return sampleView(now)
+    if (klaviyoMode(env) !== 'live')
+      return {
+        state: 'unavailable',
+        reason: 'Reading live Klaviyo data is switched off for GROS right now.',
+        retry: false
+      }
+    const row = await insightsDb(db)
+      .from('customer_insights')
+      .select('insights,reading_since,failure')
+      .eq('tenant_id', context.tenantId)
+      .maybeSingle()
+    if (row.error) throw row.error
+    return liveView(row.data, now)
   } catch {
     return {
       state: 'unavailable',

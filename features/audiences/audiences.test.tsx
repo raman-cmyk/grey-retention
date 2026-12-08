@@ -3,290 +3,306 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-const mocks = vi.hoisted(() => ({ klaviyoData: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  klaviyoData: vi.fn(),
+  env: { ADAPTER_MODE: 'fake' as 'fake' | 'real' },
+  db: null as unknown
+}))
 vi.mock('@/features/klaviyo/data/reader', () => ({
   klaviyoData: mocks.klaviyoData
+}))
+vi.mock('@/lib/env/server', () => ({
+  getServerEnvironment: () => mocks.env
+}))
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => mocks.db
 }))
 
 import AudiencesError from '@/app/(gros)/audiences/error'
 import AudiencesLoading from '@/app/(gros)/audiences/loading'
-import type { KlaviyoData } from '@/features/klaviyo/data/reader'
-import { audiencesReadModel, audiencesView } from './read-model'
-import { AudiencesScreen } from './screen'
+import { buildInsights } from './insights'
+import { sampleCustomerData } from './insights-sample'
+import {
+  audiencesReadModel,
+  liveView,
+  sampleView,
+  type AudiencesView
+} from './read-model'
+import { AudiencesScreen, audienceTab } from './screen'
 
 afterEach(cleanup)
-const now = new Date('2026-11-16T15:00:00Z')
+const now = new Date('2026-12-07T15:00:00Z')
+const context = {
+  tenantId: '00000000-0000-4000-8000-000000000101',
+  timezone: 'UTC',
+  tenantRole: 'owner'
+} as never
 
-const segment = (
-  id: string,
-  name: string,
-  profileCount: number,
-  extra: Record<string, unknown> = {}
-) => ({
-  id,
-  name,
-  profileCount,
-  starred: false,
-  active: true,
-  rules: 'Bought in the last 90 days',
-  definition: {},
-  created: '2026-01-01T00:00:00Z',
-  updated: '2026-11-01T00:00:00Z',
-  ...extra
+const live = (): AudiencesView => ({
+  state: 'ready',
+  sample: false,
+  insights: buildInsights(sampleCustomerData(now.getTime()))!,
+  refreshing: false
 })
 
-const sample = (): KlaviyoData =>
-  ({
-    state: 'sample',
-    shopify: 'missing',
-    snapshot: {
-      syncedAt: null,
-      segments: [
-        segment('SEGa', 'Engaged', 900),
-        segment('SEGb', 'VIP', 120, { starred: true }),
-        segment('SEGc', 'Lapsed', 4000, { active: false })
-      ],
-      lists: [
-        {
-          id: 'LSTa',
-          name: 'Newsletter',
-          optIn: 'double',
-          profileCount: 5000,
-          created: '2026-01-01T00:00:00Z',
-          updated: '2026-11-01T00:00:00Z'
-        },
-        {
-          id: 'LSTb',
-          name: 'Popup',
-          optIn: 'single',
-          profileCount: 1,
-          created: '2026-01-01T00:00:00Z',
-          updated: '2026-11-01T00:00:00Z'
-        }
-      ]
+/** A fake member client answering the connection and the stored read. */
+function memberDb(
+  connection: Record<string, unknown> | null,
+  row: Record<string, unknown> | null
+) {
+  return {
+    from: (table: string) => {
+      const answer = {
+        data: table === 'workspace_connections' ? connection : row,
+        error: null
+      }
+      const chain = {
+        select: () => chain,
+        eq: () => chain,
+        maybeSingle: async () => answer
+      }
+      return chain
     }
-  }) as unknown as KlaviyoData
+  }
+}
 
-describe('audiencesView (UI-AUDa)', () => {
-  it('lists segments (starred first, then the biggest) and lists with their sizes', () => {
-    const view = audiencesView(sample(), now)
-    if (view.state !== 'ready') throw new Error(view.state)
-    expect(
-      view.segments.map((s) => [s.name, s.people, s.active, s.starred])
-    ).toEqual([
-      ['VIP', 120, true, true],
-      ['Lapsed', 4000, false, false],
-      ['Engaged', 900, true, false]
-    ])
-    // Klaviyo's rule sentence sits in a row: no closing full stop.
-    expect(view.segments[0]!.detail).toBe('Bought in the last 90 days')
-    expect(view.lists.map((l) => [l.name, l.detail])).toEqual([
-      ['Newsletter', 'Double opt-in'],
-      ['Popup', 'Single opt-in']
-    ])
-    expect(view.source).toMatch(/^Sample Klaviyo data/)
+describe('Audiences read model (AUD-INSIGHTS-001)', () => {
+  it('shows sample insights, said plainly, while the adapters are fake', async () => {
+    mocks.env.ADAPTER_MODE = 'fake'
+    mocks.klaviyoData.mockResolvedValue({ state: 'sample', snapshot: {} })
+    const view = await audiencesReadModel(context, now)
+    expect(view).toMatchObject({ state: 'ready', sample: true })
   })
 
-  it('tells not connected, a key that stopped working and an unreadable connection apart', () => {
-    for (const reason of ['missing', 'disconnected'] as const)
-      expect(audiencesView({ state: 'not_connected', reason }, now)).toEqual({
-        state: 'not_connected'
-      })
-    for (const reason of ['expired', 'error'] as const)
-      expect(audiencesView({ state: 'not_connected', reason }, now)).toEqual({
-        state: 'reconnect'
-      })
-    // A connection that could not be checked is never "connect Klaviyo".
-    expect(
-      audiencesView({ state: 'not_connected', reason: 'unknown' }, now)
-    ).toEqual({
-      state: 'unavailable',
-      reason: "We couldn't check the Klaviyo connection.",
-      retry: true
-    })
-    // The live mode has no Klaviyo reader yet: trying again cannot help.
-    expect(audiencesView({ state: 'unavailable' }, now)).toEqual({
-      state: 'unavailable',
-      reason: "Klaviyo numbers aren't available in this version yet.",
-      retry: false
-    })
-  })
-
-  it('reads for the session’s workspace and survives a failed read', async () => {
-    mocks.klaviyoData.mockResolvedValue(sample())
-    const context = {
-      kind: 'client' as const,
-      userId: 'u',
-      tenantId: 'tenant-1',
-      tenantRole: 'staff' as const,
-      tenantName: 'Cedar Lane',
-      tenantSlug: 'cedar-lane',
-      timezone: 'Not/AZone'
-    }
-    expect((await audiencesReadModel(context, now)).state).toBe('ready')
-    // A timezone that is not one falls back instead of failing the page.
-    expect(mocks.klaviyoData).toHaveBeenCalledWith(
-      'tenant-1',
-      'UTC',
-      now.getTime()
+  it('reads the stored read of a live workspace, and says when the first read is under way', async () => {
+    mocks.env.ADAPTER_MODE = 'real'
+    const stored = buildInsights(sampleCustomerData(now.getTime()))
+    mocks.db = memberDb(
+      { mode: 'live', status: 'connected' },
+      { insights: stored, reading_since: null, failure: null }
     )
-    mocks.klaviyoData.mockRejectedValue(new Error('down'))
+    expect(
+      await audiencesReadModel(context, now, { KLAVIYO_MODE: 'live' } as never)
+    ).toMatchObject({ state: 'ready', sample: false, refreshing: false })
+    mocks.db = memberDb({ mode: 'live', status: 'connected' }, null)
+    expect(
+      await audiencesReadModel(context, now, { KLAVIYO_MODE: 'live' } as never)
+    ).toEqual({ state: 'reading' })
+    // The owner's switch off: never a sample shown as his own data.
+    expect(
+      await audiencesReadModel(context, now, {
+        KLAVIYO_MODE: 'sample'
+      } as never)
+    ).toMatchObject({ state: 'unavailable', retry: false })
+  })
+
+  it('tells not connected, a key that stopped working and a sample connection apart', async () => {
+    mocks.env.ADAPTER_MODE = 'real'
+    mocks.db = memberDb(null, null)
     expect(await audiencesReadModel(context, now)).toEqual({
-      state: 'unavailable',
-      reason: 'The audiences could not be read just now.',
-      retry: true
+      state: 'not_connected'
     })
+    mocks.db = memberDb({ mode: 'live', status: 'expired' }, null)
+    expect(await audiencesReadModel(context, now)).toEqual({
+      state: 'reconnect'
+    })
+    mocks.db = memberDb({ mode: 'fixture', status: 'connected' }, null)
+    expect(await audiencesReadModel(context, now)).toMatchObject({
+      state: 'ready',
+      sample: true
+    })
+  })
+
+  it('maps a failed read to what the owner can do', () => {
+    expect(
+      liveView({ insights: null, reading_since: null, failure: 'bad_key' }, now)
+    ).toEqual({ state: 'reconnect' })
+    expect(
+      liveView(
+        { insights: null, reading_since: null, failure: 'missing_scope' },
+        now
+      )
+    ).toMatchObject({ state: 'unavailable', retry: false })
+    // A read under way after a failure: wait for it.
+    expect(
+      liveView(
+        {
+          insights: null,
+          reading_since: new Date(now.getTime() - 60_000).toISOString(),
+          failure: 'unavailable'
+        },
+        now
+      )
+    ).toEqual({ state: 'reading' })
+    // A read that never finished: try again, never "reading" for ever.
+    expect(
+      liveView(
+        {
+          insights: null,
+          reading_since: new Date(now.getTime() - 10 * 60_000).toISOString(),
+          failure: null
+        },
+        now
+      )
+    ).toMatchObject({ state: 'unavailable', retry: true })
+    // Older numbers stay, with why the newest read failed.
+    expect(
+      liveView(
+        {
+          insights: buildInsights(sampleCustomerData(now.getTime())),
+          reading_since: null,
+          failure: 'missing_scope'
+        },
+        now
+      )
+    ).toMatchObject({
+      state: 'ready',
+      stale: expect.stringContaining('Klaviyo key')
+    })
+    // A stored read in a shape this version does not know is not shown.
+    expect(
+      liveView({ insights: { v: 2 }, reading_since: null, failure: null }, now)
+    ).toEqual({ state: 'reading' })
   })
 })
 
-describe('Audiences screen (UI-AUDa)', () => {
-  it('shows segments and lists, each opening its own page, with Audiences current', () => {
-    render(<AudiencesScreen view={audiencesView(sample(), now)} owner />)
-    expect(
-      within(screen.getByRole('navigation', { name: 'Main' })).getByRole(
-        'link',
-        { name: 'Audiences' }
-      )
-    ).toHaveAttribute('aria-current', 'page')
-    // Where the numbers come from, on each card (BRAND rule 1).
-    expect(screen.getAllByText(/Sample Klaviyo data/)).toHaveLength(2)
-    const segments = screen.getByRole('region', { name: 'Segments' })
-    const [vip, lapsed] = within(segments).getAllByRole('listitem')
-    expect(vip).toHaveTextContent(
-      'Starred · 120 people · Bought in the last 90 days'
-    )
-    expect(within(vip!).getByRole('link', { name: 'Open' })).toHaveAttribute(
-      'href',
-      '/audiences/segments/SEGb'
-    )
-    expect(lapsed).toHaveTextContent(
-      '4,000 people · Bought in the last 90 days · Not kept up to date'
-    )
-    expect(lapsed).not.toHaveTextContent('Starred')
-    const lists = screen.getByRole('region', { name: 'Lists' })
-    expect(lists).toHaveTextContent('5,000 people · Double opt-in')
-    expect(lists).toHaveTextContent('1 person · Single opt-in')
-    expect(
-      within(lists).getAllByRole('link', { name: 'Open' })[0]
-    ).toHaveAttribute('href', '/audiences/lists/LSTa')
+describe('Audiences screen (AUD-INSIGHTS-001)', () => {
+  it('shows the customers: the five numbers, the step-up, groups, cohorts and products', () => {
+    render(<AudiencesScreen view={live()} owner now={now} />)
+    for (const label of [
+      'Customers',
+      'Lifetime value',
+      'Repeat rate',
+      'Average order',
+      'Time to 2nd order'
+    ])
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0)
+    for (const title of [
+      'Your customers',
+      'When they come back',
+      'Customer groups',
+      'Back for a second order, by month of first order',
+      'First product, and who comes back',
+      'Orders per customer'
+    ])
+      expect(screen.getByRole('heading', { name: title })).toBeVisible()
+    expect(screen.getByText('Champions')).toBeVisible()
+    expect(screen.getByText(/Read from Klaviyo/)).toBeVisible()
+    expect(screen.queryByText(/Sample data/)).toBeNull()
   })
 
-  it('says when Klaviyo has no segments or lists', () => {
-    render(
-      <AudiencesScreen
-        view={{ state: 'ready', source: 'Sample.', segments: [], lists: [] }}
-        owner
-      />
+  it('labels sample numbers as sample data', () => {
+    render(<AudiencesScreen view={sampleView(now)} owner now={now} />)
+    expect(screen.getByText(/Sample data, made up/)).toBeVisible()
+  })
+
+  it('shows segment ideas with their reasons and sizes, and never offers to create them', () => {
+    render(<AudiencesScreen view={live()} owner tab="segments" now={now} />)
+    expect(
+      screen.getByRole('heading', { name: 'Segments worth trying' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('heading', { name: 'Segments to leave out' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('heading', { name: 'Due for a second order' })
+    ).toBeVisible()
+    expect(screen.getAllByText(/^Who: /).length).toBeGreaterThan(3)
+    expect(
+      screen.getAllByText(/fewer emails each campaign/).length
+    ).toBeGreaterThan(0)
+    expect(screen.getByText('Newsletter')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /create/i })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Segments' })).toHaveAttribute(
+      'aria-current',
+      'page'
     )
-    expect(screen.getByRole('region', { name: 'Segments' })).toHaveTextContent(
-      'No segments in Klaviyo yet.'
-    )
-    expect(screen.getByRole('region', { name: 'Lists' })).toHaveTextContent(
-      'No lists in Klaviyo yet.'
+  })
+
+  it('opens the tab the address names, Customers for anything else', () => {
+    expect(audienceTab('segments')).toBe('segments')
+    expect(audienceTab(['segments'])).toBe('segments')
+    expect(audienceTab('other')).toBe('customers')
+    expect(audienceTab(undefined)).toBe('customers')
+  })
+
+  it('says when a store has no orders, and still shows its segments', () => {
+    const view: AudiencesView = {
+      state: 'ready',
+      sample: false,
+      refreshing: false,
+      insights: {
+        v: 1,
+        empty: true,
+        readAt: now.toISOString(),
+        segments: [
+          {
+            id: 'S1',
+            name: 'Everyone',
+            people: 40,
+            active: true,
+            starred: false
+          }
+        ],
+        lists: []
+      }
+    }
+    render(<AudiencesScreen view={view} owner now={now} />)
+    expect(
+      screen.getByRole('heading', { name: 'No orders in Klaviyo yet' })
+    ).toBeVisible()
+    cleanup()
+    render(<AudiencesScreen view={view} owner tab="segments" now={now} />)
+    expect(screen.getByText('Everyone')).toBeVisible()
+    expect(screen.getByText('No lists in Klaviyo yet.')).toBeVisible()
+  })
+
+  it('says the first read is under way, with Refresh', () => {
+    render(<AudiencesScreen view={{ state: 'reading' }} owner now={now} />)
+    expect(
+      screen.getByRole('heading', { name: 'Reading your customers' })
+    ).toBeVisible()
+    expect(screen.getByText(/Nothing is changed in Klaviyo/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Refresh' })).toHaveAttribute(
+      'href',
+      '/audiences'
     )
   })
 
   it('sends the owner to connect Klaviyo; staff are told who does it', () => {
-    render(<AudiencesScreen view={{ state: 'not_connected' }} owner />)
-    expect(
-      screen.getByRole('heading', { name: 'Klaviyo not connected' })
-    ).toBeInTheDocument()
+    render(
+      <AudiencesScreen view={{ state: 'not_connected' }} owner now={now} />
+    )
     expect(
       screen.getByRole('link', { name: 'Connect Klaviyo' })
     ).toHaveAttribute('href', '/settings#klaviyo')
     cleanup()
-    render(<AudiencesScreen view={{ state: 'not_connected' }} owner={false} />)
-    expect(screen.queryByRole('link', { name: 'Connect Klaviyo' })).toBeNull()
-    // The same words for staff, who are told who connects it instead.
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Klaviyo not connected' })
-    ).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Klaviyo' })).toHaveTextContent(
-      'The store’s owner connects Klaviyo.'
-    )
-  })
-
-  it('asks the owner to reconnect a key that stopped working', () => {
-    render(<AudiencesScreen view={{ state: 'reconnect' }} owner />)
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Klaviyo key stopped working'
-    )
-    expect(screen.getByRole('link', { name: 'Reconnect' })).toHaveAttribute(
-      'href',
-      '/settings#klaviyo'
-    )
-    cleanup()
-    render(<AudiencesScreen view={{ state: 'reconnect' }} owner={false} />)
-    expect(screen.queryByRole('link', { name: 'Reconnect' })).toBeNull()
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'The store’s owner reconnects Klaviyo'
-    )
-  })
-
-  it('says why the audiences could not be read, with Try again', () => {
     render(
       <AudiencesScreen
-        view={{
-          state: 'unavailable',
-          reason: 'The audiences could not be read just now.',
-          retry: true
-        }}
+        view={{ state: 'not_connected' }}
         owner={false}
+        now={now}
       />
     )
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Audiences could not be readThe audiences could not be read just now. Try again in a minute.'
+    expect(screen.getByText(/The store’s owner connects Klaviyo/)).toBeVisible()
+  })
+
+  it('says why the audiences could not be read, with Try again when it helps', () => {
+    render(
+      <AudiencesScreen
+        view={{ state: 'unavailable', reason: 'Klaviyo is slow.', retry: true }}
+        owner
+        now={now}
+      />
     )
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute(
       'href',
       '/audiences'
     )
-    cleanup()
-    // Nothing to try again for: no Try again, no "in a minute".
-    render(
-      <AudiencesScreen
-        view={{
-          state: 'unavailable',
-          reason: "Klaviyo numbers aren't available in this version yet.",
-          retry: false
-        }}
-        owner
-      />
-    )
-    expect(screen.getByRole('alert')).not.toHaveTextContent('Try again')
-    expect(screen.queryByRole('link', { name: 'Try again' })).toBeNull()
   })
 })
 
 describe('Audiences states (UI-AUDb)', () => {
-  it('shows a long segment name and its rules whole, for the owner and staff', () => {
-    const name = 'Bought twice in the spring sale and opened every email since'
-    const rules =
-      'Placed an order at least twice in the last 90 days and opened an email in the last 30 days'
-    const data = sample()
-    if (data.state !== 'sample') throw new Error(data.state)
-    data.snapshot.segments.push(segment('SEGlong', name, 99_999, { rules }))
-    for (const owner of [true, false]) {
-      render(<AudiencesScreen view={audiencesView(data, now)} owner={owner} />)
-      const row = within(
-        screen.getByRole('region', { name: 'Segments' })
-      ).getByText(name)
-      // Never cut to one line: a phone shows every word.
-      expect(row).not.toHaveClass('truncate')
-      expect(row).toHaveClass('break-words')
-      const details = screen.getByText(
-        `99,999 people · ${rules.replace(/\.$/, '')}`
-      )
-      expect(details).not.toHaveClass('truncate')
-      expect(details).toHaveClass('break-words')
-      // Opening a segment is for everyone who can see it.
-      expect(
-        screen.getAllByRole('link', { name: 'Open' }).length
-      ).toBeGreaterThan(0)
-      cleanup()
-    }
-  })
-
   it('opens on the loading page: the bar with Audiences current, its words, busy, and no main', () => {
     const { container } = render(<AudiencesLoading />)
     expect(
