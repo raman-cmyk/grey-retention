@@ -15,7 +15,7 @@ import {
 
 /**
  * DST-002b (part a): the reference email for Copy and Remix, picked from
- * the Inspiration inbox, and what the Section planner and the Art director
+ * the Competitor inbox, and what the Section planner and the Art director
  * take from it. Code only: the inbox's tagged sections (INB-003, CI-001)
  * are read by the build's worker (they are not a member's to read), and
  * this module turns them into the layout Copy follows (`CompetitorLayout`)
@@ -295,7 +295,7 @@ export function rankReferences(
   if (!shown.length)
     return {
       picks: [],
-      reason: `No email from the brands you follow is in the Inspiration inbox yet${scratch}`
+      reason: `No email from the brands you follow is in the Competitor inbox yet${scratch}`
     }
   const sharing = shown
     .map((e) => ({
@@ -369,7 +369,7 @@ const chosenUnfitWords: Record<Unfit, string> = {
 }
 
 /**
- * UI-USE: the inspiration email the owner chose on Inspiration ("Use this
+ * UI-USE: the inspiration email the owner chose on Competitors ("Use this
  * design"), as the reference, when it can be one: an email the worker read
  * (a brand the workspace follows, or a sample brand, that the inbox has
  * tagged), that fits the mode. The owner chose it, so it need not share a
@@ -392,19 +392,19 @@ export function chosenReference(
   if (!email)
     return {
       email: null,
-      reason: `The email you chose in Inspiration cannot be followed: it is still being read, it is more than a year old, or its brand is no longer one you follow${scratch}`
+      reason: `The email you chose in Competitors cannot be followed: it is still being read, it is more than a year old, or its brand is no longer one you follow${scratch}`
     }
   const no = unfit(email, mode, now)
   if (no)
     return {
       email: null,
-      reason: `The email you chose in Inspiration cannot be followed: ${chosenUnfitWords[no]}${scratch}`
+      reason: `The email you chose in Competitors cannot be followed: ${chosenUnfitWords[no]}${scratch}`
     }
   const subject = oneLine(email.subject, 80) || 'an email'
   const brand = oneLine(email.brand, 60) || 'A brand you follow'
   return {
     email,
-    reason: `${mode === 'copy' ? 'We copy' : 'We remix'} ${brand}’s email “${subject}” (${dateWords.format(Date.parse(email.receivedAt))}), the email you chose in Inspiration.`
+    reason: `${mode === 'copy' ? 'We copy' : 'We remix'} ${brand}’s email “${subject}” (${dateWords.format(Date.parse(email.receivedAt))}), the email you chose in Competitors.`
   }
 }
 

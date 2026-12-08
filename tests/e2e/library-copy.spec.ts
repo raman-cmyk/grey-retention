@@ -48,7 +48,7 @@ test('Use this design with Copy copies the chosen email for the brand, says whic
   )
   test.setTimeout(240_000)
   await newOwner(page, { prefix: 'copy', name: 'Copy studio' })
-  // Follow a brand from Inspiration.
+  // Follow a brand from Competitors.
   await page.goto('/inspiration')
   await page.getByText('Manage brands', { exact: true }).click()
   const domain = sampleDomain('copying')
@@ -279,7 +279,7 @@ test('Use this design with Copy copies the chosen email for the brand, says whic
     ).toBeVisible()
   }).toPass({ timeout: 60_000 })
   await expect(
-    page.getByText(/copied from the email you chose in Inspiration/).first()
+    page.getByText(/copied from the email you chose in Competitors/).first()
   ).toBeVisible()
   await expect(
     page.getByText(/^Section \d+ \([a-z_ ]+\) .*(library|left out)/).first()

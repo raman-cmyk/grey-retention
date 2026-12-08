@@ -484,7 +484,7 @@ describe('setup actions (UI-ONBb)', () => {
     })
   })
 
-  it('follows a brand with the Inspiration action, by its website or its row', async () => {
+  it('follows a brand with the Competitors action, by its website or its row', async () => {
     mocks.createClient.mockResolvedValue(database().db)
     mocks.trackDomain.mockResolvedValue({ message: 'Tracking a.example.' })
     const site = form({ domain: 'a.example' })
@@ -533,7 +533,7 @@ describe('setup actions (UI-ONBb)', () => {
     expect(calls.filters).toContainEqual(['active', true])
   })
 
-  it('hides a suggested brand with the Inspiration page’s action and words', async () => {
+  it('hides a suggested brand with the Competitors page’s action and words', async () => {
     mocks.createClient.mockResolvedValue(database().db)
     const capture = form({ capture: '00000000-0000-4000-8000-000000000999' })
     mocks.hideBrand.mockResolvedValue({})
@@ -544,7 +544,7 @@ describe('setup actions (UI-ONBb)', () => {
     expect(mocks.revalidatePath).toHaveBeenCalledWith('/setup')
     mocks.revalidatePath.mockClear()
     mocks.hideBrand.mockResolvedValue({
-      error: 'That brand is no longer suggested. Open Inspiration again.'
+      error: 'That brand is no longer suggested. Open Competitors again.'
     })
     expect(await hideRival({}, capture)).toEqual({
       error: 'That brand is no longer suggested here. Open setup again.'

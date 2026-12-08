@@ -81,7 +81,7 @@ test('core workspace surfaces render without overflow', async ({
     ['/brand/book', 'Brand book'],
     ['/brand/assets', 'Brand assets'],
     ['/gros', 'Ask GROS'],
-    ['/inspiration', 'Inspiration'],
+    ['/inspiration', 'Competitors'],
     ['/results', 'Results'],
     ['/settings', 'Settings']
   ] as [string, string | RegExp][]) {

@@ -140,7 +140,7 @@ describe('the "Use this design" screen', () => {
     const { unmount } = render(<UseDesignScreen view={{ kind: 'missing' }} />)
     expect(screen.getByRole('alert')).toHaveTextContent('This email is gone')
     expect(
-      screen.getByRole('link', { name: 'Open Inspiration' })
+      screen.getByRole('link', { name: 'Open Competitors' })
     ).toHaveAttribute('href', '/inspiration')
     unmount()
     const staff = render(<UseDesignScreen view={{ kind: 'staff' }} />)

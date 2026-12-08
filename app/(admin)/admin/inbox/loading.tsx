@@ -5,7 +5,7 @@ export default function InboxLoading() {
   return (
     <AdminLoadingPage
       current="inbox"
-      title="Inspiration inbox"
+      title="Competitor inbox"
       words="Opening the inbox"
     />
   )

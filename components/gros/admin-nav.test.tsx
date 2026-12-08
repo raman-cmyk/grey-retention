@@ -21,7 +21,7 @@ describe('the admin sidebar (UI-ADM-2)', () => {
       ['Stores', '/admin/clients'],
       ['Users', '/admin/users'],
       ['Plans and billing', '/admin/plans'],
-      ['Inspiration inbox', '/admin/inbox'],
+      ['Competitor inbox', '/admin/inbox'],
       ['Templates', '/admin/templates'],
       ['Prompts and models', '/admin/prompts'],
       ['Operations', '/admin/operations'],
@@ -38,7 +38,7 @@ describe('the admin sidebar (UI-ADM-2)', () => {
       'admin-nav-content',
       'admin-nav-system'
     ])
-    const here = nav.getByRole('link', { name: 'Inspiration inbox' })
+    const here = nav.getByRole('link', { name: 'Competitor inbox' })
     expect(here).toHaveAttribute('aria-current', 'page')
     expect(here.className).toContain('bg-[var(--lime)]')
     expect(nav.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute(

@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Current naming update
+
+| Task         | Owner | Status | Scope                                                                                                 |
+| ------------ | ----- | ------ | ----------------------------------------------------------------------------------------------------- |
+| GROS-NAV-001 | Codex | review | Rename the Inspiration section to Competitors across navigation, titles and referring interface copy. |
+
 ## Blocked, needs Raman
 
 Work that waits for the owner's decision or OK (master handoff: ask Raman only for these). Each line says what is waiting and what happens after the OK. The rest of the queue goes on meanwhile.
@@ -5540,6 +5546,12 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Verification run: `pnpm verify`; `supabase db reset` then `pnpm test:db`; Playwright `admin-console.spec.ts` (desktop, new block library journey; it retires and restores a block when the local library has one); the page looked at at 1440 px with sample blocks.
 - Known issues: popups are managed in the popup library (#719), not here. Blocks are not added by hand: they come from the Inspiration inbox. The block variants table (`block_variants`) is not shown. The admin preview draws blocks in the made-up golden test brand (imported from `features/design-engine/golden/brand.ts`). `pnpm test:db` showed `results_learning.test.sql` test 6 failing locally on 8 Dec at 03:2x UTC (a results job claim, unrelated to blocks); it passed earlier the same night.
 - Next consumer: popups (#719) can link from this page once merged.
+
+### 2026-12-08 — GROS-NAV-001 — Rename Inspiration to Competitors
+
+- Status: review. Branch: `codex/rename-inspiration-competitors`.
+- Updated member navigation, page metadata, loading/error states, links back from drafts/uploads/blocks, and section references in build explanations. Admin labels use Competitor inbox. Existing routes and internal keys are retained. No schema or provider changes.
+- Verification: 1,009 targeted tests passed (5 skipped), typecheck and lint passed; admin loading-state assertion updated and passed. The broader suite encountered an unrelated local TCP timeout in `features/design-engine/photos.test.ts`; the file is unchanged. Production build passed with webpack (the local shared dependency symlink is outside Turbopack’s root); formatting and diff checks passed. An optional broader rerun was stopped after the change-specific checks passed. The owner explicitly approved push and deployment on 8 December 2026. All three PR workflows (CI, Browser, Design engine) passed. A concurrent competitor-page change merged automatically in code; the only manual merge resolution retains both documentation handoff entries.
 
 ### 2026-12-08 — INS-BRK-001 — Ask GROS per competitor, no uploads row
 

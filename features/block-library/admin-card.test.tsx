@@ -34,7 +34,7 @@ describe('the Admin block library card (DES-ENGINE-004)', () => {
     expect(screen.getByText('57 of 2,000')).toBeInTheDocument()
     expect(
       screen.getByText(
-        /20 coded seed blocks and 37 blocks from the Inspiration inbox/
+        /20 coded seed blocks and 37 blocks from the Competitor inbox/
       )
     ).toBeInTheDocument()
     expect(

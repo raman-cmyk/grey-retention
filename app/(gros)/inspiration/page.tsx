@@ -8,10 +8,10 @@ import { uploadCopyOn } from '@/features/email-uploads/switch'
 import { libraryScratchOn } from '@/features/email-build/scratch-switch'
 import { InspirationScreen } from '@/features/inspiration/screen'
 
-export const metadata: Metadata = { title: 'Inspiration' }
+export const metadata: Metadata = { title: 'Competitors' }
 
 /**
- * Inspiration (UI-INSa): replaces the old library of inspirations.
+ * Competitors (UI-INSa): replaces the old library of inspirations.
  * GROS-INS-002: ?source=niche lists the emails of brands like the store,
  * ?show=design or text one kind, and ?brand= one brand's. GROS-INS-003:
  * ?source=picks lists GROS's best picks, and ?shown= how many emails.
