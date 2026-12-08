@@ -520,7 +520,10 @@ export function performanceFindings(ads: LibraryAd[]): AdFinding[] {
     top,
     `Ads spent ${priced(spend, currency)} in the last ${days} days` +
       (purchases > 0
-        ? ` and brought ${Math.round(purchases)} purchases worth ${priced(value, currency)} (${times(value / spend)} return).`
+        ? ` and brought ${Math.round(purchases)} purchases` +
+          (value > 0
+            ? ` worth ${priced(value, currency)} (${times(value / spend)} return).`
+            : '.')
         : ', with no purchases tracked.'),
     0.9
   )

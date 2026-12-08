@@ -24,7 +24,8 @@ export function MetaAdsCard({
   const meta = view.meta
   const status = meta?.status
   const zone = view.timezone?.saved ?? 'UTC'
-  const words = notice ? metaNotices[notice] : null
+  const words =
+    notice && Object.hasOwn(metaNotices, notice) ? metaNotices[notice] : null
   const connected = status?.connected ? status : null
   const expired = connected?.status === 'expired'
   const choosing =

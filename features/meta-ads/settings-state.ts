@@ -42,7 +42,7 @@ export async function metaSettings(
   ) {
     const service = createServiceClient()
     const connection = service
-      ? await readMetaConnection(service, tenantId)
+      ? await readMetaConnection(service, tenantId).catch(() => null)
       : null
     if (connection)
       accounts = await metaClient(config)

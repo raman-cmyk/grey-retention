@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { metaClient, metaConfig } from '@/lib/providers/meta-ads'
+import { MetaError, metaClient, metaConfig } from '@/lib/providers/meta-ads'
 import { metaRpc, readMetaConnection } from './connection'
 
 type Answer = { error?: string; message?: string }
@@ -27,12 +27,14 @@ export async function chooseMetaAdAccountAction(
   const db = createServiceClient()
   if (!config || !db || process.env.AUTH_MODE === 'demo')
     return { error: 'Meta is not set up for GROS yet.' }
-  const connection = await readMetaConnection(db, ctx.tenantId)
+  const connection = await readMetaConnection(db, ctx.tenantId).catch(
+    () => null
+  )
   if (!connection || connection.status !== 'connected')
     return { error: 'Connect Meta again, then choose the ad account.' }
   try {
     const found = (await metaClient(config).adAccounts(connection.token)).find(
-      (a) => a.id === account
+      (a) => a.id === account && a.active
     )
     if (!found)
       return { error: 'Meta does not list that ad account for this login.' }
@@ -45,7 +47,15 @@ export async function chooseMetaAdAccountAction(
     })
     if (chosen.error)
       return { error: 'The ad account could not be saved. Try again.' }
-  } catch {
+  } catch (error) {
+    if (error instanceof MetaError && error.code === 'expired') {
+      await metaRpc(db)('expire_meta_connection', {
+        t: ctx.tenantId,
+        expected: connection.revision
+      })
+      revalidatePath('/settings')
+      return { error: 'Meta stopped accepting the login. Connect again.' }
+    }
     return { error: 'Meta did not answer. Try again in a minute.' }
   }
   revalidatePath('/settings')

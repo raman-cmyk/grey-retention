@@ -17,7 +17,8 @@ type Job = Database['public']['Tables']['job_runs']['Row']
 /**
  * The brand's own connected Meta ad account as the live library
  * (META-ADS-001): when Meta is set up and the owner connected an account
- * that still works; else null.
+ * not yet refused; else null. A connection that cannot be read throws (the
+ * read is tried again).
  */
 export async function connectedAdLibrary(
   db: Db,
@@ -27,12 +28,9 @@ export async function connectedAdLibrary(
   const config = metaConfig(env)
   if (!config) return null
   const connection = await readMetaConnection(db, tenantId)
-  if (
-    !connection ||
-    !connection.account ||
-    connection.status !== 'connected' ||
-    (connection.expiresAt && Date.parse(connection.expiresAt) <= Date.now())
-  )
+  // A login past its date is still tried: Meta's refusal marks it expired,
+  // so the owner is asked to connect again.
+  if (!connection || !connection.account || connection.status !== 'connected')
     return null
   return metaAccountLibrary({
     client: metaClient(config),

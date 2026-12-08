@@ -72,13 +72,17 @@ const connectionSchema = z.object({
 })
 export type MetaConnection = z.infer<typeof connectionSchema>
 
-/** The worker's view of the connection (service client only). */
+/**
+ * The worker's view of the connection (service client only): null when
+ * there is none; throws when it could not be read (a read tries again).
+ */
 export async function readMetaConnection(
   db: Db,
   tenantId: string
 ): Promise<MetaConnection | null> {
   const r = await metaRpc(db)('read_meta_connection', { t: tenantId })
-  if (r.error || !r.data) return null
+  if (r.error) throw new Error('Meta connection unavailable')
+  if (!r.data) return null
   return connectionSchema.safeParse(r.data).data ?? null
 }
 

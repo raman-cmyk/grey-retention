@@ -27,12 +27,14 @@ const json = (body: unknown, status = 200) =>
 
 function graph(answer: (url: URL) => Response) {
   const calls: URL[] = []
-  const fetch = vi.fn(async (input: string) => {
+  const headers: (HeadersInit | undefined)[] = []
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input)
     calls.push(url)
+    headers.push(init?.headers)
     return answer(url)
   })
-  return { fetch, calls }
+  return { fetch, calls, headers }
 }
 
 const metaAd = (n: number, over: Record<string, unknown> = {}) => ({
@@ -147,6 +149,9 @@ describe('the Meta client', () => {
     expect(me.searchParams.get('appsecret_proof')).toBe(
       createHmac('sha256', 'app-secret').update('long-token').digest('hex')
     )
+    // The token goes in a header, never in the address.
+    expect(me.searchParams.has('access_token')).toBe(false)
+    expect(me.href).not.toContain('long-token')
   })
 
   it('lists the ad accounts the login can read', async () => {
@@ -188,6 +193,30 @@ describe('the Meta client', () => {
       ['2001', true],
       ['2002', false]
     ])
+  })
+
+  it('follows Meta’s next pages on its own host, at most three', async () => {
+    const page = (n: number) =>
+      json({
+        data: [metaAd(n)],
+        paging: {
+          next: `https://graph.facebook.com/v26.0/act_1/ads?after=${n}&access_token=leak`
+        }
+      })
+    const { fetch, calls, headers } = graph((url) =>
+      page(Number(url.searchParams.get('after') ?? 0) + 1)
+    )
+    const ads = await metaClient(config, fetch).ads('tok', '1')
+    expect(ads.map((a) => a.id)).toEqual(['2001', '2002', '2003'])
+    expect(calls).toHaveLength(3)
+    for (const c of calls)
+      expect(c.searchParams.has('access_token')).toBe(false)
+    expect(headers[1]).toMatchObject({ authorization: 'Bearer tok' })
+    const elsewhere = graph(() =>
+      json({ data: [metaAd(1)], paging: { next: 'https://evil.example/x' } })
+    )
+    await metaClient(config, elsewhere.fetch).ads('tok', '1')
+    expect(elsewhere.calls).toHaveLength(1)
   })
 
   it('turns a refused call into a MetaError', async () => {

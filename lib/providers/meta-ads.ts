@@ -26,8 +26,9 @@ import type {
 export const defaultGraphVersion = 'v26.0'
 /** The read's window for results. */
 export const resultDays = 30
-/** Ads one read asks for (newest first). */
+/** Ads one page holds, and the pages one read follows (up to 300 ads). */
 export const accountAdsLimit = 100
+export const accountPages = 3
 
 export type MetaConfig = {
   appId: string
@@ -114,13 +115,17 @@ export function metaFailure(status: number, body: unknown): MetaError {
 async function getJson(
   fetchFn: Fetch,
   url: URL,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  token?: string | null
 ): Promise<Record<string, unknown>> {
   let res: Response
   try {
     res = await fetchFn(url.href, {
       signal,
-      headers: { accept: 'application/json' },
+      // The token travels in a header, never in the address.
+      headers: token
+        ? { accept: 'application/json', authorization: `Bearer ${token}` }
+        : { accept: 'application/json' },
       cache: 'no-store'
     })
   } catch {
@@ -149,14 +154,37 @@ export function metaClient(config: MetaConfig, fetchFn: Fetch = fetch) {
     const url = new URL(`${graph(config)}${path}`)
     url.search = new URLSearchParams(
       token
-        ? {
-            ...params,
-            access_token: token,
-            appsecret_proof: proof(token, config.appSecret)
-          }
+        ? { ...params, appsecret_proof: proof(token, config.appSecret) }
         : params
     ).toString()
-    return getJson(fetchFn, url, signal)
+    return getJson(fetchFn, url, signal, token)
+  }
+  /** A list and its next pages (Meta's own links, on its own host), at most `max`. */
+  const pages = async (
+    path: string,
+    params: Record<string, string>,
+    token: string,
+    max: number,
+    signal?: AbortSignal
+  ): Promise<unknown[]> => {
+    let body = await call(path, params, token, signal)
+    const rows: unknown[] = []
+    for (let page = 1; ; page++) {
+      if (Array.isArray(body.data)) rows.push(...body.data)
+      const next = String(obj(body.paging).next ?? '')
+      if (page >= max || !next) return rows
+      let url: URL
+      try {
+        url = new URL(next)
+      } catch {
+        return rows
+      }
+      if (url.protocol !== 'https:' || url.hostname !== 'graph.facebook.com')
+        return rows
+      url.searchParams.delete('access_token')
+      url.searchParams.set('appsecret_proof', proof(token, config.appSecret))
+      body = await getJson(fetchFn, url, signal, token)
+    }
   }
   return {
     /**
@@ -206,16 +234,15 @@ export function metaClient(config: MetaConfig, fetchFn: Fetch = fetch) {
       if (!/^[0-9]{1,30}$/.test(id)) throw new MetaError('unavailable')
       return { id }
     },
-    /** The ad accounts the signed-in person can read (at most 50). */
+    /** The ad accounts the signed-in person can read (at most 500). */
     async adAccounts(token: string): Promise<MetaAdAccount[]> {
-      const body = await call(
+      const rows = await pages(
         '/me/adaccounts',
-        { fields: 'account_id,name,currency,account_status', limit: '50' },
-        token
+        { fields: 'account_id,name,currency,account_status', limit: '100' },
+        token,
+        5
       )
-      return (Array.isArray(body.data) ? body.data : [])
-        .map(adAccountOf)
-        .filter((a): a is MetaAdAccount => !!a)
+      return rows.map(adAccountOf).filter((a): a is MetaAdAccount => !!a)
     },
     /** The account's ads: running now or spent in the window, with results. */
     async ads(
@@ -223,7 +250,7 @@ export function metaClient(config: MetaConfig, fetchFn: Fetch = fetch) {
       account: string,
       signal?: AbortSignal
     ): Promise<LibraryAd[]> {
-      const body = await call(
+      const rows = await pages(
         `/act_${account}/ads`,
         {
           fields: [
@@ -243,9 +270,10 @@ export function metaClient(config: MetaConfig, fetchFn: Fetch = fetch) {
           limit: String(accountAdsLimit)
         },
         token,
+        accountPages,
         signal
       )
-      return (Array.isArray(body.data) ? body.data : [])
+      return rows
         .map(fromMetaAd)
         .filter((ad): ad is LibraryAd => !!ad)
         .filter((ad) => ad.active || (ad.results?.spend ?? 0) > 0)

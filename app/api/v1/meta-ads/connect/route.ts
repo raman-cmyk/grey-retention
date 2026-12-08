@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
       { error: 'Use your configured GROS address to connect.' },
       { status: 400 }
     )
-  const config = metaConfig()
+  const config = process.env.AUTH_MODE === 'demo' ? null : metaConfig()
   if (!config)
     return NextResponse.redirect(metaReturnUrl(request.url, 'meta-not-set-up'))
   const db = createServiceClient()
