@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '@/lib/logger'
 import type { Database } from '@/lib/supabase/database.types'
+import { readCutouts, type CutoutsView } from '@/features/cutouts/store'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { photoLibrary } from '@/features/onboarding/photo-library'
 import { emailPhotoUrl } from '@/features/onboarding/site/photos'
@@ -31,6 +32,7 @@ const fontName = /^[\p{L}\p{N} '-]{1,60}$/u
 const maxFindings = 500
 const maxCodes = 50
 
+const emptyCutouts: CutoutsView = { images: [], waiting: 0, failed: 0 }
 const unique = (list: string[]) => [...new Set(list)]
 const https = (url: string | null | undefined) =>
   url && url.startsWith('https://') ? url : null
@@ -94,7 +96,7 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     !!site && domain === site
   const live = base.status?.live === true
 
-  const [logo, kit, fonts, catalog, sitePhotos, findings, offers, codes] =
+  const [logo, kit, fonts, catalog, sitePhotos, findings, offers, codes, cut] =
     await Promise.all([
       part('logo', emptyKnown.logo, async () => {
         const row = await one(
@@ -208,7 +210,8 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
             percent: c.percent,
             expiresAt: c.expires_at
           }))
-      })
+      }),
+      part('cut-outs', emptyCutouts, () => readCutouts(db, tenantId))
     ])
 
   const library = photoLibrary(catalog, sitePhotos)
@@ -262,6 +265,14 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
       product: library.filter((p) => p.kind === 'product').map(image),
       lifestyle: library.filter((p) => p.kind === 'lifestyle').map(image),
       customer
+    },
+    cutouts: {
+      images: cut.images.map((c) => ({
+        url: c.url,
+        alt: catalog.find((p) => p.id === c.productId)?.title ?? null
+      })),
+      waiting: cut.waiting,
+      failed: cut.failed
     },
     facts: counted.filter((f) => f.topic !== 'customer_photo'),
     maxDiscount: offers,
