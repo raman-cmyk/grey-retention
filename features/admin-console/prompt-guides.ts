@@ -239,7 +239,7 @@ export const promptGuides: Record<string, PromptGuide> = {
   },
   'competitor-breakdown': {
     ...guide(
-      'For a scheduled competitor report or Write report now.',
+      'Automatically after a followed brand receives emails, then every ten days.',
       [
         'Observed sending cadence and offers',
         'Subjects, themes, layouts and repeated patterns'

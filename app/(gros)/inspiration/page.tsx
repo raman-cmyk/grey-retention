@@ -7,6 +7,7 @@ import {
 import { uploadCopyOn } from '@/features/competitors/email-uploads/switch'
 import { libraryScratchOn } from '@/features/email/build/scratch-switch'
 import { InspirationScreen } from '@/features/competitors/inspiration/screen'
+import { readCompetitorOffers } from '@/features/competitors/inspiration/offers-read'
 
 export const metadata: Metadata = { title: 'Competitors' }
 // Report generation bounds original reads and AI work; logos refresh separately.
@@ -37,10 +38,20 @@ export default async function InspirationPage({
     context,
     selectionOf(params)
   )
+  // Start evidence reads without holding up filters, navigation or the email gallery.
+  const offerReports = Object.fromEntries(
+    view.sections
+      .filter((section) => section.total > 0)
+      .map((section) => [
+        section.domain,
+        readCompetitorOffers(context.tenantId, section.domain).catch(() => null)
+      ])
+  )
   return (
     <InspirationScreen
       view={view}
       previews={emails}
+      offerReports={offerReports}
       timezone={context.timezone}
       uploads={uploadCopyOn(process.env)}
       library={libraryScratchOn(process.env)}

@@ -10,6 +10,7 @@ import type {
   Offer
 } from '@/features/competitors/inbox/facts'
 import { layoutWinners } from '@/features/competitors/inbox/winners'
+import type { DetectedOffer } from './offers'
 
 /**
  * INS-BRK-001: a competitor's email strategy, dissected the way an email
@@ -20,6 +21,9 @@ import { layoutWinners } from '@/features/competitors/inbox/winners'
  * emails' stored facts (INB-003); the AI only puts the same numbers into
  * sharper words, and never adds a number of its own.
  */
+
+/** Minimum interval between automatic strategy reports. */
+export const reportRefreshDays = 10
 
 /** The recent month the breakdown is about. */
 export const monthDays = 30
@@ -73,6 +77,7 @@ export type BreakdownEmail = {
   facts: unknown
   /** The body could not be read; dates and subjects are still usable. */
   subjectOnly?: boolean
+  offers?: DetectedOffer[]
 }
 
 export type BreakdownStats = {
