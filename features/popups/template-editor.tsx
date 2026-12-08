@@ -94,6 +94,9 @@ export function TemplateEditor({
   const [sourceAnswer, setSourceAnswer] = useState<ActionAnswer>({})
   const [saveAnswer, setSaveAnswer] = useState<ActionAnswer>({})
   const [tryIt, setTryIt] = useState(false)
+  const [previewMode, setPreviewMode] = useState<'original' | 'sample'>(
+    'original'
+  )
   const [pending, start] = useTransition()
 
   const source = `${html}\u0000${css}\u0000${JSON.stringify(schema)}`
@@ -109,12 +112,19 @@ export function TemplateEditor({
 
   const runCheck = (nextSchema: TemplateSchema | null = schema) =>
     start(async () => {
-      const result = await checkTemplate({ html, css, schema: nextSchema })
+      const result = await checkTemplate({
+        html,
+        css,
+        schema: nextSchema,
+        questions: /questions/i.test(category) || /question|quiz/i.test(tags)
+      })
       if (!isCheck(result)) {
         setSourceAnswer(result)
         return
       }
       setSourceAnswer({})
+      setPreviewMode('original')
+      setTryIt(false)
       setCheck(result)
       setSchema(result.schema)
       setCheckedSource(
@@ -136,10 +146,11 @@ export function TemplateEditor({
       })
     }
 
-  const save = () =>
+  const save = (publish = false) =>
     start(async () => {
       const result = await saveTemplate({
         templateId: template?.id ?? null,
+        publish,
         meta: {
           title,
           description,
@@ -182,6 +193,13 @@ export function TemplateEditor({
         slot: slot as TemplateSchema['texts'][number]['slot']
       })
     setSchema({ ...base, texts })
+  }
+
+  const mapImage = (className: string, slot: string) => {
+    const base = schema ?? emptySchema
+    const images = (base.images ?? []).filter((i) => i.className !== className)
+    if (slot === 'logo' || slot === 'image') images.push({ className, slot })
+    setSchema({ ...base, images })
   }
 
   const saveWhy =
@@ -313,14 +331,38 @@ export function TemplateEditor({
               <div className="flex flex-col gap-[var(--space-3)]">
                 <div className="flex flex-wrap items-center justify-between gap-[var(--space-3)]">
                   <h3 className="type-body-strong">
-                    Preview, with a sample brand and code
+                    {previewMode === 'original'
+                      ? 'Original popup'
+                      : 'Brand preview'}
                   </h3>
-                  <Button
-                    kind="quiet"
-                    label="Try it as a visitor"
-                    aria-pressed={tryIt}
-                    onClick={() => setTryIt((v) => !v)}
-                  />
+                  <div className="flex flex-wrap items-center gap-[var(--space-2)]">
+                    <Button
+                      kind="quiet"
+                      size="row"
+                      label="Original"
+                      aria-pressed={previewMode === 'original'}
+                      onClick={() => {
+                        setPreviewMode('original')
+                        setTryIt(false)
+                      }}
+                    />
+                    <Button
+                      kind="quiet"
+                      size="row"
+                      label="Brand preview"
+                      aria-pressed={previewMode === 'sample'}
+                      onClick={() => setPreviewMode('sample')}
+                    />
+                    <Button
+                      kind="quiet"
+                      label="Try it as a visitor"
+                      aria-pressed={tryIt}
+                      onClick={() => {
+                        setPreviewMode('sample')
+                        setTryIt((v) => !v)
+                      }}
+                    />
+                  </div>
                 </div>
                 {tryIt ? (
                   <TryIt
@@ -331,7 +373,11 @@ export function TemplateEditor({
                   />
                 ) : (
                   <PreviewFrame
-                    document={check.preview}
+                    document={
+                      previewMode === 'original'
+                        ? (check.reference ?? check.preview)
+                        : check.preview
+                    }
                     code="SAMPLE10"
                     title="Template preview"
                   />
@@ -345,6 +391,7 @@ export function TemplateEditor({
                   schema={schema}
                   onColor={mapColor}
                   onText={mapText}
+                  onImage={mapImage}
                   onNext={(c) =>
                     setSchema({
                       ...(schema ?? emptySchema),
@@ -382,7 +429,13 @@ export function TemplateEditor({
             <Button
               label={template ? 'Save as a new version' : 'Save the template'}
               disabled={pending || stale || errors > 0 || !titleOk}
-              onClick={save}
+              kind="quiet"
+              onClick={() => save()}
+            />
+            <Button
+              label="Add to popup library"
+              disabled={pending || stale || errors > 0 || !titleOk}
+              onClick={() => save(true)}
             />
           </div>
           {saveWhy ? (
