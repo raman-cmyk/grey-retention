@@ -407,14 +407,16 @@ export function MetricScreen({ view, owner, href }: Page<MetricDetail>) {
 function Frame({
   title,
   back = { href: resultsHref, label: 'Back to Results' },
+  hideHeading = false,
   children
 }: {
   title: string
   back?: { href: Route; label: string }
+  hideHeading?: boolean
   children: ReactNode
 }) {
   return (
-    <AppPage current="results" title={title}>
+    <AppPage current="results" title={title} hideHeading={hideHeading}>
       <div>
         <ButtonLink href={back.href} label={back.label} kind="quiet" />
       </div>
@@ -441,7 +443,7 @@ export function Problem({
   href: Route
 }) {
   return (
-    <Frame title={title}>
+    <Frame title={title} hideHeading>
       <ProblemCard problem={problem} owner={owner} retryHref={href} />
     </Frame>
   )

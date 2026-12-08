@@ -71,6 +71,9 @@ describe('the admin sidebar (UI-ADM-2)', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Operations' })
     ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 }).parentElement).toHaveClass(
+      'sr-only'
+    )
     expect(screen.getByRole('main')).toHaveTextContent('Cards')
     expect(screen.getAllByRole('link')[0]).toHaveTextContent('Skip to content')
     expect(container.querySelectorAll('main')).toHaveLength(1)
