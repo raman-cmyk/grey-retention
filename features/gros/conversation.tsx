@@ -110,15 +110,17 @@ function CopyAnswer({ body }: { body: string }) {
 export function Conversation({
   view,
   assistant,
-  proposals
+  proposals,
+  draft
 }: {
   view: Ready
   assistant: string
   proposals: ReactNode
+  draft?: string
 }) {
   const router = useRouter()
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [question, setQuestion] = useState('')
+  const [question, setQuestion] = useState(draft ?? '')
   const [files, setFiles] = useState<QueuedChatFile[]>([])
   const removedFiles = useRef(new Set<string>())
   const [sending, setWorking] = useState(false)

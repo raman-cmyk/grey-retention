@@ -12,11 +12,14 @@ import type { AskView, ChatProposal } from './read-model'
 export function AskScreen({
   view,
   assistant = defaultAssistant,
-  brandNote = null
+  brandNote = null,
+  draft
 }: {
   view: AskView
   assistant?: string
   brandNote?: ReactNode
+  /** A question filled in from another screen, for a new chat only. */
+  draft?: string
 }) {
   return (
     <AppPage current="ask" title={`Ask ${assistant}`} assistant={assistant}>
@@ -33,6 +36,7 @@ export function AskScreen({
             key={view.open?.id ?? (view.missing ? 'missing' : 'new')}
             view={view}
             assistant={assistant}
+            draft={view.open ? undefined : draft}
             proposals={
               view.open?.proposals.length ? (
                 <ProposalsCard proposals={view.open.proposals} />
