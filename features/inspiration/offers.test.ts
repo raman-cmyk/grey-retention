@@ -16,6 +16,13 @@ describe('Observed offers', () => {
       })[0]
     ).toMatchObject({ kind: 'amount', label: 'Money off' })
   })
+  it('does not confuse percentage savings with free-item counts', () => {
+    const offers = emailOffers({
+      subject: 'Buy 3 get 30% off. 100% off your sample.'
+    })
+    expect(offers.map((offer) => offer.label)).toEqual(['30% off', '100% off'])
+    expect(offers.some((offer) => offer.kind === 'bogo')).toBe(false)
+  })
   it('lists simultaneous discounts, gifts, shipping and their real conditions', () => {
     const offers = emailOffers({
       subject: 'Save 25% off sitewide',

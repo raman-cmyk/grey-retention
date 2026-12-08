@@ -4,8 +4,8 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## Automatic prompt inclusion in AI builds
 
-| Task | Owner | Status | Scope |
-| --- | --- | --- | --- |
+| Task             | Owner | Status | Scope                                                                                                      |
+| ---------------- | ----- | ------ | ---------------------------------------------------------------------------------------------------------- |
 | GROS-PROMPTS-002 | Codex | review | Make prompt-library wiring part of every AI feature and enforce source-to-library coverage in build tests. |
 
 ## Admin prompt library

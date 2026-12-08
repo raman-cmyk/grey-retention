@@ -140,7 +140,7 @@ export function emailOffers(input: {
     {
       kind: 'percent',
       regex:
-        /\b(?:(up to|extra|additional)\s+)?(\d{1,2}(?:\.\d{1,2})?)\s*%\s*(?:off|discount)|\bsave\s+(?:(up to)\s+)?(\d{1,2}(?:\.\d{1,2})?)\s*%/gi,
+        /\b(?:(up to|extra|additional)\s+)?((?:100|\d{1,2})(?:\.\d{1,2})?)\s*%\s*(?:off|discount)|\bsave\s+(?:(up to)\s+)?((?:100|\d{1,2})(?:\.\d{1,2})?)\s*%/gi,
       label: (m) =>
         `${(m[1] ?? m[3]) ? `${(m[1] ?? m[3])!.replace(/^./, (c) => c.toUpperCase())} ` : ''}${m[2] ?? m[4]}% off`
     },
@@ -170,7 +170,7 @@ export function emailOffers(input: {
     {
       kind: 'bogo',
       regex:
-        /\b(?:buy one,? get one(?:\s+(?:free|\d{1,2}% off))?|bogo|b1g1|buy\s+\d{1,2},?\s+get\s+\d{1,2}(?:\s+free)?)\b/gi,
+        /\b(?:buy one,? get one(?:\s+(?:free|\d{1,2}% off))?|bogo|b1g1|buy\s+\d{1,2},?\s+get\s+\d{1,2}(?!\s*%)(?:\s+free)?)\b/gi,
       label: (m) =>
         m[0]
           .replace(/^bogo$|^b1g1$/i, 'Buy one, get one')
