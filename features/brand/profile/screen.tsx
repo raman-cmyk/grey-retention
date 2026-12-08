@@ -9,7 +9,11 @@ import { NavigationLink } from '@/components/gros/navigation-link'
 import { Status } from '@/components/gros/status'
 import { ErrorState } from '@/components/gros/states'
 import { brandAction } from './brand-actions'
-import { formatBrandDate, formatBrandDateTime } from '@/lib/brand-time'
+import {
+  formatBrandDate,
+  formatBrandDateTime,
+  relativeTime
+} from '@/lib/brand-time'
 import { futureIso } from '@/lib/time'
 import {
   allImages,
@@ -21,6 +25,8 @@ import {
   type KnownImage,
   type KnownProduct
 } from './known'
+import { checkBrandNowAction } from './check-now-action'
+import type { Freshness, SourceFreshness } from './freshness'
 import type { Mismatch } from './mismatch'
 import type {
   BrandHistoryEvent,
@@ -464,6 +470,13 @@ function Overview({ view, assistant }: { view: Ready; assistant: string }) {
         </Rows>
       </Section>
 
+      <FreshnessCard
+        freshness={view.freshness}
+        owner={view.owner}
+        timezone={view.timezone}
+        assistant={assistant}
+      />
+
       <div className="grid grid-cols-2 gap-[var(--space-5)]">
         <Section
           title="Best sellers"
@@ -514,6 +527,100 @@ function Overview({ view, assistant }: { view: Ready; assistant: string }) {
         </Section>
       </div>
     </>
+  )
+}
+
+/* ───────────────────────────── Up to date ───────────────────────────── */
+
+/** One source's line: when it was read, or that it is being read. */
+function sourceLine(source: SourceFreshness, timezone: string, now: Date) {
+  const ago = (at: string) =>
+    relativeTime(at, now) ?? formatBrandDate(at, timezone) ?? 'earlier'
+  if (source.state === 'checking')
+    return source.at
+      ? `Checking now. Last checked ${ago(source.at)}.`
+      : 'Checking now.'
+  if (source.state === 'failed')
+    return `Could not read it ${ago(source.at)}. It is read again ${source.every === 'day' ? 'tomorrow' : 'next week'}.`
+  if (source.state === 'checked') return `Checked ${ago(source.at)}`
+  return 'Not read yet'
+}
+
+/**
+ * BRAND-FRESH-001: when GROS last read each source, the newest change it
+ * found, and the owner's Check now. Products are read every day, the rest
+ * every week, so nothing here goes stale.
+ */
+export function FreshnessCard({
+  freshness,
+  owner,
+  timezone,
+  assistant,
+  now = new Date()
+}: {
+  freshness: Freshness | null
+  owner: boolean
+  timezone: string
+  assistant: string
+  now?: Date
+}) {
+  return (
+    <Section
+      title="Kept up to date"
+      note={`${assistant} reads your products every day and the rest every week.`}
+    >
+      <ActionAnswers>
+        {freshness ? (
+          <Rows>
+            {freshness.sources.map((s) => (
+              <Row key={s.key} label={s.label}>
+                <p
+                  className={
+                    s.state === 'checked' || s.state === 'checking'
+                      ? 'type-body'
+                      : 'type-body text-[var(--stone)]'
+                  }
+                >
+                  {sourceLine(s, timezone, now)}
+                </p>
+              </Row>
+            ))}
+            <Row label="Latest change">
+              {freshness.change ? (
+                <div className="flex flex-col gap-[var(--space-2)]">
+                  <p className="type-caption text-[var(--stone)]">
+                    {formatBrandDateTime(freshness.change.at, timezone)}
+                  </p>
+                  <ul className="flex flex-col gap-[var(--space-1)]">
+                    {freshness.change.lines.map((line) => (
+                      <li key={line} className="type-body break-words">
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <Quiet>No changes found since the first read.</Quiet>
+              )}
+            </Row>
+            {owner ? (
+              <Row label="Check again">
+                <ActionButton
+                  action={checkBrandNowAction}
+                  label="Check now"
+                  kind="outline"
+                />
+              </Row>
+            ) : null}
+          </Rows>
+        ) : (
+          <Quiet>
+            We could not read when your brand was last checked. Open this page
+            again in a minute.
+          </Quiet>
+        )}
+      </ActionAnswers>
+    </Section>
   )
 }
 

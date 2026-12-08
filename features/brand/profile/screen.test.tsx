@@ -8,6 +8,9 @@ vi.mock('./actions', () => ({
   redoBrandSection: vi.fn(async () => ({})),
   redoAllBrandSections: vi.fn(async () => ({}))
 }))
+vi.mock('./check-now-action', () => ({
+  checkBrandNowAction: vi.fn(async () => ({ message: 'Checking.' }))
+}))
 vi.mock('./brand-actions', () => ({
   brandAction: vi.fn(async () => ({}))
 }))
@@ -18,7 +21,7 @@ vi.mock('@/features/brand/onboarding/actions', () => ({
 import { brandAction } from './brand-actions'
 import { saveBrandSection } from './actions'
 import type { BrandPageView } from './page-model'
-import { BrandScreen } from './screen'
+import { BrandScreen, FreshnessCard } from './screen'
 import { emptyKnown, type Known } from './known'
 import { profileViews } from './view'
 
@@ -148,6 +151,7 @@ function view(
       }
     ],
     known,
+    freshness: null,
     name: 'Cedar Lane',
     domain: 'cedarlane.example',
     ...over
@@ -595,5 +599,99 @@ describe('BrandScreen', () => {
       'href',
       '/brand'
     )
+  })
+})
+
+describe('FreshnessCard (BRAND-FRESH-001)', () => {
+  const now = new Date('2026-12-08T12:00:00Z')
+  const freshness = {
+    sources: [
+      {
+        key: 'catalog' as const,
+        label: 'Products (Klaviyo)',
+        every: 'day' as const,
+        state: 'checked' as const,
+        at: '2026-12-08T09:00:00Z'
+      },
+      {
+        key: 'site' as const,
+        label: 'Website',
+        every: 'week' as const,
+        state: 'checking' as const,
+        at: '2026-12-01T12:00:00Z'
+      },
+      {
+        key: 'history' as const,
+        label: 'Past emails (Klaviyo)',
+        every: 'week' as const,
+        state: 'failed' as const,
+        at: '2026-12-07T12:00:00Z'
+      },
+      {
+        key: 'ads' as const,
+        label: 'Ads',
+        every: 'week' as const,
+        state: 'never' as const
+      }
+    ],
+    change: {
+      at: '2026-12-08T09:05:00Z',
+      lines: ['2 new products (12 now)', 'New best seller: Trail cap']
+    }
+  }
+
+  it('says when each source was read and what changed, with Check now for the owner', async () => {
+    const { checkBrandNowAction } = await import('./check-now-action')
+    render(
+      <FreshnessCard
+        freshness={freshness}
+        owner
+        timezone="UTC"
+        assistant="GROS"
+        now={now}
+      />
+    )
+    expect(screen.getByText('Checked 3 hours ago')).toBeInTheDocument()
+    expect(
+      screen.getByText('Checking now. Last checked 1 week ago.')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Could not read it 1 day ago. It is read again next week.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByText('Not read yet')).toBeInTheDocument()
+    expect(screen.getByText('New best seller: Trail cap')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Check now' }))
+    expect(vi.mocked(checkBrandNowAction)).toHaveBeenCalled()
+    expect(await screen.findByText('Checking.')).toBeInTheDocument()
+  })
+
+  it('has no Check now for staff, and says when it could not be read', () => {
+    const { rerender } = render(
+      <FreshnessCard
+        freshness={{ ...freshness, change: null }}
+        owner={false}
+        timezone="UTC"
+        assistant="GROS"
+        now={now}
+      />
+    )
+    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull()
+    expect(
+      screen.getByText('No changes found since the first read.')
+    ).toBeInTheDocument()
+    rerender(
+      <FreshnessCard
+        freshness={null}
+        owner
+        timezone="UTC"
+        assistant="GROS"
+        now={now}
+      />
+    )
+    expect(
+      screen.getByText(/could not read when your brand/)
+    ).toBeInTheDocument()
   })
 })

@@ -11,6 +11,7 @@ import {
   strategistReady
 } from './strategist-run'
 import { classifyFailure } from '@/features/integrations/failures'
+import { queueBrandRefresh } from './refresh'
 import { runAdsReadingJob } from './ads/live'
 import { adsRunMs } from './ads/worker'
 import { runReviewsReadingJob } from './reviews/live'
@@ -125,6 +126,11 @@ export async function runSourceReadings(
      * started only while it still ends inside the reads' budget.
      */
     rewrites?: (db: Db, deadline: number) => Promise<unknown>
+    /**
+     * BRAND-FRESH-001: queues the brand reads due again (the catalog daily,
+     * the rest weekly) before the run claims its reads. Never throws.
+     */
+    refresh?: (db: Db) => Promise<unknown>
   } = {}
 ): Promise<ReadersRun> {
   const now = options.now ?? Date.now
@@ -186,7 +192,10 @@ export async function runSourceReadings(
     }
   }
   try {
-    // First the rewrites the owner's clicks left waiting (UI-BRAND-2).
+    // BRAND-FRESH-001: the reads due again join the queue first, so this
+    // run may already take them; a failure never stops the reads.
+    await (options.refresh ?? queueBrandRefresh)(db).catch(() => 0)
+    // Then the rewrites the owner's clicks left waiting (UI-BRAND-2).
     await (
       options.rewrites ??
       ((d: Db, deadline: number) =>

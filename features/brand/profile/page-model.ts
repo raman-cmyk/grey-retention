@@ -10,6 +10,7 @@ import {
   type RewriteState
 } from './rewrite-view'
 import { brandProfileData } from './data'
+import { readFreshness, type Freshness } from './freshness'
 import type { Known } from './known'
 import { readKnown } from './known-read'
 import type { Mismatch } from './mismatch'
@@ -73,6 +74,11 @@ export type BrandPageView =
       history: BrandHistoryEvent[] | null
       /** UI-BRAND-4: everything saved about the brand. */
       known: Known
+      /**
+       * BRAND-FRESH-001: when each source was last read and the newest
+       * change; null when it could not be read.
+       */
+      freshness: Freshness | null
       /** The brand's name and website as saved; empty until saved. */
       name: string
       domain: string
@@ -123,7 +129,7 @@ export async function brandPage(): Promise<BrandPageView> {
   const db = await createClient()
   if (!data || !db) return unavailable(owner)
   const t = context.tenantId
-  const [profile, events, known] = await Promise.all([
+  const [profile, events, known, freshness] = await Promise.all([
     brandProfileData(t, data.brand),
     db
       .from('brand_events')
@@ -131,7 +137,8 @@ export async function brandPage(): Promise<BrandPageView> {
       .eq('tenant_id', t)
       .order('created_at', { ascending: false })
       .limit(20),
-    readKnown(db, t)
+    readKnown(db, t),
+    readFreshness(db, t).catch(() => null)
   ])
   const rows = profile?.sections ?? []
   return {
@@ -173,6 +180,7 @@ export async function brandPage(): Promise<BrandPageView> {
           at: e.created_at
         })),
     known,
+    freshness,
     name: data.brand?.brand_name ?? '',
     domain: data.brand?.domain ?? ''
   }

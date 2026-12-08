@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { cronAuthorized } from '@/features/cron/gate'
 import { runSourceReadings } from '@/features/brand/onboarding/readers'
+import { queueBrandRefresh } from '@/features/brand/onboarding/refresh'
 import {
   booksNeedingStrategy,
   strategistReady
@@ -19,6 +20,7 @@ const noStore = { 'cache-control': 'no-store' }
  * a Brand book waiting for its strategist counts as one more waiting, so
  * the job still calls the run after a workspace's last read; UI-BRAND-2:
  * so does each Brand book rewrite waiting (after approve or a correction).
+ * BRAND-FRESH-001: both first queue the brand reads due again.
  */
 export async function GET(request: NextRequest) {
   if (
@@ -38,6 +40,10 @@ export async function GET(request: NextRequest) {
       { status: 503, headers: noStore }
     )
   if (request.nextUrl.searchParams.get('peek') === '1') {
+    // BRAND-FRESH-001: the reads due again are queued first, so a peek
+    // after every setup read finished still finds them waiting. It never
+    // throws (a failure counts as none queued).
+    await queueBrandRefresh(db)
     const waiting = await db.rpc('source_readings_waiting')
     if (waiting.error)
       return NextResponse.json(
