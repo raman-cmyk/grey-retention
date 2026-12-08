@@ -184,24 +184,38 @@ describe('the card on Audiences', () => {
     stored: null,
     now
   })
-  it('shows above the segments, and not before Klaviyo is connected', async () => {
+  it('sits on the Segments tab after the segments to leave out, never before Klaviyo is connected', async () => {
     const { AudiencesScreen } = await import('./screen')
+    const { sampleView } = await import('./read-model')
     render(
       <AudiencesScreen
-        view={{
-          state: 'ready',
-          source: 'Sample data',
-          segments: [],
-          lists: []
-        }}
+        view={sampleView(now)}
         owner
+        tab="segments"
+        now={now}
         hygiene={view}
       />
     )
-    expect(screen.getByRole('heading', { name: 'Left out' })).toBeTruthy()
+    const headings = screen
+      .getAllByRole('heading', { level: 2 })
+      .map((h) => h.textContent)
+    const leaveOut = headings.indexOf('Segments to leave out')
+    expect(leaveOut).toBeGreaterThanOrEqual(0)
+    expect(headings.indexOf('Left out')).toBe(leaveOut + 1)
+    cleanup()
+    // Not on the Customers tab.
+    render(
+      <AudiencesScreen view={sampleView(now)} owner now={now} hygiene={view} />
+    )
+    expect(screen.queryByRole('heading', { name: 'Left out' })).toBeNull()
     cleanup()
     render(
-      <AudiencesScreen view={{ state: 'not_connected' }} owner hygiene={view} />
+      <AudiencesScreen
+        view={{ state: 'not_connected' }}
+        owner
+        tab="segments"
+        hygiene={view}
+      />
     )
     expect(screen.queryByRole('heading', { name: 'Left out' })).toBeNull()
   })

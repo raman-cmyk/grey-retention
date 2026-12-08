@@ -5,7 +5,7 @@ import { AdminDashboard, NotBuiltYet } from './screens'
 afterEach(cleanup)
 
 describe('the admin Dashboard (UI-ADM)', () => {
-  it('opens the working tools, and the areas not built yet (Prompts and Templates are here, not in the menu)', () => {
+  it('opens the working tools, and the areas not built yet (Templates is here)', () => {
     render(<AdminDashboard />)
     const links = (name: string) =>
       within(screen.getByRole('list', { name }))
@@ -19,10 +19,10 @@ describe('the admin Dashboard (UI-ADM)', () => {
       ['Open admin team', '/admin/team'],
       ['Open admin log', '/admin/log'],
       ['Open AI cost', '/admin/ai'],
-      ['Open Klaviyo health', '/admin/klaviyo']
+      ['Open Klaviyo health', '/admin/klaviyo'],
+      ['Open prompts', '/admin/prompts']
     ])
     expect(links('Not built yet')).toEqual([
-      ['Open prompts', '/admin/prompts'],
       ['Open templates', '/admin/templates']
     ])
     // No main (forest) button: every row is a second action.

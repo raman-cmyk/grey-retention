@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import { SupabaseMemoryStore, SupabaseRunLog } from './supabase-stores'
+import {
+  clearPromptCache,
+  SupabaseMemoryStore,
+  SupabaseRunLog
+} from './supabase-stores'
 
 const tenantId = '00000000-0000-4000-8000-000000000101'
 const now = '2026-11-11T12:00:00Z'
@@ -114,6 +118,104 @@ describe('SupabaseMemoryStore', () => {
       content: { returns: '30 days' }
     })
     expect(await new SupabaseMemoryStore(db).brandBook('not-a-uuid')).toBeNull()
+  })
+})
+
+describe('SupabaseMemoryStore.promptEdit (ADM-PROMPTS)', () => {
+  const edit = {
+    agent: 'section-tagger',
+    n: 2,
+    code_version: '2026-11-11.1',
+    instructions: 'Tag the section carefully, one family only.',
+    purpose: 'review'
+  }
+
+  it('reads the edits in use once a minute and maps them', async () => {
+    clearPromptCache()
+    const rpc = vi.fn(async () => ({ data: [edit], error: null }))
+    const store = new SupabaseMemoryStore({ rpc } as never)
+    expect(await store.promptEdit('section-tagger')).toEqual({
+      n: 2,
+      codeVersion: '2026-11-11.1',
+      instructions: 'Tag the section carefully, one family only.',
+      purpose: 'review'
+    })
+    expect(await store.promptEdit('brief-writer')).toBeNull()
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc).toHaveBeenCalledWith('active_agent_prompts')
+  })
+
+  it('drops an unknown tier and falls back to no edits when the read fails', async () => {
+    clearPromptCache()
+    const bad = vi.fn(async () => ({
+      data: [{ ...edit, purpose: 'huge' }],
+      error: null
+    }))
+    expect(
+      (
+        await new SupabaseMemoryStore({ rpc: bad } as never).promptEdit(
+          'section-tagger'
+        )
+      )?.purpose
+    ).toBeNull()
+    clearPromptCache()
+    const down = vi.fn(async () => ({ data: null, error: { message: 'x' } }))
+    expect(
+      await new SupabaseMemoryStore({ rpc: down } as never).promptEdit(
+        'section-tagger'
+      )
+    ).toBeNull()
+  })
+})
+
+describe('SupabaseMemoryStore.promptEdit cache (ADM-PROMPTS)', () => {
+  const edit = {
+    agent: 'section-tagger',
+    n: 2,
+    code_version: 'tags-v1',
+    instructions: 'Tag the section carefully, one family only.',
+    purpose: null
+  }
+
+  it('reads once for calls that arrive together, and again after a minute', async () => {
+    clearPromptCache()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const rpc = vi.fn(async () => ({ data: [edit], error: null }))
+    const store = new SupabaseMemoryStore({ rpc } as never)
+    await Promise.all([
+      store.promptEdit('section-tagger'),
+      store.promptEdit('brief-writer')
+    ])
+    expect(rpc).toHaveBeenCalledTimes(1)
+    clock.mockReturnValue(1_000_000 + 59_000)
+    await store.promptEdit('section-tagger')
+    expect(rpc).toHaveBeenCalledTimes(1)
+    clock.mockReturnValue(1_000_000 + 61_000)
+    await store.promptEdit('section-tagger')
+    expect(rpc).toHaveBeenCalledTimes(2)
+    clock.mockRestore()
+  })
+
+  it('runs the code after a failed or thrown read, and tries again in 10 seconds', async () => {
+    clearPromptCache()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(2_000_000)
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [edit], error: null })
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce({ data: [edit], error: null })
+    const store = new SupabaseMemoryStore({ rpc } as never)
+    expect(await store.promptEdit('section-tagger')).not.toBeNull()
+    clock.mockReturnValue(2_000_000 + 61_000)
+    // The edit was in use, but the read failed: the code runs.
+    expect(await store.promptEdit('section-tagger')).toBeNull()
+    clock.mockReturnValue(2_000_000 + 65_000)
+    expect(await store.promptEdit('section-tagger')).toBeNull()
+    expect(rpc).toHaveBeenCalledTimes(2)
+    clock.mockReturnValue(2_000_000 + 72_000)
+    expect(await store.promptEdit('section-tagger')).not.toBeNull()
+    expect(rpc).toHaveBeenCalledTimes(3)
+    clock.mockRestore()
   })
 })
 

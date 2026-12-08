@@ -11,7 +11,9 @@ import {
   createStore,
   updateStore
 } from './actions'
-import type { AdminStore, StoreRow } from './data'
+import type { AdminStore, Plans, StoreRow, SupportVisits } from './data'
+import { StorePlanCard } from './plans-screen'
+import { SupportCard } from './support-screen'
 import { AdminTable, ClosedForm, NotOpened, Two, day, moment } from './ui'
 import { storeRoleLabel } from './words'
 
@@ -150,10 +152,15 @@ function Facts({ items }: { items: [string, string][] }) {
 /** One store (ADM-CONSOLE item 2): its facts, people, invites, activity. */
 export function StoreScreen({
   store,
-  created = false
+  created = false,
+  visits = [],
+  plans = null
 }: {
   store: AdminStore | null
   created?: boolean
+  visits?: SupportVisits | null
+  /** ADM-PLANS: the plans read, for this store's plan and billing. */
+  plans?: Plans | null
 }) {
   if (!store) return <NotOpened what="This store" href="/admin/clients" />
   const s = store
@@ -231,6 +238,12 @@ export function StoreScreen({
           />
         </div>
       </Card>
+      <StorePlanCard plans={plans} storeId={s.id} />
+      <SupportCard
+        store={s.id}
+        active={s.status === 'active'}
+        visits={visits}
+      />
       <Card label="People">
         <div className="flex flex-col gap-[var(--space-6)]">
           <div className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">
