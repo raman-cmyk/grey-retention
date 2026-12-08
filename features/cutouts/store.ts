@@ -1,0 +1,130 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/supabase/database.types'
+
+/**
+ * IMG-CUT-001: product cut-outs (`product_cutouts`, private bucket
+ * `product-cutouts`). The table and its commands until the generated types
+ * are refreshed (`pnpm supabase:types` after the migration is applied).
+ */
+export type CutoutRow = {
+  id: string
+  tenant_id: string
+  source_url: string
+  source_key: string
+  product_id: string | null
+  state: 'queued' | 'done' | 'failed'
+  failure: string | null
+  path: string | null
+  width: number | null
+  height: number | null
+  bytes: number | null
+  etag: string | null
+  created_at: string
+  finished_at: string | null
+}
+
+export type CutoutDatabase = Database & {
+  public: {
+    Tables: {
+      product_cutouts: {
+        Row: CutoutRow
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+    }
+    Functions: {
+      queue_product_cutout: {
+        Args: {
+          t: string
+          source_url: string
+          source_key: string
+          product?: string | null
+        }
+        Returns: string | null
+      }
+      record_product_cutout: {
+        Args: {
+          job: string
+          lease: string
+          width: number
+          height: number
+          bytes: number
+        }
+        Returns: undefined
+      }
+      fail_product_cutout: {
+        Args: { job: string; lease: string; failure: string }
+        Returns: undefined
+      }
+    }
+  }
+}
+
+export const cutoutBucket = 'product-cutouts'
+export const cutouts = (db: SupabaseClient<Database>) =>
+  db as unknown as SupabaseClient<CutoutDatabase>
+
+/** A workspace's cut-outs as the Brand page shows them. */
+export type CutoutsView = {
+  /** Finished cut-outs, newest first, each with a short signed link. */
+  images: {
+    id: string
+    url: string
+    /** The catalog product it shows, when known. */
+    productId: string | null
+    /** The photo it was cut from. */
+    source: string
+  }[]
+  /** Photos still waiting for the worker. */
+  waiting: number
+  /** Photos with no product to cut out, or that could not be read. */
+  failed: number
+}
+
+/** How long a cut-out's link on the page works. */
+export const cutoutLinkSeconds = 3600
+const maxShown = 600
+
+/**
+ * The workspace's cut-outs, read with the member's own client (row rules
+ * and the bucket's own policy decide). A failed read throws.
+ */
+export async function readCutouts(
+  db: SupabaseClient<Database>,
+  tenantId: string
+): Promise<CutoutsView> {
+  const { data, error } = await cutouts(db)
+    .from('product_cutouts')
+    .select('id,source_url,product_id,state,path')
+    .eq('tenant_id', tenantId)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: true })
+    .limit(maxShown)
+  if (error) throw error
+  const rows = data ?? []
+  const done = rows.filter((r) => r.state === 'done' && r.path)
+  const signed = done.length
+    ? await db.storage.from(cutoutBucket).createSignedUrls(
+        done.map((r) => r.path!),
+        cutoutLinkSeconds
+      )
+    : { data: [], error: null }
+  if (signed.error) throw signed.error
+  const urlByPath = new Map(
+    (signed.data ?? []).flatMap((s) =>
+      s.path && s.signedUrl && !s.error ? [[s.path, s.signedUrl] as const] : []
+    )
+  )
+  return {
+    images: done.flatMap((r) => {
+      const url = urlByPath.get(r.path!)
+      return url
+        ? [{ id: r.id, url, productId: r.product_id, source: r.source_url }]
+        : []
+    }),
+    waiting: rows.filter((r) => r.state === 'queued').length,
+    failed: rows.filter((r) => r.state === 'failed').length
+  }
+}
