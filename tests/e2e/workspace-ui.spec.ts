@@ -75,7 +75,7 @@ test('core workspace surfaces render without overflow', async ({
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   for (const [path, heading] of [
-    ['/home', /^Good (morning|afternoon|evening), /],
+    ['/home', 'Let GROS run your campaigns'],
     ['/plan', 'Plan'],
     ['/brand', 'Brand'],
     ['/brand/book', 'Brand book'],
