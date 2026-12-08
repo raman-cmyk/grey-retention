@@ -108,9 +108,9 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/email-build/sections.ts'
   ),
   'reference-email-replicator': guide(
-    'When Use this design starts a reference-led email build, or when its candidate needs repair.',
+    'When the dedicated Use this design campaign modal starts a reference-led build, Ask GROS requests a replica, or its candidate needs repair.',
     [
-      'Reference HTML, section order and visual inputs',
+      'Automatically captured full reference, original HTML and section order',
       'Own-brand identity, catalog photos, fonts and verified facts',
       'Approved offers, owner brief and repair findings'
     ],

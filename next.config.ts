@@ -92,7 +92,11 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   typedRoutes: true,
   // The IMAP client (INB-001) loads its parts at run time; keep it unbundled.
-  serverExternalPackages: ['imapflow'],
+  serverExternalPackages: [
+    'imapflow',
+    '@sparticuz/chromium',
+    'playwright-core'
+  ],
   experimental: { serverActions: { bodySizeLimit: '12mb' } },
   // UI-HOMEb: the old dashboard is retired; its address (and old
   // bookmarks and emails pointing at it) opens Home.

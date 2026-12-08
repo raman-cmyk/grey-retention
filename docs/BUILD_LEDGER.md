@@ -4,8 +4,8 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## Automatic prompt inclusion in AI builds
 
-| Task | Owner | Status | Scope |
-| --- | --- | --- | --- |
+| Task             | Owner | Status | Scope                                                                                                      |
+| ---------------- | ----- | ------ | ---------------------------------------------------------------------------------------------------------- |
 | GROS-PROMPTS-002 | Codex | review | Make prompt-library wiring part of every AI feature and enforce source-to-library coverage in build tests. |
 
 ## Admin prompt library
@@ -79,6 +79,20 @@ GROS-NICHE-DESIGN-001 handoff — Status: review. Niche email cards and their fu
 | Task         | Owner | Status | Scope                                                                                                 |
 | ------------ | ----- | ------ | ----------------------------------------------------------------------------------------------------- |
 | GROS-NAV-001 | Codex | review | Rename the Inspiration section to Competitors across navigation, titles and referring interface copy. |
+
+## Reference campaign modal
+
+| Task             | Owner | Status | Scope                                                                                                                                                          |
+| ---------------- | ----- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GROS-REPLICA-002 | Codex | review | Dedicated reference-to-campaign modal, automatic full-reference capture, rendered brand preview, editable subject/preview/links and explicit dated scheduling. |
+
+Owner correction: Competitors Use this design must stay in a dedicated campaign modal rather than navigating to Ask GROS. The modal shows the selected design and real generation/render progress, editable subject line and preview text, destinations, store-local date/time and explicit scheduling. Backend captures the full design automatically; an ordinary email with more than ten images must not ask the owner to supply a screenshot. Reuse the checked replica agent through a dedicated durable campaign job. Add a serverless browser runtime because the existing scheduled screenshot runner cannot provide on-demand reference/output images. Scheduling is an explicit owner action bound to the exact saved version and audience; existing server write locks still apply. No real campaign send or paid-model test is implied by implementation verification.
+
+GROS-REPLICA-002 implementation handoff — Status: review. Replaced the Competitors chat navigation with a dedicated campaign designer showing the selected reference, full rendered own-brand design, actual capture/build/render progress, desktop/phone views, subject/preview and link editing, store-timezone date/time and audience, Save draft and an explicit schedule review. Reopening uses the same idempotent job; private source/assets, generation intent, one repair and provider progress persist independently of the modal. Source capture handles long sliced emails automatically (74-resource unit fixture, full-height Chromium render proof), including embedded art and web fonts; the browser has scripts/service workers/network disabled and receives only sanitized, bounded, DNS-checked embedded resources. Generated preview and email delivery preserve live HTML and legal tags.
+
+Scheduling binds the actor, tenant and revision, checks the current catalog, copy/offers, brand links, engaged audience, occupied/blackout dates, frequency and exact timezone, prepares the existing live draft through its durable pusher, then submits the confirmed future schedule through a separate typed adapter. Unknown outcomes are not replayed; read-back of the same campaign, state and instant is required. New tables/bucket are private with owner/tenant RLS and service-only worker writes; schema tests cover ownership, revisions, leases, duplicate requests, confirmation and provider-state boundaries. Existing scheduled-job sweep runs first; a bounded campaign catch-up call follows it. No existing provider switch or credential is changed.
+
+Verification before publication: 246 focused integration tests passed; automatic full-design capture and both inbox-width renderer browser checks passed. Local native Chromium verified the modal at 1440×1000 and 390×844, the selected design, editable fields/links, review before explicit schedule, saved revision submission, reopen/resume, Escape close and no phone overflow. The fixture route was removed. Production build passed and its function trace includes the Chromium binary and libraries. Initial wider run passed 6,025 checks; the two expected changes (new-route title and the additional bounded queue call in the workflow test) were corrected. The final pre-integration wider run passed 6,027 tests (38 gated skips; unchanged local TCP photo test excluded). Latest-main integration, hosted database/CI and production verification follow. No live paid model call or real Klaviyo schedule/send has been performed, so actual model fidelity and live scheduling remain unverified.
 
 ## Reference email replication
 
@@ -548,6 +562,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+- GROS-REPLICA-002: Competitors design selection now uses a dedicated private `reference_campaigns` durable job, independent of chat turns and generic GROS proposals. The modal captures the original automatically, invokes the existing editable `reference-email-replicator` runtime and renders checked HTML into desktop/phone images. `CampaignCard.referenceCampaign` is an additive reopening key. `KlaviyoClient.scheduleMessage` is an optional typed future-only scheduling path at the published 2026-10-15 message-schedule endpoint; generic draft writes still reject schedule/send payloads and the global write lock remains authoritative. Only an explicit owner confirmation of the current saved revision/audience/time queues that path, and provider read-back is required for Scheduled. New pinned production dependencies `@sparticuz/chromium` and `playwright-core` supply on-demand isolated server rendering with no external screenshot service. Migration `20260914090143_reference_campaigns.sql` follows the concurrent Meta-account migration on main.
 
 ### GROS-PROMPTS-002 — Prompt-library integration is part of every AI feature
 

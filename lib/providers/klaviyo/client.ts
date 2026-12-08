@@ -326,6 +326,9 @@ export function formBodyOk(body: unknown): boolean {
 }
 
 export type KlaviyoClient = {
+  /** Explicit owner-confirmed future campaign scheduling. Kept separate from
+   * generic draft writes so existing callers cannot smuggle in send fields. */
+  scheduleMessage?(messageId: string, sendAt: string): Promise<unknown>
   /** A GET of `path` (with its query) on Klaviyo's host; the parsed body. */
   get(path: string, scope: KlaviyoScope): Promise<unknown>
   /** Follows a `links.next` URL, only on Klaviyo's own host. */
@@ -449,6 +452,35 @@ export function klaviyoClient(
     }
   }
   return {
+    scheduleMessage: async (messageId, sendAt) => {
+      if (
+        !/^[A-Za-z0-9_-]{1,64}$/.test(messageId) ||
+        !/^\d{4}-\d{2}-\d{2}T/.test(sendAt) ||
+        !Number.isFinite(Date.parse(sendAt)) ||
+        Date.parse(sendAt) <= Date.now() + 60000
+      )
+        throw new KlaviyoError('rejected', {
+          endpoint: '/api/campaign-message-schedule'
+        })
+      const url = new URL('/api/campaign-message-schedule', klaviyoHost)
+      return send(url, 'campaigns:write', {
+        method: 'POST',
+        body: JSON.stringify({
+          data: {
+            type: 'campaign-message-schedule',
+            attributes: {
+              send_time: new Date(sendAt).toISOString(),
+              strategy: 'static'
+            },
+            relationships: {
+              'campaign-message': {
+                data: { type: 'campaign-message', id: messageId }
+              }
+            }
+          }
+        })
+      })
+    },
     get: (path, scope) => send(new URL(path, klaviyoHost), scope),
     next: async (url, scope) => {
       let parsed: URL

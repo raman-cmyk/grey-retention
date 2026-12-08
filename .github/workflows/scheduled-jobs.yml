@@ -31,7 +31,7 @@ jobs:
     if: vars.SCHEDULED_JOBS_ENABLED == 'true'
     runs-on: ubuntu-latest
     # Two tries, 2 minutes apart (CI-005).
-    timeout-minutes: 7
+    timeout-minutes: 12
     steps:
       - name: Run queued jobs
         env:
@@ -77,3 +77,6 @@ jobs:
           if [ "$failed" != "0" ]; then
             echo "::warning::$failed workspace visit(s) stopped on an error; their jobs stay queued. See the Vercel function logs."
           fi
+
+          # Resume only explicitly started campaign jobs after the existing sweep.
+          call '/api/internal/reference-campaigns' campaigns.json 120 || exit 1

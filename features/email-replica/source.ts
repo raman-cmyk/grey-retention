@@ -4,7 +4,6 @@ import { parse, serialize, type DefaultTreeAdapterTypes as T } from 'parse5'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { AiImage } from '@/lib/providers/contracts'
-import type { ImageFetcher } from '@/lib/providers/image-fetch'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import {
   downloadGrosFile,
@@ -13,8 +12,7 @@ import {
 } from '@/features/gros/file-store'
 import { sectionEmail } from '@/features/inbox/sections'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
-import { imageRefs, sniffImage, dataUri } from '@/features/inbox/images'
-import { liveImageFetcher } from '@/features/inbox/image-fetch'
+import { captureDesign, type CaptureDesign } from './capture'
 import type { ReplicaRequest } from './contracts'
 
 type Db = SupabaseClient<Database>
@@ -52,13 +50,12 @@ export function visibleReferenceHtml(html: string) {
 export async function sourceFromHtml(
   html: string,
   meta: { names: string[]; subject: string },
-  fetcher: ImageFetcher = liveImageFetcher
+  capture: CaptureDesign = captureDesign
 ): Promise<ReplicaSource> {
-  // No partial markup: if too large, stop before spending AI on an incomplete design.
   const safe = serialize(visibleReferenceHtml(html))
-  if (safe.length > 80000)
+  if (safe.length > 2_000_000)
     throw new ReplicaSourceError(
-      'This reference is too large to inspect completely. Attach a full-length screenshot instead.'
+      'This reference exceeds the full-design capture limit. Choose another design.'
     )
   const sections = sectionEmail(safe).sections.map(({ ordinal, html }) => ({
     ordinal,
@@ -66,60 +63,29 @@ export async function sourceFromHtml(
   }))
   if (!sections.length)
     throw new ReplicaSourceError(
-      'No readable layout was found in this reference. Attach a screenshot instead.'
+      'No readable design was found. Choose another email.'
     )
-  // Source web fonts are geometry context, not visual image attachments.
-  const refs = imageRefs(safe.replace(/@font-face\s*\{[^}]*\}/gi, ''))
-  if (refs.length > 10)
+  // One full-length render preserves typography, spacing, GIF artwork and
+  // sliced art regardless of how many individual pictures the email contains.
+  let shot
+  try {
+    shot = await capture(safe)
+  } catch (error) {
     throw new ReplicaSourceError(
-      'This reference has more than ten visual assets. Attach a full-length screenshot so every section can be inspected.'
-    )
-  const images: AiImage[] = [],
-    visualMap: string[] = []
-  // Bound total network time as well as bytes; the fetcher pins public DNS and
-  // repeats its private-address/port/redirect checks on every hop.
-  const results = await Promise.all(
-    refs.map(async (ref) => {
-      if (ref.source === 'cid')
-        throw new ReplicaSourceError(
-          'An embedded reference image cannot be read. Attach a screenshot instead.'
-        )
-      const inline = ref.source === 'inline' ? dataUri(ref.target) : null
-      const got = inline
-        ? { ok: true as const, bytes: inline }
-        : await fetcher.fetch(ref.target, {
-            maxBytes: 1_500_000,
-            timeoutMs: 8000
-          })
-      if (!got.ok)
-        throw new ReplicaSourceError(
-          'A reference image is unavailable. Attach a screenshot to preserve the complete design.'
-        )
-      const type = sniffImage(got.bytes)
-      if (!type || type.ext === 'gif')
-        throw new ReplicaSourceError(
-          'A reference image cannot be inspected in this format. Attach a screenshot of the email instead.'
-        )
-      return {
-        ref,
-        bytes: got.bytes,
-        mediaType: type.contentType as AiImage['mediaType']
-      }
-    })
-  )
-  if (results.reduce((n, r) => n + r.bytes.length, 0) > 6_000_000)
-    throw new ReplicaSourceError(
-      'The reference images are too large. Attach a full-length screenshot instead.'
-    )
-  for (const r of results) {
-    images.push({
-      mediaType: r.mediaType,
-      base64: Buffer.from(r.bytes).toString('base64')
-    })
-    visualMap.push(
-      `Visual ${images.length}: ${r.ref.source === 'inline' ? 'embedded image ' + r.ref.ordinal : r.ref.target}`
+      error instanceof Error
+        ? error.message
+        : 'The reference could not be captured. Retry the capture.'
     )
   }
+  const images: AiImage[] = [
+    {
+      mediaType: 'image/jpeg',
+      base64: Buffer.from(shot.bytes).toString('base64')
+    }
+  ]
+  const visualMap = [
+    `Visual 1: complete reference at ${shot.width}px × ${shot.height}px. Read the entire design from top to bottom.`
+  ]
   const digest = createHash('sha256').update(safe)
   for (const image of images) digest.update(image.base64)
   return {
@@ -148,7 +114,7 @@ export async function readReplicaSource(
     )
     if (!original)
       throw new ReplicaSourceError(
-        'This reference is hidden, removed or unavailable to this workspace. Choose an email from a brand you follow.'
+        'This reference is hidden, removed or unavailable to this workspace. Choose another email from Competitors.'
       )
     const brand = await db
       .from('competitor_captures')
