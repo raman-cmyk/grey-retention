@@ -116,7 +116,7 @@ test('Use this design runs Create email on a planned email, with the chosen insp
   await expect(page.getByText(`Following ${domain}.`)).toBeVisible()
   await runWorkspaceJobs(page)
   await page.goto('/inspiration')
-  await page.getByRole('button', { name: /^Manage brands,/ }).click()
+  // Campaign browsing is outside the brand-management modal.
   await page
     .getByRole('region', { name: 'Latest emails' })
     .getByRole('link', { name: 'Use this design' })

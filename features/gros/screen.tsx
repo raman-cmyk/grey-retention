@@ -23,17 +23,46 @@ export function AskScreen({
 }) {
   return (
     <AppPage current="ask" title={`Ask ${assistant}`} assistant={assistant}>
+      <AskContent
+        view={view}
+        assistant={assistant}
+        brandNote={brandNote}
+        draft={draft}
+      />
+    </AppPage>
+  )
+}
+
+/** The same conversation and proposal controls on Home and the chat route. */
+export function AskContent({
+  view,
+  assistant = defaultAssistant,
+  brandNote = null,
+  home = false,
+  draft
+}: {
+  view: AskView
+  assistant?: string
+  brandNote?: ReactNode
+  home?: boolean
+  draft?: string
+}) {
+  return (
+    <>
       {view.kind === 'unread' ? (
         <ErrorState
           title="Chats did not open"
           reason={view.reason}
-          action={<ButtonLink href="/gros" label="Try again" />}
+          action={
+            <ButtonLink href={home ? '/home' : '/gros'} label="Try again" />
+          }
         />
       ) : (
         <>
           {brandNote}
           <Conversation
             key={view.open?.id ?? (view.missing ? 'missing' : 'new')}
+            home={home}
             view={view}
             assistant={assistant}
             draft={view.open ? undefined : draft}
@@ -45,7 +74,7 @@ export function AskScreen({
           />
         </>
       )}
-    </AppPage>
+    </>
   )
 }
 

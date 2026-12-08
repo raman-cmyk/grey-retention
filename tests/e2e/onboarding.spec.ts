@@ -108,8 +108,8 @@ test('a new owner creates a workspace and sets up the store to Home', async ({
   await expect(page).toHaveURL(/\/home$/)
   await expect(
     page.getByRole('heading', {
-      level: 1,
-      name: /^Good (morning|afternoon|evening), /
+      level: 2,
+      name: 'Let GROS run your campaigns'
     })
   ).toBeVisible()
 
