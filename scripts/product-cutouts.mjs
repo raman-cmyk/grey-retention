@@ -258,7 +258,12 @@ export async function cutOut(photo, ms, env = process.env) {
           maxBuffer: 1_000_000,
           env: command.env
         },
-        (error, out) => (error ? reject(new Error('failed')) : resolve(out))
+        (error, out, err) => {
+          // Only the try (a test picture, no secret) says why it failed.
+          if (error && env.CUTOUT_TRY === '1')
+            console.error(String(err).slice(-2000) || String(error.message))
+          return error ? reject(new Error('failed')) : resolve(out)
+        }
       )
     )
     const answer = modelAnswer(stdout)
@@ -419,7 +424,7 @@ export function testPicture(side = 320) {
  */
 export async function tryOut(cut = cutOut) {
   try {
-    await cut(testPicture(), 240_000)
+    await cut(testPicture(), 240_000, { ...process.env, CUTOUT_TRY: '1' })
     return true
   } catch (error) {
     return error?.message === 'no_subject'

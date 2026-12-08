@@ -23,6 +23,14 @@ on:
     # (18 and 48), the studio renders (5-55/10) and inbox tagging (25, 55).
     - cron: '11,41 * * * *'
   workflow_dispatch:
+  # A change to the worker is tried on a real runner before it merges (the
+  # `try` job: no secret, no photo, only the test picture).
+  pull_request:
+    paths:
+      - .github/workflows/product-cutouts.yml
+      - scripts/cutout.py
+      - scripts/cutout-requirements.txt
+      - scripts/product-cutouts.mjs
 
 permissions:
   contents: read
@@ -33,7 +41,7 @@ concurrency:
 
 jobs:
   cutouts:
-    if: vars.SCHEDULED_JOBS_ENABLED == 'true'
+    if: github.event_name != 'pull_request' && vars.SCHEDULED_JOBS_ENABLED == 'true'
     runs-on: ubuntu-latest
     # The first call may be tried twice, 2 minutes apart (CI-005); a run
     # cuts out for at most 15 minutes.
@@ -130,3 +138,37 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: node scripts/product-cutouts.mjs
+
+  # The same install and the same try as above, on a pull request only.
+  try:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install and try the cut-out model
+        run: |
+          sudo mkdir -p /opt/cutout-model /opt/cutout-cache
+          sudo chown "$USER" /opt/cutout-model
+          sudo chmod 1777 /opt/cutout-cache
+          python -m pip install --quiet --only-binary :all: --require-hashes -r scripts/cutout-requirements.txt
+          python="$(command -v python)"
+          {
+            echo "CUTOUT_PYTHON=$python"
+            echo "CUTOUT_SANDBOX=1"
+            echo "U2NET_HOME=/opt/cutout-model"
+            echo "NUMBA_CACHE_DIR=/opt/cutout-cache"
+          } >> "$GITHUB_ENV"
+          # Fetches the model once (rembg checks the file it downloads).
+          U2NET_HOME=/opt/cutout-model python -c "from rembg import new_session; new_session('isnet-general-use')"
+          chmod -R a+rX /opt/cutout-model
+          CUTOUT_PYTHON="$python" CUTOUT_SANDBOX=1 U2NET_HOME=/opt/cutout-model NUMBA_CACHE_DIR=/opt/cutout-cache \
+            node scripts/product-cutouts.mjs --try

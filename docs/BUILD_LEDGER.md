@@ -4,8 +4,8 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## All-page title cleanup
 
-| Task | Owner | Status | Scope |
-| --- | --- | --- | --- |
+| Task                 | Owner | Status | Scope                                                                                                    |
+| -------------------- | ----- | ------ | -------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS-ALL | Codex | review | Remove redundant page-name headings throughout member and admin screens; preserve useful content titles. |
 
 ## Page-title cleanup
@@ -5768,3 +5768,14 @@ GROS-CAM-003 handoff — Status: review. Campaign lists and design-search result
 - Owner: Codex; user requested the same page-title cleanup on every page. Member and admin layouts now hide generic page headings by default, and designer overview/help uses the same treatment. Removed the separate Saved work heading. Individual campaign/email, audience, store, agent and popup-template names remain explicit; navigation, meaningful sections, onboarding prompts, errors and browser titles are retained.
 - Owned paths: shared member/admin page layouts, legacy `PageHeading`, the narrow detail-screen visibility overrides, Saved work, existing shell assertions and these notes. No data, providers, permissions, sending or schema changes. Shared contract decision recorded above.
 - Verification: shell/admin layout tests 21/21, production webpack build (including TypeScript), standalone typecheck, touched-file lint/format and diff checks passed. First parallel wider run was interrupted after memory contention; the two-worker retry passed 5,917 tests in 588 files, with 35 gated tests skipped and the known local TCP photo test excluded. Publication and live visual checks follow.
+
+### 2026-12-08 — IMG-CUT-001b — The cut-out job's packages, pinned for the runner's Python
+
+- Status: review
+- Branch/worktree: see the pull request
+- Commit(s): see the pull request
+- Changed contracts: `product-cutouts.yml` gains a `try` job on pull requests that touch the worker's files (no secret, a test picture only). `--try` prints why the model did not run.
+- Migrations: none.
+- Verification run: the list was installed with Python 3.12 and `--require-hashes` and the sandboxed try passed in the cloud session; typecheck, lint, the worker's and workflow tests pass. The `try` job on the pull request runs it on a real runner.
+- Known issues: the first scheduled run (8 Dec 2026, 19:44 UTC) stopped at the install (the list was made on Python 3.13 and lacked `typing-extensions`, which Python 3.12 needs); no photo was taken from the queue, 47 wait. GitHub starts each scheduled job here only once or twice a day, so the first cut-outs can take hours after a merge.
+- Next consumer: IMG-CUT-002 (emails use the cut-outs).
