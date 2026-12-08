@@ -44,7 +44,7 @@ export function FollowForm({ compact = false }: { compact?: boolean }) {
         <Field
           label="Brand website"
           name="domain"
-          placeholder="northwind.example"
+          placeholder="brand.com"
           autoComplete="off"
           error={state.error ?? null}
           // Room for a whole website: on a phone Follow goes under the field.

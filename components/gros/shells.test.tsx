@@ -14,9 +14,8 @@ afterEach(cleanup)
 describe('TopBar and AppPage (UI-DS)', () => {
   it('has the six menu items, the current one marked, and Ask GROS and Settings', () => {
     render(<TopBar current="inspiration" title="Competitors" />)
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Competitors' })
-    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'GROS home' })).toBeVisible()
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
     const menu = within(screen.getByRole('navigation', { name: 'Main' }))
     expect(menu.getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Home',
@@ -33,7 +32,7 @@ describe('TopBar and AppPage (UI-DS)', () => {
     )
     const here = menu.getByRole('link', { name: 'Competitors' })
     expect(here).toHaveAttribute('aria-current', 'page')
-    expect(here.className).toContain('bg-[var(--lime)]')
+    expect(here.className).toContain('bg-[var(--lime-soft)]')
     expect(menu.getByRole('link', { name: 'Home' })).not.toHaveAttribute(
       'aria-current'
     )
@@ -41,9 +40,20 @@ describe('TopBar and AppPage (UI-DS)', () => {
       'href',
       '/settings'
     )
-    expect(screen.getByRole('link', { name: 'Ask GROS' })).toHaveAttribute(
-      'href',
-      '/gros'
+    expect(screen.queryByRole('link', { name: 'Ask GROS' })).toBeNull()
+  })
+
+  it('keeps the same identity when page names change', () => {
+    const { rerender } = render(
+      <TopBar current="home" title="Good morning, Example store" />
+    )
+    expect(screen.getByRole('link', { name: 'GROS home' })).toBeVisible()
+    rerender(<TopBar current="results" title="Results" />)
+    expect(screen.getByRole('link', { name: 'GROS home' })).toBeVisible()
+    expect(screen.queryByText(/Good morning/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Results' })).toHaveAttribute(
+      'aria-current',
+      'page'
     )
   })
 
@@ -68,8 +78,9 @@ describe('TopBar and AppPage (UI-DS)', () => {
       'aria-current',
       'page'
     )
-    expect(screen.getByRole('link', { name: 'Ask Ava' })).not.toHaveAttribute(
-      'aria-current'
+    expect(screen.getByRole('link', { name: 'Ava home' })).toHaveAttribute(
+      'href',
+      '/home'
     )
     expect(
       within(screen.getByRole('navigation', { name: 'Main' }))
