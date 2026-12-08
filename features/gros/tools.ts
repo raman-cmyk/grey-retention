@@ -326,7 +326,19 @@ export function databaseGrosTools(
           .order('created_at', { ascending: false })
           .limit(1)
         if (r.error) throw new Error('plan_unavailable')
-        return r.data
+        return (r.data ?? []).map((row) => {
+          const sample =
+            (row.plan as { sample?: unknown } | null)?.sample === true ||
+            (row.pulse as { sample?: unknown } | null)?.sample === true
+          return sample
+            ? {
+                id: row.id,
+                state: row.state,
+                sample: true,
+                note: 'This legacy plan is example data, not this brand’s products, dates or results. Read workspace, catalog, audiences, holidays and real campaign history to plan for this brand.'
+              }
+            : row
+        })
       }
       case 'campaigns':
         return summarizeKlaviyo(
