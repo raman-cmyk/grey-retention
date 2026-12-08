@@ -14,6 +14,10 @@
 --   connected account cite Ads Manager, and code may store `performance`
 --   findings (what the ads spent and returned) for them.
 --
+-- Whether a read may cite Ads Manager is decided by the connection when the
+-- read is stored: a read whose account was disconnected meanwhile fails and
+-- is tried again (then from the public side, which has no Ads Manager ads).
+--
 -- Locks: the tenant first, then the connection, then the job. RLS on, no
 -- table grants.
 
@@ -55,8 +59,7 @@ create trigger delete_meta_connection_secret before delete on public.meta_ad_con
 
 create function private.require_owner(t uuid, actor uuid) returns void language plpgsql stable security definer set search_path = '' as $$
 begin
-  if actor is null or not exists (select 1 from public.tenant_memberships m
-      where m.tenant_id = t and m.profile_id = actor and m.status = 'active' and m.role = 'owner') then
+  if actor is null or not coalesce(private.is_active_owner(t, actor), false) then
     raise exception 'Owner required' using errcode = '42501';
   end if;
 end $$;
@@ -75,7 +78,7 @@ begin
   end if;
   delete from public.meta_oauth_sessions where expires_at < now();
   if (select count(*) from public.meta_oauth_sessions s where s.tenant_id = t) >= 3 then
-    raise exception 'Wait before connecting again' using errcode = '23514';
+    raise exception 'Wait before connecting again' using errcode = 'PT409';
   end if;
   insert into public.meta_oauth_sessions(state_hash, tenant_id, actor_id) values (state_hash, t, actor);
 end $$;
@@ -91,8 +94,7 @@ begin
     where s.state_hash = consume_meta_oauth.state_hash and s.tenant_id = t and s.actor_id = actor
       and s.expires_at >= now()
     returning true into found_one;
-  return coalesce(found_one, false) and exists (select 1 from public.tenant_memberships m
-    where m.tenant_id = t and m.profile_id = actor and m.status = 'active' and m.role = 'owner');
+  return coalesce(found_one, false) and coalesce(private.is_active_owner(t, actor), false);
 end $$;
 
 -- The token Meta gave the owner: kept in Vault; the ad account is chosen
@@ -111,8 +113,12 @@ begin
   select * into c from public.meta_ad_connections where tenant_id = t for update;
   if found then
     secret := c.secret_id;
-    perform vault.update_secret(secret, token);
-    update public.meta_ad_connections set meta_user_id = meta_user, ad_account_id = null, ad_account_name = null,
+    if exists (select 1 from vault.secrets v where v.id = secret) then
+      perform vault.update_secret(secret, token);
+    else
+      select vault.create_secret(token) into secret;
+    end if;
+    update public.meta_ad_connections set secret_id = secret, meta_user_id = meta_user, ad_account_id = null, ad_account_name = null,
         currency = null, status = 'connected', expires_at = expires, connected_by = actor, connected_at = now(),
         revision = revision + 1, updated_at = now()
       where tenant_id = t;
@@ -138,9 +144,9 @@ begin
   end if;
   update public.meta_ad_connections set ad_account_id = account, ad_account_name = account_name,
       currency = account_currency, revision = revision + 1, updated_at = now()
-    where tenant_id = t and status = 'connected'
+    where tenant_id = t and status = 'connected' and (expires_at is null or expires_at > now())
     returning revision into rev;
-  if rev is null then raise exception 'Connect Meta first' using errcode = '23514'; end if;
+  if rev is null then raise exception 'Connect Meta first' using errcode = 'PT409'; end if;
   select private.site_domain(b.domain), b.synthetic into d, synthetic from public.brand_profiles b where b.tenant_id = t;
   -- Ads are read for a real brand with its website (the read's own rules).
   if d is null or coalesce(synthetic, false) then return null; end if;
@@ -183,7 +189,6 @@ create function public.disconnect_meta_ads(t uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_member(t, true);
-  perform 1 from public.tenants where id = t for update;
   delete from public.meta_oauth_sessions where tenant_id = t;
   delete from public.meta_ad_connections where tenant_id = t;
 end $$;
@@ -272,7 +277,7 @@ begin
     or exists (select 1 from jsonb_array_elements(findings) f
       where jsonb_typeof(f) <> 'object' or f - 'topic' - 'statement' - 'value' - 'evidence' - 'confidence' - 'pass' - 'model' <> '{}'::jsonb
         or coalesce(f->>'topic', '') not in ('offering','audience','tone','claim','free_shipping','promotion','angle','creative',
-          'landing_page')
+          'landing_page','performance')
         or jsonb_typeof(f->'statement') is distinct from 'string'
         or jsonb_typeof(f->'confidence') is distinct from 'number' or (f->>'confidence')::numeric not between 0 and 1
         or coalesce(f->>'pass', '') not in ('sample','model','code')

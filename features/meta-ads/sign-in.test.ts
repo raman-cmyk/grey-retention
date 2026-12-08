@@ -3,7 +3,11 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-import { MetaError, type MetaClient } from '@/lib/providers/meta-ads'
+import {
+  MetaError,
+  type MetaAdAccount,
+  type MetaClient
+} from '@/lib/providers/meta-ads'
 import { finishMetaSignIn } from './sign-in'
 
 const state = 'a'.repeat(43)
@@ -26,7 +30,9 @@ function database(
 }
 
 const client = (
-  accounts = [{ id: '111', name: 'Cedar Lane', currency: 'USD', active: true }]
+  accounts: MetaAdAccount[] = [
+    { id: '111', name: 'Cedar Lane', currency: 'USD', active: true }
+  ]
 ) =>
   ({
     exchange: vi.fn(async () => ({
