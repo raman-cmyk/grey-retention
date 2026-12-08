@@ -1,0 +1,263 @@
+'use client'
+
+import { Field } from '@/components/gros/input'
+import { TextArea, Select } from './controls'
+import { SourcedField, type EditorSectionProps } from './ui-field'
+import { Questions } from './editor-fields'
+import { OfferChooser } from './offer-chooser'
+import { AdvancedSection } from './editor-advanced'
+import type { PopupEditorView } from './page-model'
+import type { ActionAnswer } from './actions'
+import styles from './editor.module.css'
+
+export function TeaserSettings(props: EditorSectionProps) {
+  const { content, change, readOnly } = props
+  const d = content.display
+  const set = (next: Partial<typeof d>) =>
+    change({ ...content, display: { ...d, ...next } })
+  return (
+    <div className={styles.settings}>
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={d.teaser}
+          disabled={readOnly}
+          onChange={(e) => set({ teaser: e.target.checked })}
+        />
+        Enable teaser
+      </label>
+      <p className={styles.hint}>
+        A small tab visitors can click to open your popup.
+      </p>
+      <SourcedField {...props} slot="teaserLabel" label="Teaser text" />
+      <Select
+        label="Show teaser"
+        value={d.teaserTiming ?? 'after'}
+        disabled={readOnly || !d.teaser}
+        onChange={(e) =>
+          set({ teaserTiming: e.target.value as typeof d.teaserTiming })
+        }
+      >
+        <option value="after">After the popup is closed</option>
+        <option value="before">Before the popup opens</option>
+        <option value="before_and_after">
+          Before opening and after closing
+        </option>
+      </Select>
+      <Select
+        label="Teaser position"
+        value={d.teaserPosition ?? 'bottom_left'}
+        disabled={readOnly || !d.teaser}
+        onChange={(e) =>
+          set({ teaserPosition: e.target.value as typeof d.teaserPosition })
+        }
+      >
+        <option value="bottom_left">Bottom left</option>
+        <option value="bottom_right">Bottom right</option>
+      </Select>
+      <Select
+        label="Teaser shape"
+        value={d.teaserShape ?? 'pill'}
+        disabled={readOnly || !d.teaser}
+        onChange={(e) =>
+          set({ teaserShape: e.target.value as typeof d.teaserShape })
+        }
+      >
+        <option value="pill">Pill</option>
+        <option value="rectangle">Rectangle</option>
+      </Select>
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={d.teaserClose ?? false}
+          disabled={readOnly || !d.teaser}
+          onChange={(e) => set({ teaserClose: e.target.checked })}
+        />
+        Allow visitors to dismiss the teaser
+      </label>
+    </div>
+  )
+}
+
+export function StepSettings(
+  props: EditorSectionProps & {
+    step: string
+    view: PopupEditorView
+    name: string
+    setName: (name: string) => void
+  }
+) {
+  if (props.step === 'teaser') return <TeaserSettings {...props} />
+  if (props.step === 'success')
+    return (
+      <div className={styles.settings}>
+        <SourcedField {...props} slot="successHeading" />
+        <SourcedField {...props} slot="successBody" />
+        <SourcedField {...props} slot="dismissLabel" />
+      </div>
+    )
+  if (props.step === 'ask')
+    return (
+      <div className={styles.settings}>
+        <Questions {...props} brandName={props.view.brandName} />
+        <SourcedField {...props} slot="askHint" />
+      </div>
+    )
+  const hasPrior =
+    props.view.template.compiled.interaction.kind === 'reveal' ||
+    props.content.questions.length > 0
+  return (
+    <div className={styles.settings}>
+      <SourcedField
+        {...props}
+        slot={props.step === 'signup' && hasPrior ? 'signupHeading' : 'heading'}
+      />
+      <SourcedField
+        {...props}
+        slot={props.step === 'signup' && hasPrior ? 'signupBody' : 'body'}
+      />
+      <OfferChooser
+        codes={props.view.codes}
+        maxDiscountPercent={props.view.maxDiscountPercent}
+        value={props.content.offer}
+        onChange={(offer) => props.change({ ...props.content, offer })}
+        disabled={props.readOnly}
+        settingsHref="/settings"
+      />
+      {props.step === 'game' ? (
+        <>
+          <SourcedField {...props} slot="gameHint" />
+          <SourcedField {...props} slot="nextLabel" />
+        </>
+      ) : (
+        <>
+          <SourcedField {...props} slot="emailLabel" />
+          <SourcedField {...props} slot="submitLabel" />
+          <Select
+            label="Klaviyo list"
+            value={props.content.list?.id ?? ''}
+            disabled={props.readOnly || props.view.listsAreSample}
+            onChange={(e) =>
+              props.change({
+                ...props.content,
+                list:
+                  props.view.lists.find((list) => list.id === e.target.value) ??
+                  null
+              })
+            }
+          >
+            <option value="">Choose a list</option>
+            {!props.view.listsAreSample
+              ? props.view.lists.map((list) => (
+                  <option key={list.id} value={list.id}>
+                    {list.name}
+                  </option>
+                ))
+              : null}
+          </Select>
+          {props.view.listsAreSample || props.view.listsError ? (
+            <p className={styles.hint}>
+              <a href="/settings?section=connections">Connect Klaviyo</a> to
+              load your sign-up lists.
+            </p>
+          ) : null}
+          <SourcedField {...props} slot="consentText" />
+          <SourcedField {...props} slot="privacyUrl" />
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={props.content.sms.enabled}
+              disabled={props.readOnly}
+              onChange={(e) =>
+                props.change({
+                  ...props.content,
+                  sms: { enabled: e.target.checked }
+                })
+              }
+            />
+            Also collect phone numbers
+          </label>
+          {props.content.sms.enabled ? (
+            <SourcedField {...props} slot="smsConsentText" />
+          ) : null}
+          <Questions {...props} brandName={props.view.brandName} />
+        </>
+      )}
+    </div>
+  )
+}
+
+export function DisplaySettings(
+  props: EditorSectionProps & {
+    view: PopupEditorView
+    advancedOpen: boolean
+    setAdvancedOpen: (value: boolean) => void
+    origins: string
+    setOrigins: (v: string) => void
+    include: string
+    setInclude: (v: string) => void
+    exclude: string
+    setExclude: (v: string) => void
+    revision: number
+    dirty: boolean
+    pending: boolean
+    say: (a: Promise<ActionAnswer>) => void
+  }
+) {
+  const { content, change, readOnly } = props
+  const d = content.display
+  return (
+    <div className={styles.settings}>
+      <h3>When and where it appears</h3>
+      <Field
+        label="Shows after (seconds)"
+        type="number"
+        min={0}
+        max={120}
+        value={d.delaySeconds}
+        disabled={readOnly}
+        onChange={(e) =>
+          change({
+            ...content,
+            display: { ...d, delaySeconds: Number(e.target.value) }
+          })
+        }
+      />
+      <Select
+        label="Devices"
+        value={d.devices}
+        disabled={readOnly}
+        onChange={(e) =>
+          change({
+            ...content,
+            display: { ...d, devices: e.target.value as typeof d.devices }
+          })
+        }
+      >
+        <option value="all">Desktop and mobile</option>
+        <option value="desktop">Desktop only</option>
+        <option value="mobile">Mobile only</option>
+      </Select>
+      <TextArea
+        label="Show on these pages"
+        rows={2}
+        placeholder="All pages"
+        value={props.include}
+        disabled={readOnly}
+        onChange={(e) => props.setInclude(e.target.value)}
+      />
+      <TextArea
+        label="Hide on these pages"
+        rows={2}
+        value={props.exclude}
+        disabled={readOnly}
+        onChange={(e) => props.setExclude(e.target.value)}
+      />
+      <AdvancedSection
+        {...props}
+        open={props.advancedOpen}
+        setOpen={props.setAdvancedOpen}
+      />
+    </div>
+  )
+}

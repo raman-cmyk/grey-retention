@@ -66,6 +66,16 @@ export function formFailureWords(error: unknown): {
         note: 'Not in Klaviyo yet: Klaviyo did not answer. GROS tries again when you publish.'
       }
     case 'rejected':
+      if (e.details.code === 'draft_required')
+        return {
+          state: 'held',
+          note: 'Open this form in Klaviyo and save a draft before updating it from GROS. The live version was not changed.'
+        }
+      if (e.details.code === 'ab_test')
+        return {
+          state: 'held',
+          note: 'This form has an A/B test. Manage it in Klaviyo before updating it from GROS.'
+        }
       return {
         state: 'failed',
         note: `Not in Klaviyo: Klaviyo refused the form${
@@ -104,14 +114,26 @@ export async function pushPopupForm(
       note: `Not in Klaviyo yet: ${live.error.replace(/\.$/, '')}.`,
       warnings: form.warnings
     }
+  let formId = knownFormId
   try {
-    const formId = await upsertForm(live.client, form, knownFormId)
+    formId = await upsertForm(live.client, form, knownFormId)
     await live.client.write(
       'POST',
       popupFormPaths.publish,
       formJobBody('form-publish-job', formId),
       'forms:write'
     )
+    const confirmed = (await live.client.get(
+      popupFormPath(formId),
+      'forms:read'
+    )) as { data?: { attributes?: { status?: string } } }
+    if (confirmed.data?.attributes?.status !== 'live')
+      return {
+        state: 'held',
+        formId,
+        note: 'Klaviyo has not confirmed this form is live. Check the form in Klaviyo.',
+        warnings: form.warnings
+      }
     return {
       state: 'live',
       formId,
@@ -123,7 +145,7 @@ export async function pushPopupForm(
     logger.warn('popups.form_push_failed', {
       kind: error instanceof KlaviyoError ? error.kind : 'unknown'
     })
-    return { ...words, formId: knownFormId, warnings: form.warnings }
+    return { ...words, formId, warnings: form.warnings }
   }
 }
 
@@ -134,10 +156,15 @@ async function upsertForm(
 ) {
   if (knownFormId) {
     try {
+      const snapshot = await client.get(
+        popupFormPath(knownFormId),
+        'forms:read'
+      )
+      const body = updateFromSnapshot(knownFormId, form, snapshot)
       await client.write(
         'PATCH',
         popupFormPath(knownFormId),
-        formUpdateBody(knownFormId, form),
+        body,
         'forms:write'
       )
       return knownFormId
@@ -161,6 +188,70 @@ async function upsertForm(
   return id
 }
 
+/** Klaviyo replaces the full definition: preserve live versions and IDs. */
+export function updateFromSnapshot(
+  formId: string,
+  form: FormDefinition,
+  snapshot: unknown
+) {
+  const data = (
+    snapshot as {
+      data?: {
+        attributes?: {
+          ab_test?: boolean
+          definition?: { versions?: Record<string, unknown>[] }
+        }
+      }
+    }
+  )?.data?.attributes
+  if (data?.ab_test)
+    throw new KlaviyoError('rejected', {
+      endpoint: popupFormPath(formId),
+      code: 'ab_test'
+    })
+  const versions = data?.definition?.versions
+  if (
+    !Array.isArray(versions) ||
+    versions.length === 0 ||
+    versions.some((v) => !v || typeof v !== 'object')
+  )
+    throw new KlaviyoError('invalid_response', {
+      endpoint: popupFormPath(formId)
+    })
+  const drafts = versions.filter((v) => v.status === 'draft')
+  if (drafts.length !== 1 || typeof drafts[0]?.id !== 'number')
+    throw new KlaviyoError('rejected', {
+      endpoint: popupFormPath(formId),
+      code: 'draft_required'
+    })
+  const target = drafts[0]!
+  const replacement = form.definition.versions[0]!
+  return {
+    ...formUpdateBody(formId, form),
+    data: {
+      type: 'form',
+      id: formId,
+      attributes: {
+        name: form.name,
+        definition: {
+          versions: versions.map((version) =>
+            version === target
+              ? {
+                  ...replacement,
+                  id: target.id,
+                  status: target.status,
+                  ab_test: target.ab_test,
+                  channel: target.channel,
+                  specialties: target.specialties
+                }
+              : version
+          )
+        }
+      }
+    }
+  }
+}
+
 /** Unpublishes the form in Klaviyo. */
 export async function takePopupFormOffline(
   db: Db,
@@ -182,6 +273,16 @@ export async function takePopupFormOffline(
       formJobBody('form-unpublish-job', formId),
       'forms:write'
     )
+    const confirmed = (await live.client.get(
+      popupFormPath(formId),
+      'forms:read'
+    )) as { data?: { attributes?: { status?: string } } }
+    if (confirmed.data?.attributes?.status !== 'draft')
+      return {
+        state: 'held',
+        formId,
+        note: 'Klaviyo has not confirmed the form is off. Check it in Klaviyo.'
+      }
     return { state: 'off', formId, note: 'Off in Klaviyo.' }
   } catch (error) {
     const words = formFailureWords(error)

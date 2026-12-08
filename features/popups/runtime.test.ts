@@ -280,3 +280,35 @@ describe('the questions step', () => {
     expect(popupRuntime).toContain("'Question ' + (i + 1) + ' of ' + qs.length")
   })
 })
+
+describe('editor-only step navigation', () => {
+  it.each(['live', 'preview'] as const)(
+    'restricts step overrides in %s documents',
+    (mode) => {
+      document.body.innerHTML = buildPopup(template, content(), {
+        brandName: 'Meadow',
+        mode
+      }).markup
+      new Function(popupRuntime)()
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: window,
+          data: {
+            gros: 'popup',
+            v: 1,
+            type: 'preview_step',
+            step: 'success',
+            code: 'WELCOME10'
+          }
+        })
+      )
+      expect(
+        document.querySelector('.gros-root')?.getAttribute('data-step')
+      ).toBe(mode === 'preview' ? 'success' : 'game')
+      if (mode === 'preview')
+        expect(document.querySelector('.gros-code-text')?.textContent).toBe(
+          'WELCOME10'
+        )
+    }
+  )
+})

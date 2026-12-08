@@ -12,6 +12,7 @@
 /** Who gave up, as the owner would say it. */
 export const teamNames = {
   'gros-assistant': 'Your GROS assistant',
+  'popup-editor': 'The popup editor',
   'reference-email-replicator': 'The reference email builder',
   // Planning the next 15 days.
   'brand-pulse': 'The store check',
