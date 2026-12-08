@@ -8,7 +8,8 @@ import {
   adLibraryFor,
   sampleAdLibrary,
   sampleAds,
-  type AdLibrary
+  type AdLibrary,
+  type LibraryAd
 } from '@/lib/providers/ad-library'
 import { adsRunMs, libraryMs, readBrandAds } from './worker'
 
@@ -383,5 +384,75 @@ describe('readBrandAds', () => {
         askFor: () => sampleAsk
       })
     ).rejects.toMatchObject({ code: 'PT409' })
+  })
+})
+
+describe('readBrandAds on the connected ad account (META-ADS-001)', () => {
+  const account = (n: number, over: Partial<LibraryAd> = {}): LibraryAd => ({
+    id: String(3000 + n),
+    pageId: '',
+    pageName: `Ad ${n}`,
+    startedAt: `2026-11-0${n}T09:00:00Z`,
+    active: true,
+    texts: [`Ad ${n}: the Weekend Knit in undyed wool.`],
+    titles: [],
+    descriptions: [],
+    linkUrl: `https://cedarlane.com/p/${n}`,
+    platforms: [],
+    media: 'image',
+    source: 'account',
+    results: {
+      days: 30,
+      spend: 100 * n,
+      impressions: 5000,
+      clicks: 100,
+      purchases: n,
+      purchaseValue: 150 * n * n,
+      currency: 'USD'
+    },
+    ...over
+  })
+  const own = (ads: LibraryAd[]): AdLibrary => ({
+    live: true,
+    own: true,
+    activeAds: vi.fn(async () => ({ ok: true as const, ads }))
+  })
+
+  it('keeps every ad of the account (no page is picked), cites Ads Manager and stores what they returned', async () => {
+    const { db, calls } = database()
+    const run = await readBrandAds(db, jobFor('cedarlane.com'), {
+      // Ads of no page named like the brand: the account's all the same.
+      library: () =>
+        own([
+          account(1),
+          account(2),
+          account(3, { active: false, startedAt: '2026-10-01T00:00:00Z' })
+        ]),
+      askFor: () => null
+    })
+    const args = recorded(calls)
+    expect(run).toMatchObject({ state: 'ready', ads: 3, live: true })
+    expect(args.ads.map((a) => a.id)).toEqual(['3002', '3001', '3003'])
+    const performance = args.findings.filter((f) => f.topic === 'performance')
+    expect(performance.length).toBeGreaterThanOrEqual(2)
+    for (const f of args.findings) {
+      expect(f.pass).toBe('code')
+      expect(f.evidence.url).toMatch(
+        /^https:\/\/adsmanager\.facebook\.com\/adsmanager\/manage\/ads\?selected_ad_ids=300[123]$/
+      )
+    }
+    // Landing pages and formats come from the live ads only.
+    expect(args.findings.filter((f) => f.topic === 'landing_page').length).toBe(
+      2
+    )
+  })
+
+  it('reads an account with neither live ads nor spend as running none', async () => {
+    const { db, calls } = database()
+    await readBrandAds(db, jobFor('cedarlane.com'), {
+      library: () => own([account(1, { active: false, results: undefined })]),
+      askFor: () => null
+    })
+    expect(recorded(calls).summary.state).toBe('none')
   })
 })
