@@ -5,7 +5,7 @@ import {
   adMedia,
   fromSerpApi,
   liveAdLibraryFrom,
-  pageSearchWithinMs,
+  readWithinMs,
   serpApiAdLibrary
 } from './serpapi-ad-library'
 
@@ -162,7 +162,7 @@ describe('the SerpApi library', () => {
   it('skips the page search when the first two took too long', async () => {
     let t = 0
     const { fetch, calls } = serp(() => {
-      t += pageSearchWithinMs
+      t += readWithinMs / 2
       return json({ ads: [raw(1)] })
     })
     await serpApiAdLibrary({ apiKey: 'k', fetch, now: () => t }).activeAds({
@@ -187,15 +187,87 @@ describe('the SerpApi library', () => {
     ).toEqual({ ok: true, ads: [] })
   })
 
-  it('keeps what one search found when the other failed', async () => {
+  it('keeps what was found when one search failed but the brand’s own page answered', async () => {
     const { fetch } = serp((p) =>
-      p.get('q') === domain ? json({ ads: [raw(1)] }) : json({}, 502)
+      p.get('page_id')
+        ? json({ ads: [raw(2)] })
+        : p.get('q') === domain
+          ? json({ ads: [raw(1)] })
+          : json({}, 502)
     )
     const answer = await serpApiAdLibrary({ apiKey: 'k', fetch }).activeAds({
       brandName: 'Cedar Lane',
       domain
     })
-    expect(answer.ok && answer.ads.map((a) => a.id)).toContain('1001')
+    expect(answer.ok && answer.ads.map((a) => a.id).sort()).toEqual([
+      '1001',
+      '1002'
+    ])
+  })
+
+  it('fails (to be tried again), never “no ads”, when a search failed and no own page answered', async () => {
+    // The domain search is rate limited and the name search finds nothing.
+    const { fetch } = serp((p) =>
+      p.get('q') === domain
+        ? json({ error: 'Out of searches.' }, 429)
+        : json({ ads: [] })
+    )
+    expect(
+      await serpApiAdLibrary({ apiKey: 'k', fetch }).activeAds({
+        brandName: 'Cedar Lane',
+        domain
+      })
+    ).toEqual({ ok: false, code: 'rate_limited' })
+    // The own page found, but its search failed: an outage too.
+    const second = serp((p) =>
+      p.get('page_id')
+        ? json({}, 500)
+        : p.get('q') === domain
+          ? json({ ads: [raw(1)] })
+          : json({}, 502)
+    )
+    expect(
+      await serpApiAdLibrary({ apiKey: 'k', fetch: second.fetch }).activeAds({
+        brandName: 'Cedar Lane',
+        domain
+      })
+    ).toEqual({ ok: false, code: 'unavailable' })
+  })
+
+  it('stops a search that hangs, within the read’s own limit', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetch = vi.fn(
+        (_: string, init?: RequestInit) =>
+          new Promise<Response>((_, reject) =>
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError'))
+            )
+          )
+      )
+      const read = serpApiAdLibrary({ apiKey: 'k', fetch }).activeAds({
+        brandName: 'Cedar Lane',
+        domain
+      })
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await read).toEqual({ ok: false, code: 'unavailable' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads an ad without is_active as active (the search asks for active ads)', () => {
+    expect(fromSerpApi(raw(1, { is_active: undefined }))!.active).toBe(true)
+    expect(fromSerpApi(raw(1, { is_active: false }))!.active).toBe(false)
+  })
+
+  it('does not search the same words twice, whatever their case', async () => {
+    const { fetch, calls } = serp(() => json({ ads: [] }))
+    await serpApiAdLibrary({ apiKey: 'k', fetch }).activeAds({
+      brandName: 'CedarLane.com',
+      domain
+    })
+    expect(calls).toHaveLength(1)
   })
 
   it.each([
@@ -236,10 +308,11 @@ describe('the SerpApi library', () => {
     }
   })
 
-  it('passes the read’s signal to every search', async () => {
+  it('stops every search when the read’s own signal is aborted', async () => {
     const abort = new AbortController()
     const fetch = vi.fn(async (_: string, init?: RequestInit) => {
-      expect(init?.signal).toBe(abort.signal)
+      abort.abort()
+      expect(init?.signal?.aborted).toBe(true)
       return json({ ads: [] })
     })
     await serpApiAdLibrary({ apiKey: 'k', fetch }).activeAds({

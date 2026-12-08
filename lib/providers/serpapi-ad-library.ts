@@ -22,8 +22,14 @@ import {
 
 export const serpApiEndpoint = 'https://serpapi.com/search.json'
 
-/** The page search only starts when the first two took less than this. */
-export const pageSearchWithinMs = 4_000
+/**
+ * Time limits, inside the worker's 10 s wait for the library: each search
+ * at most `searchMs`, the whole read at most `readWithinMs`, and the page
+ * search only starts with at least `minPageSearchMs` left.
+ */
+export const searchMs = 4_500
+export const readWithinMs = 8_500
+export const minPageSearchMs = 2_000
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -85,7 +91,8 @@ export function fromSerpApi(raw: unknown): LibraryAd | null {
     startedAt: day.test(start)
       ? `${start}T00:00:00.000Z`
       : new Date(0).toISOString(),
-    active: ad.is_active === true,
+    // The search asks for active ads only: an ad is ended only when it says so.
+    active: ad.is_active !== false,
     texts: texts(ad.body, ...cards.map((c) => c.body)),
     titles: texts(ad.title, ...cards.map((c) => c.title)),
     descriptions: texts(
@@ -165,35 +172,67 @@ export function serpApiAdLibrary(options: {
     live: true,
     async activeAds({ brandName, domain, signal }: AdQuery) {
       const started = now()
+      const timed = (params: Record<string, string>, ms: number) => {
+        const limit = limited(signal, ms)
+        return search(params, options.apiKey, fetchFn, limit.signal).finally(
+          limit.done
+        )
+      }
       const asks = [domain, brandName.trim()]
-        .filter((q, i, all) => q.length >= 3 && all.indexOf(q) === i)
-        .map((q) => search({ q }, options.apiKey, fetchFn, signal))
+        .filter(
+          (q, i, all) =>
+            q.length >= 3 &&
+            all.findIndex((o) => o.toLowerCase() === q.toLowerCase()) === i
+        )
+        .map((q) => timed({ q }, searchMs))
       if (!asks.length) return { ok: true, ads: [] }
       const answers = await Promise.all(asks)
       const found = answers.flatMap((a) => (a.ok ? a.ads : []))
-      if (!answers.some((a) => a.ok)) {
-        const failed = answers.filter((a) => !a.ok)
-        const code = worst(failed.map((a) => a.code))
-        const retry = failed.find(
-          (a) => a.code === code && a.retryAfterSeconds
-        )?.retryAfterSeconds
-        return retry
-          ? { ok: false, code, retryAfterSeconds: retry }
-          : { ok: false, code }
-      }
+      const failed = answers.filter((a) => !a.ok)
       // The brand's own page, searched by its id, finds its ads that do not
-      // mention the domain or the name: only when there is time left.
+      // mention the domain or the name, while the read has time left.
       const page = ownPage(found, domain, brandName)
-      if (page && now() - started < pageSearchWithinMs && !signal?.aborted) {
-        const more = await search(
-          { page_id: page },
-          options.apiKey,
-          fetchFn,
-          signal
-        )
-        if (more.ok) found.push(...more.ads)
-      }
+      const left = readWithinMs - (now() - started)
+      const more =
+        page && left >= minPageSearchMs && !signal?.aborted
+          ? await timed({ page_id: page }, Math.min(searchMs, left))
+          : null
+      if (more?.ok) found.push(...more.ads)
+      // A search that failed could have held the brand's ads: never answer
+      // "no ads" or part of them then, unless its own page answered in full.
+      if (failed.length && !more?.ok)
+        return failure([...failed, ...(more ? [more] : [])])
       return { ok: true, ads: found }
+    }
+  }
+}
+
+/** Why a read found nothing usable: the worst failure, with its wait. */
+function failure(answers: Search[]): AdLibraryAnswer {
+  const failed = answers.filter(
+    (a): a is Extract<Search, { ok: false }> => !a.ok
+  )
+  const code = worst(failed.map((a) => a.code))
+  const retry = failed.find(
+    (a) => a.code === code && a.retryAfterSeconds
+  )?.retryAfterSeconds
+  return retry
+    ? { ok: false, code, retryAfterSeconds: retry }
+    : { ok: false, code }
+}
+
+/** The caller's signal, also aborted after `ms`; `done` clears the timer. */
+function limited(signal: AbortSignal | undefined, ms: number) {
+  const abort = new AbortController()
+  const stop = () => abort.abort()
+  const timer = setTimeout(stop, Math.max(0, ms))
+  if (signal?.aborted) abort.abort()
+  else signal?.addEventListener('abort', stop, { once: true })
+  return {
+    signal: abort.signal,
+    done: () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', stop)
     }
   }
 }
