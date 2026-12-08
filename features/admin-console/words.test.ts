@@ -80,6 +80,25 @@ describe('the admin log in words (ADM-CONSOLE)', () => {
     ).toBe('Set Shop’s billing to past due: Card failed')
   })
 
+  it('says block library changes plainly (ADM-TEMPLATES)', () => {
+    expect(
+      auditWords('block_retired', 'Hero block', {
+        kind: 'hero',
+        reason: 'Too busy'
+      })
+    ).toBe('Retired a hero block for every store: Too busy')
+    expect(auditWords('block_restored', 'Hero block', { kind: 'hero' })).toBe(
+      'Put a hero block back in use'
+    )
+    expect(
+      auditWords('block_fixed', 'Hero block', {
+        kind: 'hero',
+        fromFamily: 'hero_image',
+        family: 'hero_product'
+      })
+    ).toBe('Relabelled a hero block as hero product (was hero image)')
+  })
+
   it('falls back to the action name for an action it does not know', () => {
     expect(auditWords('widget_moved', 'Shop', {})).toBe('widget moved: Shop')
   })

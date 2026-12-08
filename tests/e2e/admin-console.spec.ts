@@ -276,3 +276,55 @@ test('the super admin makes a plan and puts a store on it', async ({
     log.getByText(`Set Plan Store ${tag}’s billing to paying`)
   ).toBeVisible()
 })
+
+// ADM-TEMPLATES: the super admin opens the email block library; when the
+// library has blocks, retires one for every store and brings it back.
+test('the super admin sees the email block library and retires a block', async ({
+  page
+}, info) => {
+  test.skip(info.project.name.includes('mobile'), 'desktop admin only')
+  await login(page, 'admin')
+  await page
+    .getByRole('navigation', { name: 'Admin' })
+    .getByRole('link', { name: 'Templates' })
+    .click()
+  await expect(
+    page.getByRole('heading', { name: 'Email block library' })
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole('table', { name: 'Section types' })
+      .getByText('Product hero', { exact: true })
+  ).toBeVisible()
+
+  const items = page
+    .getByRole('list', { name: 'Block list' })
+    .getByRole('listitem')
+  if ((await items.count()) > 0) {
+    const first = items.first()
+    const name = await first.getAttribute('aria-label')
+    await first.getByText('Retire for every store').click()
+    await first.getByLabel('Why (the admin log keeps it)').fill('E2E check')
+    await first.getByRole('button', { name: /Retire this block/ }).click()
+    await expect(
+      page.getByText('Retired. No store gets this block in a new email.')
+    ).toBeVisible()
+    await page
+      .getByRole('navigation', { name: 'Block state' })
+      .getByRole('link', { name: /^Retired/ })
+      .click()
+    await expect(page).toHaveURL(/state=retired/)
+    const back = page
+      .getByRole('list', { name: 'Block list' })
+      .getByRole('listitem', { name: name ?? '' })
+      .filter({ hasText: 'E2E check' })
+      .first()
+    await expect(back.getByText(/E2E check/)).toBeVisible()
+    await back.getByRole('button', { name: /Use it again/ }).click()
+    await expect(
+      page.getByText('Back in use. Stores can get this block again.')
+    ).toBeVisible()
+  } else {
+    await expect(page.getByText(/No blocks here yet/)).toBeVisible()
+  }
+})
