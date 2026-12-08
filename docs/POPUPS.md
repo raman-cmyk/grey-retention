@@ -10,7 +10,7 @@ A popup is the small sign-up window a visitor sees on a store's website ("Pick 3
 | `/popups`            | Brand owner    | **Popups**: pick a published style, get a popup made from the brand kit, edit it, publish it, copy the install line, see views and sign-ups. |
 | The storefront embed | Visitors       | One `<script>` tag on the store's website shows the published popup inside a sandboxed frame and sends sign-ups to GROS.                     |
 
-Code: `features/popups/` (compiler, renderer, runtime, loader, storefront answers, actions, reads), `app/(admin)/admin/popups`, `app/(gros)/popups`, `app/api/popups/v1/**`, migration `supabase/migrations/20260914090136_popup_library.sql`, tests `supabase/tests/popup_library.test.sql` and `features/popups/*.test.ts`.
+Code: `features/popups/` (compiler, renderer, runtime, loader, storefront answers, actions, reads), `app/(admin)/admin/popups`, `app/(gros)/popups`, `app/api/popups/v1/**`, migration `supabase/migrations/20260914090137_popup_library.sql`, tests `supabase/tests/popup_library.test.sql` and `features/popups/*.test.ts`.
 
 ## How to add a template (admin)
 
@@ -100,6 +100,6 @@ f. **No uploaded JavaScript** in v1 (a popup with a `<script>` is refused with t
 g. **Counts** are from deduplicated events; demo and preview frames never count.
 h. **Generated database types were not regenerated** (no Docker in the build session): `features/popups/data.ts` reaches the new tables through a local untyped cast `untyped(db)`. Run `pnpm supabase:types`, then `pnpm format`, after the migration is merged, and replace the cast.
 i. **pgTAP tests** (`supabase/tests/popup_library.test.sql`, 112 checks; `popup_questions.test.sql`, 14 checks) run in CI's Database workflow; in the build session they ran against a plain Postgres 16 with a stub auth schema.
-j. **Migration numbers.** `20260914090136_popup_library.sql`, `20260914090137_popup_questions.sql` and `20260914090138_popup_klaviyo_forms.sql` follow main's newest (`090135`). If main gains another migration before this merges, rename them again to the next free numbers and re-run `test:db` (D24).
+j. **Migration numbers.** `20260914090137_popup_library.sql`, `20260914090138_popup_questions.sql` and `20260914090139_popup_klaviyo_forms.sql` follow main's newest (`090136`). If main gains another migration before this merges, rename them again to the next free numbers and re-run `test:db` (D24).
 l. **Klaviyo forms were not tried against a real Klaviyo account** (fake providers here): the definition follows the published Create Form schema and is covered by `klaviyo-form.test.ts`, but the first real publish may surface a field Klaviyo rejects; the popup then says **failed** with Klaviyo's code and nothing else changes. Klaviyo's form report (`/api/form-values-reports`) is read for the last 30 days only.
 k. **Answers and Klaviyo.** Answers travel only with the sign-up (one request), so a visitor who answers and never signs up leaves nothing behind. Property names are the question text as written; renaming a question later makes a new property in Klaviyo. No "poll answered" events are sent.
