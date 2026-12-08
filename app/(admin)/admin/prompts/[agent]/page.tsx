@@ -28,7 +28,12 @@ export default async function AdminAgentPage({
     adminAlsoMember()
   ])
   return (
-    <AdminPage current="prompts" title={entry.label} member={member}>
+    <AdminPage
+      current="prompts"
+      title={entry.label}
+      member={member}
+      hideHeading={false}
+    >
       <PromptScreen
         entry={entry}
         versions={versions}

@@ -232,16 +232,19 @@ export function AdminSidebar({
   )
 }
 
-/** The admin frame: the sidebar, then the title and the page's cards. */
+/** The admin frame: the sidebar and the page's cards. */
 function AdminFrame({
   current,
   title,
   member,
+  hideHeading = true,
   children
 }: {
   current?: AdminNavKey
   title: string
   member?: boolean
+  /** Show unique content titles; navigation already names overview pages. */
+  hideHeading?: boolean
   children: ReactNode
 }) {
   return (
@@ -253,9 +256,14 @@ function AdminFrame({
         Skip to content
       </a>
       <AdminSidebar current={current} member={member} />
-      <div className="min-w-0 flex-1 px-[var(--space-8)] pb-[var(--space-12)]">
+      <div
+        className={cn(
+          'min-w-0 flex-1 px-[var(--space-8)] pb-[var(--space-12)]',
+          hideHeading && 'pt-[var(--space-8)]'
+        )}
+      >
         <div className="mx-auto w-full max-w-[var(--page-max)]">
-          <header className="py-[var(--space-8)]">
+          <header className={hideHeading ? 'sr-only' : 'py-[var(--space-8)]'}>
             <h1 className="type-page-title break-words">{title}</h1>
           </header>
           {children}
@@ -265,20 +273,28 @@ function AdminFrame({
   )
 }
 
-/** An admin page: the sidebar beside the page title and its cards. */
+/** An admin page: the sidebar beside its content. */
 export function AdminPage({
   current,
   title,
   member,
+  hideHeading = true,
   children
 }: {
   current?: AdminNavKey
   title: string
   member?: boolean
+  /** Show unique content titles; navigation already names overview pages. */
+  hideHeading?: boolean
   children: ReactNode
 }) {
   return (
-    <AdminFrame current={current} title={title} member={member}>
+    <AdminFrame
+      current={current}
+      title={title}
+      member={member}
+      hideHeading={hideHeading}
+    >
       <main
         id="main-content"
         tabIndex={-1}

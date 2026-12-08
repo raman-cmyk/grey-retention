@@ -30,7 +30,12 @@ export default async function AdminStorePage({
     searchParams
   ])
   return (
-    <AdminPage current="clients" title={store?.name ?? 'Store'} member={member}>
+    <AdminPage
+      current="clients"
+      title={store?.name ?? 'Store'}
+      member={member}
+      hideHeading={!store}
+    >
       <StoreScreen
         store={store}
         visits={visits}

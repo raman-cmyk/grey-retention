@@ -25,7 +25,7 @@ export default async function PopupTemplatePage({
   if (!found) notFound()
   const { template, versions } = found
   return (
-    <AdminPage current="popups" title={template.title}>
+    <AdminPage current="popups" title={template.title} hideHeading={false}>
       <TemplateEditor
         key={`${template.id}-${template.latestVersion}`}
         template={{

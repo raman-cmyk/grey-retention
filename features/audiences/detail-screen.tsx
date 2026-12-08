@@ -36,7 +36,7 @@ export function SegmentScreen({
 }) {
   if (view.state !== 'ready')
     return (
-      <Frame title="Segment">
+      <Frame title="Segment" hideHeading>
         <AudiencesProblemCard problem={view} owner={owner} retryHref={href} />
       </Frame>
     )
@@ -89,7 +89,7 @@ export function ListScreen({
 }) {
   if (view.state !== 'ready')
     return (
-      <Frame title="List">
+      <Frame title="List" hideHeading>
         <AudiencesProblemCard problem={view} owner={owner} retryHref={href} />
       </Frame>
     )
@@ -131,9 +131,17 @@ export function ListScreen({
 }
 
 /** The page: Audiences current in the bar, and the way back on top. */
-function Frame({ title, children }: { title: string; children: ReactNode }) {
+function Frame({
+  title,
+  hideHeading = false,
+  children
+}: {
+  title: string
+  hideHeading?: boolean
+  children: ReactNode
+}) {
   return (
-    <AppPage current="audiences" title={title}>
+    <AppPage current="audiences" title={title} hideHeading={hideHeading}>
       <div>
         <ButtonLink
           href={audiencesHref}
