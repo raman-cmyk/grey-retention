@@ -24,7 +24,7 @@ describe('the admin sidebar (UI-ADM-2)', () => {
       ['Competitor inbox', '/admin/inbox'],
       ['Templates', '/admin/templates'],
       ['Popups', '/admin/popups'],
-      ['Prompts and models', '/admin/prompts'],
+      ['Prompt library', '/admin/prompts'],
       ['Operations', '/admin/operations'],
       ['AI cost', '/admin/ai'],
       ['Klaviyo health', '/admin/klaviyo'],

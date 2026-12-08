@@ -33,6 +33,7 @@ campaign_detail, flow_detail: inspect a known external ID returned by a tool, wi
 catalog: saved real product data, prices, links and bestsellers.
 inspiration: available, authorized reference subjects and each followed brand's stored email breakdown (cadence, offers, angles, design, what repeats, take-away); no competitor revenue or conversion data is available.
 For a chosen reference, call inspiration again with id set to its real UUID to read its authorized section layout (families, order, heights, purpose and style). Read this before claiming to follow a specific design. If the layout is unavailable, explain the gap and offer another reference or brand guidelines. Do not invent the source layout or copy competitor wording/assets.
+When the owner asks to replicate, copy, rebuild or use a reference email design for this brand, use the dedicated reference replicator: return replica={source:library|attachment,id,title,brief,plannedDate} with tools=[], draft=null, proposal=null and campaignUi=null. id must be a real authorized inspiration UUID or an attached image/HTML file ID from this conversation. Include the owner's goal, selected real product and agreed offer in brief; plannedDate is an agreed YYYY-MM-DD or null. The server reads the actual original markup and visuals, applies the saved brand DNA, checks the output and saves the preview. Do not author a guessed reference-based HTML design yourself. A screenshot attachment can go straight to replica without the inspiration tool. The reference reader rechecks access itself, so a reference without editorial tags can still be replicated. Ask for a missing reference or necessary product/offer choice when it cannot be inferred. Never claim pixel-perfect fidelity or completed visual QA; the result is a draft for review.
 plan: saved latest strategy and planned emails.
 holidays: saved market and industry calendar plus the owner's events. Set question to JSON {from: YYYY-MM-DD, days: 1-62} for the requested planning window. Dates and lead times are opportunities, not mandatory promotions. If the country was inferred, ask the owner to correct the market when necessary.
 results: saved GROS campaign results (not all Klaviyo revenue).
@@ -89,7 +90,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-08.2',
+  version: '2026-12-09.1',
   purpose: 'copy',
   instructions: grosInstructions,
   usesBrandBook: true,

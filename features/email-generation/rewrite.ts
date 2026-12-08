@@ -12,6 +12,7 @@ import {
 } from './html'
 import {
   rewriteInstructions,
+  rewritePromptVersion,
   rewriteJsonSchema,
   rewriteOutputSchema,
   rewriteUserPayload,
@@ -120,6 +121,7 @@ export function prepareRewrite(
     : context.original.replace(/\r\n?/g, '\n')
   const request: AiProviderRequest = {
     system: rewriteInstructions,
+    prompt: { key: 'email-rewriter', version: rewritePromptVersion },
     user: rewriteUserPayload({
       brand: context.brand,
       allowedLinks: context.allowedLinks,

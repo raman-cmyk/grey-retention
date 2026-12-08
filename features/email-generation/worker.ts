@@ -1,3 +1,5 @@
+import { resolvePrompt, type PromptReader } from '@/features/prompts/resolve'
+import { SupabaseMemoryStore } from '@/features/agents/supabase-stores'
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
@@ -196,7 +198,11 @@ export async function runEmailGeneration(
   clients: WorkerClients,
   tenantId: string,
   generationId: string,
-  options: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch } = {}
+  options: {
+    env?: NodeJS.ProcessEnv
+    fetch?: typeof fetch
+    prompts?: PromptReader
+  } = {}
 ): Promise<RunOutcome> {
   const { reader, worker } = clients
   const claimed = await worker.rpc('claim_email_generation', {
@@ -276,6 +282,15 @@ export async function runEmailGeneration(
       })
     }
     const { request, segments } = prepared
+    const prompt = await resolvePrompt(
+      { key: 'email-rewriter', version: rewritePromptVersion },
+      request.system,
+      setup.provider === 'openai'
+        ? (options.prompts ??
+            ((key) => new SupabaseMemoryStore(worker).promptEdit(key)))
+        : undefined
+    )
+    request.system = prompt.instructions
     const body = responsesRequestBody(request)
     if (Buffer.byteLength(body, 'utf8') > maxRequestBytes)
       return await fail({
@@ -294,7 +309,7 @@ export async function runEmailGeneration(
       estimate,
       provider: setup.provider,
       model: setup.model,
-      prompt_version: rewritePromptVersion
+      prompt_version: prompt.version
     })
     if (dispatch.error) {
       if (dispatch.error.code === '23514')

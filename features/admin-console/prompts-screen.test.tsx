@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./actions', () => ({ savePrompt: vi.fn(), usePrompt: vi.fn() }))
@@ -93,6 +99,7 @@ describe('the agents list (ADM-PROMPTS)', () => {
         usage={null}
       />
     )
+    fireEvent.click(screen.getByText('Models and technical settings'))
     const library = screen.getByRole('table', { name: 'Block library agents' })
     expect(within(library).getByText('Edit 2')).toBeInTheDocument()
     expect(within(library).getByText('Planning')).toBeInTheDocument()
@@ -167,6 +174,15 @@ describe('one agent (ADM-PROMPTS)', () => {
     ).toBeVisible()
     expect(screen.getByText('Edit instructions')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back to code' })).toBeVisible()
+    const editForm = screen
+      .getByRole('button', { name: 'Save and use', hidden: true })
+      .closest('form')!
+    expect(editForm.querySelector('input[name=shown]')).toHaveValue(
+      v(2, 'tags-v2').id
+    )
+    expect(editForm.querySelector('input[name=codeVersion]')).toHaveValue(
+      'tags-v2'
+    )
     const table = screen.getByRole('table', { name: 'Saved versions' })
     expect(within(table).getByText('In use')).toBeInTheDocument()
     // Version 1 was for older code: it cannot be put in use.

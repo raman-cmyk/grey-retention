@@ -95,7 +95,7 @@ export const adminNavGroups = [
       },
       {
         key: 'prompts',
-        label: 'Prompts and models',
+        label: 'Prompt library',
         href: '/admin/prompts',
         icon: MessageSquareCode
       }

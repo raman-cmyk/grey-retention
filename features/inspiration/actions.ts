@@ -115,7 +115,7 @@ export async function writeReportNow(
       message:
         result.source === 'ai'
           ? `Report on ${brand} written.`
-          : `Report on ${brand} written from the numbers. ${defaultBrandPresentation.assistantName} words it once its AI is switched on.`
+          : `Report on ${brand} written from the captured emails.`
     }
   if (result.state === 'fresh')
     return {
@@ -123,7 +123,7 @@ export async function writeReportNow(
     }
   if (result.state === 'no_emails')
     return {
-      error: `No emails from ${brand} are ready yet. Each email is read a few minutes after it arrives. Try again soon.`
+      error: `No available emails from ${brand} were captured in the last 90 days. The report will be available once an email arrives.`
     }
   return { error: 'The report could not be written. Try again in a minute.' }
 }
