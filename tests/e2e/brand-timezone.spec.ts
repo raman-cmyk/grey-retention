@@ -8,7 +8,6 @@ const sampleKey = () =>
 
 /** Connects from the Klaviyo card in Settings; the key is never shown back. */
 async function connectSampleKlaviyo(page: Page) {
-  // Klaviyo lives under Settings → Connections since #744.
   await page.goto('/settings?section=connections')
   const card = page.getByRole('region', { name: 'Klaviyo', exact: true })
   const key = sampleKey()
@@ -79,8 +78,9 @@ test('UIR-023 Klaviyo sets the brand timezone; the owner can change it and switc
     card.getByText('From your Klaviyo account (sample connection).')
   ).toBeVisible()
 
-  // Disconnect asks first, then says what happened to the key.
+  // Disconnect lives in Connections; the timezone assertions remain in General.
   await page.goto('/settings?section=connections')
+  // Disconnect asks first, then says what happened to the key.
   const klaviyo = page.getByRole('region', { name: 'Klaviyo', exact: true })
   page.once('dialog', (dialog) => void dialog.accept())
   await klaviyo.getByRole('button', { name: 'Disconnect' }).click()
