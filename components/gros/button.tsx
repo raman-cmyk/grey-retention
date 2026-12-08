@@ -68,7 +68,7 @@ export function Button({
       type={type}
       {...rest}
       className={cn(buttonClasses(kind, size), className)}
-      aria-label={kind === 'round' ? label : undefined}
+      aria-label={kind === 'round' ? label : rest['aria-label']}
     >
       {kind === 'round' ? (
         <ArrowRight aria-hidden size={24} strokeWidth={2} />

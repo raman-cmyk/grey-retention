@@ -21,7 +21,7 @@ export const refreshEvery = {
 /** New reads queued per readers' run, at most. */
 export const refreshLimit = 25
 
-/** `queue_brand_refresh` (migration 20260914090137) until types are regenerated. */
+/** `queue_brand_refresh` (migration 20260914090140) until types are regenerated. */
 type RefreshDatabase = Database & {
   public: {
     Functions: {
