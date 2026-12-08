@@ -67,7 +67,7 @@ export const adminAreas: { built: Area[]; planned: Area[] } = {
   planned: [
     {
       title: 'Templates',
-      details: ['Platform templates and categories'],
+      details: ['The email block library: see, retire and fix blocks'],
       href: '/admin/templates',
       label: 'Open templates'
     }
