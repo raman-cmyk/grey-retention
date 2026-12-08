@@ -17,6 +17,7 @@ import {
 } from '@/features/library/reference-library/model'
 import { FollowForm } from './follow-form'
 import { BrowseFilters } from './browse-filters'
+import { writeReportNow } from './actions'
 import { BrandLogo } from './brand-logo'
 import { BrandManager, BrandManagerTrigger } from './brand-manager'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
@@ -46,7 +47,7 @@ export function InspirationScreen({
   previews?: Promise<LibraryItem[]>
 }) {
   return (
-    <AppPage current="inspiration" title="Competitors">
+    <AppPage current="inspiration" title="Competitors" hideHeading>
       {view.unread.includes('library') &&
       view.unread.includes('suggestions') ? (
         <ErrorState
@@ -453,18 +454,6 @@ async function ResolvedSections({
   )
 }
 
-/**
- * Ask GROS about one brand: opens a new chat with the question filled in.
- * The owner sends it, so nothing runs (or costs) until he does.
- */
-export function askAbout(section: Pick<BrandSection, 'name' | 'domain'>) {
-  const name = Array.from(section.name).slice(0, 80).join('')
-  const question = `Break down ${name}'s emails (${section.domain}) for me: how often they send, the offers and designs they repeat, what seems to work, and three ideas I should borrow for my brand.`
-  // The Ask GROS page keeps a question of up to 500 characters.
-  const fitted = Array.from(question).slice(0, 500).join('')
-  return `/gros?ask=${encodeURIComponent(fitted)}` as Route
-}
-
 /** Your competitors (INS-BRK-001): one section per followed brand. */
 function BrandSections({
   view,
@@ -560,13 +549,18 @@ function BrandSectionCard({
             </p>
           ) : null}
         </div>
-        <Link
-          href={askAbout(section)}
-          aria-label={`Ask GROS about ${section.name}`}
-          className={buttonClasses('main', 'row')}
-        >
-          Ask GROS
-        </Link>
+        {view.owner && section.total > 0 ? (
+          <div className="max-w-xs">
+            <ActionButton
+              action={writeReportNow}
+              label={breakdown ? 'Update report' : 'Write report now'}
+              spokenLabel={section.name}
+              kind="main"
+              size="row"
+              fields={{ domain: section.domain, name: section.name }}
+            />
+          </div>
+        ) : null}
       </header>
       {breakdown ? (
         <div className="flex flex-col gap-5">
@@ -592,7 +586,9 @@ function BrandSectionCard({
       ) : (
         <p className="type-body text-[var(--stone)]">
           {section.total > 0
-            ? 'The breakdown of how this brand emails is written once its emails are read. It refreshes every week.'
+            ? view.owner
+              ? 'No report on this brand yet. Write report now to get it straight away; it also updates on its own as new emails arrive.'
+              : 'No report on this brand yet. It is written within a few hours of its emails arriving.'
             : followWords[section.status] ||
               'No emails from this brand yet. The breakdown follows its first emails.'}
         </p>

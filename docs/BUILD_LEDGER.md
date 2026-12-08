@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Page-title cleanup
+
+| Task             | Owner | Status | Scope                                                                                                                       |
+| ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
+| GROS-UI-HEADINGS | Codex | review | Remove redundant visible page headings from Campaigns and Competitors while retaining accessible page names and navigation. |
+
 ## Settings organization
 
 | Task         | Owner | Status | Scope                                                                                         |
@@ -474,6 +480,10 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+### GROS-UI-HEADINGS — Optional page-heading visibility
+
+`AppPage.hideHeading` defaults to false and uses the existing screen-reader-only treatment when requested. The Campaigns and Competitors main screens and their error frames opt in; navigation labels, document titles and useful section headings are retained.
 
 ### GROS-SET-001 — Settings sections
 
@@ -5642,6 +5652,17 @@ HOME-CHAT-001 automation visual verification: 68 focused Home/chat/follow/naviga
 - Known issues: the workspace's uploaded emails are no longer shown on Inspiration's Your competitors tab (they stay in the email library). The Google icon service could not be reached from the build sandbox, so its behaviour on the live app is checked only by unit tests. The answer's quality depends on the live AI provider; with the fake provider GROS answers from fixtures.
 - Next consumer: none.
 
+### 2026-12-08 — INS-BRK-001 — Write report now instead of Ask GROS
+
+- Status: review
+- Branch/worktree: claude/project-thread-cc6mw0
+- Commit(s): see the pull request
+- Changed contracts: the owner (8 Dec) did not want Ask GROS on each competitor: a newly onboarded client should get the report as soon as emails arrive, not after the scheduled wait. The Ask GROS link is replaced by an owner-only **Write report now** button (**Update report** once one exists) on each followed brand with emails. Server action `writeReportNow` (`features/inspiration/actions.ts`): owner only; the brand must be one this workspace follows (read with the owner's own rights), then `writeBreakdownNow(service, captureId)` in `breakdown-run.ts` writes that brand's report straight away, whether or not the hourly run would find it due (same work: AI when live and the brand is real, else from the numbers; logo every 30 days). A report written in the last 10 minutes is kept (`onDemandEveryMinutes`), so repeated clicks never pay twice. `runBreakdowns` now shares `writeBrand` and `brandsById` with it. The Competitors page has `maxDuration = 60`. The `/gros?ask=` prefill and GROS's breakdown reading from the previous change stay.
+- Migrations: none.
+- Verification run: `pnpm verify`; the button clicked on the local stack with sample brands (answer seen under it).
+- Known issues: an email can only be used once the inbox tagging run has read it (its facts); until then the button says no emails are ready. The report is in words only when the platform's live AI is set in production; otherwise it is written from the numbers and says so. Calls to the action are not rate limited beyond the 10 minutes per brand.
+- Next consumer: none.
+
 HOME-CHAT-001 release authorization and integration (8 Dec): owner explicitly approved pushing this design to the actual GROS app. Merged current main a97b73c5, preserving Competitors naming and the newer /gros?ask= draft-prefill behavior. The Home calendar component/endpoint/tests and their legacy read-model additions are removed from the final release because the owner removed that direction; preview history remains in local commits only. The ignored preview route was moved out of the app before the release build. Production build/TypeScript, complete formatting and lint passed. Full suite: 5,719 passed, 35 skipped, one unchanged local HTTPS connection-test timeout in features/design-engine/photos.test.ts. Local git push lacked HTTPS credentials; publication proceeds through the connected, owner-authorized GitHub account with a single final-tree release commit. No migration, dependency, paid call, live sending or provider lock change.
 
 ### 2026-12-08 — GROS-INS-012 — Compact competitor page and brand manager
@@ -5708,6 +5729,12 @@ GROS-CAM-002 handoff — Status: review. Removed the month-planning UI and mode;
 GROS-CAM-002 live verification and follow-up — #741 merged as `e5c28628f6b66339ecfb2ecdbd29715566de3838`, production succeeded, all required checks passed. Desktop sequence layout and the selected Restock intent passed in the signed-in browser at 1920px with no overflow. Live search exposed an ingestion-state mismatch: the 29 followed originals have no background section labels, so the tagged-only read excluded every email. Follow-up status: in progress on `codex/gros-library-search-followup`. Search must include these authorized originals immediately, use the original-preview cache’s inbox-message key, and let the selected-reference GROS tool summarize untagged HTML structure with the existing section parser after rechecking membership, follow, hide and curation gates. No database mutation or paid inference is needed.
 
 GROS-CAM-002 original-reference follow-up handoff — Status: review. Search now reads the same untagged real originals already shown by Campaigns and looks up cached previews by inbox message ID, with original-derived format classification. The selected-reference tool first uses editorial section labels where available, then derives a bounded structural summary from an authorized original with the existing HTML section parser. The fallback rechecks tenant subscriptions, hidden brands, synthetic status, removal, freshness and human curation before private original access; it returns no source copy, image URLs, markup or private paths. Approximate section types are explicitly labeled. Read-only live diagnostics confirmed 29 eligible originals and that none have background section labels. Verification: 46 targeted Campaigns/GROS tests passed; TypeScript, changed-file lint and diff whitespace passed. Tests cover the real inbox-message cache key, untagged originals, source-content exclusion, follow/hide/curation denial and tool fallback. Full required CI and live search verification follow publication.
+
+### 2026-12-08 — GROS-UI-HEADINGS — Remove redundant page headings
+
+- Status: review. Branch: `codex/remove-redundant-page-titles`.
+- Owner asks to remove Campaigns above its workspace and Competitors above its collection. Both main screens and error frames opt into the existing screen-reader-only page-title treatment through an optional shared-shell prop. It removes the visual heading and its occupied space while retaining the accessible h1, browser title and navigation. Inner email and strategy pages retain their own headings. No layout redesign, data or provider changes.
+- Verification: 159 targeted shell, Campaigns and Inspiration tests passed; typecheck and changed-file lint passed. The broader run passed 5,880 tests with 35 skipped, excluding the unchanged local TCP photo test with its documented timeout; production build and formatting passed.
 
 ### 2026-12-08 — BRAND-FRESH-001 — Keep brand info fresh
 

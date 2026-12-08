@@ -253,3 +253,7 @@ Owner authorized implementation on the actual website after reviewing the protot
 ### 8 December 2026 — Clean, organized Settings
 
 Approved: reorganize Settings into a clean, focused experience. GROS-SET-001 implements General, Campaign rules, Connections, Team & access, Activity, and Help & feedback with persistent navigation, one visible panel and preserved unfinished inputs. Settings use one shared surface and smaller values; connected API-key editing is progressively disclosed. Existing forms, permissions and account/holiday pages remain available. Legacy entry points and deep links open their matching sections. 128 targeted tests, desktop/phone interaction checks, the broader 5,753-test run (one known local TCP test excluded), lint, typecheck and production build passed. Publication and live deployment verification follow.
+
+### 8 December 2026 — Remove redundant Campaigns and Competitors headings
+
+Approved: remove the visible page-title text above the Campaigns workspace and Competitors collection. GROS-UI-HEADINGS makes the shared page heading optionally screen-reader-only for those screens and their error states. Navigation labels, browser titles and useful section headings stay available. Targeted tests (159), the broader 5,880-test run (one known local TCP test excluded), typecheck, lint and production build passed; publication and live verification follow.
