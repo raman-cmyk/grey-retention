@@ -5,11 +5,15 @@ const m = vi.hoisted(() => ({
   choices: vi.fn(),
   brands: vi.fn(),
   rows: vi.fn(),
-  references: vi.fn()
+  references: vi.fn(),
+  original: vi.fn()
 }))
 vi.mock('@/features/email/build/reference-source', () => ({
   readReferenceRows: m.rows,
   toReferences: m.references
+}))
+vi.mock('@/features/campaign-workspace/reference-layout', () => ({
+  originalReferenceLayout: m.original
 }))
 vi.mock('./reference-choices', () => ({
   conversationReferenceChoices: m.choices,
@@ -28,7 +32,10 @@ const northwind = {
   website: 'northwind.example',
   breakdown: null
 }
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  m.original.mockResolvedValue(null)
+})
 
 describe('GROS inspiration tool (INS-BRK-001)', () => {
   it('loads the selected authorized layout through the existing tenant/follow/hidden/observer gates', async () => {
@@ -83,6 +90,28 @@ describe('GROS inspiration tool (INS-BRK-001)', () => {
     })
     expect(got.data).toMatchObject({
       error: expect.stringContaining('unavailable')
+    })
+  })
+  it('reads an authorized original layout when background tags are not ready', async () => {
+    m.rows.mockResolvedValue({})
+    m.references.mockReturnValue({ emails: [] })
+    m.original.mockResolvedValue({
+      id: subject.id,
+      sections: [{ type: 'wide_image' }]
+    })
+    const got = await databaseGrosTools(db, tenant).execute({
+      ...tool,
+      id: subject.id
+    })
+    expect(m.original).toHaveBeenCalledWith(
+      db,
+      tenant,
+      subject.id,
+      expect.any(Number)
+    )
+    expect(got.data).toMatchObject({
+      id: subject.id,
+      sections: [{ type: 'wide_image' }]
     })
   })
   it('does not read an arbitrary resource URL as a reference', async () => {

@@ -3,6 +3,10 @@ import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { campaignPageData } from '@/features/campaign-workspace/data'
 import { CampaignScreen } from '@/features/campaign-workspace/screen'
+import {
+  creationMode,
+  sequencePurpose
+} from '@/features/campaign-workspace/creation'
 import { askReadModel } from '@/features/gros/read-model'
 import '@/app/styles/campaigns.css'
 
@@ -15,7 +19,9 @@ export default async function CampaignPage({
 }) {
   const context = await requireRequestContext('client')
   const params = await searchParams
-  const mode = z.enum(['month', 'sequence', 'single']).safeParse(params.mode)
+  const mode = creationMode.safeParse(params.mode)
+  const purpose = sequencePurpose.safeParse(params.purpose)
+  const reference = z.uuid().safeParse(params.reference)
   const [data, chat] = await Promise.all([
     campaignPageData(context, params.month, mode.success),
     mode.success ? askReadModel(context, { chat: params.chat }) : null
@@ -30,6 +36,8 @@ export default async function CampaignPage({
           ? {
               mode: mode.data,
               date: picked.success ? picked.data : data.today,
+              purpose: purpose.success ? purpose.data : undefined,
+              reference: reference.success ? reference.data : undefined,
               chat: typeof params.chat === 'string' ? params.chat : undefined
             }
           : null
