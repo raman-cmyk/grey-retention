@@ -64,6 +64,8 @@ export const config = {
     '/notifications/:path*',
     // UI-BRAND-2: Brand, the Brand book and Brand assets.
     '/brand/:path*',
+    // POP-001: the brand's popups (the storefront API under /api stays public).
+    '/popups/:path*',
     '/setup/:path*',
     '/admin/:path*'
   ]

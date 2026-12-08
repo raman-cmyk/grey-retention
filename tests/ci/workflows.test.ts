@@ -55,6 +55,8 @@ const noJourneyEffect = [
   'scripts/github/**',
   'scripts/*.test.ts',
   'scripts/*.d.mts',
+  // POP-001: the local test storefront for the popup embed (run by hand).
+  'scripts/popup-storefront.mts',
   // IMG-CUT-001: run only by the cut-out worker on its own runner.
   'scripts/cutout.py',
   'scripts/cutout-requirements.txt',
