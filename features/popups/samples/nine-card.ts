@@ -1,6 +1,6 @@
 /**
  * POP-001: the nine-card example the owner supplied, verbatim: the first
- * template in the library (seeded by migration 090129 and offered on the
+ * template in the library (seeded by migration 090134 and offered on the
  * admin's new-template page). Every card says 10% off: it is a reveal, not
  * a chance of different prizes, and the 10% is example content only (a
  * brand's popup shows the brand's own approved offer).
