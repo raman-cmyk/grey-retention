@@ -61,6 +61,139 @@ function database(claim: unknown = turn, prior: unknown[] = []) {
 }
 beforeEach(() => vi.clearAllMocks())
 describe('durable GROS investigation', () => {
+  const replicaRequest = {
+    source: 'library' as const,
+    id,
+    title: 'New brand email',
+    brief: 'Match the chosen design for our bestseller',
+    plannedDate: null
+  }
+  const replicaProgress = {
+    request: replicaRequest,
+    attempt: 0,
+    inFlight: false,
+    candidate: null,
+    digest: null,
+    issues: []
+  }
+  it('checkpoints the replication request before dispatching a separate bounded model step', async () => {
+    const { db, rpc } = database()
+    m.agent.mockResolvedValueOnce({
+      ...decision(),
+      output: { ...decision().output, replica: replicaRequest }
+    })
+    const replicate = vi.fn()
+    await runGrosTurn(db, id, { ai: vi.fn(), replicate })
+    expect(replicate).not.toHaveBeenCalled()
+    expect(rpc).toHaveBeenCalledWith(
+      'save_gros_turn',
+      expect.objectContaining({
+        checkpoint: expect.objectContaining({ replica: replicaProgress }),
+        release: true
+      })
+    )
+  })
+  it('saves the checked complete replica before exposing its work link', async () => {
+    const { db, rpc } = database({
+      ...turn,
+      checkpoint: { ...emptyCheckpoint(), replica: replicaProgress }
+    })
+    const proposal = {
+      kind: 'email',
+      title: 'New brand email',
+      summary: 'Brand replica',
+      content: 'Complete checked design',
+      steps: []
+    }
+    rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === 'claim_gros_turn'
+          ? {
+              ...turn,
+              checkpoint: { ...emptyCheckpoint(), replica: replicaProgress }
+            }
+          : name === 'save_gros_work_proposal'
+            ? { id, kind: 'email', title: proposal.title }
+            : null,
+      error: null
+    }))
+    const replicate = vi.fn(async () => ({
+      kind: 'ready' as const,
+      proposal: { ...proposal, kind: 'email' as const },
+      limitations: []
+    }))
+    await runGrosTurn(db, id, { ai: vi.fn(), replicate })
+    expect(m.agent).not.toHaveBeenCalled()
+    expect(replicate).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({
+        tenant: id,
+        chat: id,
+        turn: id,
+        progress: replicaProgress
+      }),
+      expect.any(Object)
+    )
+    const calls = rpc.mock.calls as unknown as [
+      string,
+      Record<string, unknown>
+    ][]
+    const persisted = calls.findIndex(([n]) => n === 'save_gros_work_proposal')
+    const final = calls.findIndex(
+      ([n, args]) => n === 'save_gros_turn' && !!args.answer
+    )
+    expect(persisted).toBeGreaterThan(-1)
+    expect(final).toBeGreaterThan(persisted)
+    expect(JSON.parse(calls[final]![1].answer as string).artifacts).toEqual([
+      { id, kind: 'email', title: proposal.title }
+    ])
+  })
+  it('does not replay an interrupted replication model call', async () => {
+    const { db, rpc } = database({
+      ...turn,
+      checkpoint: {
+        ...emptyCheckpoint(),
+        replica: { ...replicaProgress, inFlight: true }
+      }
+    })
+    const replicate = vi.fn()
+    await runGrosTurn(db, id, { ai: vi.fn(), replicate })
+    expect(replicate).not.toHaveBeenCalled()
+    expect(rpc).toHaveBeenCalledWith(
+      'save_gros_turn',
+      expect.objectContaining({
+        failed: true,
+        answer: expect.stringContaining('unknown outcome')
+      })
+    )
+  })
+  it('checkpoints a repair without saving an unchecked substitute', async () => {
+    const { db, rpc } = database({
+      ...turn,
+      checkpoint: { ...emptyCheckpoint(), replica: replicaProgress }
+    })
+    const repair = {
+      ...replicaProgress,
+      attempt: 1 as const,
+      issues: ['Fix the source image']
+    }
+    const replicate = vi.fn(async () => ({
+      kind: 'repair' as const,
+      progress: repair
+    }))
+    await runGrosTurn(db, id, { ai: vi.fn(), replicate })
+    expect(rpc).not.toHaveBeenCalledWith(
+      'save_gros_work_proposal',
+      expect.anything()
+    )
+    expect(rpc).toHaveBeenCalledWith(
+      'save_gros_turn',
+      expect.objectContaining({
+        release: true,
+        checkpoint: expect.objectContaining({ replica: repair })
+      })
+    )
+  })
   it('saves an inline email even when the model omits the optional proposal', async () => {
     const { db, rpc } = database()
     const draft = {

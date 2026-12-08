@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { htmlToText } from '@/features/email/generation/html'
 import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 import type { CampaignFormat } from './contracts'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 
 /** Only known HTML fields; never execute a model's arbitrary JSON or Markdown. */
 function htmlField(value: unknown, depth = 0): string | null {
@@ -58,7 +59,7 @@ export function workPreview(value: unknown) {
     date,
     subject:
       /^(?:#{1,3}[ \t]*)?Subject:[ \t]*(.+)$/im.exec(p.content)?.[1] ?? null,
-    html: html ? originalPreviewHtml(html) : null,
+    html: html ? originalPreviewHtml(previewFooterTags(html, null)) : null,
     text: html
       ? htmlToText(html)
       : p.content

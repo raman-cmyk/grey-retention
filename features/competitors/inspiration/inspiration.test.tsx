@@ -1559,7 +1559,7 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
       />
     )
     expect(region('Northwind')).toHaveTextContent(
-      'No report on this brand yet. Write report now to get it straight away'
+      'Write a report from the emails collected so far.'
     )
     expect(
       within(region('Northwind')).getByRole('button', {

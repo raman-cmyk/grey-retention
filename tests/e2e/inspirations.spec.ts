@@ -94,6 +94,17 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   // this in the app; here the local fixture dispatch runs it now).
   await runWorkspaceJobs(page)
   await page.goto('/inspiration')
+  const report = page.getByRole('region', { name: domain, exact: true })
+  await report
+    .getByRole('button', { name: `Write report now: ${domain}` })
+    .click()
+  await expect(report.getByRole('term')).toHaveCount(6, { timeout: 30_000 })
+  await expect(report.getByText('Working…', { exact: true })).toHaveCount(0)
+  await expect(report.getByText(/No available emails/)).toHaveCount(0)
+  // A repeated click keeps the existing report available and incurs no new AI work.
+  await report.getByRole('button', { name: `Update report: ${domain}` }).click()
+  await expect(report.getByText(/It is up to date/)).toBeAttached()
+  await expect(report.getByRole('term')).toHaveCount(6)
   await page.getByRole('button', { name: /^Manage brands,/ }).click()
   await expect(brands.getByText(/10 emails/)).toBeVisible()
   const emails = page

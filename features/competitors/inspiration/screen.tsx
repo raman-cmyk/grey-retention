@@ -18,10 +18,12 @@ import {
 import { FollowForm } from './follow-form'
 import { BrowseFilters } from './browse-filters'
 import { writeReportNow } from './actions'
+import { ReportButton } from './report-button'
 import { BrandLogo } from './brand-logo'
 import { BrandManager, BrandManagerTrigger } from './brand-manager'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
 import { topicNames } from './breakdown'
+import { UseReferenceDesign } from '@/features/email-replica/use-reference'
 import {
   emailsPerPage,
   shownOf,
@@ -550,16 +552,12 @@ function BrandSectionCard({
           ) : null}
         </div>
         {view.owner && section.total > 0 ? (
-          <div className="max-w-xs">
-            <ActionButton
-              action={writeReportNow}
-              label={breakdown ? 'Update report' : 'Write report now'}
-              spokenLabel={section.name}
-              kind="main"
-              size="row"
-              fields={{ domain: section.domain, name: section.name }}
-            />
-          </div>
+          <ReportButton
+            action={writeReportNow}
+            domain={section.domain}
+            name={section.name}
+            hasReport={!!breakdown}
+          />
         ) : null}
       </header>
       {breakdown ? (
@@ -587,7 +585,7 @@ function BrandSectionCard({
         <p className="type-body text-[var(--stone)]">
           {section.total > 0
             ? view.owner
-              ? 'No report on this brand yet. Write report now to get it straight away; it also updates on its own as new emails arrive.'
+              ? 'Write a report from the emails collected so far.'
               : 'No report on this brand yet. It is written within a few hours of its emails arriving.'
             : followWords[section.status] ||
               'No emails from this brand yet. The breakdown follows its first emails.'}
@@ -754,7 +752,12 @@ function galleryItem(
   const nicheDesign =
     email.source === 'competitor' && view.selection.source === 'niche'
   const usable = email.source === 'competitor' && (followed || nicheDesign)
-  const action = !view.owner ? null : usable ? (
+  const designHref = nicheDesign
+    ? (`/plan?mode=single&reference=${encodeURIComponent(email.id)}` as Route)
+    : (referenceHref(email) as Route)
+  const action = !view.owner ? null : usable && !email.sample ? (
+    <UseReferenceDesign id={email.id} href={designHref} />
+  ) : usable ? (
     <ButtonLink
       href={
         nicheDesign

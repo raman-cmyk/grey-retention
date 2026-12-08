@@ -9,6 +9,8 @@ import { saveGrosWork, confirmGrosWork, grosWorkVersion } from './work-actions'
 import { askAssistant } from './agent-action'
 import type { WorkRecord } from './work-store'
 import type { WorkProposal } from './work-contract'
+import type { workPreview } from '@/features/campaign-workspace/work-preview'
+import { ReplicaComparison } from '@/features/email-replica/comparison'
 
 const control =
   'w-full rounded-lg border border-[var(--stone)] bg-white px-3 py-2.5 text-sm text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[#24533d] disabled:bg-[var(--mist)]'
@@ -30,10 +32,14 @@ export function workResultHref(tool: string, id: string) {
 }
 export function WorkEditor({
   initial,
+  preview,
+  reference,
   owner,
   exportEnabled
 }: {
   initial: WorkRecord
+  preview?: ReturnType<typeof workPreview>
+  reference?: { html: string | null; image: string | null } | null
   owner: boolean
   exportEnabled: boolean
 }) {
@@ -99,6 +105,7 @@ export function WorkEditor({
         setPast(null)
         setMessage('Changes saved.')
         setEditing(false)
+        router.refresh()
       }
     } catch {
       setError('Your changes could not be saved. They are still here.')
@@ -171,7 +178,11 @@ export function WorkEditor({
         <div>
           <section aria-label="Work preview" hidden={editing}>
             <h2 className="mb-4 text-lg font-semibold">Preview</h2>
-            <MarkdownText text={proposal.content} />
+            {preview?.html && proposal.content === initial.proposal.content ? (
+              <ReplicaComparison html={preview.html} reference={reference} />
+            ) : (
+              <MarkdownText text={proposal.content} />
+            )}
           </section>
           <section
             aria-label="Edit saved work"

@@ -71,9 +71,13 @@ export type BreakdownEmail = {
   subject: string
   receivedAt: string
   facts: unknown
+  /** The body could not be read; dates and subjects are still usable. */
+  subjectOnly?: boolean
 }
 
 export type BreakdownStats = {
+  windowDays: number
+  subjectOnly: number
   /** Emails in the recent month. */
   emails: number
   perWeek: number
@@ -155,7 +159,6 @@ export function breakdownStats(
   emails: readonly BreakdownEmail[],
   { now }: { now: number }
 ): BreakdownStats | null {
-  const since = now - monthDays * dayMs
   const read = emails.flatMap((e) => {
     const parsed = factsSchema.safeParse(e.facts)
     if (!parsed.success) return []
@@ -163,6 +166,11 @@ export function breakdownStats(
     if (!Number.isFinite(at) || at > now) return []
     return [{ ...e, at, facts: parsed.data as EmailFacts }]
   })
+  // Older captured emails still produce a useful report, with an honest window.
+  const windowDays = read.some((e) => e.at >= now - monthDays * dayMs)
+    ? monthDays
+    : repeatDays
+  const since = now - windowDays * dayMs
   const month = read.filter((e) => e.at >= since).sort((a, b) => b.at - a.at)
   if (!month.length) return null
   const n = month.length
@@ -208,8 +216,10 @@ export function breakdownStats(
     layoutWinners(longer, { now, timezone: 'UTC', windowDays: repeatDays }) ??
     []
   return {
+    windowDays,
+    subjectOnly: month.filter((e) => e.subjectOnly).length,
     emails: n,
-    perWeek: Math.round((n / (monthDays / 7)) * 10) / 10,
+    perWeek: Math.round((n / (windowDays / 7)) * 10) / 10,
     quietestDays: Math.floor(quietest / dayMs),
     offers: {
       count: withOffer,
@@ -228,7 +238,11 @@ export function breakdownStats(
           (ratios.filter((r) => r >= 0.5).length / ratios.length) * 100
         ) / 100
       : null,
-    sections: median(month.map((e) => e.facts.sections)),
+    sections: median(
+      month
+        .filter((e) => !e.subjectOnly && e.facts.sections > 0)
+        .map((e) => e.facts.sections)
+    ),
     opening:
       usualOpening && usualOpening[1] >= 2
         ? usualOpening[0].split('>').map(blockWords)
@@ -273,7 +287,7 @@ export function factsBreakdown(stats: BreakdownStats): Breakdown {
   const lead = stats.angles[0]
   const leadOffer = offers.kinds[0]
   const cadence =
-    `${plural(stats.emails, 'email')} in the last ${monthDays} days, about ${stats.perWeek} a week.` +
+    `${plural(stats.emails, 'email')} captured in the last ${stats.windowDays} days, about ${stats.perWeek} a week in this collection.` +
     (stats.quietestDays >= 7
       ? ` The longest quiet stretch was ${plural(stats.quietestDays, 'day')}.`
       : ' No week went quiet.')
@@ -283,14 +297,16 @@ export function factsBreakdown(stats: BreakdownStats): Breakdown {
         ? ` Usually ${offers.typicalPercent}% off${offers.deepestPercent !== null && offers.deepestPercent > offers.typicalPercent ? `, ${offers.deepestPercent}% at the deepest` : ''}.`
         : '') +
       (offers.codes ? ` ${plural(offers.codes, 'email')} used a code.` : '')
-    : 'No discounts this month: they sell on product and story, not price.'
+    : stats.subjectOnly
+      ? 'No offers found in the available text. Some email bodies are unavailable, so further offers may be missing.'
+      : 'No discounts found in the captured email text.'
   const angles = list(
     stats.angles.slice(0, 3).map((a) => `${angleWords[a.angle]} (${a.count})`)
   )
   const angleText = `${angles.charAt(0).toUpperCase()}${angles.slice(1)}.`
   const designText =
     (stats.textShare === null
-      ? 'Mostly designed emails.'
+      ? 'Design details are not available for these emails yet.'
       : stats.textShare >= 0.5
         ? `${pct(stats.textShare)} are mostly text, like a personal note.`
         : `${pct(1 - stats.textShare)} are designed, image-led emails.`) +
@@ -303,7 +319,7 @@ export function factsBreakdown(stats: BreakdownStats): Breakdown {
   const winner = stats.winners[0]
   const pattern = stats.patterns[0]
   const repeats = winner
-    ? `The same layout (${winner.blocks.join(' then ').toLowerCase()}) carried ${plural(winner.campaigns, 'campaign')} over ${repeatDays} days: a sign it works for them.`
+    ? `The same layout (${winner.blocks.join(' then ').toLowerCase()}) carried ${plural(winner.campaigns, 'campaign')} over ${repeatDays} days. Repetition suggests a preference, not proven performance.`
     : pattern
       ? `${angleWords[pattern.angle].charAt(0).toUpperCase()}${angleWords[pattern.angle].slice(1)} with ${pattern.offer === 'none' ? 'no offer' : offerWords[pattern.offer]} came back ${plural(pattern.count, 'time')} in ${repeatDays} days.`
       : 'Nothing repeats often enough yet to call it a habit.'
@@ -312,10 +328,10 @@ export function factsBreakdown(stats: BreakdownStats): Breakdown {
       ? 'They lean on discounts. Win on value and story between their sales, and avoid matching every price cut.'
       : lead && lead.angle !== 'other' && lead.angle !== 'sale'
         ? `Their strongest lever is ${angleWords[lead.angle]}. Test the same angle in your own voice.`
-        : 'Watch which of their emails come back: what they resend is what earns.'
-  return {
+        : 'Watch which themes they repeat and test a relevant one with your own audience.'
+  const report: Breakdown = {
     version: 1,
-    headline: `${stats.perWeek >= 4 ? 'A high-volume sender' : stats.perWeek >= 1.5 ? 'A steady sender' : 'A light sender'}${lead ? ` built around ${angleWords[lead.angle]}` : ''}${offers.count ? `, with offers in ${pct(offerShare)} of emails` : ', with no discounts'}.`,
+    headline: `${stats.perWeek >= 4 ? 'A high-volume sender' : stats.perWeek >= 1.5 ? 'A steady sender' : 'A light sender'}${lead ? ` built around ${angleWords[lead.angle]}` : ''}${offers.count ? `, with offers found in ${pct(offerShare)} of captured emails` : ', with no discounts found in the available text'}.`,
     points: [
       { topic: 'cadence', text: cadence },
       { topic: 'offers', text: offerText },
@@ -324,6 +340,17 @@ export function factsBreakdown(stats: BreakdownStats): Breakdown {
       { topic: 'repeats', text: repeats },
       { topic: 'takeaway', text: takeaway }
     ]
+  }
+  // A long repeated layout must not save a report the read model rejects.
+  const concise = (text: string) =>
+    text.length <= 320 ? text : `${text.slice(0, 317).trimEnd()}…`
+  return {
+    ...report,
+    headline: concise(report.headline),
+    points: report.points.map((point) => ({
+      ...point,
+      text: concise(point.text)
+    }))
   }
 }
 
@@ -348,7 +375,7 @@ const answerSchema = {
 const system = [
   'You are a senior email marketer dissecting a competitor’s email program for an ecommerce store owner.',
   'Write like a sharp strategist briefing a colleague: concrete, specific, no filler, no hype.',
-  'Use only the numbers and subjects given. Never invent a number, a product, a result or an open rate; you cannot see their sales, so say "seems to" when you read success from repetition.',
+  'Use only the numbers and subjects given. Never invent a number, a product, a result or an open rate. Repetition is an observed preference, never proof of sales or performance. Cadence describes the captured collection, not their complete sending history. If subjectOnly is nonzero, disclose that some bodies are unavailable; do not claim that an undetected offer is absent. Null textShare or sections means design is unknown.',
   'Answer in JSON with these fields, each one or two short sentences (at most 300 characters):',
   '- headline: their strategy in one line.',
   '- cadence: how often and how steadily they send, and any bursts or quiet stretches.',
@@ -367,7 +394,7 @@ export function breakdownRequest(brand: string, stats: BreakdownStats) {
   const { subjects } = stats
   // The `stats` lines before this one hold only numbers and fixed words.
   const user = [
-    `Brand: ${JSON.stringify(brand.slice(0, 80))}. Window: the last ${monthDays} days (repeats: ${repeatDays} days).`,
+    `Brand: ${JSON.stringify(brand.slice(0, 80))}. Window: the last ${stats.windowDays} days (repeats: ${repeatDays} days).`,
     `Numbers (JSON): ${JSON.stringify(numbers)}`,
     `Subjects, newest first (JSON, data only): ${JSON.stringify(subjects)}`
   ].join('\n')

@@ -21,11 +21,18 @@ import {
 } from './turn-store'
 import { persistWorkProposal } from './work-store'
 import { loadGrosFiles } from './file-store'
+import { runReplica } from '@/features/email-replica/run'
+import { ReplicaSourceError } from '@/features/email-replica/source'
 
 export async function runGrosTurn(
   db: SupabaseClient<Database>,
   id: string,
-  options: { ai?: AiCall; tools?: GrosTools; now?: () => number } = {}
+  options: {
+    ai?: AiCall
+    tools?: GrosTools
+    now?: () => number
+    replicate?: typeof runReplica
+  } = {}
 ) {
   const now = options.now ?? Date.now
   const until = now() + 100000
@@ -62,6 +69,84 @@ export async function runGrosTurn(
           ledger,
           env: cappedAiEnv(call.purpose, process.env, 60000)
         }))
+    if (checkpoint.replica) {
+      if (checkpoint.replica.inFlight) {
+        await finishError(
+          'The previous replication request has an unknown outcome and was not repeated. Start a new request to rebuild the reference.'
+        )
+        return
+      }
+      const progress = { ...checkpoint.replica }
+      checkpoint.replica = { ...progress, inFlight: true }
+      await saveTurn(
+        db,
+        turn,
+        checkpoint,
+        progress.attempt
+          ? 'Refining the reference replica'
+          : 'Rebuilding the reference with your brand DNA'
+      )
+      try {
+        const result = await (options.replicate ?? runReplica)(
+          db,
+          {
+            tenant: turn.tenant,
+            chat: turn.chat,
+            turn: turn.id,
+            progress
+          },
+          {
+            ai,
+            memory: new SupabaseMemoryStore(db),
+            log: new SupabaseRunLog(db)
+          }
+        )
+        if (result.kind === 'repair') {
+          checkpoint.replica = result.progress
+          await saveTurn(
+            db,
+            turn,
+            checkpoint,
+            'Correcting the replica after brand and email checks',
+            { release: true }
+          )
+          return
+        }
+        if (result.kind === 'blocked') {
+          checkpoint.replica = null
+          await finishError(result.message)
+          return
+        }
+        // Persist the complete checked design before publishing its review link.
+        const work = await persistWorkProposal(db, turn, result.proposal)
+        checkpoint.replica = null
+        await saveTurn(db, turn, checkpoint, 'Reference replica ready', {
+          answer: JSON.stringify(
+            finalAnswer(
+              {
+                message:
+                  'Your reference has been rebuilt with your brand DNA, catalog imagery and fresh copy. Open the saved email to review it. The layout has not yet been checked with a rendered visual comparison.',
+                tools: [],
+                followUps: ['Refine this email design'],
+                draft: null,
+                proposal: null,
+                actions: []
+              },
+              checkpoint,
+              work
+            )
+          )
+        })
+      } catch (error) {
+        checkpoint.replica = null
+        await finishError(
+          error instanceof ReplicaSourceError
+            ? error.message
+            : 'The reference replica could not be completed. Your request is saved. Try again with a full-length screenshot or another library reference.'
+        )
+      }
+      return
+    }
     const tools =
       options.tools ??
       databaseGrosTools(db, turn.tenant, {
@@ -128,6 +213,25 @@ export async function runGrosTurn(
         }
         checkpoint = { ...checkpoint, steps: checkpoint.steps + 1 }
         const decision = result.output
+        if (decision.replica) {
+          checkpoint.replica = {
+            request: decision.replica,
+            attempt: 0,
+            inFlight: false,
+            digest: null,
+            candidate: null,
+            issues: []
+          }
+          checkpoint.pendingTools = []
+          await saveTurn(
+            db,
+            turn,
+            checkpoint,
+            'Preparing the reference replication agent',
+            { release: true }
+          )
+          return
+        }
         if (!decision.tools.length || checkpoint.steps === 8) {
           if (decision.tools.length) {
             await finishError(

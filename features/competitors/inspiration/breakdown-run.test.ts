@@ -1,11 +1,28 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
+const readers = vi.hoisted(() => ({ originals: vi.fn(), allowed: vi.fn() }))
+vi.mock('@/features/competitors/inbox/original-previews', () => ({
+  originalPreviews: readers.originals
+}))
+vi.mock('@/features/competitors/inbox/observer-access', () => ({
+  observerAllowed: readers.allowed
+}))
+beforeEach(() => {
+  readers.originals.mockReset().mockResolvedValue(new Map())
+  readers.allowed.mockReset().mockImplementation(async (rows) => rows)
+})
+afterEach(() => vi.useRealTimers())
 
 import { NextRequest } from 'next/server'
-import { breakdownTopics } from './breakdown'
-import { isDue, runBreakdowns, writeBreakdownNow } from './breakdown-run'
+import { breakdownTopics, factsBreakdown, breakdownStats } from './breakdown'
+import {
+  isDue,
+  originalReadMs,
+  runBreakdowns,
+  writeBreakdownNow
+} from './breakdown-run'
 
 const now = Date.parse('2026-12-07T12:00:00Z')
 const day = 86_400_000
@@ -42,6 +59,7 @@ describe('isDue (INS-BRK-001)', () => {
 
 /** A fake database: each table answers its rows; calls are recorded. */
 function fakeDb(tables: Record<string, unknown[]>) {
+  const queries: { table: string; method: string; args: unknown[] }[] = []
   const rpc = vi.fn<
     (
       name: string,
@@ -51,14 +69,17 @@ function fakeDb(tables: Record<string, unknown[]>) {
   const from = (table: string) => {
     const builder: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'is', 'not', 'gte', 'order', 'in'])
-      builder[m] = () => builder
+      builder[m] = (...args: unknown[]) => {
+        queries.push({ table, method: m, args })
+        return builder
+      }
     builder.range = () => builder
     builder.limit = () => builder
     builder.then = (resolve: (v: unknown) => unknown) =>
       resolve({ data: tables[table] ?? [], error: null })
     return builder
   }
-  return { db: { from, rpc } as never, rpc }
+  return { db: { from, rpc } as never, rpc, queries }
 }
 
 const facts = (daysAgo: number, angle = 'sale') => ({
@@ -93,6 +114,19 @@ const tables = (synthetic = false) => ({
     }
   ]
 })
+
+const storedReport = () =>
+  factsBreakdown(
+    breakdownStats(
+      tables().competitor_emails.map((e) => ({
+        id: e.id,
+        subject: e.subject,
+        receivedAt: e.received_at,
+        facts: e.facts
+      })),
+      { now }
+    )!
+  )
 
 describe('runBreakdowns (INS-BRK-001)', () => {
   const offline = {
@@ -180,6 +214,7 @@ describe('runBreakdowns (INS-BRK-001)', () => {
       ...tables(),
       competitor_breakdowns: [
         {
+          breakdown: storedReport(),
           capture_id: 'cap-1',
           written_at: iso(0.5),
           latest_email_at: iso(1),
@@ -197,6 +232,7 @@ describe('runBreakdowns (INS-BRK-001)', () => {
       competitor_emails: [],
       competitor_breakdowns: [
         {
+          breakdown: storedReport(),
           capture_id: 'cap-1',
           written_at: iso(3),
           latest_email_at: iso(4),
@@ -235,6 +271,7 @@ describe('writeBreakdownNow: Write report now (INS-BRK-001)', () => {
     GEMINI_API_KEY: 'k'
   } as NodeJS.ProcessEnv
   const stored = (daysAgo: number) => ({
+    breakdown: storedReport(),
     capture_id: 'cap-1',
     written_at: iso(daysAgo),
     latest_email_at: iso(1),
@@ -282,6 +319,175 @@ describe('writeBreakdownNow: Write report now (INS-BRK-001)', () => {
       })
     ).toEqual({ state: 'written', source: 'facts' })
     expect(unused).not.toHaveBeenCalled()
+  })
+
+  it('reads captured originals immediately when no background facts exist', async () => {
+    const original =
+      '<table width="600"><tr><td><img width="600" src="https://images.example/hero.jpg"></td></tr><tr><td>Save 25% off with code SAVE25. Shop our new collection.</td></tr></table>'
+    readers.originals.mockResolvedValue(
+      new Map([['message-1', { html: original, format: 'design' }]])
+    )
+    const { db, rpc, queries } = fakeDb({
+      ...tables(),
+      competitor_emails: [
+        {
+          id: 'untagged',
+          subject: 'Our new collection',
+          received_at: iso(1),
+          facts: null,
+          inbox_message_id: 'message-1',
+          external_id: 'msg:1',
+          synthetic: false,
+          safe_html: '',
+          text_content: ''
+        }
+      ]
+    })
+    expect(
+      await writeBreakdownNow(db, 'cap-1', { env: offline, now: () => now })
+    ).toEqual({ state: 'written', source: 'facts' })
+    expect(readers.originals).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'untagged' })
+    ])
+    expect(queries).not.toContainEqual(
+      expect.objectContaining({
+        table: 'competitor_emails',
+        method: 'not',
+        args: ['facts', 'is', null]
+      })
+    )
+    expect(queries).toContainEqual({
+      table: 'competitor_emails',
+      method: 'is',
+      args: ['removed_at', null]
+    })
+    expect(rpc.mock.calls[0]![1]).toMatchObject({
+      emails_read: 1,
+      breakdown: {
+        points: expect.arrayContaining([
+          expect.objectContaining({
+            topic: 'offers',
+            text: expect.stringContaining('25% off')
+          })
+        ])
+      }
+    })
+  })
+
+  it('still writes useful subject facts when Storage fails, without inventing a design', async () => {
+    readers.originals.mockRejectedValue(new Error('Storage unavailable'))
+    const { db, rpc } = fakeDb({
+      ...tables(),
+      competitor_emails: [
+        {
+          id: 'untagged',
+          subject: 'Save 20% off',
+          received_at: iso(1),
+          facts: null,
+          inbox_message_id: 'unavailable',
+          safe_html: '',
+          text_content: ''
+        }
+      ]
+    })
+    expect(
+      await writeBreakdownNow(db, 'cap-1', { env: offline, now: () => now })
+    ).toMatchObject({ state: 'written' })
+    const report = rpc.mock.calls[0]![1].breakdown as {
+      points: { topic: string; text: string }[]
+    }
+    expect(report.points.find((p) => p.topic === 'offers')?.text).toContain(
+      '20% off'
+    )
+    expect(report.points.find((p) => p.topic === 'design')?.text).toBe(
+      'Design details are not available for these emails yet.'
+    )
+  })
+
+  it('finishes with available facts when original Storage stalls', async () => {
+    vi.useFakeTimers()
+    readers.originals.mockReturnValue(new Promise(() => {}))
+    const { db, rpc } = fakeDb({
+      ...tables(),
+      competitor_emails: [
+        {
+          id: 'pending',
+          subject: 'A new collection',
+          received_at: iso(1),
+          facts: null,
+          safe_html: ''
+        }
+      ]
+    })
+    const result = writeBreakdownNow(db, 'cap-1', {
+      env: offline,
+      now: () => now
+    })
+    await vi.advanceTimersByTimeAsync(originalReadMs + 1)
+    expect(await result).toMatchObject({ state: 'written' })
+    expect(rpc).toHaveBeenCalledOnce()
+  })
+
+  it('applies curation before original reads and does not send excluded emails to AI', async () => {
+    readers.allowed.mockResolvedValue([])
+    const { db, rpc } = fakeDb(tables())
+    const ai = vi.fn()
+    expect(
+      await writeBreakdownNow(db, 'cap-1', { env: live, now: () => now, ai })
+    ).toEqual({ state: 'no_emails' })
+    expect(readers.originals).toHaveBeenCalledWith([])
+    expect(rpc).not.toHaveBeenCalled()
+    expect(ai).not.toHaveBeenCalled()
+  })
+
+  it('refreshes within the cooldown when a new email arrives', async () => {
+    const fresh = stored(5 / (24 * 60))
+    const { db, rpc } = fakeDb({
+      ...tables(),
+      competitor_breakdowns: [{ ...fresh, latest_email_at: iso(2) }]
+    })
+    expect(
+      await writeBreakdownNow(db, 'cap-1', { env: offline, now: () => now })
+    ).toMatchObject({ state: 'written' })
+    expect(rpc).toHaveBeenCalledOnce()
+  })
+
+  it('rebuilds an invalid cached report instead of claiming it is fresh', async () => {
+    const { db, rpc } = fakeDb({
+      ...tables(),
+      competitor_breakdowns: [{ ...stored(0), breakdown: { broken: true } }]
+    })
+    expect(
+      await writeBreakdownNow(db, 'cap-1', { env: offline, now: () => now })
+    ).toMatchObject({ state: 'written' })
+    expect(rpc).toHaveBeenCalledOnce()
+  })
+
+  it('coalesces overlapping clicks, falls back after AI failure and allows a retry', async () => {
+    const { db, rpc } = fakeDb(tables())
+    const ai = vi.fn().mockRejectedValue(new Error('AI unavailable'))
+    const options = { env: live, now: () => now, ai }
+    const results = await Promise.all([
+      writeBreakdownNow(db, 'cap-1', options),
+      writeBreakdownNow(db, 'cap-1', options)
+    ])
+    expect(results).toEqual([
+      { state: 'written', source: 'facts' },
+      { state: 'written', source: 'facts' }
+    ])
+    expect(ai).toHaveBeenCalledOnce()
+    expect(rpc).toHaveBeenCalledOnce()
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'unavailable' }
+    } as never)
+    expect(await writeBreakdownNow(db, 'cap-1', options)).toMatchObject({
+      state: 'failed',
+      code: 'save_failed'
+    })
+    expect(await writeBreakdownNow(db, 'cap-1', options)).toMatchObject({
+      state: 'written'
+    })
   })
 
   it('keeps a report written minutes ago, says when there are no emails, and never throws', async () => {

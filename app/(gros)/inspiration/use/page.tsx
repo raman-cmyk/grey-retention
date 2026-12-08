@@ -6,6 +6,10 @@ import { readUseUpload } from '@/features/competitors/email-uploads/use-read'
 import { readUseEmail } from '@/features/competitors/inspiration/use-read'
 import { UseEmailScreen } from '@/features/competitors/inspiration/use-screen'
 import { inspirationUseView } from '@/features/competitors/inspiration/use-view'
+import { createClient } from '@/lib/supabase/server'
+import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
+import { ReferenceReplicaScreen } from '@/features/email-replica/start-screen'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 
 export const metadata: Metadata = { title: 'Use this design' }
 
@@ -48,12 +52,42 @@ export default async function UseDesignPage({
   if (reference) {
     const context = await requireRequestContext('client')
     const chosen = z.uuid().safeParse(reference)
+    const db = await createClient()
+    // Keep the deterministic sample build journey; reference replication
+    // deliberately refuses to present a sample business as the real brand.
+    const sample =
+      db && chosen.success
+        ? await db
+            .from('competitor_emails')
+            .select('synthetic')
+            .eq('id', chosen.data)
+            .maybeSingle()
+        : null
+    if (sample?.data?.synthetic)
+      return (
+        <UseEmailScreen
+          view={inspirationUseView(
+            await readUseEmail(context, chosen.success ? chosen.data : null)
+          )}
+          timezone={context.timezone}
+        />
+      )
+    const original =
+      db && chosen.success
+        ? await readReferenceOriginal(db, context.tenantId, chosen.data)
+        : null
     return (
-      <UseEmailScreen
-        view={inspirationUseView(
-          await readUseEmail(context, chosen.success ? chosen.data : null)
-        )}
-        timezone={context.timezone}
+      <ReferenceReplicaScreen
+        reference={
+          original
+            ? {
+                id: original.id,
+                subject: original.subject,
+                html: originalPreviewHtml(original.html)
+              }
+            : null
+        }
+        owner={context.tenantRole === 'owner'}
       />
     )
   }

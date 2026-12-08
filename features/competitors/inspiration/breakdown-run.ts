@@ -8,13 +8,21 @@ import { runAi } from '@/features/ai/run'
 import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
 import { homeUrl, siteFetcherFor } from '@/features/brand/onboarding/site/fetch'
 import { findLogos } from '@/features/brand/onboarding/site/worker'
+import { factsSchema } from '@/features/competitors/inbox/brand-summary'
+import { emailFacts } from '@/features/competitors/inbox/facts'
+import { observerAllowed } from '@/features/competitors/inbox/observer-access'
+import {
+  originalPreviews,
+  type OriginalPreview
+} from '@/features/competitors/inbox/original-previews'
+import { sectionEmail } from '@/features/competitors/inbox/sections'
 import {
   breakdownRequest,
   breakdownStats,
   checkedBreakdown,
   factsBreakdown,
-  monthDays,
   repeatDays,
+  storedBreakdown,
   type Breakdown,
   type BreakdownEmail
 } from './breakdown'
@@ -50,6 +58,21 @@ export const retryAiAfterDays = 1
 export const logoEveryDays = 30
 /** The most emails read for one brand (90 days). */
 const emailLimit = 500
+export const originalReadMs = 5_000
+
+async function reportOriginals(rows: Parameters<typeof originalPreviews>[0]) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      originalPreviews(rows).catch(() => new Map<string, OriginalPreview>()),
+      new Promise<Map<string, OriginalPreview>>((resolve) => {
+        timer = setTimeout(() => resolve(new Map()), originalReadMs)
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export type BreakdownRun =
   | {
@@ -125,7 +148,9 @@ async function brandsById(db: Db, ids: string[]): Promise<Candidate[]> {
         .in('id', batch),
       db
         .from('competitor_breakdowns')
-        .select('capture_id,written_at,latest_email_at,source,logo_checked_at')
+        .select(
+          'capture_id,breakdown,written_at,latest_email_at,source,logo_checked_at'
+        )
         .in('capture_id', batch)
     ])
     if (captures.error || stored.error)
@@ -140,18 +165,19 @@ async function brandsById(db: Db, ids: string[]): Promise<Candidate[]> {
         domain: c.domain,
         name: c.brand_name?.trim() || c.domain,
         synthetic: c.synthetic,
-        stored: s
-          ? {
-              writtenAt: Date.parse(s.written_at),
-              latestEmailAt: s.latest_email_at
-                ? Date.parse(s.latest_email_at)
-                : null,
-              source: s.source === 'ai' ? 'ai' : 'facts',
-              logoCheckedAt: s.logo_checked_at
-                ? Date.parse(s.logo_checked_at)
-                : null
-            }
-          : null,
+        stored:
+          s && storedBreakdown(s.breakdown)
+            ? {
+                writtenAt: Date.parse(s.written_at),
+                latestEmailAt: s.latest_email_at
+                  ? Date.parse(s.latest_email_at)
+                  : null,
+                source: s.source === 'ai' ? 'ai' : 'facts',
+                logoCheckedAt: s.logo_checked_at
+                  ? Date.parse(s.logo_checked_at)
+                  : null
+              }
+            : null,
         newestEmailAt: null
       })
     }
@@ -162,14 +188,13 @@ async function brandsById(db: Db, ids: string[]): Promise<Candidate[]> {
 async function newestEmail(db: Db, captureId: string) {
   const got = await db
     .from('competitor_emails')
-    .select('received_at')
+    .select('id,received_at,external_id,inbox_message_id,synthetic')
     .eq('capture_id', captureId)
     .is('removed_at', null)
-    .not('facts', 'is', null)
     .order('received_at', { ascending: false })
-    .limit(1)
+    .limit(emailLimit)
   if (got.error) throw Object.assign(Error(), { code: 'emails_unread' })
-  const at = got.data?.[0]?.received_at
+  const at = (await observerAllowed(got.data ?? []))[0]?.received_at
   return at ? Date.parse(at) : null
 }
 
@@ -180,20 +205,58 @@ async function brandEmails(
 ): Promise<BreakdownEmail[]> {
   const got = await db
     .from('competitor_emails')
-    .select('id,subject,received_at,facts')
+    .select(
+      'id,subject,received_at,facts,safe_html,text_content,preview_text,external_id,inbox_message_id,synthetic'
+    )
     .eq('capture_id', captureId)
     .is('removed_at', null)
-    .not('facts', 'is', null)
     .gte('received_at', new Date(now - repeatDays * dayMs).toISOString())
     .order('received_at', { ascending: false })
     .limit(emailLimit)
   if (got.error) throw Object.assign(Error(), { code: 'emails_unread' })
-  return (got.data ?? []).map((e) => ({
-    id: e.id,
-    subject: e.subject,
-    receivedAt: e.received_at,
-    facts: e.facts
-  }))
+  // The same curation gate as the visible collection, before private originals.
+  const rows = await observerAllowed(got.data ?? [])
+  const pending = rows.filter((e) => !factsSchema.safeParse(e.facts).success)
+  // Bound Storage work on a click. Remaining emails still contribute their
+  // dates and subjects; unavailable bodies are explicitly marked in the report.
+  const originals = await reportOriginals(pending.slice(0, 40))
+  return rows.map((e) => {
+    if (factsSchema.safeParse(e.facts).success)
+      return {
+        id: e.id,
+        subject: e.subject,
+        receivedAt: e.received_at,
+        facts: e.facts
+      }
+    // Derive facts without waiting for paid/background section classification.
+    // The original is keyed by inbox_message_id, not competitor_emails.id.
+    const original = originals.get(e.inbox_message_id ?? '')
+    const html = original?.html ?? e.safe_html
+    const parsed = sectionEmail(html ?? '')
+    return {
+      id: e.id,
+      subject: e.subject,
+      receivedAt: e.received_at,
+      subjectOnly:
+        !original &&
+        (e.inbox_message_id
+          ? !e.text_content || e.text_content === '(no text)'
+          : parsed.sections.length === 0),
+      facts: {
+        ...emailFacts({
+          subject: e.subject,
+          preview: parsed.preheader ?? e.preview_text ?? null,
+          sections: parsed.sections,
+          sentAt: e.received_at,
+          // Markup provides sections/format; editorial layout labels remain unknown.
+          blockSequence: [],
+          // The ingestion fallback is a text transcription, not the email design.
+          textRatio: e.inbox_message_id && !original ? null : parsed.textRatio
+        }),
+        sections: e.inbox_message_id && !original ? 0 : parsed.sections.length
+      }
+    }
+  })
 }
 
 /** The brand's logo from its own home page, or null. Never fails. */
@@ -233,6 +296,7 @@ type WriteContext = {
   env?: NodeJS.ProcessEnv
   now: () => number
   deadline: number
+  readLogo?: boolean
 }
 
 /**
@@ -243,7 +307,7 @@ type WriteContext = {
 async function writeBrand(
   db: Db,
   brand: Candidate,
-  { live, ai, env, now, deadline }: WriteContext
+  { live, ai, env, now, deadline, readLogo = true }: WriteContext
 ): Promise<'ai' | 'facts' | 'skipped'> {
   const at = now()
   const stats = breakdownStats(await brandEmails(db, brand.captureId, at), {
@@ -279,19 +343,20 @@ async function writeBrand(
   const logoDue =
     !brand.stored?.logoCheckedAt ||
     now() - brand.stored.logoCheckedAt >= logoEveryDays * dayMs
-  const logo = logoDue
-    ? await brandLogo(
-        brand.domain,
-        env ?? process.env,
-        Math.min(deadline, now() + 8_000)
-      )
-    : { checked: false, url: null }
+  const logo =
+    logoDue && readLogo
+      ? await brandLogo(
+          brand.domain,
+          env ?? process.env,
+          Math.min(deadline, now() + 8_000)
+        )
+      : { checked: false, url: null }
   const saved = await db.rpc('save_competitor_breakdown', {
     capture: brand.captureId,
     breakdown: breakdown as unknown as Json,
     source,
     emails_read: stats.emails,
-    window_days: monthDays,
+    window_days: stats.windowDays,
     latest_email_at: new Date(brand.newestEmailAt ?? at).toISOString(),
     logo_url: logo.url ?? '',
     logo_checked: logo.checked
@@ -389,7 +454,25 @@ export type BreakdownNow =
  * follows the brand. A report written in the last `onDemandEveryMinutes`
  * is kept, so repeated clicks never pay for the AI twice. Never throws.
  */
+const reportsInFlight = new Map<string, Promise<BreakdownNow>>()
+
 export async function writeBreakdownNow(
+  db: Db,
+  captureId: string,
+  options: Parameters<typeof writeBreakdownNowOnce>[2] = {}
+): Promise<BreakdownNow> {
+  const running = reportsInFlight.get(captureId)
+  if (running) return running
+  const pending = writeBreakdownNowOnce(db, captureId, options)
+  reportsInFlight.set(captureId, pending)
+  try {
+    return await pending
+  } finally {
+    reportsInFlight.delete(captureId)
+  }
+}
+
+async function writeBreakdownNowOnce(
   db: Db,
   captureId: string,
   options: {
@@ -410,19 +493,24 @@ export async function writeBreakdownNow(
   try {
     const [brand] = await brandsById(db, [captureId])
     if (!brand) return { state: 'failed', code: 'brand_unknown' }
+    brand.newestEmailAt = await newestEmail(db, captureId)
     if (
       brand.stored &&
+      brand.newestEmailAt !== null &&
+      brand.stored.latestEmailAt !== null &&
+      brand.newestEmailAt <= brand.stored.latestEmailAt &&
       now() - brand.stored.writtenAt < onDemandEveryMinutes * 60_000
     )
       return { state: 'fresh' }
-    brand.newestEmailAt = await newestEmail(db, captureId)
-    // No email with facts yet: nothing to write (a stored one is cleared).
+    // Captured emails are usable before the background tagger completes.
     const outcome = await writeBrand(db, brand, {
       live,
       ai,
       env: options.env,
       now,
-      deadline
+      deadline,
+      // Reading an unrelated website must not hold up the requested report.
+      readLogo: false
     })
     if (outcome === 'skipped') return { state: 'no_emails' }
     logger.info('Competitor breakdown written on demand', { source: outcome })

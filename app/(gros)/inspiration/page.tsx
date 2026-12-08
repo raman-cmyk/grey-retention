@@ -9,7 +9,7 @@ import { libraryScratchOn } from '@/features/email/build/scratch-switch'
 import { InspirationScreen } from '@/features/competitors/inspiration/screen'
 
 export const metadata: Metadata = { title: 'Competitors' }
-// Write report now waits for one AI call and the brand's logo.
+// Report generation bounds original reads and AI work; logos refresh separately.
 export const maxDuration = 60
 
 /**
