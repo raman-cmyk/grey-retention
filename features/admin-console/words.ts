@@ -42,6 +42,10 @@ const tierName: Record<string, string> = {
 }
 
 /** A billing status in words: "trial for 14 days", "past due". */
+/** A block kind in words: "product grid". */
+export const blockWord = (kind: unknown) =>
+  typeof kind === 'string' ? kind.replaceAll('_', ' ') : 'library'
+
 export function billingName(status: unknown, trialDays?: unknown) {
   switch (status) {
     case 'trial':
@@ -130,6 +134,12 @@ export function auditWords(
       return `Put ${who} on ${String(detail.plan)}${detail.fromPlan ? ` (was ${String(detail.fromPlan)})` : ''}, ${billingName(detail.billing, detail.trialDays)}`
     case 'billing_set':
       return `Set ${who}’s billing to ${billingName(detail.billing, detail.trialDays)}${detail.note ? `: ${String(detail.note)}` : ''}`
+    case 'block_retired':
+      return `Retired a ${blockWord(detail.kind)} block for every store${detail.reason ? `: ${String(detail.reason)}` : ''}`
+    case 'block_restored':
+      return `Put a ${blockWord(detail.kind)} block back in use`
+    case 'block_fixed':
+      return `Relabelled a ${blockWord(detail.kind)} block as ${blockWord(detail.family)}${detail.fromFamily ? ` (was ${blockWord(detail.fromFamily)})` : ''}`
     case 'user_switched_on':
       return `Switched on the account ${who}`
     default:
@@ -173,6 +183,12 @@ export function refusal(e: DbError): string {
       return 'Another plan has this name. Choose another.'
     if (says(e, 'AI work running'))
       return 'AI work is running for this store. Try again in a few minutes.'
+    if (says(e, 'Block already retired'))
+      return 'This block is already retired. Reload the page.'
+    if (says(e, 'Block already in use'))
+      return 'This block is already in use. Reload the page.'
+    if (says(e, 'Block labels unchanged'))
+      return 'Nothing changed. Choose another section type.'
     if (says(e, 'Agent unavailable')) return 'This agent cannot be edited here.'
     if (says(e, 'Store unavailable'))
       return 'This store is paused or gone. Reopen it before you visit.'

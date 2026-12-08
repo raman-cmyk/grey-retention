@@ -61,6 +61,12 @@ export const adminAreas: { built: Area[] } = {
       details: ['Agent instructions, versions and tiers'],
       href: '/admin/prompts',
       label: 'Open prompts'
+    },
+    {
+      title: 'Templates',
+      details: ['The email block library: see, retire and fix blocks'],
+      href: '/admin/templates',
+      label: 'Open templates'
     }
   ]
 }
@@ -95,8 +101,8 @@ function AreaCard({ title, areas }: { title: string; areas: Area[] }) {
 }
 
 /**
- * The admin Dashboard (UI-ADM): the areas that work today. Templates was
- * an empty "Not built yet" page, removed in the cleanup (A3).
+ * The admin Dashboard (UI-ADM): the areas that work today. Every area is
+ * built, so there is no "Not built yet" card.
  */
 export function AdminDashboard() {
   return <AreaCard title="Tools" areas={adminAreas.built} />

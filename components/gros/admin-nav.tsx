@@ -7,6 +7,7 @@ import {
   Inbox,
   LayoutDashboard,
   LayoutGrid,
+  LayoutTemplate,
   LogOut,
   MessageSquareCode,
   PlugZap,
@@ -80,13 +81,17 @@ export const adminNavGroups = [
         icon: Inbox
       },
       {
+        key: 'templates',
+        label: 'Templates',
+        href: '/admin/templates',
+        icon: LayoutTemplate
+      },
+      {
         key: 'prompts',
         label: 'Prompts and models',
         href: '/admin/prompts',
         icon: MessageSquareCode
       }
-      // Templates was an empty "Not built yet" page, removed in the
-      // cleanup (A3).
     ]
   },
   {

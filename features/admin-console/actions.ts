@@ -11,6 +11,7 @@ import {
 } from '@/features/auth/application/request-context'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
+import { blockTypes } from '@/features/email/blocks/catalog'
 import { editableAgent } from './agents'
 import { tierModels } from './tiers'
 import { adminRoleLabel, refusal, storeRoleLabel } from './words'
@@ -680,5 +681,91 @@ export async function setStoreBilling(
     },
     'Billing status saved.',
     ['/admin/plans', `/admin/clients/${v.data.store}`]
+  )
+}
+
+/** The page's copy of when a block last changed (refuses a stale page). */
+const shownAt = z.iso.datetime({ offset: true })
+
+/**
+ * ADM-TEMPLATES: retires a shared block for every store (with a reason),
+ * or brings it back. A retired block is never picked for a new email.
+ */
+export async function retireBlock(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      block: id,
+      retire: z.enum(['yes', 'no']),
+      reason: z.string().trim().max(300, 'Keep the reason under 300 letters.'),
+      shown: shownAt
+    })
+    .refine((b) => b.retire === 'no' || b.reason.length >= 3, {
+      message: 'Say why, so the next admin knows.'
+    })
+    .safeParse({
+      block: form.get('block'),
+      retire: text(form, 'retire'),
+      reason: text(form, 'reason'),
+      shown: text(form, 'shown')
+    })
+  if (!v.success)
+    return {
+      error:
+        v.error.issues.find((i) => i.path.length === 0)?.message ??
+        (v.error.issues[0]?.path[0] === 'reason'
+          ? v.error.issues[0].message
+          : 'Reload the page and try again.')
+    }
+  const retire = v.data.retire === 'yes'
+  return run(
+    'admin_retire_block',
+    {
+      block: v.data.block,
+      retire,
+      why: retire ? v.data.reason : null,
+      shown: v.data.shown
+    },
+    retire
+      ? 'Retired. No store gets this block in a new email.'
+      : 'Back in use. Stores can get this block again.',
+    ['/admin/templates']
+  )
+}
+
+/** ADM-TEMPLATES: fixes a shared block's section type (its kind stays). */
+export async function fixBlock(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      block: id,
+      family: z.enum(blockTypes, 'Choose a section type.'),
+      shown: shownAt
+    })
+    .safeParse({
+      block: form.get('block'),
+      family: text(form, 'family'),
+      shown: text(form, 'shown')
+    })
+  if (!v.success)
+    return {
+      error:
+        v.error.issues[0]?.path[0] === 'family'
+          ? v.error.issues[0].message
+          : 'Reload the page and try again.'
+    }
+  return run(
+    'admin_fix_block',
+    {
+      block: v.data.block,
+      new_family: v.data.family,
+      shown: v.data.shown
+    },
+    'Saved. The block now has this section type.',
+    ['/admin/templates']
   )
 }
