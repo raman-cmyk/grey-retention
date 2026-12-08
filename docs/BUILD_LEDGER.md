@@ -2,6 +2,19 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Published privacy policy
+
+| Task            | Owner       | Status | Scope                                                                                                                         |
+| --------------- | ----------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| PRIVACY-PUBLISH | Claude Code | review | Publish the Privacy Policy at `/privacy` with owner-delegated defaults and a Meta ad account section, for Meta's App Review. |
+
+### 2026-12-08 — PRIVACY-PUBLISH — Published privacy policy
+
+- Status: review. Branch: `claude/privacy-policy-publish`. Owner request (8 Dec 2026): Meta's App Review for `ads_read` (the GROS Ads Reader app) needs an app icon, a category and a privacy policy URL; asked to fill the draft's fields, Raman answered "you do it". Owns `features/legal/privacy.ts`, `features/legal/privacy.test.ts`, `app/(auth)/privacy/page.tsx`, the optional draft notice in `features/legal/policy-page.tsx`, the Privacy part of `docs/legal/CHECKLIST.md`.
+- `/privacy` is now public, without `LEGAL_DRAFTS`, indexable, not behind sign-in. Defaults: operator "Grey Emails (greyemails.com)", contact raman@greyemails.com, deletion within 30 days on request or workspace deletion, rights by email (GDPR, UK GDPR, CCPA), providers' business terms, no model training on paid Google/OpenAI APIs, no analytics (checked in code). New section on the Meta ad account written from META-ADS-001 (PR 749): `ads_read` only, what is read, token in Vault, disconnect deletes the token, never sold or used for advertising.
+- The Terms stay a draft behind `LEGAL_DRAFTS` (`termsDraft`), unchanged. Not linked from sign-up yet. A lawyer's review is still recommended.
+- Verification: no local Node on this machine; `pnpm verify` runs in CI. New `privacy.test.ts` (4); `drafts.test.ts` now covers the Terms only.
+
 ## Automatic prompt inclusion in AI builds
 
 | Task | Owner | Status | Scope |

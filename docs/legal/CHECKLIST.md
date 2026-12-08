@@ -1,13 +1,15 @@
 # Legal pages: what Raman must confirm
 
-The Privacy Policy and Terms of Service are **drafts** (POLICY-DRAFT, `features/legal/drafts.ts`). They show only with `LEGAL_DRAFTS=on`, are never indexed and are **not linked from sign-up**. Each line below is a `[NEEDS RAMAN: …]` field on the pages. Nothing is published until every line is confirmed; an entity, address or promise that is not confirmed is never published.
+The **Privacy Policy is published** at `/privacy` (PRIVACY-PUBLISH, `features/legal/privacy.ts`): on 8 Dec 2026 Raman asked Claude to fill its fields with plain defaults (operator "Grey Emails (greyemails.com)", contact raman@greyemails.com, deletion within 30 days, GDPR/UK GDPR/CCPA rights by email, providers' business terms, no training on paid APIs, no analytics) and to add the Meta ad account section, so Meta's App Review for `ads_read` can link to it. Change any default in `privacy.ts`; the Privacy lines below are kept as the list of defaults to re-check.
+
+The Terms of Service are still a **draft** (POLICY-DRAFT, `features/legal/drafts.ts`). They show only with `LEGAL_DRAFTS=on`, are never indexed and are **not linked from sign-up**. Each Terms line below is a `[NEEDS RAMAN: …]` field. Nothing in the Terms is published until every line is confirmed; an entity, address or promise that is not confirmed is never published.
 
 ## Both pages
 
 1. **Confirm the legal entity and its registered address.** Not confirmed: no entity name or address is used anywhere until Raman confirms both.
 2. The publication date (and, for the Terms, a version).
 
-## Privacy Policy
+## Privacy Policy (published with defaults, re-check)
 
 3. The privacy contact email.
 4. Whether a customer's name or initial may appear with a quoted review or photo, and how a customer asks for removal (the app keeps the reviewer's name as their page shows it, and the addresses of customers' review photos).

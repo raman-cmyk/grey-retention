@@ -6,12 +6,11 @@ import {
   legalDraftsOn,
   missingFields,
   operator,
-  privacyDraft,
   termsDraft
 } from './drafts'
 
-/** POLICY-DRAFT: the drafts state only confirmed facts and stay hidden. */
-const everyWord = (d: typeof privacyDraft) =>
+/** POLICY-DRAFT: the Terms draft states only confirmed facts and stays hidden. */
+const everyWord = (d: typeof termsDraft) =>
   [
     d.title,
     d.draftNotice,
@@ -19,12 +18,12 @@ const everyWord = (d: typeof privacyDraft) =>
   ].join('\n')
 const checklist = readFileSync('docs/legal/CHECKLIST.md', 'utf8')
 
-describe('the Privacy Policy and Terms drafts (POLICY-DRAFT)', () => {
+describe('the Terms draft (POLICY-DRAFT)', () => {
   it('names no operator: the legal entity and address are a field for Raman', () => {
     expect(operator).toBe(
       '[NEEDS RAMAN: confirm legal entity and registered address]'
     )
-    for (const draft of [privacyDraft, termsDraft]) {
+    for (const draft of [termsDraft]) {
       const words = everyWord(draft)
       expect(words).toContain(operator)
       // No company name or registered address of any kind.
@@ -40,11 +39,8 @@ describe('the Privacy Policy and Terms drafts (POLICY-DRAFT)', () => {
   it('lists every field still needed in the checklist, the entity first', () => {
     const first = checklist.match(/^1\. \*\*(.+?)\*\*/m)?.[1]
     expect(first).toBe('Confirm the legal entity and its registered address.')
-    const fields = [
-      ...missingFields(privacyDraft),
-      ...missingFields(termsDraft)
-    ]
-    expect(fields.length).toBeGreaterThanOrEqual(13)
+    const fields = missingFields(termsDraft)
+    expect(fields.length).toBeGreaterThanOrEqual(6)
     // Each field's own words are on the checklist (its first two words,
     // punctuation aside).
     const plain = (t: string) =>
@@ -64,7 +60,7 @@ describe('the Privacy Policy and Terms drafts (POLICY-DRAFT)', () => {
   })
 
   it('says it is a draft at the top of each page', () => {
-    for (const draft of [privacyDraft, termsDraft])
+    for (const draft of [termsDraft])
       expect(draft.draftNotice).toMatch(
         /^Draft for review\. This page is not in force and is not linked from sign-up\./
       )
@@ -100,16 +96,13 @@ describe('the Privacy Policy and Terms drafts (POLICY-DRAFT)', () => {
   })
 })
 
-describe('the draft pages', () => {
-  it('are not found with the switch off, and say draft with it on', async () => {
+describe('the draft page', () => {
+  it('is not found with the switch off, and says draft with it on', async () => {
     const notFound = vi.fn(() => {
       throw new Error('NEXT_NOT_FOUND')
     })
     vi.doMock('next/navigation', () => ({ notFound }))
-    for (const path of [
-      '@/app/(auth)/privacy/page',
-      '@/app/(auth)/terms/page'
-    ]) {
+    for (const path of ['@/app/(auth)/terms/page']) {
       vi.stubEnv('LEGAL_DRAFTS', '')
       const { default: Page, metadata } = await import(path)
       expect(() => Page(), path).toThrow('NEXT_NOT_FOUND')
