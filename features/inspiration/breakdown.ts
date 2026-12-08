@@ -3,6 +3,7 @@ import { blockCatalog, isBlockType } from '@/features/blocks/catalog'
 import { brandSummary, factsSchema } from '@/features/inbox/brand-summary'
 import type { Angle, EmailFacts, Offer } from '@/features/inbox/facts'
 import { layoutWinners } from '@/features/inbox/winners'
+import type { DetectedOffer } from './offers'
 
 /**
  * INS-BRK-001: a competitor's email strategy, dissected the way an email
@@ -66,6 +67,7 @@ export type BreakdownEmail = {
   facts: unknown
   /** The body could not be read; dates and subjects are still usable. */
   subjectOnly?: boolean
+  offers?: DetectedOffer[]
 }
 
 export type BreakdownStats = {

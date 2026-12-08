@@ -1503,19 +1503,13 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
     expect(brand).toHaveTextContent(
       'Last 30 days · 9 emails read · Updated 3 Dec 2026 · Written from the numbers'
     )
-    expect(brand).toHaveTextContent('A steady sender built around sales.')
+    expect(brand).toHaveTextContent('How they’re sending')
+    expect(brand).toHaveTextContent('Win on value between sales.')
     expect(
-      within(brand)
+      within(within(brand).getByRole('region', { name: 'Sending patterns' }))
         .getAllByRole('term')
         .map((t) => t.textContent)
-    ).toEqual([
-      'Cadence',
-      'Offers',
-      'Angles',
-      'Design',
-      'What repeats',
-      'Take-away'
-    ])
+    ).toEqual(['Cadence', 'Angles', 'Design', 'What repeats'])
     const row = within(brand).getByRole('list', {
       name: 'Latest emails from Northwind'
     })
@@ -1556,7 +1550,7 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
       />
     )
     expect(region('Northwind')).toHaveTextContent(
-      'Write a report from the emails collected so far.'
+      'Write a report to see their cadence, creative patterns and an idea to test.'
     )
     expect(
       within(region('Northwind')).getByRole('button', {

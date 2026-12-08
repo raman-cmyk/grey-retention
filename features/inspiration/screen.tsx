@@ -22,7 +22,7 @@ import { ReportButton } from './report-button'
 import { BrandLogo } from './brand-logo'
 import { BrandManager, BrandManagerTrigger } from './brand-manager'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
-import { topicNames } from './breakdown'
+import { ReportPanel, type OfferReads } from './report-panel'
 import { UseReferenceDesign } from '@/features/email-replica/use-reference'
 import {
   emailsPerPage,
@@ -40,13 +40,15 @@ export function InspirationScreen({
   timezone,
   uploads = false,
   library = false,
-  previews
+  previews,
+  offerReports
 }: {
   view: InspirationView
   timezone: string
   uploads?: boolean
   library?: boolean
   previews?: Promise<LibraryItem[]>
+  offerReports?: OfferReads
 }) {
   return (
     <AppPage current="inspiration" title="Competitors" hideHeading>
@@ -94,7 +96,12 @@ export function InspirationScreen({
             unavailable={view.unread.includes('library')}
             management={<FollowedCard view={view} />}
           >
-            <EmailsCard view={view} timezone={timezone} previews={previews} />
+            <EmailsCard
+              view={view}
+              timezone={timezone}
+              previews={previews}
+              offerReports={offerReports}
+            />
           </BrandManager>
         </>
       )}
@@ -258,11 +265,13 @@ const choose = (
 function EmailsCard({
   view,
   timezone,
-  previews
+  previews,
+  offerReports
 }: {
   view: InspirationView
   timezone: string
   previews?: Promise<LibraryItem[]>
+  offerReports?: OfferReads
 }) {
   const { selection } = view
   const filtered =
@@ -374,13 +383,19 @@ function EmailsCard({
           <Suspense
             key={selectionHref(selection)}
             fallback={
-              <BrandSections view={view} timezone={timezone} galleries={null} />
+              <BrandSections
+                view={view}
+                timezone={timezone}
+                galleries={null}
+                offerReports={offerReports}
+              />
             }
           >
             <ResolvedSections
               view={view}
               timezone={timezone}
               previews={previews}
+              offerReports={offerReports}
             />
           </Suspense>
         ) : (
@@ -388,6 +403,7 @@ function EmailsCard({
             view={view}
             timezone={timezone}
             galleries={new Map(view.emails.map((e) => [e.id, e]))}
+            offerReports={offerReports}
           />
         )
       ) : view.emails.length === 0 ? (
@@ -440,11 +456,13 @@ function EmailsCard({
 async function ResolvedSections({
   view,
   timezone,
-  previews
+  previews,
+  offerReports
 }: {
   view: InspirationView
   timezone: string
   previews: Promise<LibraryItem[]>
+  offerReports?: OfferReads
 }) {
   const emails = await previews
   return (
@@ -452,6 +470,7 @@ async function ResolvedSections({
       view={view}
       timezone={timezone}
       galleries={new Map(emails.map((e) => [e.id, e]))}
+      offerReports={offerReports}
     />
   )
 }
@@ -460,12 +479,14 @@ async function ResolvedSections({
 function BrandSections({
   view,
   timezone,
-  galleries
+  galleries,
+  offerReports
 }: {
   view: InspirationView
   timezone: string
   /** The emails with their previews, by id; null while they load. */
   galleries: Map<string, LibraryItem> | null
+  offerReports?: OfferReads
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -475,6 +496,7 @@ function BrandSections({
           section={section}
           view={view}
           timezone={timezone}
+          offerRead={offerReports?.[section.domain]}
           emails={
             galleries
               ? section.emails.map((e) => galleries.get(e.id) ?? e)
@@ -490,12 +512,14 @@ function BrandSectionCard({
   section,
   view,
   timezone,
-  emails
+  emails,
+  offerRead
 }: {
   section: BrandSection
   view: InspirationView
   timezone: string
   emails: LibraryItem[] | null
+  offerRead?: OfferReads[string]
 }) {
   const { breakdown } = section
   const headingId = `brand-${section.domain.replace(/[^a-z0-9]/g, '-')}`
@@ -560,35 +584,17 @@ function BrandSectionCard({
           />
         ) : null}
       </header>
-      {breakdown ? (
-        <div className="flex flex-col gap-5">
-          <p className="type-body-strong max-w-4xl text-[1.125rem]">
-            {breakdown.breakdown.headline}
-          </p>
-          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
-            {breakdown.breakdown.points.map((point) => (
-              <div
-                key={point.topic}
-                className={
-                  point.topic === 'takeaway'
-                    ? 'min-w-0 border-l-2 border-[var(--forest)] pl-3'
-                    : 'min-w-0 border-l border-[var(--line)] pl-3'
-                }
-              >
-                <dt className="type-label">{topicNames[point.topic]}</dt>
-                <dd className="type-caption mt-1.5">{point.text}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+      {section.total > 0 || breakdown ? (
+        <ReportPanel
+          domain={section.domain}
+          name={section.name}
+          report={breakdown}
+          inventory={offerRead}
+          timezone={timezone}
+        />
       ) : (
         <p className="type-body text-[var(--stone)]">
-          {section.total > 0
-            ? view.owner
-              ? 'Write a report from the emails collected so far.'
-              : 'No report on this brand yet. It is written within a few hours of its emails arriving.'
-            : followWords[section.status] ||
-              'No emails from this brand yet. The breakdown follows its first emails.'}
+          {followWords[section.status] || 'No emails from this brand yet.'}
         </p>
       )}
       {section.total > 0 ? (

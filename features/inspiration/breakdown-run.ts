@@ -16,6 +16,7 @@ import {
   type OriginalPreview
 } from '@/features/inbox/original-previews'
 import { sectionEmail } from '@/features/inbox/sections'
+import { emailOffers, offerImageDescriptions } from './offers'
 import {
   breakdownRequest,
   breakdownStats,
@@ -60,7 +61,9 @@ export const logoEveryDays = 30
 const emailLimit = 500
 export const originalReadMs = 5_000
 
-async function reportOriginals(rows: Parameters<typeof originalPreviews>[0]) {
+export async function reportOriginals(
+  rows: Parameters<typeof originalPreviews>[0]
+) {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
@@ -198,10 +201,11 @@ async function newestEmail(db: Db, captureId: string) {
   return at ? Date.parse(at) : null
 }
 
-async function brandEmails(
+export async function brandEmails(
   db: Db,
   captureId: string,
-  now: number
+  now: number,
+  { includeOffers = false }: { includeOffers?: boolean } = {}
 ): Promise<BreakdownEmail[]> {
   const got = await db
     .from('competitor_emails')
@@ -216,23 +220,40 @@ async function brandEmails(
   if (got.error) throw Object.assign(Error(), { code: 'emails_unread' })
   // The same curation gate as the visible collection, before private originals.
   const rows = await observerAllowed(got.data ?? [])
-  const pending = rows.filter((e) => !factsSchema.safeParse(e.facts).success)
+  const pending = includeOffers
+    ? rows
+    : rows.filter((e) => !factsSchema.safeParse(e.facts).success)
   // Bound Storage work on a click. Remaining emails still contribute their
   // dates and subjects; unavailable bodies are explicitly marked in the report.
   const originals = await reportOriginals(pending.slice(0, 40))
   return rows.map((e) => {
-    if (factsSchema.safeParse(e.facts).success)
+    const stored = factsSchema.safeParse(e.facts)
+    const original = originals.get(e.inbox_message_id ?? '')
+    const html = original?.html ?? e.safe_html
+    const parsed =
+      !stored.success || includeOffers ? sectionEmail(html ?? '') : null
+    const offers = includeOffers
+      ? emailOffers({
+          subject: e.subject,
+          preview: e.preview_text,
+          text: [e.text_content, ...(parsed?.sections.map((s) => s.text) ?? [])]
+            .filter(Boolean)
+            .join('\n'),
+          imageDescriptions: offerImageDescriptions(html ?? ''),
+          stored: stored.success ? stored.data.offer : undefined
+        })
+      : undefined
+    if (stored.success)
       return {
         id: e.id,
         subject: e.subject,
         receivedAt: e.received_at,
-        facts: e.facts
+        facts: e.facts,
+        offers
       }
     // Derive facts without waiting for paid/background section classification.
     // The original is keyed by inbox_message_id, not competitor_emails.id.
-    const original = originals.get(e.inbox_message_id ?? '')
-    const html = original?.html ?? e.safe_html
-    const parsed = sectionEmail(html ?? '')
+    const sectioned = parsed!
     return {
       id: e.id,
       subject: e.subject,
@@ -241,19 +262,22 @@ async function brandEmails(
         !original &&
         (e.inbox_message_id
           ? !e.text_content || e.text_content === '(no text)'
-          : parsed.sections.length === 0),
+          : sectioned.sections.length === 0),
+      offers,
       facts: {
         ...emailFacts({
           subject: e.subject,
-          preview: parsed.preheader ?? e.preview_text ?? null,
-          sections: parsed.sections,
+          preview: sectioned.preheader ?? e.preview_text ?? null,
+          sections: sectioned.sections,
           sentAt: e.received_at,
           // Markup provides sections/format; editorial layout labels remain unknown.
           blockSequence: [],
           // The ingestion fallback is a text transcription, not the email design.
-          textRatio: e.inbox_message_id && !original ? null : parsed.textRatio
+          textRatio:
+            e.inbox_message_id && !original ? null : sectioned.textRatio
         }),
-        sections: e.inbox_message_id && !original ? 0 : parsed.sections.length
+        sections:
+          e.inbox_message_id && !original ? 0 : sectioned.sections.length
       }
     }
   })

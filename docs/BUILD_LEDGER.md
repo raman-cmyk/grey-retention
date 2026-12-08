@@ -26,6 +26,22 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS | Codex | review | Remove redundant visible page headings from Campaigns and Competitors while retaining accessible page names and navigation. |
 
+## Competitor offer inventory
+
+| Task           | Owner | Status | Scope                                                                                                                   |
+| -------------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------- |
+| INS-OFFERS-003 | Codex | review | List distinct observed offers with dates, counts and source emails; redesign competitor reports with clearer hierarchy. |
+
+### 2026-12-09 — INS-OFFERS-003 — Offer evidence and report design
+
+- Owner request: show all offers a competitor sends and improve the flat report layout. Owns Inspiration offer extraction, authorized reads/source preview, report components, page composition and tests. Read-only inventories derive from captured text and image descriptions; no paid AI or schema change is required. Existing report generation and inline progress remain intact. The report's current recent-month/90-day fallback window is retained.
+
+INS-OFFERS-003 handoff — Status: review. Added a deterministic multi-offer inventory derived from the authorized captured subjects, readable bodies, image descriptions and existing facts. It distinguishes offer depths, up-to/extra discounts, currency amounts, multibuy prices, free gifts, shipping thresholds and codes; groups once per email with dates and every supporting source. The recent-month/90-day fallback and 500-email ceiling are disclosed. The inventory is a streamed, read-only part of the current report, so existing saved reports gain it without regeneration or schema changes. Source previews recheck the current tenant's active follow, hidden brands, removal, age and human curation before private original access; private locators never leave the server.
+
+The report now has a prominent observed leading offer, three actual totals, an expandable offer log with relative email counts and source evidence, a two-column pattern section and a separate idea to test. Its lead is evidence-based, replacing the old speculative AI headline. Source email dialogs keep the collection in place and handle loading, refusal, retry, Escape, backdrop and stale requests. Existing report-button loading remains inside the button. No dependency, migration, prompt-library override or provider write changes.
+
+Verification: 133 targeted Inspiration tests passed, including multi-benefit extraction, deduplication, actual conditions, source access boundaries, expandable evidence, sandboxed previews, retries and failure states. TypeScript, scoped lint and the production webpack build passed. The existing desktop/phone browser journey now targets the redesigned report. The broader local run passed 6,014 tests with 37 gated skips, excluding the previously documented local TCP photo test; the unknown-discount-value follow-up passed all 133 focused checks. Hosted release verification is pending. Static visual preview navigation was blocked by the browser's protocol policy; no alternate browser or protocol workaround was used. The real app's HTTPS deployment will be used for the visual acceptance check.
+
 ## Competitor report reliability
 
 | Task           | Owner | Status | Scope                                                                                                                                                  |

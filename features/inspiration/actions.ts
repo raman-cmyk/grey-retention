@@ -9,6 +9,7 @@ import { defaultBrandPresentation } from '@/lib/branding/presentation'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { onDemandEveryMinutes, writeBreakdownNow } from './breakdown-run'
+import { readOfferEmail, type OfferPreviewResult } from './offers-read'
 
 /**
  * The brand's name, for the answer only: never trusted for anything and
@@ -74,6 +75,30 @@ const reportForm = z.object({
     .regex(/^[a-z0-9.-]+$/),
   name: z.unknown().optional().transform(answerName)
 })
+
+const sourceForm = reportForm.pick({ domain: true }).extend({ id: z.uuid() })
+
+export async function previewOfferEmail(input: {
+  domain: string
+  id: string
+}): Promise<OfferPreviewResult> {
+  const context = await requireRequestContext('client')
+  const parsed = sourceForm.safeParse(input)
+  if (!parsed.success)
+    return {
+      ok: false,
+      error: 'This email could not be opened. Refresh the report and try again.'
+    }
+  try {
+    return await readOfferEmail(
+      context.tenantId,
+      parsed.data.domain,
+      parsed.data.id
+    )
+  } catch {
+    return { ok: false, error: 'The email could not be loaded. Try again.' }
+  }
+}
 
 /**
  * Write report now (INS-BRK-001, owner's ask of 8 Dec): writes the report
