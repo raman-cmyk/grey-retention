@@ -88,6 +88,7 @@ export async function grosAction(
       })
     if (r?.error) throw r.error
     revalidatePath('/gros')
+    revalidatePath('/home')
     revalidatePath('/plan')
   } catch (e) {
     const x = e as { code?: string; message?: string }

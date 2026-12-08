@@ -7,14 +7,14 @@ test('UC-11 creator-private/shared chats persist and preserve membership boundar
   page
 }, info) => {
   await login(page)
-  // Ask GROS (UI-ASK): the GROS page behind the bar's Ask GROS button.
+  // Standalone chat URLs remain compatible; the stable header links Home.
   await page.goto('/gros')
   await expect(
     page.getByRole('heading', { level: 1, name: 'Ask GROS', exact: true })
   ).toBeVisible()
   await expect(
-    page.getByRole('link', { name: 'Ask GROS', exact: true })
-  ).toHaveAttribute('aria-current', 'page')
+    page.getByRole('link', { name: 'GROS home', exact: true })
+  ).toHaveAttribute('href', '/home')
   const privateTitle = `Synthetic private ${info.project.name}`
   await startChat(page, privateTitle)
   await expect(

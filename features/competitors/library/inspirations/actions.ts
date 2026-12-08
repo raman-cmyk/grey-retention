@@ -27,7 +27,10 @@ async function ownerSession() {
   return { context, db } as const
 }
 
-const refresh = () => revalidatePath('/inspiration')
+const refresh = () => {
+  revalidatePath('/inspiration')
+  revalidatePath('/home')
+}
 
 type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>
 
