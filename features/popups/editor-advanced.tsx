@@ -125,16 +125,6 @@ export function AdvancedSection(
           />
         ) : null}
 
-        <label className="type-body flex items-center gap-[var(--space-3)]">
-          <input
-            type="checkbox"
-            checked={d.teaser}
-            disabled={readOnly}
-            onChange={(e) => setDisplay({ teaser: e.target.checked })}
-          />
-          Show a small tab to reopen it
-        </label>
-        {d.teaser ? <SourcedField {...section} slot="teaserLabel" /> : null}
         <div className="grid grid-cols-2 gap-[var(--space-3)]">
           <Field
             label="Days closed after a close"

@@ -2,7 +2,7 @@
 
 Owner request: 9 December 2026. Task: GROS-PROMPTS-001.
 
-The admin sidebar’s **Prompt library** opens `/admin/prompts`. It lists 31 instruction templates, grouped by workflow, with keyword search. Every template has its own page with its current base instructions, execution guide, source locations and saved versions. This extends the existing ADM-PROMPTS storage and permissions; no migration is needed.
+The admin sidebar’s **Prompt library** opens `/admin/prompts`. It lists 32 instruction templates, grouped by workflow, with keyword search. Every template has its own page with its current base instructions, execution guide, source locations and saved versions. This extends the existing ADM-PROMPTS storage and permissions; no migration is needed.
 
 ## Editing
 
