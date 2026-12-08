@@ -47,7 +47,7 @@ export function InspirationScreen({
   previews?: Promise<LibraryItem[]>
 }) {
   return (
-    <AppPage current="inspiration" title="Competitors">
+    <AppPage current="inspiration" title="Competitors" hideHeading>
       {view.unread.includes('library') &&
       view.unread.includes('suggestions') ? (
         <ErrorState
