@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { readPages } from '@/lib/db/read-pages'
 import { storedBreakdown } from '@/features/inspiration/breakdown'
+import type { BrandBreakdownRow } from './inspiration-result'
 
 export async function conversationReferenceChoices(
   db: SupabaseClient<Database>,
@@ -39,7 +40,9 @@ export async function conversationReferenceChoices(
 export async function followedBrandBreakdowns(
   db: SupabaseClient<Database>,
   tenantId: string
-) {
+): Promise<
+  { data: BrandBreakdownRow[]; error: null } | { data: null; error: unknown }
+> {
   const followed = await db
     .from('competitor_subscriptions')
     .select('capture_id,label,competitor_captures!inner(domain)')
@@ -52,7 +55,7 @@ export async function followedBrandBreakdowns(
   if (!ids.length) return { data: [], error: null }
   const stored = await db
     .from('competitor_breakdowns')
-    .select('capture_id,breakdown,emails_read,window_days,written_at')
+    .select('capture_id,breakdown,source,emails_read,window_days,written_at')
     .in('capture_id', ids)
   if (stored.error) return { data: null, error: stored.error }
   const byCapture = new Map((stored.data ?? []).map((b) => [b.capture_id, b]))
@@ -66,6 +69,8 @@ export async function followedBrandBreakdowns(
         breakdown:
           row && breakdown
             ? {
+                writtenBy:
+                  row.source === 'ai' ? ('ai' as const) : ('facts' as const),
                 emailsRead: row.emails_read,
                 lastDays: row.window_days,
                 writtenAt: row.written_at,

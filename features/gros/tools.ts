@@ -15,6 +15,7 @@ import {
   conversationReferenceChoices,
   followedBrandBreakdowns
 } from './reference-choices'
+import { inspirationResult } from './inspiration-result'
 import type { ChatTool, ToolObservation } from './agent-contract'
 import { connectedMcp, executeMcpRead } from './mcp-connection'
 import {
@@ -278,12 +279,13 @@ export function databaseGrosTools(
           followedBrandBreakdowns(db, tenant)
         ])
         if (r.error) throw new Error('references_unavailable')
-        return {
-          items: r.data,
-          // A failed breakdown read leaves the subjects usable.
-          brands: brands.data,
-          note: 'Authorized reference subjects and each followed brand’s stored breakdown (written from its received emails). Repetition does not establish competitor revenue or conversions.'
-        }
+        // A failed breakdown read leaves the subjects usable; the result
+        // stays under the tool cap however many brands are followed.
+        return inspirationResult(
+          r.data ?? [],
+          brands.data,
+          options.question ?? tool.question
+        )
       }
       case 'plan': {
         const r = await db

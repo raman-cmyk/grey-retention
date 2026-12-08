@@ -26,5 +26,5 @@ export function validMessageCursor(value: unknown) {
 export function validDraft(value: unknown) {
   if (typeof value !== 'string') return undefined
   const text = value.trim()
-  return text && text.length <= 500 ? text : undefined
+  return text && Array.from(text).length <= 500 ? text : undefined
 }

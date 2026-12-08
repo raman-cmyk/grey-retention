@@ -63,6 +63,7 @@ describe('followed brand breakdowns for Ask GROS (INS-BRK-001)', () => {
           {
             capture_id: 'c1',
             breakdown: { version: 1, headline: 'A steady sender.', points },
+            source: 'ai',
             emails_read: 14,
             window_days: 30,
             written_at: '2026-12-07T10:00:00Z'
@@ -78,6 +79,7 @@ describe('followed brand breakdowns for Ask GROS (INS-BRK-001)', () => {
         brand: 'Northwind',
         website: 'northwind.example',
         breakdown: {
+          writtenBy: 'ai',
           emailsRead: 14,
           lastDays: 30,
           writtenAt: '2026-12-07T10:00:00Z',

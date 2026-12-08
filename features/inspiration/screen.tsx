@@ -459,7 +459,9 @@ async function ResolvedSections({
 export function askAbout(section: Pick<BrandSection, 'name' | 'domain'>) {
   const name = Array.from(section.name).slice(0, 80).join('')
   const question = `Break down ${name}'s emails (${section.domain}) for me: how often they send, the offers and designs they repeat, what seems to work, and three ideas I should borrow for my brand.`
-  return `/gros?ask=${encodeURIComponent(question)}` as Route
+  // The Ask GROS page keeps a question of up to 500 characters.
+  const fitted = Array.from(question).slice(0, 500).join('')
+  return `/gros?ask=${encodeURIComponent(fitted)}` as Route
 }
 
 /** Your competitors (INS-BRK-001): one section per followed brand. */
