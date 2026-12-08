@@ -37,6 +37,9 @@ const serverEnvironmentSchema = z.object({
   DESIGN_LIBRARY_SCRATCH: z.string().optional(),
   /** `live` reads real brand websites (ONB-101); the owner's switch, off by default. */
   SITE_READER_MODE: z.string().optional(),
+  /** `serpapi` reads a real brand's public Meta ads through SerpApi, with SERPAPI_API_KEY (ADS-READ-001); the owner's switch, off by default. */
+  AD_LIBRARY_SOURCE: z.string().optional(),
+  SERPAPI_API_KEY: z.string().optional(),
   AI_DEFAULT_PROVIDER: z.string().default('fake'),
   ANTHROPIC_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),

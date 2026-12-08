@@ -6,10 +6,9 @@
  * Ads analyst may read: the brand's own page, active ads, at most
  * `maxAds`, each text capped. The sample library serves sample ads for the
  * synthetic brands (`*.example` only); it never invents an ad for a real
- * brand. A live library (Meta's official Ad Library API, a public-page
- * reader or a paid service) is not built yet: which one is the owner's
- * choice, and until then a real brand's ads are not read (logged and
- * skipped, D16).
+ * brand. The live library is SerpApi (`serpapi-ad-library.ts`,
+ * ADS-READ-001), on only when the owner sets its key; until then a real
+ * brand's ads are not read (logged and skipped, D16).
  */
 
 export type AdMedia = 'image' | 'video' | 'carousel' | 'unknown'
@@ -296,8 +295,8 @@ export const sampleAdLibrary: AdLibrary = {
 /**
  * The library a read uses, by the job's mode (set when it was started):
  * the sample library for a synthetic brand (which reads `*.example` only);
- * for a real brand none yet (`not_set_up`), until the owner chooses how the
- * live Ad Library is read.
+ * for a real brand none (`not_set_up`). The readers' run puts the live
+ * library first when its key is set (features/onboarding/ads/live.ts).
  */
 export function adLibraryFor(mode: 'sample' | 'live'): AdLibrary {
   if (mode === 'sample') return sampleAdLibrary
