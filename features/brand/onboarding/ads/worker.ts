@@ -5,11 +5,17 @@ import { logger } from '@/lib/logger'
 import { ProviderFault } from '@/features/integrations/failures'
 import { TagError, type Ask } from '@/features/competitors/intelligence/passes'
 import {
+  accountAds,
   ownAds,
   type AdLibrary,
   type AdLibraryAnswer
 } from '@/lib/providers/ad-library'
-import { analyseAds, countedAdFindings, type AdFinding } from './analyst'
+import {
+  analyseAds,
+  countedAdFindings,
+  performanceFindings,
+  type AdFinding
+} from './analyst'
 
 type Db = SupabaseClient<Database>
 type Job = Database['public']['Tables']['job_runs']['Row']
@@ -144,18 +150,29 @@ export async function readBrandAds(
         ? 'library_not_set_up'
         : 'library_refused'
     logger.info('Ads read skipped', { reason: run.reason })
-  } else if (!answer.ads.some((ad) => ad.active)) {
+  } else if (
+    library.own
+      ? !accountAds(answer.ads, domain).length
+      : !answer.ads.some((ad) => ad.active)
+  ) {
     run.state = 'none'
     logger.info('Ads read: the brand runs no live ads')
   } else {
-    ads = ownAds(answer.ads, domain, brand.data.brand_name)
+    // The connected account's ads are all the brand's; the public library's
+    // only those of the brand's own page.
+    ads = library.own
+      ? accountAds(answer.ads, domain)
+      : ownAds(answer.ads, domain, brand.data.brand_name)
     run.ads = ads.length
     if (!ads.length) {
       run.reason = 'no_own_page'
       logger.info('Ads read skipped', { reason: run.reason })
     } else {
       run.state = 'ready'
-      const counted = countedAdFindings(ads)
+      const counted = [
+        ...countedAdFindings(ads.filter((ad) => ad.active)),
+        ...(library.own ? performanceFindings(ads) : [])
+      ]
       const pass = library.live ? 'code' : 'sample'
       findings = counted.map((f) => ({ ...f, pass, model: null }))
       const ask = deps.askFor(library.live)

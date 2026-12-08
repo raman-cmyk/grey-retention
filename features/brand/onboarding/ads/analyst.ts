@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import { TagError, type Ask } from '@/features/competitors/intelligence/passes'
 import {
-  adLibraryUrl,
+  adEvidenceUrl,
   type AdMedia,
   type LibraryAd
 } from '@/lib/providers/ad-library'
@@ -325,7 +325,7 @@ export function checkedAdFindings(
         300
       ),
       value,
-      evidence: { url: adLibraryUrl(first.id), quote },
+      evidence: { url: adEvidenceUrl(first), quote },
       confidence: Math.round(Math.min(0.9, f.confidence) * 100) / 100
     })
     if (!finding.success) continue
@@ -444,7 +444,7 @@ export function countedAdFindings(ads: LibraryAd[]): AdFinding[] {
         300
       ),
       value: { url },
-      evidence: { url: adLibraryUrl(ad.id), quote: opening(ad) },
+      evidence: { url: adEvidenceUrl(ad), quote: opening(ad) },
       confidence: 0.9
     })
     if (finding.success) found.push({ ...finding.data, adId: ad.id })
@@ -473,12 +473,89 @@ export function countedAdFindings(ads: LibraryAd[]): AdFinding[] {
       statement,
       value: {},
       evidence: {
-        url: adLibraryUrl(topAds[0]!.id),
+        url: adEvidenceUrl(topAds[0]!),
         quote: opening(topAds[0]!)
       },
       confidence: 0.8
     })
     if (finding.success) found.push({ ...finding.data, adId: topAds[0]!.id })
+  }
+  return found
+}
+
+const priced = (amount: number, currency: string | null) =>
+  `${currency ? `${currency} ` : ''}${Math.round(amount).toLocaleString('en-US')}`
+const times = (n: number) => `${(Math.round(n * 10) / 10).toFixed(1)}x`
+
+/**
+ * What code reads from the connected account's results (META-ADS-001): the
+ * account's spend and return over the window, and the ads that returned
+ * the most for what they spent (or, with no purchases tracked, the most
+ * clicked). Only ads with words to quote; at most three findings.
+ */
+export function performanceFindings(ads: LibraryAd[]): AdFinding[] {
+  const spenders = ads.filter(
+    (ad) => ad.results && ad.results.spend > 0 && opening(ad).length > 0
+  )
+  if (!spenders.length) return []
+  const r = (ad: LibraryAd) => ad.results!
+  const days = r(spenders[0]!).days
+  const currency = spenders.map((ad) => r(ad).currency).find(Boolean) ?? null
+  const spend = spenders.reduce((n, ad) => n + r(ad).spend, 0)
+  const purchases = spenders.reduce((n, ad) => n + r(ad).purchases, 0)
+  const value = spenders.reduce((n, ad) => n + r(ad).purchaseValue, 0)
+  const top = [...spenders].sort((a, b) => r(b).spend - r(a).spend)[0]!
+  const found: AdFinding[] = []
+  const add = (ad: LibraryAd, statement: string, confidence: number) => {
+    const finding = findingInput.safeParse({
+      topic: 'performance',
+      statement: statement.slice(0, 300),
+      value: {},
+      evidence: { url: adEvidenceUrl(ad), quote: opening(ad) },
+      confidence
+    })
+    if (finding.success) found.push({ ...finding.data, adId: ad.id })
+  }
+  add(
+    top,
+    `Ads spent ${priced(spend, currency)} in the last ${days} days` +
+      (purchases > 0
+        ? ` and brought ${Math.round(purchases)} purchases` +
+          (value > 0
+            ? ` worth ${priced(value, currency)} (${times(value / spend)} return).`
+            : '.')
+        : ', with no purchases tracked.'),
+    0.9
+  )
+  // Ads that spent a fair share (a tenth of the total, at least 1 unit):
+  // the best returns, or the best click rate with no purchases tracked.
+  const fair = spenders.filter((ad) => r(ad).spend >= Math.max(1, spend / 10))
+  if (purchases > 0) {
+    for (const ad of fair
+      .filter((ad) => r(ad).purchaseValue > 0)
+      .sort(
+        (a, b) =>
+          r(b).purchaseValue / r(b).spend - r(a).purchaseValue / r(a).spend
+      )
+      .slice(0, 2))
+      add(
+        ad,
+        `A winning ad: it returned ${times(r(ad).purchaseValue / r(ad).spend)} its spend in the last ${days} days (${priced(r(ad).spend, currency)} spent, ${Math.round(r(ad).purchases)} purchases).`,
+        0.85
+      )
+  } else {
+    const best = fair
+      .filter((ad) => r(ad).impressions >= 1000)
+      .sort(
+        (a, b) =>
+          r(b).clicks / r(b).impressions - r(a).clicks / r(a).impressions
+      )[0]
+    if (best)
+      add(
+        best,
+        `The most clicked ad: ${((r(best).clicks / r(best).impressions) * 100).toFixed(1)}% of the people who saw it clicked in the last ${days} days.`,
+        0.8
+      )
   }
   return found
 }

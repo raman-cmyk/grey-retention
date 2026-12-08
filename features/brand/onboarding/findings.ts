@@ -209,7 +209,8 @@ export const sourceTopics: Record<FindingSource, readonly FindingTopic[]> = {
     'promotion',
     'angle',
     'creative',
-    'landing_page'
+    'landing_page',
+    'performance'
   ],
   reviews: [
     'review_platform',

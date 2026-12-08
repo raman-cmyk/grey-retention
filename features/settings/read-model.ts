@@ -19,6 +19,10 @@ import {
   mcpStatusSchema,
   type McpConnectionStatus
 } from '@/features/klaviyo/connections/mcp-state'
+import {
+  metaSettings,
+  type MetaSettings
+} from '@/features/meta-ads/settings-state'
 import { listChangeHistory, mergeChanges, type Change } from './change-history'
 
 type Db = SupabaseClient<Database>
@@ -53,6 +57,8 @@ export type SettingsReadModel = {
   goal: GoalSettings | null
   klaviyo: KlaviyoState | null
   mcp?: McpConnectionStatus | null
+  /** META-ADS-001: the brand's Meta ad account connection. */
+  meta?: MetaSettings | null
   /**
    * Active members, invites not yet expired (null for staff, who do not see
    * invites, or when they could not be read), and whether this person may
@@ -160,13 +166,14 @@ export async function settingsReadModel(
       unstable_rethrow(error)
       return null
     })
-  const [offers, goal, klaviyo, team, account, mcp] = await Promise.all([
+  const [offers, goal, klaviyo, team, account, mcp, meta] = await Promise.all([
     settle(offersPage(context)),
     settle(goalSettings(db, context)),
     settle(klaviyoState(db, context.tenantId)),
     settle(teamPage(context)),
     settle(profilePageData()),
-    settle(klaviyoMcpState(db, context.tenantId))
+    settle(klaviyoMcpState(db, context.tenantId)),
+    settle(metaSettings(db, context.tenantId, context.tenantRole === 'owner'))
   ])
   const teamReady = team && team.state === 'ready' ? team : null
   // Who changed what is for the owner and managers only: staff read none.
@@ -186,6 +193,7 @@ export async function settingsReadModel(
     goal,
     klaviyo,
     mcp,
+    meta,
     team: teamReady
       ? {
           members: teamReady.members.filter((m) => m.status === 'active')

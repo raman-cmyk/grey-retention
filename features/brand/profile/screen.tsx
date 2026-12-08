@@ -583,6 +583,14 @@ export function FreshnessCard({
                 >
                   {sourceLine(s, timezone, now)}
                 </p>
+                {owner && s.key === 'ads' && s.state === 'never' ? (
+                  <a
+                    href="/settings?section=connections#meta-ads"
+                    className="type-caption text-[var(--forest)] underline"
+                  >
+                    Connect your Meta ad account
+                  </a>
+                ) : null}
               </Row>
             ))}
             <Row label="Latest change">

@@ -31,6 +31,25 @@ export type LibraryAd = {
   /** Where it runs: facebook, instagram, messenger, audience_network. */
   platforms: string[]
   media: AdMedia
+  /**
+   * `account`: read from the brand's own connected Meta ad account
+   * (META-ADS-001), cited in Ads Manager; else the public Ad Library.
+   */
+  source?: 'library' | 'account'
+  /** What the ad spent and returned (the connected account only). */
+  results?: AdResults
+}
+
+/** Results of one ad over the read's window (the connected account). */
+export type AdResults = {
+  days: number
+  spend: number
+  impressions: number
+  clicks: number
+  purchases: number
+  /** What the purchases were worth, in the account's currency. */
+  purchaseValue: number
+  currency: string | null
 }
 
 export type AdQuery = {
@@ -57,6 +76,11 @@ export type AdLibraryAnswer =
 export type AdLibrary = {
   /** False for the sample library: its ads are not a real brand's. */
   live: boolean
+  /**
+   * Every ad it answers is the brand's own (its connected ad account):
+   * no page is picked (`accountAds` instead of `ownAds`).
+   */
+  own?: boolean
   activeAds(query: AdQuery): Promise<AdLibraryAnswer>
 }
 
@@ -69,6 +93,14 @@ export const maxText = 600
 /** An ad's own page in the Ad Library: the evidence for what it says. */
 export const adLibraryUrl = (id: string) =>
   `https://www.facebook.com/ads/library/?id=${id}`
+
+/** An ad of the connected account, as its owner sees it in Ads Manager. */
+export const adsManagerUrl = (id: string) =>
+  `https://adsmanager.facebook.com/adsmanager/manage/ads?selected_ad_ids=${id}`
+
+/** The page that is an ad's evidence: Ads Manager or the Ad Library. */
+export const adEvidenceUrl = (ad: Pick<LibraryAd, 'id' | 'source'>) =>
+  ad.source === 'account' ? adsManagerUrl(ad.id) : adLibraryUrl(ad.id)
 
 export const adId = /^[0-9]{1,25}$/
 
@@ -173,19 +205,39 @@ export function ownAds(
 ): LibraryAd[] {
   const page = ownPage(ads, domain, brandName)
   if (!page) return []
+  return tidied(
+    ads.filter((ad) => ad.active && ad.pageId === page).sort(newestFirst),
+    domain
+  )
+}
+
+const newestFirst = (a: LibraryAd, b: LibraryAd) =>
+  Date.parse(b.startedAt) - Date.parse(a.startedAt) || a.id.localeCompare(b.id)
+
+/**
+ * The ads of the brand's own connected ad account (all the brand's): the
+ * live ones, and those that spent in the window (their results teach what
+ * wins), the biggest spenders first among those that ended; at most
+ * `maxAds`, tidied as `ownAds` does.
+ */
+export function accountAds(ads: LibraryAd[], domain: string): LibraryAd[] {
+  const spent = (ad: LibraryAd) => ad.results?.spend ?? 0
+  const live = ads.filter((ad) => ad.active).sort(newestFirst)
+  const ended = ads
+    .filter((ad) => !ad.active && spent(ad) > 0)
+    .sort((a, b) => spent(b) - spent(a) || newestFirst(a, b))
+  return tidied([...live, ...ended], domain)
+}
+
+/** Each ad once, in the order given, at most `maxAds`, texts cleaned, links checked. */
+function tidied(ads: LibraryAd[], domain: string): LibraryAd[] {
   const seen = new Set<string>()
   return ads
     .filter((ad) => {
-      if (!ad.active || ad.pageId !== page || !adId.test(ad.id)) return false
-      if (seen.has(ad.id)) return false
+      if (!adId.test(ad.id) || seen.has(ad.id)) return false
       seen.add(ad.id)
       return true
     })
-    .sort(
-      (a, b) =>
-        Date.parse(b.startedAt) - Date.parse(a.startedAt) ||
-        a.id.localeCompare(b.id)
-    )
     .slice(0, maxAds)
     .map((ad) => ({
       ...ad,

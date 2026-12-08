@@ -35,6 +35,12 @@ const serverEnvironmentSchema = z.object({
   DESIGN_LIBRARY_SCRATCH: z.string().optional(),
   /** `live` reads real brand websites (ONB-101); the owner's switch, off by default. */
   SITE_READER_MODE: z.string().optional(),
+  /** META-ADS-001: the Meta app owners connect their ad accounts through (read only); unset, Meta is off. */
+  META_APP_ID: z.string().optional(),
+  META_APP_SECRET: z.string().optional(),
+  /** Optional: a Facebook Login for Business configuration id (else `scope=ads_read`). */
+  META_LOGIN_CONFIG_ID: z.string().optional(),
+  META_GRAPH_VERSION: z.string().optional(),
   AI_DEFAULT_PROVIDER: z.string().default('fake'),
   ANTHROPIC_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
