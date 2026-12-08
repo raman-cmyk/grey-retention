@@ -36,7 +36,7 @@ describe('Observed offers', () => {
     expect(offers[0]).toMatchObject({ code: 'SAVE25', condition: 'sitewide' })
     expect(offers[1]).toMatchObject({
       code: null,
-      condition: 'Orders over $50'
+      condition: 'Order threshold $50'
     })
     expect(offers[2]).toMatchObject({ code: null, condition: null })
   })
@@ -76,6 +76,34 @@ describe('Observed offers', () => {
         stored: { kind: 'percent', value: 20, code: 'EVENT20' }
       })[0]
     ).toMatchObject({ label: '20% off', code: 'EVENT20' })
+  })
+  it('groups gift spelling, case and threshold notation without inferring the exact spend rule', () => {
+    const variants = [
+      'Free full-size moisturizer on orders over $80.',
+      'FREE FULL-SIZE MOISTURIZER WITH ORDERS $80+.',
+      'Free FULL SIZE MOISTURIZER on orders of $80.00+.'
+    ]
+    const now = Date.parse('2026-12-09T12:00:00Z')
+    const rows = variants.map((text, i) => ({
+      id: String(i),
+      subject: 'A gift for you',
+      receivedAt: new Date(now - 86400000).toISOString(),
+      facts: null,
+      offers: emailOffers({ subject: 'A gift for you', text })
+    }))
+    expect(offerInventory(rows, now).offers).toMatchObject([
+      {
+        label: 'Free full-size moisturizer',
+        condition: 'Order threshold $80',
+        emails: 3
+      }
+    ])
+    expect(offerInventory(rows, now).offers).toHaveLength(1)
+    expect(offerInventory(rows, now).offers[0]?.sources).toHaveLength(3)
+    const different = emailOffers({
+      subject: 'Free full-size moisturizer on orders over $90.'
+    })
+    expect(different[0]?.key).not.toBe(rows[0]?.offers[0]?.key)
   })
   it('counts each offer once per email, keeps all sources and uses the report window', () => {
     const now = Date.parse('2026-12-09T12:00:00Z')

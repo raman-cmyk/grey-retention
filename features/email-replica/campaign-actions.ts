@@ -27,7 +27,7 @@ function kick(id: string) {
   after(async () => {
     const db = createServiceClient()
     if (!db) return
-    const until = Date.now() + 110000
+    const until = Date.now() + 280000
     for (let step = 0; step < 5; step++) {
       const read = await campaignTable(db)
         .select('state,lease_until,available_at')
@@ -43,8 +43,8 @@ function kick(id: string) {
       )
         return
       const allowance = ['generating', 'repairing'].includes(read.data.state)
-        ? 70000
-        : 35000
+        ? 150000
+        : 65000
       if (Date.now() + allowance > until) return
       await runReferenceCampaign(db, id)
     }

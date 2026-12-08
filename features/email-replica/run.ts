@@ -17,7 +17,7 @@ export type ReplicaProgress = z.infer<typeof replicaCheckpointSchema>
 export type ReplicaResult =
   | { kind: 'ready'; proposal: WorkProposal; limitations: string[] }
   | { kind: 'repair'; progress: ReplicaProgress }
-  | { kind: 'blocked'; message: string }
+  | { kind: 'blocked'; message: string; uncertain?: boolean }
 
 /** One bounded model step per durable turn claim. No provider-side writes. */
 export async function runReplica(
@@ -105,10 +105,15 @@ export async function runReplica(
   if (!result.ok)
     return {
       kind: 'blocked',
+      uncertain: ['timeout', 'unavailable'].includes(result.code),
       message:
-        result.code === 'cap_reached'
-          ? 'The workspace AI allowance was reached. Your request is saved.'
-          : 'The replication agent could not finish this design. Your request is saved; try again.'
+        result.code === 'timeout'
+          ? 'The design model timed out before returning an email. This request may have used AI allowance and was not repeated.'
+          : result.code === 'unavailable'
+            ? 'The design model did not return a confirmed result. This request may have used AI allowance and was not repeated.'
+            : result.code === 'cap_reached'
+              ? 'The workspace AI allowance was reached. Your request is saved.'
+              : 'The replication agent could not finish this design. Your request is saved; try again.'
     }
   const output = result.output
   const issues = replicaIssues(output, reference, store, offers, at)

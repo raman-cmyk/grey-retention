@@ -3,7 +3,7 @@ import { cronAuthorized } from '@/features/cron/gate'
 import { createServiceClient } from '@/lib/supabase/service'
 import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
 export const runtime = 'nodejs'
-export const maxDuration = 120
+export const maxDuration = 300
 export async function GET(request: NextRequest) {
   if (
     !cronAuthorized(
