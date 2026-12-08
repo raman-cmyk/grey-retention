@@ -323,3 +323,57 @@ export const readPrompts = () =>
 /** ADM-PROMPTS: one agent's saved versions, newest first. */
 export const readPrompt = (agent: string) =>
   call(promptSchema, (db) => db.rpc('admin_prompt', { agent_name: agent }))
+
+export const billingStatuses = [
+  'trial',
+  'paying',
+  'past_due',
+  'free',
+  'cancelled'
+] as const
+export type BillingStatus = (typeof billingStatuses)[number]
+export const plansSchema = z.object({
+  super: z.boolean(),
+  plans: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      revision: z.number(),
+      priceMinor: z.number(),
+      currency: z.string(),
+      cycleDays: z.number(),
+      allocationMicro: micro,
+      dailyMicro: micro,
+      emailsPerMonth: z.number().nullable(),
+      trialDays: z.number(),
+      description: z.string().nullable(),
+      active: z.boolean(),
+      isDefault: z.boolean(),
+      stores: z.number()
+    })
+  ),
+  stores: z.array(
+    z.object({
+      storeId: z.uuid(),
+      store: z.string(),
+      storeStatus: z.string(),
+      cycleId: z.uuid().nullable(),
+      planId: z.uuid().nullable(),
+      plan: z.string().nullable(),
+      priceMinor: z.number().nullable(),
+      billing: z.enum(billingStatuses).nullable(),
+      trialEndsAt: z.string().nullable(),
+      note: z.string().nullable(),
+      cycleStarts: z.string().nullable(),
+      cycleEnds: z.string().nullable(),
+      emailsUsed: z.number(),
+      emailsLimit: z.number().nullable(),
+      aiUsedMicro: micro.nullable(),
+      aiAllocationMicro: micro.nullable()
+    })
+  )
+})
+export type Plans = z.infer<typeof plansSchema>
+
+/** ADM-PLANS: every plan, and every store's plan, billing and usage. */
+export const readPlans = () => call(plansSchema, (db) => db.rpc('admin_plans'))

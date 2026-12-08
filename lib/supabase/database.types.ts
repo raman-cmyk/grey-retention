@@ -7318,11 +7318,16 @@ export type Database = {
           currency: string
           cycle_days: number
           daily_micro: number
+          description: string | null
+          emails_per_month: number | null
           id: string
+          is_default: boolean
           name: string
           price_minor: number
           revision: number
           synthetic: boolean
+          trial_days: number
+          updated_at: string
         }
         Insert: {
           active?: boolean
@@ -7331,11 +7336,16 @@ export type Database = {
           currency?: string
           cycle_days?: number
           daily_micro: number
+          description?: string | null
+          emails_per_month?: number | null
           id?: string
+          is_default?: boolean
           name: string
           price_minor?: number
           revision?: number
           synthetic?: boolean
+          trial_days?: number
+          updated_at?: string
         }
         Update: {
           active?: boolean
@@ -7344,11 +7354,16 @@ export type Database = {
           currency?: string
           cycle_days?: number
           daily_micro?: number
+          description?: string | null
+          emails_per_month?: number | null
           id?: string
+          is_default?: boolean
           name?: string
           price_minor?: number
           revision?: number
           synthetic?: boolean
+          trial_days?: number
+          updated_at?: string
         }
         Relationships: []
       }
@@ -8083,6 +8098,48 @@ export type Database = {
             columns: ['tenant_id']
             isOneToOne: false
             referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      store_billing: {
+        Row: {
+          note: string | null
+          status: string
+          tenant_id: string
+          trial_ends_at: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          note?: string | null
+          status: string
+          tenant_id: string
+          trial_ends_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          note?: string | null
+          status?: string
+          tenant_id?: string
+          trial_ends_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'store_billing_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'store_billing_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
             referencedColumns: ['id']
           }
         ]
@@ -8877,6 +8934,7 @@ export type Database = {
         Args: { block_type: string; section: string }
         Returns: undefined
       }
+      admin_plans: { Args: never; Returns: Json }
       admin_prompt: { Args: { agent_name: string }; Returns: Json }
       admin_prompts: { Args: never; Returns: Json }
       admin_save_inbox_brand: {
@@ -8886,6 +8944,22 @@ export type Database = {
           brand_niche: string
           name: string
           senders?: string[]
+        }
+        Returns: string
+      }
+      admin_save_plan: {
+        Args: {
+          active: boolean
+          allocation_micro: number
+          cycle_days: number
+          daily_micro: number
+          description: string
+          emails_per_month: number
+          plan: string
+          plan_name: string
+          price_minor: number
+          revision: number
+          trial_days: number
         }
         Returns: string
       }
@@ -8911,6 +8985,26 @@ export type Database = {
       }
       admin_set_email_removed: {
         Args: { email: string; removed: boolean }
+        Returns: undefined
+      }
+      admin_set_store_billing: {
+        Args: {
+          billing: string
+          note: string
+          store: string
+          trial_days: number
+        }
+        Returns: undefined
+      }
+      admin_set_store_plan: {
+        Args: {
+          billing: string
+          note: string
+          plan: string
+          shown_cycle: string
+          store: string
+          trial_days: number
+        }
         Returns: undefined
       }
       admin_set_user_status: {
