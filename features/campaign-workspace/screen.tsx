@@ -135,7 +135,7 @@ export function CampaignScreen({
     data.holidays?.dates.filter((d) => d.date.startsWith(data.month)) ?? []
   const modalBase = opening ? `${base}&${openingQuery(opening)}` : base
   return (
-    <AppPage current="plan" title="Campaigns">
+    <AppPage current="plan" title="Campaigns" hideHeading>
       <div className="campaign-workspace">
         <section className="campaign-sequences" aria-label="Launch a sequence">
           <div className="campaign-section-heading">
