@@ -480,7 +480,7 @@ test('INB-002 a sample inbox email keeps its images and its 600px screenshot sho
 
   // Manage brands shows the saved email count and opens that collection.
   await page.reload()
-  await page.getByText('Manage brands', { exact: true }).click()
+  await page.getByRole('button', { name: /^Manage brands,/ }).click()
   const northwind = page
     .getByRole('list', { name: 'Brands you follow' })
     .getByRole('listitem')
