@@ -107,6 +107,18 @@ export const promptGuides: Record<string, PromptGuide> = {
     'The permitted blocks, product eligibility and layout checks remain in code.',
     'features/email-build/sections.ts'
   ),
+  'reference-email-replicator': guide(
+    'When Use this design starts a reference-led email build, or when its candidate needs repair.',
+    [
+      'Reference HTML, section order and visual inputs',
+      'Own-brand identity, catalog photos, fonts and verified facts',
+      'Approved offers, owner brief and repair findings'
+    ],
+    'Subject, preview text, complete email sections and honest limitations.',
+    'The runtime adds the real brand book and relevant learned rules. The compiler validates assets, links, facts, responsive HTML and legal-footer handling; no prompt edit bypasses those checks.',
+    'features/email-replica/agent.ts',
+    'features/email-replica/run.ts'
+  ),
   copywriter: guide(
     'When a designed email needs copy, including a QA retry.',
     [

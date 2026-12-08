@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 9 Dec 2026 (approved, GROS-REPLICA-001): build a reference email replication agent that keeps the chosen design's composition while applying the workspace's brand DNA, real assets and fresh copy. Implementation adds library and screenshot/HTML inputs, section-order and brand/content checks, one bounded repair and comparison previews. Rendered match scoring and a live-model quality proof remain unverified; do not claim universal or pixel-perfect replication.
+
 - 5 Dec 2026 (approved, GROS-OBS-004): verify the existing Observer Gmail configuration, sync the human-approved originals and assign imported brands their niches. Live diagnostics show successful login but no ingestion progress; fix the worker before reporting completion. Never copy credentials into the repository.
 
 Updated: 4 December 2026. Canonical owner follow-up record for future project discussions. Technical implementation and verification history stays in [BUILD_LEDGER.md](BUILD_LEDGER.md).
@@ -272,4 +274,6 @@ Approved: extend the Campaigns/Competitors page-title cleanup to every page with
 
 ### 9 December 2026 — Complete backend prompt library
 
-Approved: bring every prompt used by GROS into the admin backend, explain what it computes and how it works, and let the owner improve it with ecommerce/email expertise. GROS-PROMPTS-001 extends the existing versioned prompt editor to uncovered AI paths, adds search and execution guides, and preserves per-brand context, output validation and permissions. Implemented: 30 searchable editable templates with execution guides, retained per-run context, local preview, versions/rollback and stale-tab checks. 151 targeted tests, 5,928 wider tests and desktop/phone browser checks passed; production build/typecheck and 215 integration checks passed after current popup/Niche integration. Publication and live admin verification follow.
+Approved: bring every prompt used by GROS into the admin backend, explain what it computes and how it works, and let the owner improve it with ecommerce/email expertise. GROS-PROMPTS-001 extends the existing versioned prompt editor to uncovered AI paths, adds search and execution guides, and preserves per-brand context, output validation and permissions. Implemented: 31 searchable editable templates with execution guides, retained per-run context, local preview, versions/rollback and stale-tab checks. 151 targeted tests, 5,928 wider tests and desktop/phone browser checks passed; production build/typecheck and 215 integration checks passed after current popup/Niche integration. Publication and live admin verification follow.
+
+- **INS-REPORT-002 — built, in review (9 Dec 2026):** Make the competitor report action work on the captured emails already visible before background classification finishes. Keep loading and error feedback at the report control, preserve the page layout, and verify repeated clicks and retries.

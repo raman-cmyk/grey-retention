@@ -95,13 +95,30 @@ describe('breakdownStats (INS-BRK-001)', () => {
     expect(stats.latest).toBe(new Date(now - day).toISOString())
   })
 
-  it('is null with no email in the month', () => {
-    expect(breakdownStats([email('old', 45)], { now })).toBeNull()
+  it('uses a disclosed 90-day window when the last month has no emails', () => {
+    expect(breakdownStats([email('old', 45)], { now })).toMatchObject({
+      emails: 1,
+      windowDays: 90
+    })
+    expect(breakdownStats([email('expired', 91)], { now })).toBeNull()
     expect(breakdownStats([], { now })).toBeNull()
   })
 })
 
 describe('factsBreakdown (INS-BRK-001)', () => {
+  it('keeps a long repeated-layout report readable by the saved-report schema', () => {
+    const stats = breakdownStats([email('a', 1)], { now })!
+    stats.winners = [
+      {
+        blocks: Array.from(
+          { length: 40 },
+          () => 'A long product layout section'
+        ),
+        campaigns: 3
+      }
+    ]
+    expect(storedBreakdown(factsBreakdown(stats))).not.toBeNull()
+  })
   it('writes every topic, in order, from the numbers only', () => {
     const stats = breakdownStats(
       [
@@ -115,7 +132,7 @@ describe('factsBreakdown (INS-BRK-001)', () => {
     const breakdown = factsBreakdown(stats)
     expect(breakdown.points.map((p) => p.topic)).toEqual([...breakdownTopics])
     expect(breakdown.headline).toBe(
-      'A light sender built around sales, with offers in 75% of emails.'
+      'A light sender built around sales, with offers found in 75% of captured emails.'
     )
     expect(breakdown.points[1]!.text).toBe(
       '75% of emails carry an offer, mostly percent off. Usually 25% off, 40% at the deepest.'
@@ -132,9 +149,11 @@ describe('factsBreakdown (INS-BRK-001)', () => {
     )!
     const breakdown = factsBreakdown(stats)
     expect(breakdown.points[1]!.text).toBe(
-      'No discounts this month: they sell on product and story, not price.'
+      'No discounts found in the captured email text.'
     )
-    expect(breakdown.headline).toMatch(/with no discounts\.$/)
+    expect(breakdown.headline).toMatch(
+      /with no discounts found in the available text\.$/
+    )
   })
 })
 

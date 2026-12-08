@@ -17,7 +17,7 @@ const files = (dir: string): string[] =>
 
 describe('prompt library coverage', () => {
   it('documents every entry and points at real source files', () => {
-    expect(agentEntries.length).toBe(30)
+    expect(agentEntries.length).toBe(31)
     for (const entry of agentEntries) {
       expect(entry.instructions?.length, entry.key).toBeGreaterThanOrEqual(20)
       expect(entry.locked, entry.key).toBeNull()

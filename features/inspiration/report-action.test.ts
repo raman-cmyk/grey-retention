@@ -77,11 +77,11 @@ describe('Write report now (INS-BRK-001)', () => {
   it('says how it was written, when it is already fresh, and when no email is ready', async () => {
     m.createClient.mockResolvedValue(userDb([{ capture_id: 'cap-1' }]).db)
     m.write.mockResolvedValueOnce({ state: 'written', source: 'facts' })
-    expect((await ask()).message).toMatch(/written from the numbers/)
+    expect((await ask()).message).toMatch(/written from the captured emails/)
     m.write.mockResolvedValueOnce({ state: 'fresh' })
     expect((await ask()).message).toMatch(/in the last 10 minutes/)
     m.write.mockResolvedValueOnce({ state: 'no_emails' })
-    expect((await ask()).error).toMatch(/No emails from Northwind are ready/)
+    expect((await ask()).error).toMatch(/No available emails from Northwind/)
     m.write.mockResolvedValueOnce({ state: 'failed', code: 'save_failed' })
     expect((await ask()).error).toMatch(/could not be written/)
   })

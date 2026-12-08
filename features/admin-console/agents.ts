@@ -26,6 +26,7 @@ import {
   rewriteInstructions,
   rewritePromptVersion
 } from '@/features/email-generation/prompt'
+import { replicaAgent } from '@/features/email-replica/agent'
 import { promptGuides, type PromptGuide } from './prompt-guides'
 import { grosAgent } from '@/features/gros/agent'
 import { emailClassifier } from '@/features/intelligence/classifier'
@@ -198,6 +199,12 @@ const entries: AgentEntry[] = [
     d(sectionPlannerAgent),
     'Section planner',
     'Picks the email’s blocks, top to bottom.',
+    'Building an email'
+  ),
+  from(
+    d(replicaAgent),
+    'Reference email replicator',
+    'Rebuilds a reference design using the brand’s own identity and assets.',
     'Building an email'
   ),
   {
