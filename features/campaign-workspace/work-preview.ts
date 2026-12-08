@@ -56,10 +56,20 @@ export function workPreview(value: unknown) {
     title: p.title,
     channel,
     date,
-    subject: /^Subject:\s*(.+)$/im.exec(p.content)?.[1] ?? null,
+    subject:
+      /^(?:#{1,3}[ \t]*)?Subject:[ \t]*(.+)$/im.exec(p.content)?.[1] ?? null,
     html: html ? originalPreviewHtml(html) : null,
     text: html
       ? htmlToText(html)
-      : p.content.replace(/^Format:.*$|^Planned date:.*$/gim, '').trim()
+      : p.content
+          .replace(
+            /^(?:#{1,3}[ \t]*)?(?:Format|Planned date|Subject|Preheader|Preview(?: text)?):.*$/gim,
+            ''
+          )
+          .replace(/^#{1,3}[ \t]+/gm, '')
+          .replace(/^\s*-{3,}[ \t]*$/gm, '')
+          .replace(/\*\*([^*]+)\*\*/g, '$1')
+          .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1\n$2')
+          .trim()
   }
 }

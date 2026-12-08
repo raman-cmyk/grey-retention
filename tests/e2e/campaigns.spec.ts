@@ -26,10 +26,12 @@ test('Campaigns calendar opens all three GROS planning paths and a selected day'
     await page.getByRole('button', { name, exact: true }).click()
     const dialog = page.getByRole('dialog', { name, exact: true })
     await expect(dialog.getByLabel(field!)).toBeVisible()
-    await dialog.getByLabel('Format', { exact: true }).selectOption('SMS')
-    await expect(dialog.getByLabel('Format', { exact: true })).toHaveValue(
-      'SMS'
-    )
+    await dialog
+      .getByRole('combobox', { name: 'Format', exact: true })
+      .selectOption('SMS')
+    await expect(
+      dialog.getByRole('combobox', { name: 'Format', exact: true })
+    ).toHaveValue('SMS')
     await page.keyboard.press('Escape')
     await expect(dialog).not.toBeVisible()
   }

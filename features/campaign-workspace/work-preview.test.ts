@@ -9,6 +9,18 @@ const proposal = (content: string) => ({
   steps: []
 })
 describe('actual saved campaign previews', () => {
+  it('shows a saved Markdown letter as the email, with its subject outside the body', () => {
+    const preview = workPreview(
+      proposal(
+        '# Subject: A note from us\n# Preview: A little more detail\n\nHello there,\n\n**One useful idea.**\n\n[Read our story](https://example.com/story)\n\n---\nThe team'
+      )
+    )!
+    expect(preview.subject).toBe('A note from us')
+    expect(preview.text).toBe(
+      'Hello there,\n\nOne useful idea.\n\nRead our story\nhttps://example.com/story\n\nThe team'
+    )
+    expect(preview.text).not.toMatch(/# Subject|# Preview|\*\*|\]\(/)
+  })
   it('shows SMS copy and the proposed day without pretending it is scheduled', () => {
     expect(
       workPreview(
