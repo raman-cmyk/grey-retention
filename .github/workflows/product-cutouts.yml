@@ -35,14 +35,14 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: product-cutouts
-  cancel-in-progress: false
-
 jobs:
   cutouts:
     if: github.event_name != 'pull_request' && vars.SCHEDULED_JOBS_ENABLED == 'true'
     runs-on: ubuntu-latest
+    # One run at a time; a pull request's try never makes a run wait.
+    concurrency:
+      group: product-cutouts
+      cancel-in-progress: false
     # The first call may be tried twice, 2 minutes apart (CI-005); a run
     # cuts out for at most 15 minutes.
     timeout-minutes: 30

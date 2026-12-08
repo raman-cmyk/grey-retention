@@ -261,7 +261,9 @@ export async function cutOut(photo, ms, env = process.env) {
         (error, out, err) => {
           // Only the try (a test picture, no secret) says why it failed.
           if (error && env.CUTOUT_TRY === '1')
-            console.error(String(err).slice(-2000) || String(error.message))
+            console.error(
+              String(err).slice(-2000) || String(error.message).slice(0, 2000)
+            )
           return error ? reject(new Error('failed')) : resolve(out)
         }
       )
