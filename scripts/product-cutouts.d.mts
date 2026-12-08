@@ -48,7 +48,11 @@ export function cutOut(
 ): Promise<Cut>
 export function testPicture(side?: number): Buffer
 export function tryOut(
-  cut?: (photo: Buffer, ms: number) => Promise<unknown>
+  cut?: (
+    photo: Buffer,
+    ms: number,
+    env?: Record<string, string | undefined>
+  ) => Promise<unknown>
 ): Promise<boolean>
 export function work(
   job: CutoutJob,
