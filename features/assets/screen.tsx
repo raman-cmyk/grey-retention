@@ -10,6 +10,7 @@ import { ListRow, RowList } from '@/components/gros/list-row'
 import { AppPage, CardRow, defaultAssistant } from '@/components/gros/nav'
 import { ErrorState } from '@/components/gros/states'
 import { importAssets } from '@/features/assets/actions'
+import { AddImages } from './add-images'
 import { onboardingAction } from '@/features/onboarding/actions'
 import { cn } from '@/lib/utils'
 import {
@@ -96,8 +97,9 @@ export function AssetsScreen({
 }) {
   return (
     <AppPage current="brand" title="Brand assets" assistant={assistant}>
-      <div>
+      <div className="flex items-center justify-between gap-3">
         <ButtonLink href="/brand" label="Back to Brand" kind="quiet" />
+        {view.state === 'ready' ? <AddImages /> : null}
       </div>
       {view.state === 'error' ? (
         <ErrorState
