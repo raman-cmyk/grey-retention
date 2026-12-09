@@ -19,7 +19,13 @@ export const metadata: Metadata = { title: 'Templates' }
 export default async function AdminTemplatesPage({
   searchParams
 }: {
-  searchParams: Promise<{ kind?: string; state?: string; page?: string }>
+  searchParams: Promise<{
+    kind?: string
+    state?: string
+    page?: string
+    category?: string
+    q?: string
+  }>
 }) {
   await requireRequestContext('admin')
   const q = await searchParams
@@ -29,7 +35,11 @@ export default async function AdminTemplatesPage({
   const filter = {
     kind: kind.success ? kind.data : null,
     state: state.success ? state.data : ('in_use' as const),
-    page: page.success ? page.data : 1
+    page: page.success ? page.data : 1,
+    category: z.string().max(150).safeParse(q.category).success
+      ? (q.category ?? null)
+      : null,
+    search: typeof q.q === 'string' ? q.q.slice(0, 100).trim() : ''
   }
   const [library, member] = await Promise.all([
     readBlockLibrary(filter),

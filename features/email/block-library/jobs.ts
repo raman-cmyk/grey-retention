@@ -1,3 +1,4 @@
+import { categoryOf } from './categories'
 import 'server-only'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -118,13 +119,38 @@ async function known(
  */
 export async function blockJobs(
   db: Db,
-  engine: string | null
+  engine: string | null,
+  message?: string
 ): Promise<{ jobs: BlockJob[]; skew: boolean }> {
   if (engine !== ENGINE_VERSION) return { jobs: [], skew: true }
-  const claimed = await db.rpc('claim_library_blocks')
+  const claimed = message
+    ? await db.rpc('claim_platform_job', {
+        kinds: ['design.blocks'],
+        subject: `inbox:${message}`
+      })
+    : await db.rpc('claim_library_blocks')
   if (claimed.error) throw claimed.error
   const job = (claimed.data as unknown as Claimed[] | null)?.[0]
   if (!job) return { jobs: [], skew: false }
+  if (message) {
+    const source = await db
+      .from('inbox_blueprints')
+      .select('blueprint')
+      .eq('inbox_message_id', message)
+      .eq('version', 1)
+      .eq('state', 'ready')
+      .single()
+    if (source.error) {
+      await release(db, job.id, job.lease_token, 'read_failed')
+      return { jobs: [], skew: false }
+    }
+    job.blueprint = source.data.blueprint
+    job.tenant_id = null
+    await db.rpc('renew_library_blocks', {
+      job: job.id,
+      lease: job.lease_token
+    })
+  }
   const parsed = parseBlueprint(job.blueprint)
   const cut = parsed.ok ? cutBlocks(parsed.blueprint) : null
   const have = cut
@@ -210,7 +236,7 @@ export function blockRows(
       fingerprint: b.fingerprint,
       kind: b.kind,
       roles: b.roles,
-      facts: b.facts,
+      facts: { ...b.facts, category: categoryOf(b) },
       blueprint: b.blueprint,
       quality: failure ? 'failed' : 'passed',
       failure

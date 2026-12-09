@@ -80,3 +80,15 @@ jobs:
 
           # Resume only explicitly started campaign jobs after the existing sweep.
           call '/api/internal/reference-campaigns' campaigns.json 290 || exit 1
+      # A saved owner-requested crawl chains bounded batches itself. This
+      # recovery call shares the existing runner and never starts a new run.
+      - name: Resume requested library crawl
+        if: always() && !cancelled()
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: https://grey-retention-app.vercel.app
+        run: |
+          secret=$(printf '%s' "$CRON_SECRET" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          test -n "$secret" || exit 1
+          echo "::add-mask::$secret"
+          printf 'Authorization: Bearer %s\n' "$secret" | curl -H @- --proto '=https' --fail --silent --show-error --max-time 30 "$APP_URL/api/internal/library-crawl"

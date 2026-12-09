@@ -6,6 +6,7 @@
 
 - 10 Dec 2026 (GROS-REPLICA-007, approved live recovery): use available AI connections to finish a real selected-reference design; verify the rendered artifact in the dedicated modal, and save the internal draft within the existing spending cap. The proposed cap increase was rejected and was not applied. No scheduling/sending.
 
+- 10 Dec 2026 (approved, GROS-BLOCKS-005, in progress): expand Templates into a categorized reusable section library. Admin Crawl processes all collected eligible emails, deduplicates layouts and discovers categories beyond the fixed renderer families. Preserve structure for future customer block assembly; show actual progress and concise controls.
 - 9 Dec 2026 (GROS-REPLICA-006, approved live trial): keep the saved reference layout and use the copy/edit model for its bounded correction pass; verify a real rendered branded draft before reporting success.
 
 - 9 Dec 2026 (approved, POP-STUDIO-003, in progress): major Alia-informed popup editor redesign; rename Ask GROS to Make changes; display settings offer Let AI optimize and Manual control. AI chooses validated draft settings on request; continuous visitor-level learning is not present in the current runtime.

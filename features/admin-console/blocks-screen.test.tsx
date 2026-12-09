@@ -1,6 +1,11 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('@/features/email/block-library/crawl-controls', () => ({
+  CrawlControls: ({ canChange }: { canChange: boolean }) =>
+    canChange ? <button>Crawl emails</button> : null
+}))
+vi.mock('./block-category-action', () => ({ moveBlockCategory: vi.fn() }))
 vi.mock('./actions', () => ({ retireBlock: vi.fn(), fixBlock: vi.fn() }))
 import type { BlockLibraryView } from './blocks-read'
 import { BlocksScreen, blocksHref } from './blocks-screen'
@@ -37,10 +42,14 @@ const filter = { kind: null, state: 'in_use' as const, page: 1 }
 describe('the email block library (ADM-TEMPLATES)', () => {
   it('counts the library and draws each block with how it is used', () => {
     render(<BlocksScreen library={view()} filter={filter} />)
-    expect(screen.getByText('Retired by GROS')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Crawl emails' })
+    ).toBeInTheDocument()
     const list = screen.getByRole('list', { name: 'Block list' })
     const item = within(list).getByRole('listitem')
-    expect(within(item).getByText('Hero: Product hero')).toBeInTheDocument()
+    expect(
+      within(item).getByText('Hero: Product hero', { selector: 'p' })
+    ).toBeInTheDocument()
     expect(
       within(item).getByText('Used 12 times by 3 brands')
     ).toBeInTheDocument()
@@ -48,18 +57,17 @@ describe('the email block library (ADM-TEMPLATES)', () => {
       within(item).getByTitle(/drawn in a sample brand/)
     ).toBeInTheDocument()
     expect(within(item).getByText('Retire for every store')).toBeInTheDocument()
+    expect(within(item).getByText('Move category')).toBeInTheDocument()
     expect(
-      within(item).getByText('Change the section type')
+      screen.getByRole('combobox', { name: 'Section category' })
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole('table', { name: 'Section types' })
-    ).toBeInTheDocument()
+    expect(screen.queryByText('The 20 section types')).toBeNull()
   })
 
   it('shows a plain admin the library without changes', () => {
     render(<BlocksScreen library={view({ super: false })} filter={filter} />)
     expect(screen.queryByText('Retire for every store')).toBeNull()
-    expect(screen.queryByText('Change the section type')).toBeNull()
+    expect(screen.queryByText('Move category')).toBeNull()
   })
 
   it('shows why a block was retired, and offers it back', () => {
@@ -96,7 +104,7 @@ describe('the email block library (ADM-TEMPLATES)', () => {
       />
     )
     expect(screen.getByText(/Failed: not alike/)).toBeInTheDocument()
-    expect(screen.queryByText('Change the section type')).toBeNull()
+    expect(screen.queryByText('Move category')).toBeNull()
   })
 
   it('pages and filters by link', () => {
