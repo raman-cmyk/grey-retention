@@ -42,7 +42,13 @@ function database() {
 const recorded = (calls: ReturnType<typeof database>['calls']) =>
   calls.find((c) => c.name === 'record_site_findings')!.args as {
     findings: { topic: string; evidence: { url: string; quote: string } }[]
-    pages: { url: string; kind: string; state: string; reason?: string }[]
+    pages: {
+      url: string
+      kind: string
+      state: string
+      reason?: string
+      offersOnly?: true
+    }[]
     live: boolean
   }
 
@@ -64,8 +70,8 @@ describe('readBrandSite', () => {
       expect(saved.pages).toContainEqual(
         expect.objectContaining({
           kind: 'about',
-          state: 'skipped',
-          reason: 'model_unavailable'
+          state: 'read',
+          offersOnly: true
         })
       )
       expect(
@@ -74,7 +80,7 @@ describe('readBrandSite', () => {
     }
   )
 
-  it.each(['unavailable', 'rate_limited', 'cap_reached'])(
+  it.each(['rate_limited', 'cap_reached'])(
     'does not save an empty success when all model calls fail with %s',
     async (code) => {
       const { db, calls } = database()
@@ -210,7 +216,7 @@ describe('readBrandSite', () => {
     expect(recorded(calls).findings).toEqual([])
   })
 
-  it('counts a page whose answer was unusable as not read, so it replaces nothing', async () => {
+  it('keeps only explicit offers when a model answer is unusable, preserving earlier general facts', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const junk: Ask = async () => ({ ok: false, code: 'invalid_output' })
     const { db, calls } = database()
@@ -219,29 +225,28 @@ describe('readBrandSite', () => {
       askFor: () => junk
     })
     const args = recorded(calls)
-    expect(args.findings).toEqual([])
-    expect(
-      args.pages.every(
-        (p) => p.state === 'skipped' && p.reason === 'model_unusable'
-      )
-    ).toBe(true)
+    expect(args.findings.length).toBeGreaterThan(0)
+    expect(args.findings.every((f) => f.topic === 'promotion')).toBe(true)
+    expect(args.pages.every((p) => p.offersOnly === true)).toBe(true)
   })
 
-  it('reads no fact from a live site when no model is set up, never guessing from a real page', async () => {
+  it('collects explicit live offers without a model, and marks general facts as unread', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    const fetch = vi.fn()
+    const fetch = vi.fn(sampleSiteFetcher('cedar-lane.example').fetch)
     const live: SiteFetcher = { live: true, fetch }
     const { db, calls } = database()
-    await readBrandSite(db, jobFor('shop.com'), {
+    await readBrandSite(db, job, {
       fetcher: () => live,
       askFor: (isLive) => (isLive ? null : sampleAsk)
     })
-    expect(fetch).not.toHaveBeenCalled()
-    expect(recorded(calls)).toMatchObject({
-      findings: [],
-      live: true,
-      pages: [{ kind: 'home', state: 'skipped', reason: 'no_model' }]
-    })
+    expect(fetch).toHaveBeenCalled()
+    const saved = recorded(calls)
+    expect(saved.live).toBe(true)
+    expect(saved.findings.length).toBeGreaterThan(0)
+    expect(saved.findings.every((f) => f.topic === 'promotion')).toBe(true)
+    expect(saved.pages.every((p) => p.state === 'read' && p.offersOnly)).toBe(
+      true
+    )
   })
 
   it('starts no model call without the time it may take, and says why a cut-off answer was skipped', async () => {
@@ -266,20 +271,26 @@ describe('readBrandSite', () => {
     const pages = recorded(calls).pages
     expect(pages[0]).toMatchObject({
       kind: 'home',
-      state: 'skipped',
-      reason: 'answer_too_long'
+      state: 'read',
+      offersOnly: true
     })
-    expect(pages.slice(1).every((p) => p.reason === 'time_up')).toBe(true)
+    expect(
+      pages.slice(1).every((p) => p.reason === 'time_up' || p.offersOnly)
+    ).toBe(true)
   })
 
-  it('fails the job, storing nothing, when the model is down, so the earlier findings stay', async () => {
+  it('still stores verified offers when the model is down and leaves general findings untouched', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const down: Ask = async () => ({ ok: false, code: 'unavailable' })
     const { db, calls } = database()
-    await expect(
-      readBrandSite(db, job, { fetcher: sampleSiteFetcher, askFor: () => down })
-    ).rejects.toMatchObject({ code: 'unavailable' })
-    expect(calls.map((c) => c.name)).not.toContain('record_site_findings')
+    await readBrandSite(db, job, {
+      fetcher: sampleSiteFetcher,
+      askFor: () => down
+    })
+    expect(recorded(calls).findings.every((f) => f.topic === 'promotion')).toBe(
+      true
+    )
+    expect(recorded(calls).pages.every((p) => p.offersOnly)).toBe(true)
   })
 
   it("stores a founder's note from the About page marked as whole sentences, in the page's own letters (REL-ONB2 part d)", async () => {

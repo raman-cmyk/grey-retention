@@ -4,6 +4,8 @@ import { logger } from '@/lib/logger'
 import type { Database } from '@/lib/supabase/database.types'
 import { readCutouts, type CutoutsView } from '@/features/cutouts/store'
 import { listCatalog } from '@/features/onboarding/catalog/read'
+import { readKlaviyoHistory } from '@/features/onboarding/history/read'
+import { brandOfferInventory } from './offers'
 import { photoLibrary } from '@/features/onboarding/photo-library'
 import { emailPhotoUrl } from '@/features/onboarding/site/photos'
 import type { SiteFont } from '@/features/onboarding/site/fonts'
@@ -96,123 +98,135 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     !!site && domain === site
   const live = base.status?.live === true
 
-  const [logo, kit, fonts, catalog, sitePhotos, findings, offers, codes, cut] =
-    await Promise.all([
-      part('logo', emptyKnown.logo, async () => {
-        const row = await one(
+  const [
+    logo,
+    kit,
+    fonts,
+    catalog,
+    sitePhotos,
+    findings,
+    offers,
+    codes,
+    cut,
+    history
+  ] = await Promise.all([
+    part('logo', emptyKnown.logo, async () => {
+      const row = await one(
+        db
+          .from('brand_logos')
+          .select('domain,on_light,on_dark')
+          .eq('tenant_id', tenantId)
+          .maybeSingle()
+      )
+      return row && sameSite(row.domain)
+        ? { onLight: https(row.on_light), onDark: https(row.on_dark) }
+        : emptyKnown.logo
+    }),
+    part('colors', { colors: [], fonts: [] as string[] }, async () => {
+      const row = await one(
+        db
+          .from('brand_kits')
+          .select('colors,fonts')
+          .eq('tenant_id', tenantId)
+          .maybeSingle()
+      )
+      return {
+        colors: unique((row?.colors ?? []).filter((c) => hex.test(c))),
+        fonts: unique((row?.fonts ?? []).filter((f) => fontName.test(f)))
+      }
+    }),
+    part('fonts', [] as Known['fonts'], async () => {
+      const row = await one(
+        db
+          .from('brand_fonts')
+          .select('domain,fonts')
+          .eq('tenant_id', tenantId)
+          .maybeSingle()
+      )
+      if (!row || !sameSite(row.domain) || !Array.isArray(row.fonts)) return []
+      const families = new Set<string>()
+      return (row.fonts as unknown as SiteFont[])
+        .filter(
+          (f) =>
+            typeof f?.family === 'string' &&
+            !families.has(f.family) &&
+            families.add(f.family)
+        )
+        .map((f) => ({ family: f.family, use: fontUse(f.roles ?? []) }))
+    }),
+    part('products', [], async () =>
+      base.status ? listCatalog(db, tenantId, { synthetic: !live }) : []
+    ),
+    part('photos', [], async () => {
+      const set = await one(
+        db
+          .from('brand_photo_sets')
+          .select('domain,run_id')
+          .eq('tenant_id', tenantId)
+          .maybeSingle()
+      )
+      if (!set || !sameSite(set.domain)) return []
+      return (
+        (await one(
           db
-            .from('brand_logos')
-            .select('domain,on_light,on_dark')
+            .from('brand_photos')
+            .select('url,kind,page,alt')
             .eq('tenant_id', tenantId)
-            .maybeSingle()
-        )
-        return row && sameSite(row.domain)
-          ? { onLight: https(row.on_light), onDark: https(row.on_dark) }
-          : emptyKnown.logo
-      }),
-      part('colors', { colors: [], fonts: [] as string[] }, async () => {
-        const row = await one(
+            .eq('run_id', set.run_id)
+            .order('position', { ascending: true })
+            .limit(200)
+        )) ?? []
+      )
+    }),
+    part('findings', [], async () => {
+      return (
+        (await one(
           db
-            .from('brand_kits')
-            .select('colors,fonts')
+            .from('brand_findings')
+            .select(
+              'source,topic,statement,value,evidence,created_at,pass,confidence'
+            )
             .eq('tenant_id', tenantId)
-            .maybeSingle()
-        )
-        return {
-          colors: unique((row?.colors ?? []).filter((c) => hex.test(c))),
-          fonts: unique((row?.fonts ?? []).filter((f) => fontName.test(f)))
-        }
-      }),
-      part('fonts', [] as Known['fonts'], async () => {
-        const row = await one(
+            .is('superseded_at', null)
+            .order('confidence', { ascending: false })
+            .order('id', { ascending: true })
+            .limit(maxFindings)
+        )) ?? []
+      )
+    }),
+    part('offers', null, async () => {
+      const row = await one(
+        db
+          .from('brand_offers')
+          .select('max_discount_percent')
+          .eq('tenant_id', tenantId)
+          .maybeSingle()
+      )
+      return row?.max_discount_percent ?? null
+    }),
+    part('codes', [], async () => {
+      const rows =
+        (await one(
           db
-            .from('brand_fonts')
-            .select('domain,fonts')
+            .from('discount_codes')
+            .select('code,percent,expires_at')
             .eq('tenant_id', tenantId)
-            .maybeSingle()
-        )
-        if (!row || !sameSite(row.domain) || !Array.isArray(row.fonts))
-          return []
-        const families = new Set<string>()
-        return (row.fonts as unknown as SiteFont[])
-          .filter(
-            (f) =>
-              typeof f?.family === 'string' &&
-              !families.has(f.family) &&
-              families.add(f.family)
-          )
-          .map((f) => ({ family: f.family, use: fontUse(f.roles ?? []) }))
-      }),
-      part('products', [], async () =>
-        base.status ? listCatalog(db, tenantId, { synthetic: !live }) : []
-      ),
-      part('photos', [], async () => {
-        const set = await one(
-          db
-            .from('brand_photo_sets')
-            .select('domain,run_id')
-            .eq('tenant_id', tenantId)
-            .maybeSingle()
-        )
-        if (!set || !sameSite(set.domain)) return []
-        return (
-          (await one(
-            db
-              .from('brand_photos')
-              .select('url,kind,page,alt')
-              .eq('tenant_id', tenantId)
-              .eq('run_id', set.run_id)
-              .order('position', { ascending: true })
-              .limit(200)
-          )) ?? []
-        )
-      }),
-      part('findings', [], async () => {
-        return (
-          (await one(
-            db
-              .from('brand_findings')
-              .select('source,topic,statement,value,pass,confidence')
-              .eq('tenant_id', tenantId)
-              .is('superseded_at', null)
-              .order('confidence', { ascending: false })
-              .order('id', { ascending: true })
-              .limit(maxFindings)
-          )) ?? []
-        )
-      }),
-      part('offers', null, async () => {
-        const row = await one(
-          db
-            .from('brand_offers')
-            .select('max_discount_percent')
-            .eq('tenant_id', tenantId)
-            .maybeSingle()
-        )
-        return row?.max_discount_percent ?? null
-      }),
-      part('codes', [], async () => {
-        const rows =
-          (await one(
-            db
-              .from('discount_codes')
-              .select('code,percent,expires_at')
-              .eq('tenant_id', tenantId)
-              .eq('status', 'active')
-              .order('percent', { ascending: false })
-              .limit(maxCodes)
-          )) ?? []
-        const now = Date.now()
-        return rows
-          .filter((c) => !c.expires_at || Date.parse(c.expires_at) > now)
-          .map((c) => ({
-            code: c.code,
-            percent: c.percent,
-            expiresAt: c.expires_at
-          }))
-      }),
-      part('cut-outs', emptyCutouts, () => readCutouts(db, tenantId))
-    ])
+            .eq('status', 'active')
+            .order('percent', { ascending: false })
+            .limit(maxCodes)
+        )) ?? []
+      const now = Date.now()
+      return rows
+        .filter((c) => !c.expires_at || Date.parse(c.expires_at) > now)
+        .map((c) => ({
+          code: c.code,
+          percent: c.percent,
+          expiresAt: c.expires_at
+        }))
+    }),
+    part('cut-outs', emptyCutouts, () => readCutouts(db, tenantId)),
+    part('offer results', null, () => readKlaviyoHistory(db, tenantId))
+  ])
 
   const library = photoLibrary(catalog, sitePhotos)
   const image = (p: { url: string; alt: string | null }): KnownImage => ({
@@ -277,6 +291,10 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     facts: counted.filter((f) => f.topic !== 'customer_photo'),
     maxDiscount: offers,
     codes,
+    offerInventory: brandOfferInventory(
+      countedRows(findings, rules),
+      history && (history.live || rules.synthetic) ? history : null
+    ),
     unread
   }
 }

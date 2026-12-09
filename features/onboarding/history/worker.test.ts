@@ -627,7 +627,7 @@ describe('readBrandHistory', () => {
 
   it('writes what the history says for the Brand strategist, each citing Klaviyo', async () => {
     const { stored } = await read()
-    expect(stored.findings).toEqual([
+    expect(stored.findings.filter((f) => f.topic !== 'promotion')).toEqual([
       expect.objectContaining({
         topic: 'performance',
         statement:
@@ -826,7 +826,14 @@ describe('readBrandHistory', () => {
     ])
     expect(words[0]!.model).toBe('gemini-2.5-flash')
     // The counted facts are code on a live account.
-    expect(stored.findings.filter((f) => f.pass === 'code')).toHaveLength(2)
+    expect(
+      stored.findings.filter(
+        (f) => f.pass === 'code' && f.topic !== 'promotion'
+      )
+    ).toHaveLength(2)
+    expect(
+      stored.findings.filter((f) => f.topic === 'promotion').length
+    ).toBeGreaterThan(0)
   })
 
   it('stores the history without words when the model fails or is not set up', async () => {
@@ -836,7 +843,16 @@ describe('readBrandHistory', () => {
     ]) {
       const { stored, run } = await read({ live: true, ask })
       expect(run.analysis).toBe('skipped')
-      expect(stored.findings.map((f) => f.pass)).toEqual(['code', 'code'])
+      expect(
+        stored.findings
+          .filter((f) => f.topic !== 'promotion')
+          .map((f) => f.pass)
+      ).toEqual(['code', 'code'])
+      expect(
+        stored.findings
+          .filter((f) => f.topic === 'promotion')
+          .every((f) => f.pass === 'code')
+      ).toBe(true)
     }
   })
 

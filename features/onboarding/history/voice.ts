@@ -15,6 +15,7 @@ import {
 import {
   maxBodyReads,
   readMessageBodies,
+  type MessageBody,
   type CampaignMessage
 } from '@/lib/providers/klaviyo/history'
 
@@ -117,6 +118,8 @@ export async function readOwnerVoice(input: {
   ours: ReadonlySet<string>
   /** The store's own words: its name and product titles. */
   own: readonly string[]
+  /** Reuse these reads for deterministic offer extraction; no new API call. */
+  onBodies?: (bodies: readonly MessageBody[]) => void
 }): Promise<VoiceRead> {
   const { candidates, ours, oursIds, unknown, cut } = voiceCandidates(
     input.sent,
@@ -157,6 +160,7 @@ export async function readOwnerVoice(input: {
     }
   }
   const sentAt = new Map(candidates.map((m) => [m.id, m.sendAt]))
+  input.onBodies?.(bodies.records)
   const words = ownWordsOf(input.own)
   const found = bodies.records.flatMap((body): VoiceSample[] => {
     const excerpt = voiceExcerpt(body, words)

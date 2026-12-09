@@ -16,6 +16,7 @@ import { logoCandidates, logoTone, pickLogos } from './logos'
 import { pagesToRead, readPage, type ReadPage } from './pages'
 import { photoKey, sitePhotos, type SitePhoto } from './photos'
 import { readSitePage } from './reader'
+import { siteOfferFindings } from './offers'
 import { mergeSiteFonts, pageFonts, sheetReader } from './site-fonts'
 import { mergeSiteTokens, pageTokens } from './tokens'
 import type { SiteTokens } from '@/features/design-engine/tokens'
@@ -35,6 +36,8 @@ export type PageOutcome = {
   /** Why a page was skipped (logged, D16). */
   reason?: string
   findings?: number
+  /** Offers were read by code; older model facts on this page stay intact. */
+  offersOnly?: true
 }
 
 export type SiteRun = {
@@ -223,10 +226,19 @@ export async function readBrandSite(
   const read = async (
     page: ReadPage,
     n: number
-  ): Promise<{ count: number } | { reason: string }> => {
+  ): Promise<{ count: number; offersOnly?: true } | { reason: string }> => {
     if (page.url.length > maxUrl) return { reason: 'url_too_long' }
-    if (!ask) return { reason: 'no_model' }
-    if (now() + callMs > deadline) return { reason: 'time_up' }
+    if (now() > deadline) return { reason: 'time_up' }
+    const offersOnly = () => {
+      byPage[n] = siteOfferFindings(page).map((f) => ({
+        ...f,
+        pass: fetcher.live ? 'code' : 'sample',
+        model: null
+      }))
+      return { count: byPage[n]!.length, offersOnly: true as const }
+    }
+    if (page.kind === 'offers' || !ask || now() + callMs > deadline)
+      return offersOnly()
     let result: Awaited<ReturnType<typeof readSitePage>>
     try {
       result = await readSitePage(
@@ -244,16 +256,26 @@ export async function readBrandSite(
       )
         throw error
       modelFailure ??= error
-      return { reason: 'model_unavailable' }
+      return offersOnly()
     }
-    if (!result.answered) return { reason: result.reason }
+    if (!result.answered) return offersOnly()
     run.dropped += result.dropped
     byPage[n] = result.findings.map((f) => ({
       ...f,
       pass: result.pass,
       model: result.model
     }))
-    return { count: result.findings.length }
+    // The existing model call still reads the other facts. Offer extraction
+    // adds no AI calls and keeps every explicit incentive rather than relying
+    // on the model's fifteen-finding summary.
+    byPage[n]!.push(
+      ...siteOfferFindings(page).map((f) => ({
+        ...f,
+        pass: fetcher.live ? 'code' : 'sample',
+        model: null
+      }))
+    )
+    return { count: byPage[n]!.length }
   }
   let logos: Promise<PickedLogos | null> | null = null
   // Each live page's photos, in page order (ONB-059b); `looked` once any
@@ -268,6 +290,7 @@ export async function readBrandSite(
     // Never at the expense of the findings: no parse without the time
     // a model call may take.
     if (
+      kind === 'offers' ||
       !fetcher.live ||
       page.html.length > maxPhotoPage ||
       now() + callMs > deadline
@@ -316,7 +339,6 @@ export async function readBrandSite(
   }
   const home = homeUrl(domain)
   if (!home) skip(`https://${domain || 'unknown'}/`, 'home', 'no_domain')
-  else if (!ask) skip(home, 'home', 'no_model')
   else {
     const first = await fetcher.fetch(home)
     if (!first.ok) skip(home, 'home', first.failure)
@@ -338,14 +360,20 @@ export async function readBrandSite(
           url: homePage.url,
           kind: 'home',
           state: 'read',
-          findings: outcome.count
+          findings: outcome.count,
+          ...(outcome.offersOnly ? { offersOnly: true } : {})
         })
       else skip(homePage.url, 'home', outcome.reason)
       const rest = pagesToRead(homePage, domain)
       const outcomes = await inTurns(rest, parallelPages, async (target, n) => {
         // A page is fetched only with time for its fetch and one model call,
         // so every page the run starts ends by its deadline.
-        if (now() + pageTimeoutMs + callMs > deadline)
+        if (
+          now() +
+            pageTimeoutMs +
+            (!ask || target.kind === 'offers' ? 0 : callMs) >
+          deadline
+        )
           return { ...target, reason: 'time_up' }
         const fetched = await fetcher.fetch(target.url)
         if (!fetched.ok) return { ...target, reason: fetched.failure }
@@ -357,7 +385,12 @@ export async function readBrandSite(
           n + 1
         )
         return 'count' in outcome
-          ? { ...target, url: fetched.url, count: outcome.count }
+          ? {
+              ...target,
+              url: fetched.url,
+              count: outcome.count,
+              offersOnly: outcome.offersOnly
+            }
           : { ...target, reason: outcome.reason }
       })
       for (const o of outcomes)
@@ -366,7 +399,8 @@ export async function readBrandSite(
             url: o.url,
             kind: o.kind,
             state: 'read',
-            findings: o.count
+            findings: o.count,
+            ...(o.offersOnly ? { offersOnly: true } : {})
           })
         else skip(o.url, o.kind, o.reason)
     }
@@ -377,13 +411,16 @@ export async function readBrandSite(
   // A fact repeated on every page (a footer line) is kept once: the first
   // page it was read on.
   const seen = new Set<string>()
-  const unique = byPage.flat().filter((f) => {
-    const quote = 'quote' in f.evidence ? f.evidence.quote : ''
-    const key = `${f.topic}:${quote.toLowerCase()}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+  const unique = byPage
+    .flat()
+    .filter((f) => {
+      const quote = 'quote' in f.evidence ? f.evidence.quote : ''
+      const key = `${f.topic}:${quote.toLowerCase()}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .slice(0, 400)
   run.findings = unique.length
   const picked = logos ? await logos : null
   if (picked) {

@@ -316,6 +316,10 @@ Owner decision: replace the long popup settings form with a preview-first worksp
 
 Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.
 
+### BRAND-OFFERS-001 — Multiple store offers (10 December 2026)
+
+Approved requirement: collect shipping incentives, gifts, bundles, multi-buy, signup, subscription, loyalty/referral and sale offers across the store and past email content; preserve conditions and sources; compare genuine Klaviyo results to identify the leading observed offer. Implemented locally on `codex/brand-offer-intelligence`; build/type/lint and targeted checks pass. Database/release checks and publishing remain gated on explicit approval after automatic review rejected the GitHub push.
+
 ### AUD-ACTIONS-002 — Segment actions (owner request, 10 December 2026)
 
 - Approved: replace the explanatory segments page with easy Find campaign / Create campaign actions and cleanup to reduce Klaviyo active-profile costs.

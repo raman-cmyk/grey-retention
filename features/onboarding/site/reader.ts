@@ -23,7 +23,10 @@ export const siteReaderVersion = 'site-v3'
 
 export type SiteReaderInput = { brand: string; page: ReadPage }
 
-const siteTopics = sourceTopics.site as readonly FindingTopic[]
+// Promotions are extracted separately in code with their complete source terms.
+const siteTopics = sourceTopics.site.filter(
+  (t) => t !== 'promotion'
+) as readonly FindingTopic[]
 const enumOf = (values: readonly string[]) => ({
   type: 'string',
   enum: [...values]

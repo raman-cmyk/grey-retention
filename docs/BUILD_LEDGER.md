@@ -2,6 +2,14 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Brand offer intelligence
+
+| Task             | Owner | Status | Scope                                                                                                                 |
+| ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------- |
+| BRAND-OFFERS-001 | Codex | review | Discover multiple website/email promotions with terms and evidence; compare matched campaign results on Brand Offers. |
+
+Global decision BRAND-OFFERS-001: promotion findings may come from the website and Klaviyo history. Offer discovery is evidence, never authorization to use a discovered code or exceed owner limits. Existing approval and discount checks remain authoritative. History comparisons exclude immature, small, mixed-offer and A/B sends from the leading-offer calculation. No live AI run, provider mutation, merge or deployment is authorized by this implementation request.
+
 ## Segment campaign workspace
 
 | Task            | Owner | Status | Scope                                                                                              |
@@ -6120,6 +6128,19 @@ POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658
 - A single 1.8-second line movement indicates pending work. Reduced motion keeps the indicator stationary. No artificial wait, percentages, new dependency or network request is introduced. The current direction supersedes LOAD-002 artwork in DESIGN_RULES.md.
 - Verification: all 63 shared shell/loading checks passed. TypeScript, scoped lint and hosted checks follow; live review remains pending publication.
 
+### 2026-12-10 — BRAND-OFFERS-001 — Store offer discovery and comparison
+
+- Status: review; branch `codex/brand-offer-intelligence`, worktree `/workspace/scratch/e262231b2838/gros-offers`. The owner requested multiple real store incentives, including shipping, with enough evidence to compare their performance.
+- Added deterministic extraction of discounts, shipping, gifts, BOGO, multi-buy, bundles, subscription/signup, rewards, referral, sales and codes. Each keeps the actual wording and conditions. Website reads retain up to 90,000 characters for code extraction while the model still gets its existing 12,000; accessible banner descriptions are included. Up to five linked incentive pages join the existing policy/product reads, twelve pages total; those extra pages use code only. Explicit offers can be collected without a configured model or during a model outage. `offersOnly` checkpoints preserve earlier general facts, and promotion replacement uses successfully read URLs so unread sibling pages remain current.
+- Email extraction reuses the historian's existing bounded body reads (up to twenty), subjects/previews and image descriptions, attaches exact sent-message evidence, and refuses truncated, changed or undated templates as historical body proof. Partial rereads retain other proven incentives on the same historical message. Bare dollar symbols keep their amount wording without guessing USD; a known account or explicit source currency permits structured monetary values.
+- Brand Offers now has search, type filtering, a bounded table, full terms/code/source evidence, and matched campaigns, revenue, recipients and orders. Revenue per recipient is weighted. Comparison covers ninety days, waits five days and requires at least one hundred recipients. Combined offers, A/B/multi-message campaigns, duplicate campaigns and unknown revenue do not produce individual-offer comparisons. A leading offer requires three eligible campaigns for each of two contenders and complete history coverage. Discovered codes never enter the owner's approved-code list.
+- Contracts: promotion findings now admit site/history sources and additional incentive kinds. Optional `ReadPage.offerText`, `PageOutcome.offersOnly`, `Known.offerInventory` and the voice reader's body callback are additive. Migration `20261209190349_brand_offer_discovery.sql` retains existing tenant locks, leased worker checks, grants and RLS; no table, provider key or dependency is added. Confirm the migration number against main again before merge. Existing Site reader prompt remains registered; its execution guide now explains the separate code extraction.
+- Verification: TypeScript, changed-file ESLint, formatting and a production webpack build passed. The initial targeted run passed 497 checks with one old model-outage expectation; the corrected logo/UI follow-up passed twelve. The currency/history/schema follow-up passed fifty. The broad rerun recorded 6,183 passes, thirty-eight skips and three failures: two currency assertions ran during the currency edit and passed in the final-code rerun; the existing Settings team-role assertion also passed when rechecked separately. Final recheck/build results are appended below. Twenty-nine database assertions cover worker-only writes, same-site/read-URL evidence, tenant isolation, partial website/history preservation and sent-message provenance; they cannot run here because PostgreSQL/Docker is unavailable and remain a hosted release gate.
+- Limits: this reads fetched HTML and image descriptions, not promotions injected later by third-party JavaScript; historical offers may have ended. No source is declared current or usable merely because it was observed. No real inference, live provider mutation, customer subscription or email send was performed.
+- Publication: automatic approval review rejected the GitHub push because publishing to the external repository was not explicitly authorized. The local implementation commit is retained. No alternative publishing route was attempted, no PR exists and production is unchanged. Explicit push/deploy approval has been requested; database CI and signed-in live verification must pass before release.
+
+BRAND-OFFERS-001 final local verification: all thirty-four final currency, source/schema, comparison, email-content and Settings rechecks passed. The Settings failure reproduced only in the broader concurrent run; no unrelated Settings code was changed. Final production webpack build, TypeScript and touched-file lint/format checks passed. The twenty-nine database tests and live visual/data refresh checks remain unrun until release access is authorized. Approval is still pending; publishing was not retried.
+
 ### 2026-12-10 — AUD-ACTIONS-002 — Segment campaign actions and list cleanup
 
 - Owner requested a user-friendly segments page with Find campaign / Create campaign actions and suppression to help reduce Klaviyo billing. Branch: `codex/segment-campaign-actions`. Owns the audience workspace and intent resolver, narrow campaign-route/planner/finder integration, styles, tests and these task notes.
@@ -6130,3 +6151,5 @@ POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658
 - Deployment remains pending explicit owner authorization, as required by AGENTS.md.
 
 AUD-ACTIONS-002 final interaction refinement: removed the extra acknowledgement checkbox before opening Klaviyo. The handoff itself is read-only; Klaviyo provides the actual suppression confirmation. Sample/non-owner restrictions, impact summary and final-review guidance remain.
+
+BRAND-OFFERS-001 release authorization (10 December 2026): the owner explicitly directed continuing after the publishing approval question. Push to raman-cmyk/grey-retention and deployment after passing release checks are authorized.

@@ -13,6 +13,8 @@ export type ReadPage = {
   description: string
   language: string
   text: string
+  /** A larger visible-text extract for code-only offer discovery. */
+  offerText?: string
   links: { href: string; text: string }[]
   /**
    * The words of its quotations (REL-ONB2 part d: someone quoted, never a
@@ -25,7 +27,7 @@ export type ReadPage = {
 /** Most characters of text kept per page (the agent reads at most this). */
 export const maxPageText = 12_000
 /** Most pages read per site, the home page included. */
-export const maxPages = 8
+export const maxPages = 12
 
 type Node = T.ChildNode | T.ParentNode
 const isElement = (n: Node): n is T.Element => 'tagName' in n
@@ -98,6 +100,7 @@ export function readPage(
   let language = 'en'
   const parts: string[] = []
   const links: ReadPage['links'] = []
+  const imageWords: string[] = []
   // Where each quotation's words are among the parts, as the walk finds them.
   const quoted: [number, number][] = []
   // The title and description come from the page's head only (an icon's
@@ -125,6 +128,16 @@ export function readPage(
         continue
       }
       if (!isElement(c) || unseen.has(c.tagName) || hidden(c)) continue
+      if (
+        c.tagName === 'img' &&
+        !['width', 'height'].some(
+          (k) => /^\d+$/.test(attr(c, k) ?? '') && Number(attr(c, k)) <= 3
+        )
+      ) {
+        const alt = fold(attr(c, 'alt') ?? '')
+        if (alt && alt.length <= 300 && imageWords.length < 100)
+          imageWords.push(alt)
+      }
       const quotation =
         c.tagName === 'blockquote' ||
         c.tagName === 'q' ||
@@ -142,13 +155,16 @@ export function readPage(
   }
   head(doc)
   walk(doc)
-  const text = parts
+  const visible = parts
     .join('')
     .split('\n')
     .map(fold)
     .filter(Boolean)
     .join('\n')
-    .slice(0, maxPageText)
+  const text = visible.slice(0, maxPageText)
+  const offerText = [visible.slice(0, 60_000), ...imageWords]
+    .join('\n')
+    .slice(0, 90_000)
   // A quotation's words as the page's text holds them (no space added
   // between its child nodes: "sc<b>arf</b>" is "scarf").
   const quotes = quoted
@@ -162,7 +178,17 @@ export function readPage(
         .join(' ')
     )
     .filter(Boolean)
-  return { url, kind, title, description, language, text, links, quotes }
+  return {
+    url,
+    kind,
+    title,
+    description,
+    language,
+    text,
+    offerText,
+    links,
+    quotes
+  }
 }
 
 /** A figure with a caption: a quotation and who said it, or a captioned picture. */
@@ -204,7 +230,14 @@ export function pagesToRead(
     try {
       if (link.href.length > 400) return []
       const url = new URL(link.href, home.url)
-      if (url.protocol !== 'https:' || !hosts.has(url.hostname)) return []
+      if (
+        url.protocol !== 'https:' ||
+        !hosts.has(url.hostname) ||
+        url.username ||
+        url.password ||
+        url.port
+      )
+        return []
       url.hash = ''
       return [{ url, text: link.text }]
     } catch {
@@ -222,6 +255,22 @@ export function pagesToRead(
       (c) => rule.path.test(c.url.pathname) || rule.words.test(c.text)
     )
     if (match) take(match.url, rule.kind)
+  }
+  // Read distinct incentive pages, not coupon redemption, checkout or account
+  // URLs. The links must actually exist on the store; no guessed routes.
+  let offers = 0
+  for (const c of candidates) {
+    if (offers >= 5) break
+    if (!/^\/(?:pages|collections)\//i.test(c.url.pathname)) continue
+    if (
+      !/\b(?:sale|sales|deals?|offers?|bundles?|rewards?|loyalty|referral|subscriptions?|subscribe|welcome)\b/i.test(
+        c.url.pathname.replace(/[-_/]/g, ' ') + ' ' + c.text
+      )
+    )
+      continue
+    const before = found.length
+    take(c.url, 'offers')
+    if (found.length > before) offers++
   }
   let products = 0
   for (const c of candidates)

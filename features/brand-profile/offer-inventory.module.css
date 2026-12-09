@@ -1,0 +1,133 @@
+.inventory {
+  margin-block: var(--space-6);
+}
+.toolbar,
+.filters,
+.offer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.toolbar {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+.filters input,
+.filters select {
+  background: var(--mist);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.filters input:focus-visible,
+.filters select:focus-visible,
+.inventory summary:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 3px;
+}
+.verdict,
+.empty,
+.method {
+  color: var(--stone);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.verdict {
+  margin-bottom: var(--space-4);
+}
+.verdict strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+.scroll {
+  overflow: auto;
+  max-height: min(640px, 70vh);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+.table th {
+  position: sticky;
+  top: 0;
+  background: var(--white);
+  color: var(--stone);
+  font-weight: 500;
+  padding: 12px 16px 12px 0;
+  white-space: nowrap;
+}
+.table td {
+  vertical-align: top;
+  border-top: 1px solid var(--line, #e3e6e2);
+  padding: 20px 20px 20px 0;
+  font-variant-numeric: tabular-nums;
+}
+.table th:first-child {
+  width: 47%;
+}
+.table th:nth-child(n + 3),
+.table td:nth-child(n + 3) {
+  text-align: right;
+  white-space: nowrap;
+}
+.table p {
+  margin-top: 6px;
+  color: var(--stone);
+  line-height: 1.5;
+  max-width: 560px;
+  overflow-wrap: anywhere;
+}
+.offer strong {
+  font-weight: 600;
+}
+.leading {
+  color: var(--forest);
+  font-size: 12px;
+  font-weight: 600;
+}
+.code {
+  display: block;
+  margin-top: 6px;
+}
+.inventory summary {
+  cursor: pointer;
+  color: var(--forest);
+  margin-top: 8px;
+  width: fit-content;
+}
+.details {
+  padding-block: 8px;
+}
+.details a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.method {
+  margin-top: var(--space-4);
+  max-width: 760px;
+}
+.method p {
+  margin-top: 8px;
+}
+.empty {
+  padding-block: var(--space-4);
+}
+@media (max-width: 760px) {
+  .filters {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .filters input {
+    min-width: 0;
+    flex: 1;
+  }
+  .table {
+    min-width: 690px;
+  }
+}
