@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Segment campaign workspace
+
+| Task            | Owner | Status | Scope                                                                                              |
+| --------------- | ----- | ------ | -------------------------------------------------------------------------------------------------- |
+| AUD-ACTIONS-002 | Codex | review | Compact segments, audience-aware campaign finding/creation and explicit Klaviyo suppression review |
+
 ## Published privacy policy
 
 | Task            | Owner       | Status | Scope                                                                                                                        |
@@ -6083,3 +6089,14 @@ POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658
 - Owner rejected the illustrated sci-fi loader and requested minimal, modern design. Removed the entire email-processing scene and replaced it with the existing 40px GROS mark, a 48px hairline activity track and one muted status line. The page canvas stays open; the shared member/admin/account coverage is preserved.
 - A single 1.8-second line movement indicates pending work. Reduced motion keeps the indicator stationary. No artificial wait, percentages, new dependency or network request is introduced. The current direction supersedes LOAD-002 artwork in DESIGN_RULES.md.
 - Verification: all 63 shared shell/loading checks passed. TypeScript, scoped lint and hosted checks follow; live review remains pending publication.
+
+### 2026-12-10 — AUD-ACTIONS-002 — Segment campaign actions and list cleanup
+
+- Owner requested a user-friendly segments page with Find campaign / Create campaign actions and suppression to help reduce Klaviyo billing. Branch: `codex/segment-campaign-actions`. Owns the audience workspace and intent resolver, narrow campaign-route/planner/finder integration, styles, tests and these task notes.
+- Replaced explanatory walls with searchable compact audience rows, on-demand rules and three views: Send a campaign, List cleanup and Saved audiences. Real saved counts, estimated ideas, inactive segments, starred status, unavailable reads and sample data remain distinct. The finder searches existing authorized competitor designs without a model call and retains the audience and selected reference in the campaign URL and conversation context.
+- Contract: optional `CampaignOpening.audience`, resolved server-side from the authenticated tenant's stored insights by exact segment ID or supported idea key. Missing, malformed, unavailable, inactive and zero-sized saved selections block the planner instead of silently choosing a different audience. This carries planning intent; existing recipient resolution, approval and delivery checks remain authoritative. It does not create a Klaviyo segment merely by clicking Create campaign.
+- Cleanup separates inactive candidates from temporary promotional exclusions. Suppression review explains account-wide marketing-email impact, retained history, current-member scope and plan-dependent savings. Final rule/profile review and suppression confirmation take place in Klaviyo, including its native inactive-only option when available. Direct bulk-suppression API execution is not enabled by this change. No profile mutation, provider write allowlist/scope change, migration, new prompt, paid AI call or dependency. Sample data and non-owner roles cannot open the live suppression handoff from the review.
+- Verification: All 107 focused audience/campaign/prompt-inventory tests passed for the final implementation. Prompt discovery exceeded its default five-second timeout under host load; its isolated CLI rerun with a 20-second timeout passed all five checks. The initial full TypeScript check passed; a strict source check of all changed runtime entries and their transitive imports also passed for the final code, using only a temporary config. Touched-file ESLint and whitespace checks passed. Rendered browser checks passed at 1440px, 1080px and 375px, including dialog Escape and no horizontal overflow. The production bundle compiled, but full build verification and the broad unit run were interrupted by host memory limits. The broad run also observed the documented TCP-dependent photo-test timeout and an HTML nesting stress timeout in untouched files; the isolated HTML rerun passed all 21 checks with the longer CLI timeout. No compiler, test, lint or build gate is disabled, and no shared configuration changes are included. No real profile suppression, email send, remote push or deployment performed.
+- Deployment remains pending explicit owner authorization, as required by AGENTS.md.
+
+AUD-ACTIONS-002 final interaction refinement: removed the extra acknowledgement checkbox before opening Klaviyo. The handoff itself is read-only; Klaviyo provides the actual suppression confirmation. Sample/non-owner restrictions, impact summary and final-review guidance remain.

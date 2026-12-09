@@ -1,3 +1,4 @@
+import '@/app/styles/campaigns.css'
 import type { Metadata } from 'next'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { readCustomerInsightsSoon } from '@/features/audiences/insights-live'

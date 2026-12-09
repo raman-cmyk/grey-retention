@@ -3,6 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() })
+}))
+vi.mock('@/features/campaign-workspace/design-search', () => ({
+  searchCampaignDesigns: vi.fn().mockResolvedValue({ items: [], error: null })
+}))
 const mocks = vi.hoisted(() => ({
   klaviyoData: vi.fn(),
   env: { ADAPTER_MODE: 'fake' as 'fake' | 'real' },
@@ -196,27 +202,32 @@ describe('Audiences screen (AUD-INSIGHTS-001)', () => {
     expect(screen.getByText(/Sample data, made up/)).toBeVisible()
   })
 
-  it('shows segment ideas with their reasons and sizes, and never offers to create them', () => {
+  it('offers campaign actions and hides rules until requested', async () => {
     render(<AudiencesScreen view={live()} owner tab="segments" now={now} />)
     expect(
-      screen.getByRole('heading', { name: 'Segments worth trying' })
-    ).toBeVisible()
-    expect(
-      screen.getByRole('heading', { name: 'Segments to leave out' })
+      screen.getByRole('region', { name: 'Campaign audiences' })
     ).toBeVisible()
     expect(
       screen.getByRole('heading', { name: 'Due for a second order' })
     ).toBeVisible()
-    expect(screen.getAllByText(/^Who: /).length).toBeGreaterThan(3)
     expect(
-      screen.getAllByText(/fewer emails each campaign/).length
-    ).toBeGreaterThan(0)
-    expect(screen.getByText('Newsletter')).toBeVisible()
-    expect(screen.queryByRole('button', { name: /create/i })).toBeNull()
+      screen.getByRole('link', {
+        name: 'Create campaign for Due for a second order'
+      })
+    ).toHaveAttribute('href', '/plan?mode=single&audience=idea%3Adue_second')
+    expect(
+      screen.getByRole('button', {
+        name: 'Find campaign for Due for a second order'
+      })
+    ).toBeVisible()
     expect(screen.getByRole('link', { name: 'Segments' })).toHaveAttribute(
       'aria-current',
       'page'
     )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Saved audiences' })
+    )
+    expect(screen.getByText('Newsletter')).toBeVisible()
   })
 
   it('opens the tab the address names, Customers for anything else', () => {
@@ -226,7 +237,7 @@ describe('Audiences screen (AUD-INSIGHTS-001)', () => {
     expect(audienceTab(undefined)).toBe('customers')
   })
 
-  it('says when a store has no orders, and still shows its segments', () => {
+  it('says when a store has no orders, and still shows its segments', async () => {
     const view: AudiencesView = {
       state: 'ready',
       sample: false,
@@ -253,6 +264,9 @@ describe('Audiences screen (AUD-INSIGHTS-001)', () => {
     ).toBeVisible()
     cleanup()
     render(<AudiencesScreen view={view} owner tab="segments" now={now} />)
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Saved audiences' })
+    )
     expect(screen.getByText('Everyone')).toBeVisible()
     expect(screen.getByText('No lists in Klaviyo yet.')).toBeVisible()
   })
