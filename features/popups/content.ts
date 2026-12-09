@@ -59,6 +59,7 @@ export type PopupList = {
 }
 
 export type DisplayRules = {
+  mode?: 'ai' | 'manual'
   delaySeconds: number
   devices: 'all' | 'desktop' | 'mobile'
   include: string[]
@@ -167,6 +168,7 @@ const path = z
   )
 
 const displaySchema = z.object({
+  mode: z.enum(['ai', 'manual']).optional(),
   delaySeconds: z.coerce.number().int().min(0).max(120),
   devices: z.enum(['all', 'desktop', 'mobile']),
   include: z.array(path).max(20),

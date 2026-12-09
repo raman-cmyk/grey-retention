@@ -41,9 +41,10 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## Popup studio
 
-| Task           | Owner | Status | Scope                                                                                                      |
-| -------------- | ----- | ------ | ---------------------------------------------------------------------------------------------------------- |
-| POP-STUDIO-002 | Codex | review | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness |
+| Task           | Owner | Status      | Scope                                                                                                                |
+| -------------- | ----- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| POP-STUDIO-003 | Codex | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations. |
+| POP-STUDIO-002 | Codex | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness           |
 
 ## Page-title cleanup
 
@@ -6008,6 +6009,15 @@ GROS-PROMPTS-002 integration: retained the current Meta account reader release, 
 POP-STUDIO-002 live follow-up: #759 merged as c67ab76f17927dba69b746ab504146579488062c and production deployed successfully. Live tabs, teaser settings, preview and layout were verified. A reversible AI edit exposed that the initial action passed a member client to service-only metering/logging RPCs; corrected by creating the existing server client only after role, tenant, resource and revision checks, and using it solely for AI memory/metering/logging. Added a regression that proves the budget reservation uses that client and that staff/missing resources cannot reach it. Also fit the workspace to a 702px laptop viewport and exposed the question-step headline in manual settings. 165 focused tests, TypeScript and ESLint pass; production build and live retest follow. No popup publication or customer subscription is performed.
 
 POP-STUDIO-002 live verification: server-only metering fix deployed as 98894ff66ead7d3a911871e86f74058ef5cd8249. A real Gemini edit changed only the requested teaser text and Undo restored it; the agent run recorded an ok verdict and usage. Composer fits the 1084×702 viewport with no horizontal overflow. Final step checks found startup events resetting the selected preview step; now ignore them until the iframe readiness handshake, resetting readiness on each frame attachment. Added frame lifecycle regressions and updated the remaining POP-002 Live-switch assertion to the actual publish-review flow. The broad Browser run passed 159 tests before failing on that obsolete assertion; its remaining serial popup cases were skipped. A rerun follows the test correction. No popup publication or visitor subscription occurred.
+
+### 2026-12-09 — POP-STUDIO-003 — Popup editor redesign and display control
+
+- Status: review. Owner requested a major Alia-informed editor redesign, Make changes instead of Ask GROS, and Let AI optimize / Manual control in Display. Owns popup editor/preview/settings, the display agent and its existing server-action integration, prompt registry/guide/fallback label, popup tests and task notes.
+- Implemented: left editing panel, a large height-aware preview canvas, compact desktop/mobile controls, selected-step details and keyboard-accessible tool tabs. The complete 960px/375px preview fits both dimensions. Manual control exposes timing and both frequency settings without duplicate Advanced fields. AI mode makes one explicit, budgeted recommendation from brand context and shows the resulting fixed rules; modes round-trip through existing JSON content. Existing records remain manual with unchanged values.
+- Contract: optional DisplayRules.mode (ai/manual), no migration. editPopup accepts an optional edit/display intent. The separately registered popup-display-optimizer uses the versioned runtime, brand memory, authorization and budget ledger. Code rejects any optimizer patch outside delaySeconds, dismissDays and submitDays. It cannot change targeting, offer, consent, content, list or publish. Continuous visitor-level learning/adaptive timing is not implemented or claimed. Switching modes itself never spends AI. No dependency or configuration change.
+- Verification: production webpack build with TypeScript passed; focused popup/admin prompt checks passed (175 tests), followed by 10 preview/server-action checks including height fitting, display scope expansion and numeric rejection. Touched-file lint/format and diff checks passed. Broader suite passed: 6,147 tests, with 38 gated skips, excluding the previously documented TCP-dependent photos test. Latest-main reference/prompt integration passed 87 tests (3 gated skips). Browser coverage checks that mode survives a database save/reload without invoking paid AI. No live paid inference, form publication or visitor subscription performed. Hosted preview and live visual checks remain pending.
+
+POP-STUDIO-003 release authorization: the owner explicitly requested pushing the prepared redesign to the live app. Hosted verify and Vercel preview passed; the Browser run passed 165 journeys before exposing a mobile header defect (the flexible identity row allowed the name input to collapse beside the actions). The narrow-screen identity now takes a full row and the name uses the remaining row width. This preserves name editing on both sizes. Release checks and live verification follow.
 
 ### 2026-12-09 — IMG-CUT-002 — The product hero shows the product's cut-out
 

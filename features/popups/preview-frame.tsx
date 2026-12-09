@@ -10,6 +10,7 @@ import {
 import { z } from 'zod'
 import { cn } from '@/lib/utils'
 import { frameSandbox } from './render'
+import styles from './editor.module.css'
 
 /**
  * POP-001: a popup preview in GROS. The popup document runs in a frame
@@ -88,6 +89,7 @@ export function PreviewFrame({
   onEvent,
   simulate = 'received',
   fit = false,
+  fill = false,
   previewStep,
   onStepChange
 }: {
@@ -102,6 +104,8 @@ export function PreviewFrame({
   simulate?: SimulatedResult
   /** Shrink the real layout to the width available (a side column). */
   fit?: boolean
+  /** Fit both dimensions in the studio; other preview consumers keep their height. */
+  fill?: boolean
   previewStep?: 'game' | 'ask' | 'signup' | 'success'
   onStepChange?: (step: string) => void
 }) {
@@ -113,15 +117,19 @@ export function PreviewFrame({
   const frame = useRef<HTMLIFrameElement>(null)
   const room = useRef<HTMLDivElement>(null)
   const [roomWidth, setRoomWidth] = useState(0)
+  const [roomHeight, setRoomHeight] = useState(0)
   useLayoutEffect(() => {
     if (!fit || !room.current) return
     const el = room.current
-    const measure = () => setRoomWidth(el.clientWidth)
+    const measure = () => {
+      setRoomWidth(el.clientWidth)
+      setRoomHeight(el.clientHeight)
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [fit])
+  }, [fit, fill])
   // Read through refs so the listener is not re-attached on every change.
   const readyRef = useRef(false)
   useLayoutEffect(() => {
@@ -206,7 +214,14 @@ export function PreviewFrame({
 
   // The layout's own size, and how much of it fits the room (`fit`).
   const size = device === 'desktop' ? { w: 960, h: 640 } : { w: 375, h: 720 }
-  const scale = fit && roomWidth > 0 ? Math.min(1, roomWidth / size.w) : 1
+  const scale =
+    fit && roomWidth > 0
+      ? Math.min(
+          1,
+          roomWidth / size.w,
+          fill && roomHeight > 0 ? roomHeight / size.h : 1
+        )
+      : 1
   const outer = fit
     ? { width: size.w * scale, height: size.h * scale }
     : device === 'desktop'
@@ -217,9 +232,17 @@ export function PreviewFrame({
     : { width: '100%', height: '100%' }
 
   return (
-    <div className="flex flex-col gap-[var(--space-3)]">
+    <div
+      className={
+        fill ? styles.previewFill : 'flex flex-col gap-[var(--space-3)]'
+      }
+    >
       <div
-        className="flex flex-wrap items-center gap-[var(--space-2)]"
+        className={
+          fill
+            ? styles.previewToolbar
+            : 'flex flex-wrap items-center gap-[var(--space-2)]'
+        }
         role="group"
         aria-label="Preview size"
       >
@@ -262,7 +285,9 @@ export function PreviewFrame({
       <div
         ref={room}
         className={cn(
-          'flex justify-center rounded-[var(--radius-md)]',
+          fill
+            ? styles.previewRoom
+            : 'flex justify-center rounded-[var(--radius-md)]',
           fit
             ? 'overflow-hidden'
             : 'overflow-x-auto bg-[var(--mist)] p-[var(--space-4)]'
