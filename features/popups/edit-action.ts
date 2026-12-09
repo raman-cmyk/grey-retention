@@ -18,9 +18,16 @@ import { readBrandPopup, readBrandInputs } from './data'
 import { parseContent, type PopupContent } from './content'
 import { applyPopupEdit, popupEditorAgent } from './edit-agent'
 import { popupDisplayAgent, displayOnlyPatch } from './display-agent'
+import {
+  popupOptimizationAgent,
+  optimizationAreas,
+  optimizationOnlyPatch,
+  type OptimizationArea
+} from './optimization-agent'
 
 const inputSchema = z.object({
-  intent: z.enum(['edit', 'display']).default('edit'),
+  intent: z.enum(['edit', 'display', 'optimize']).default('edit'),
+  areas: z.array(z.enum(optimizationAreas)).min(1).max(4).optional(),
   id: z.uuid(),
   expected: z.number().int().min(1),
   request: z.string().trim().min(1).max(2000),
@@ -39,7 +46,8 @@ const inputSchema = z.object({
 
 /** Propose against the owner's current local draft. Saving remains explicit. */
 export async function editPopup(input: {
-  intent?: 'edit' | 'display'
+  intent?: 'edit' | 'display' | 'optimize'
+  areas?: OptimizationArea[]
   id: string
   expected: number
   request: string
@@ -53,6 +61,8 @@ export async function editPopup(input: {
   const valid = inputSchema.safeParse(input)
   if (!valid.success)
     return { error: 'Describe the change in up to 2,000 characters.' }
+  if (valid.data.intent === 'optimize' && !valid.data.areas?.length)
+    return { error: 'Choose what to optimize first.' }
   if ((JSON.stringify(valid.data.content) ?? '').length > 50000)
     return { error: 'This draft is too large to edit.' }
   const db = await createClient()
@@ -68,7 +78,7 @@ export async function editPopup(input: {
   if (!setup.ready || setup.provider === 'fake')
     return {
       error:
-        'AI editing is not connected. You can still edit each step in Edit details.'
+        'AI editing is not connected. Use the text, photo and setup tools in chat.'
     }
   const [brand, photos, fonts] = await Promise.all([
     readBrandInputs(db, context.tenantId, context),
@@ -102,12 +112,17 @@ export async function editPopup(input: {
     if (!service)
       return {
         error:
-          'AI editing is temporarily unavailable. You can still edit in Edit details.'
+          'AI editing is temporarily unavailable. Use the tools in chat to keep editing.'
       }
     const result = await runAgent(
-      valid.data.intent === 'display' ? popupDisplayAgent : popupEditorAgent,
+      valid.data.intent === 'display'
+        ? popupDisplayAgent
+        : valid.data.intent === 'optimize'
+          ? popupOptimizationAgent
+          : popupEditorAgent,
       {
         request: valid.data.request,
+        areas: valid.data.areas,
         history: valid.data.history,
         step: valid.data.step,
         content: draft.content,
@@ -136,13 +151,21 @@ export async function editPopup(input: {
       return {
         error:
           !result.ok && result.code === 'cap_reached'
-            ? 'Your AI allowance is used up. You can still edit in Edit details.'
+            ? 'Your AI allowance is used up. Use the tools in chat to keep editing.'
             : 'The AI could not finish this edit. Your popup has not changed. Try again.'
       }
     if (valid.data.intent === 'display' && !displayOnlyPatch(result.output))
       return {
         error:
           'The display recommendation was not usable. Your settings have not changed.'
+      }
+    if (
+      valid.data.intent === 'optimize' &&
+      !optimizationOnlyPatch(result.output, valid.data.areas!)
+    )
+      return {
+        error:
+          'The alternative changed settings outside your selection. Your popup has not changed.'
       }
     return applyPopupEdit(draft.content, result.output, assets)
   } catch {

@@ -1,28 +1,89 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, PencilLine, Undo2 } from 'lucide-react'
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
+import {
+  ArrowUp,
+  ImagePlus,
+  MessageSquare,
+  Palette,
+  Settings2,
+  Tag,
+  Type,
+  Undo2,
+  X
+} from 'lucide-react'
 import { editPopup } from './edit-action'
 import type { PopupContent } from './content'
 import styles from './editor.module.css'
 
-type Message = { role: 'user' | 'assistant'; text: string }
+export type ChatTool = 'text' | 'photo' | 'offer' | 'style' | 'setup'
+export type PopupChatHandle = { openTool: (tool: ChatTool) => void }
+type Message = { role: 'user' | 'assistant'; text: string; tool?: ChatTool }
+const toolLabels: Record<ChatTool, string> = {
+  text: 'Edit text',
+  photo: 'Change image',
+  offer: 'Choose offer',
+  style: 'Brand style',
+  setup: 'Signup setup'
+}
 
-export function PopupChat({
-  id,
-  revision,
-  content,
-  step,
-  disabled,
-  onChange
-}: {
-  id: string
-  revision: number
-  content: PopupContent
-  step: string
-  disabled: boolean
-  onChange: (content: PopupContent) => void
-}) {
+/** Deterministic tool requests open controls immediately without spending AI. */
+export function popupChatTool(request: string): ChatTool | null {
+  if (
+    /\b(change|replace|swap|choose|pick|upload|add|remove|edit|update)\b.*\b(photo|image|picture|logo)\b/i.test(
+      request
+    )
+  )
+    return 'photo'
+  if (
+    /\b(choose|change|edit|update)\b.*\b(offer|discount|coupon)\b/i.test(
+      request
+    )
+  )
+    return 'offer'
+  if (
+    /\b(privacy|consent|klaviyo list|signup setup|publishing setup)\b/i.test(
+      request
+    )
+  )
+    return 'setup'
+  if (
+    /^(edit text|edit words|text settings|teaser settings|edit teaser)$/i.test(
+      request.trim()
+    )
+  )
+    return 'text'
+  if (
+    /^(brand style|style settings|change fonts|change colours|change colors)$/i.test(
+      request.trim()
+    )
+  )
+    return 'style'
+  return null
+}
+
+export const PopupChat = forwardRef<
+  PopupChatHandle,
+  {
+    id: string
+    revision: number
+    content: PopupContent
+    step: string
+    disabled: boolean
+    renderTool: (tool: ChatTool) => ReactNode
+    onChange: (content: PopupContent) => void
+  }
+>(function PopupChat(
+  { id, revision, content, step, disabled, renderTool, onChange },
+  ref
+) {
   const [messages, setMessages] = useState<Message[]>([])
   const [request, setRequest] = useState('')
   const [busy, setBusy] = useState(false)
@@ -31,27 +92,55 @@ export function PopupChat({
     after: string
   } | null>(null)
   const latest = useRef(content)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const conversation = useRef<HTMLDivElement>(null)
+  const mounted = useRef(true)
   useEffect(() => {
     latest.current = content
   }, [content])
-  const input = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useEffect(() => {
+    conversation.current?.scrollTo?.({ top: conversation.current.scrollHeight })
+  }, [messages, busy])
+  const openTool = (tool: ChatTool) => {
+    setMessages((all) => [
+      ...all.map((m) => ({ ...m, tool: undefined })),
+      { role: 'assistant', text: toolLabels[tool], tool }
+    ])
+  }
+  useImperativeHandle(ref, () => ({ openTool }))
   const send = async () => {
     if (busy || disabled || !request.trim()) return
     const asked = request.trim()
+    const tool = popupChatTool(asked)
+    setRequest('')
+    if (tool) {
+      setMessages((all) => [
+        ...all.map((m) => ({ ...m, tool: undefined })),
+        { role: 'user', text: asked },
+        { role: 'assistant', text: toolLabels[tool], tool }
+      ])
+      return
+    }
     const before = content
     const fingerprint = JSON.stringify(before)
     setMessages((m) => [...m, { role: 'user', text: asked }])
-    setRequest('')
     setBusy(true)
     try {
       const result = await editPopup({
         id,
         expected: revision,
         request: asked,
-        history: messages.slice(-8),
+        history: messages.slice(-8).map(({ role, text }) => ({ role, text })),
         step,
         content: before
       })
+      if (!mounted.current) return
       if (JSON.stringify(latest.current) !== fingerprint) {
         setMessages((m) => [
           ...m,
@@ -74,16 +163,19 @@ export function PopupChat({
         }
       ])
     } catch {
-      setMessages((m) => [
-        ...m,
-        {
-          role: 'assistant',
-          text: 'The edit could not finish. Your popup has not changed. Try again.'
-        }
-      ])
+      if (mounted.current)
+        setMessages((m) => [
+          ...m,
+          {
+            role: 'assistant',
+            text: 'The edit could not finish. Your popup has not changed. Try again.'
+          }
+        ])
     } finally {
-      setBusy(false)
-      input.current?.focus()
+      if (mounted.current) {
+        setBusy(false)
+        input.current?.focus()
+      }
     }
   }
   const starters =
@@ -100,6 +192,7 @@ export function PopupChat({
   return (
     <div className={styles.chat}>
       <div
+        ref={conversation}
         className={styles.conversation}
         role="log"
         aria-label="Popup design conversation"
@@ -107,15 +200,14 @@ export function PopupChat({
       >
         {!messages.length ? (
           <div className={styles.chatEmpty}>
-            <PencilLine size={22} strokeWidth={1.5} />
-            <h3>Make changes to your popup</h3>
-            <p>Describe your edit and see it in the preview.</p>
+            <MessageSquare size={22} strokeWidth={1.5} />
+            <h3>What would you change?</h3>
             <div className={styles.starters}>
               {starters.map((text) => (
                 <button
                   key={text}
                   type="button"
-                  disabled={disabled}
+                  disabled={disabled || busy}
                   onClick={() => {
                     setRequest(text)
                     input.current?.focus()
@@ -138,7 +230,29 @@ export function PopupChat({
               <span className="sr-only">
                 {m.role === 'user' ? 'You' : 'Popup editor'}:{' '}
               </span>
-              {m.text}
+              {m.tool ? (
+                <div className={styles.chatTool}>
+                  <div className={styles.toolHeader}>
+                    <strong>{m.text}</strong>
+                    <button
+                      type="button"
+                      aria-label={`Close ${m.text.toLowerCase()}`}
+                      onClick={() =>
+                        setMessages((all) =>
+                          all.map((message, n) =>
+                            n === i ? { ...message, tool: undefined } : message
+                          )
+                        )
+                      }
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                  {renderTool(m.tool)}
+                </div>
+              ) : (
+                m.text
+              )}
             </div>
           ))
         )}
@@ -162,6 +276,32 @@ export function PopupChat({
           Undo last change
         </button>
       ) : null}
+      <div
+        className={styles.chatTools}
+        role="group"
+        aria-label="Popup chat tools"
+      >
+        {(
+          [
+            ['text', 'Text', Type],
+            ['photo', 'Photo', ImagePlus],
+            ['offer', 'Offer', Tag],
+            ['style', 'Style', Palette],
+            ['setup', 'Setup', Settings2]
+          ] as const
+        ).map(([tool, label, Icon]) => (
+          <button
+            key={tool}
+            type="button"
+            aria-label={toolLabels[tool]}
+            disabled={busy}
+            onClick={() => openTool(tool)}
+          >
+            <Icon size={14} />
+            {label}
+          </button>
+        ))}
+      </div>
       <form
         className={styles.composer}
         onSubmit={(e) => {
@@ -178,8 +318,8 @@ export function PopupChat({
           value={request}
           onChange={(e) => setRequest(e.target.value)}
           disabled={disabled || busy}
-          placeholder={`Make changes to ${step === 'ask' ? 'these questions' : `this ${step === 'game' ? 'design' : step}`}…`}
-          rows={3}
+          placeholder="Make changes to your popup…"
+          rows={2}
           maxLength={2000}
           onKeyDown={(e) => {
             if (
@@ -193,7 +333,7 @@ export function PopupChat({
           }}
         />
         <div>
-          <span>Edits use your AI allowance</span>
+          <span>AI edits use your allowance</span>
           <button
             type="submit"
             aria-label="Send popup change"
@@ -205,4 +345,4 @@ export function PopupChat({
       </form>
     </div>
   )
-}
+})

@@ -53,6 +53,29 @@ beforeEach(() => {
   m.setup.mockReturnValue({ ready: true, provider: 'fake' })
 })
 describe('popup AI authorization', () => {
+  it('uses the registered optimization prompt and rejects an unselected patch', async () => {
+    m.setup.mockReturnValue({ ready: true, provider: 'gemini' })
+    const output = {
+      message: 'Clearer button.',
+      values: { submitLabel: 'Join the list' },
+      display: {},
+      design: {},
+      questions: null
+    }
+    m.run.mockResolvedValue({ ok: true, provider: 'gemini', output })
+    expect(
+      await editPopup({ ...request(), intent: 'optimize', areas: ['cta'] })
+    ).toMatchObject({ content: { values: { submitLabel: 'Join the list' } } })
+    expect(m.run.mock.calls[0]![0].name).toBe('popup-optimization-preview')
+    expect(
+      await editPopup({ ...request(), intent: 'optimize', areas: ['headline'] })
+    ).toHaveProperty('error')
+    const calls = m.run.mock.calls.length
+    expect(
+      await editPopup({ ...request(), intent: 'optimize' })
+    ).toHaveProperty('error')
+    expect(m.run.mock.calls.length).toBe(calls)
+  })
   it('routes display recommendations through the registered agent and rejects scope expansion', async () => {
     m.setup.mockReturnValue({ ready: true, provider: 'gemini' })
     const output = {
