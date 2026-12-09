@@ -141,6 +141,6 @@ export async function importAssets(
   if (done.error)
     return { error: 'Files were processed, but import completion needs retry.' }
   return {
-    message: `Import persisted: ${stored} stored, ${duplicates} duplicates, ${failed} failed. Sort each file with Review.`
+    message: `${stored} added · ${duplicates} already saved · ${failed} failed.`
   }
 }

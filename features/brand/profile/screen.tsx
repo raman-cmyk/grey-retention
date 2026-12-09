@@ -1,4 +1,5 @@
 import type { Route } from 'next'
+import { AddImages } from '@/features/brand/assets/add-images'
 import type { ReactNode } from 'react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
@@ -782,6 +783,14 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
   const count = (n: number) => `${number(n)} ${n === 1 ? 'image' : 'images'}`
   return (
     <>
+      <div className="flex justify-end px-[var(--space-2)]">
+        <AddImages />
+      </div>
+      {known.images.own?.length ? (
+        <Section title="Your images">
+          <Gallery images={known.images.own} />
+        </Section>
+      ) : null}
       {parts.map((part) => (
         <Section
           key={part.title}

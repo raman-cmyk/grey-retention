@@ -47,6 +47,7 @@ export type Known = {
   catalog: { live: boolean; syncedAt: string } | null
   products: KnownProduct[]
   images: {
+    own?: KnownImage[]
     product: KnownImage[]
     lifestyle: KnownImage[]
     customer: KnownImage[]
@@ -191,6 +192,7 @@ export function splitProducts(products: readonly KnownProduct[]) {
 export function allImages(known: Known): KnownImage[] {
   const seen = new Set<string>()
   return [
+    ...(known.images.own ?? []),
     ...known.images.product,
     ...known.images.lifestyle,
     ...known.images.customer
