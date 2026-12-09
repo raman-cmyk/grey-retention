@@ -7,6 +7,7 @@ This file is the durable cross-task memory. Every implementation task must updat
 | Task            | Owner | Status | Scope                                                                                              |
 | --------------- | ----- | ------ | -------------------------------------------------------------------------------------------------- |
 | AUD-ACTIONS-002 | Codex | review | Compact segments, audience-aware campaign finding/creation and explicit Klaviyo suppression review |
+| AUD-HOME-001    | Codex | review | Put the Klaviyo list cleanup opportunity on Home and link directly to the review                   |
 
 ## Published privacy policy
 
@@ -6130,3 +6131,12 @@ POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658
 - Deployment remains pending explicit owner authorization, as required by AGENTS.md.
 
 AUD-ACTIONS-002 final interaction refinement: removed the extra acknowledgement checkbox before opening Klaviyo. The handoff itself is read-only; Klaviyo provides the actual suppression confirmation. Sample/non-owner restrictions, impact summary and final-review guidance remain.
+
+### 2026-12-10 — AUD-HOME-001 — List cleanup on Home
+
+- Owner requested a prominent Home entry for the Klaviyo savings opportunity. Home now streams a compact card above Ask GROS from the signed-in tenant's existing audience read model. A live result may show the size of the largest cleanup candidate group. It never adds overlapping group counts or treats candidate size as confirmed billable profiles removed or as dollar savings. Sample and failed reads do not show counts.
+- The action links to `/audiences?tab=segments&view=cleanup`. The existing cleanup view opens directly and its refresh/retry buttons retain the selected view. Unconnected owners can open connection settings. Sample workspaces can preview the cleanup workflow.
+- Home shares Audiences' existing background refresh claim for live workspaces. That claim controls provider reads across both entry points. No schema, provider write, billing change, or suppression action is part of this work.
+- Verification: 100 Home and Audiences tests passed, followed by 18 focused tests after adding direct-view coverage. TypeScript, scoped lint, formatting, and whitespace checks passed. Added the Home-to-cleanup journey to the browser suite. The browser suite was not run locally.
+
+AUD-HOME-001 estimate and release follow-up. The owner explicitly asked for a savings calculation and approved pushing and deploying. Home now compares the entered current and lower Klaviyo Profiles & Email prices using integer cents. It checks the lower plan's profile and monthly send caps against projected usage before showing dollar savings. Quotes are based on the owner's plan figures and expected suppressions. The optional fill reads only active profile usage for an owner with a live connected workspace and an existing key that grants `usage:read`. Missing access falls back to manual entry. US/CAD and other supported billing currencies are selected explicitly. No changes to provider write permissions, pricing, profile suppression, or billing.

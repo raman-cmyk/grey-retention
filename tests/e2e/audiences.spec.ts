@@ -64,6 +64,38 @@ test('AUD-INSIGHTS-001 Audiences asks a new store to connect Klaviyo, then shows
   await expect(page).toHaveURL(/\/settings#klaviyo$/)
   await connectSample(page)
 
+  // The Home card opens the cleanup view directly without presenting sample savings.
+  await page.goto('/home')
+  const savings = page.getByRole('region', { name: 'Lower your Klaviyo bill' })
+  await expect(
+    savings.getByText('Preview list cleanup with sample data.')
+  ).toBeVisible()
+  await savings.getByText('Estimate monthly savings', { exact: true }).click()
+  for (const [label, value] of [
+    ['Current active profiles', '8000'],
+    ['Active profiles to suppress', '3000'],
+    ['Expected monthly email sends', '48000'],
+    ['Current email plan / month', '175'],
+    ['Lower email plan / month', '100'],
+    ['Lower plan profile limit', '5000'],
+    ['Lower plan email send limit', '50000']
+  ] as const)
+    await savings.getByLabel(label, { exact: true }).fill(value)
+  await savings.getByRole('button', { name: 'Calculate savings' }).click()
+  await expect(
+    savings.getByRole('status').filter({ hasText: '$75/mo potential savings' })
+  ).toBeVisible()
+  await savings
+    .getByRole('link', { name: 'Preview list cleanup', exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/audiences\?tab=segments&view=cleanup$/)
+  await expect(
+    page.getByRole('button', { name: 'List cleanup', exact: true })
+  ).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    page.getByRole('heading', { name: 'Review for suppression' })
+  ).toBeVisible()
+
   // AUD-INSIGHTS-001: the customers first, said plainly to be sample data.
   await page.goto('/audiences')
   const customers = page.getByRole('region', { name: 'Your customers' })

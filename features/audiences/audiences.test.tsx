@@ -230,6 +230,24 @@ describe('Audiences screen (AUD-INSIGHTS-001)', () => {
     expect(screen.getByText('Newsletter')).toBeVisible()
   })
 
+  it('opens list cleanup directly when requested from Home', () => {
+    render(
+      <AudiencesScreen
+        view={sampleView(now)}
+        owner
+        tab="segments"
+        openCleanup
+        now={now}
+      />
+    )
+    expect(
+      screen.getByRole('button', { name: 'List cleanup' })
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      screen.getByRole('heading', { name: 'Review for suppression' })
+    ).toBeVisible()
+  })
+
   it('opens the tab the address names, Customers for anything else', () => {
     expect(audienceTab('segments')).toBe('segments')
     expect(audienceTab(['segments'])).toBe('segments')
