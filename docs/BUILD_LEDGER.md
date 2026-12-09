@@ -52,6 +52,12 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS | Codex | review | Remove redundant visible page headings from Campaigns and Competitors while retaining accessible page names and navigation. |
 
+## Branded loading screens
+
+| Task          | Owner | Status | Scope                                                                                                    |
+| ------------- | ----- | ------ | -------------------------------------------------------------------------------------------------------- |
+| GROS-LOAD-002 | Codex | review | Replace plain loading cards with a shared GROS email-processing illustration and reduced-motion support. |
+
 ## Competitor page copy
 
 | Task         | Owner | Status | Scope                                                                                             |
@@ -6045,3 +6051,9 @@ INS-OFFERS-004 release authorization: the owner explicitly approved pushing and 
 - Verification: all 131 focused Inspiration checks passed, including search/brand navigation, format links, full-collection access, source previews and recovery. TypeScript, lint and hosted release checks follow. No migration, prompt, paid AI call, provider setup or send.
 
 POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658e91714 and Vercel production succeeded. The signed-in 1075x702 screen confirmed new wording and display controls, but exposed CSS Grid using the preview column’s automatic minimum height: its 622px content exceeded the 514px workspace and hid the footer/composer. Give the visual grid item min-height:0 and overflow:hidden so the existing height-aware frame can measure its constrained space. Browser regression asserts preview-column bounds stay within the workspace and the name retains useful editable width. No content, targeting, provider or AI-spend change.
+
+### 2026-12-09 — GROS-LOAD-002 — Branded sci-fi loading illustration
+
+- Replaced plain loading cards with a custom SVG email-processing assembly: offset sheets, the actual GROS mark, routed signal fragments, registration brackets and a lime scan. Member routes, Klaviyo detail routes, admin routes and focused account loading reuse the same server-rendered component. Navigation remains available and each caller supplies its existing single status message.
+- Motion exists only while the genuine loading fallback is mounted. Reduced motion renders a static composition; forced colors use system colors for the frame and paths. No simulated percentage, invented model activity, artificial wait, timer, image/model request or dependency is added. The owner’s sci-fi loading direction is recorded as a narrow exception to the prior general motion rules.
+- Verification: artwork was rendered from the actual SVG component for visual inspection. Targeted shell/loading/Inspiration checks, TypeScript and scoped lint were run; final hosted checks and live fallback verification follow. Existing streamed-page landmark and polite announcement checks are preserved.

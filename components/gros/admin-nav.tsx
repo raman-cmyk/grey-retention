@@ -21,7 +21,7 @@ import {
 import type { ReactNode } from 'react'
 import { signOut } from '@/features/auth/presentation/actions'
 import { cn } from '@/lib/utils'
-import { Card } from './card'
+import { LoadingSignal } from './loading-signal'
 import { grosRoot } from './font'
 import { Mark } from './mark'
 
@@ -308,7 +308,7 @@ export function AdminPage({
 
 /**
  * An admin page while its data is read (a route's `loading.tsx`): the
- * sidebar at once and one card saying what opens. No `<main>`: the page
+ * sidebar at once and the GROS pending illustration. No `<main>`: the page
  * alone holds the one `main#main-content`.
  */
 export function AdminLoadingPage({
@@ -322,13 +322,7 @@ export function AdminLoadingPage({
 }) {
   return (
     <AdminFrame current={current} title={title}>
-      <div aria-busy="true" className="flex flex-col gap-[var(--space-5)]">
-        <Card>
-          <p aria-live="polite" className="type-heading">
-            {words}
-          </p>
-        </Card>
-      </div>
+      <LoadingSignal words={words} />
     </AdminFrame>
   )
 }
