@@ -42,7 +42,7 @@ The owner explicitly confirmed the opening animation list was a list of unwanted
 
 ## Loading-screen direction
 
-On 9 December 2026 the owner requested a creative sci-fi/AI loading screen. For this pending state, use the custom GROS email-processing illustration with restrained signal/scan motion and a static reduced-motion version. Keep the rest of the motion rules in force. Do not hold navigation for an animation, simulate progress percentages or announce invented AI tasks.
+The owner refined the loading direction on 9 December 2026: **minimal and modern**. The illustrated sci-fi design was rejected. Use a compact GROS mark, a single thin activity indicator and one short status line; keep the surrounding canvas open. No wireframes, paper stacks, nodes, brackets or decorative scene. Motion stays subtle and exists only during actual loading, with a static reduced-motion version. Never hold navigation for an animation or simulate progress percentages.
 
 ## No unnecessary text
 
