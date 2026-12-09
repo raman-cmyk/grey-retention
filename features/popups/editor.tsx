@@ -13,6 +13,7 @@ import {
   HelpCircle
 } from 'lucide-react'
 import { PopupChat } from './editor-chat'
+import { AdvancedSection } from './editor-advanced'
 import { StepSettings, DisplaySettings } from './editor-settings'
 import { PublishReview } from './publish-review'
 import { TeaserPreview } from './teaser-preview'
@@ -75,6 +76,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
   const [include, setInclude] = useState(content.display.include.join('\n'))
   const [exclude, setExclude] = useState(content.display.exclude.join('\n'))
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [styleOpen, setStyleOpen] = useState(false)
   const reveal = template.compiled.interaction.kind === 'reveal'
   const [step, setStep] = useState<
     'teaser' | 'game' | 'ask' | 'signup' | 'success'
@@ -328,6 +330,121 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
         </div>
       ) : null}
       <div className={styles.workspace}>
+        <aside className={styles.panel} aria-label="Popup editing">
+          <div
+            className={styles.panelTabs}
+            role="tablist"
+            aria-label="Editor tools"
+          >
+            {(['chat', 'settings', 'display'] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={panel === id}
+                aria-controls="popup-editor-panel"
+                id={`popup-tool-${id}`}
+                tabIndex={panel === id ? 0 : -1}
+                onClick={() => setPanel(id)}
+                onKeyDown={(e) => {
+                  const ids = ['chat', 'settings', 'display'] as const
+                  if (
+                    !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)
+                  )
+                    return
+                  e.preventDefault()
+                  const index =
+                    e.key === 'Home'
+                      ? 0
+                      : e.key === 'End'
+                        ? 2
+                        : (ids.indexOf(id) +
+                            (e.key === 'ArrowRight' ? 1 : -1) +
+                            ids.length) %
+                          ids.length
+                  const next = ids[index]!
+                  setPanel(next)
+                  document.getElementById(`popup-tool-${next}`)?.focus()
+                }}
+              >
+                {id === 'chat'
+                  ? 'Make changes'
+                  : id === 'settings'
+                    ? 'Edit details'
+                    : 'Display'}
+              </button>
+            ))}
+          </div>
+          <div
+            className={styles.panelBody}
+            id="popup-editor-panel"
+            role="tabpanel"
+            aria-labelledby={`popup-tool-${panel}`}
+          >
+            {panel === 'chat' ? (
+              <PopupChat
+                id={popup.id}
+                revision={revision}
+                content={withLists()}
+                step={step}
+                disabled={readOnly || pending}
+                onChange={(next) => {
+                  change(next)
+                  setOrigins(next.origins.join('\n'))
+                  setInclude(next.display.include.join('\n'))
+                  setExclude(next.display.exclude.join('\n'))
+                }}
+              />
+            ) : panel === 'settings' ? (
+              <>
+                <StepSettings
+                  {...section}
+                  step={step}
+                  view={view}
+                  name={name}
+                  setName={touched(setName)}
+                />
+                <div className={styles.styleSettings}>
+                  <AdvancedSection
+                    {...section}
+                    part="style"
+                    view={view}
+                    open={styleOpen}
+                    setOpen={setStyleOpen}
+                    origins={origins}
+                    setOrigins={touched(setOrigins)}
+                    include={include}
+                    setInclude={touched(setInclude)}
+                    exclude={exclude}
+                    setExclude={touched(setExclude)}
+                    revision={revision}
+                    dirty={dirty}
+                    pending={pending}
+                    say={(a) => start(async () => setAnswer(await a))}
+                  />
+                </div>
+              </>
+            ) : (
+              <DisplaySettings
+                {...section}
+                view={view}
+                advancedOpen={advancedOpen}
+                setAdvancedOpen={setAdvancedOpen}
+                origins={origins}
+                setOrigins={touched(setOrigins)}
+                include={include}
+                setInclude={touched(setInclude)}
+                exclude={exclude}
+                setExclude={touched(setExclude)}
+                revision={revision}
+                currentContent={withLists()}
+                dirty={dirty}
+                pending={pending}
+                say={(a) => start(async () => setAnswer(await a))}
+              />
+            )}
+          </div>
+        </aside>
         <section className={styles.visual} aria-label="Popup preview">
           <div
             className={styles.steps}
@@ -396,6 +513,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
             ) : (
               <PreviewFrame
                 fit
+                fill
                 document={doc}
                 code={content.offer.mode === 'code' ? content.offer.code : null}
                 title={`${name} preview`}
@@ -416,87 +534,16 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
               type="button"
               onClick={() => {
                 setPanel('display')
-                setAdvancedOpen(true)
               }}
             >
               <Settings2 size={13} />
-              {content.display.delaySeconds}s delay
+              {content.display.mode === 'ai'
+                ? 'AI display'
+                : `${content.display.delaySeconds}s delay`}
               <ChevronRight size={13} />
             </button>
           </div>
         </section>
-        <aside className={styles.panel} aria-label="Popup editing">
-          <div
-            className={styles.panelTabs}
-            role="tablist"
-            aria-label="Editor tools"
-          >
-            {(['chat', 'settings', 'display'] as const).map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={panel === id}
-                aria-controls="popup-editor-panel"
-                id={`popup-tool-${id}`}
-                onClick={() => setPanel(id)}
-              >
-                {id === 'chat'
-                  ? 'Ask GROS'
-                  : id === 'settings'
-                    ? 'Settings'
-                    : 'Display'}
-              </button>
-            ))}
-          </div>
-          <div
-            className={styles.panelBody}
-            id="popup-editor-panel"
-            role="tabpanel"
-            aria-labelledby={`popup-tool-${panel}`}
-          >
-            {panel === 'chat' ? (
-              <PopupChat
-                id={popup.id}
-                revision={revision}
-                content={withLists()}
-                step={step}
-                disabled={readOnly || pending}
-                onChange={(next) => {
-                  change(next)
-                  setOrigins(next.origins.join('\n'))
-                  setInclude(next.display.include.join('\n'))
-                  setExclude(next.display.exclude.join('\n'))
-                }}
-              />
-            ) : panel === 'settings' ? (
-              <StepSettings
-                {...section}
-                step={step}
-                view={view}
-                name={name}
-                setName={touched(setName)}
-              />
-            ) : (
-              <DisplaySettings
-                {...section}
-                view={view}
-                advancedOpen={advancedOpen}
-                setAdvancedOpen={setAdvancedOpen}
-                origins={origins}
-                setOrigins={touched(setOrigins)}
-                include={include}
-                setInclude={touched(setInclude)}
-                exclude={exclude}
-                setExclude={touched(setExclude)}
-                revision={revision}
-                dirty={dirty}
-                pending={pending}
-                say={(a) => start(async () => setAnswer(await a))}
-              />
-            )}
-          </div>
-        </aside>
       </div>
       {blockLine && !live ? (
         <button
