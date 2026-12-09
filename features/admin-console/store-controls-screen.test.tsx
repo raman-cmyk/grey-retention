@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react'
 vi.mock('server-only', () => ({}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 vi.mock('./store-control-actions', () => ({
@@ -72,6 +78,24 @@ describe('client control centre', () => {
     )
     page.rerender(<StoreLimits controls={data} isSuper={false} />)
     expect(screen.queryByText('Change cycle limits')).not.toBeInTheDocument()
+  })
+  it('refreshes edited limit fields with the new server snapshot instead of submitting an old value against a new revision', () => {
+    const page = render(<StoreLimits controls={data} isSuper={true} />)
+    fireEvent.change(screen.getByLabelText('Cycle AI allowance, USD'), {
+      target: { value: '15' }
+    })
+    page.rerender(
+      <StoreLimits
+        controls={{
+          ...data,
+          cycle: { ...data.cycle!, allocationMicro: 30000000 }
+        }}
+        isSuper={true}
+      />
+    )
+    expect(screen.getByLabelText('Cycle AI allowance, USD')).toHaveValue(
+      '30.00'
+    )
   })
   it('uses unavailable states instead of invented diagnostics', () => {
     render(<StoreLimits controls={null} isSuper={true} />)

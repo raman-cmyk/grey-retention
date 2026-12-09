@@ -230,7 +230,10 @@ export function StoreLimits({
                     shownEmails: c.emailLimit?.toString() ?? ''
                   }}
                 >
-                  <div className={styles.formGrid}>
+                  <div
+                    key={`${c.id}:${c.allocationMicro}:${c.dailyMicro}:${c.emailLimit}`}
+                    className={styles.formGrid}
+                  >
                     <Field
                       label="Cycle AI allowance, USD"
                       name="allocation"
