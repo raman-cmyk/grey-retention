@@ -76,3 +76,28 @@ Return a complete subject, complementary preview text, all sections, and honest 
   maxOutputTokens: 10000,
   temperature: 0.2
 }
+
+/** The geometry is already saved. Corrections use the copy/edit purpose,
+ * without asking the planning model to reverse-engineer the source again. */
+export const replicaRepairAgent: AgentDefinition<ReplicaInput, ReplicaOutput> =
+  {
+    ...replicaAgent,
+    promptKey: 'reference-email-repair',
+    version: '2026-12-09.4',
+    purpose: 'copy',
+    reasoningEffort: 'none',
+    instructions: `${replicaAgent.instructions}
+This is a correction pass on a saved candidate, not a new layout design. Treat the candidate as the starting artifact. Fix every listed validation issue while preserving its section order, geometry, image placement and all already-correct copy and styling. Do not re-plan or rebuild the campaign from the beginning. The attached reference and section order let you check fidelity; original archived HTML is omitted because the complete candidate already contains the layout. Return the complete corrected subject, preview and every candidate section, with concise markup and honest limitations.`,
+    task: (input) =>
+      replicaAgent.task({
+        ...input,
+        reference: {
+          ...input.reference,
+          html: null,
+          sections: input.reference.sections.map(({ ordinal }) => ({
+            ordinal,
+            html: ''
+          }))
+        }
+      })
+  }

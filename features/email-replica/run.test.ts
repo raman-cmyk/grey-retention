@@ -89,6 +89,35 @@ beforeEach(async () => {
   m.issues.mockReturnValue([])
 })
 describe('reference replication agent orchestration', () => {
+  it('edits the saved candidate through the copy model without resending archived HTML', async () => {
+    m.issues.mockReturnValueOnce(['Fix the contrast.']).mockReturnValue([])
+    const first = await runCampaignReplica(db, input, ctx)
+    expect(first.kind).toBe('repair')
+    if (first.kind !== 'repair') return
+    const second = await runCampaignReplica(
+      db,
+      { ...input, progress: first.progress },
+      ctx
+    )
+    expect(second.kind).toBe('ready')
+    const [definition, data] = m.agent.mock.calls[1]!
+    expect(definition).toMatchObject({
+      name: 'reference-email-replicator',
+      promptKey: 'reference-email-repair',
+      purpose: 'copy',
+      usesBrandBook: true,
+      maxOutputTokens: 10000
+    })
+    const task = JSON.parse(definition.task(data))
+    expect(task.reference.html).toBeNull()
+    expect(task.repair.candidate).toEqual(first.progress.candidate)
+    expect(task.repair.issues).toEqual(['Fix the contrast.'])
+    expect(definition.images(data)).toEqual(data.images)
+    expect(m.agent.mock.calls[0]![0]).toMatchObject({
+      name: 'reference-email-replicator',
+      purpose: 'plan'
+    })
+  })
   it('repairs a compiled draft above the storage boundary once instead of truncating or losing it', async () => {
     m.compiled = '<p>' + '🙂'.repeat(16000) + '</p>'
     const first = await runCampaignReplica(db, input, ctx)

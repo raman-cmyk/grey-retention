@@ -28,7 +28,7 @@ import { readReplicaSource, type ReplicaSource } from './source'
 import { runCampaignReplica } from './run'
 import { captureDesign, type CaptureDesign } from './capture'
 import { schedulePreflight } from './campaign-checks'
-import { replicaAgent } from './agent'
+import { replicaAgent, replicaRepairAgent } from './agent'
 
 export async function runReferenceCampaign(
   db: CampaignDb,
@@ -105,7 +105,9 @@ export async function runReferenceCampaign(
         )
         return
       }
-      const setup = aiSetup(replicaAgent.purpose)
+      const setup = aiSetup(
+        (progress.candidate ? replicaRepairAgent : replicaAgent).purpose
+      )
       if (!setup.ready || setup.provider === 'fake')
         throw new Error(
           'The design model is not connected yet. Ask your workspace administrator to check the AI connection.'
