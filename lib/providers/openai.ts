@@ -179,16 +179,38 @@ export class OpenAiResponsesProvider implements AiProvider {
     }
     const status = response.status
     const requestId = token(response.headers.get('x-request-id'), 80)
-    const diagnostic = (code: string) =>
-      [String(status), code, requestId && `request:${requestId}`]
+    const diagnostic = (code: string, parameter?: string) =>
+      [
+        String(status),
+        code,
+        parameter && `param:${parameter}`,
+        requestId && `request:${requestId}`
+      ]
         .filter(Boolean)
         .join(' ')
     if (!response.ok) {
       const error = (
-        parsed as { error?: { code?: unknown; type?: unknown } } | null
+        parsed as {
+          error?: { code?: unknown; type?: unknown; param?: unknown }
+        } | null
       )?.error
       const code = token(error?.code)
       const type = token(error?.type)
+      const parameter = [
+        'model',
+        'reasoning',
+        'reasoning.effort',
+        'text.format',
+        'text.format.schema',
+        'text.format.strict',
+        'text.format.type',
+        'text.format.name',
+        'max_output_tokens',
+        'input',
+        'instructions',
+        'service_tier',
+        'temperature'
+      ].find((name) => name === error?.param)
       if (status === 401)
         throw new AiProviderError('setup_required', 'none', {
           diagnostic: diagnostic('invalid_api_key')
@@ -225,7 +247,7 @@ export class OpenAiResponsesProvider implements AiProvider {
           diagnostic: diagnostic(code || 'server_error')
         })
       throw new AiProviderError('rejected_request', 'none', {
-        diagnostic: diagnostic(code || 'invalid_request')
+        diagnostic: diagnostic(code || type || 'invalid_request', parameter)
       })
     }
     const usage = usageOf(parsed)
@@ -267,26 +289,54 @@ export class OpenAiResponsesProvider implements AiProvider {
         diagnostic: diagnostic(`status:${token(result.status, 16)}`)
       })
     const items = Array.isArray(result.output) ? result.output : []
-    const message = items.find(
-      (item): item is { type: string; content?: unknown } =>
+    const messages = items.filter(
+      (
+        item
+      ): item is {
+        type: string
+        phase?: unknown
+        status?: unknown
+        content?: unknown
+      } =>
         !!item &&
         typeof item === 'object' &&
         (item as { type?: unknown }).type === 'message'
     )
-    const parts = (
-      Array.isArray(message?.content) ? message.content : []
+    // Responses may include commentary before the final answer, and split
+    // answer text across content parts. Never assume the first message is it.
+    const final = messages.filter((message) => message.phase === 'final_answer')
+    const selected = final.length
+      ? final
+      : messages.filter((message) => message.phase !== 'commentary')
+    const allParts = messages.flatMap((message) =>
+      Array.isArray(message.content) ? message.content : []
     ) as Array<{
       type?: unknown
       text?: unknown
     } | null>
-    if (parts.some((part) => part?.type === 'refusal'))
+    if (allParts.some((part) => part?.type === 'refusal'))
       throw new AiProviderError('refused', billing, {
         usage,
         diagnostic: diagnostic('refusal')
       })
-    const output = parts.find(
-      (part) => part?.type === 'output_text' && typeof part.text === 'string'
-    )?.text as string | undefined
+    if (
+      selected.some((message) =>
+        ['incomplete', 'in_progress'].includes(String(message.status))
+      )
+    )
+      throw new AiProviderError('incomplete', billing, {
+        usage,
+        diagnostic: diagnostic('message_incomplete')
+      })
+    const parts = selected.flatMap((message) =>
+      Array.isArray(message.content) ? message.content : []
+    ) as typeof allParts
+    const output = parts
+      .filter(
+        (part) => part?.type === 'output_text' && typeof part.text === 'string'
+      )
+      .map((part) => part!.text as string)
+      .join('')
     if (!output || !usage)
       throw new AiProviderError('invalid_output', billing, {
         usage,
@@ -294,7 +344,13 @@ export class OpenAiResponsesProvider implements AiProvider {
       })
     let content: unknown
     try {
-      content = JSON.parse(output)
+      // Best-effort schema calls may wrap complete JSON in a code fence.
+      // Remove only that outer wrapper; never repair or accept partial JSON.
+      const fenced =
+        this.config.options?.strict === false
+          ? /^\s*```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```\s*$/i.exec(output)
+          : null
+      content = JSON.parse(fenced?.[1] ?? output)
     } catch {
       throw new AiProviderError('invalid_output', 'usage', {
         usage,

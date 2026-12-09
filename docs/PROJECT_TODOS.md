@@ -1,6 +1,8 @@
 # Project to-dos and owner decisions
 
-- 10 Dec 2026 (GROS-REPLICA-007, approved live recovery): use available AI connections to finish a real selected-reference design; verify the rendered artifact in the dedicated modal, save the internal draft, and restore the bounded temporary test allowance. No scheduling/sending.
+- 10 Dec 2026 (GROS-REPLICA-008, approved recovery): decode the complete model answer correctly, retain safe diagnostic categories, and prove a real branded render using the existing connections and unchanged spending limit.
+
+- 10 Dec 2026 (GROS-REPLICA-007, approved live recovery): use available AI connections to finish a real selected-reference design; verify the rendered artifact in the dedicated modal, and save the internal draft within the existing spending cap. The proposed cap increase was rejected and was not applied. No scheduling/sending.
 
 - 9 Dec 2026 (GROS-REPLICA-006, approved live trial): keep the saved reference layout and use the copy/edit model for its bounded correction pass; verify a real rendered branded draft before reporting success.
 
