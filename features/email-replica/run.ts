@@ -17,7 +17,12 @@ export type ReplicaProgress = z.infer<typeof replicaCheckpointSchema>
 export type ReplicaResult =
   | { kind: 'ready'; proposal: WorkProposal; limitations: string[] }
   | { kind: 'repair'; progress: ReplicaProgress }
-  | { kind: 'blocked'; message: string; uncertain?: boolean }
+  | {
+      kind: 'blocked'
+      message: string
+      uncertain?: boolean
+      retryAfterSeconds?: number
+    }
 
 /** One bounded model step per durable turn claim. No provider-side writes. */
 export async function runReplica(
@@ -106,6 +111,10 @@ export async function runReplica(
     return {
       kind: 'blocked',
       uncertain: ['timeout', 'unavailable'].includes(result.code),
+      ...(result.code === 'unavailable' &&
+      result.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: result.retryAfterSeconds }
+        : {}),
       message:
         result.code === 'timeout'
           ? 'The design model timed out before returning an email. This request may have used AI allowance and was not repeated.'

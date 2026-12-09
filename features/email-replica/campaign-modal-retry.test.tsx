@@ -1,0 +1,87 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor
+} from '@testing-library/react'
+import { ReferenceCampaignModal } from './campaign-modal'
+
+const id = '00000000-0000-4000-8000-000000000001'
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('campaign modal model recovery', () => {
+  it('reads a stopped job without repeating AI and acknowledges a new attempt only on the retry click', async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = true
+      }
+    })
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = false
+      }
+    })
+    let state = 'unknown'
+    const operations: { op: string; input: unknown }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        const body = JSON.parse(init.body as string)
+        operations.push(body)
+        if (body.op === 'retry') state = 'generating'
+        return new Response(
+          JSON.stringify({
+            campaign: {
+              id,
+              revision: 1,
+              state,
+              progress: 'Model paused',
+              error:
+                state === 'unknown'
+                  ? 'The model did not return a confirmed result.'
+                  : null,
+              timezone: 'UTC',
+              edits: {
+                subject: '',
+                preview: '',
+                links: [],
+                date: '',
+                time: '10:00',
+                audience: ''
+              },
+              reference: { title: 'Selected design', html: null, image: null },
+              image: null,
+              phone: null,
+              audiences: [],
+              ready: false,
+              sendAt: null,
+              schedulingEnabled: false,
+              canRetryGeneration: state === 'unknown',
+              klaviyoUrl: null
+            }
+          })
+        )
+      })
+    )
+    render(<ReferenceCampaignModal campaignId={id} onClose={() => {}} />)
+    const retry = await screen.findByRole('button', {
+      name: 'Try again · uses AI allowance'
+    })
+    expect(operations.map((o) => o.op)).toEqual(['read'])
+    fireEvent.click(retry)
+    await waitFor(() =>
+      expect(operations.filter((o) => o.op === 'retry')).toEqual([
+        { op: 'retry', input: { id, revision: 1, confirmNewAttempt: true } }
+      ])
+    )
+    expect(operations.filter((o) => o.op === 'start')).toHaveLength(0)
+  })
+})

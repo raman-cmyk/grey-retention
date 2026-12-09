@@ -81,6 +81,19 @@ beforeEach(async () => {
   m.issues.mockReturnValue([])
 })
 describe('reference replication agent orchestration', () => {
+  it('passes a confirmed overload delay to the durable job instead of hiding the recovery hint', async () => {
+    m.agent.mockResolvedValue({
+      ok: false,
+      code: 'unavailable',
+      runId: id,
+      retryAfterSeconds: 29
+    })
+    expect(await runReplica(db, input, ctx)).toMatchObject({
+      kind: 'blocked',
+      uncertain: true,
+      retryAfterSeconds: 29
+    })
+  })
   it.each(['timeout', 'unavailable'])(
     'preserves an uncertain %s result instead of offering a silent retry',
     async (code) => {

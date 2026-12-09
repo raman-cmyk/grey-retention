@@ -66,6 +66,23 @@ export const referenceCampaignSchema = z.object({
   lease_until: z.string().nullable()
 })
 export type ReferenceCampaign = z.infer<typeof referenceCampaignSchema>
+/** Only explicit owner actions can restart an unconfirmed model attempt.
+ * Provider delivery or scheduling intent always requires reconciliation. */
+export function canRetryCampaignGeneration(
+  row: Pick<ReferenceCampaign, 'state' | 'checkpoint' | 'draft' | 'source_path'>
+) {
+  if ('delivery' in row.checkpoint || row.checkpoint.scheduleStarted)
+    return false
+  if (row.state === 'failed') return true
+  return (
+    row.state === 'unknown' &&
+    row.draft === null &&
+    !!row.source_path &&
+    row.checkpoint.replica !== null &&
+    typeof row.checkpoint.replica === 'object' &&
+    !Array.isArray(row.checkpoint.replica)
+  )
+}
 export const campaignIsActive = (state: ReferenceCampaign['state']) =>
   !['ready', 'scheduled', 'failed', 'unknown'].includes(state)
 export function sendInstant(

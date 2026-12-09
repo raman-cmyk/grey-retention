@@ -1,0 +1,90 @@
+// @vitest-environment node
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
+const m = vi.hoisted(() => ({
+  auth: vi.fn(),
+  own: vi.fn(),
+  rpc: vi.fn(),
+  after: vi.fn()
+}))
+vi.mock('next/server', () => ({ after: m.after }))
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('@/features/auth/application/request-context', () => ({
+  resolveRequestContext: m.auth
+}))
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({}) }))
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => null }))
+vi.mock('@/features/campaign-workspace/reference-layout', () => ({
+  readReferenceOriginal: async () => null
+}))
+vi.mock('@/features/gros/work-worker', () => ({
+  draftCreationEnabled: () => false
+}))
+vi.mock('./campaign-worker', () => ({ runReferenceCampaign: vi.fn() }))
+vi.mock('./campaign-checks', () => ({
+  campaignAudiences: async () => [],
+  checkCampaignContent: vi.fn()
+}))
+vi.mock('./campaign-store', () => ({
+  ownReferenceCampaign: m.own,
+  campaignRpc: () => m.rpc,
+  campaignTable: vi.fn()
+}))
+import { retryReferenceCampaign } from './campaign-actions'
+const id = '00000000-0000-4000-8000-000000000001'
+const row = {
+  id,
+  revision: 1,
+  state: 'unknown',
+  draft: null,
+  edits: null,
+  checkpoint: { replica: { inFlight: true } },
+  source_path: `${id}/${id}/reference.jpg`,
+  image_path: null,
+  phone_path: null,
+  tenant_id: id,
+  reference_id: id,
+  timezone: 'UTC'
+}
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.stubEnv('AUTH_MODE', 'supabase')
+  m.auth.mockResolvedValue({
+    kind: 'client',
+    tenantRole: 'owner',
+    tenantId: id,
+    userId: id
+  })
+  m.own.mockResolvedValue(row)
+  m.rpc.mockResolvedValue({ error: null })
+})
+describe('explicit owner model retry admission', () => {
+  it('requires explicit acknowledgement before restarting an unknown model attempt', async () => {
+    expect(await retryReferenceCampaign({ id, revision: 1 })).toHaveProperty(
+      'error'
+    )
+    expect(m.rpc).not.toHaveBeenCalled()
+    expect(m.after).not.toHaveBeenCalled()
+  })
+  it('queues only the signed-in owner’s saved version after acknowledgement', async () => {
+    expect(
+      await retryReferenceCampaign({ id, revision: 1, confirmNewAttempt: true })
+    ).toHaveProperty('campaign')
+    expect(m.rpc).toHaveBeenCalledExactlyOnceWith('retry_reference_campaign', {
+      t: id,
+      campaign: id,
+      expected: 1
+    })
+    expect(m.after).toHaveBeenCalledOnce()
+  })
+  it('cannot acknowledge a retry of delivery intent', async () => {
+    m.own.mockResolvedValue({
+      ...row,
+      checkpoint: { ...row.checkpoint, delivery: {} }
+    })
+    expect(
+      await retryReferenceCampaign({ id, revision: 1, confirmNewAttempt: true })
+    ).toHaveProperty('error')
+    expect(m.rpc).not.toHaveBeenCalled()
+  })
+})

@@ -11,6 +11,7 @@ import { draftCreationEnabled } from '@/features/gros/work-worker'
 import {
   campaignEditSchema,
   campaignIsActive,
+  canRetryCampaignGeneration,
   sendInstant,
   type CampaignEdits
 } from './campaign-contract'
@@ -112,6 +113,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     ready: !!row.draft,
     sendAt: row.send_at,
     schedulingEnabled: draftCreationEnabled(),
+    canRetryGeneration: canRetryCampaignGeneration(row),
     klaviyoUrl:
       typeof (row.checkpoint.delivery as { campaignId?: unknown } | undefined)
         ?.campaignId === 'string'
@@ -269,7 +271,11 @@ export async function retryReferenceCampaign(input: unknown) {
   try {
     const { context, db } = await session()
     const x = z
-      .object({ id: z.uuid(), revision: z.number().int().positive() })
+      .object({
+        id: z.uuid(),
+        revision: z.number().int().positive(),
+        confirmNewAttempt: z.literal(true).optional()
+      })
       .strict()
       .parse(input)
     const row = await ownReferenceCampaign(
@@ -278,7 +284,10 @@ export async function retryReferenceCampaign(input: unknown) {
       context.userId,
       x.id
     )
-    if (row.state !== 'failed')
+    if (
+      !canRetryCampaignGeneration(row) ||
+      (row.state === 'unknown' && x.confirmNewAttempt !== true)
+    )
       throw new Error('Check the saved campaign status before retrying.')
     const r = await campaignRpc(db)('retry_reference_campaign', {
       t: context.tenantId,
