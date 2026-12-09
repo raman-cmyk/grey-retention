@@ -1,8 +1,6 @@
 # Project to-dos and owner decisions
 
-- 10 Dec 2026 (approved, GROS-SPEED-004 / GROS-ONBOARD-004, implemented for review): orchestrate independent performance, onboarding implementation and QA specialists. Reduce actual navigation work, remove unrelated Brand/Popup reads, reuse only request-local authenticated clients, avoid overlapping polling, and prefetch safe main destinations on deliberate intent. Redesign onboarding with minimal forms, a clear progress rail and subtle Claude-style active-work wording. Preserve saved progress, setup gates, owner permissions and reduced motion. After exact recovery, 152 focused tests, touched-file lint/format checks and the complete TypeScript/production build pass. Verification details and remaining hosted checks are in BUILD_LEDGER.md. The owner subsequently approved publication to raman-cmyk/grey-retention and deployment after hosted checks pass; the prior automatic-approval block is resolved.
-
-- 10 Dec 2026 (approved, POP-STUDIO-005, release checks): clear teaser and success-code controls; automatic privacy-link intake; status/menu/footer cleanup; question progress; two rounds of independent QA and draft-preservation fixes. Implementation and checks are recorded in [POPUP_STUDIO.md](POPUP_STUDIO.md). Production migration, hosted checks and visual acceptance pending.
+- 10 Dec 2026 (approved, POP-STUDIO-005, main cleanup deployed in [#797](https://github.com/raman-cmyk/grey-retention/pull/797); older-store privacy follow-up): clear teaser and success-code controls; automatic privacy-link intake; status/menu/footer cleanup; question progress; two rounds of independent QA and draft-preservation fixes. Implementation and checks are recorded in [POPUP_STUDIO.md](POPUP_STUDIO.md). Production migration and main cleanup acceptance passed: 6,493 app tests, 5,608 database assertions and 179 browser journeys. Follow-up fills missing policy sources for stores onboarded before capture existed.
 
 - 10 Dec 2026 (GROS-REPLICA-009, implemented and verified): the selected live design renders at desktop/phone widths with supported CDN formats and no further model call. SL/PL and six links are editable, and Save draft persists after reload. Klaviyo scheduling remains disabled in the current workspace/server configuration; nothing was scheduled or sent.
 
@@ -321,6 +319,10 @@ Approved: bring every prompt used by GROS into the admin backend, explain what i
 
 Owner decision: replace the long popup settings form with a preview-first workspace and contextual AI changes; expose the teaser and each visitor step. Research Klaviyo form/teaser controls and exact-design publishing requirements. Implemented and tested locally on `codex/popup-ai-studio`. Publication review distinguishes native Klaviyo conversion from the exact GROS embed. The owner approved push and deployment; hosted checks and live browser validation are in progress. Live popup publication is not requested.
 
+### 10 December 2026 — Faster navigation and focused onboarding
+
+- 10 Dec 2026 (approved, GROS-SPEED-004 / GROS-ONBOARD-004, implemented for review): orchestrate independent performance, onboarding implementation and QA specialists. Reduce actual navigation work, remove unrelated Brand/Popup reads, reuse only request-local authenticated clients, avoid overlapping polling, and prefetch safe main destinations on deliberate intent. Redesign onboarding with minimal forms, a clear progress rail and subtle Claude-style active-work wording. Preserve saved progress, setup gates, owner permissions and reduced motion. After exact recovery, 152 focused tests, touched-file lint/format checks and the complete TypeScript/production build pass. Verification details and remaining hosted checks are in BUILD_LEDGER.md. The owner subsequently approved publication to raman-cmyk/grey-retention and deployment after hosted checks pass; the prior automatic-approval block is resolved.
+
 ### 9 December 2026 — Include prompts in every AI feature
 
 Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.
@@ -359,3 +361,5 @@ Owner explicitly approved deployment of this prepared feature; release checks an
 ### 10 December 2026 — Optional popup teaser (POP-TEASER-005)
 
 Approved owner requirement: support a popup without a teaser and account for these small configuration choices. Implemented for review: a visible No teaser choice in Display under both control modes, conditional teaser fields/preview step, retained customization when adding it back, and direct undoable chat commands without AI spending. Popup timing and suppression still apply when no teaser is shown. Verification and release status are recorded in BUILD_LEDGER.md.
+
+- 10 Dec 2026 (ADM-STORE-DIRECTORY, implemented): add search, issue filters, sorting, and store-specific actions to the Stores list. Keep billing, connections, people and activity one click from each row’s Manage dialog.

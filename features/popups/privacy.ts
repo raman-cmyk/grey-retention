@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { capturedPrivacyUrl } from '@/features/onboarding/site/privacy-data'
+import { discoverPrivacyUrl } from './privacy-discovery'
 import {
   isPrivacyPolicyUrl,
   storePolicyUrl
@@ -17,7 +18,8 @@ const field = (value: unknown, key: string): unknown =>
 /**
  * Reuse the store's approved footer link, onboarding's captured policy,
  * or an existing site finding that cites the policy itself. No guessed
- * route, network fetch or AI call; older stores benefit from saved sources.
+ * route or AI call. Older stores without a saved source use one bounded,
+ * cached homepage lookup.
  * Each query remains scoped to this workspace and every URL is rechecked
  * against its current website. A failed optional source leaves the other
  * sources available.
@@ -53,10 +55,11 @@ export async function brandPrivacyUrl(
       : null
   if (approvedUrl) return approvedUrl
   if (captured.status === 'fulfilled' && captured.value) return captured.value
-  if (findings.status !== 'fulfilled' || findings.value.error) return null
-  for (const finding of findings.value.data ?? []) {
-    const url = storePolicyUrl(field(finding.evidence, 'url'), domain)
-    if (url && isPrivacyPolicyUrl(url)) return url
+  if (findings.status === 'fulfilled' && !findings.value.error) {
+    for (const finding of findings.value.data ?? []) {
+      const url = storePolicyUrl(field(finding.evidence, 'url'), domain)
+      if (url && isPrivacyPolicyUrl(url)) return url
+    }
   }
-  return null
+  return storePolicyUrl(await discoverPrivacyUrl(domain), domain)
 }
