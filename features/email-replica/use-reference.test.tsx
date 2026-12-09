@@ -15,6 +15,7 @@ vi.mock('@/components/gros/navigation-link', () => ({
 import { UseReferenceDesign } from './use-reference'
 const id = '00000000-0000-4000-8000-000000000001'
 const base: ReferenceCampaignView = {
+  canRetryGeneration: false,
   id,
   revision: 1,
   state: 'ready',

@@ -615,7 +615,7 @@ export function ReferenceCampaignModal({
                   >
                     Retry status
                   </button>
-                ) : state === 'failed' ? (
+                ) : data?.canRetryGeneration ? (
                   <button
                     type="button"
                     disabled={busy}
@@ -625,10 +625,14 @@ export function ReferenceCampaignModal({
                       try {
                         const r = await campaignRequest('retry', {
                           id: data.id,
-                          revision: data.revision
+                          revision: data.revision,
+                          ...(state === 'unknown'
+                            ? { confirmNewAttempt: true }
+                            : {})
                         })
                         if ('error' in r) setError(r.error)
                         else {
+                          setError('')
                           setData(r.campaign)
                           setAttempt((a) => a + 1)
                         }
@@ -641,7 +645,9 @@ export function ReferenceCampaignModal({
                       }
                     }}
                   >
-                    Retry design
+                    {state === 'unknown'
+                      ? 'Try again · uses AI allowance'
+                      : 'Retry design'}
                   </button>
                 ) : null}
               </div>

@@ -247,6 +247,48 @@ describe('durable campaign design and schedule worker', () => {
     })
     expect(m.replicate).toHaveBeenCalledOnce()
   })
+  it('saves backoff after a confirmed overload and releases the lease without replaying within the claim', async () => {
+    const s = setup('generating', {
+      replica: { request, attempt: 0, inFlight: false, digest: 'digest' }
+    })
+    m.replicate.mockResolvedValue({
+      kind: 'blocked',
+      uncertain: true,
+      retryAfterSeconds: 29,
+      message: 'Busy'
+    })
+    const before = Date.now()
+    await runReferenceCampaign(s.db, id)
+    const saved = s.saves().at(-1)!
+    expect(saved).toMatchObject({
+      checkpoint: { providerRetries: 1, replica: { inFlight: false } },
+      progress: expect.stringContaining('Retrying shortly')
+    })
+    expect(Date.parse(saved.available_at as string)).toBeGreaterThanOrEqual(
+      before + 29000
+    )
+    expect(m.replicate).toHaveBeenCalledOnce()
+  })
+  it('stops after two overload retries and keeps the original capture available', async () => {
+    const s = setup('generating', {
+      providerRetries: 2,
+      replica: { request, attempt: 0, inFlight: false, digest: 'digest' }
+    })
+    m.replicate.mockResolvedValue({
+      kind: 'blocked',
+      uncertain: true,
+      retryAfterSeconds: 10,
+      message: 'Busy'
+    })
+    await runReferenceCampaign(s.db, id)
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'failed',
+      error: expect.stringContaining('try again shortly'),
+      checkpoint: { providerRetries: 2, replica: { inFlight: false } }
+    })
+    expect(m.source).not.toHaveBeenCalled()
+    expect(m.replicate).toHaveBeenCalledOnce()
+  })
   it('renders desktop and phone previews from the saved design without repeating the model', async () => {
     const s = setup('rendering')
     await runReferenceCampaign(s.db, id, { capture: m.capture })

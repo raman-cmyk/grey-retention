@@ -157,6 +157,36 @@ export async function runReferenceCampaign(
         }
       )
       if (result.kind === 'blocked') {
+        if (result.retryAfterSeconds !== undefined) {
+          const retries = Number(cp.providerRetries ?? 0)
+          cp.replica = { ...progress, inFlight: false }
+          if (retries < 2) {
+            cp.providerRetries = retries + 1
+            const delay = Math.max(
+              result.retryAfterSeconds,
+              10 * 2 ** retries + Math.floor(Math.random() * 4)
+            )
+            await save(
+              {
+                progress: 'The design model is busy. Retrying shortly…',
+                available_at: new Date(Date.now() + delay * 1000).toISOString(),
+                error: null
+              },
+              true
+            )
+            return
+          }
+          await save(
+            {
+              state: 'failed',
+              progress: 'The design model is still busy',
+              error:
+                'The design model is busy right now. Your reference is saved; try again shortly.'
+            },
+            true
+          )
+          return
+        }
         if (result.uncertain) {
           await save(
             {
