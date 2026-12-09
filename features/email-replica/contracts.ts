@@ -1,5 +1,15 @@
 import { z } from 'zod'
 
+export const replicaOutputMaxBytes = 48000
+// Leave room for JSONB serialization below the existing 60 KB storage guard.
+export const replicaDraftMaxBytes = 58000
+export type ReplicaDesign = {
+  subject: string
+  preview: string
+  html: string
+  links: string[]
+}
+
 export const replicaRequestSchema = z.object({
   source: z.enum(['library', 'attachment']),
   id: z.uuid(),
@@ -26,8 +36,10 @@ export const replicaOutputSchema = z
     limitations: z.array(z.string().max(200)).max(6)
   })
   .refine(
-    (v) => JSON.stringify(v).length <= 12000,
-    'Keep the complete email under 12,000 characters.'
+    (v) =>
+      new TextEncoder().encode(JSON.stringify(v)).byteLength <=
+      replicaOutputMaxBytes,
+    'Keep the complete email response under 48,000 UTF-8 bytes.'
   )
 export type ReplicaOutput = z.infer<typeof replicaOutputSchema>
 
