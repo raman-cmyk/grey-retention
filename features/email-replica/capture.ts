@@ -6,11 +6,14 @@ import {
   dataUri,
   sniffImage
 } from '@/features/competitors/inbox/images'
-import {
-  liveImageFetcher,
-  createImageFetcher
-} from '@/features/competitors/inbox/image-fetch'
+import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
 import type { ImageFetcher } from '@/lib/providers/image-fetch'
+
+// Ask CDNs only for formats verified by sniffImage below. The shared fetcher
+// also advertises AVIF, which may be returned even for a .png URL.
+const captureImageFetcher = createImageFetcher({
+  accept: 'image/webp,image/png,image/jpeg,image/gif'
+})
 
 export type DesignCapture = { bytes: Uint8Array; width: number; height: number }
 export type CaptureDesign = (
@@ -22,7 +25,7 @@ export type CaptureDesign = (
  * receives only sanitized markup and embedded pixels, and cannot make requests. */
 export async function captureDocument(
   html: string,
-  fetcher: ImageFetcher = liveImageFetcher
+  fetcher: ImageFetcher = captureImageFetcher
 ) {
   if (Buffer.byteLength(html) > 2_000_000)
     throw new Error('This email exceeds the full-design capture limit.')

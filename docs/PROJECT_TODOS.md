@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 10 Dec 2026 (GROS-REPLICA-009, approved recovery): finish rendering the validated saved design without another model call. Request supported CDN image formats, retain all download and pixel validation guards, and verify desktop/phone previews plus editable campaign fields.
+
 - 10 Dec 2026 (GROS-REPLICA-008, approved recovery): decode the complete model answer correctly, retain safe diagnostic categories, and prove a real branded render using the existing connections and unchanged spending limit.
 
 - 10 Dec 2026 (GROS-REPLICA-007, approved live recovery): use available AI connections to finish a real selected-reference design; verify the rendered artifact in the dedicated modal, and save the internal draft within the existing spending cap. The proposed cap increase was rejected and was not applied. No scheduling/sending.
