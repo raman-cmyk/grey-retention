@@ -51,6 +51,12 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS | Codex | review | Remove redundant visible page headings from Campaigns and Competitors while retaining accessible page names and navigation. |
 
+## Compact competitor report
+
+| Task           | Owner | Status | Scope                                                                                                                |
+| -------------- | ----- | ------ | -------------------------------------------------------------------------------------------------------------------- |
+| INS-OFFERS-004 | Codex | review | Restore compact report columns; compare all observed offers in a bounded dialog with repetition and source evidence. |
+
 ## Competitor offer inventory
 
 | Task           | Owner | Status | Scope                                                                                                                   |
@@ -5984,3 +5990,11 @@ GROS-PROMPTS-002 integration: retained the current Meta account reader release, 
 POP-STUDIO-002 live follow-up: #759 merged as c67ab76f17927dba69b746ab504146579488062c and production deployed successfully. Live tabs, teaser settings, preview and layout were verified. A reversible AI edit exposed that the initial action passed a member client to service-only metering/logging RPCs; corrected by creating the existing server client only after role, tenant, resource and revision checks, and using it solely for AI memory/metering/logging. Added a regression that proves the budget reservation uses that client and that staff/missing resources cannot reach it. Also fit the workspace to a 702px laptop viewport and exposed the question-step headline in manual settings. 165 focused tests, TypeScript and ESLint pass; production build and live retest follow. No popup publication or customer subscription is performed.
 
 POP-STUDIO-002 live verification: server-only metering fix deployed as 98894ff66ead7d3a911871e86f74058ef5cd8249. A real Gemini edit changed only the requested teaser text and Undo restored it; the agent run recorded an ok verdict and usage. Composer fits the 1084×702 viewport with no horizontal overflow. Final step checks found startup events resetting the selected preview step; now ignore them until the iframe readiness handshake, resetting readiness on each frame attachment. Added frame lifecycle regressions and updated the remaining POP-002 Live-switch assertion to the actual publish-review flow. The broad Browser run passed 159 tests before failing on that obsolete assertion; its remaining serial popup cases were skipped. A rerun follows the test correction. No popup publication or visitor subscription occurred.
+
+### 2026-12-09 — INS-OFFERS-004 — Compact report and offer comparison
+
+- Restored the small six-column report on wide screens and three-column report on laptops. The offer column shows only two summaries and the exact total; additional offers do not add height to the page. Removed the oversized leading-offer/metrics band.
+- View all opens a bounded native dialog with every observed offer, fixed column alignment, counts, share of captured emails, conditions, codes and observation dates. Sort by most repeated or most recent. Source evidence expands inside the scroll area and original email previews retain the existing authorized reader, sandbox, retry and Escape behavior. Closing a preview returns to the comparison. Counts are explicitly observations; competitor revenue/conversion results are unavailable. No backend, prompt, AI-call or ten-day refresh changes.
+- Verification: all 131 Inspiration tests passed, including 80 distinct offers, sorting and nested source-preview recovery. TypeScript, scoped lint, formatting and whitespace checks passed. The earlier broad run passed 6,143 checks; it caught an initial closed-dialog row assertion that is fixed and covered by the passing focused rerun, plus the documented unrelated local TCP photo-test timeout. Production webpack build passed. Automatic approval review blocked the GitHub push because authorization to publish this update was not established. Local commit is retained; no branch, PR or live deployment has been published.
+
+INS-OFFERS-004 release authorization: the owner explicitly approved pushing and deploying this completed update on 9 December 2026. Required hosted checks and production browser verification follow; no model call, provider setup or customer email send is part of this release.
