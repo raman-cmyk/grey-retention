@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 9 Dec 2026 (GROS-REPLICA-004, approved live trial): choose a competitor design and run it through the live designer. Correct full-email size limits and remove the legacy chat-proposal bottleneck before retrying the same saved reference; verify and save the resulting branded draft without scheduling or sending.
+
 - 9 Dec 2026 (GROS-REPLICA-003, in progress): fix the model-unavailable error stopping reference designs. Retry confirmed temporary overloads with bounded backoff and preserve the captured reference; provide an explicit owner retry for model-only unknown outcomes. Never replay Klaviyo delivery or silently repeat a lost model response.
 
 - 9 Dec 2026 (approved, GROS-REPLICA-002, in progress): replace the chat handoff with a dedicated campaign modal. Automatically capture the whole reference, reverse-engineer it with brand DNA, show rendering and the finished design, edit subject/preview/links, choose the store-local date/time and explicitly schedule the reviewed campaign. Preserve drafts, audiences, revision checks and server write locks. Supersedes the chat-based Competitors entry point from REPLICA-001.

@@ -25,8 +25,7 @@ import {
 } from './campaign-store'
 import { replicaCheckpointSchema } from './contracts'
 import { readReplicaSource, type ReplicaSource } from './source'
-import { runReplica } from './run'
-import { campaignDraft } from './campaign-content'
+import { runCampaignReplica } from './run'
 import { captureDesign, type CaptureDesign } from './capture'
 import { schedulePreflight } from './campaign-checks'
 import { replicaAgent } from './agent'
@@ -36,7 +35,7 @@ export async function runReferenceCampaign(
   id: string | null,
   deps: {
     capture?: CaptureDesign
-    replicate?: typeof runReplica
+    replicate?: typeof runCampaignReplica
     preflight?: typeof schedulePreflight
   } = {}
 ) {
@@ -127,7 +126,7 @@ export async function runReferenceCampaign(
             : 'Designing your email from the full reference'
       })
       const ledger = new SupabaseBudgetLedger(db)
-      const result = await (deps.replicate ?? runReplica)(
+      const result = await (deps.replicate ?? runCampaignReplica)(
         db,
         {
           tenant: row.tenant_id,
@@ -216,7 +215,7 @@ export async function runReferenceCampaign(
       await save(
         {
           state: 'rendering',
-          draft: campaignDraft(result.proposal),
+          draft: result.draft,
           progress: 'Rendering your desktop and phone previews'
         },
         true

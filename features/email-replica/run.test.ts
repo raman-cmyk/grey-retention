@@ -5,18 +5,25 @@ const m = vi.hoisted(() => ({
   agent: vi.fn(),
   source: vi.fn(),
   store: vi.fn(),
-  issues: vi.fn()
+  issues: vi.fn(),
+  compiled: null as string | null
 }))
 vi.mock('@/features/agents/runtime', () => ({ runAgent: m.agent }))
 vi.mock('./source', () => ({ readReplicaSource: m.source }))
 vi.mock('@/features/onboarding/store-source', () => ({
   ownStoreSource: () => ({ read: m.store })
 }))
-vi.mock('./compile', async (original) => ({
-  ...(await original<typeof import('./compile')>()),
-  replicaIssues: m.issues
-}))
-import { runReplica } from './run'
+vi.mock('./compile', async (original) => {
+  const actual = await original<typeof import('./compile')>()
+  return {
+    ...actual,
+    replicaIssues: m.issues,
+    compileReplica: (...args: Parameters<typeof actual.compileReplica>) =>
+      m.compiled ?? actual.compileReplica(...args)
+  }
+})
+import { runReplica, runCampaignReplica } from './run'
+import { replicaOutputSchema } from './contracts'
 import { sampleStoreSource } from '@/features/email-build/ports'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
@@ -54,6 +61,7 @@ const db = {
 } as unknown as SupabaseClient<Database>
 beforeEach(async () => {
   vi.clearAllMocks()
+  m.compiled = null
   m.source.mockResolvedValue({
     html: '<p>Reference</p>',
     sections: [],
@@ -81,6 +89,52 @@ beforeEach(async () => {
   m.issues.mockReturnValue([])
 })
 describe('reference replication agent orchestration', () => {
+  it('repairs a compiled draft above the storage boundary once instead of truncating or losing it', async () => {
+    m.compiled = '<p>' + '🙂'.repeat(16000) + '</p>'
+    const first = await runCampaignReplica(db, input, ctx)
+    expect(first.kind).toBe('repair')
+    if (first.kind !== 'repair') return
+    expect(first.progress.issues).toContainEqual(
+      expect.stringContaining('Reduce redundant markup')
+    )
+    const second = await runCampaignReplica(
+      db,
+      { ...input, progress: first.progress },
+      ctx
+    )
+    expect(second).toMatchObject({
+      kind: 'blocked',
+      message: expect.stringContaining('still needs changes')
+    })
+    expect(m.agent).toHaveBeenCalledTimes(2)
+  })
+  it('saves a complete large campaign artifact without the smaller chat-proposal envelope', async () => {
+    const output = {
+      subject: 'An everyday staple',
+      preview: 'Made for your routine',
+      sections: Array.from({ length: 3 }, (_, i) => ({
+        ordinal: i + 1,
+        purpose: 'Product section',
+        html: `<p>${'Brand story '.repeat(550)}Section ${i + 1} complete</p>`
+      })),
+      limitations: []
+    }
+    expect(JSON.stringify(output).length).toBeGreaterThan(16000)
+    expect(replicaOutputSchema.safeParse(output).success).toBe(true)
+    m.agent.mockResolvedValue({ ok: true, output })
+    const result = await runCampaignReplica(db, input, ctx)
+    expect(result.kind).toBe('ready')
+    if (result.kind === 'ready') {
+      expect(result.draft.html).toContain('Section 3 complete')
+      expect(result.draft.html.length).toBeGreaterThan(16000)
+      expect(result.draft.subject).toBe(output.subject)
+      expect(result).not.toHaveProperty('proposal')
+    }
+    expect(await runReplica(db, input, ctx)).toMatchObject({
+      kind: 'blocked',
+      message: expect.stringContaining('campaign designer')
+    })
+  })
   it('passes a confirmed overload delay to the durable job instead of hiding the recovery hint', async () => {
     m.agent.mockResolvedValue({
       ok: false,
