@@ -14,7 +14,7 @@ import type { PolicyDraft } from './drafts'
 const product = defaultBrandPresentation.productName
 
 /** Who runs the service, as published. */
-export const privacyOperator = 'Grey Emails (greyemails.com)'
+export const privacyOperator = 'Grey Ecom Marketing LLC'
 
 /** Where privacy questions and requests go. */
 export const privacyContact = 'raman@greyemails.com'
