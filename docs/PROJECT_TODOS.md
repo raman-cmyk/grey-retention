@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 10 Dec 2026 (approved, ADM-STORE-TOOLS, in progress): expand the admin client detail page with practical controls. Add store-scoped health/jobs and diagnostics, super-admin current-cycle limits, internal notes, and tenant-correct workspace tools while keeping existing billing, support visits and team management.
+
 - 10 Dec 2026 (GROS-REPLICA-007, approved live recovery): use available AI connections to finish a real selected-reference design; verify the rendered artifact in the dedicated modal, save the internal draft, and restore the bounded temporary test allowance. No scheduling/sending.
 
 - 9 Dec 2026 (GROS-REPLICA-006, approved live trial): keep the saved reference layout and use the copy/edit model for its bounded correction pass; verify a real rendered branded draft before reporting success.
