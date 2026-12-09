@@ -72,14 +72,14 @@ describe('Offer report experience', () => {
       />
     )
     expect(
-      screen.getByRole('heading', { name: /25% off.*most repeated offer/ })
+      screen.getByText(/25% off is their most repeated offer/)
     ).toBeInTheDocument()
-    expect(screen.getByText('5 distinct offers')).toBeInTheDocument()
+    expect(screen.getByText('2 of 6 captured emails')).toBeInTheDocument()
     expect(
       screen.queryByText('2 for $30', { exact: true, selector: 'summary p' })
     ).toBeNull()
     await userEvent.click(
-      screen.getByRole('button', { name: 'Show all 5 offers' })
+      screen.getByRole('button', { name: 'View all 5 offers' })
     )
     expect(
       screen.getByText('2 for $30', { exact: true, selector: 'summary p' })
@@ -108,6 +108,9 @@ describe('Offer report experience', () => {
         timezone="UTC"
       />
     )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'View all 5 offers' })
+    )
     fireEvent.click(
       screen
         .getByText('25% off', { exact: true, selector: 'summary p' })
@@ -127,7 +130,12 @@ describe('Offer report experience', () => {
       id: 'a'
     })
     pressEscapeOn(dialog as HTMLDialogElement)
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: '25% off' })).toBeNull()
+    )
+    expect(
+      screen.getByRole('dialog', { name: 'Offers from Northwind' })
+    ).toBeInTheDocument()
   })
 
   it('shows source failures in the dialog and can retry', async () => {
@@ -140,6 +148,9 @@ describe('Offer report experience', () => {
         inventory={inventory}
         timezone="UTC"
       />
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'View all 5 offers' })
     )
     fireEvent.click(
       screen
@@ -156,6 +167,78 @@ describe('Offer report experience', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByTitle('Offer email: 25% off')).toBeInTheDocument()
+  })
+
+  it('sorts by actual repetition or recency without requesting an email preview', async () => {
+    const recentInventory = offerInventory(
+      [
+        source('a', '25% off'),
+        source('b', '25% off'),
+        { ...source('c', 'Free shipping'), receivedAt: '2026-12-09T11:00:00Z' }
+      ],
+      now
+    )
+    render(
+      <OfferReport
+        name="Northwind"
+        domain="northwind.example"
+        report={null}
+        inventory={recentInventory}
+        timezone="UTC"
+      />
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'View all 2 offers' })
+    )
+    const rows = () =>
+      within(screen.getByRole('region', { name: 'All observed offers' }))
+        .getAllByText(/25% off|Free shipping/, { selector: 'summary p' })
+        .map((el) => el.textContent)
+    expect(rows()).toEqual(['25% off', 'Free shipping'])
+    expect(screen.getByText('67%')).toBeInTheDocument()
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Sort offers' }),
+      'recent'
+    )
+    expect(rows()).toEqual(['Free shipping', '25% off'])
+    expect(
+      screen.getByText(/Revenue and conversion results are unavailable/)
+    ).toBeInTheDocument()
+    expect(m.preview).not.toHaveBeenCalled()
+    pressEscapeOn(screen.getByRole('dialog') as HTMLDialogElement)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'View all 2 offers' })
+    ).toBeInTheDocument()
+  })
+
+  it('keeps the summary to two offers while every offer remains available in the comparison', async () => {
+    const many = offerInventory(
+      Array.from({ length: 80 }, (_, i) => source(String(i), `${i + 1}% off`)),
+      now
+    )
+    render(
+      <OfferReport
+        name="Northwind"
+        domain="northwind.example"
+        report={null}
+        inventory={many}
+        timezone="UTC"
+      />
+    )
+    const summary = screen.getByRole('region', {
+      name: 'Offers sent by Northwind'
+    })
+    expect(within(summary).getAllByRole('listitem')).toHaveLength(2)
+    await userEvent.click(
+      screen.getByRole('button', { name: 'View all 80 offers' })
+    )
+    const list = screen.getByRole('region', { name: 'All observed offers' })
+    expect(list.querySelectorAll('summary')).toHaveLength(80)
+    expect(
+      within(list).getByText('80% off', { exact: true, selector: 'summary p' })
+    ).toBeInTheDocument()
+    expect(m.preview).not.toHaveBeenCalled()
   })
 
   it('does not replace unavailable evidence with a zero-offer claim', () => {

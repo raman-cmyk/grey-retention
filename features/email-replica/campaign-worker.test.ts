@@ -12,7 +12,7 @@ const m = vi.hoisted(() => ({
   preflight: vi.fn()
 }))
 vi.mock('./source', () => ({ readReplicaSource: m.source }))
-vi.mock('./run', () => ({ runReplica: m.replicate }))
+vi.mock('./run', () => ({ runCampaignReplica: m.replicate }))
 vi.mock('@/features/campaign-workspace/reference-layout', () => ({
   readReferenceOriginal: m.original
 }))
@@ -190,13 +190,11 @@ describe('durable campaign design and schedule worker', () => {
       })
       return {
         kind: 'ready',
-        proposal: {
-          kind: 'email',
-          title: 'Your campaign',
-          summary: 'Brand design',
-          content:
-            'Subject: Your brand\n\nPreheader: Your preview\n\n```html\n<h1>Your design</h1>\n```',
-          steps: []
+        draft: {
+          subject: 'Your brand',
+          preview: 'Your preview',
+          html: '<h1>Your design</h1>',
+          links: []
         },
         limitations: []
       }
@@ -205,7 +203,7 @@ describe('durable campaign design and schedule worker', () => {
     expect(m.replicate).toHaveBeenCalledOnce()
     expect(s.saves().at(-1)).toMatchObject({
       state: 'rendering',
-      draft: { subject: 'Your brand', html: '<h1>Your design</h1>\n' }
+      draft: { subject: 'Your brand', html: '<h1>Your design</h1>' }
     })
     expect(
       s.rpc.mock.calls.every((call) =>

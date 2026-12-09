@@ -51,6 +51,12 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS | Codex | review | Remove redundant visible page headings from Campaigns and Competitors while retaining accessible page names and navigation. |
 
+## Compact competitor report
+
+| Task           | Owner | Status | Scope                                                                                                                |
+| -------------- | ----- | ------ | -------------------------------------------------------------------------------------------------------------------- |
+| INS-OFFERS-004 | Codex | review | Restore compact report columns; compare all observed offers in a bounded dialog with repetition and source evidence. |
+
 ## Competitor offer inventory
 
 | Task           | Owner | Status | Scope                                                                                                                   |
@@ -151,6 +157,12 @@ GROS-REPLICA-002 live model follow-up: canonical capture packaging deployed succ
 Status: review. Owner reports the dedicated designer stopping with an unconfirmed model result. Live diagnostics identify a complete HTTP 503 response, separate from the earlier timeout. Owns the narrow Gemini/OpenAI overload classification, replica queue backoff, owner-only model retry recovery, modal retry control, migration and tests. Preserve conservative per-attempt budget reservations, provider-write locks and unknown delivery outcomes. No model/key/allowance changes or automatic replay of a lost response. No additional paid verification has been authorized in this report.
 
 Handoff: adapters mark only complete, recognized overload errors with a recovery delay; malformed/partial responses, lost connections and timeouts remain uncertain. The durable design worker saves exponential backoff with jitter, honors the provider delay and permits at most two retries. Each request still reserves and settles usage through the existing ledger. The current unknown model-only job gains an explicit owner retry with an AI-allowance acknowledgement and server authorization. Migration 144 resumes the same cached reference and checked revision, blocks active leases and all delivery/scheduling intent, and leaves RLS intact. The existing prompt entry's execution guide documents recovery. Production build, typecheck, touched-file lint and 6,135 tests passed (38 gated skips, unchanged local TCP photo test excluded); the new modal acknowledgement test passed separately. Focused provider/runtime/prompt-inventory checks passed 195 assertions. Hosted SQL/CI and live UI verification follow. No new paid model request, schedule or send was made.
+
+### GROS-REPLICA-004 — Full email artifacts
+
+Status: review. Owner explicitly asks to pick a competitor design and try the live flow. The saved reference's bounded retries returned a model response, which failed the replica schema's 12,000-character aggregate refinement. The dedicated campaign worker also routed HTML through the legacy 16,000-character chat proposal. Replace that path with a typed email artifact; keep the legacy chat contract unchanged. Bound model responses by UTF-8 bytes and fit the existing private draft/checkpoint storage limits. Update the registered prompt and guide automatically. No scheduling or sending is authorized by this test.
+
+Handoff: the dedicated worker uses `runCampaignReplica` to save checked subject, preview, HTML and links directly. Common replication still applies all source, brand, copy, offer and markup checks. Responses are bounded at 48 KB of UTF-8 JSON; compiled drafts get 58 KB of application headroom beneath the unchanged 60 KB database boundary and one existing repair if needed. Legacy chat retains its 16,000-character proposal and small checkpoint envelope, with a clear campaign-designer redirect for large work. The existing prompt key automatically registers code version 2026-12-09.3 with the updated base and guide; model token/spend ceilings are unchanged. Production build, typecheck, lint and 103 focused checks passed (three opt-in browser checks skipped), including complete large-artifact retention, multibyte bounds, one storage-size repair, legacy chat behavior and prompt inventory. The wider suite passed 6,140 tests with 38 gated skips (unchanged local TCP photo test excluded). Hosted CI, deployment and the same live design trial follow.
 
 ## Reference email replication
 
@@ -5995,3 +6007,11 @@ POP-STUDIO-002 live verification: server-only metering fix deployed as 98894ff66
 - Verification run: `pnpm verify` passed. The hero was looked at in a browser with a tall and a wide cut-out, on a light and a dark panel, beside the photo version.
 - Known issues: only the product hero (`hero_product`) uses the cut-out (owner's choice, 9 Dec 2026: main product section first); grids, features and the design studio keep the photo. Only a real store (live catalog) and only a cut-out tied to the catalog product; a product without one shows its photo as before. No control yet to reject a rough cut-out: until then a bad one would show in the hero. Not seen in a real Klaviyo draft yet (Klaviyo imports the PNG at the push like any picture). Approach B's designed hero still starts from the photo.
 - Next consumer: a "do not use" control per cut-out on Brand, Images; then cut-outs in product features and the design studio.
+
+### 2026-12-09 — INS-OFFERS-004 — Compact report and offer comparison
+
+- Restored the small six-column report on wide screens and three-column report on laptops. The offer column shows only two summaries and the exact total; additional offers do not add height to the page. Removed the oversized leading-offer/metrics band.
+- View all opens a bounded native dialog with every observed offer, fixed column alignment, counts, share of captured emails, conditions, codes and observation dates. Sort by most repeated or most recent. Source evidence expands inside the scroll area and original email previews retain the existing authorized reader, sandbox, retry and Escape behavior. Closing a preview returns to the comparison. Counts are explicitly observations; competitor revenue/conversion results are unavailable. No backend, prompt, AI-call or ten-day refresh changes.
+- Verification: all 131 Inspiration tests passed, including 80 distinct offers, sorting and nested source-preview recovery. TypeScript, scoped lint, formatting and whitespace checks passed. The earlier broad run passed 6,143 checks; it caught an initial closed-dialog row assertion that is fixed and covered by the passing focused rerun, plus the documented unrelated local TCP photo-test timeout. Production webpack build passed. Automatic approval review blocked the GitHub push because authorization to publish this update was not established. Local commit is retained; no branch, PR or live deployment has been published.
+
+INS-OFFERS-004 release authorization: the owner explicitly approved pushing and deploying this completed update on 9 December 2026. Required hosted checks and production browser verification follow; no model call, provider setup or customer email send is part of this release.

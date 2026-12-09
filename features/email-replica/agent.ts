@@ -4,6 +4,7 @@ import type { AiImage } from '@/lib/providers/contracts'
 import type { Store } from '@/features/email-build/ports'
 import {
   replicaOutputSchema,
+  replicaOutputMaxBytes,
   type ReplicaOutput,
   type ReplicaRequest
 } from './contracts'
@@ -29,7 +30,7 @@ export type ReplicaInput = {
 
 export const replicaAgent: AgentDefinition<ReplicaInput, ReplicaOutput> = {
   name: 'reference-email-replicator',
-  version: '2026-12-09.2',
+  version: '2026-12-09.3',
   purpose: 'plan',
   usesBrandBook: true,
   reasoningEffort: 'low',
@@ -42,7 +43,7 @@ For HTML references return exactly one section for each supplied ordinal, in exa
 Each section html is an inner HTML fragment for a table cell, without html/head/body/style/meta/link or scripts. Use email-safe tables with role=presentation, inline styles, real headings starting at h1, responsive widths and max-width:100%. The wrapper adds a mobile stacking rule to any column td with class=replica-column. Keep text at least 14px on phones. Every img needs quoted src and descriptive alt. Every link must point to a supplied brand/product URL. No forms, iframes, SVG, tracking pixels, URL-based CSS, external fonts, javascript, events, CSS escapes or custom template variables.
 Only use supplied product prices, verified facts and non-expired approved codes within the maximum discount. No invented urgency, stock, deadlines, shipping, guarantees or testimonials. With no suitable code use a non-discount message. A section promoting an unsupported claim keeps its design with truthful replacement copy.
 The compiler appends Klaviyo's legal footer. If the source has a legal footer, preserve its visual spacing using a short brand signoff rather than copying its address or unsubscribe links. Do not insert template tags yourself.
-Return a complete subject, complementary preview text, all sections, and honest limitations. Keep the JSON under 12,000 characters. Do not include Markdown fences in HTML. On a repair, fix every reported issue and keep all correctly matched layout details.`,
+Return a complete subject, complementary preview text, all sections, and honest limitations. Keep the JSON under ${replicaOutputMaxBytes} UTF-8 bytes. Do not omit sections to shorten the result; avoid redundant markup and repeated styling. Do not include Markdown fences in HTML. On a repair, fix every reported issue and keep all correctly matched layout details.`,
   task: (input) =>
     JSON.stringify({
       ...input,
