@@ -309,6 +309,24 @@ describe('readBrandHistory', () => {
       parts: allParts
     })
     expect(h.sent).toHaveLength(10)
+    const promotions = stored.findings.filter((f) => f.topic === 'promotion')
+    expect(promotions).toHaveLength(5)
+    expect(promotions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          value: expect.objectContaining({ kind: 'percent_off', percent: 20 }),
+          evidence: { ref: 'klaviyo:campaign:MsgA02' }
+        }),
+        expect.objectContaining({
+          value: expect.objectContaining({ kind: 'shipping' }),
+          evidence: { ref: 'klaviyo:campaign:MsgA06' }
+        }),
+        expect.objectContaining({
+          value: expect.objectContaining({ kind: 'percent_off', percent: 15 }),
+          evidence: { ref: 'klaviyo:campaign:MsgA09' }
+        })
+      ])
+    )
     // An archived campaign was still sent; an A/B test is marked.
     expect(h.sent.find((e) => e.id === 'MsgA03')).toBeDefined()
     expect(h.sent.find((e) => e.id === 'MsgA09')).toMatchObject({
