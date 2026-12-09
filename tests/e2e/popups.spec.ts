@@ -215,6 +215,8 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
 
   // Rename it and change the headline; both survive a reload, and the
   // headline then says it was edited by the owner.
+  const nameBox = await page.getByLabel('Popup name').boundingBox()
+  expect(nameBox?.width).toBeGreaterThan(120)
   await page.getByLabel('Popup name').fill(popupName)
   const headlineField = page.getByLabel('Headline', { exact: true })
   await headlineField.fill(headline)
@@ -257,6 +259,14 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
     'true'
   )
   await expect(frame).toBeVisible()
+  const preview = page.getByRole('region', { name: 'Popup preview' })
+  const previewBox = await preview.boundingBox()
+  const workspaceBox = await preview.locator('xpath=..').boundingBox()
+  expect(previewBox).not.toBeNull()
+  expect(workspaceBox).not.toBeNull()
+  expect(previewBox!.y + previewBox!.height).toBeLessThanOrEqual(
+    workspaceBox!.y + workspaceBox!.height + 1
+  )
 })
 
 test('POP-001 staff see the popup but cannot make or change one', async ({
