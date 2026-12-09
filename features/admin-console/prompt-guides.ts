@@ -148,7 +148,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Current brand assets, exact links, palette, fonts, catalog facts and offers'
     ],
     'A complete corrected email artifact, preserving every section and all already-correct layout details.',
-    'Uses the configured copy/edit model rather than asking the planning model to reverse-engineer the email again. Archived source HTML is omitted; the full saved candidate and reference image remain. The same token, storage, copy, offer, asset and link checks apply. One repair only; an unknown response still requires explicit owner recovery.',
+    'Uses the configured copy/edit model rather than asking the planning model to reverse-engineer the email again. When an existing valid OpenAI connection is available, the dedicated worker uses it for text-only correction of the saved HTML; otherwise it retains the configured provider and visual inputs. No key or global provider setting is changed. Archived source HTML is omitted. The same metered allowance, token, storage, copy, offer, asset and link checks apply. One repair only; an unknown response still requires explicit owner recovery.',
     'features/email-replica/agent.ts',
     'features/email-replica/run.ts'
   ),
