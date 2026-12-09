@@ -30,10 +30,23 @@ test('the super admin runs stores, people and the admin team', async ({
     timeout: 15_000
   })
   await expect(page.getByText('Store created.')).toBeVisible()
+  await page.goto('/admin/clients')
   await page
-    .getByRole('navigation', { name: 'Store sections' })
-    .getByRole('link', { name: 'People', exact: true })
+    .getByRole('searchbox', { name: 'Search stores' })
+    .fill(`Console Store ${tag}`)
+  await page
+    .getByRole('button', { name: `Manage Console Store ${tag}` })
     .click()
+  const controls = page.getByRole('dialog', { name: `Console Store ${tag}` })
+  await controls.getByText('Edit store').click()
+  await controls.getByLabel('Time zone').fill('Asia/Kathmandu')
+  await controls.getByRole('button', { name: 'Save store' }).click()
+  await expect(controls.getByText('Saved.', { exact: true })).toBeVisible()
+  await expect(controls.getByLabel('Time zone')).toHaveValue('Asia/Kathmandu')
+  await controls.getByRole('link', { name: 'People & support' }).click()
+  await expect(page).toHaveURL(/section=people$/)
+  await expect(page.getByText('Asia/Kathmandu', { exact: true })).toBeVisible()
+
   const people = page.getByRole('table', { name: 'People' })
   await expect(people.getByText('owner@grey-retention.test')).toBeVisible()
 

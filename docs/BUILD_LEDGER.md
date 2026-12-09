@@ -95,15 +95,21 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 
 ## Admin client controls
 
-| Task            | Owner | Status | Scope                                                                                                                                  |
-| --------------- | ----- | ------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| ADM-STORE-TOOLS | Codex | review | Client control centre with scoped diagnostics, cycle limits, internal notes and workspace tools; preserve people, billing and support. |
+| Task                | Owner | Status | Scope                                                                                                                                  |
+| ------------------- | ----- | ------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| ADM-STORE-DIRECTORY | Codex | review | Add search, filters, pagination and store actions to the Stores list.                                                                  |
+| ADM-STORE-TOOLS     | Codex | review | Client control centre with scoped diagnostics, cycle limits, internal notes and workspace tools; preserve people, billing and support. |
 
 ### 2026-12-10 — ADM-STORE-TOOLS — Client control centre
 
 - Owner request: add useful controls to the selected admin client page. Branch: `codex/admin-client-controls`. Sections: Overview, Usage & billing, Connections, People and Activity. Preserves store editing, plan assignment, billing, member/invite management, explicit support visits and activity. Removes the duplicate visible title. Adds current-cycle limits, stored Klaviyo health, scoped recent jobs, append-only internal notes, copied store ID, sanitized diagnostics export and shortcuts to the correct workspace tools. No raw job payload, credential or note is included in exports.
 - Additive migration `20261209190348_admin_store_controls.sql`; no schema/table grant changes. RPC authorization independently checks platform admin status; financial overrides require super admin. Server actions validate inputs and reuse audit/refusal/refresh behavior. The UI uses honest unavailable states when diagnostics cannot load. No AI request, live provider test, resync, email send or account setting change was performed.
 - Verification: typecheck, touched-file lint and 106 focused admin checks passed. Added database regressions for authorization, isolation, sanitized diagnostics, audit reasons, stale/wrong/expired cycles, spent/reserved usage, existing-email floors and unlimited limits; extended fixture browser journeys for tabs, notes and cycle overrides. Local Docker/Postgres are unavailable, so database and full browser verification run through hosted CI. Hosted CI subsequently passed formatting, lint, typecheck, all 6,196 unit tests (38 gated skips) and the production build. Hosted database checks passed all 5,513 assertions. The first revision’s browser suite passed all 177 journeys and concurrency checks. The final field-refresh regression passed eight screen checks. Production migration applied successfully; the repository filename now uses the exact version assigned by Supabase, preserving production migration history. A read-only authenticated production check confirmed the selected store, active cycle, bounded jobs and notes. No live limit or note mutation was tested.
+
+### 2026-12-10 — ADM-STORE-DIRECTORY — Stores list controls
+
+- Owner asked for more controls on the Stores list. Added instant store or owner search, status and issue filters, sorting, 25-row paging, and a store-specific Manage dialog. It links to usage and billing, connections, people and support, and activity and notes. Admins can copy a store ID or edit the name, time zone and active/paused state through the existing authorized, audited update command. Creation still requires a super admin.
+- Scope: Stores list and shared store settings fields. The list uses the existing authorized store summary. No change to the database, access rules, provider operations or public contracts. The fixture browser journey edits the time zone from Manage and verifies the saved value on the correct People tab. All 116 focused admin tests passed, including combined filters, paging and store-specific actions. Hosted verification covers typechecking, the production build and browser journeys.
 
 ## Popup studio
 

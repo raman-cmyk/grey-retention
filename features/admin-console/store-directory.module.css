@@ -1,0 +1,138 @@
+.toolbar,
+.filters,
+.actions,
+.shortcuts,
+.copy,
+.pagination,
+.pagination > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.toolbar,
+.pagination {
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.filters {
+  flex: 1;
+  min-width: min(100%, 36rem);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding-inline: 11px;
+}
+
+.search input {
+  width: 100%;
+  min-width: 0;
+  outline: none;
+}
+
+.search,
+.filters select {
+  min-height: 42px;
+  border: 1px solid #dce1d6;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.filters select {
+  padding-inline: 9px;
+  background: var(--white);
+}
+
+.search:focus-within {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.textButton,
+.manage,
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--forest);
+  white-space: nowrap;
+}
+
+.textButton:hover {
+  text-decoration: underline;
+}
+
+.manage {
+  padding-inline: 9px;
+  border-radius: 7px;
+  background: var(--white);
+  border: 1px solid #dce1d6;
+}
+
+.manage:hover,
+.iconButton:hover {
+  background: var(--mist);
+}
+
+.actions {
+  flex-wrap: nowrap;
+}
+
+.pagination {
+  align-items: center;
+  font-size: 13px;
+  color: var(--stone);
+}
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(550px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: rgb(15 26 17 / 0.42);
+}
+
+.dialogContent {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: clamp(20px, 5vw, 32px);
+}
+
+.dialogHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.iconButton {
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.copy span {
+  font-size: 13px;
+  color: var(--stone);
+  overflow-wrap: anywhere;
+}
