@@ -1,5 +1,11 @@
 import type { CompiledTemplate } from './compile'
-import { offerLabel, offerSlotValues, type PopupContent } from './content'
+import {
+  offerLabel,
+  offerSlotValues,
+  popupPresentationCopy,
+  showsSuccessCode,
+  type PopupContent
+} from './content'
 import { popupDocument, popupMarkup, popupStyles } from './render'
 
 /**
@@ -77,7 +83,11 @@ export function buildPopup(
   content: PopupContent,
   options: { brandName: string; mode: 'preview' | 'live' }
 ) {
-  const values = { ...content.values, ...offerSlotValues(content.offer) }
+  const values = {
+    ...content.values,
+    ...offerSlotValues(content.offer),
+    ...popupPresentationCopy(content)
+  }
   const label = offerLabel(content.offer)
   const renderOptions = {
     brandName: options.brandName,
@@ -89,6 +99,7 @@ export function buildPopup(
     fontFaces: content.fontFaces,
     design: content.design,
     questions: content.questions,
+    showCode: showsSuccessCode(content),
     mode: options.mode
   }
   const markup = popupMarkup(template, values, renderOptions)
@@ -126,6 +137,7 @@ export function publishPayload(
         : null,
     list: content.list,
     sms: { enabled: content.sms.enabled },
+    success: { showCode: showsSuccessCode(content) },
     privacyUrl: content.values.privacyUrl,
     consentText: content.values.consentText,
     smsConsentText: content.sms.enabled ? content.values.smsConsentText : null,

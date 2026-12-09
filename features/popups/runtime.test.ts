@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildPopup } from './build'
+import { buildPopup, publishBlockers, publishPayload } from './build'
 import { compileTemplate, suggestSchema } from './compile'
 import { parseContent } from './content'
 import { frameSandbox, popupDocument, runtimeHash } from './render'
@@ -90,6 +90,24 @@ describe('the frame document', () => {
     expect(markup).not.toContain('WELCOME10')
   })
 
+  it('removes the selectable success code while retaining the approved offer for validation', () => {
+    const hidden = content({ success: { showCode: false } })
+    const { markup } = buildPopup(template, hidden, {
+      brandName: 'Field & Co',
+      mode: 'live'
+    })
+    expect(markup).toContain('data-show-code="off"')
+    expect(markup).not.toContain('class="gros-code"')
+    expect(markup).not.toContain('WELCOME10')
+    const payload = publishPayload(template, hidden, 'Field & Co')
+    expect(payload.success).toEqual({ showCode: false })
+    expect(payload.reward?.code).toBe('WELCOME10')
+    expect(payload.claimsDiscount).toBe(true)
+    expect(publishBlockers(template, hidden, new Set())).toContainEqual(
+      expect.objectContaining({ field: 'offer' })
+    )
+  })
+
   it('shows a clear placeholder, never a made-up discount, when no offer is approved', () => {
     const { markup } = buildPopup(
       template,
@@ -106,6 +124,53 @@ describe('the reviewed runtime (in a test page)', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it('never reveals a hidden code from a signup result, even with a legacy code node', () => {
+    vi.useFakeTimers()
+    document.body.innerHTML = buildPopup(
+      template,
+      content({ success: { showCode: false } }),
+      { brandName: 'Field & Co', mode: 'live' }
+    ).markup
+    document
+      .querySelector('[data-gros-section="success"]')!
+      .insertAdjacentHTML(
+        'beforeend',
+        '<div class="gros-code"><p class="gros-code-text">STALE</p></div>'
+      )
+    new Function(popupRuntime)()
+    document
+      .querySelectorAll<HTMLElement>('[data-gros-card]')
+      .forEach((card, index) => {
+        if (index < 3) card.click()
+      })
+    document.querySelector<HTMLButtonElement>('.gros-next')!.click()
+    document.querySelector<HTMLInputElement>('#gros-email')!.value =
+      'ana@example.com'
+    document.querySelector<HTMLButtonElement>('.gros-submit')!.click()
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: window,
+        data: {
+          gros: 'popup',
+          v: 1,
+          type: 'result',
+          ok: true,
+          state: 'received',
+          code: 'WELCOME10',
+          doubleOptIn: false
+        }
+      })
+    )
+    expect(
+      document.querySelector<HTMLElement>('.gros-root')!.dataset.step
+    ).toBe('success')
+    expect(document.querySelector('.gros-code-text')!.textContent).toBe('')
+    expect(document.querySelector<HTMLElement>('.gros-code')!.hidden).toBe(true)
+    expect(document.querySelector<HTMLElement>('.gros-confirm')!.hidden).toBe(
+      true
+    )
   })
 
   it('plays the game once per card, then signs up and shows the code', () => {
@@ -282,6 +347,38 @@ describe('the questions step', () => {
 })
 
 describe('editor-only step navigation', () => {
+  it('does not reveal a hidden code through a preview message', () => {
+    document.body.innerHTML = buildPopup(
+      template,
+      content({ success: { showCode: false } }),
+      { brandName: 'Meadow', mode: 'preview' }
+    ).markup
+    document
+      .querySelector('[data-gros-section="success"]')!
+      .insertAdjacentHTML(
+        'beforeend',
+        '<div class="gros-code"><p class="gros-code-text">STALE</p></div>'
+      )
+    new Function(popupRuntime)()
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: window,
+        data: {
+          gros: 'popup',
+          v: 1,
+          type: 'preview_step',
+          step: 'success',
+          code: 'WELCOME10'
+        }
+      })
+    )
+    expect(
+      document.querySelector<HTMLElement>('.gros-root')!.dataset.step
+    ).toBe('success')
+    expect(document.querySelector('.gros-code-text')!.textContent).toBe('')
+    expect(document.querySelector<HTMLElement>('.gros-code')!.hidden).toBe(true)
+  })
+
   it.each(['live', 'preview'] as const)(
     'restricts step overrides in %s documents',
     (mode) => {

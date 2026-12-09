@@ -26,6 +26,7 @@ export const valueSources = [
   'brand_kit',
   'site_tokens',
   'site_fonts',
+  'site_privacy',
   'photo_library',
   'brand_voice',
   'offer',
@@ -40,6 +41,7 @@ export const sourceWords: Record<ValueSource, string> = {
   brand_kit: 'Your brand colours',
   site_tokens: 'Your website’s look',
   site_fonts: 'Your website’s fonts',
+  site_privacy: 'Your website’s privacy policy',
   photo_library: 'Your photo library',
   brand_voice: 'Written for your brand',
   offer: 'Your approved offer',
@@ -111,6 +113,8 @@ export type PopupContent = {
   origins: string[]
   fontFaces: FontFace[]
   questions: Question[]
+  /** Omitted for existing popups, which keep showing their approved code. */
+  success?: { showCode: boolean }
   /** Snapshot of known website/owner design rules, never unknown defaults. */
   design?: SiteTokens
 }
@@ -305,6 +309,12 @@ export function parseContent(input: unknown): {
     o.sms && typeof o.sms === 'object' ? (o.sms as Record<string, unknown>) : {}
   const asked = parseQuestions(o.questions)
   problems.push(...asked.problems)
+  const success = z.object({ showCode: z.boolean() }).safeParse(o.success)
+  if (o.success !== undefined && !success.success)
+    problems.push({
+      field: 'success',
+      message: 'Choose whether to show the code after sign-up.'
+    })
   return {
     content: {
       values,
@@ -316,11 +326,36 @@ export function parseContent(input: unknown): {
       origins,
       fontFaces,
       questions: asked.questions,
+      ...(success.success ? { success: success.data } : {}),
       ...(o.design && typeof o.design === 'object' && !Array.isArray(o.design)
         ? { design: clampTokens(o.design as Record<string, unknown>) }
         : {})
     },
     problems
+  }
+}
+
+/** Existing popups show their code until the owner explicitly hides it. */
+export function showsSuccessCode(content: Pick<PopupContent, 'success'>) {
+  return content.success?.showCode !== false
+}
+
+/** Generated words must not promise a code that the visitor cannot see. */
+export function popupPresentationCopy(content: PopupContent) {
+  const hidden = !showsSuccessCode(content)
+  return {
+    signupHeading:
+      hidden && content.sources.signupHeading !== 'owner'
+        ? 'Join our email list'
+        : content.values.signupHeading,
+    successHeading:
+      hidden && content.sources.successHeading !== 'owner'
+        ? slotDefaults.successHeading
+        : content.values.successHeading,
+    successBody:
+      hidden && content.sources.successBody !== 'owner'
+        ? slotDefaults.successBody
+        : content.values.successBody
   }
 }
 

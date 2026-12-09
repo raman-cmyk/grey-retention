@@ -13,7 +13,12 @@ const reads = vi.hoisted(() => ({
   live: vi.fn(),
   stats: vi.fn(),
   build: vi.fn(),
-  reference: vi.fn()
+  reference: vi.fn(),
+  version: vi.fn(),
+  popup: vi.fn(),
+  answers: vi.fn(),
+  prefill: vi.fn(),
+  blockers: vi.fn()
 }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: reads.client }))
 vi.mock('./data', () => ({
@@ -21,8 +26,9 @@ vi.mock('./data', () => ({
   listBrandPopups: reads.popups,
   readBrandInputs: reads.inputs,
   approvedCodes: reads.codes,
-  readBrandPopup: vi.fn(),
-  readPopupAnswers: vi.fn()
+  readBrandPopup: reads.popup,
+  readPopupAnswers: reads.answers,
+  readVersion: reads.version
 }))
 vi.mock('@/features/onboarding/photo-library', () => ({
   readPhotoLibrary: reads.photos
@@ -34,12 +40,15 @@ vi.mock('./lists', () => ({ liveKlaviyoClient: reads.live }))
 vi.mock('./form-stats', () => ({ readFormStats: reads.stats }))
 vi.mock('./build', () => ({
   buildPopup: reads.build,
-  publishBlockers: vi.fn()
+  publishBlockers: reads.blockers
 }))
 vi.mock('./reference', () => ({ templateReference: reads.reference }))
-vi.mock('./brand-values', () => ({ asksFirst: () => false }))
+vi.mock('./brand-values', () => ({
+  asksFirst: () => false,
+  prefillPrivacy: reads.prefill
+}))
 
-import { popupsPage } from './page-model'
+import { popupsPage, popupEditorPage } from './page-model'
 
 const context = {
   kind: 'client' as const,
@@ -111,6 +120,8 @@ beforeEach(() => {
   reads.reference.mockReturnValue('<section>Original template</section>')
   reads.live.mockResolvedValue({ client: { id: 'live-client' } })
   reads.stats.mockResolvedValue(new Map())
+  reads.prefill.mockImplementation((content) => content)
+  reads.blockers.mockReturnValue([])
 })
 
 describe('popup gallery read performance', () => {
@@ -213,5 +224,70 @@ describe('popup gallery read performance', () => {
     const view = await popupsPage(context)
     expect(view.rows[0]!.counts).toBe('10 views · 2 sign-ups · 20% converted')
     expect(reads.stats).not.toHaveBeenCalled()
+  })
+
+  it('keeps the pinned template preview when a newer template is published', async () => {
+    profileDb(Promise.resolve({ data: null, error: null }))
+    const latest = { ...gallery[0]!.version, version: 2 }
+    reads.gallery.mockResolvedValue([{ ...gallery[0], version: latest }])
+    reads.version.mockResolvedValue(gallery[0]!.version)
+    await popupsPage(context)
+    expect(reads.version).toHaveBeenCalledWith(
+      expect.anything(),
+      'template-1',
+      1
+    )
+    expect(reads.build).toHaveBeenCalledWith(
+      gallery[0]!.version.compiled,
+      popup().popup.content,
+      { brandName: context.tenantName, mode: 'preview' }
+    )
+  })
+
+  it('does not request hidden editor counters while preserving privacy prefill', async () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.example')
+    const db = {}
+    reads.client.mockResolvedValue(db)
+    const saved = popup('Form1').popup
+    reads.popup.mockResolvedValue({
+      popup: saved,
+      template: gallery[0]!.template,
+      version: gallery[0]!.version
+    })
+    reads.inputs.mockResolvedValue({
+      brandName: 'Meadow',
+      logo: null,
+      lists: [],
+      listsAreSample: false,
+      listsError: null,
+      privacyUrl: 'https://meadow.example/privacy'
+    })
+    reads.codes.mockResolvedValue({ codes: [], maxDiscountPercent: null })
+    reads.photos.mockResolvedValue([])
+    reads.fonts.mockResolvedValue([])
+    reads.answers.mockResolvedValue([])
+    const prefilled = {
+      ...saved.content,
+      values: { privacyUrl: 'https://meadow.example/privacy' }
+    }
+    reads.prefill.mockReturnValue(prefilled)
+
+    try {
+      const view = await popupEditorPage(context, saved.id)
+      expect(reads.prefill).toHaveBeenCalledWith(
+        saved.content,
+        'https://meadow.example/privacy'
+      )
+      expect(view).toMatchObject({
+        popup: { content: prefilled },
+        prefilledPrivacy: true,
+        stats: null
+      })
+      expect(reads.popups).not.toHaveBeenCalled()
+      expect(reads.live).not.toHaveBeenCalled()
+      expect(reads.stats).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })
