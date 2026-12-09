@@ -335,12 +335,14 @@ export function PreviewThumb({
   document,
   title,
   height = 260,
+  viewportWidth = 900,
   className
 }: {
   document: string
   title: string
   /** The picture's height in px (its width is the box it sits in). */
   height?: number
+  viewportWidth?: number
   className?: string
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -354,7 +356,7 @@ export function PreviewThumb({
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
-  const scale = width ? width / 900 : 0.4
+  const scale = width ? width / viewportWidth : 0.4
   return (
     <div
       ref={box}
@@ -374,7 +376,7 @@ export function PreviewThumb({
         loading="lazy"
         className="pointer-events-none absolute top-0 left-0 origin-top-left border-0"
         style={{
-          width: 900,
+          width: viewportWidth,
           height: height / scale,
           transform: `scale(${scale})`
         }}

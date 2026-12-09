@@ -1,4 +1,5 @@
 import 'server-only'
+import { popupOptimizationAgent } from '@/features/popups/optimization-agent'
 import { popupDisplayAgent } from '@/features/popups/display-agent'
 import { popupEditorAgent } from '@/features/popups/edit-agent'
 import type { AiPurpose } from '@/lib/providers/gemini-pricing'
@@ -125,6 +126,12 @@ const from = (
 const d = (def: unknown) => def as AnyDef
 
 const entries: AgentEntry[] = [
+  from(
+    d(popupOptimizationAgent),
+    'Popup optimization preview',
+    'Proposes a real-photo, headline, button or timing alternative for preview comparison; never runs a live experiment.',
+    'Ask GROS chat'
+  ),
   from(
     d(popupDisplayAgent),
     'Popup display optimizer',
