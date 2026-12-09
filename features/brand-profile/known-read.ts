@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '@/lib/logger'
 import type { Database } from '@/lib/supabase/database.types'
+import { readOwnImages } from '@/features/assets/read-images'
 import { readCutouts, type CutoutsView } from '@/features/cutouts/store'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { photoLibrary } from '@/features/onboarding/photo-library'
@@ -96,6 +97,9 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     !!site && domain === site
   const live = base.status?.live === true
 
+  const ownPromise = part('your images', [] as KnownImage[], () =>
+    readOwnImages(db, tenantId)
+  )
   const [logo, kit, fonts, catalog, sitePhotos, findings, offers, codes, cut] =
     await Promise.all([
       part('logo', emptyKnown.logo, async () => {
@@ -214,6 +218,7 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
       part('cut-outs', emptyCutouts, () => readCutouts(db, tenantId))
     ])
 
+  const own = await ownPromise
   const library = photoLibrary(catalog, sitePhotos)
   const image = (p: { url: string; alt: string | null }): KnownImage => ({
     url: p.url,
@@ -262,6 +267,7 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
       hiddenReason: p.hiddenReason
     })),
     images: {
+      own,
       product: library.filter((p) => p.kind === 'product').map(image),
       lifestyle: library.filter((p) => p.kind === 'lifestyle').map(image),
       customer
