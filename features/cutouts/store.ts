@@ -83,6 +83,70 @@ export type CutoutsView = {
   failed: number
 }
 
+/**
+ * How long a cut-out's link in an email works: a year, as the design
+ * studio's pictures (`pictureLinkSeconds`); Klaviyo keeps its own copy
+ * when the draft is made.
+ */
+export const emailCutoutLinkSeconds = 365 * 24 * 60 * 60
+
+/** A product's cut-out as an email takes it. */
+export type EmailCutout = {
+  productId: string
+  image: string
+  width: number
+  height: number
+}
+
+/**
+ * IMG-CUT-002: the newest finished cut-out of each catalog product, each
+ * with a link an email can show. A failed read throws; the caller goes on
+ * without cut-outs.
+ */
+export async function readEmailCutouts(
+  db: SupabaseClient<Database>,
+  tenantId: string
+): Promise<EmailCutout[]> {
+  const { data, error } = await cutouts(db)
+    .from('product_cutouts')
+    .select('product_id,path,width,height')
+    .eq('tenant_id', tenantId)
+    .eq('state', 'done')
+    .not('product_id', 'is', null)
+    .order('finished_at', { ascending: false })
+    .order('id', { ascending: true })
+    .limit(maxShown)
+  if (error) throw error
+  const newest = new Map<
+    string,
+    { path: string; width: number; height: number }
+  >()
+  for (const r of data ?? []) {
+    if (!r.product_id || !r.path || !r.width || !r.height) continue
+    if (!newest.has(r.product_id))
+      newest.set(r.product_id, {
+        path: r.path,
+        width: r.width,
+        height: r.height
+      })
+  }
+  if (!newest.size) return []
+  const signed = await db.storage.from(cutoutBucket).createSignedUrls(
+    [...newest.values()].map((c) => c.path),
+    emailCutoutLinkSeconds
+  )
+  if (signed.error) throw signed.error
+  const urlByPath = new Map(
+    (signed.data ?? []).flatMap((s) =>
+      s.path && s.signedUrl && !s.error ? [[s.path, s.signedUrl] as const] : []
+    )
+  )
+  return [...newest].flatMap(([productId, c]) => {
+    const image = urlByPath.get(c.path)
+    return image ? [{ productId, image, width: c.width, height: c.height }] : []
+  })
+}
+
 /** How long a cut-out's link on the page works. */
 export const cutoutLinkSeconds = 3600
 const maxShown = 600

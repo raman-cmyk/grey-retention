@@ -186,6 +186,33 @@ describe('the same store read again (REL-STO)', () => {
 })
 
 describe('storeFrom (ONB-057b part 2)', () => {
+  it('gives a real store’s products their cut-outs, never a sample’s, and the fingerprint ignores them (IMG-CUT-002)', async () => {
+    const { storeFingerprint } = await import('@/features/email-build/steps')
+    const given = parts()
+    const id = given.catalog[0]!.id
+    const cut = (image: string) => [
+      { productId: id, image, width: 374, height: 913 },
+      { productId: 'not-in-the-catalog', image, width: 400, height: 400 }
+    ]
+    const a = storeFrom({ ...given, cutouts: cut('https://db.test/a?token=1') })
+    expect(a.products.find((p) => p.id === id)?.cutout).toEqual({
+      image: 'https://db.test/a?token=1',
+      width: 374,
+      height: 913
+    })
+    expect(a.products.filter((p) => p.cutout)).toHaveLength(1)
+    // The same store with another link, or with none: the same fingerprint.
+    const b = storeFrom({ ...given, cutouts: cut('https://db.test/a?token=2') })
+    expect(storeFingerprint(b)).toBe(storeFingerprint(a))
+    expect(storeFingerprint(storeFrom(given))).toBe(storeFingerprint(a))
+    const sample = storeFrom({
+      ...given,
+      status: { ...given.status, live: false },
+      cutouts: cut('https://db.test/a?token=1')
+    })
+    expect(sample.products.some((p) => p.cutout)).toBe(false)
+  })
+
   it('builds from the store’s own products, brand, facts, industry and customer words', () => {
     const given = parts()
     const store = storeFrom(given)
@@ -628,7 +655,10 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       ['brand_profiles', 'eq', 'tenant_id', tenantId],
       ['brand_tokens', 'eq', 'tenant_id', tenantId],
       // BDI-003: the owner's design preferences.
-      ['brand_design_preferences', 'eq', 'tenant_id', tenantId]
+      ['brand_design_preferences', 'eq', 'tenant_id', tenantId],
+      // IMG-CUT-002: the products' finished cut-outs.
+      ['product_cutouts', 'eq', 'tenant_id', tenantId],
+      ['product_cutouts', 'eq', 'state', 'done']
     ])
     // None kept: the brand kit's font, as before.
     expect(store.fonts).toBeUndefined()

@@ -135,6 +135,12 @@ const definitions = {
       headline: text(80),
       sub: optionalText(160),
       image: imageUrlSchema,
+      /**
+       * IMG-CUT-002: set when `image` is the product's cut-out (a
+       * see-through PNG): the width it is shown at, so a tall product is
+       * not stretched to the full width.
+       */
+      cutWidth: z.number().int().min(40).max(420).optional(),
       alt: optionalText(160),
       url: urlSchema,
       cta: text(40),

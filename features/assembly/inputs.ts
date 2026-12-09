@@ -34,8 +34,32 @@ export type CatalogProduct = {
    */
   compareAtIsSale?: boolean
   image: string
+  /**
+   * IMG-CUT-002: the product cut out of its photo (a see-through PNG made
+   * by GROS from this product's own photo), with its size. Only a hero
+   * shows it; without it the photo is shown as before.
+   */
+  cutout?: ProductCutout
   url: string
   featurable: boolean
+}
+
+export type ProductCutout = { image: string; width: number; height: number }
+
+/** The widest and tallest a cut-out is shown in a product hero. */
+export const heroCutoutBox = 420
+
+/**
+ * How wide a cut-out is shown: whole inside a 420 px square, never larger
+ * than it is. A tall bottle is narrow, not stretched to the full width.
+ */
+export function cutoutWidth(cut: { width: number; height: number }) {
+  const scale = Math.min(
+    heroCutoutBox / cut.width,
+    heroCutoutBox / cut.height,
+    1
+  )
+  return Math.max(1, Math.round(cut.width * scale))
 }
 
 export type DiscountCode = {
@@ -169,6 +193,13 @@ export const assemblyInputSchema = z.object({
         compareAt: z.string().max(100).optional(),
         compareAtIsSale: z.boolean().optional(),
         image: z.string().max(4_000),
+        cutout: z
+          .object({
+            image: z.string().max(2_000),
+            width: z.number().int().min(16).max(1600),
+            height: z.number().int().min(16).max(1600)
+          })
+          .optional(),
         url: z.string().max(4_000),
         featurable: z.boolean()
       })

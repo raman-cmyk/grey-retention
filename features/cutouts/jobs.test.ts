@@ -9,7 +9,7 @@ const library = vi.hoisted(() => ({ readPhotoLibrary: vi.fn() }))
 vi.mock('@/features/onboarding/photo-library', () => library)
 import { GET, POST } from '@/app/api/internal/cutouts/route'
 import { cutoutJobs, finishCutout, queueMissingCutouts } from './jobs'
-import { readCutouts } from './store'
+import { readCutouts, readEmailCutouts } from './store'
 
 const job = '11111111-1111-4111-8111-111111111111'
 const lease = '22222222-2222-4222-8222-222222222222'
@@ -62,6 +62,7 @@ function database(options: Options = {}) {
         select: () => query,
         eq: () => query,
         in: () => query,
+        not: () => query,
         lte: () => query,
         order: () => query,
         limit: () => query,
@@ -244,6 +245,41 @@ describe('readCutouts', () => {
       waiting: 1,
       failed: 1
     })
+  })
+})
+
+describe('readEmailCutouts (IMG-CUT-002)', () => {
+  it('gives each product its newest finished cut-out, with a link and its size', async () => {
+    const row = (id: string, product: string | null, width = 374) => ({
+      product_id: product,
+      path: `cut/${id}.png`,
+      width,
+      height: 913
+    })
+    const db = database({
+      // Newest first, as the query orders them.
+      rows: [
+        row('new', 'p1', 400),
+        row('old', 'p1'),
+        row('b', 'p2'),
+        row('c', null)
+      ]
+    })
+    expect(await readEmailCutouts(as(db), tenant)).toEqual([
+      {
+        productId: 'p1',
+        image: 'https://db.test/sign/product-cutouts/cut/new.png?token=t',
+        width: 400,
+        height: 913
+      },
+      {
+        productId: 'p2',
+        image: 'https://db.test/sign/product-cutouts/cut/b.png?token=t',
+        width: 374,
+        height: 913
+      }
+    ])
+    expect(await readEmailCutouts(as(database()), tenant)).toEqual([])
   })
 })
 
