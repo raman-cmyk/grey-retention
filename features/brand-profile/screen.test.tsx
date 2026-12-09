@@ -609,7 +609,7 @@ describe('FreshnessCard (BRAND-FRESH-001)', () => {
       {
         key: 'catalog' as const,
         label: 'Products (Klaviyo)',
-        every: 'day' as const,
+        every: 'week' as const,
         state: 'checked' as const,
         at: '2026-12-08T09:00:00Z'
       },
@@ -640,7 +640,7 @@ describe('FreshnessCard (BRAND-FRESH-001)', () => {
     }
   }
 
-  it('says when each source was read and what changed, with Check now for the owner', async () => {
+  it('says when each source was read and what changed, with Refresh brand for the owner', async () => {
     const { checkBrandNowAction } = await import('./check-now-action')
     render(
       <FreshnessCard
@@ -651,6 +651,10 @@ describe('FreshnessCard (BRAND-FRESH-001)', () => {
         now={now}
       />
     )
+    expect(
+      screen.getByText('GROS reads your brand weekly. Refresh anytime below.')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/products every day/)).toBeNull()
     expect(screen.getByText('Checked 3 hours ago')).toBeInTheDocument()
     expect(
       screen.getByText('Checking now. Last checked 1 week ago.')
@@ -666,12 +670,12 @@ describe('FreshnessCard (BRAND-FRESH-001)', () => {
       screen.getByRole('link', { name: 'Connect your Meta ad account' })
     ).toHaveAttribute('href', '/settings?section=connections#meta-ads')
     expect(screen.getByText('New best seller: Trail cap')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Check now' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh brand' }))
     expect(vi.mocked(checkBrandNowAction)).toHaveBeenCalled()
     expect(await screen.findByText('Checking.')).toBeInTheDocument()
   })
 
-  it('has no Check now for staff, and says when it could not be read', () => {
+  it('has no Refresh brand for staff, and says when it could not be read', () => {
     const { rerender } = render(
       <FreshnessCard
         freshness={{ ...freshness, change: null }}
@@ -681,7 +685,7 @@ describe('FreshnessCard (BRAND-FRESH-001)', () => {
         now={now}
       />
     )
-    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Refresh brand' })).toBeNull()
     expect(screen.queryByRole('link')).toBeNull()
     expect(
       screen.getByText('No changes found since the first read.')

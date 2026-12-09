@@ -2,11 +2,16 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-import { queueBrandRefresh, refreshLimit } from './refresh'
+import { queueBrandRefresh, refreshEvery, refreshLimit } from './refresh'
 
 type Db = Parameters<typeof queueBrandRefresh>[0]
 
 describe('queueBrandRefresh', () => {
+  it('refreshes every brand source weekly, including products', () => {
+    expect(Object.keys(refreshEvery)).toHaveLength(5)
+    expect(Object.values(refreshEvery)).toEqual(Array(5).fill('week'))
+  })
+
   it('asks the database for the reads due again, as the worker', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const rpc = vi.fn(async () => ({ data: 3, error: null }))
