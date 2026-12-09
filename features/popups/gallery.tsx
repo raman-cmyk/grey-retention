@@ -155,11 +155,12 @@ export function PopupsScreen({
                       <PreviewThumb
                         document={p.preview}
                         title={`${p.name} preview`}
-                        height={210}
+                        height={300}
+                        viewportHeight={900}
                         className={styles.ownPicture}
                       />
                     ) : (
-                      <div className="h-[210px] bg-[var(--mist)]" />
+                      <div className="h-[300px] bg-[var(--mist)]" />
                     )}
                     <div className={styles.ownBody}>
                       <div className={styles.name}>

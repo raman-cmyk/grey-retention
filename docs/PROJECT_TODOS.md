@@ -345,3 +345,5 @@ Approved: read every brand source weekly, including products, with a manual refr
 - Owner requested adding more brand images by pasting a Drive link. Implemented on the review branch: public folder preview including subfolders, selection, bounded imports, bulk upload and private image gallery on Brand Images; 81 focused checks, TypeScript, lint and the production build pass. Hosted checks and production deployment remain pending. Private Drive OAuth and continuous sync are outside this first change.
 
 Owner explicitly approved deployment of this prepared feature; release checks and production verification are in progress.
+
+- **POP-STUDIO-004 live follow-up — in review:** fix clipped popup cards by fitting the complete desktop preview within the thumbnail height. Scope and verification: [Popup studio](POPUP_STUDIO.md#10-december-2026--live-thumbnail-correction). Existing push/deploy authorization applies.
