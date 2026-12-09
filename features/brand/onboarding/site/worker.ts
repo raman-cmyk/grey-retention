@@ -14,6 +14,8 @@ import {
 import type { SiteFont } from './fonts'
 import { logoCandidates, logoTone, pickLogos } from './logos'
 import { pagesToRead, readPage, type ReadPage } from './pages'
+import { privacyPolicyFromPage, type PrivacyPolicyLink } from './privacy'
+import { recordSitePrivacy } from './privacy-data'
 import { photoKey, sitePhotos, type SitePhoto } from './photos'
 import { readSitePage } from './reader'
 import { siteOfferFindings } from './offers'
@@ -53,6 +55,8 @@ export type SiteRun = {
   fonts?: number
   /** How many design tokens were kept (PICK-006); absent when none were looked for. */
   tokens?: number
+  /** Whether the store's visible privacy-policy link was kept. */
+  privacy?: boolean
 }
 
 export type PickedLogos = { onLight: string | null; onDark: string | null }
@@ -278,6 +282,7 @@ export async function readBrandSite(
     return { count: byPage[n]!.length }
   }
   let logos: Promise<PickedLogos | null> | null = null
+  let privacy: PrivacyPolicyLink | null = null
   // Each live page's photos, in page order (ONB-059b); `looked` once any
   // page could be read for them.
   const photoPages: SitePhoto[][] = []
@@ -344,6 +349,7 @@ export async function readBrandSite(
     if (!first.ok) skip(home, 'home', first.failure)
     else {
       const homePage = readPage(first.html, first.url, 'home')
+      privacy = privacyPolicyFromPage(homePage, domain)
       photosOf(0, first, 'home')
       fontsOf(0, first)
       tokensOf(0, first)
@@ -497,6 +503,12 @@ export async function readBrandSite(
     // False: a newer read of the site already kept its own.
     else if (kept.data === true) run.tokens = Object.keys(tokens).length
   }
+  if (privacy) {
+    const kept = await recordSitePrivacy(db, job.id, job.lease_token!, privacy)
+    if (kept.error)
+      logger.warn('Site privacy link not kept', { code: kept.error.code })
+    else if (kept.data === true) run.privacy = true
+  }
   const recorded = await db.rpc('record_site_findings', {
     job: job.id,
     lease: job.lease_token!,
@@ -523,7 +535,8 @@ export async function readBrandSite(
     logoOnDark: run.logos?.onDark ?? null,
     photos: run.photos ?? null,
     fonts: run.fonts ?? null,
-    tokens: run.tokens ?? null
+    tokens: run.tokens ?? null,
+    privacy: run.privacy ?? null
   })
   return run
 }

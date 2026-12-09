@@ -5,12 +5,11 @@ import { Button } from '@/components/gros/button'
 import Link from 'next/link'
 import {
   ArrowLeft,
-  ChevronRight,
-  Settings2,
   PanelBottom,
   Mail,
   Check,
-  HelpCircle
+  HelpCircle,
+  ChevronDown
 } from 'lucide-react'
 import { PopupChat, type PopupChatHandle, type ChatTool } from './editor-chat'
 import { ChatPhotoPicker } from './chat-photo-picker'
@@ -36,13 +35,15 @@ import {
   type ActionAnswer
 } from './actions'
 import { buildPopup, publishBlockers } from './build'
-import { sourceWords, type PopupContent } from './content'
+import { showsSuccessCode, sourceWords, type PopupContent } from './content'
 import { Answer } from './controls'
-import { rowNumbers, stateWord } from './gallery'
+import { stateWord } from './gallery'
 import type { PopupEditorView } from './page-model'
 import { PreviewFrame } from './preview-frame'
 import type { SlotKey } from './slots'
 import type { EditorSectionProps } from './ui-field'
+import { applyBrandStyle, resetChanges } from './brand-values'
+import { slotLabels } from './slots'
 
 /** Preview-first popup studio with contextual chat tools and explicit draft publication. */
 
@@ -66,7 +67,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
   const [name, setName] = useState(popup.name)
   const [content, setContent] = useState<PopupContent>(popup.content)
   const [revision, setRevision] = useState(popup.revision)
-  const [dirty, setDirty] = useState(false)
+  const [dirty, setDirty] = useState(view.prefilledPrivacy ?? false)
   const [answer, setAnswer] = useState<ActionAnswer>({})
   const [reset, setReset] = useState<{
     content: PopupContent
@@ -94,6 +95,31 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
       : selectedStep
   const [panel, setPanel] = useState<'chat' | 'display' | 'optimize'>('chat')
   const chat = useRef<PopupChatHandle>(null)
+  const [fixField, setFixField] = useState<string | null>(null)
+  useEffect(() => {
+    if (!fixField) return
+    const timer = window.setTimeout(() => {
+      const field = document.querySelector<HTMLElement>(
+        `[data-popup-field="${fixField}"]`
+      )
+      const input = field?.matches('input,textarea,select,button')
+        ? field
+        : field?.querySelector<HTMLElement>('input,textarea,select,button')
+      input?.scrollIntoView?.({ block: 'center' })
+      input?.focus()
+      setFixField(null)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [fixField])
+  useEffect(() => {
+    if (!dirty) return
+    const leaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', leaving)
+    return () => window.removeEventListener('beforeunload', leaving)
+  }, [dirty])
   const [alternative, setAlternative] = useState<{
     content: PopupContent
     base: string
@@ -210,14 +236,19 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
     start(async () => {
       const result = await brandStyleReset(popup.id)
       if (result.error) setAnswer(result)
-      else
-        setReset({
-          content: result.content as PopupContent,
-          changes: result.changes ?? []
-        })
+      else {
+        const fresh = applyBrandStyle(content, result.content as PopupContent)
+        const changes = resetChanges(content, fresh).map((k) => slotLabels[k])
+        if (
+          JSON.stringify(content.fontFaces) !== JSON.stringify(fresh.fontFaces)
+        )
+          changes.push('Brand fonts')
+        if (JSON.stringify(content.design) !== JSON.stringify(fresh.design))
+          changes.push('Brand style')
+        setReset({ content: fresh, changes })
+      }
     })
 
-  const numbers = rowNumbers(view.counts)
   const warnings = useMemo(
     () =>
       klaviyoFormDefinition({
@@ -260,18 +291,29 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
           >
             <ArrowLeft size={19} />
           </Link>
-          <input
-            className={styles.name}
-            aria-label="Popup name"
-            maxLength={80}
-            value={name}
-            disabled={readOnly || pending}
-            onChange={(e) => touched(setName)(e.target.value)}
-          />
-          <span className={styles.state} title={view.stateWords}>
-            {word}
-            {dirty ? ' · Edited' : ''}
-          </span>
+          <div className={styles.titleBlock}>
+            <input
+              className={styles.name}
+              aria-label="Popup name"
+              maxLength={80}
+              value={name}
+              disabled={readOnly || pending}
+              onChange={(e) => touched(setName)(e.target.value)}
+            />
+            <span
+              className={styles.state}
+              title={view.stateWords}
+              role="status"
+            >
+              {word}
+              {dirty
+                ? ' · Unsaved changes'
+                : popup.publishedRevision != null &&
+                    revision > popup.publishedRevision
+                  ? ' · Unpublished changes'
+                  : ''}
+            </span>
+          </div>
         </div>
         <div className={styles.actions}>
           {!readOnly ? (
@@ -304,9 +346,16 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                   {
                     label: 'Duplicate',
                     run: () =>
-                      start(async () =>
+                      start(async () => {
+                        if (dirty) {
+                          const saved = await saveNow()
+                          if (!saved.revision) {
+                            setAnswer(saved)
+                            return
+                          }
+                        }
                         setAnswer((await duplicateBrandPopup(popup.id)) ?? {})
-                      )
+                      })
                   },
                   { label: 'Reset to brand style', run: askReset },
                   { label: 'Archive', run: () => status('archive') }
@@ -342,7 +391,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                 size="row"
                 label="Apply brand style"
                 onClick={() => {
-                  change(reset.content)
+                  change(applyBrandStyle(content, reset.content))
                   setReset(null)
                 }}
               />
@@ -467,7 +516,13 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                     <>
                       <StepSettings
                         {...section}
-                        step={tool === 'setup' ? 'signup' : step}
+                        step={
+                          tool === 'setup'
+                            ? 'signup'
+                            : tool === 'success'
+                              ? 'success'
+                              : step
+                        }
                         view={view}
                         name={name}
                         setName={touched(setName)}
@@ -476,6 +531,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                         <div className={styles.inlineSettings}>
                           <TextArea
                             label="Websites allowed to show it (one per line)"
+                            data-popup-field="origins"
                             rows={2}
                             value={origins}
                             disabled={readOnly || pending}
@@ -570,6 +626,43 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
               </button>
             ))}
           </div>
+          <div className={styles.previewControls}>
+            <label>
+              <input
+                type="checkbox"
+                checked={content.display.teaser}
+                disabled={readOnly || pending || !!showingAlternative}
+                onChange={(e) =>
+                  change({
+                    ...content,
+                    display: { ...content.display, teaser: e.target.checked }
+                  })
+                }
+              />
+              Show teaser
+            </label>
+            {step === 'success' && content.offer.mode === 'code' ? (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={showsSuccessCode(content)}
+                  disabled={
+                    readOnly ||
+                    pending ||
+                    content.offer.mode !== 'code' ||
+                    !!showingAlternative
+                  }
+                  onChange={(e) =>
+                    change({
+                      ...content,
+                      success: { showCode: e.target.checked }
+                    })
+                  }
+                />
+                Show discount code
+              </label>
+            ) : null}
+          </div>
           <div
             className={styles.canvas}
             id="popup-step-preview"
@@ -594,7 +687,12 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                 fit
                 fill
                 document={doc}
-                code={content.offer.mode === 'code' ? content.offer.code : null}
+                code={
+                  showsSuccessCode(previewContent) &&
+                  previewContent.offer.mode === 'code'
+                    ? previewContent.offer.code
+                    : null
+                }
                 title={`${name} preview`}
                 previewStep={step}
                 onStepChange={(next) => {
@@ -603,24 +701,6 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                 }}
               />
             )}
-          </div>
-          <div className={styles.footer}>
-            <span>
-              {numbers.views} views · {numbers.signups} sign-ups ·{' '}
-              {numbers.rate} rate
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setPanel('display')
-              }}
-            >
-              <Settings2 size={13} />
-              {(content.display.mode ?? 'ai') === 'ai'
-                ? 'Automatic display'
-                : `${content.display.delaySeconds}s delay`}
-              <ChevronRight size={13} />
-            </button>
           </div>
         </section>
       </div>
@@ -648,6 +728,12 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
           }
           pending={pending}
           onClose={() => setReview(false)}
+          onFix={(field) => {
+            setReview(false)
+            setPanel('chat')
+            chat.current?.openTool(field === 'offer' ? 'offer' : 'setup')
+            setFixField(field)
+          }}
           onPublish={goLive}
         />
       ) : null}
@@ -685,24 +771,19 @@ function MoreMenu({
       <button
         type="button"
         aria-label="More actions"
-        aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
-        className="gros-button-outline type-body-strong inline-flex size-[var(--control-sm)] cursor-pointer items-center justify-center rounded-[var(--radius-pill)] bg-[var(--white)] text-[var(--forest)] disabled:cursor-not-allowed disabled:opacity-40"
+        className="gros-button-outline type-body-strong inline-flex h-[var(--control-sm)] cursor-pointer items-center justify-center gap-2 rounded-[var(--radius-pill)] bg-[var(--white)] px-4 text-[var(--forest)] disabled:cursor-not-allowed disabled:opacity-40"
       >
-        …
+        Actions <ChevronDown size={14} />
       </button>
       {open ? (
-        <ul
-          role="menu"
-          className="absolute top-[calc(100%+var(--space-2))] right-0 z-20 flex min-w-[220px] flex-col rounded-[var(--radius-md)] bg-[var(--white)] p-[var(--space-2)] shadow-[0_8px_28px_rgba(15,20,16,0.14)]"
-        >
+        <ul className="absolute top-[calc(100%+var(--space-2))] right-0 z-20 flex min-w-[220px] flex-col rounded-[var(--radius-md)] bg-[var(--white)] p-[var(--space-2)] shadow-[0_8px_28px_rgba(15,20,16,0.14)]">
           {items.map((item) => (
-            <li key={item.label} role="none">
+            <li key={item.label}>
               <button
                 type="button"
-                role="menuitem"
                 onClick={() => {
                   setOpen(false)
                   item.run()

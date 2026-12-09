@@ -4,6 +4,7 @@ vi.mock('server-only', () => ({}))
 import { compileTemplate } from './compile'
 import { parseContent } from './content'
 import { nineCardHtml, nineCardCss } from './samples/nine-card'
+import { askFirstHtml, askFirstCss } from './samples/ask-first'
 import {
   brandCss,
   formCreateBody,
@@ -99,6 +100,63 @@ describe('klaviyoHtml keeps the design inside Klaviyo’s custom HTML rules', ()
 })
 
 describe('klaviyoFormDefinition', () => {
+  it('replaces the bundled question dots with meaningful native step labels', () => {
+    const input = source(askFirstHtml, askFirstCss, {
+      questions: [
+        { text: 'Who are you shopping for?', options: ['Me', 'A gift'] },
+        { text: 'How did you find us?', options: ['Search', 'A friend'] }
+      ]
+    })
+    const form = klaviyoFormDefinition(input)
+    const steps = form.definition.versions[0]!.steps
+    expect(JSON.stringify(form.definition)).not.toContain('class=\\"af-band\\"')
+    expect(steps[1]!.name).toBe('Question 1 of 2')
+    expect(steps[2]!.name).toBe('Question 2 of 2')
+    expect(steps[1]!.columns[0]!.rows[0]!.blocks[0]).toMatchObject({
+      type: 'html_text',
+      properties: {
+        content: '<p>Question 1 of 2</p><h3>Who are you shopping for?</h3>'
+      }
+    })
+    expect(input.template.html).toContain('class="af-band"')
+  })
+
+  it('preserves bundled dots outside question flows and custom layout content', () => {
+    const plain = klaviyoFormDefinition(source(askFirstHtml, askFirstCss))
+    const custom = klaviyoFormDefinition(
+      source(
+        askFirstHtml.replace('class="af-band"', 'class="af-band custom"'),
+        askFirstCss,
+        {
+          questions: [
+            { text: 'Who are you shopping for?', options: ['Me', 'A gift'] }
+          ]
+        }
+      )
+    )
+    const customLayout = (form: typeof plain) =>
+      form.definition.versions[0]!.steps[0]!.columns[0]!.rows[0]!.blocks.find(
+        (block) => block.type === 'custom_html'
+      )!
+    expect(JSON.stringify(customLayout(plain))).toContain('af-band')
+    expect(JSON.stringify(customLayout(custom))).toContain('af-band custom')
+  })
+
+  it('omits the coupon and uses neutral success words when the code is hidden', () => {
+    const form = klaviyoFormDefinition(
+      source(plainHtml, plainCss, {
+        success: { showCode: false },
+        sources: { successBody: 'brand_name' }
+      })
+    )
+    const success =
+      form.definition.versions[0]!.steps.at(-1)!.columns[0]!.rows[0]!.blocks
+    expect(success.map((block) => block.type)).toEqual(['html_text', 'button'])
+    expect(JSON.stringify(success)).toContain('We have received your sign-up.')
+    expect(JSON.stringify(form.definition)).not.toContain('WELCOME10')
+    expect(JSON.stringify(success)).not.toMatch(/your code|sent|inbox/i)
+  })
+
   it('publishes no teaser when disabled while preserving signup steps and display triggers', () => {
     const input = source(plainHtml, plainCss)
     input.content.display.teaser = false
@@ -191,8 +249,8 @@ describe('klaviyoFormDefinition', () => {
     const steps = form.definition.versions[0]!.steps
     expect(steps.map((s) => s.name)).toEqual([
       'Design',
-      'Question 1',
-      'Question 2',
+      'Question 1 of 2',
+      'Question 2 of 2',
       'Sign up',
       'Success'
     ])

@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 10 Dec 2026 (approved, POP-STUDIO-005, release checks): clear teaser and success-code controls; automatic privacy-link intake; status/menu/footer cleanup; question progress; two rounds of independent QA and draft-preservation fixes. Implementation and checks are recorded in [POPUP_STUDIO.md](POPUP_STUDIO.md). Production migration, hosted checks and visual acceptance pending.
+
 - 10 Dec 2026 (GROS-REPLICA-009, implemented and verified): the selected live design renders at desktop/phone widths with supported CDN formats and no further model call. SL/PL and six links are editable, and Save draft persists after reload. Klaviyo scheduling remains disabled in the current workspace/server configuration; nothing was scheduled or sent.
 
 - 10 Dec 2026 (GROS-REPLICA-008, approved recovery): decode the complete model answer correctly, retain safe diagnostic categories, and prove a real branded render using the existing connections and unchanged spending limit.

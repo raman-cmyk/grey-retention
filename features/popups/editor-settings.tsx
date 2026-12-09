@@ -1,6 +1,10 @@
 'use client'
 
-import type { PopupContent } from './content'
+import {
+  popupPresentationCopy,
+  showsSuccessCode,
+  type PopupContent
+} from './content'
 import { DisplayMode } from './display-mode'
 import { Field } from '@/components/gros/input'
 import { TextArea, Select } from './controls'
@@ -94,12 +98,37 @@ export function StepSettings(
     setName: (name: string) => void
   }
 ) {
+  const presentation = popupPresentationCopy(props.content)
   if (props.step === 'teaser') return <TeaserSettings {...props} />
   if (props.step === 'success')
     return (
       <div className={styles.settings}>
-        <SourcedField {...props} slot="successHeading" />
-        <SourcedField {...props} slot="successBody" />
+        {props.content.offer.mode === 'code' ? (
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={showsSuccessCode(props.content)}
+              disabled={props.readOnly || props.content.offer.mode !== 'code'}
+              onChange={(e) =>
+                props.change({
+                  ...props.content,
+                  success: { showCode: e.target.checked }
+                })
+              }
+            />
+            Show discount code after sign-up
+          </label>
+        ) : null}
+        <SourcedField
+          {...props}
+          slot="successHeading"
+          displayValue={presentation.successHeading}
+        />
+        <SourcedField
+          {...props}
+          slot="successBody"
+          displayValue={presentation.successBody}
+        />
         <SourcedField {...props} slot="dismissLabel" />
       </div>
     )
@@ -120,6 +149,11 @@ export function StepSettings(
       <SourcedField
         {...props}
         slot={props.step === 'signup' && hasPrior ? 'signupHeading' : 'heading'}
+        displayValue={
+          props.step === 'signup' && hasPrior
+            ? presentation.signupHeading
+            : undefined
+        }
       />
       <SourcedField
         {...props}
@@ -144,6 +178,7 @@ export function StepSettings(
           <SourcedField {...props} slot="submitLabel" />
           <Select
             label="Klaviyo list"
+            data-popup-field="list"
             value={props.content.list?.id ?? ''}
             disabled={props.readOnly || props.view.listsAreSample}
             onChange={(e) =>
