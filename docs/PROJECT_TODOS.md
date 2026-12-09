@@ -313,3 +313,8 @@ Owner decision: replace the long popup settings form with a preview-first worksp
 ### 9 December 2026 — Include prompts in every AI feature
 
 Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.
+
+### AUD-ACTIONS-002 — Segment actions (owner request, 10 December 2026)
+
+- Approved: replace the explanatory segments page with easy Find campaign / Create campaign actions and cleanup to reduce Klaviyo active-profile costs.
+- Implemented for review: compact searchable rows, audience-aware campaign finding/creation, and suppression review with explicit final confirmation in Klaviyo. Promotional exclusions and account-wide suppression are separate. Direct bulk suppression from GROS is not enabled. Local tests and responsive checks pass; publication awaits authorization.

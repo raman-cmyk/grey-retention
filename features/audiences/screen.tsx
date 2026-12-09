@@ -7,18 +7,9 @@ import { NavigationLink } from '@/components/gros/navigation-link'
 import { EmptyState, ErrorState } from '@/components/gros/states'
 import { relativeTime } from '@/lib/brand-time'
 import { cn } from '@/lib/utils'
-import {
-  count,
-  money,
-  pct,
-  type Bar,
-  type CustomerInsights,
-  type RawList,
-  type RawSegment,
-  type SegmentIdea
-} from './insights'
+import { count, money, pct, type Bar, type CustomerInsights } from './insights'
 import type { AudiencesProblem, AudiencesView } from './read-model'
-import type { StoredInsights } from './stored'
+import { SegmentsWorkspace } from './segments-workspace'
 
 // Klaviyo is connected on the Klaviyo card of the GROS Settings (UI-AUDc).
 export const connectKlaviyoHref: Route = '/settings#klaviyo'
@@ -93,9 +84,11 @@ export function AudiencesScreen({
               />
             )
           ) : (
-            <Segments
+            <SegmentsWorkspace
               insights={view.insights}
               source={sourceWords(view, now)}
+              sample={view.sample}
+              owner={owner}
             />
           )}
         </>
@@ -521,151 +514,6 @@ function NoOrders() {
 }
 
 /* ───────────── Segments ───────────── */
-
-function Segments({
-  insights,
-  source
-}: {
-  insights: StoredInsights
-  source: string
-}) {
-  const full = 'empty' in insights ? null : insights
-  return (
-    <>
-      {full ? (
-        <>
-          <Ideas
-            title="Segments worth trying"
-            note={`${source}. GROS has not created these in Klaviyo: each says who is in it, so you can build it there.`}
-            ideas={full.tryIdeas}
-            empty="No new segment ideas from your orders yet."
-            size={() => null}
-          />
-          <Ideas
-            title="Segments to leave out"
-            note="Leaving these people out of campaigns saves sends and keeps your emails out of spam"
-            ideas={full.suppressIdeas}
-            empty="Nobody to leave out right now."
-            size={(n) => `${count(n)} fewer emails each campaign`}
-          />
-        </>
-      ) : null}
-      <Pair>
-        <Existing
-          title="Your Klaviyo segments"
-          rows={insights.segments}
-          empty="No segments in Klaviyo yet."
-        />
-        <Existing
-          title="Your Klaviyo lists"
-          rows={insights.lists}
-          empty="No lists in Klaviyo yet."
-        />
-      </Pair>
-    </>
-  )
-}
-
-function Ideas({
-  title,
-  note,
-  ideas,
-  empty,
-  size
-}: {
-  title: string
-  note: string
-  ideas: SegmentIdea[]
-  empty: string
-  /** A second line under the size, or null. */
-  size: (n: number) => string | null
-}) {
-  return (
-    <Section title={title} note={note}>
-      {ideas.length === 0 ? (
-        <p className="type-body text-[var(--stone)]">{empty}</p>
-      ) : (
-        <ul className="flex flex-col gap-[var(--space-8)]">
-          {ideas.map((idea) => (
-            <li
-              key={idea.key}
-              className="grid grid-cols-[minmax(0,1fr)_300px] gap-x-[var(--space-10)]"
-            >
-              <div className="flex flex-col gap-[var(--space-2)]">
-                <h3 className="type-body-strong">{idea.name}</h3>
-                <p className="type-body text-[var(--ink-soft)]">{idea.why}</p>
-                <p className="type-caption text-[var(--stone)]">
-                  Who: {idea.rule}
-                </p>
-              </div>
-              <div className="flex flex-col gap-[var(--space-1)] text-right">
-                <span className="type-number-md">{people(idea.people)}</span>
-                {size(idea.people) ? (
-                  <span className="type-caption text-[var(--stone)]">
-                    {size(idea.people)}
-                  </span>
-                ) : null}
-                {idea.value ? (
-                  <span className="type-caption text-[var(--stone)]">
-                    {idea.value.words}
-                  </span>
-                ) : null}
-                <span className="type-caption text-[var(--stone)]">
-                  {idea.key.startsWith('segment_')
-                    ? 'Already a segment in your Klaviyo'
-                    : idea.existing
-                      ? `Maybe already in Klaviyo: “${idea.existing}”`
-                      : 'Not among your Klaviyo segments'}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
-  )
-}
-
-function Existing({
-  title,
-  rows,
-  empty
-}: {
-  title: string
-  rows: (RawSegment | RawList)[] | null
-  empty: string
-}) {
-  return (
-    <Section title={title}>
-      {!rows ? (
-        <p className="type-body text-[var(--stone)]">
-          Could not be read just now.
-        </p>
-      ) : rows.length === 0 ? (
-        <p className="type-body text-[var(--stone)]">{empty}</p>
-      ) : (
-        <ul className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-[var(--space-6)] gap-y-[var(--space-4)]">
-          {rows.map((r) => (
-            <li key={r.id} className="contents">
-              <span className="type-body min-w-0 break-words">
-                {r.name}
-                {'starred' in r && r.starred ? (
-                  <span className="type-caption text-[var(--stone)]">
-                    {' '}
-                    · Starred
-                  </span>
-                ) : null}
-              </span>
-              <span className="type-body text-right text-[var(--stone)]">
-                {r.people === null ? 'Size not given' : people(r.people)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
-  )
-}
 
 /**
  * Why Klaviyo's audiences cannot be shown, with the one button that fixes

@@ -1,4 +1,5 @@
 'use client'
+import { audienceContext } from '@/features/audiences/campaign-intent'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { CampaignReplyContext } from './reply-context'
 import type { Route } from 'next'
@@ -62,8 +63,10 @@ const labelDate = (
 export function CampaignScreen({
   data,
   chat,
-  initial
+  initial,
+  audienceProblem
 }: {
+  audienceProblem?: string
   data: CampaignPageData
   chat: AskView | null
   initial: Opening | null
@@ -404,7 +407,24 @@ export function CampaignScreen({
                 <X size={22} />
               </button>
             </header>
-            {chat?.kind === 'unread' ? (
+            {opening.audience ? (
+              <div className="campaign-audience-selection">
+                <strong>{opening.audience.name}</strong>
+                <span>
+                  {opening.audience.sample
+                    ? 'Sample audience'
+                    : opening.audience.segmentId
+                      ? 'Selected Klaviyo segment'
+                      : 'Audience idea · Verify rules before sending'}
+                </span>
+              </div>
+            ) : null}
+            {audienceProblem ? (
+              <p role="alert" className="campaign-modal-error">
+                {audienceProblem}{' '}
+                <Link href="/audiences?tab=segments">Back to Audiences</Link>
+              </p>
+            ) : chat?.kind === 'unread' ? (
               <p role="alert" className="campaign-modal-error">
                 {chat.reason}
               </p>
@@ -649,7 +669,7 @@ function PlanningIntro({
       onSubmit={(e) => {
         e.preventDefault()
         reply?.(
-          `Plan ${opening.mode === 'sequence' ? `a campaign sequence around ${date}` : `one campaign on ${date}`} with me in this conversation. Campaign purpose: ${kind}. Format: ${channel}. Creative direction: ${direction}.${reference ? ` My chosen authorized reference: ${reference}. Read its layout with the inspiration tool and adapt the design to our brand.` : ''}\nSaved calendar opportunities: ${holidays.join('; ') || 'Read the holiday calendar tool.'}\nInvestigate our real brand, products, approved offers, competitor/library emails, existing sends and audiences. ${opening.mode === 'sequence' ? 'Ask for the product, launch details, offer, audience, dates and assets you still need before writing the full preparation, launch and follow-up plan.' : 'Ask only for necessary missing choices, then show a dated plan.'} Use inline campaignUi selectors and plan cards. Save the complete plan and creative work. No scheduling or sending.`
+          `Plan ${opening.mode === 'sequence' ? `a campaign sequence around ${date}` : `one campaign on ${date}`} with me in this conversation. Campaign purpose: ${kind}. Format: ${channel}. Creative direction: ${direction}.${reference ? ` My chosen authorized reference: ${reference}. Read its layout with the inspiration tool and adapt the design to our brand.` : ''}\nSaved calendar opportunities: ${holidays.join('; ') || 'Read the holiday calendar tool.'}\nInvestigate our real brand, products, approved offers, competitor/library emails, existing sends and audiences. ${opening.mode === 'sequence' ? 'Ask for the product, launch details, offer, audience, dates and assets you still need before writing the full preparation, launch and follow-up plan.' : 'Ask only for necessary missing choices, then show a dated plan.'} Use inline campaignUi selectors and plan cards. Save the complete plan and creative work. No scheduling or sending.${audienceContext(opening.audience)}`
         )
       }}
     >
