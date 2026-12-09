@@ -142,6 +142,13 @@ async function buildReplica(
     products: savedStore.products
       .filter((v) => v.featurable && v.image && v.url)
       .slice(0, 40)
+      // IMG-CUT-002: a cut-out's signed link never goes to the model; a
+      // replica places the product's photo, as before.
+      .map((v) => {
+        const plain = { ...v }
+        delete plain.cutout
+        return plain
+      })
   }
   if (!store.products.length)
     return {

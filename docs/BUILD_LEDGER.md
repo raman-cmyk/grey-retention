@@ -6003,6 +6003,17 @@ POP-STUDIO-002 live follow-up: #759 merged as c67ab76f17927dba69b746ab5041465794
 
 POP-STUDIO-002 live verification: server-only metering fix deployed as 98894ff66ead7d3a911871e86f74058ef5cd8249. A real Gemini edit changed only the requested teaser text and Undo restored it; the agent run recorded an ok verdict and usage. Composer fits the 1084×702 viewport with no horizontal overflow. Final step checks found startup events resetting the selected preview step; now ignore them until the iframe readiness handshake, resetting readiness on each frame attachment. Added frame lifecycle regressions and updated the remaining POP-002 Live-switch assertion to the actual publish-review flow. The broad Browser run passed 159 tests before failing on that obsolete assertion; its remaining serial popup cases were skipped. A rerun follows the test correction. No popup publication or visitor subscription occurred.
 
+### 2026-12-09 — IMG-CUT-002 — The product hero shows the product's cut-out
+
+- Status: review
+- Branch/worktree: see the pull request
+- Commit(s): see the pull request
+- Changed contracts: `CatalogProduct` (`features/assembly/inputs.ts`) gains optional `cutout` (`{ image, width, height }`), and `assemblyInputSchema` takes it. The `hero_product` block gains optional `cutWidth` (40 to 420): set when `image` is a cut-out, the width it is drawn at, with no rounded corners. `OwnStoreParts` gains `cutouts` (`features/cutouts/store.ts` `readEmailCutouts`: the newest finished cut-out of each catalog product, with a link signed for a year, as the design studio's pictures). `storeFingerprint` leaves a product's cut-out out (its link is signed anew at every read). The hero also keeps the product's own photo in optional `photo`. A cut-out is used only when its `source_key` matches the product's current photo (`photoKey`), so a changed product picture never shows an old cut-out. The signed link never goes to a model: the replica agent's products have `cutout` removed (`features/email-replica/run.ts`), the studio's Section designer brief gets `photo` (`features/studio/design-step.ts`), and `designB` drops `cutWidth` and `photo` with its designed picture.
+- Migrations: none.
+- Verification run: `pnpm verify` passed. The hero was looked at in a browser with a tall and a wide cut-out, on a light and a dark panel, beside the photo version.
+- Known issues: only the product hero (`hero_product`) uses the cut-out (owner's choice, 9 Dec 2026: main product section first); grids, features and the design studio keep the photo. Only a real store (live catalog) and only a cut-out tied to the catalog product; a product without one shows its photo as before. No control yet to reject a rough cut-out: until then a bad one would show in the hero. Not seen in a real Klaviyo draft yet (Klaviyo imports the PNG at the push like any picture). Approach B's designed hero still starts from the photo.
+- Next consumer: a "do not use" control per cut-out on Brand, Images; then cut-outs in product features and the design studio.
+
 ### 2026-12-09 — INS-OFFERS-004 — Compact report and offer comparison
 
 - Restored the small six-column report on wide screens and three-column report on laptops. The offer column shows only two summaries and the exact total; additional offers do not add height to the page. Removed the oversized leading-offer/metrics band.

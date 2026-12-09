@@ -7,6 +7,7 @@ import { sampleBlocks, sampleBrand } from '@/features/blocks/samples'
 import type { Draft } from '@/features/assembly/assemble'
 import type { AiImage } from '@/lib/providers/contracts'
 import {
+  designB,
   designEmail,
   designTries,
   designedPictureOk,
@@ -425,5 +426,31 @@ describe('the checks', () => {
     expect(visualInspectorAgent.instructions).toContain(
       'must hold no words, letters, numbers, prices, codes or logos'
     )
+  })
+})
+
+describe('designB with a cut-out hero (IMG-CUT-002)', () => {
+  it('drops the cut-out width and photo: a designed picture is drawn full width', () => {
+    const cut = {
+      ...hero,
+      content: {
+        ...hero.content,
+        image: 'https://db.example/sign/product-cutouts/cut/a.png?token=t',
+        cutWidth: 172,
+        photo: 'https://cdn.example.com/oak-tray.jpg'
+      }
+    } as typeof hero
+    const picture = 'https://db.example/designed/hero.jpg'
+    const out = designB(
+      { ...draft(), blocks: [sampleBlocks.header_logo, cut] },
+      sampleBrand,
+      picture
+    )
+    const content = out.blocks[1]!.content as Record<string, unknown>
+    expect(content.image).toBe(picture)
+    expect(content.cutWidth).toBeUndefined()
+    expect(content.photo).toBeUndefined()
+    expect(out.html).toContain(picture)
+    expect(out.html).not.toContain('product-cutouts')
   })
 })

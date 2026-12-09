@@ -13,6 +13,7 @@ import {
 } from '@/features/blocks/catalog'
 import {
   allowedBlockTypes,
+  cutoutWidth,
   eligibleProducts,
   knownTimezone,
   missingFocus,
@@ -968,11 +969,20 @@ export function fill(
       case 'hero_product': {
         if (left() < 1) return short(1)
         const [p] = take(1)
+        // IMG-CUT-002: the product's own cut-out on the panel when GROS
+        // made one (and it is wide enough to show); else its photo.
+        const cut =
+          p.cutout &&
+          /^https:\/\//.test(p.cutout.image) &&
+          cutoutWidth(p.cutout) >= 40
+            ? p.cutout
+            : null
         content = {
           eyebrow: w.eyebrow,
           headline: w.headline,
           sub: w.sub,
-          image: p.image,
+          image: cut ? cut.image : p.image,
+          ...(cut ? { cutWidth: cutoutWidth(cut), photo: p.image } : {}),
           alt: p.title,
           url: p.url,
           cta: w.cta ?? 'Shop now'

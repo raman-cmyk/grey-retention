@@ -452,7 +452,7 @@ const renderers: Renderers = {
       row(
         ctx,
         'hero_product',
-        `${c.eyebrow ? `<p style="margin:0 0 8px;font-family:${t.font};font-size:13px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;color:${readableOn(t.accent, panel)};text-align:center">${escapeHtml(c.eyebrow)}</p>` : ''}${headline(c.headline, ctx, ink)}${c.sub ? `<p style="margin:0 0 20px;font-family:${t.font};font-size:16px;line-height:1.5;color:${ink};text-align:center">${escapeHtml(c.sub)}</p>` : ''}${linked(c.url, image(c.image, c.alt ?? c.headline, 420, ctx, `border-radius:${t.radius}`))}`,
+        `${c.eyebrow ? `<p style="margin:0 0 8px;font-family:${t.font};font-size:13px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;color:${readableOn(t.accent, panel)};text-align:center">${escapeHtml(c.eyebrow)}</p>` : ''}${headline(c.headline, ctx, ink)}${c.sub ? `<p style="margin:0 0 20px;font-family:${t.font};font-size:16px;line-height:1.5;color:${ink};text-align:center">${escapeHtml(c.sub)}</p>` : ''}${linked(c.url, c.cutWidth ? image(c.image, c.alt ?? c.headline, c.cutWidth, ctx) : image(c.image, c.alt ?? c.headline, 420, ctx, `border-radius:${t.radius}`))}`,
         { bg: panel, padding: pads(ctx, 32, 24, 8) }
       ) +
       row(

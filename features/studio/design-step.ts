@@ -205,9 +205,13 @@ function briefFor(
     headline: string
     sub?: string
     image: string
+    photo?: string
     alt?: string
   }
-  if (!https(c.image)) return null
+  // IMG-CUT-002: the designer draws from the product's photo, never from a
+  // cut-out's signed link (it would have to repeat the link exactly).
+  const heroPhoto = c.photo && https(c.photo) ? c.photo : c.image
+  if (!https(heroPhoto)) return null
   const words =
     block.type === 'hero_product'
       ? {
@@ -236,7 +240,7 @@ function briefFor(
     board,
     family: block.type as SectionBrief['family'],
     words,
-    image: { url: c.image, ...(c.alt ? { alt: c.alt } : {}) },
+    image: { url: heroPhoto, ...(c.alt ? { alt: c.alt } : {}) },
     ...(block.type === 'hero_product' && title ? { product: { title } } : {}),
     brand: {
       name: b.name,
