@@ -77,25 +77,35 @@ test('AUD-INSIGHTS-001 Audiences asks a new store to connect Klaviyo, then shows
   await expect(
     page.getByRole('region', { name: 'Customer groups' })
   ).toBeVisible()
-  // Segments: ideas to try and to leave out, and Klaviyo's own.
+  // Segment actions keep the selected audience and protect sample profiles.
   await page.getByRole('link', { name: 'Segments', exact: true }).click()
   await expect(page).toHaveURL(/\/audiences\?tab=segments$/)
   await expect(
-    page
-      .getByRole('region', { name: 'Segments worth trying' })
-      .getByRole('listitem')
-      .first()
+    page.getByRole('region', { name: 'Campaign audiences' })
   ).toBeVisible()
   await expect(
-    page.getByRole('region', { name: 'Segments to leave out' })
+    page.getByRole('link', {
+      name: 'Create campaign for Due for a second order'
+    })
+  ).toHaveAttribute('href', '/plan?mode=single&audience=idea%3Adue_second')
+  await page.getByRole('button', { name: 'List cleanup', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Review suppression', exact: true })
+    .first()
+    .click()
+  const review = page.getByRole('dialog', { name: 'Review suppression' })
+  await expect(
+    review.getByText('This is sample data.', { exact: true })
   ).toBeVisible()
   await expect(
-    page
-      .getByRole('region', { name: 'Your Klaviyo lists' })
-      .getByText('Newsletter')
-  ).toBeVisible()
-  // Nothing on the page creates anything in Klaviyo.
-  await expect(page.getByRole('button', { name: /create/i })).toHaveCount(0)
+    review.getByRole('link', { name: /Continue in Klaviyo/ })
+  ).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(review).not.toBeVisible()
+  await page
+    .getByRole('button', { name: 'Saved audiences', exact: true })
+    .click()
+  await expect(page.getByText('Newsletter', { exact: true })).toBeVisible()
   // A segment's and a list's page are GROS pages under Audiences (UI-AUDc):
   // the name is the title, Audiences stays current, Back leads back.
   const audiencesItem = page

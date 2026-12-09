@@ -919,3 +919,20 @@
     transform: none;
   }
 }
+
+.campaign-audience-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 16px 28px;
+  background: #f2f5ed;
+  font-size: 14px;
+}
+.campaign-audience-selection strong {
+  font-weight: 600;
+}
+.campaign-audience-selection span {
+  color: var(--stone);
+  font-size: 12px;
+}
