@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronDown, Lightbulb, X } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, X } from 'lucide-react'
 import type { BrandBreakdown } from './read-model'
 import type { OfferEvidence, OfferInventory, ObservedOffer } from './offers'
 import { previewOfferEmail } from './actions'
@@ -31,7 +31,7 @@ export function OfferReport({
   timezone: string
   loading?: boolean
 }) {
-  const [expanded, setExpanded] = useState(false)
+  const [offersOpen, setOffersOpen] = useState(false)
   const [selected, setSelected] = useState<OfferEvidence | null>(null)
   const leading = inventory?.offers[0]
   const takeaway = report?.breakdown.points.find((p) => p.topic === 'takeaway')
@@ -39,179 +39,119 @@ export function OfferReport({
     report?.breakdown.points.filter(
       (p) => !['offers', 'takeaway'].includes(p.topic)
     ) ?? []
-  const shown = expanded ? inventory?.offers : inventory?.offers.slice(0, 3)
   return (
     <div
       aria-label={`Email report for ${name}`}
-      className="flex flex-col gap-8"
+      className="flex flex-col gap-4"
     >
-      <div className="-mx-6 grid gap-6 bg-[var(--mist)] px-6 py-7 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,1fr)] lg:items-center">
-        <div>
-          <h4 className="max-w-xl text-[1.65rem] leading-tight font-semibold text-[var(--forest)] sm:text-[2rem]">
-            {leading ? (
-              <>
-                <span className="block text-[2.35rem] sm:text-[2.75rem]">
-                  {leading.label}
-                </span>
-                is their most repeated offer
-              </>
-            ) : loading ? (
-              'Reading their offers…'
-            ) : inventory ? (
-              'Their emails, decoded'
-            ) : (
-              'Their email strategy'
-            )}
-          </h4>
-          <p className="type-caption mt-3 text-[var(--stone)]">
-            {inventory
-              ? `Observed in captured emails from the last ${inventory.windowDays} days`
-              : report
-                ? `Based on ${report.emailsRead} captured emails`
-                : 'Offers and patterns from the emails collected so far'}
-          </p>
-        </div>
-        <dl className="grid grid-cols-3 gap-4">
-          {[
-            {
-              label: 'Emails captured',
-              value: inventory?.emails ?? report?.emailsRead ?? '—'
-            },
-            {
-              label: 'Distinct offers',
-              value: inventory?.offers.length ?? '—'
-            },
-            {
-              label: 'Emails with offers',
-              value: inventory?.offerEmails ?? '—'
-            }
-          ].map((metric) => (
-            <div key={metric.label} className="min-w-0">
-              <dd className="text-[2rem] leading-none font-semibold text-[var(--ink)] tabular-nums sm:text-[2.5rem]">
-                {metric.value}
-              </dd>
-              <dt className="type-caption mt-2 text-[var(--stone)]">
-                {metric.label}
-              </dt>
-            </div>
-          ))}
-        </dl>
-      </div>
-
-      <div className="grid gap-9 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <section aria-label={`Offers sent by ${name}`}>
-          <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-            <h4 className="text-xl font-semibold">Offers they’ve sent</h4>
-            <span className="type-caption text-[var(--stone)]">
-              {inventory
-                ? `${inventory.offers.length} distinct ${inventory.offers.length === 1 ? 'offer' : 'offers'}`
-                : 'Captured email evidence'}
-            </span>
-          </div>
+      {leading ? (
+        <p className="type-body-strong text-[1.125rem]">
+          {leading.label} is their most repeated offer
+          <span className="type-caption ml-2 font-normal text-[var(--stone)]">
+            {leading.emails} of {inventory!.emails} captured emails
+          </span>
+        </p>
+      ) : null}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
+        <section
+          aria-label={`Offers sent by ${name}`}
+          className="min-w-0 border-l border-[var(--line)] pl-3"
+        >
+          <h4 className="type-label">Offers</h4>
           {loading ? (
             <p
               role="status"
-              className="type-body min-h-36 py-5 text-[var(--stone)]"
+              className="type-caption mt-1.5 text-[var(--stone)]"
             >
-              Reading offers from the captured emails…
+              Reading captured offers…
             </p>
           ) : !inventory ? (
-            <p className="type-body py-4 text-[var(--stone)]">
+            <p className="type-caption mt-1.5 text-[var(--stone)]">
               The offer list could not be read. Refresh the page to try again.
             </p>
           ) : !inventory.offers.length ? (
-            <p className="type-body py-4 text-[var(--stone)]">
-              No explicit offers were found in the available subjects, text or
-              image descriptions.
+            <p className="type-caption mt-1.5 text-[var(--stone)]">
+              No explicit offers found in the captured emails.
             </p>
           ) : (
             <>
-              <div className="divide-y divide-[var(--line)]">
-                {shown?.map((offer) => (
-                  <OfferRow
+              <ul className="type-caption mt-1.5 space-y-1">
+                {inventory.offers.slice(0, 2).map((offer) => (
+                  <li
                     key={offer.key}
-                    offer={offer}
-                    total={inventory.emails}
-                    timezone={timezone}
-                    open={(source) => setSelected({ ...source })}
-                  />
+                    className="flex items-baseline justify-between gap-2"
+                  >
+                    <span className="min-w-0 truncate" title={offer.label}>
+                      {offer.label}
+                    </span>
+                    <span className="shrink-0 text-[var(--stone)] tabular-nums">
+                      {offer.emails}×
+                    </span>
+                  </li>
                 ))}
-              </div>
-              {inventory.offers.length > 3 ? (
-                <button
-                  type="button"
-                  onClick={() => setExpanded((value) => !value)}
-                  className="type-body-strong mt-3 inline-flex min-h-11 items-center gap-2 text-[var(--forest)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
-                >
-                  {expanded
-                    ? 'Show fewer offers'
-                    : `Show all ${inventory.offers.length} offers`}
-                  <ChevronDown
-                    size={16}
-                    className={expanded ? 'rotate-180' : ''}
-                    aria-hidden
-                  />
-                </button>
-              ) : null}
-              <p className="type-caption mt-4 text-[var(--stone)]">
-                One email can mention multiple offers.
-              </p>
-              {inventory.subjectOnly ? (
-                <p className="type-caption mt-2 text-[var(--stone)]">
-                  {inventory.subjectOnly}{' '}
-                  {inventory.subjectOnly === 1 ? 'email has' : 'emails have'} no
-                  readable body; further offers may be missing.
-                </p>
-              ) : null}
-              {inventory.capped ? (
-                <p className="type-caption mt-2 text-[var(--stone)]">
-                  Based on the latest 500 captured emails.
-                </p>
-              ) : null}
+              </ul>
+              <button
+                type="button"
+                onClick={() => setOffersOpen(true)}
+                aria-haspopup="dialog"
+                className="type-caption inline-flex min-h-11 items-center gap-1 text-[var(--forest)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                View all {inventory.offers.length}{' '}
+                {inventory.offers.length === 1 ? 'offer' : 'offers'}
+                <ArrowUpRight size={14} aria-hidden />
+              </button>
             </>
           )}
         </section>
-
-        <div className="flex flex-col gap-7 lg:border-l lg:border-[var(--line)] lg:pl-8">
-          <section aria-label="Sending patterns">
-            <h4 className="mb-2 text-xl font-semibold">How they’re sending</h4>
-            <p className="type-caption mb-5 text-[var(--stone)]">
-              Refreshes automatically every {reportRefreshDays} days.
+        <section
+          aria-label="Sending patterns"
+          className="col-span-2 min-w-0 lg:contents"
+        >
+          <h4 className="sr-only">How they’re sending</h4>
+          {patterns.length ? (
+            <dl className="grid grid-cols-2 gap-4 lg:contents">
+              {patterns.map((point) => (
+                <div
+                  key={point.topic}
+                  className="min-w-0 border-l border-[var(--line)] pl-3"
+                >
+                  <dt className="type-label">{topicNames[point.topic]}</dt>
+                  <dd className="type-caption mt-1.5">{point.text}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="type-caption border-l border-[var(--line)] pl-3 text-[var(--stone)] lg:col-span-4">
+              Their first report will appear automatically from captured emails.
             </p>
-            {patterns.length ? (
-              <dl className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
-                {patterns.map((point) => (
-                  <div key={point.topic} className="min-w-0">
-                    <dt className="type-body-strong mb-2">
-                      {topicNames[point.topic]}
-                    </dt>
-                    <dd className="type-caption leading-relaxed text-[var(--stone)]">
-                      {point.text}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : (
-              <p className="type-body text-[var(--stone)]">
-                Their first report will appear automatically from captured
-                emails.
-              </p>
-            )}
-          </section>
-          {takeaway ? (
-            <aside
-              className="border-l-[3px] border-[var(--forest)] py-1 pl-5"
-              aria-label="An idea to test"
-            >
-              <h4 className="type-body-strong mb-2 flex items-center gap-2 text-[var(--forest)]">
-                <Lightbulb size={18} aria-hidden />
-                An idea to test
-              </h4>
-              <p className="type-body leading-relaxed">{takeaway.text}</p>
-            </aside>
-          ) : null}
-        </div>
+          )}
+        </section>
+        {takeaway ? (
+          <aside
+            className="min-w-0 border-l-2 border-[var(--forest)] pl-3"
+            aria-label="An idea to test"
+          >
+            <h4 className="type-label text-[var(--forest)]">An idea to test</h4>
+            <p className="type-caption mt-1.5">{takeaway.text}</p>
+          </aside>
+        ) : null}
       </div>
+      <p className="type-caption text-[var(--stone)]">
+        Refreshes automatically every {reportRefreshDays} days.
+      </p>
+      {inventory ? (
+        <OffersDialog
+          name={name}
+          inventory={inventory}
+          timezone={timezone}
+          open={offersOpen}
+          close={() => {
+            setOffersOpen(false)
+            setSelected(null)
+          }}
+          preview={setSelected}
+        />
+      ) : null}
       <OfferSourceDialog
         domain={domain}
         selected={selected}
@@ -219,6 +159,133 @@ export function OfferReport({
         close={() => setSelected(null)}
       />
     </div>
+  )
+}
+
+function OffersDialog({
+  name,
+  inventory,
+  timezone,
+  open,
+  close,
+  preview
+}: {
+  name: string
+  inventory: OfferInventory
+  timezone: string
+  open: boolean
+  close: () => void
+  preview: (source: OfferEvidence) => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const noteId = useId()
+  const [sort, setSort] = useState('repeated')
+  const offers = [...inventory.offers].sort((a, b) =>
+    sort === 'recent'
+      ? b.lastSeen.localeCompare(a.lastSeen) || b.emails - a.emails
+      : b.emails - a.emails || b.lastSeen.localeCompare(a.lastSeen)
+  )
+  useEffect(() => {
+    const el = dialog.current
+    if (open && !el?.open) el?.showModal()
+    if (!open && el?.open) el.close()
+  }, [open])
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      aria-describedby={noteId}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
+      onClose={close}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close()
+      }}
+      className="m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-[48rem] flex-col overflow-hidden rounded-[var(--radius-md)] border-0 bg-[var(--white)] p-0 text-[var(--ink)] shadow-xl backdrop:bg-black/40 open:flex"
+    >
+      <header className="flex shrink-0 items-center justify-between gap-4 px-5 pt-5 sm:px-6">
+        <div className="min-w-0">
+          <h2 id={titleId} className="type-heading break-words">
+            Offers from {name}
+          </h2>
+          <p className="type-caption mt-1 text-[var(--stone)]">
+            {inventory.offers.length}{' '}
+            {inventory.offers.length === 1 ? 'offer' : 'offers'} ·{' '}
+            {inventory.emails} captured emails · Last {inventory.windowDays}{' '}
+            days
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={close}
+          aria-label="Close offers"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-[var(--mist)] focus-visible:outline-2"
+        >
+          <X size={20} aria-hidden />
+        </button>
+      </header>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-6">
+        <p className="type-caption text-[var(--stone)]">
+          Select an offer to see its emails
+        </p>
+        <label className="type-caption flex items-center gap-2">
+          <span className="sr-only">Sort offers</span>
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value)}
+            className="min-h-11 max-w-full rounded-lg bg-[var(--mist)] px-3 text-[var(--ink)] focus-visible:outline-2"
+          >
+            <option value="repeated">Most repeated</option>
+            <option value="recent">Most recent</option>
+          </select>
+        </label>
+      </div>
+      <div className="type-caption grid shrink-0 grid-cols-[minmax(0,1fr)_3.5rem_3.5rem_1rem] gap-2 border-y border-[var(--line)] bg-[var(--mist)] px-5 py-2 text-[var(--stone)] sm:px-6">
+        <span>Offer</span>
+        <span className="text-right">Emails</span>
+        <span className="text-right">Share</span>
+        <span />
+      </div>
+      <div
+        role="region"
+        aria-label="All observed offers"
+        tabIndex={0}
+        className="min-h-0 overflow-y-auto overscroll-contain px-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:px-6"
+      >
+        {(open ? offers : []).map((offer) => (
+          <OfferRow
+            key={offer.key}
+            offer={offer}
+            total={inventory.emails}
+            timezone={timezone}
+            open={preview}
+          />
+        ))}
+      </div>
+      <footer className="type-caption shrink-0 border-t border-[var(--line)] px-5 py-4 text-[var(--stone)] sm:px-6">
+        <p id={noteId}>
+          Repetition shows how often they use an offer. Revenue and conversion
+          results are unavailable.
+        </p>
+        <p className="mt-1">
+          Share of captured emails; one email can contain multiple offers. Dates
+          show when observed.
+        </p>
+        {inventory.subjectOnly ? (
+          <p className="mt-1">
+            {inventory.subjectOnly}{' '}
+            {inventory.subjectOnly === 1 ? 'email has' : 'emails have'} no
+            readable body; further offers may be missing.
+          </p>
+        ) : null}
+        {inventory.capped ? (
+          <p className="mt-1">Based on the latest 500 captured emails.</p>
+        ) : null}
+      </footer>
+    </dialog>
   )
 }
 
@@ -234,52 +301,43 @@ function OfferRow({
   open: (source: OfferEvidence) => void
 }) {
   return (
-    <details className="group py-4 first:pt-0">
-      <summary className="cursor-pointer list-none focus-visible:outline-2 focus-visible:outline-offset-4 [&::-webkit-details-marker]:hidden">
-        <div className="flex min-h-11 items-center justify-between gap-4">
+    <details className="group border-b border-[var(--line)] last:border-b-0">
+      <summary className="cursor-pointer list-none py-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
+        <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_3.5rem_3.5rem_1rem] items-center gap-2">
           <div className="min-w-0">
-            <p className="text-[1.15rem] leading-snug font-semibold text-[var(--forest)]">
+            <p className="type-body-strong break-words text-[var(--forest)]">
               {offer.label}
             </p>
             {offer.code || offer.condition ? (
-              <p className="type-caption mt-1 text-[var(--stone)]">
+              <p className="type-caption mt-0.5 break-words text-[var(--stone)]">
                 {[offer.condition, offer.code ? `Code ${offer.code}` : null]
                   .filter(Boolean)
                   .join(' · ')}
               </p>
             ) : null}
+            <p className="type-caption mt-0.5 text-[var(--stone)]">
+              {date(offer.firstSeen, timezone)}
+              {offer.firstSeen !== offer.lastSeen
+                ? ` – ${date(offer.lastSeen, timezone)}`
+                : ''}
+            </p>
           </div>
-          <span className="type-caption flex shrink-0 items-center gap-3 text-[var(--stone)]">
-            <span className="text-right">
-              <strong className="block text-base font-semibold text-[var(--ink)] tabular-nums">
-                {offer.emails}
-              </strong>
-              {offer.emails === 1 ? 'email' : 'emails'}
-            </span>
-            <ChevronDown
-              size={17}
-              aria-hidden
-              className="group-open:rotate-180"
-            />
+          <strong className="type-body-strong text-right tabular-nums">
+            {offer.emails}
+          </strong>
+          <span className="type-caption text-right text-[var(--stone)] tabular-nums">
+            {total ? Math.round((offer.emails / total) * 100) : 0}%
           </span>
-        </div>
-        <div aria-hidden className="my-2 h-1 overflow-hidden bg-[var(--mist)]">
-          <div
-            className="h-full bg-[var(--forest)]"
-            style={{ width: `${total ? (offer.emails / total) * 100 : 0}%` }}
+          <ChevronDown
+            size={16}
+            aria-hidden
+            className="group-open:rotate-180"
           />
         </div>
-        <p className="type-caption text-[var(--stone)]">
-          {date(offer.firstSeen, timezone)}
-          {offer.firstSeen !== offer.lastSeen
-            ? ` – ${date(offer.lastSeen, timezone)}`
-            : ''}
-          <span className="ml-3 text-[var(--forest)]">View emails</span>
-        </p>
       </summary>
       <ul
         aria-label={`Emails mentioning ${offer.label}${offer.code ? ` with code ${offer.code}` : ''}`}
-        className="mt-4 max-h-80 space-y-4 overflow-y-auto pr-2"
+        className="space-y-3 bg-[var(--mist)] px-3 pb-4"
       >
         {offer.sources.map((source) => (
           <li key={source.id}>

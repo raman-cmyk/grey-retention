@@ -1,6 +1,8 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '@/lib/logger'
+import { readEmailCutouts, type EmailCutout } from '@/features/cutouts/store'
+import { photoKey } from './site/photos'
 import { brandFromKit } from '@/features/blocks/brand'
 import { importable } from '@/features/klaviyo-push/html'
 import {
@@ -135,6 +137,11 @@ export type OwnStoreParts = {
   /** BDI-003: the owner's design preferences; null or missing: GROS chooses. */
   design?: DesignPreferences | null
   /**
+   * IMG-CUT-002: the products GROS cut out of their photos (a real store's
+   * only); null or missing: every product shows its photo.
+   */
+  cutouts?: readonly EmailCutout[] | null
+  /**
    * REL-ONB2 part c: the lifestyle photos the Site reader kept (ONB-059b,
    * `brand_photos`) and the website they were read from.
    */
@@ -230,7 +237,26 @@ export function storeFrom(parts: OwnStoreParts): Store {
   const check = catalogPriceCheck(parts.catalog, findings, {
     currency: parts.status.currency
   })
-  const products = assemblyProducts(withSanePrices(parts.catalog, check))
+  // IMG-CUT-002: a real store's products carry their cut-out; a sample
+  // catalog never does.
+  const cut = new Map(
+    (parts.status.live ? (parts.cutouts ?? []) : []).map((c) => [
+      c.productId,
+      c
+    ])
+  )
+  const products = assemblyProducts(withSanePrices(parts.catalog, check)).map(
+    (p) => {
+      const c = cut.get(p.id)
+      // Only the cut-out of the photo the product shows today.
+      return c && c.sourceKey === photoKey(p.image)
+        ? {
+            ...p,
+            cutout: { image: c.image, width: c.width, height: c.height }
+          }
+        : p
+    }
+  )
   const facts = withClaimsSafety(
     correctedFacts(
       copyFacts(trueFacts(findings, { live, currency: parts.status.currency })),
@@ -407,7 +433,8 @@ export function ownStoreSource(db: Db): StoreSource {
         sitePhotos,
         fonts,
         tokens,
-        design
+        design,
+        cutouts
       ] = await Promise.all([
         workspaceTimezone(db, tenantId),
         listCatalog(db, tenantId, { featurableOnly: true, synthetic: !live }),
@@ -485,7 +512,16 @@ export function ownStoreSource(db: Db): StoreSource {
               code: String((error as { code?: unknown })?.code ?? 'unknown')
             })
             return null
-          })
+          }),
+        // IMG-CUT-002: optional; without them every product shows its photo.
+        live
+          ? readEmailCutouts(db, tenantId).catch((error: unknown) => {
+              logger.warn('Cut-outs unreadable for the email', {
+                code: String((error as { code?: unknown })?.code ?? 'unknown')
+              })
+              return null
+            })
+          : null
       ])
       if (profile.error) throw profile.error
       if (kit.error) throw kit.error
@@ -535,7 +571,8 @@ export function ownStoreSource(db: Db): StoreSource {
         sitePhotos,
         fonts,
         tokens,
-        design
+        design,
+        cutouts
       })
     }
   }

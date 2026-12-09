@@ -325,7 +325,16 @@ export function designB(draft: Draft, brand: BlockBrand, picture: string) {
   if (at < 0) throw new Error('Approach B needs a product hero.')
   const blocks = draft.blocks.map((b, i) =>
     i === at && b.type === 'hero_product'
-      ? { ...b, content: { ...b.content, image: picture } }
+      ? {
+          ...b,
+          // A designed picture is not a cut-out: full width, as before.
+          content: {
+            ...b.content,
+            image: picture,
+            cutWidth: undefined,
+            photo: undefined
+          }
+        }
       : b
   ) as Block[]
   return {

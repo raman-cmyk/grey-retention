@@ -9,7 +9,7 @@ const library = vi.hoisted(() => ({ readPhotoLibrary: vi.fn() }))
 vi.mock('@/features/onboarding/photo-library', () => library)
 import { GET, POST } from '@/app/api/internal/cutouts/route'
 import { cutoutJobs, finishCutout, queueMissingCutouts } from './jobs'
-import { readCutouts } from './store'
+import { readCutouts, readEmailCutouts } from './store'
 
 const job = '11111111-1111-4111-8111-111111111111'
 const lease = '22222222-2222-4222-8222-222222222222'
@@ -24,6 +24,7 @@ type Options = {
   rows?: Record<string, unknown>[]
   queueAnswers?: (string | null)[]
   signFails?: boolean
+  linkFails?: 'all' | string
 }
 
 function database(options: Options = {}) {
@@ -62,6 +63,7 @@ function database(options: Options = {}) {
         select: () => query,
         eq: () => query,
         in: () => query,
+        not: () => query,
         lte: () => query,
         order: () => query,
         limit: () => query,
@@ -91,14 +93,21 @@ function database(options: Options = {}) {
                 },
                 error: null
               },
-        createSignedUrls: async (paths: string[]) => ({
-          data: paths.map((path) => ({
-            path,
-            signedUrl: `https://db.test/sign/${bucket}/${path}?token=t`,
-            error: null
-          })),
-          error: null
-        })
+        createSignedUrls: async (paths: string[]) =>
+          options.linkFails === 'all'
+            ? { data: null, error: { message: 'x' } }
+            : {
+                data: paths.map((path) =>
+                  path === options.linkFails
+                    ? { path, signedUrl: null, error: 'Object not found' }
+                    : {
+                        path,
+                        signedUrl: `https://db.test/sign/${bucket}/${path}?token=t`,
+                        error: null
+                      }
+                ),
+                error: null
+              }
       })
     }
   }
@@ -244,6 +253,63 @@ describe('readCutouts', () => {
       waiting: 1,
       failed: 1
     })
+  })
+})
+
+describe('readEmailCutouts (IMG-CUT-002)', () => {
+  it('gives each product its newest finished cut-out, with a link and its size', async () => {
+    const row = (id: string, product: string | null, width = 374) => ({
+      product_id: product,
+      source_key: `key-${id}`,
+      path: `cut/${id}.png`,
+      width,
+      height: 913
+    })
+    const db = database({
+      // Newest first, as the query orders them.
+      rows: [
+        row('new', 'p1', 400),
+        row('old', 'p1'),
+        row('b', 'p2'),
+        row('c', null)
+      ]
+    })
+    expect(await readEmailCutouts(as(db), tenant)).toEqual([
+      {
+        productId: 'p1',
+        sourceKey: 'key-new',
+        image: 'https://db.test/sign/product-cutouts/cut/new.png?token=t',
+        width: 400,
+        height: 913
+      },
+      {
+        productId: 'p2',
+        sourceKey: 'key-b',
+        image: 'https://db.test/sign/product-cutouts/cut/b.png?token=t',
+        width: 374,
+        height: 913
+      }
+    ])
+    expect(await readEmailCutouts(as(database()), tenant)).toEqual([])
+  })
+
+  it('leaves out a cut-out whose link cannot be made, and fails loudly when none can', async () => {
+    const row = (id: string, product: string) => ({
+      product_id: product,
+      source_key: `key-${id}`,
+      path: `cut/${id}.png`,
+      width: 374,
+      height: 913
+    })
+    const rows = [row('a', 'p1'), row('b', 'p2')]
+    const some = await readEmailCutouts(
+      as(database({ rows, linkFails: 'cut/a.png' })),
+      tenant
+    )
+    expect(some.map((c) => c.productId)).toEqual(['p2'])
+    await expect(
+      readEmailCutouts(as(database({ rows, linkFails: 'all' })), tenant)
+    ).rejects.toBeTruthy()
   })
 })
 

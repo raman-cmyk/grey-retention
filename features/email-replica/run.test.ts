@@ -159,6 +159,26 @@ describe('reference replication agent orchestration', () => {
       })
     }
   )
+  it("never sends a cut-out's signed link to the model (IMG-CUT-002)", async () => {
+    const sample = await sampleStoreSource.read(id)
+    m.store.mockResolvedValue({
+      ...sample,
+      sample: false,
+      products: sample.products.map((p) => ({
+        ...p,
+        cutout: {
+          image: 'https://db.test/sign/product-cutouts/cut/a.png?token=secret',
+          width: 374,
+          height: 913
+        }
+      }))
+    })
+    expect((await runReplica(db, input, ctx)).kind).toBe('ready')
+    const sent = m.agent.mock.calls[0]![1]
+    expect(sent.store.products.length).toBeGreaterThan(0)
+    expect(JSON.stringify(sent)).not.toContain('token=secret')
+    expect(JSON.stringify(sent)).not.toContain('cutout')
+  })
   it('uses the shared budgeted runtime, brand memory and reference visuals', async () => {
     const r = await runReplica(db, input, ctx)
     expect(r.kind).toBe('ready')

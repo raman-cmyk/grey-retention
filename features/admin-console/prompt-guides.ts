@@ -136,7 +136,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Approved offers, owner brief and repair findings'
     ],
     'Subject, preview text, complete email sections and honest limitations. The campaign modal saves checked HTML directly as an email artifact; it does not use the smaller chat-proposal envelope. Responses are bounded to 48 KB and compiled drafts to 60 KB, with one repair for an oversized compiled draft.',
-    'The runtime adds the real brand book and relevant learned rules. Confirmed model-overload responses retry at most twice with saved backoff and a fresh budget reservation each time. Lost replies stay paused until an explicit owner retry; the full reference is reused. The compiler validates assets, links, facts, responsive HTML and legal-footer handling; no prompt edit bypasses those checks.',
+    'The runtime adds the real brand book and relevant learned rules. The dedicated campaign job permits at most four minutes per model step without changing model, token or spend caps. Confirmed model-overload responses retry at most twice with saved backoff and a fresh budget reservation each time. Lost replies stay paused until an explicit owner retry; the full reference is reused. The compiler validates assets, links, facts, responsive HTML and legal-footer handling; no prompt edit bypasses those checks.',
     'features/email-replica/agent.ts',
     'features/email-replica/run.ts'
   ),

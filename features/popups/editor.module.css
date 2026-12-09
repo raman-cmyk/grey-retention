@@ -451,13 +451,15 @@
     flex-wrap: wrap;
   }
   .name {
-    max-width: 240px;
+    flex: 1;
+    max-width: none;
   }
   .actions {
     flex-wrap: wrap;
   }
   .identity {
-    flex: 1;
+    flex: 1 1 100%;
+    width: 100%;
   }
 }
 

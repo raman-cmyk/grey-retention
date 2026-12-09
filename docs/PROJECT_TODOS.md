@@ -1,6 +1,9 @@
 # Project to-dos and owner decisions
 
 - 9 Dec 2026 (approved, POP-STUDIO-003, in progress): major Alia-informed popup editor redesign; rename Ask GROS to Make changes; display settings offer Let AI optimize and Manual control. AI chooses validated draft settings on request; continuous visitor-level learning is not present in the current runtime.
+
+- 9 Dec 2026 (GROS-REPLICA-005, approved fix/live trial): allow the complete visual design and its repair to finish within the dedicated job deadline; resume the saved candidate, verify desktop/phone and editable fields, and save a GROS draft without scheduling or sending.
+
 - 9 Dec 2026 (GROS-REPLICA-004, approved live trial): choose a competitor design and run it through the live designer. Correct full-email size limits and remove the legacy chat-proposal bottleneck before retrying the same saved reference; verify and save the resulting branded draft without scheduling or sending.
 
 - 9 Dec 2026 (GROS-REPLICA-003, in progress): fix the model-unavailable error stopping reference designs. Retry confirmed temporary overloads with bounded backoff and preserve the captured reference; provide an explicit owner retry for model-only unknown outcomes. Never replay Klaviyo delivery or silently repeat a lost model response.
@@ -20,6 +23,8 @@ Updated: 4 December 2026. Canonical owner follow-up record for future project di
 After each discussion, capture explicit owner to-dos here, deduplicate, and preserve unresolved questions. Label proposed details as proposals. Add an issue/PR link when work is assigned; record verification before marking done. Do not claim live provider health from a conversational decision.
 
 ## Confirmed direction
+
+- 9 Dec 2026 (approved, INS-OFFERS-004, in progress): restore the small competitor report. Growing offer lists must not stretch or misalign it. Show all observed offers in a scrollable comparison, ordered by repetition or recency, with counts and original emails. Competitor revenue/conversion performance is unavailable; repetition must be labeled as an observation. Preserve automatic ten-day AI refresh.
 
 - **INS-OFFERS-003 — built, release approved (9 Dec 2026):** Show each distinct competitor offer with supporting emails and counts, including simultaneous benefits; redesign the report with clear visual hierarchy and a prominent offer log. Remove Write/Update report and its server action. Reports are automatic on first captured emails, then every 10 days; new emails and facts-only fallbacks must not trigger earlier AI work. Owner explicitly approved merging and deploying PR #758 with these changes. Merged and live; required CI and live UI/source-preview checks passed. Live evidence grouping cleanup for gift spelling and threshold notation is in progress.
 
@@ -82,7 +87,7 @@ After each discussion, capture explicit owner to-dos here, deduplicate, and pres
 Owner picks #4, #12 and #15 (IMG-ADAPTER, 20 Nov 2026, `lib/providers/image-work.ts`). Status: **adapter ready, not wired, fake only.** Every job returns `not_available`, and the store's original picture is kept and used. This does not close picture work.
 
 - **The MVP needs no service purchase.** Emails already work with the store's original pictures, as they are today.
-- **Product cut-outs (#4): built in review as IMG-CUT-001 (7 Dec 2026, owner request: a built-in cut-out service, no paid one).** Our own scheduled worker removes the background of each product photo with an open-source model and keeps a see-through PNG beside the original; the Brand page shows them. Verified: the cut step on test pictures. Not built yet: emails and the design studio using the cut-outs (IMG-CUT-002), and a way to redo or reject one. Earlier note, kept for history:
+- **Product cut-outs (#4): built in review as IMG-CUT-001 (7 Dec 2026, owner request: a built-in cut-out service, no paid one).** Our own scheduled worker removes the background of each product photo with an open-source model and keeps a see-through PNG beside the original; the Brand page shows them. Verified: the cut step on test pictures. Live since 9 Dec 2026 (first run: 39 cut-outs). 9 Dec 2026, owner decision (approved): use the cut-outs in emails, the main product section first; built in review as IMG-CUT-002 (the product hero shows the cut-out on the brand colour). Not built yet: cut-outs in other sections and the design studio, and a way to redo or reject one. Earlier note, kept for history:
 - **(history) Product cut-outs (#4): need a segmentation implementation.** Removing a background means finding the product's outline pixel by pixel. That can be a paid API, or a self-hosted or open-source segmentation model that we run ourselves. Either way it is new work; the browser and code we have today cannot do it.
 - **Smart crop (#12): only the semantic crop needs detection.** Cropping "around the product or a face" means finding them in the photo, which takes a detection model (paid AI, a service or self-hosted). A simple crop to a size, from the centre, needs nothing: the email layout already does it.
 - **Dark-mode backplate (#15): existing layout code for a picture that is already a see-through PNG.** The plate (a light panel behind the product) is plain layout code. For a photo with a solid background it only helps after a cut-out, so that case waits for #4. Knowing which store photos are already see-through is a small code follow-up (the photo library noting it), with no service.

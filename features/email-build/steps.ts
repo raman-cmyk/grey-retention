@@ -329,9 +329,16 @@ function canonical(value: unknown): string {
  * one goes on, drawn in the newest tokens, never `store_changed`.
  */
 export function storeFingerprint(store: Store) {
-  const products = [...store.products].sort((a, b) =>
-    a.id < b.id ? -1 : a.id > b.id ? 1 : 0
-  )
+  // IMG-CUT-002: a product's cut-out is left out: its link is signed anew
+  // at every read, and one made between two steps must not stop the build.
+  // The hero keeps the link the content step saved with its products.
+  const products = store.products
+    .map((p) => {
+      const plain = { ...p }
+      delete plain.cutout
+      return plain
+    })
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const brand = { ...store.brand }
   delete brand.tokens
   // BDI-003: the photo choice is read fresh by the design step, as tokens.
