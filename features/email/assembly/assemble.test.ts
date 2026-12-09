@@ -43,6 +43,7 @@ import { assembleLockedPlain } from './modes'
 import {
   allowedBlockTypes,
   assemblyInputSchema,
+  cutoutWidth,
   eligibleProducts,
   maxProducts,
   missingFocus,
@@ -343,6 +344,64 @@ describe('assembleEmail with the AI port fake (sample writer)', () => {
       url: 'https://shop.example/products/balm'
     })
     expect(draft.plan.map((s) => s.type)).toEqual(types(draft.blocks))
+  })
+
+  it('shows the hero product as its cut-out, at a width that keeps it whole; other blocks keep the photo (IMG-CUT-002)', async () => {
+    const cutout = {
+      image: 'https://db.example/cut/balm.png?token=t',
+      width: 374,
+      height: 913
+    }
+    const draft = await build(
+      input({
+        products: [
+          p('balm', { title: 'Example Balm', cutout }),
+          p('toner', { cutout: { ...cutout, width: 900, height: 600 } }),
+          p('cream')
+        ]
+      }),
+      sample
+    )
+    const first = draft.blocks[2]
+    expect(first.type === 'hero_product' && first.content).toMatchObject({
+      image: cutout.image,
+      // 374 x 913 inside 420 x 420: 172 px wide.
+      cutWidth: 172,
+      // The photo stays beside it, for the design studio.
+      photo: 'https://cdn.example/balm.png',
+      alt: 'Example Balm'
+    })
+    const html = renderEmail({ blocks: draft.blocks, brand, mode: 'klaviyo' })
+    expect(html).toContain('cut/balm.png?token=t')
+    expect(html).toMatch(/<img src="[^"]*cut\/balm\.png[^"]*"[^>]*width="172"/)
+    // The grid shows the toner's photo, not its cut-out.
+    expect(html).toContain('https://cdn.example/toner.png')
+    expect(html).not.toContain('https://cdn.example/balm.png')
+    expect(html.match(/cut\/balm\.png/g)).toHaveLength(1)
+
+    // A cut-out that is not https, or would show as a sliver: the photo.
+    for (const bad of [
+      { ...cutout, image: 'http://db.example/cut/balm.png' },
+      { image: cutout.image, width: 20, height: 1600 }
+    ]) {
+      const plain = await build(
+        input({
+          products: [p('balm', { cutout: bad }), p('toner'), p('cream')]
+        }),
+        sample
+      )
+      const hero = plain.blocks[2]
+      expect(hero.type === 'hero_product' && hero.content).toMatchObject({
+        image: 'https://cdn.example/balm.png'
+      })
+      expect(hero.content).not.toHaveProperty('cutWidth')
+    }
+  })
+
+  it('never shows a cut-out larger than it is', () => {
+    expect(cutoutWidth({ width: 913, height: 374 })).toBe(420)
+    expect(cutoutWidth({ width: 1600, height: 1600 })).toBe(420)
+    expect(cutoutWidth({ width: 200, height: 300 })).toBe(200)
   })
 
   it('never prints the brief, which may hold instructions', async () => {
