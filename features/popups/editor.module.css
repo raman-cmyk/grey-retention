@@ -66,6 +66,8 @@
 }
 .visual {
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: #f2f3ef;
