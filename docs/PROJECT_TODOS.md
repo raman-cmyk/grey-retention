@@ -22,6 +22,8 @@ After each discussion, capture explicit owner to-dos here, deduplicate, and pres
 
 ## Confirmed direction
 
+- 9 Dec 2026 (approved, INS-COPY-005, in progress): no unnecessary text across GROS. Remove Competitors refresh/provenance/update lines, result counts, newest-first labels, gallery captions and See all. Hide redundant search/brand labels and integrate All / Design / Text in one toolbar. Preserve accessible labels, useful errors, offer evidence and access to each brand’s full collection.
+
 - 9 Dec 2026 (approved, INS-OFFERS-004, in progress): restore the small competitor report. Growing offer lists must not stretch or misalign it. Show all observed offers in a scrollable comparison, ordered by repetition or recency, with counts and original emails. Competitor revenue/conversion performance is unavailable; repetition must be labeled as an observation. Preserve automatic ten-day AI refresh.
 
 - **INS-OFFERS-003 — built, release approved (9 Dec 2026):** Show each distinct competitor offer with supporting emails and counts, including simultaneous benefits; redesign the report with clear visual hierarchy and a prominent offer log. Remove Write/Update report and its server action. Reports are automatic on first captured emails, then every 10 days; new emails and facts-only fallbacks must not trigger earlier AI work. Owner explicitly approved merging and deploying PR #758 with these changes. Merged and live; required CI and live UI/source-preview checks passed. Live evidence grouping cleanup for gift spelling and threshold notation is in progress.

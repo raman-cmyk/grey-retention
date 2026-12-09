@@ -92,8 +92,14 @@ export function EmailGallery({
   return (
     <>
       {row ? (
-        <div className="mb-2 flex items-center justify-between gap-4">
-          <div className="type-caption text-[var(--stone)]">{row.caption}</div>
+        <div
+          className={`mb-2 flex items-center gap-4 ${row.caption ? 'justify-between' : 'justify-end'}`}
+        >
+          {row.caption ? (
+            <div className="type-caption text-[var(--stone)]">
+              {row.caption}
+            </div>
+          ) : null}
           <div className="flex items-center gap-1">
             <button
               type="button"

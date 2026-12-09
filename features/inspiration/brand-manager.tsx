@@ -147,11 +147,11 @@ export function BrandManagerTrigger() {
       </span>
       <span>
         <span className="type-body-strong block">Manage brands</span>
-        <span className="type-caption block text-[var(--stone)]">
-          {unavailable
-            ? 'Unavailable'
-            : `${brands.length} ${brands.length === 1 ? 'brand' : 'brands'} followed`}
-        </span>
+        {unavailable ? (
+          <span className="type-caption block text-[var(--stone)]">
+            Unavailable
+          </span>
+        ) : null}
       </span>
     </button>
   )

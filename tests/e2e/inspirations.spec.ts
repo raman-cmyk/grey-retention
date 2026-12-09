@@ -100,7 +100,7 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   ).toHaveCount(0)
   await expect(
     report.getByText('Refreshes automatically every 10 days.')
-  ).toBeVisible()
+  ).toHaveCount(0)
   // Offer evidence is read without generating a paid report.
   await expect(
     report.getByRole('region', { name: `Offers sent by ${domain}` })
@@ -143,7 +143,9 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   await expect(
     page.getByRole('combobox', { name: 'Brand', exact: true })
   ).toHaveValue(domain)
-  await page.getByRole('link', { name: 'Clear filters', exact: true }).click()
+  await page
+    .getByRole('combobox', { name: 'Brand', exact: true })
+    .selectOption('')
   await expect(page).toHaveURL(/\/inspiration$/)
   await emails
     .first()

@@ -6,7 +6,7 @@ import type { BrandBreakdown } from './read-model'
 import type { OfferEvidence, OfferInventory, ObservedOffer } from './offers'
 import { previewOfferEmail } from './actions'
 import type { OfferPreviewResult } from './offers-read'
-import { reportRefreshDays, topicNames } from './breakdown'
+import { topicNames } from './breakdown'
 
 const date = (at: string, timezone: string) =>
   new Intl.DateTimeFormat('en-GB', {
@@ -136,9 +136,6 @@ export function OfferReport({
           </aside>
         ) : null}
       </div>
-      <p className="type-caption text-[var(--stone)]">
-        Refreshes automatically every {reportRefreshDays} days.
-      </p>
       {inventory ? (
         <OffersDialog
           name={name}

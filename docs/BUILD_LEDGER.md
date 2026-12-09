@@ -51,6 +51,12 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS | Codex | review | Remove redundant visible page headings from Campaigns and Competitors while retaining accessible page names and navigation. |
 
+## Competitor page copy
+
+| Task         | Owner | Status | Scope                                                                                             |
+| ------------ | ----- | ------ | ------------------------------------------------------------------------------------------------- |
+| INS-COPY-005 | Codex | review | Remove redundant page text and combine search, brand and format filters into one compact toolbar. |
+
 ## Compact competitor report
 
 | Task           | Owner | Status | Scope                                                                                                                |
@@ -6021,3 +6027,9 @@ POP-STUDIO-002 live verification: server-only metering fix deployed as 98894ff66
 - Verification: all 131 Inspiration tests passed, including 80 distinct offers, sorting and nested source-preview recovery. TypeScript, scoped lint, formatting and whitespace checks passed. The earlier broad run passed 6,143 checks; it caught an initial closed-dialog row assertion that is fixed and covered by the passing focused rerun, plus the documented unrelated local TCP photo-test timeout. Production webpack build passed. Automatic approval review blocked the GitHub push because authorization to publish this update was not established. Local commit is retained; no branch, PR or live deployment has been published.
 
 INS-OFFERS-004 release authorization: the owner explicitly approved pushing and deploying this completed update on 9 December 2026. Required hosted checks and production browser verification follow; no model call, provider setup or customer email send is part of this release.
+
+### 2026-12-09 — INS-COPY-005 — Remove unnecessary Competitors copy
+
+- Owner direction: remove routine refresh, provenance, date-window/update, result-count and sorting narration; hide redundant search and brand labels; improve All / Design / Text. Recorded the app-wide no-unnecessary-text rule in DESIGN_RULES.md.
+- One toolbar now contains a short search field with icon submit, a brand selector without counts and a compact three-way format control. Collection introductions and the followed-count subtitle are removed. Brand headings open their full collection, retaining access beyond the first row after removing See all; the public website is an accessible icon link. Gallery arrows, useful error/empty states, source evidence and screen-reader names remain. Scheduled report timing and all backend reads are unchanged.
+- Verification: all 131 focused Inspiration checks passed, including search/brand navigation, format links, full-collection access, source previews and recovery. TypeScript, lint and hosted release checks follow. No migration, prompt, paid AI call, provider setup or send.
