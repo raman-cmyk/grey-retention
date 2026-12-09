@@ -27,6 +27,10 @@
 
 Updated: 4 December 2026. Canonical owner follow-up record for future project discussions. Technical implementation and verification history stays in [BUILD_LEDGER.md](BUILD_LEDGER.md).
 
+### BRAND-OFFERS-001 — Multiple store offers (10 December 2026)
+
+Approved: collect shipping, gifts, bundles, multi-buy, signup, subscription, rewards/referral and sale offers with source conditions; compare actual campaign revenue per recipient. Implemented in PR #791; explicit code/documentation publishing and deployment approval received. Hosted release checks are in progress.
+
 ## How to use
 
 After each discussion, capture explicit owner to-dos here, deduplicate, and preserve unresolved questions. Label proposed details as proposals. Add an issue/PR link when work is assigned; record verification before marking done. Do not claim live provider health from a conversational decision.

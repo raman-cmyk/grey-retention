@@ -95,8 +95,8 @@ select set_config('request.jwt.claims','{"role":"service_role"}',true);
 select throws_ok($$select public.record_site_findings(current_setting('test.job')::uuid,gen_random_uuid(),'[]','[]',false)$$,
   'PT409',null,'a wrong lease records nothing');
 select throws_ok($$select pg_temp.record('{}')$$,'23514',null,'findings are a list');
-select throws_ok($$select pg_temp.record((select jsonb_agg(pg_temp.f()) from generate_series(1,201)))$$,'23514',null,'at most 200');
-select throws_ok($$select pg_temp.record('[]', (select jsonb_agg(pg_temp.pages()->0) from generate_series(1,9)))$$,'23514',null,'at most 8 pages');
+select throws_ok($$select pg_temp.record((select jsonb_agg(pg_temp.f()) from generate_series(1,401)))$$,'23514',null,'at most 400');
+select throws_ok($$select pg_temp.record('[]', (select jsonb_agg(pg_temp.pages()->0) from generate_series(1,13)))$$,'23514',null,'at most 12 pages');
 select throws_ok($$select pg_temp.record('[]', '[{"url":"https://cedar-lane.example/","kind":"cart","state":"read"}]')$$,'23514',null,
   'only the pages the reader reads');
 select throws_ok($$select pg_temp.record('[]', pg_temp.pages('read','other.example'))$$,'23514',null,'pages are on the brand''s own host');

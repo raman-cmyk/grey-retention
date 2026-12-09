@@ -41,6 +41,18 @@ describe('readPage', () => {
 })
 
 describe('pagesToRead', () => {
+  it('reads linked sale, bundle and rewards pages without following redemption or external links', () => {
+    const page = readPage(
+      '<a href="/collections/sale">Sale</a><a href="/collections/bundles">Bundles</a><a href="/pages/rewards">Rewards</a><a href="/discount/SAVE20">Offers</a><a href="/cart/add">Free gift</a><a href="https://other.example/pages/offers">Deals</a>',
+      'https://shop.example/',
+      'home'
+    )
+    expect(pagesToRead(page, 'shop.example')).toEqual([
+      { url: 'https://shop.example/collections/sale', kind: 'offers' },
+      { url: 'https://shop.example/collections/bundles', kind: 'offers' },
+      { url: 'https://shop.example/pages/rewards', kind: 'offers' }
+    ])
+  })
   it("finds the shipping, returns, help, story and up to two product pages from the home page's links", () => {
     expect(pagesToRead(home(), 'cedar-lane.example')).toEqual([
       { url: 'https://cedar-lane.example/pages/shipping', kind: 'shipping' },
