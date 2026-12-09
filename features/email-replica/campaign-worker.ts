@@ -29,6 +29,7 @@ import { runCampaignReplica } from './run'
 import { captureDesign, type CaptureDesign } from './capture'
 import { schedulePreflight } from './campaign-checks'
 import { replicaAgent, replicaRepairAgent } from './agent'
+import { replicaProviderEnv, replicaProviderCall } from './provider'
 
 export async function runReferenceCampaign(
   db: CampaignDb,
@@ -105,9 +106,10 @@ export async function runReferenceCampaign(
         )
         return
       }
-      const setup = aiSetup(
-        (progress.candidate ? replicaRepairAgent : replicaAgent).purpose
-      )
+      const correction = !!progress.candidate
+      const purpose = (correction ? replicaRepairAgent : replicaAgent).purpose
+      const env = replicaProviderEnv(purpose, correction)
+      const setup = aiSetup(purpose, env)
       if (!setup.ready || setup.provider === 'fake')
         throw new Error(
           'The design model is not connected yet. Ask your workspace administrator to check the AI connection.'
@@ -121,6 +123,8 @@ export async function runReferenceCampaign(
         )
       const reference = JSON.parse(await cached.data.text()) as ReplicaSource
       cp.replica = { ...progress, inFlight: true }
+      cp.modelProvider = setup.provider
+      cp.modelName = setup.model
       await save({
         progress:
           row.state === 'repairing'
@@ -139,10 +143,11 @@ export async function runReferenceCampaign(
         },
         {
           ai: (call) =>
-            runAi(call, {
+            runAi(replicaProviderCall(call, correction, setup.provider), {
               ledger,
+              env,
               // Full email generation/repair can exceed chat's timeout.
-              // Same provider, model, token limit and metered reservation.
+              // Every selected provider retains its metered reservation.
               timeoutMs: 240000
             }),
           memory: new SupabaseMemoryStore(db),
