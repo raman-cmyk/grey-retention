@@ -370,6 +370,8 @@ GROS-BLOCKS-005 — review, Codex: crawl archived emails into a growing reusable
 
 POP-STUDIO-004 — review, Codex: original popup previews in the library, chat tools, automatic/manual display and separate optimization previews.
 
+AUD-HOME-001 — review, Codex: Klaviyo list cleanup card and monthly savings estimate on Home, linking to the cleanup review.
+
 AUD-ACTIONS-002 — review, Codex: segments page with Find campaign / Create campaign actions and a Klaviyo list-cleanup review.
 
 INS-COPY-005 — review, Codex: remove redundant page text and combine search, brand and format filters into one compact toolbar.
@@ -5455,3 +5457,12 @@ AUD-ACTIONS-002 final interaction refinement: removed the extra acknowledgement 
 - Release blocked: automatic approval review rejected the GitHub push to `raman-cmyk/grey-retention`, citing missing explicit authorization to publish code to that destination. No alternate publication route was attempted; no PR, production deployment, real form publication, visitor subscription or paid-model call occurred. Current source is committed locally. The owner must authorize push/release before hosted validation and deployment. Browser host restrictions also prevented opening the saved review through chatgpt.com; no alternative browser route was attempted.
 
 POP-STUDIO-004 release authorization: the owner explicitly approved pushing this prepared change to `raman-cmyk/grey-retention`, then merging and deploying the popup redesign after release checks pass. The earlier publication block is resolved by this authorization. No live form publication, customer signup or paid-model test is included. Hosted validation and production visual verification follow.
+
+### 2026-12-10 — AUD-HOME-001 — List cleanup on Home
+
+- Owner requested a prominent Home entry for the Klaviyo savings opportunity. Home now streams a compact card above Ask GROS from the signed-in tenant's existing audience read model. A live result may show the size of the largest cleanup candidate group. It never adds overlapping group counts or treats candidate size as confirmed billable profiles removed or as dollar savings. Sample and failed reads do not show counts.
+- The action links to `/audiences?tab=segments&view=cleanup`. The existing cleanup view opens directly and its refresh/retry buttons retain the selected view. Unconnected owners can open connection settings. Sample workspaces can preview the cleanup workflow.
+- Home shares Audiences' existing background refresh claim for live workspaces. That claim controls provider reads across both entry points. No schema, provider write, billing change, or suppression action is part of this work.
+- Verification: 100 Home and Audiences tests passed, followed by 18 focused tests after adding direct-view coverage. TypeScript, scoped lint, formatting, and whitespace checks passed. Added the Home-to-cleanup journey to the browser suite. The browser suite was not run locally.
+
+AUD-HOME-001 estimate and release follow-up. The owner explicitly asked for a savings calculation and approved pushing and deploying. Home now compares the entered current and lower Klaviyo Profiles & Email prices using integer cents. It checks the lower plan's profile and monthly send caps against projected usage before showing dollar savings. Quotes are based on the owner's plan figures and expected suppressions. The optional fill reads only active profile usage for an owner with a live connected workspace and an existing key that grants `usage:read`. Missing access falls back to manual entry. US/CAD and other supported billing currencies are selected explicitly. No changes to provider write permissions, pricing, profile suppression, or billing.

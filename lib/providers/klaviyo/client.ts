@@ -37,6 +37,7 @@ export type KlaviyoScope =
   | 'templates:write'
   | 'images:read'
   | 'images:write'
+  | 'usage:read'
   | 'subscriptions:write'
   | 'forms:write'
 

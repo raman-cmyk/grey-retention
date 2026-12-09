@@ -329,3 +329,9 @@ Approved: show the uploaded template's original design in the library even when 
 ## Admin client controls
 
 - 10 Dec 2026 (approved, ADM-STORE-TOOLS, implemented; release checks): expand the admin client detail page with practical controls. Add store-scoped health/jobs and diagnostics, super-admin current-cycle limits, internal notes, and tenant-correct workspace tools while keeping existing billing, support visits and team management.
+
+### AUD-HOME-001 — Klaviyo savings on Home (10 December 2026)
+
+- Owner requested that Home show the list cleanup opportunity. Implemented for review as a compact card with a real candidate count when available and a direct link to List cleanup.
+- Billing impact depends on Klaviyo's active profile count and plan. The Home card shows profiles to review instead of an unverified monthly dollar amount.
+- Follow-up approved for deployment. Home includes a monthly savings calculator using the owner's plan prices and limits, with an optional Klaviyo active profile count fill.
