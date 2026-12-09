@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, MessageSquare, Undo2 } from 'lucide-react'
+import { ArrowUp, PencilLine, Undo2 } from 'lucide-react'
 import { editPopup } from './edit-action'
 import type { PopupContent } from './content'
 import styles from './editor.module.css'
@@ -107,11 +107,9 @@ export function PopupChat({
       >
         {!messages.length ? (
           <div className={styles.chatEmpty}>
-            <MessageSquare size={24} strokeWidth={1.5} />
-            <h3>What would you change?</h3>
-            <p>
-              Talk to GROS about this popup. Changes appear in your preview.
-            </p>
+            <PencilLine size={22} strokeWidth={1.5} />
+            <h3>Make changes to your popup</h3>
+            <p>Describe your edit and see it in the preview.</p>
             <div className={styles.starters}>
               {starters.map((text) => (
                 <button
@@ -138,7 +136,7 @@ export function PopupChat({
               }
             >
               <span className="sr-only">
-                {m.role === 'user' ? 'You' : 'GROS'}:{' '}
+                {m.role === 'user' ? 'You' : 'Popup editor'}:{' '}
               </span>
               {m.text}
             </div>
@@ -180,7 +178,7 @@ export function PopupChat({
           value={request}
           onChange={(e) => setRequest(e.target.value)}
           disabled={disabled || busy}
-          placeholder={`Ask GROS to change ${step === 'ask' ? 'these questions' : `this ${step === 'game' ? 'design' : step}`}…`}
+          placeholder={`Make changes to ${step === 'ask' ? 'these questions' : `this ${step === 'game' ? 'design' : step}`}…`}
           rows={3}
           maxLength={2000}
           onKeyDown={(e) => {

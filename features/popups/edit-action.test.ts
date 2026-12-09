@@ -53,6 +53,37 @@ beforeEach(() => {
   m.setup.mockReturnValue({ ready: true, provider: 'fake' })
 })
 describe('popup AI authorization', () => {
+  it('routes display recommendations through the registered agent and rejects scope expansion', async () => {
+    m.setup.mockReturnValue({ ready: true, provider: 'gemini' })
+    const output = {
+      message: 'Wait for browsing.',
+      values: {},
+      display: { delaySeconds: 9 },
+      design: {},
+      questions: null
+    }
+    m.run.mockResolvedValue({ ok: true, provider: 'gemini', output })
+    expect(await editPopup({ ...request(), intent: 'display' })).toMatchObject({
+      content: { display: { delaySeconds: 9 } }
+    })
+    expect(m.run.mock.calls[0]![0].name).toBe('popup-display-optimizer')
+    m.run.mockResolvedValue({
+      ok: true,
+      provider: 'gemini',
+      output: { ...output, display: { exclude: [] } }
+    })
+    expect(await editPopup({ ...request(), intent: 'display' })).toHaveProperty(
+      'error'
+    )
+    m.run.mockResolvedValue({
+      ok: true,
+      provider: 'gemini',
+      output: { ...output, display: { delaySeconds: 999 } }
+    })
+    expect(await editPopup({ ...request(), intent: 'display' })).toHaveProperty(
+      'error'
+    )
+  })
   it('uses the service connection only for authorized AI metering and memory', async () => {
     m.setup.mockReturnValue({ ready: true, provider: 'gemini' })
     m.run.mockResolvedValue({

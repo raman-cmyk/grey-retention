@@ -1,5 +1,7 @@
 'use client'
 
+import type { PopupContent } from './content'
+import { DisplayMode } from './display-mode'
 import { Field } from '@/components/gros/input'
 import { TextArea, Select } from './controls'
 import { SourcedField, type EditorSectionProps } from './ui-field'
@@ -192,6 +194,7 @@ export function StepSettings(
 export function DisplaySettings(
   props: EditorSectionProps & {
     view: PopupEditorView
+    currentContent: PopupContent
     advancedOpen: boolean
     setAdvancedOpen: (value: boolean) => void
     origins: string
@@ -210,53 +213,100 @@ export function DisplaySettings(
   const d = content.display
   return (
     <div className={styles.settings}>
-      <h3>When and where it appears</h3>
-      <Field
-        label="Shows after (seconds)"
-        type="number"
-        min={0}
-        max={120}
-        value={d.delaySeconds}
-        disabled={readOnly}
-        onChange={(e) =>
-          change({
-            ...content,
-            display: { ...d, delaySeconds: Number(e.target.value) }
-          })
-        }
+      <div>
+        <h3>Display settings</h3>
+        <p className={styles.hint}>Choose how your popup appears.</p>
+      </div>
+      <DisplayMode
+        content={props.currentContent}
+        change={change}
+        readOnly={readOnly}
+        id={props.view.popup.id}
+        revision={props.revision}
       />
-      <Select
-        label="Devices"
-        value={d.devices}
-        disabled={readOnly}
-        onChange={(e) =>
-          change({
-            ...content,
-            display: { ...d, devices: e.target.value as typeof d.devices }
-          })
-        }
-      >
-        <option value="all">Desktop and mobile</option>
-        <option value="desktop">Desktop only</option>
-        <option value="mobile">Mobile only</option>
-      </Select>
-      <TextArea
-        label="Show on these pages"
-        rows={2}
-        placeholder="All pages"
-        value={props.include}
-        disabled={readOnly}
-        onChange={(e) => props.setInclude(e.target.value)}
-      />
-      <TextArea
-        label="Hide on these pages"
-        rows={2}
-        value={props.exclude}
-        disabled={readOnly}
-        onChange={(e) => props.setExclude(e.target.value)}
-      />
+      {(d.mode ?? 'manual') === 'manual' ? (
+        <div className={styles.fieldGroup}>
+          <h4>Timing & frequency</h4>
+          <Field
+            label="Shows after (seconds)"
+            type="number"
+            min={0}
+            max={120}
+            value={d.delaySeconds}
+            disabled={readOnly}
+            onChange={(e) =>
+              change({
+                ...content,
+                display: { ...d, delaySeconds: Number(e.target.value) }
+              })
+            }
+          />
+          <Field
+            label="Wait after closing (days)"
+            type="number"
+            min={0}
+            max={365}
+            value={d.dismissDays}
+            disabled={readOnly}
+            onChange={(e) =>
+              change({
+                ...content,
+                display: { ...d, dismissDays: Number(e.target.value) }
+              })
+            }
+          />
+          <Field
+            label="Hide after signup (days)"
+            type="number"
+            min={1}
+            max={3650}
+            value={d.submitDays}
+            disabled={readOnly}
+            onChange={(e) =>
+              change({
+                ...content,
+                display: { ...d, submitDays: Number(e.target.value) }
+              })
+            }
+          />
+        </div>
+      ) : null}
+      <div className={styles.fieldGroup}>
+        <h4>Audience & pages</h4>
+        <Select
+          label="Devices"
+          value={d.devices}
+          disabled={readOnly}
+          onChange={(e) =>
+            change({
+              ...content,
+              display: { ...d, devices: e.target.value as typeof d.devices }
+            })
+          }
+        >
+          <option value="all">Desktop and mobile</option>
+          <option value="desktop">Desktop only</option>
+          <option value="mobile">Mobile only</option>
+        </Select>
+        <TextArea
+          label="Show on these pages"
+          rows={2}
+          placeholder="All pages"
+          value={props.include}
+          disabled={readOnly}
+          onChange={(e) => props.setInclude(e.target.value)}
+        />
+        <TextArea
+          label="Hide on these pages"
+          rows={2}
+          value={props.exclude}
+          disabled={readOnly}
+          onChange={(e) => props.setExclude(e.target.value)}
+        />
+      </div>
       <AdvancedSection
         {...props}
+        part="setup"
         open={props.advancedOpen}
         setOpen={props.setAdvancedOpen}
       />

@@ -70,7 +70,7 @@ beforeEach(() => {
 describe('popup studio', () => {
   it('starts with chat and keeps teaser settings and every visitor step reachable', () => {
     render(<PopupEditor view={view()} />)
-    expect(screen.getByRole('tab', { name: 'Ask GROS' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: 'Make changes' })).toHaveAttribute(
       'aria-selected',
       'true'
     )
@@ -81,7 +81,7 @@ describe('popup studio', () => {
     expect(
       screen.getByRole('button', { name: 'Reveal your reward' })
     ).toBeVisible()
-    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Edit details' }))
     expect(screen.getByLabelText('Teaser text')).toBeVisible()
     fireEvent.change(screen.getByLabelText('Teaser text'), {
       target: { value: 'Open my offer' }
@@ -134,7 +134,7 @@ describe('popup studio', () => {
     expect(
       screen.queryByRole('button', { name: 'Review & publish' })
     ).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Edit details' }))
     expect(screen.getByLabelText('Question 1')).toBeDisabled()
   })
 })

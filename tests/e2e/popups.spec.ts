@@ -203,14 +203,14 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   })
   popupUrl = new URL(page.url()).pathname
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Ask GROS' })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: 'Make changes' })).toHaveAttribute(
     'aria-selected',
     'true'
   )
   await expect(
     page.getByRole('button', { name: 'Review & publish' })
   ).toBeVisible()
-  await page.getByRole('tab', { name: 'Settings', exact: true }).click()
+  await page.getByRole('tab', { name: 'Edit details', exact: true }).click()
   await expect(page.getByText(/^To go live, /)).toBeVisible()
 
   // Rename it and change the headline; both survive a reload, and the
@@ -218,6 +218,8 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   await page.getByLabel('Popup name').fill(popupName)
   const headlineField = page.getByLabel('Headline', { exact: true })
   await headlineField.fill(headline)
+  await page.getByRole('tab', { name: 'Display', exact: true }).click()
+  await page.getByRole('radio', { name: /Let AI optimize/ }).check()
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(
     page.getByRole('status').filter({ hasText: 'Saved' })
@@ -227,10 +229,16 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   ).toBeDisabled()
   await page.reload()
   await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
-  await page.getByRole('tab', { name: 'Settings', exact: true }).click()
+  await page.getByRole('tab', { name: 'Edit details', exact: true }).click()
   await expect(headlineField).toBeVisible()
   await expect(headlineField).toHaveValue(headline)
   await expect(headlineField).toHaveAccessibleDescription('Edited by you')
+  await page.getByRole('tab', { name: 'Display', exact: true }).click()
+  await expect(
+    page.getByRole('radio', { name: /Let AI optimize/ })
+  ).toBeChecked()
+  await page.getByRole('radio', { name: /Manual control/ }).check()
+  await expect(page.getByLabel('Shows after (seconds)')).toHaveValue('5')
 
   // The preview runs in a scripts-only sandbox, at both sizes.
   const sizes = page.getByRole('group', { name: 'Preview size' })
@@ -276,10 +284,10 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
   for (const name of ['Save changes', 'More actions', 'Restore'])
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   await expect(page.getByRole('switch', { name: 'Live' })).toHaveCount(0)
-  await page.getByRole('tab', { name: 'Settings', exact: true }).click()
+  await page.getByRole('tab', { name: 'Edit details', exact: true }).click()
   await expect(page.getByLabel('Headline', { exact: true })).toBeDisabled()
   await page.getByRole('tab', { name: 'Display', exact: true }).click()
-  await page.getByRole('button', { name: 'Advanced' }).click()
+  await page.getByRole('button', { name: 'Publishing setup' }).click()
   await expect(
     page.getByLabel('Websites allowed to show it (one per line)')
   ).toBeDisabled()

@@ -17,6 +17,14 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'popup-display-optimizer': guide(
+    'When the owner chooses Optimize display in the popup editor.',
+    ['Current draft display rules', 'Brand book and learned rules'],
+    'A validated delay, dismissal cooldown and signup suppression recommendation with an explanation.',
+    'Uses the versioned agent runtime and budget ledger. No experiment data or continuous visitor learning is supplied. Code rejects changes to targeting, content, offers or consent.',
+    'features/popups/display-agent.ts',
+    'features/popups/edit-action.ts'
+  ),
   'popup-editor': guide(
     'When an owner requests an edit in the popup studio.',
     [

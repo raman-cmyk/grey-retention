@@ -17,8 +17,10 @@ import { brandFonts } from '@/features/brand/onboarding/brand-fonts'
 import { readBrandPopup, readBrandInputs } from './data'
 import { parseContent, type PopupContent } from './content'
 import { applyPopupEdit, popupEditorAgent } from './edit-agent'
+import { popupDisplayAgent, displayOnlyPatch } from './display-agent'
 
 const inputSchema = z.object({
+  intent: z.enum(['edit', 'display']).default('edit'),
   id: z.uuid(),
   expected: z.number().int().min(1),
   request: z.string().trim().min(1).max(2000),
@@ -37,6 +39,7 @@ const inputSchema = z.object({
 
 /** Propose against the owner's current local draft. Saving remains explicit. */
 export async function editPopup(input: {
+  intent?: 'edit' | 'display'
   id: string
   expected: number
   request: string
@@ -65,7 +68,7 @@ export async function editPopup(input: {
   if (!setup.ready || setup.provider === 'fake')
     return {
       error:
-        'AI editing is not connected. You can still edit each step in Settings.'
+        'AI editing is not connected. You can still edit each step in Edit details.'
     }
   const [brand, photos, fonts] = await Promise.all([
     readBrandInputs(db, context.tenantId, context),
@@ -99,10 +102,10 @@ export async function editPopup(input: {
     if (!service)
       return {
         error:
-          'AI editing is temporarily unavailable. You can still edit in Settings.'
+          'AI editing is temporarily unavailable. You can still edit in Edit details.'
       }
     const result = await runAgent(
-      popupEditorAgent,
+      valid.data.intent === 'display' ? popupDisplayAgent : popupEditorAgent,
       {
         request: valid.data.request,
         history: valid.data.history,
@@ -133,8 +136,13 @@ export async function editPopup(input: {
       return {
         error:
           !result.ok && result.code === 'cap_reached'
-            ? 'Your AI allowance is used up. You can still edit in Settings.'
+            ? 'Your AI allowance is used up. You can still edit in Edit details.'
             : 'The AI could not finish this edit. Your popup has not changed. Try again.'
+      }
+    if (valid.data.intent === 'display' && !displayOnlyPatch(result.output))
+      return {
+        error:
+          'The display recommendation was not usable. Your settings have not changed.'
       }
     return applyPopupEdit(draft.content, result.output, assets)
   } catch {
