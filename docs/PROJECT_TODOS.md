@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 9 Dec 2026 (GROS-REPLICA-003, in progress): fix the model-unavailable error stopping reference designs. Retry confirmed temporary overloads with bounded backoff and preserve the captured reference; provide an explicit owner retry for model-only unknown outcomes. Never replay Klaviyo delivery or silently repeat a lost model response.
+
 - 9 Dec 2026 (approved, GROS-REPLICA-002, in progress): replace the chat handoff with a dedicated campaign modal. Automatically capture the whole reference, reverse-engineer it with brand DNA, show rendering and the finished design, edit subject/preview/links, choose the store-local date/time and explicitly schedule the reviewed campaign. Preserve drafts, audiences, revision checks and server write locks. Supersedes the chat-based Competitors entry point from REPLICA-001.
 
 - 9 Dec 2026 (approved verification, GROS-REPLICA-002): owner authorized one live generation, with no scheduling or sending. The modal is live; initial capture failed before AI because runtime data files were omitted from the deployed function. Package those files, deploy the fix and retry the same saved job before claiming live model verification.

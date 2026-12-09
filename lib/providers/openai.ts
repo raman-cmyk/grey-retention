@@ -206,6 +206,19 @@ export class OpenAiResponsesProvider implements AiProvider {
           retryAfterSeconds: retryAfter(response.headers),
           diagnostic: diagnostic(code || 'rate_limit')
         })
+      if (
+        status === 503 &&
+        type === 'service_unavailable_error' &&
+        code === 'server_is_overloaded' &&
+        parsed !== null &&
+        typeof parsed === 'object' &&
+        !('output' in parsed) &&
+        !('usage' in parsed)
+      )
+        throw new AiProviderError('unavailable', 'unknown', {
+          diagnostic: diagnostic(code),
+          retryAfterSeconds: retryAfter(response.headers) ?? 10
+        })
       // A server error or timeout may follow accepted work: outcome unknown.
       if (status >= 500 || status === 408 || status === 409)
         throw new AiProviderError('unavailable', 'unknown', {

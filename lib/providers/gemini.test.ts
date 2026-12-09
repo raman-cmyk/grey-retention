@@ -226,6 +226,37 @@ describe('GeminiProvider', () => {
     expect(e.details.diagnostic).not.toContain('secret text')
   })
 
+  it('marks a complete overload response for backoff without assuming it was free', async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ error: { code: 503, status: 'UNAVAILABLE' } }),
+          { status: 503, headers: { 'retry-after': '29' } }
+        )
+    )
+    const error = await failure(provider(fetch).generate(request))
+    expect(error).toMatchObject({
+      kind: 'unavailable',
+      billing: 'unknown',
+      details: { retryAfterSeconds: 29 }
+    })
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+  it.each([
+    {},
+    { error: { status: 'INTERNAL' } },
+    {
+      error: { status: 'UNAVAILABLE' },
+      usageMetadata: { promptTokenCount: 12 }
+    }
+  ])(
+    'does not mark an ambiguous 503 body for automatic replay',
+    async (body) => {
+      const fetch = vi.fn(async () => json(body, 503))
+      const error = await failure(provider(fetch).generate(request))
+      expect(error.details.retryAfterSeconds).toBeUndefined()
+    }
+  )
   it('maps 429 to rate_limited with the provider retry delay', async () => {
     const fetch = vi.fn(async () =>
       json(

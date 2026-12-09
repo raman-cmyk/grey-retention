@@ -158,6 +158,25 @@ describe('OpenAI Responses adapter', () => {
       await failure(json({ error: { code: 'invalid_model' } }, 400))
     ).toMatchObject({ kind: 'rejected_request', billing: 'none' })
   })
+  it('marks only a confirmed capacity rejection for bounded backoff', async () => {
+    const error = {
+      code: 'server_is_overloaded',
+      type: 'service_unavailable_error'
+    }
+    expect(
+      await failure(json({ error }, 503, { 'retry-after': '27' }))
+    ).toMatchObject({
+      kind: 'unavailable',
+      billing: 'unknown',
+      details: { retryAfterSeconds: 27 }
+    })
+    expect(
+      (await failure(json({ error: {} }, 503))).details.retryAfterSeconds
+    ).toBeUndefined()
+    expect(
+      (await failure(json({ error, usage }, 503))).details.retryAfterSeconds
+    ).toBeUndefined()
+  })
   it('only treats proven no-connection failures as unbilled', async () => {
     const network = (code: string) =>
       vi.fn(async () => {
