@@ -105,10 +105,7 @@ describe('simple Home', () => {
         'Start with a draft plan. Review before anything sends.'
       )
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'All results' })).toHaveAttribute(
-      'href',
-      '/results'
-    )
+    expect(screen.queryByRole('link', { name: 'All results' })).toBeNull()
   })
   it('chooses a brand, leaves campaign choices to GROS and prepares the requested send mode', async () => {
     const user = userEvent.setup()

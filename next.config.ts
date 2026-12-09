@@ -61,8 +61,9 @@ const oldClientPages: [source: string, destination: string][] = [
   ['/plan/draft/:campaignId', '/plan'],
   // The Klaviyo key is on Settings.
   ['/connections', '/settings?section=connections'],
-  // Results replaces "Results & learning".
-  ['/reports', '/results'],
+  // The standalone Results page is retired.
+  ['/results', '/plan'],
+  ['/reports', '/plan'],
   // Following brands and their emails are on Inspiration.
   ['/competitor-agent', '/inspiration'],
   ['/competitor-agent/:subscriptionId', '/inspiration'],

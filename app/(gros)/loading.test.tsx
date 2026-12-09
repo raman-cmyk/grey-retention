@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import EmailLoading from './plan/email/[buildId]/loading'
 import PlanLoading from './plan/loading'
-import ResultsLoading from './results/loading'
 
 afterEach(cleanup)
 
@@ -12,7 +11,6 @@ afterEach(cleanup)
 describe('lane A loading states', () => {
   it.each([
     ['Campaigns', PlanLoading, 'Opening your campaigns'],
-    ['Results', ResultsLoading, 'Opening Results'],
     ['Email', EmailLoading, 'Opening your email']
   ])(
     '%s opens with its words and the menu, busy, and no main',
