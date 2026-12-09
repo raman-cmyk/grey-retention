@@ -19,6 +19,7 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: state.client }))
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: state.service
 }))
+vi.mock('./crawl-continuation', () => ({ continueLibraryCrawl: vi.fn() }))
 vi.mock('./crawl-worker', () => ({ runLibraryCrawl: state.run }))
 import { adminCrawl } from './crawl-http'
 const crawl = {
@@ -45,6 +46,7 @@ beforeEach(() => {
   state.auth.mockResolvedValue({ kind: 'admin', adminRole: 'super_admin' })
   state.client.mockResolvedValue({ rpc })
   state.service.mockReturnValue({ service: true })
+  state.run.mockResolvedValue({ ran: true, processed: 0, error: null })
 })
 afterEach(() => vi.resetAllMocks())
 describe('admin crawl HTTP boundary', () => {

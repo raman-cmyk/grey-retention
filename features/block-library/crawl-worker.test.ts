@@ -90,7 +90,8 @@ describe('durable library crawl', () => {
   it('does nothing without an owner-requested active run', async () => {
     const f = fixture([], false)
     expect(await runLibraryCrawl(f.db, { browser: f.browser })).toEqual({
-      ran: false
+      ran: false,
+      processed: 0
     })
     expect(f.browser).not.toHaveBeenCalled()
     expect(work.assets).not.toHaveBeenCalled()

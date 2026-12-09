@@ -4,6 +4,7 @@ import { resolveRequestContext } from '@/features/auth/application/request-conte
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { crawlCommand, crawlSchema, libraryCommand } from './crawl-data'
+import { continueLibraryCrawl } from './crawl-continuation'
 import { runLibraryCrawl } from './crawl-worker'
 
 const headers = { 'cache-control': 'no-store' }
@@ -72,7 +73,9 @@ export async function adminCrawl(request: Request, mutate: boolean) {
           { status: 503, headers }
         )
       after(async () => {
-        await runLibraryCrawl(service)
+        const result = await runLibraryCrawl(service)
+        if (result.processed > 0 && !result.error)
+          await continueLibraryCrawl(service)
       })
     }
     return NextResponse.json({ crawl }, { headers })

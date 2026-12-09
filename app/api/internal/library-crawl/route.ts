@@ -1,6 +1,7 @@
 import { after, NextResponse } from 'next/server'
 import { cronAuthorized } from '@/features/cron/gate'
 import { createServiceClient } from '@/lib/supabase/service'
+import { continueLibraryCrawl } from '@/features/block-library/crawl-continuation'
 import { runLibraryCrawl } from '@/features/block-library/crawl-worker'
 export const runtime = 'nodejs'
 export const maxDuration = 240
@@ -16,10 +17,11 @@ export async function GET(request: Request) {
   if (!db)
     return NextResponse.json({ error: 'Worker unavailable' }, { status: 503 })
   after(async () => {
-    await runLibraryCrawl(db)
+    const result = await runLibraryCrawl(db)
+    if (result.processed > 0 && !result.error) await continueLibraryCrawl(db)
   })
   return NextResponse.json(
     { accepted: true },
-    { status: 202, headers: { 'cache-control': 'no-store' } }
+    { status: 200, headers: { 'cache-control': 'no-store' } }
   )
 }

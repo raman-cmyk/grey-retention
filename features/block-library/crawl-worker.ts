@@ -57,10 +57,11 @@ export async function runLibraryCrawl(
   const claim = claimSchema
     .nullable()
     .parse(await libraryCommand(db, 'claim_library_crawl'))
-  if (!claim) return { ran: false }
+  if (!claim) return { ran: false, processed: 0 }
   let browser: Browser | null = null
   let failure: string | null = null
   let phase = 'sources'
+  let processed = 0
   const timer = setTimeout(
     () => {
       void browser?.close().catch(() => {})
@@ -98,6 +99,7 @@ export async function runLibraryCrawl(
       first = false
       if (!step) break
       phase = step.stage
+      processed++
       if (step.stage === 'inbox.assets') {
         await keepInboxImages(
           db,
@@ -107,9 +109,10 @@ export async function runLibraryCrawl(
         )
         continue
       }
-      browser ??= await (options.browser ?? libraryBrowser)()
       if (step.stage === 'inbox.blueprint') {
         const work = await blueprintJobs(db, ENGINE_VERSION, step.message)
+        if (work.jobs.length)
+          browser ??= await (options.browser ?? libraryBrowser)()
         for (const job of work.jobs) {
           try {
             const response = await fetch(job.html, {
@@ -127,7 +130,7 @@ export async function runLibraryCrawl(
               (a, b) => b.ref.length - a.ref.length
             ))
               html = html.split(img.ref).join(img.url)
-            const got = await measureForStorage(browser, html, [
+            const got = await measureForStorage(browser!, html, [
               ...new Set(job.images.map((i) => new URL(i.url).origin))
             ])
             const saved = await finishBlueprint(
@@ -172,6 +175,7 @@ export async function runLibraryCrawl(
                 deferred = true
                 break
               }
+              browser ??= await (options.browser ?? libraryBrowser)()
               const got = await checkBlock(browser, c.blueprint)
               if (Date.now() >= until) {
                 deferred = true
@@ -228,5 +232,5 @@ export async function runLibraryCrawl(
       failure
     })
   }
-  return { ran: true, error: failure }
+  return { ran: true, error: failure, processed }
 }
