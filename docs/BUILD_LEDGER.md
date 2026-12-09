@@ -374,6 +374,8 @@ AUD-HOME-001 — review, Codex: Klaviyo list cleanup card and monthly savings es
 
 BRAND-IMAGES-DRIVE — review, Codex: import images from a public Google Drive folder or bulk upload on Brand Images and Brand assets.
 
+BRAND-FRESH-002 — review, Codex: weekly reads for every brand source and an explicit Refresh brand action.
+
 AUD-ACTIONS-002 — review, Codex: segments page with Find campaign / Create campaign actions and a Klaviyo list-cleanup review.
 
 INS-COPY-005 — review, Codex: remove redundant page text and combine search, brand and format filters into one compact toolbar.
@@ -493,7 +495,7 @@ New migrations after the hosted project reached `20260914090016` use the next `2
 Use a valid 14-digit Supabase migration version inside the assigned UTC-hour namespace, for example `20260914010000_create_tenants.sql`, then increment seconds monotonically. The namespace is an ordering device, not a claim about wall-clock creation time.
 
 No numbers are reserved (D24): GEM-002 and GEM-003 merged as `090046` and `090047`; the `090060`/`090061` reservation they once had is void.
-On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013), `090122` (BDI-002), `090123` (BDI-003), `090124` (BDI-004), `090125`–`090126` (ADM-CONSOLE), `090127` (ADM-SUPPORT), `090128` (ADM-PROMPTS), `090132` (ADM-PLANS), `090133` (ADM-TEMPLATES), `090134` (AUD-INSIGHTS-001), `090135` (IMG-CUT-001), `090136` (INS-BRK-001), `090137`–`090139` (POP-001), `090140` (BRAND-FRESH-001), `090141` (POP-002), `090142` (META-ADS-001), `090143` (GROS-REPLICA-002), `090144` (GROS-REPLICA-003), `090145` (GROS-REPLICA-005), `090146` (GROS-REPLICA-005 audit). `20260914090147` (GROS-BLOCKS-005), `20261209190348` (ADM-STORE-TOOLS, a timestamp-style number that sorts after every `20260914…` file). Open: `20261209190349` (CLEANUP-F, `20261209190349_drop_retired_functions.sql`), after main's newest, `20261209190348`; renamed at merge if another migration lands first (D24).
+On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013), `090122` (BDI-002), `090123` (BDI-003), `090124` (BDI-004), `090125`–`090126` (ADM-CONSOLE), `090127` (ADM-SUPPORT), `090128` (ADM-PROMPTS), `090132` (ADM-PLANS), `090133` (ADM-TEMPLATES), `090134` (AUD-INSIGHTS-001), `090135` (IMG-CUT-001), `090136` (INS-BRK-001), `090137`–`090139` (POP-001), `090140` (BRAND-FRESH-001), `090141` (POP-002), `090142` (META-ADS-001), `090143` (GROS-REPLICA-002), `090144` (GROS-REPLICA-003), `090145` (GROS-REPLICA-005), `090146` (GROS-REPLICA-005 audit). `20260914090147` (GROS-BLOCKS-005), `20261209190348` (ADM-STORE-TOOLS, a timestamp-style number that sorts after every `20260914…` file). `20261209214038` (BRAND-FRESH-002). Open: `20261209214039` (CLEANUP-F, `20261209214039_drop_retired_functions.sql`), after main's newest, `20261209214038`; renamed at merge if another migration lands first (D24).
 
 ## Handoff log
 
@@ -529,7 +531,7 @@ Append entries using this exact shape:
 - Branch/worktree: `claude/amazing-keller-r297yu`
 - Commit(s): this change
 - Changed contracts: 35 `public` functions are dropped (list in `docs/CLEANUP_PLAN.md`, Part F). No live code, script or database function calls them. Tables are unchanged (D3).
-- Migrations: `20261209190349_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
+- Migrations: `20261209214039_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
 - Verification run: local Postgres 16 with a Supabase shim (no Docker here): all migrations apply; pgTAP 83 files, 4,382 checks, all pass except `brand_timezone` 21 (PG16 timezone names; fails the same without this migration). New `retired_tables.test.sql` (48: privacy rules of the kept tables, the live digest and learning finishers). Ten test files deleted, `email_studio_waits` → `picture_waits`, six edited (`core_campaigns`, `identity_rls`, `integration_acceptance`, `email_copies`, `assets_onboarding`, `email_file_import`).
 - Known issues: `database.types.ts` still lists the dropped functions until `pnpm supabase:types` runs with Docker. The old email rewrite and first-draft functions (`claim_email_generation`, `create_first_draft`, `enqueue_copy` …) are now used only by two CI scripts; a later cleanup can drop them with those scripts. The `rls-migration-reviewer` found nothing blocking; its leftover-functions list is in `docs/CLEANUP_PLAN.md` Part F.
 - Next consumer: CI `test:db` on the PR; regenerate the types in a session with Docker.
@@ -553,7 +555,7 @@ Append entries using this exact shape:
 - Changed contracts: the GROS chat no longer offers "Schedule the campaign", "Cancel the campaign" or "Ask for an assignment" (their jobs no longer run; scheduling happens in Klaviyo, D17; designers are retired, D3). Old proposals of those kinds still show with their labels. `Composer` and the chat card lose the `owner` prop.
 - Migrations: none.
 - Verification run: typecheck, lint, unit tests. The STAB-001 sweep journeys (`tests/e2e/scheduled-sweep.spec.ts`) now queue their own health-check jobs instead of the retired `copy.generate` jobs; run on the PR's browser job.
-- Known issues: merging applies `20261209190349` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
+- Known issues: merging applies `20261209214039` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
 - Next consumer: CI on the PR.
 
 ### 2026-12-05 — GROS-OBS-004 — Unblock Observer original ingestion
@@ -5479,3 +5481,11 @@ AUD-HOME-001 estimate and release follow-up. The owner explicitly asked for a sa
 - Publication: automatic approval review rejected creating the GitHub tree because the current request did not explicitly authorize publication to the public repository. No branch, commit or PR was published. The completed source is retained on the local review branch. Next: explicit owner approval to publish, hosted CI/browser checks, real folder verification, and owner-authorized production deployment.
 
 BRAND-IMAGES-DRIVE release authorization: the owner explicitly instructed “Deploy” for the completed image-import change, authorizing publication of its code and documentation to raman-cmyk/grey-retention and deployment to live GROS after checks pass. Integrated the current main branch while preserving all other releases. Hosted verification and production checks follow.
+
+### 2026-12-10 — BRAND-FRESH-002 — Weekly brand reads
+
+- Owner request: read products and every other brand source weekly, or manually from Brand. The database scheduler now requires a full seven days for every source. Existing owner-only manual starts, tenant eligibility, daily idempotency, queued-job protection and worker limits remain. Brand Overview uses Refresh brand and weekly copy; failed reads no longer promise a next-day retry.
+- Additive migration generated by Supabase CLI: `20261209214038_weekly_brand_refresh.sql`, replacing only the scheduler function with its existing grants and authorization. No new prompt, dependency or table.
+- Verification: 60 focused tests passed across source freshness, owner/staff boundaries, manual starts, page interaction and reader scheduling. Database regression adds two-day and just-before-seven-day exclusions, exact-seven-day admission and duplicate protection. Hosted database checks and deployment verification follow.
+
+BRAND-FRESH-002 release verification: production scheduler migration applied successfully with Supabase-assigned version `20261209214038`; the repository filename matches migration history. Read-back confirms every source uses seven days, no daily interval remains, and only service_role can execute. No advisor finding references the scheduler. TypeScript and 60 focused checks passed, plus 33 checks after integrating current Brand image imports. Hosted checks and UI deployment verification follow.
