@@ -77,15 +77,12 @@ select is((select input->>'domain'||' '||status||' '||idempotency_key from pg_te
 
 select is(pg_temp.refresh(200),1,'then the remaining weekly source that is due');
 select is(pg_temp.fresh('00000000-0000-4000-8000-000000000101','brand.read_catalog'),0,'products read two days ago are not due, including failed reads');
-select pg_temp.job('00000000-0000-4000-8000-000000000101','brand.read_catalog','6 days 23 hours','failed');
+update public.job_runs set created_at=now()-interval '6 days 23 hours'
+  where id=(pg_temp.newest('00000000-0000-4000-8000-000000000101','brand.read_catalog')).id;
 select is(pg_temp.refresh(200),0,'products are not due before a full seven days');
 -- Replace the newest catalog age, retaining its failure status.
 update public.job_runs set created_at=now()-interval '7 days'
   where id=(pg_temp.newest('00000000-0000-4000-8000-000000000101','brand.read_catalog')).id;
--- The two-day fixture would otherwise become newest again.
-update public.job_runs set created_at=now()-interval '8 days'
-  where tenant_id='00000000-0000-4000-8000-000000000101' and kind='brand.read_catalog'
-    and created_at > now()-interval '7 days';
 select is(pg_temp.refresh(200),1,'products are due at exactly seven days');
 select is((pg_temp.newest('00000000-0000-4000-8000-000000000101','brand.read_catalog')).input,'{"mode":"fixture"}'::jsonb,
   'the catalog is read again weekly, also after a failed read');
