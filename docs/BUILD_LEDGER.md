@@ -52,6 +52,12 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS | Codex | review | Remove redundant visible page headings from Campaigns and Competitors while retaining accessible page names and navigation. |
 
+## Minimal modern loading
+
+| Task          | Owner | Status | Scope                                                                                   |
+| ------------- | ----- | ------ | --------------------------------------------------------------------------------------- |
+| GROS-LOAD-003 | Codex | review | Replace the rejected illustration with a compact brand mark and one thin activity line. |
+
 ## Branded loading screens
 
 | Task          | Owner | Status | Scope                                                                                                    |
@@ -6057,3 +6063,9 @@ POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658
 - Replaced plain loading cards with a custom SVG email-processing assembly: offset sheets, the actual GROS mark, routed signal fragments, registration brackets and a lime scan. Member routes, Klaviyo detail routes, admin routes and focused account loading reuse the same server-rendered component. Navigation remains available and each caller supplies its existing single status message.
 - Motion exists only while the genuine loading fallback is mounted. Reduced motion renders a static composition; forced colors use system colors for the frame and paths. No simulated percentage, invented model activity, artificial wait, timer, image/model request or dependency is added. The owner’s sci-fi loading direction is recorded as a narrow exception to the prior general motion rules.
 - Verification: artwork was rendered from the actual SVG component for visual inspection. Targeted shell/loading/Inspiration checks, TypeScript and scoped lint were run; final hosted checks and live fallback verification follow. Existing streamed-page landmark and polite announcement checks are preserved.
+
+### 2026-12-09 — GROS-LOAD-003 — Minimal modern loading
+
+- Owner rejected the illustrated sci-fi loader and requested minimal, modern design. Removed the entire email-processing scene and replaced it with the existing 40px GROS mark, a 48px hairline activity track and one muted status line. The page canvas stays open; the shared member/admin/account coverage is preserved.
+- A single 1.8-second line movement indicates pending work. Reduced motion keeps the indicator stationary. No artificial wait, percentages, new dependency or network request is introduced. The current direction supersedes LOAD-002 artwork in DESIGN_RULES.md.
+- Verification: all 63 shared shell/loading checks passed. TypeScript, scoped lint and hosted checks follow; live review remains pending publication.

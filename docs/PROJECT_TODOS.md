@@ -24,6 +24,8 @@ After each discussion, capture explicit owner to-dos here, deduplicate, and pres
 
 ## Confirmed direction
 
+- 9 Dec 2026 (approved, GROS-LOAD-003, in progress): the owner rejected the illustrated sci-fi loader and clarified that loading must be minimal and modern. Supersedes LOAD-002 artwork: use only the compact GROS mark, a subtle thin activity indicator and one status line. Keep shared route coverage, navigation, actual load timing and reduced-motion support.
+
 - 9 Dec 2026 (approved, GROS-LOAD-002, in progress): replace the generic loading page with a creative sci-fi/AI visual in the GROS brand. Use one loading message, preserve navigation, reduced-motion behavior and actual route timing. Apply the shared design to member, admin and focused account loading screens.
 
 - 9 Dec 2026 (approved, INS-COPY-005, in progress): no unnecessary text across GROS. Remove Competitors refresh/provenance/update lines, result counts, newest-first labels, gallery captions and See all. Hide redundant search/brand labels and integrate All / Design / Text in one toolbar. Preserve accessible labels, useful errors, offer evidence and access to each brand’s full collection.
