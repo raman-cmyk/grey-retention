@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ChevronDown, ExternalLink, Search, Star, X } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { DesignFinder } from '@/features/campaign-workspace/design-finder'
+import { isSuppressionCandidate } from './cleanup'
 import type { StoredInsights } from './stored'
 import { count, type SegmentIdea } from './insights'
 import { audienceCampaignHref } from './campaign-intent'
@@ -67,15 +68,17 @@ export function SegmentsWorkspace({
   insights,
   source,
   sample,
-  owner
+  owner,
+  initialView = 'campaigns'
 }: {
   insights: StoredInsights
   source: string
   sample: boolean
   owner: boolean
+  initialView?: View
 }) {
   const router = useRouter()
-  const [view, setView] = useState<View>('campaigns')
+  const [view, setView] = useState<View>(initialView)
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
   const [finding, setFinding] = useState<Selection | null>(null)
@@ -88,15 +91,10 @@ export function SegmentsWorkspace({
     name.toLowerCase().includes(query.trim().toLowerCase())
   const ideas = (full?.tryIdeas ?? []).filter((i) => matches(i.name))
   const candidates = (full?.suppressIdeas ?? []).filter(
-    (i) =>
-      (i.key === 'lost_one_time' || i.key.startsWith('segment_')) &&
-      matches(i.name)
+    (i) => isSuppressionCandidate(i) && matches(i.name)
   )
   const skips = (full?.suppressIdeas ?? []).filter(
-    (i) =>
-      i.key !== 'lost_one_time' &&
-      !i.key.startsWith('segment_') &&
-      matches(i.name)
+    (i) => !isSuppressionCandidate(i) && matches(i.name)
   )
   const segments = insights.segments?.filter((s) => matches(s.name))
   const lists = insights.lists?.filter((s) => matches(s.name))

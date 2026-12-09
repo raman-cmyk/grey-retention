@@ -2,6 +2,10 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { readCustomerInsightsSoon } from '@/features/audiences/insights-live'
+import { audiencesReadModel } from '@/features/audiences/read-model'
+import { KlaviyoSavings } from '@/features/home/klaviyo-savings'
+import { createServiceClient } from '@/lib/supabase/service'
 import { validMessageCursor } from '@/features/gros/params'
 import { askReadModel } from '@/features/gros/read-model'
 import { AskContent } from '@/features/gros/screen'
@@ -20,6 +24,9 @@ export default function HomePage({
   return (
     <HomePromptProvider>
       <AppPage current="home" title="Home">
+        <Suspense fallback={null}>
+          <Savings />
+        </Suspense>
         <Suspense
           fallback={
             <div
@@ -60,4 +67,12 @@ async function Overview() {
   const context = await requireRequestContext('client')
   const view = await homeDashboardRead(context)
   return <HomeOverview view={view} />
+}
+
+async function Savings() {
+  const context = await requireRequestContext('client')
+  const view = await audiencesReadModel(context)
+  if (view.state === 'reading' || (view.state === 'ready' && !view.sample))
+    readCustomerInsightsSoon(createServiceClient(), context.tenantId)
+  return <KlaviyoSavings view={view} owner={context.tenantRole === 'owner'} />
 }

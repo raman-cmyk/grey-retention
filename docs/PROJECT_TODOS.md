@@ -27,6 +27,10 @@
 
 Updated: 4 December 2026. Canonical owner follow-up record for future project discussions. Technical implementation and verification history stays in [BUILD_LEDGER.md](BUILD_LEDGER.md).
 
+### BRAND-OFFERS-001 — Multiple store offers (10 December 2026)
+
+Approved: collect shipping, gifts, bundles, multi-buy, signup, subscription, rewards/referral and sale offers with source conditions; compare actual campaign revenue per recipient. Implemented in PR #791; explicit code/documentation publishing and deployment approval received. Hosted release checks are in progress.
+
 ## How to use
 
 After each discussion, capture explicit owner to-dos here, deduplicate, and preserve unresolved questions. Label proposed details as proposals. Add an issue/PR link when work is assigned; record verification before marking done. Do not claim live provider health from a conversational decision.
@@ -317,10 +321,6 @@ Owner decision: replace the long popup settings form with a preview-first worksp
 
 Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.
 
-### BRAND-OFFERS-001 — Multiple store offers (10 December 2026)
-
-Approved requirement: collect shipping incentives, gifts, bundles, multi-buy, signup, subscription, loyalty/referral and sale offers across the store and past email content; preserve conditions and sources; compare genuine Klaviyo results to identify the leading observed offer. Implemented locally on `codex/brand-offer-intelligence`; build/type/lint and targeted checks pass. Database/release checks and publishing remain gated on explicit approval after automatic review rejected the GitHub push.
-
 ### 10 December 2026 — Popup previews and chat tools (POP-STUDIO-004)
 
 Approved: show the uploaded template's original design in the library even when it has another brand's identity; use large visual cards for the brand's drafts; remove Edit details and put focused text, photo, offer, brand-style and signup tools inside chat. Automatic display is the default; Manual exposes timing, devices and page rules. Keep AI optimization separate and cover pictures, headlines, buttons and timing. Implemented preview comparisons remain explicitly separate from live visitor A/B assignment and measurement, which the current publishing backend does not support. Do not claim continuous testing is active. Verification and release status are in BUILD_LEDGER.md.
@@ -333,3 +333,9 @@ Approved: show the uploaded template's original design in the library even when 
 ## Admin client controls
 
 - 10 Dec 2026 (approved, ADM-STORE-TOOLS, implemented; release checks): expand the admin client detail page with practical controls. Add store-scoped health/jobs and diagnostics, super-admin current-cycle limits, internal notes, and tenant-correct workspace tools while keeping existing billing, support visits and team management.
+
+### AUD-HOME-001 — Klaviyo savings on Home (10 December 2026)
+
+- Owner requested that Home show the list cleanup opportunity. Implemented for review as a compact card with a real candidate count when available and a direct link to List cleanup.
+- Billing impact depends on Klaviyo's active profile count and plan. The Home card shows profiles to review instead of an unverified monthly dollar amount.
+- Follow-up approved for deployment. Home includes a monthly savings calculator using the owner's plan prices and limits, with an optional Klaviyo active profile count fill.
