@@ -380,6 +380,8 @@ POP-TEASER-005 — review, Codex: popups can run without a teaser; teaser choice
 
 BRAND-OFFERS-001 — review, Codex: discover multiple website/email promotions with terms and evidence; compare matched campaign results on Brand Offers.
 
+ADM-STORE-DIRECTORY — review, Codex: search, filters, paging and store actions on the admin Stores list.
+
 AUD-ACTIONS-002 — review, Codex: segments page with Find campaign / Create campaign actions and a Klaviyo list-cleanup review.
 
 INS-COPY-005 — review, Codex: remove redundant page text and combine search, brand and format filters into one compact toolbar.
@@ -5521,3 +5523,8 @@ BRAND-OFFERS-001 hosted verification: database suite passed all 5,542 assertions
 BRAND-OFFERS-001 accuracy follow-up: immature saved campaign reports stay excluded even after their send date ages past five days; regression passed. Task notes are grouped here to avoid collisions between concurrent append-only release logs.
 
 BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f3a066068fb5a411edbc48531bb6a0522963`; the browser assertion now verifies the five newly discovered promotions and exact message attribution. The history worker’s thirty-four tests and local typecheck passed. Production migration applied through Supabase’s migration workflow as version `20261209211812`; RLS remains enabled, public/member writes remain denied and the worker retains execute access. The source migration is renamed to that assigned version; no migration bookkeeping was rewritten. Publication remains PR #791 pending the migration-filename checks.
+
+### 2026-12-10 — ADM-STORE-DIRECTORY — Stores list controls
+
+- Owner asked for more controls on the Stores list. Added instant store or owner search, status and issue filters, sorting, 25-row paging, and a store-specific Manage dialog. It links to usage and billing, connections, people and support, and activity and notes. Admins can copy a store ID or edit the name, time zone and active/paused state through the existing authorized, audited update command. Creation still requires a super admin.
+- Scope: Stores list and shared store settings fields. The list uses the existing authorized store summary. No change to the database, access rules, provider operations or public contracts. The fixture browser journey edits the time zone from Manage and verifies the saved value on the correct People tab. All 116 focused admin tests passed, including combined filters, paging and store-specific actions. Hosted verification covers typechecking, the production build and browser journeys.
