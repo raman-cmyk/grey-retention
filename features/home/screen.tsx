@@ -63,20 +63,13 @@ function PerformanceBreakdown({ view }: { view: HomeDashboardView }) {
             Last 30 days · GROS emails · Results from Klaviyo
           </p>
         </div>
-        <Link
-          href="/results"
-          className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--forest)]"
-        >
-          All results <ArrowRight size={16} aria-hidden />
-        </Link>
       </div>
       {p === null ? (
         <p
           role="status"
           className="mt-7 rounded-xl bg-[var(--mist)] p-5 text-sm leading-6 text-[var(--stone)]"
         >
-          Campaign results couldn’t be loaded. Open Results to check the
-          connection or retry here.
+          Campaign results couldn’t be loaded. Try again.
           <span className="block">
             <RefreshHome />
           </span>

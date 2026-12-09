@@ -177,3 +177,29 @@ describe('the original popup and the brand version', () => {
     expect(schema.images).toContainEqual({ className: 'my-logo', slot: 'logo' })
   })
 })
+
+describe('reference previews for interactive fragments', () => {
+  it('preserves a reveal template without adding generated branding or a signup shell', async () => {
+    const { nineCardHtml, nineCardCss } = await import('./samples/nine-card')
+    const reference = templateReference(
+      nineCardHtml.replace('10%', '25%'),
+      nineCardCss.replaceAll('#0b7a3b', '#a22183')
+    )
+    expect(reference).toContain('25%')
+    expect(reference).toContain('#a22183')
+    expect(reference).not.toContain('Sample brand')
+    expect(reference).not.toContain('Email address')
+    expect(reference).not.toContain('Preview: nothing is sent')
+    expect(reference).not.toContain('<script')
+  })
+  it('does not replace an uploaded questions template with generated copy', () => {
+    const reference = templateReference(
+      '<section><h2>Original brand quiz</h2><p>Original promise</p></section>',
+      '',
+      { questions: true }
+    )
+    expect(reference).toContain('Original brand quiz')
+    expect(reference).toContain('Original promise')
+    expect(reference).not.toContain('Sample brand')
+  })
+})

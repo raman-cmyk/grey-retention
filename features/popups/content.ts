@@ -77,6 +77,7 @@ export type DisplayRules = {
 }
 
 export const defaultDisplay: DisplayRules = {
+  mode: 'ai',
   delaySeconds: 5,
   devices: 'all',
   include: [],

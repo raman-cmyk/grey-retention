@@ -21,7 +21,6 @@ export const navItems = [
   { key: 'plan', label: 'Campaigns', href: '/plan' },
   { key: 'inspiration', label: 'Competitors', href: '/inspiration' },
   { key: 'audiences', label: 'Audiences', href: '/audiences' },
-  { key: 'results', label: 'Results', href: '/results' },
   // UI-BRAND-2 (owner decision of 25 Nov): Brand is a main page, with the
   // Brand book and Brand assets under it.
   { key: 'brand', label: 'Brand', href: '/brand' },

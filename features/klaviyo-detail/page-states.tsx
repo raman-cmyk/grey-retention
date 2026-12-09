@@ -1,11 +1,11 @@
 import { Button, ButtonLink } from '@/components/gros/button'
 import { AppPage, LoadingPage } from '@/components/gros/nav'
 import { EmptyState, ErrorState } from '@/components/gros/states'
-import { resultsHref } from './hrefs'
+import { campaignsHref } from './hrefs'
 
 /**
  * The loading, error and not-found states of the Klaviyo pages under
- * Results (UI-KLV): the bar with Results current, at once, and the way back.
+ * Results (UI-KLV): the bar with Campaigns current, at once, and the way back.
  */
 export function KlaviyoLoading({
   title,
@@ -16,7 +16,7 @@ export function KlaviyoLoading({
   /** "Opening the campaign". */
   words: string
 }) {
-  return <LoadingPage current="results" title={title} words={words} />
+  return <LoadingPage current="plan" title={title} words={words} />
 }
 
 /** A Klaviyo page could not open: what happened, what to do, one button. */
@@ -31,9 +31,13 @@ export function KlaviyoError({
   retry: () => void
 }) {
   return (
-    <AppPage current="results" title={title}>
+    <AppPage current="plan" title={title}>
       <div>
-        <ButtonLink href={resultsHref} label="Back to Results" kind="quiet" />
+        <ButtonLink
+          href={campaignsHref}
+          label="Back to Campaigns"
+          kind="quiet"
+        />
       </div>
       <ErrorState
         title={what}
@@ -46,14 +50,14 @@ export function KlaviyoError({
 
 /**
  * Something Klaviyo does not have (removed in Klaviyo, another store's, or
- * never there): Results stays current and one button leads back to it.
+ * never there): Campaigns stays current and one button leads back to it.
  */
 export function KlaviyoNotFound() {
   return (
-    <AppPage current="results" title="Not found">
+    <AppPage current="plan" title="Not found">
       <EmptyState
         title="Not found in Klaviyo"
-        action={<ButtonLink href={resultsHref} label="Back to Results" />}
+        action={<ButtonLink href={campaignsHref} label="Back to Campaigns" />}
       />
     </AppPage>
   )

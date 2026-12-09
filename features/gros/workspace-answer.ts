@@ -48,9 +48,9 @@ export function workspaceAnswer(
         blocks: [
           {
             type: 'text',
-            text: 'I couldn’t read your saved results. Try again, or open Results to check the connection.'
+            text: 'I couldn’t read your saved results. Try again, or check the connection in Settings.'
           },
-          links('Open Results', '/results')
+          links('Open Settings', '/settings')
         ],
         source
       }
@@ -65,7 +65,7 @@ export function workspaceAnswer(
             type: 'text',
             text: 'There are no saved results from real sent emails yet. Once results arrive, I can show clicks, revenue, and email comparisons here.'
           },
-          links('Open Results', '/results')
+          links('Open Campaigns', '/plan')
         ],
         source
       }
@@ -143,7 +143,7 @@ export function workspaceAnswer(
             ? 'Some results are still updating or incomplete. Treat these as the latest saved figures.'
             : 'These saved results have finished their reporting checks.'
         },
-        links('Explore all results', '/results')
+        links('Open Campaigns', '/plan')
       ],
       source:
         source +
@@ -188,10 +188,7 @@ export function workspaceAnswer(
         },
         {
           type: 'links',
-          items: [
-            { label: 'Open your plan', href: '/plan' },
-            { label: 'View results', href: '/results' }
-          ]
+          items: [{ label: 'Open your plan', href: '/plan' }]
         }
       ],
       source,

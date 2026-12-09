@@ -1,12 +1,7 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { KlaviyoData } from '@/features/klaviyo-data/reader'
 import { sampleKlaviyoSnapshot } from '@/lib/providers/fake-klaviyo-read'
 import { klaviyoResults } from './klaviyo'
-import { resultsScreen } from './results-screen'
-import { ResultsScreen } from './screen'
-
-afterEach(cleanup)
 
 const now = new Date('2026-11-24T03:00:00Z')
 const sample: KlaviyoData = {
@@ -14,7 +9,6 @@ const sample: KlaviyoData = {
   shopify: 'missing',
   snapshot: sampleKlaviyoSnapshot({ timezone: 'UTC', now })
 }
-const place = { currency: 'USD', timezone: 'UTC' }
 
 describe('Klaviyo on Results (UI-KLV)', () => {
   it('lists the campaigns, flows and metrics in words, each with its page', () => {
@@ -44,47 +38,5 @@ describe('Klaviyo on Results (UI-KLV)', () => {
       klaviyoResults({ state: 'not_connected', reason: 'missing' }, 'UTC', now)
     ).toBeNull()
     expect(klaviyoResults({ state: 'unavailable' }, 'UTC', now)).toBeNull()
-  })
-
-  it('draws a card each, every row opening its page, beside a store with no email yet', () => {
-    render(
-      <ResultsScreen
-        view={resultsScreen([], place)}
-        klaviyo={klaviyoResults(sample, 'UTC', now)}
-      />
-    )
-    expect(
-      screen.getByRole('heading', { name: 'No results yet' })
-    ).toBeInTheDocument()
-    for (const [name, href] of [
-      ['Klaviyo campaigns', '/results/campaigns/CMPspr001'],
-      ['Flows', '/results/flows/FLWwel001'],
-      ['Metrics', '/results/metrics/METopn001']
-    ] as const) {
-      const card = within(screen.getByRole('region', { name }))
-      expect(card.getByText(/^Sample Klaviyo data/)).toBeInTheDocument()
-      const links = card.getAllByRole('link', { name: 'Open' })
-      expect(links.map((l) => l.getAttribute('href'))).toContain(href)
-      // One action per row, and no forest button among them.
-      expect(links).toHaveLength(card.getAllByRole('listitem').length)
-    }
-    // Klaviyo's own ids are not the owner's words.
-    expect(screen.getByRole('main')).not.toHaveTextContent(
-      /\b(CMP|FLW|MET)[a-z]{3}\d{3}/
-    )
-  })
-
-  it('says when Klaviyo has none of a kind yet', () => {
-    const empty = klaviyoResults(
-      {
-        ...sample,
-        snapshot: { ...sample.snapshot, flows: [], metrics: [] }
-      } as KlaviyoData,
-      'UTC',
-      now
-    )
-    render(<ResultsScreen view={resultsScreen([], place)} klaviyo={empty} />)
-    expect(screen.getByText('No flows in Klaviyo yet.')).toBeInTheDocument()
-    expect(screen.getByText('No metrics in Klaviyo yet.')).toBeInTheDocument()
   })
 })
