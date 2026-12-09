@@ -105,9 +105,9 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   await expect(
     report.getByRole('region', { name: `Offers sent by ${domain}` })
   ).toBeVisible()
-  await expect(
-    report.getByText('Reading offers from the captured emails…')
-  ).toHaveCount(0, { timeout: 30_000 })
+  await expect(report.getByText('Reading captured offers…')).toHaveCount(0, {
+    timeout: 30_000
+  })
   await page.reload()
   await expect(
     report.getByRole('button', { name: /(?:Write|Update) report/ })
