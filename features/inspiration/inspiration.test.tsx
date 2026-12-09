@@ -1015,7 +1015,7 @@ describe('Competitors sources and filters (GROS-INS-002)', () => {
       within(whose).getByRole('link', { name: 'Your competitors' })
     ).toHaveAttribute('href', '/inspiration')
     expect(
-      within(emails)
+      within(within(emails).getByRole('search', { name: 'Search emails' }))
         .getByRole('navigation', { name: 'Kind of email' })
         .querySelectorAll('a')
     ).toHaveLength(3)
@@ -1222,7 +1222,7 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
         within(emails).getByRole('navigation', { name: 'Whose emails' })
       ).getByRole('link', { name: 'GROS best picks' })
     ).toHaveAttribute('aria-current', 'true')
-    expect(emails).toHaveTextContent(
+    expect(emails).not.toHaveTextContent(
       'Picked by our team, with a reason for each.'
     )
     const cards = within(emails).getAllByRole('listitem')
@@ -1499,10 +1499,14 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
       within(brand).getByRole('link', { name: /northwind\.example/ })
     ).toHaveAttribute('href', 'https://northwind.example')
     expect(brand).toHaveTextContent('Sample')
-    // Honest about who wrote it and when.
-    expect(brand).toHaveTextContent(
-      'Last 30 days · 9 emails read · Updated 3 Dec 2026 · Written from the numbers'
+    expect(brand).not.toHaveTextContent(
+      /Written from the numbers|Updated 3 Dec|Last 30 days/
     )
+    expect(
+      within(brand).getByRole('link', { name: 'Northwind' })
+    ).toHaveAttribute('href', '/inspiration?brand=northwind.example')
+    expect(within(brand).queryByRole('link', { name: 'See all' })).toBeNull()
+    expect(brand).not.toHaveTextContent('Newest first')
     expect(brand).toHaveTextContent('How they’re sending')
     expect(brand).toHaveTextContent('Win on value between sales.')
     expect(
@@ -1524,7 +1528,9 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
     expect(
       within(brand).queryByRole('button', { name: /(?:Update|Write) report/ })
     ).not.toBeInTheDocument()
-    expect(brand).toHaveTextContent('Refreshes automatically every 10 days.')
+    expect(brand).not.toHaveTextContent(
+      'Refreshes automatically every 10 days.'
+    )
     expect(within(brand).queryByRole('link', { name: /Ask GROS/ })).toBeNull()
   })
 
