@@ -40,6 +40,51 @@ async function start(display: Record<string, unknown>) {
   await vi.advanceTimersByTimeAsync(0)
 }
 describe('storefront teaser rules', () => {
+  it('opens normally with no teaser, then leaves no floating tab after dismissal', async () => {
+    await start({ teaser: false, teaserTiming: 'before_and_after' })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(document.body.children).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(8000)
+    const frame = document.querySelector('iframe')!
+    expect(frame).not.toBeNull()
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: frame.contentWindow,
+        data: { gros: 'popup', v: 1, type: 'ready' }
+      })
+    )
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: frame.contentWindow,
+        data: { gros: 'popup', v: 1, type: 'close', reason: 'dismiss' }
+      })
+    )
+    expect(frame.style.display).toBe('none')
+    expect(document.querySelector('div')).toBeNull()
+    expect(
+      JSON.parse(localStorage.getItem(`gros-popup:${id}`)!).dismissedAt
+    ).toBe(Date.now())
+  })
+  it.each(['dismissed', 'shown', 'submitted'])(
+    'shows nothing during %s suppression when the teaser is off',
+    async (state) => {
+      if (state === 'shown')
+        sessionStorage.setItem(
+          `gros-popup:${id}`,
+          JSON.stringify({ shown: true })
+        )
+      else
+        localStorage.setItem(
+          `gros-popup:${id}`,
+          JSON.stringify({
+            [state === 'dismissed' ? 'dismissedAt' : 'submittedAt']: Date.now()
+          })
+        )
+      await start({ teaser: false, teaserTiming: 'before_and_after' })
+      await vi.advanceTimersByTimeAsync(15000)
+      expect(document.body.children).toHaveLength(0)
+    }
+  )
   it('shows a before teaser after two seconds in the selected corner', async () => {
     await start({ teaserTiming: 'before', teaserPosition: 'bottom_right' })
     expect(document.querySelector('iframe')).toBeNull()

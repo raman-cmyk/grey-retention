@@ -242,6 +242,31 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   await page.getByRole('radio', { name: 'Manual', exact: true }).check()
   await expect(page.getByLabel('Shows after (seconds)')).toHaveValue('5')
 
+  // No teaser remains a saved owner choice in either display mode.
+  await page
+    .getByRole('combobox', { name: 'Teaser', exact: true })
+    .selectOption('none')
+  await expect(
+    page.getByRole('tab', { name: 'Teaser', exact: true })
+  ).toHaveCount(0)
+  await expect(page.getByLabel('Teaser text')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Saved', exact: true })
+  ).toBeDisabled()
+  await page.reload()
+  await page.getByRole('tab', { name: 'Display', exact: true }).click()
+  await expect(
+    page.getByRole('combobox', { name: 'Teaser', exact: true })
+  ).toHaveValue('none')
+  await expect(
+    page.getByRole('tab', { name: 'Teaser', exact: true })
+  ).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Automatic', exact: true }).check()
+  await expect(
+    page.getByRole('combobox', { name: 'Teaser', exact: true })
+  ).toHaveValue('none')
+
   // The preview runs in a scripts-only sandbox, at both sizes.
   const sizes = page.getByRole('group', { name: 'Preview size' })
   const frame = previewFrame(page)
