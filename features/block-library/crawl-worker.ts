@@ -1,5 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
+import { logger } from '@/lib/logger'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Browser } from '@playwright/test'
 import type { Database } from '@/lib/supabase/database.types'
@@ -34,7 +35,12 @@ export async function libraryBrowser(): Promise<Browser> {
     args: binary.args.filter((arg) => arg !== '--disable-web-security'),
     headless: true,
     timeout: 15000,
-    env: { PATH: process.env.PATH ?? '', HOME: '/tmp' }
+    env: {
+      PATH: process.env.PATH ?? '',
+      HOME: '/tmp',
+      LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH ?? '',
+      FONTCONFIG_PATH: process.env.FONTCONFIG_PATH ?? '/tmp/fonts'
+    }
   }) as unknown as Promise<Browser>
 }
 
@@ -54,6 +60,7 @@ export async function runLibraryCrawl(
   if (!claim) return { ran: false }
   let browser: Browser | null = null
   let failure: string | null = null
+  let phase = 'sources'
   const timer = setTimeout(
     () => {
       void browser?.close().catch(() => {})
@@ -90,6 +97,7 @@ export async function runLibraryCrawl(
       )
       first = false
       if (!step) break
+      phase = step.stage
       if (step.stage === 'inbox.assets') {
         await keepInboxImages(
           db,
@@ -201,8 +209,16 @@ export async function runLibraryCrawl(
       run: claim.id,
       worker: claim.token
     })
-  } catch {
+  } catch (error) {
     failure = 'crawl_interrupted'
+    const code = (error as { code?: string }).code
+    logger.warn('Library crawl interrupted', {
+      phase,
+      code:
+        typeof code === 'string' && /^[a-z0-9_]{1,60}$/i.test(code)
+          ? code
+          : 'worker_error'
+    })
   } finally {
     clearTimeout(timer)
     await browser?.close().catch(() => {})
