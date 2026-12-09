@@ -7,16 +7,17 @@ import {
   waitFor
 } from '@testing-library/react'
 vi.mock('server-only', () => ({}))
-const mocks = vi.hoisted(() => ({ edit: vi.fn() }))
+const mocks = vi.hoisted(() => ({ edit: vi.fn(), save: vi.fn() }))
 vi.mock('./edit-action', () => ({ editPopup: mocks.edit }))
 vi.mock('./actions', () => ({
   brandStyleReset: vi.fn(),
   duplicateBrandPopup: vi.fn(),
   publishBrandPopup: vi.fn(),
-  saveBrandPopup: vi.fn(),
+  saveBrandPopup: mocks.save,
   setBrandPopupStatus: vi.fn()
 }))
 import { PopupEditor } from './editor'
+import { popupTeaserChoice } from './editor-chat'
 import { compileTemplate } from './compile'
 import { parseContent } from './content'
 import type { PopupEditorView } from './page-model'
@@ -70,7 +71,119 @@ beforeEach(() => {
     this.setAttribute('open', '')
   }
 })
+describe('direct teaser requests', () => {
+  it.each([
+    'No teaser',
+    'Remove the teaser',
+    'Please turn off my teaser',
+    "I don't want a teaser",
+    "I don't wanna keep a teaser"
+  ])('turns off for %s', (request) =>
+    expect(popupTeaserChoice(request)).toBe(false)
+  )
+  it.each(['Add a teaser', 'Enable the teaser', 'Please turn on my teaser'])(
+    'turns on for %s',
+    (request) => expect(popupTeaserChoice(request)).toBe(true)
+  )
+  it.each([
+    "Don't remove the teaser",
+    'Remove the teaser text',
+    'Hide the teaser on mobile',
+    'Show the teaser after closing',
+    'Should I remove the teaser?'
+  ])('leaves nuanced requests to the editor: %s', (request) =>
+    expect(popupTeaserChoice(request)).toBeNull()
+  )
+})
 describe('popup studio', () => {
+  it('offers no teaser in automatic and manual modes, hides its settings and saves the choice', async () => {
+    mocks.save.mockResolvedValue({ revision: 2, message: 'Saved' })
+    render(<PopupEditor view={view()} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    const teaser = screen.getByRole('combobox', { name: 'Teaser' })
+    fireEvent.change(teaser, { target: { value: 'none' } })
+    expect(
+      screen.queryByRole('tab', { name: 'Teaser' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Teaser text')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Teaser position')).not.toBeInTheDocument()
+    expect(screen.getByText(/Closing it leaves no floating tab/)).toBeVisible()
+    fireEvent.click(screen.getByRole('radio', { name: 'Manual' }))
+    expect(teaser).toHaveValue('none')
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(mocks.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({
+            display: expect.objectContaining({
+              teaser: false,
+              mode: 'manual',
+              dismissDays: 7
+            })
+          })
+        })
+      )
+    )
+    expect(mocks.edit).not.toHaveBeenCalled()
+  })
+  it('restores teaser text and appearance when a teaser is added again', () => {
+    const data = view()
+    data.popup.content.values.teaserLabel = 'Open my reward'
+    data.popup.content.display = {
+      ...data.popup.content.display,
+      teaserPosition: 'bottom_right',
+      teaserShape: 'rectangle',
+      teaserClose: true
+    }
+    render(<PopupEditor view={data} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    const teaser = screen.getByRole('combobox', { name: 'Teaser' })
+    fireEvent.change(teaser, { target: { value: 'none' } })
+    fireEvent.change(teaser, { target: { value: 'before_and_after' } })
+    expect(screen.getByLabelText('Teaser text')).toHaveValue('Open my reward')
+    expect(screen.getByLabelText('Teaser position')).toHaveValue('bottom_right')
+    expect(screen.getByLabelText('Teaser shape')).toHaveValue('rectangle')
+    expect(
+      screen.getByLabelText('Allow visitors to dismiss the teaser')
+    ).toBeChecked()
+    expect(screen.getByRole('tab', { name: 'Teaser' })).toBeVisible()
+  })
+  it('removes a selected teaser through chat without AI and supports undo', () => {
+    render(<PopupEditor view={view()} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Teaser' }))
+    fireEvent.change(screen.getByLabelText('Describe a popup change'), {
+      target: { value: 'Remove the teaser' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
+    expect(mocks.edit).not.toHaveBeenCalled()
+    expect(
+      screen.queryByRole('tab', { name: 'Teaser' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Questions' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(screen.getByTitle('Welcome popup preview')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo last change' }))
+    expect(screen.getByRole('tab', { name: 'Teaser' })).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Reveal your reward' })
+    ).toBeVisible()
+  })
+  it('opens teaser controls from chat independently of the selected visitor step', () => {
+    const data = view()
+    data.popup.content.display.teaser = false
+    render(<PopupEditor view={data} />)
+    fireEvent.change(screen.getByLabelText('Describe a popup change'), {
+      target: { value: 'Teaser settings' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
+    const teaser = screen.getByRole('combobox', { name: 'Teaser' })
+    expect(teaser).toHaveValue('none')
+    fireEvent.change(teaser, { target: { value: 'after' } })
+    expect(screen.getByRole('tab', { name: 'Teaser' })).toBeVisible()
+    expect(mocks.edit).not.toHaveBeenCalled()
+  })
   it('starts with chat and keeps teaser settings and every visitor step reachable', () => {
     render(<PopupEditor view={view()} />)
     expect(screen.getByRole('tab', { name: 'Make changes' })).toHaveAttribute(
@@ -139,6 +252,8 @@ describe('popup studio', () => {
     ).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
     expect(screen.getByLabelText('Question 1')).toBeDisabled()
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    expect(screen.getByRole('combobox', { name: 'Teaser' })).toBeDisabled()
   })
 })
 

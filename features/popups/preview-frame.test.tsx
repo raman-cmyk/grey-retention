@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { PreviewFrame } from './preview-frame'
+import { PreviewFrame, PreviewThumb } from './preview-frame'
 
 afterEach(() => {
   cleanup()
@@ -90,4 +90,39 @@ describe('selected popup preview step', () => {
     send(frame(), 'step', 'ask')
     expect(change).not.toHaveBeenCalled()
   })
+})
+
+describe('complete popup thumbnails', () => {
+  it.each([180, 420, 800])(
+    'keeps a full desktop viewport at a card width of %ipx',
+    (width) => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(
+        width
+      )
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          disconnect() {}
+        }
+      )
+      render(
+        <PreviewThumb
+          document="<p>Complete popup</p>"
+          title="Complete thumbnail"
+          height={300}
+          viewportHeight={900}
+        />
+      )
+      const frame = screen.getByTitle('Complete thumbnail') as HTMLIFrameElement
+      const frameWidth = Number.parseFloat(frame.style.width)
+      const frameHeight = Number.parseFloat(frame.style.height)
+      const scale = Number(/scale\(([^)]+)\)/.exec(frame.style.transform)![1])
+      expect(frameWidth).toBeGreaterThanOrEqual(900)
+      expect(frameHeight).toBeGreaterThanOrEqual(900)
+      expect(frameWidth * scale).toBeCloseTo(width)
+      expect(frameHeight * scale).toBeCloseTo(300)
+      expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+    }
+  )
 })

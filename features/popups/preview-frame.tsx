@@ -336,6 +336,7 @@ export function PreviewThumb({
   title,
   height = 260,
   viewportWidth = 900,
+  viewportHeight,
   className
 }: {
   document: string
@@ -343,6 +344,8 @@ export function PreviewThumb({
   /** The picture's height in px (its width is the box it sits in). */
   height?: number
   viewportWidth?: number
+  /** Keep a complete desktop viewport when the card is wide and shallow. */
+  viewportHeight?: number
   className?: string
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -356,7 +359,10 @@ export function PreviewThumb({
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
-  const scale = width ? width / viewportWidth : 0.4
+  const widthScale = width ? width / viewportWidth : 0.4
+  const scale = viewportHeight
+    ? Math.min(widthScale, height / viewportHeight)
+    : widthScale
   return (
     <div
       ref={box}
@@ -376,7 +382,9 @@ export function PreviewThumb({
         loading="lazy"
         className="pointer-events-none absolute top-0 left-0 origin-top-left border-0"
         style={{
-          width: viewportWidth,
+          // Fill the card while retaining enough viewport height for the
+          // complete popup. The popup renderer centres the actual design.
+          width: viewportHeight && width ? width / scale : viewportWidth,
           height: height / scale,
           transform: `scale(${scale})`
         }}

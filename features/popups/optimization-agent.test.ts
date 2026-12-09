@@ -10,6 +10,24 @@ const patch = {
   questions: null
 }
 describe('popup optimization boundaries', () => {
+  it('cannot re-enable an owner-disabled teaser while optimizing timing', () => {
+    const current = parseContent({ display: { teaser: false } }).content
+    expect(
+      optimizationOnlyPatch({ ...patch, display: { teaser: true } }, [
+        'cta',
+        'timing'
+      ])
+    ).toBe(false)
+    expect(
+      applyPopupEdit(
+        current,
+        { ...patch, display: { delaySeconds: 8 } },
+        { photos: [], fonts: [] }
+      )
+    ).toMatchObject({
+      content: { display: { teaser: false, delaySeconds: 8 } }
+    })
+  })
   it('allows only the selected areas and refuses editable-prompt scope expansion', () => {
     expect(optimizationOnlyPatch(patch, ['cta'])).toBe(true)
     expect(optimizationOnlyPatch(patch, ['headline'])).toBe(false)

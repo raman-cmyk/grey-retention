@@ -18,7 +18,11 @@ import { PopupOptimization } from './editor-optimization'
 import { OfferChooser } from './offer-chooser'
 import { TextArea } from './controls'
 import { AdvancedSection } from './editor-advanced'
-import { StepSettings, DisplaySettings } from './editor-settings'
+import {
+  StepSettings,
+  DisplaySettings,
+  TeaserSettings
+} from './editor-settings'
 import { PublishReview } from './publish-review'
 import { TeaserPreview } from './teaser-preview'
 import { klaviyoFormDefinition } from './klaviyo-form'
@@ -75,9 +79,19 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [styleOpen, setStyleOpen] = useState(true)
   const reveal = template.compiled.interaction.kind === 'reveal'
-  const [step, setStep] = useState<
+  const [selectedStep, setStep] = useState<
     'teaser' | 'game' | 'ask' | 'signup' | 'success'
   >(reveal ? 'game' : content.questions.length ? 'ask' : 'signup')
+  const firstStep = reveal
+    ? 'game'
+    : content.questions.length
+      ? 'ask'
+      : 'signup'
+  const step =
+    (selectedStep === 'teaser' && !content.display.teaser) ||
+    (selectedStep === 'ask' && !content.questions.length)
+      ? firstStep
+      : selectedStep
   const [panel, setPanel] = useState<'chat' | 'display' | 'optimize'>('chat')
   const chat = useRef<PopupChatHandle>(null)
   const [alternative, setAlternative] = useState<{
@@ -222,7 +236,9 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
     [name, view.brandName, template.compiled, content]
   )
   const steps = [
-    { id: 'teaser' as const, label: 'Teaser', Icon: PanelBottom },
+    ...(content.display.teaser
+      ? [{ id: 'teaser' as const, label: 'Teaser', Icon: PanelBottom }]
+      : []),
     ...(reveal
       ? [{ id: 'game' as const, label: 'Design', Icon: PanelBottom }]
       : []),
@@ -425,6 +441,8 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                         settingsHref="/settings"
                       />
                     </div>
+                  ) : tool === 'teaser' ? (
+                    <TeaserSettings {...section} />
                   ) : tool === 'style' ? (
                     <div className={styles.inlineSettings}>
                       <AdvancedSection
@@ -473,23 +491,25 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
               />
             </div>
             <div hidden={panel !== 'display'}>
-              <DisplaySettings
-                {...section}
-                view={view}
-                advancedOpen={advancedOpen}
-                setAdvancedOpen={setAdvancedOpen}
-                origins={origins}
-                setOrigins={touched(setOrigins)}
-                include={include}
-                setInclude={touched(setInclude)}
-                exclude={exclude}
-                setExclude={touched(setExclude)}
-                revision={revision}
-                currentContent={withLists()}
-                dirty={dirty}
-                pending={pending}
-                say={(a) => start(async () => setAnswer(await a))}
-              />
+              {panel === 'display' ? (
+                <DisplaySettings
+                  {...section}
+                  view={view}
+                  advancedOpen={advancedOpen}
+                  setAdvancedOpen={setAdvancedOpen}
+                  origins={origins}
+                  setOrigins={touched(setOrigins)}
+                  include={include}
+                  setInclude={touched(setInclude)}
+                  exclude={exclude}
+                  setExclude={touched(setExclude)}
+                  revision={revision}
+                  currentContent={withLists()}
+                  dirty={dirty}
+                  pending={pending}
+                  say={(a) => start(async () => setAnswer(await a))}
+                />
+              ) : null}
             </div>
             <div hidden={panel !== 'optimize'}>
               <PopupOptimization
@@ -547,7 +567,6 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
               >
                 <Icon size={15} />
                 {label}
-                {id === 'teaser' && !content.display.teaser ? ' · Off' : ''}
               </button>
             ))}
           </div>
