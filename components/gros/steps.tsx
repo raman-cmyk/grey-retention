@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { grosRoot } from './font'
 import { Mark } from './mark'
 import { defaultAssistant } from './nav'
+import { LoadingSignal } from './loading-signal'
 
 /**
  * StepCard (BRAND.md): the onboarding steps at the bottom of the lime
@@ -155,13 +156,8 @@ export function FocusLoading({
 }) {
   return (
     <FocusFrame panel={panel} assistant={assistant}>
-      <div
-        aria-busy="true"
-        className="flex flex-col justify-center gap-[var(--space-7)] p-[var(--space-8)]"
-      >
-        <p aria-live="polite" className="type-heading">
-          {words}
-        </p>
+      <div className="flex items-center justify-center p-[var(--space-8)]">
+        <LoadingSignal words={words} compact />
       </div>
     </FocusFrame>
   )

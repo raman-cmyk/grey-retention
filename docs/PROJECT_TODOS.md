@@ -24,6 +24,8 @@ After each discussion, capture explicit owner to-dos here, deduplicate, and pres
 
 ## Confirmed direction
 
+- 9 Dec 2026 (approved, GROS-LOAD-002, in progress): replace the generic loading page with a creative sci-fi/AI visual in the GROS brand. Use one loading message, preserve navigation, reduced-motion behavior and actual route timing. Apply the shared design to member, admin and focused account loading screens.
+
 - 9 Dec 2026 (approved, INS-COPY-005, in progress): no unnecessary text across GROS. Remove Competitors refresh/provenance/update lines, result counts, newest-first labels, gallery captions and See all. Hide redundant search/brand labels and integrate All / Design / Text in one toolbar. Preserve accessible labels, useful errors, offer evidence and access to each brand’s full collection.
 
 - 9 Dec 2026 (approved, INS-OFFERS-004, in progress): restore the small competitor report. Growing offer lists must not stretch or misalign it. Show all observed offers in a scrollable comparison, ordered by repetition or recency, with counts and original emails. Competitor revenue/conversion performance is unavailable; repetition must be labeled as an observation. Preserve automatic ten-day AI refresh.

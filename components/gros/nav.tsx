@@ -3,7 +3,7 @@ import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { Settings } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { Card } from './card'
+import { LoadingSignal } from './loading-signal'
 import { grosRoot } from './font'
 import { Mark } from './mark'
 import { NoticesButton, type NoticeCount } from './notices-button'
@@ -181,8 +181,7 @@ export function PageFrame({
 }
 
 /**
- * A page's loading frame under any top bar: the bar at once and one card
- * saying what opens. It draws no `<main>` and no skip link: while the page
+ * A page's loading frame under any top bar: the bar at once and the GROS pending illustration. It draws no `<main>` and no skip link: while the page
  * streams in, Next keeps the page hidden beside this fallback, and the
  * page alone holds the one `main#main-content` (two would confuse screen
  * readers and the browser tests).
@@ -198,13 +197,7 @@ export function LoadingFrame({
     <div className={grosRoot('min-h-dvh')}>
       <div className="mx-auto w-full max-w-[calc(var(--page-max)+var(--space-6)*2)] px-[var(--space-6)] pb-[var(--space-12)]">
         {bar}
-        <div aria-busy="true" className="flex flex-col gap-[var(--space-5)]">
-          <Card>
-            <p aria-live="polite" className="type-heading">
-              {words}
-            </p>
-          </Card>
-        </div>
+        <LoadingSignal words={words} />
       </div>
     </div>
   )

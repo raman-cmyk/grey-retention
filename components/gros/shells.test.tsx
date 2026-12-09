@@ -115,6 +115,11 @@ describe('LoadingPage (UI-LOAD)', () => {
       within(loading as HTMLElement).getByText('Opening Home')
     ).toHaveAttribute('aria-live', 'polite')
     expect(loading.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(loading.querySelector('[aria-busy="true"] > svg')).toHaveAttribute(
+      'aria-hidden',
+      'true'
+    )
+    expect(loading.querySelectorAll('[aria-live="polite"]')).toHaveLength(1)
     expect(
       within(
         within(loading as HTMLElement).getByRole('navigation', { name: 'Main' })

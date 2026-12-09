@@ -1,0 +1,138 @@
+.stage {
+  --signal-forest: var(--forest, #14401f);
+  --signal-lime: var(--lime, #b9f26c);
+  --signal-line: #c9d2c6;
+  --signal-paper: var(--white, #fff);
+
+  display: grid;
+  min-height: min(34rem, calc(100dvh - 11rem));
+  align-content: center;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 1.5rem 0;
+  color: var(--signal-forest);
+}
+
+.compact {
+  min-height: 22rem;
+}
+
+.illustration {
+  display: block;
+  width: min(100%, 37.5rem);
+  height: auto;
+  overflow: visible;
+}
+
+.compact .illustration {
+  width: min(100%, 30rem);
+}
+
+.registration,
+.tracks,
+.backSheet {
+  stroke: var(--signal-line);
+}
+
+.fragments {
+  fill: var(--signal-paper);
+  stroke: var(--signal-line);
+}
+
+.backSheet {
+  fill: var(--signal-lime);
+}
+
+.middleSheet {
+  fill: var(--signal-paper);
+  stroke: var(--signal-line);
+  stroke-width: 1.25;
+}
+
+.frontSheet {
+  fill: var(--signal-paper);
+  stroke: var(--signal-forest);
+  stroke-width: 1.5;
+}
+
+.fold,
+.emailLines {
+  stroke: var(--signal-line);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.emailAction,
+.scanHead {
+  fill: var(--signal-forest);
+}
+
+.coreBrackets {
+  stroke: var(--signal-line);
+}
+
+.scanLine {
+  stroke: var(--signal-lime);
+  stroke-width: 3;
+}
+
+.scan {
+  animation: gros-signal-scan 3.2s linear infinite;
+}
+
+.signal {
+  stroke: var(--signal-forest);
+  stroke-dasharray: 12 88;
+  animation: gros-signal-route 3.2s linear infinite;
+}
+
+.signal path:nth-child(even) {
+  stroke: var(--signal-lime);
+}
+
+.message {
+  margin: 0;
+  color: var(--stone, #5f665e);
+}
+
+@keyframes gros-signal-scan {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  12%,
+  82% {
+    opacity: 1;
+  }
+  94%,
+  100% {
+    transform: translateY(210px);
+    opacity: 0;
+  }
+}
+
+@keyframes gros-signal-route {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan,
+  .signal {
+    animation: none;
+  }
+
+  .scan {
+    transform: translateY(106px);
+  }
+}
+
+@media (forced-colors: active) {
+  .stage {
+    --signal-forest: CanvasText;
+    --signal-lime: Highlight;
+    --signal-line: GrayText;
+    --signal-paper: Canvas;
+  }
+}
