@@ -118,6 +118,8 @@ const nextConfig: NextConfig = {
     [
       '/api/v1/reference-campaigns',
       '/api/internal/reference-campaigns',
+      '/api/v1/admin/library-crawl',
+      '/api/internal/library-crawl',
       '/api/v1/gros/**',
       '/gros'
     ].map((route) => [route, captureRuntimeFiles])

@@ -1,0 +1,25 @@
+name: Continue requested library crawl
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: library-crawl
+  cancel-in-progress: false
+jobs:
+  continue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # This endpoint only advances an existing owner-requested run. It never
+      # starts a crawl, syncs mail, calls AI or sends a campaign.
+      - name: Advance saved crawl
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ vars.APP_URL || 'https://grey-retention-app.vercel.app' }}
+        run: |
+          test -n "$CRON_SECRET" || exit 1
+          curl --fail-with-body --silent --show-error --max-time 45 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${APP_URL%/}/api/internal/library-crawl"

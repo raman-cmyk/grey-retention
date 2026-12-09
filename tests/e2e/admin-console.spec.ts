@@ -290,13 +290,9 @@ test('the super admin sees the email block library and retires a block', async (
     .getByRole('link', { name: 'Templates' })
     .click()
   await expect(
-    page.getByRole('heading', { name: 'Email block library' })
+    page.getByRole('combobox', { name: 'Section category' })
   ).toBeVisible()
-  await expect(
-    page
-      .getByRole('table', { name: 'Section types' })
-      .getByText('Product hero', { exact: true })
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Crawl emails' })).toBeVisible()
 
   const items = page
     .getByRole('list', { name: 'Block list' })

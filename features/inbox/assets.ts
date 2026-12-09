@@ -272,13 +272,15 @@ async function keepSectionsOrNone(
 export async function keepInboxImages(
   db: Db,
   fetchers: { real: ImageFetcher; sample: ImageFetcher },
-  deadline: number
+  deadline: number,
+  subject?: string
 ): Promise<AssetsRun> {
   const run: AssetsRun = { emails: 0, stored: 0, failed: 0, retried: 0 }
   // An email is started only when one slow image still fits in the time.
   while (deadline - Date.now() > assetLimits.imageTimeoutMs + 2_000) {
     const claimed = await db.rpc('claim_platform_job', {
-      kinds: ['inbox.assets']
+      kinds: ['inbox.assets'],
+      ...(subject ? { subject } : {})
     })
     if (claimed.error) throw claimed.error
     const job = (claimed.data as unknown as Lease[] | null)?.[0]

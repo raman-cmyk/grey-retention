@@ -1,6 +1,7 @@
 # Project to-dos and owner decisions
 
 - 10 Dec 2026 (GROS-REPLICA-007, approved live recovery): use available AI connections to finish a real selected-reference design; verify the rendered artifact in the dedicated modal, save the internal draft, and restore the bounded temporary test allowance. No scheduling/sending.
+- 10 Dec 2026 (approved, GROS-BLOCKS-005, in progress): expand Templates into a categorized reusable section library. Admin Crawl processes all collected eligible emails, deduplicates layouts and discovers categories beyond the fixed renderer families. Preserve structure for future customer block assembly; show actual progress and concise controls.
 
 - 9 Dec 2026 (GROS-REPLICA-006, approved live trial): keep the saved reference layout and use the copy/edit model for its bounded correction pass; verify a real rendered branded draft before reporting success.
 
