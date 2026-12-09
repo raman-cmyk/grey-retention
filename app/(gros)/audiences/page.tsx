@@ -18,10 +18,12 @@ export const maxDuration = 60
 export default async function AudiencesPage({
   searchParams
 }: {
-  searchParams: Promise<{ tab?: string | string[] }>
+  searchParams: Promise<{ tab?: string | string[]; view?: string | string[] }>
 }) {
   const context = await requireRequestContext('client')
-  const tab = audienceTab((await searchParams).tab)
+  const params = await searchParams
+  const tab = audienceTab(params.tab)
+  const openCleanup = tab === 'segments' && params.view === 'cleanup'
   // The page shows the newest stored read; a newer one (at most every 12
   // hours, GET only, this workspace only) is read after the page is sent.
   if (getServerEnvironment().ADAPTER_MODE === 'real')
@@ -31,6 +33,7 @@ export default async function AudiencesPage({
       view={await audiencesReadModel(context)}
       owner={context.tenantRole === 'owner'}
       tab={tab}
+      openCleanup={openCleanup}
     />
   )
 }

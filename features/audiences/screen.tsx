@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { count, money, pct, type Bar, type CustomerInsights } from './insights'
 import type { AudiencesProblem, AudiencesView } from './read-model'
 import { SegmentsWorkspace } from './segments-workspace'
+import { listCleanupHref } from './cleanup'
 
 // Klaviyo is connected on the Klaviyo card of the GROS Settings (UI-AUDc).
 export const connectKlaviyoHref: Route = '/settings#klaviyo'
@@ -62,13 +63,16 @@ export function AudiencesScreen({
   view,
   owner,
   tab = 'customers',
+  openCleanup = false,
   now = new Date()
 }: {
   view: AudiencesView
   owner: boolean
   tab?: AudienceTab
+  openCleanup?: boolean
   now?: Date
 }) {
+  const retryHref = openCleanup ? listCleanupHref : tabHref(tab)
   return (
     <AppPage current="audiences" title="Audiences">
       {view.state === 'ready' ? (
@@ -85,6 +89,8 @@ export function AudiencesScreen({
             )
           ) : (
             <SegmentsWorkspace
+              key={openCleanup ? 'cleanup' : 'campaigns'}
+              initialView={openCleanup ? 'cleanup' : 'campaigns'}
               insights={view.insights}
               source={sourceWords(view, now)}
               sample={view.sample}
@@ -103,14 +109,14 @@ export function AudiencesScreen({
             Klaviyo.
           </p>
           <div>
-            <ButtonLink href={audiencesHref} label="Refresh" />
+            <ButtonLink href={retryHref} label="Refresh" />
           </div>
         </Section>
       ) : (
         <AudiencesProblemCard
           problem={view}
           owner={owner}
-          retryHref={audiencesHref}
+          retryHref={retryHref}
         />
       )}
     </AppPage>

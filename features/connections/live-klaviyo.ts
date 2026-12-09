@@ -57,6 +57,7 @@ const areaOf: Record<KlaviyoScope, string> = {
   'templates:write': 'Templates',
   'images:read': 'Images',
   'images:write': 'Images',
+  'usage:read': 'Usage',
   'subscriptions:write': 'Subscriptions'
 }
 /** "Catalogs and Events", "Accounts, Campaigns and Lists". */
