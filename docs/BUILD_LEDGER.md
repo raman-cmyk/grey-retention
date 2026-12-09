@@ -2,6 +2,12 @@
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
 
+## Results page removal
+
+| Task                | Owner | Status | Scope                                                                                          |
+| ------------------- | ----- | ------ | ---------------------------------------------------------------------------------------------- |
+| GROS-RESULTS-REMOVE | Codex | review | Retire Results and its entry points; keep campaign performance reads and Klaviyo detail links. |
+
 ## Published privacy policy
 
 | Task            | Owner       | Status | Scope                                                                                                                        |
@@ -6083,3 +6089,10 @@ POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658
 - Owner rejected the illustrated sci-fi loader and requested minimal, modern design. Removed the entire email-processing scene and replaced it with the existing 40px GROS mark, a 48px hairline activity track and one muted status line. The page canvas stays open; the shared member/admin/account coverage is preserved.
 - A single 1.8-second line movement indicates pending work. Reduced motion keeps the indicator stationary. No artificial wait, percentages, new dependency or network request is introduced. The current direction supersedes LOAD-002 artwork in DESIGN_RULES.md.
 - Verification: all 63 shared shell/loading checks passed. TypeScript, scoped lint and hosted checks follow; live review remains pending publication.
+
+### 2026-12-10 — GROS-RESULTS-REMOVE — Retire the standalone Results page
+
+- Owner direction: remove Results from the actual GROS app. Removed its root route, loading/error components and unused presentation, main menu and legacy sidebar entry, Home shortcut and assistant links. `/results` and `/reports` redirect directly to Campaigns.
+- Useful Klaviyo details remain at their existing URLs for Audiences and saved links; Campaigns is current and their normal/error/not-found exits return there. Home performance, reporting sync, learning, data, access checks and draft overwrite protection remain intact. No migration, provider write, AI call or send.
+- Verification: 275 focused checks passed across member shell, Home, assistant answers, redirects, Klaviyo details and reporting. Scoped zero-warning lint, formatting and whitespace checks passed. The first standalone typecheck was killed by local resource pressure (exit 137); the first parallel production build was also killed. The broad run exposed unrelated timing failures in unchanged copy-QA and pathological-HTML tests under resource pressure and was stopped; a lower-concurrency broad retry was stopped to run the build by itself. Updated desktop/phone journeys cover retired-route redirects and continued audience-to-detail navigation. The isolated production webpack compilation passed in 70 seconds; its TypeScript phase failed without a diagnostic, and the standalone TypeScript retry was killed with exit 137. Full build/type verification therefore remains pending on hosted CI, alongside preview and production checks.
+- Release blocker: automatic approval review rejected pushing this branch to `raman-cmyk/grey-retention`, stating that removing the page did not authorize external publication of repository changes. No remote branch, PR or production deployment was created. The local implementation is committed and awaits explicit push/deploy authorization.

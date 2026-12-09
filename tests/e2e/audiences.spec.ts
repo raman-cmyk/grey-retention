@@ -167,7 +167,7 @@ test("UI-AUDb Audiences fits a 375 px phone: not connected, a segment's page, a 
   await fitsPhone(page)
 })
 
-test('UI-KLV Results and an audience open Klaviyo’s campaigns, flows, flow emails and metrics', async ({
+test('UI-KLV an audience opens Klaviyo’s campaigns, flows, flow emails and metrics', async ({
   page
 }) => {
   await newOwner(page, {
@@ -175,9 +175,9 @@ test('UI-KLV Results and an audience open Klaviyo’s campaigns, flows, flow ema
     name: 'Klaviyo pages studio'
   })
   await connectSample(page)
-  const resultsItem = page
+  const campaignsItem = page
     .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Results', exact: true })
+    .getByRole('link', { name: 'Campaigns', exact: true })
 
   // An audience's "Used by" opens the campaign's own page under Results.
   await page.goto('/audiences/lists/LSTnews01')
@@ -191,23 +191,18 @@ test('UI-KLV Results and an audience open Klaviyo’s campaigns, flows, flow ema
   await expect(
     page.getByRole('heading', { name: 'Spring restock', level: 1 })
   ).toBeVisible()
-  await expect(resultsItem).toHaveAttribute('aria-current', 'page')
+  await expect(campaignsItem).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('region', { name: 'How it did' })).toBeVisible()
   await expect(page.getByTitle('Preview of Spring restock')).toHaveAttribute(
     'sandbox',
     ''
   )
   await fitsPhone(page)
-  await page.getByRole('link', { name: 'Back to Results' }).click()
-  await expect(page).toHaveURL(/\/results$/)
+  await page.getByRole('link', { name: 'Back to Campaigns' }).click()
+  await expect(page).toHaveURL(/\/plan$/)
 
-  // Results lists Klaviyo's flows; a flow opens its emails and its trigger.
-  await page
-    .getByRole('region', { name: 'Flows' })
-    .getByRole('listitem')
-    .filter({ hasText: 'Post-purchase' })
-    .getByRole('link', { name: 'Open' })
-    .click()
+  // Saved flow links still open the detail page after Results is retired.
+  await page.goto('/results/flows/FLWpst004')
   await expect(page).toHaveURL(/\/results\/flows\/FLWpst004$/)
   await expect(page.getByText('1 of 2 emails is not live.')).toBeVisible()
   await page
@@ -220,7 +215,7 @@ test('UI-KLV Results and an audience open Klaviyo’s campaigns, flows, flow ema
   await expect(
     page.getByRole('heading', { name: 'How was your coffee?', level: 1 })
   ).toBeVisible()
-  await expect(resultsItem).toHaveAttribute('aria-current', 'page')
+  await expect(campaignsItem).toHaveAttribute('aria-current', 'page')
   await page.getByRole('link', { name: 'Back to the flow' }).click()
   await expect(page).toHaveURL(/\/results\/flows\/FLWpst004$/)
   await page.getByRole('link', { name: 'Open metric' }).click()
@@ -233,6 +228,6 @@ test('UI-KLV Results and an audience open Klaviyo’s campaigns, flows, flow ema
   await expect(
     page.getByRole('heading', { name: 'Not found in Klaviyo' })
   ).toBeVisible()
-  await page.getByRole('link', { name: 'Back to Results' }).click()
-  await expect(page).toHaveURL(/\/results$/)
+  await page.getByRole('link', { name: 'Back to Campaigns' }).click()
+  await expect(page).toHaveURL(/\/plan$/)
 })

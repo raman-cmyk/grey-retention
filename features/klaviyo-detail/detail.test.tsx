@@ -84,10 +84,10 @@ const flowEmail = (messageId: string) =>
 const metric = (metricId: string) =>
   MetricPage({ params: Promise.resolve({ metricId }) })
 
-const resultsCurrent = () =>
+const campaignsCurrent = () =>
   expect(
     within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', {
-      name: 'Results'
+      name: 'Campaigns'
     })
   ).toHaveAttribute('aria-current', 'page')
 
@@ -217,16 +217,16 @@ describe('the Klaviyo views (UI-KLV)', () => {
 })
 
 describe('the Klaviyo pages under Results (UI-KLV)', () => {
-  it('a campaign: its name, Results current, Back to Results, its facts and a safe preview', async () => {
+  it('a campaign: its name, Results current, Back to Campaigns, its facts and a safe preview', async () => {
     mocks.klaviyoData.mockResolvedValue(sample())
     render(await campaign('CMPspr001'))
     expect(
       screen.getByRole('heading', { level: 1, name: 'Spring restock' })
     ).toBeInTheDocument()
-    resultsCurrent()
+    campaignsCurrent()
     expect(
-      screen.getByRole('link', { name: 'Back to Results' })
-    ).toHaveAttribute('href', '/results')
+      screen.getByRole('link', { name: 'Back to Campaigns' })
+    ).toHaveAttribute('href', '/plan')
     expect(
       screen.getByRole('region', { name: 'How it was sent' })
     ).toHaveTextContent('Times in Sydney time')
@@ -296,7 +296,7 @@ describe('the Klaviyo pages under Results (UI-KLV)', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Post-purchase' })
     ).toBeInTheDocument()
-    resultsCurrent()
+    campaignsCurrent()
     expect(screen.getByRole('region', { name: 'Sales' })).toHaveTextContent(
       '1 of 2 emails is not live.'
     )
@@ -322,7 +322,7 @@ describe('the Klaviyo pages under Results (UI-KLV)', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'How was your coffee?' })
     ).toBeInTheDocument()
-    resultsCurrent()
+    campaignsCurrent()
     expect(
       screen.getByRole('link', { name: 'Back to the flow' })
     ).toHaveAttribute('href', '/results/flows/FLWpst004')
@@ -344,7 +344,7 @@ describe('the Klaviyo pages under Results (UI-KLV)', () => {
   it('a metric: its events in the last 30 days, and the flows it starts', async () => {
     mocks.klaviyoData.mockResolvedValue(sample())
     render(await metric('METord005'))
-    resultsCurrent()
+    campaignsCurrent()
     const events = screen.getByRole('region', { name: 'Events' })
     expect(events).toHaveTextContent('1,380')
     expect(events).toHaveTextContent('Someone completed a purchase.')
@@ -370,8 +370,8 @@ describe('the Klaviyo pages under Results (UI-KLV)', () => {
       screen.getByRole('heading', { name: 'Not found in Klaviyo' })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('link', { name: 'Back to Results' })
-    ).toHaveAttribute('href', '/results')
+      screen.getByRole('link', { name: 'Back to Campaigns' })
+    ).toHaveAttribute('href', '/plan')
   })
 
   it('Klaviyo not connected: the owner connects it on Settings, staff are told who does', async () => {
@@ -445,7 +445,7 @@ describe('the Klaviyo pages under Results (UI-KLV)', () => {
       [MetricLoading, 'Opening the metric']
     ] as const) {
       const { container } = render(<Loading />)
-      resultsCurrent()
+      campaignsCurrent()
       expect(screen.getByText(words)).toHaveAttribute('aria-live', 'polite')
       expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
       expect(container.querySelector('main')).toBeNull()
@@ -469,8 +469,8 @@ describe('the Klaviyo pages under Results (UI-KLV)', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
       expect(retry).toHaveBeenCalledTimes(1)
       expect(
-        screen.getByRole('link', { name: 'Back to Results' })
-      ).toHaveAttribute('href', '/results')
+        screen.getByRole('link', { name: 'Back to Campaigns' })
+      ).toHaveAttribute('href', '/plan')
       cleanup()
     }
   })

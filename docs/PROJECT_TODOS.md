@@ -311,3 +311,8 @@ Owner decision: replace the long popup settings form with a preview-first worksp
 ### 9 December 2026 — Include prompts in every AI feature
 
 Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.
+
+## 10 December 2026 — Remove Results
+
+- Approved: remove the standalone Results page and its navigation/assistant/Home entry points. Redirect `/results` and `/reports` to Campaigns. Preserve existing performance data and useful Klaviyo detail links from Audiences, with Campaigns as the way back.
+- Implementation: `codex/remove-results-page`; verification in BUILD_LEDGER.md under GROS-RESULTS-REMOVE.

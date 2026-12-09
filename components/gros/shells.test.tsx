@@ -12,7 +12,7 @@ import { FocusShell, StepCards, onboardingSteps } from './steps'
 afterEach(cleanup)
 
 describe('TopBar and AppPage (UI-DS)', () => {
-  it('has the seven menu items, the current one marked, and Ask GROS and Settings', () => {
+  it('has the six menu items, the current one marked, and Ask GROS and Settings', () => {
     render(<TopBar current="inspiration" title="Competitors" />)
     expect(screen.getByRole('link', { name: 'GROS home' })).toBeVisible()
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
@@ -22,7 +22,6 @@ describe('TopBar and AppPage (UI-DS)', () => {
       'Campaigns',
       'Competitors',
       'Audiences',
-      'Results',
       // UI-BRAND-2: Brand is a main page (owner decision of 25 Nov).
       'Brand',
       // POP-001: the popup library.
@@ -32,6 +31,7 @@ describe('TopBar and AppPage (UI-DS)', () => {
       'href',
       '/brand'
     )
+    expect(menu.queryByRole('link', { name: 'Results' })).toBeNull()
     const here = menu.getByRole('link', { name: 'Competitors' })
     expect(here).toHaveAttribute('aria-current', 'page')
     expect(here.className).toContain('bg-[var(--lime-soft)]')
@@ -50,10 +50,10 @@ describe('TopBar and AppPage (UI-DS)', () => {
       <TopBar current="home" title="Good morning, Example store" />
     )
     expect(screen.getByRole('link', { name: 'GROS home' })).toBeVisible()
-    rerender(<TopBar current="results" title="Results" />)
+    rerender(<TopBar current="plan" title="Campaigns" />)
     expect(screen.getByRole('link', { name: 'GROS home' })).toBeVisible()
     expect(screen.queryByText(/Good morning/)).toBeNull()
-    expect(screen.getByRole('link', { name: 'Results' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Campaigns' })).toHaveAttribute(
       'aria-current',
       'page'
     )
@@ -61,7 +61,7 @@ describe('TopBar and AppPage (UI-DS)', () => {
 
   it('wraps a page in the GROS tokens and font', () => {
     const { container } = render(
-      <AppPage current="results" title="Results">
+      <AppPage current="plan" title="Campaigns">
         <p>Cards</p>
       </AppPage>
     )

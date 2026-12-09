@@ -131,8 +131,7 @@ export function createClientNavigation(assistantName: string): ShellNavigation {
         icon: 'more',
         items: [
           { label: 'Get started', href: '/setup', icon: 'start' },
-          { label: 'Brand assets', href: '/brand/assets', icon: 'assets' },
-          { label: 'Results', href: '/results', icon: 'reports' }
+          { label: 'Brand assets', href: '/brand/assets', icon: 'assets' }
         ]
       }
     ]
