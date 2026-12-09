@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/gros/button'
@@ -25,12 +25,18 @@ const fields = [
   { name: 'sendLimit', label: 'Lower plan email send limit' }
 ] as const
 
+const subscribe = () => () => {}
+const clientReady = () => true
+const serverReady = () => false
+
 export function SavingsCalculator({ live }: { live: boolean }) {
   const [result, setResult] = useState<ReturnType<
     typeof estimateSavings
   > | null>(null)
   const [reading, setReading] = useState(false)
   const [readStatus, setReadStatus] = useState('')
+  const fieldPrefix = useId()
+  const interactive = useSyncExternalStore(subscribe, clientReady, serverReady)
   const activeField = useRef<HTMLInputElement>(null)
   const headline =
     result?.kind === 'fits' && result.savingMinor > 0
@@ -39,8 +45,16 @@ export function SavingsCalculator({ live }: { live: boolean }) {
 
   function calculate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const value = (name: string) => String(data.get(name) ?? '').trim()
+    // IDs let the local calculator read controls without submitting their values.
+    const value = (name: string) => {
+      const field = event.currentTarget.elements.namedItem(
+        `${fieldPrefix}-${name}`
+      )
+      return field instanceof HTMLInputElement ||
+        field instanceof HTMLSelectElement
+        ? field.value.trim()
+        : ''
+    }
     setResult(
       estimateSavings({
         active: value('active'),
@@ -111,7 +125,8 @@ export function SavingsCalculator({ live }: { live: boolean }) {
               {field.label}
               <input
                 ref={field.name === 'active' ? activeField : undefined}
-                name={field.name}
+                id={`${fieldPrefix}-${field.name}`}
+                disabled={!interactive}
                 inputMode={'money' in field ? 'decimal' : 'numeric'}
                 maxLength={10}
                 required
@@ -121,7 +136,11 @@ export function SavingsCalculator({ live }: { live: boolean }) {
           ))}
           <label className="grid gap-1.5 text-sm font-medium">
             Billing currency
-            <select name="currency" className={fieldClass}>
+            <select
+              id={`${fieldPrefix}-currency`}
+              disabled={!interactive}
+              className={fieldClass}
+            >
               {billingCurrencies.map((currency) => (
                 <option key={currency}>{currency}</option>
               ))}
@@ -129,7 +148,12 @@ export function SavingsCalculator({ live }: { live: boolean }) {
           </label>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button type="submit" label="Calculate savings" size="row" />
+          <Button
+            type="submit"
+            label="Calculate savings"
+            size="row"
+            disabled={!interactive}
+          />
           {live ? (
             <Button
               onClick={fillCount}
@@ -140,7 +164,7 @@ export function SavingsCalculator({ live }: { live: boolean }) {
               }
               kind="outline"
               size="row"
-              disabled={reading}
+              disabled={!interactive || reading}
             />
           ) : null}
           {readStatus ? (

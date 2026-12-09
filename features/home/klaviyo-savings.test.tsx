@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildInsights } from '@/features/audiences/insights'
 import { sampleCustomerData } from '@/features/audiences/insights-sample'
@@ -30,6 +31,21 @@ describe('Home Klaviyo savings', () => {
     expect(
       screen.getByRole('link', { name: 'Review list cleanup' })
     ).toHaveAttribute('href', '/audiences?tab=segments&view=cleanup')
+  })
+
+  it('keeps the pre-hydration calculator disabled and omits submitted field names', () => {
+    const doc = new DOMParser().parseFromString(
+      renderToString(<KlaviyoSavings owner view={live} />),
+      'text/html'
+    )
+    const controls = [
+      ...doc.querySelectorAll('form input, form select, form button')
+    ]
+    expect(controls.length).toBeGreaterThan(8)
+    for (const control of controls) {
+      expect(control.hasAttribute('disabled')).toBe(true)
+      expect(control.hasAttribute('name')).toBe(false)
+    }
   })
 
   it('estimates monthly savings on Home and clears them if inputs change', async () => {
