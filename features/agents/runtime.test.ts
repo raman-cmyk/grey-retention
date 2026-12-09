@@ -376,6 +376,20 @@ describe('runAgent', () => {
       'rejected_request:http_400:schema_rejected'
     ],
     ['404 NOT_FOUND private-input', 'rejected_request:http_404'],
+    [
+      '400 invalid_json_schema private-input',
+      'rejected_request:http_400:invalid_json_schema'
+    ],
+    [
+      '400 invalid_json_schema param:text.format.schema private-input',
+      'rejected_request:http_400:invalid_json_schema:param:text.format.schema'
+    ],
+    [
+      '400 invalid_value param:private-input',
+      'rejected_request:http_400:invalid_value'
+    ],
+    ['200 malformed_json private-input', 'rejected_request:malformed_json'],
+    ['200 no_output_text private-input', 'rejected_request:no_output_text'],
     ['private-key or website content', 'rejected_request']
   ])(
     'keeps only fixed provider diagnostics in failed run logs',
