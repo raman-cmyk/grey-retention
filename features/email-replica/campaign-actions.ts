@@ -44,7 +44,7 @@ function kick(id: string) {
       )
         return
       const allowance = ['generating', 'repairing'].includes(read.data.state)
-        ? 150000
+        ? 270000
         : 65000
       if (Date.now() + allowance > until) return
       await runReferenceCampaign(db, id)
