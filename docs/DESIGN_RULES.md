@@ -40,6 +40,10 @@ The owner explicitly confirmed the opening animation list was a list of unwanted
 - Do not replace these with a different decorative animation recipe. Start with immediate state changes; add only purposeful, unobtrusive motion after a specific need is established, with reduced-motion support.
 - Confirm success with clear text/icon/state, not a pulse. Show genuine progress without theatrical delays.
 
+## Loading-screen direction
+
+On 9 December 2026 the owner requested a creative sci-fi/AI loading screen. For this pending state, use the custom GROS email-processing illustration with restrained signal/scan motion and a static reduced-motion version. Keep the rest of the motion rules in force. Do not hold navigation for an animation, simulate progress percentages or announce invented AI tasks.
+
 ## No unnecessary text
 
 Owner requirement, 9 December 2026: every visible line must help the user act or understand a meaningful decision. Remove redundant headings, field labels when the control already identifies its purpose, collection counts, sort narration, update schedules and AI/provenance boilerplate from routine screens. Keep necessary control names available to assistive technology. Show essential errors, progress, limits and evidence beside the decision they support; move secondary detail into the relevant view rather than adding helper paragraphs everywhere.
