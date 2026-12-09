@@ -140,6 +140,60 @@ describe('aiSetup', () => {
 })
 
 describe('runAi', () => {
+  it.each([undefined, 240_000])(
+    'bounds a slow model call with the server-owned deadline %s',
+    async (timeoutMs) => {
+      vi.useFakeTimers()
+      try {
+        const ledger = new InMemoryBudgetLedger(1_000_000)
+        const fetch = vi.fn<typeof globalThis.fetch>(
+          async (_url, init) =>
+            new Promise((resolve, reject) => {
+              setTimeout(() => resolve(geminiOk()), 130_000)
+              init?.signal?.addEventListener(
+                'abort',
+                () => reject(new Error('aborted')),
+                { once: true }
+              )
+            })
+        )
+        const pending = runAi(
+          { tenantId, callerKey: 'slow-design', purpose: 'label', request },
+          { ledger, env: live, fetch, timeoutMs }
+        )
+        await vi.advanceTimersByTimeAsync(130_000)
+        expect(await pending).toMatchObject(
+          timeoutMs ? { ok: true } : { ok: false, code: 'timeout' }
+        )
+        expect(fetch).toHaveBeenCalledOnce()
+        expect(ledger.reservations.size).toBe(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+
+  it.each([0, 4999, 240001, Infinity])(
+    'rejects an invalid job deadline %s before reservation or provider traffic',
+    async (timeoutMs) => {
+      const ledger = new InMemoryBudgetLedger(1_000_000)
+      const fetch = vi.fn()
+      expect(
+        await runAi(
+          {
+            tenantId,
+            callerKey: 'invalid-deadline',
+            purpose: 'label',
+            request
+          },
+          { ledger, env: live, fetch, timeoutMs }
+        )
+      ).toEqual({ ok: false, code: 'rejected_request' })
+      expect(fetch).not.toHaveBeenCalled()
+      expect(ledger.reservations.size).toBe(0)
+    }
+  )
+
   it('answers from the fake at no cost and reserves nothing', async () => {
     const ledger = new InMemoryBudgetLedger(1)
     const result = await runAi(

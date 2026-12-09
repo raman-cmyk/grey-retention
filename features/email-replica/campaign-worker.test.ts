@@ -9,8 +9,10 @@ const m = vi.hoisted(() => ({
   client: vi.fn(),
   replicate: vi.fn(),
   capture: vi.fn(),
-  preflight: vi.fn()
+  preflight: vi.fn(),
+  ai: vi.fn()
 }))
+vi.mock('@/features/ai/run', () => ({ runAi: m.ai }))
 vi.mock('./source', () => ({ readReplicaSource: m.source }))
 vi.mock('./run', () => ({ runCampaignReplica: m.replicate }))
 vi.mock('@/features/campaign-workspace/reference-layout', () => ({
@@ -201,6 +203,11 @@ describe('durable campaign design and schedule worker', () => {
     })
     await runReferenceCampaign(s.db, id)
     expect(m.replicate).toHaveBeenCalledOnce()
+    await m.replicate.mock.calls[0]![2].ai({ purpose: 'plan' })
+    expect(m.ai).toHaveBeenCalledWith(
+      { purpose: 'plan' },
+      expect.objectContaining({ timeoutMs: 240000 })
+    )
     expect(s.saves().at(-1)).toMatchObject({
       state: 'rendering',
       draft: { subject: 'Your brand', html: '<h1>Your design</h1>' }

@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 9 Dec 2026 (GROS-REPLICA-005, approved fix/live trial): allow the complete visual design and its repair to finish within the dedicated job deadline; resume the saved candidate, verify desktop/phone and editable fields, and save a GROS draft without scheduling or sending.
+
 - 9 Dec 2026 (GROS-REPLICA-004, approved live trial): choose a competitor design and run it through the live designer. Correct full-email size limits and remove the legacy chat-proposal bottleneck before retrying the same saved reference; verify and save the resulting branded draft without scheduling or sending.
 
 - 9 Dec 2026 (GROS-REPLICA-003, in progress): fix the model-unavailable error stopping reference designs. Retry confirmed temporary overloads with bounded backoff and preserve the captured reference; provide an explicit owner retry for model-only unknown outcomes. Never replay Klaviyo delivery or silently repeat a lost model response.

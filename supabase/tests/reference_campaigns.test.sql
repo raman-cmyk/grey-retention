@@ -19,6 +19,10 @@ select is((select state from public.reference_campaigns where id=(select value f
 reset role;
 set local role service_role;
 insert into rc_fixture values('lease',(public.claim_reference_campaign((select value from rc_fixture where key='job'))->>'lease_token')::uuid);
+select ok((select lease_until-now() between interval '179 seconds' and interval '181 seconds' from public.reference_campaigns where id=(select value from rc_fixture where key='job')),'capture keeps its three-minute lease');
+select public.save_reference_campaign_progress((select value from rc_fixture where key='job'),(select value from rc_fixture where key='lease'),'{"state":"generating"}',true);
+update rc_fixture set value=(public.claim_reference_campaign((select value from rc_fixture where key='job'))->>'lease_token')::uuid where key='lease';
+select ok((select lease_until-now() between interval '299 seconds' and interval '301 seconds' from public.reference_campaigns where id=(select value from rc_fixture where key='job')),'generation lease covers a four-minute request and persistence');
 select is(public.claim_reference_campaign((select value from rc_fixture where key='job')),null::jsonb,'concurrent workers cannot claim the same campaign');
 select throws_ok($$select public.save_reference_campaign_progress((select value from rc_fixture where key='job'),'00000000-0000-4000-8000-000000008099','{"state":"ready"}',true)$$,'PT409',null,'a foreign lease cannot complete another worker');
 select lives_ok($$select public.save_reference_campaign_progress((select value from rc_fixture where key='job'),(select value from rc_fixture where key='lease'),'{"state":"ready","draft":{"subject":"Own subject","preview":"Own preview","html":"<h1>Own design</h1>","links":["https://brand.example/p"]}}',true)$$,'trusted worker records the completed design');

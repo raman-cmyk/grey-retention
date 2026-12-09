@@ -5,7 +5,7 @@ import {
 } from '@/features/agents/supabase-stores'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
-import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
+import { aiSetup } from '@/features/ai/setup'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import {
   liveDraftPusher,
@@ -139,17 +139,9 @@ export async function runReferenceCampaign(
           ai: (call) =>
             runAi(call, {
               ledger,
-              // A complete visual reference needs more time than a chat reply.
-              // Keep token/spend caps intact and bound only this job to 120 s.
-              env: cappedAiEnv(
-                call.purpose,
-                {
-                  ...process.env,
-                  GEMINI_TIMEOUT_MS: '120000',
-                  OPENAI_TIMEOUT_MS: '120000'
-                },
-                120000
-              )
+              // Full email generation/repair can exceed chat's timeout.
+              // Same provider, model, token limit and metered reservation.
+              timeoutMs: 240000
             }),
           memory: new SupabaseMemoryStore(db),
           log: new SupabaseRunLog(db)

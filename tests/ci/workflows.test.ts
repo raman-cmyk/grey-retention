@@ -445,7 +445,7 @@ describe('CI workflows', () => {
   })
   it('tries each scheduled call once more after 2 minutes and says the app’s error (CI-005)', () => {
     const scheduled = [
-      ['scheduled-jobs.yml', 14],
+      ['scheduled-jobs.yml', 18],
       ['onboarding-readers.yml', 10],
       ['inbox-tagging.yml', 6],
       ['inbox-screenshots.yml', 30],

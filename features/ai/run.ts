@@ -123,6 +123,9 @@ export async function runAi(
     env?: NodeJS.ProcessEnv
     fetch?: typeof fetch
     fake?: AiProvider
+    /** Server-owned long-running jobs may opt in to at most four minutes.
+     * Ordinary callers retain the provider's configured timeout. */
+    timeoutMs?: number
     /** Override reader for isolated tests; production uses the service cache. */
     prompts?: PromptReader
   }
@@ -135,12 +138,20 @@ export async function runAi(
     images: input.request.images
   })
   if (!valid.success) return { ok: false, code: 'rejected_request' }
+  const deadline = z
+    .number()
+    .int()
+    .min(5_000)
+    .max(240_000)
+    .optional()
+    .safeParse(deps.timeoutMs)
+  if (!deadline.success) return { ok: false, code: 'rejected_request' }
   const setup = aiSetup(input.purpose, deps.env)
   if (!setup.ready) return { ok: false, code: setup.reason }
   const request: AiProviderRequest = {
     ...input.request,
     model: setup.model,
-    timeoutMs: setup.timeoutMs
+    timeoutMs: deadline.data ?? setup.timeoutMs
   }
   if (setup.provider === 'fake') {
     const response = await (deps.fake ?? new FakeAiProvider()).generate(request)
