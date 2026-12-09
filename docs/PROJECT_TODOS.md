@@ -357,3 +357,5 @@ Owner explicitly approved deployment of this prepared feature; release checks an
 ### 10 December 2026 — Optional popup teaser (POP-TEASER-005)
 
 Approved owner requirement: support a popup without a teaser and account for these small configuration choices. Implemented for review: a visible No teaser choice in Display under both control modes, conditional teaser fields/preview step, retained customization when adding it back, and direct undoable chat commands without AI spending. Popup timing and suppression still apply when no teaser is shown. Verification and release status are recorded in BUILD_LEDGER.md.
+
+- 10 Dec 2026 (ADM-STORE-DIRECTORY, implemented): add search, issue filters, sorting, and store-specific actions to the Stores list. Keep billing, connections, people and activity one click from each row’s Manage dialog.

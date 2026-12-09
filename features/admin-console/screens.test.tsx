@@ -103,10 +103,9 @@ describe('the stores screen (ADM-CONSOLE)', () => {
     expect(row).toHaveTextContent('0 + 1 invited')
     expect(row).toHaveTextContent('Not connected')
     expect(row).toHaveTextContent('Paused')
-    expect(within(row).getByRole('link', { name: 'Open' })).toHaveAttribute(
-      'href',
-      `/admin/clients/${store.id}`
-    )
+    expect(
+      within(row).getByRole('link', { name: 'Open Cedar Lane' })
+    ).toHaveAttribute('href', `/admin/clients/${store.id}`)
     expect(screen.getByLabelText('Store name')).not.toBeVisible()
   })
 })

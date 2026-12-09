@@ -4,13 +4,7 @@ import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { Field } from '@/components/gros/input'
 import { SelectField } from '@/features/admin/fields'
-import {
-  addMember,
-  changeInvite,
-  changeMember,
-  createStore,
-  updateStore
-} from './actions'
+import { addMember, changeInvite, changeMember, createStore } from './actions'
 import type { AdminStore, Plans, StoreRow, SupportVisits } from './data'
 import { StorePlanCard } from './plans-screen'
 import { SupportCard } from './support-screen'
@@ -28,20 +22,11 @@ import {
   type StoreSection
 } from './store-controls-screen'
 import { StoreUtilities } from './store-utilities'
+import { StoreDirectory } from './store-directory'
+import { StoreSettingsForm } from './store-settings-form'
+import { klaviyoWords, onboardingWords } from './store-labels'
 import styles from './store-controls.module.css'
 
-const storeHref = (id: string) => `/admin/clients/${id}` as Route
-const klaviyoWords = (k: 'active' | 'revoked' | null) =>
-  k === 'active'
-    ? 'Key saved'
-    : k === 'revoked'
-      ? 'Key removed'
-      : 'Not connected'
-const onboardingWords: Record<string, string> = {
-  pending: 'Setup not started',
-  in_progress: 'Setting up',
-  complete: 'Set up'
-}
 const roleOptions = (['owner', 'admin', 'staff'] as const).map((r) => ({
   value: r,
   label: storeRoleLabel[r]
@@ -57,19 +42,10 @@ export function StoresScreen({
   isSuper?: boolean
 }) {
   if (!stores) return <NotOpened what="Stores" href="/admin/clients" />
-  const active = stores.filter((s) => s.status === 'active').length
   return (
     <Card label="Stores">
       <div className="flex flex-col gap-[var(--space-6)]">
-        <div className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">
-          <div className="flex flex-col gap-[var(--space-1)]">
-            <h2 className="type-heading">
-              {stores.length} {stores.length === 1 ? 'store' : 'stores'}
-            </h2>
-            <p className="type-body text-[var(--stone)]">
-              {active} active, {stores.length - active} paused
-            </p>
-          </div>
+        <StoreDirectory stores={stores}>
           {isSuper ? (
             <ClosedForm label="Create a store" kind="main">
               <ActionButton action={createStore} label="Create store">
@@ -107,43 +83,7 @@ export function StoresScreen({
               </p>
             </ClosedForm>
           ) : null}
-        </div>
-        <AdminTable
-          label="Stores"
-          empty="No stores yet."
-          columns={[
-            { label: 'Store', width: 'minmax(0,2fr)' },
-            { label: 'Owner', width: 'minmax(0,2fr)' },
-            { label: 'People' },
-            { label: 'Klaviyo' },
-            { label: 'State' },
-            { label: 'Last activity' },
-            { label: '' }
-          ]}
-          rows={stores.map((s) => ({
-            key: s.id,
-            cells: [
-              <Two
-                key="n"
-                main={s.name}
-                sub={onboardingWords[s.onboarding] ?? s.onboarding}
-              />,
-              s.owner ??
-                (s.ownerInvite ? `${s.ownerInvite} (invited)` : 'No owner'),
-              `${s.members}${s.invites ? ` + ${s.invites} invited` : ''}`,
-              klaviyoWords(s.klaviyo),
-              s.status === 'active' ? 'Active' : 'Paused',
-              day(s.lastActivity),
-              <ButtonLink
-                key="o"
-                href={storeHref(s.id)}
-                label="Open"
-                kind="outline"
-                size="row"
-              />
-            ]
-          }))}
-        />
+        </StoreDirectory>
       </div>
     </Card>
   )
@@ -201,37 +141,7 @@ export function StoreScreen({
               ) : null}
             </div>
             <ClosedForm label="Change store">
-              <ActionButton
-                action={updateStore}
-                label="Save store"
-                fields={{ store: s.id }}
-              >
-                <Field
-                  label="Store name"
-                  name="name"
-                  defaultValue={s.name}
-                  required
-                  maxLength={120}
-                />
-                <Field
-                  label="Time zone"
-                  name="timezone"
-                  defaultValue={s.timezone}
-                  required
-                />
-                <SelectField
-                  label="State"
-                  name="status"
-                  defaultValue={s.status}
-                  options={[
-                    { value: 'active', label: 'Active' },
-                    {
-                      value: 'paused',
-                      label: 'Paused: its people cannot open it'
-                    }
-                  ]}
-                />
-              </ActionButton>
+              <StoreSettingsForm store={s} />
             </ClosedForm>
           </div>
           <Facts
