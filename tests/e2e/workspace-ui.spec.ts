@@ -43,7 +43,7 @@ test('Klaviyo pages render with a heading and no overflow', async ({
     await expect(
       page
         .getByRole('navigation', { name: 'Main' })
-        .getByRole('link', { name: 'Results', exact: true })
+        .getByRole('link', { name: 'Campaigns', exact: true })
     ).toHaveAttribute('aria-current', 'page')
   }
   for (const path of [
@@ -82,7 +82,6 @@ test('core workspace surfaces render without overflow', async ({
     ['/brand/assets', 'Brand assets'],
     ['/gros', 'Ask GROS'],
     ['/inspiration', 'Competitors'],
-    ['/results', 'Results'],
     ['/settings', 'Settings']
   ] as [string, string | RegExp][]) {
     await page.goto(path)
@@ -95,9 +94,7 @@ test('core workspace surfaces render without overflow', async ({
       ),
       path
     ).toBe(true)
-    if (
-      ['/home', '/plan', '/brand/assets', '/gros', '/results'].includes(path)
-    ) {
+    if (['/home', '/plan', '/brand/assets', '/gros'].includes(path)) {
       await page.screenshot({
         path: `.audit/ui-002-${path.slice(1).replaceAll('/', '-')}-${info.project.name}.png`,
         fullPage: path === '/home' || path === '/gros'
