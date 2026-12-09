@@ -30,6 +30,7 @@ import {
   type CampaignAudience,
   type CampaignMessage,
   type Flow,
+  type MessageBody,
   type ReportRow
 } from '@/lib/providers/klaviyo/history'
 import { recordVoiceSamples } from '@/features/email/letter/voice/samples'
@@ -52,6 +53,7 @@ import {
 } from './facts'
 import { historianInput, readHistory, type HistorianRead } from './historian'
 import { sendSamples, sendTimes, type SendTimeEntry } from './send-times'
+import { historyOfferFindings } from './offers'
 import { recordSendTimes } from './send-times-store'
 import {
   readOwnerVoice,
@@ -535,6 +537,7 @@ export async function readBrandHistory(
   // PIC-23 part 2b: the owner's voice from the emails they sent, while
   // time is left (an extra: it never stops the history read).
   let voice: VoiceRead | null = null
+  let offerBodies: readonly MessageBody[] = []
   const voiceMore = () =>
     now() + klaviyoMs + voiceExcerptMs + deps.callMs <= deadline
   let inputs: Awaited<ReturnType<typeof voiceInputs>> | null = null
@@ -546,6 +549,9 @@ export async function readBrandHistory(
         more: voiceMore,
         sent: sentRead.records,
         sentComplete: parts.sent,
+        onBodies: (bodies) => {
+          offerBodies = bodies
+        },
         ...inputs
       })
     } catch (error) {
@@ -599,6 +605,15 @@ export async function readBrandHistory(
 
   const counted = deps.live ? ('code' as const) : ('sample' as const)
   const findings: Finding[] = []
+  findings.push(
+    ...historyOfferFindings(sent, sentRead.records, offerBodies, currency).map(
+      (f) => ({
+        ...f,
+        pass: counted,
+        model: null
+      })
+    )
+  )
   if (sent.length && sendsPerWeek > 0)
     findings.push({
       topic: 'performance',

@@ -27,6 +27,8 @@ import {
   type KnownProduct
 } from './known'
 import { checkBrandNowAction } from './check-now-action'
+import { OfferInventory } from './offer-inventory'
+import { brandOfferInventory } from './offers'
 import type { Freshness, SourceFreshness } from './freshness'
 import type { Mismatch } from './mismatch'
 import type {
@@ -907,17 +909,15 @@ const offerKinds: Record<string, string> = {
   sitewide: 'Sitewide offer'
 }
 
-function Offers({ view, assistant }: { view: Ready; assistant: string }) {
+function Offers({ view }: { view: Ready; assistant: string }) {
   const { known, timezone } = view
-  const seen = known.facts.filter((f) =>
-    ['promotion', 'free_shipping'].includes(f.topic)
-  )
   return (
-    <Section
-      title="Offers"
-      note={`What ${assistant} may offer, and what it saw you offer.`}
-      id="offers"
-    >
+    <Section title="Offers" id="offers">
+      <OfferInventory
+        inventory={
+          known.offerInventory ?? brandOfferInventory(known.facts, null)
+        }
+      />
       <Rows>
         <Row label="Biggest discount">
           <p className="type-body">
@@ -957,15 +957,6 @@ function Offers({ view, assistant }: { view: Ready; assistant: string }) {
             </ul>
           ) : (
             <Quiet>No active codes.</Quiet>
-          )}
-        </Row>
-        <Row label="Offers seen">
-          {seen.length ? (
-            <FactList facts={seen} />
-          ) : (
-            <Quiet>
-              No offers found on your website, past emails or ads yet.
-            </Quiet>
           )}
         </Row>
         <Row label="Planned offers">

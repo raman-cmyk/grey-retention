@@ -220,7 +220,7 @@ describe('readBrandSite keeps the logos (ONB-060b)', () => {
     expect(JSON.stringify(warn.mock.calls)).toContain('Site logos not kept')
   })
 
-  it('keeps nothing when the read fails while the pictures load', async () => {
+  it('finishes code-only evidence while pictures load when the model is unavailable', async () => {
     quiet()
     let loaded = false
     const slow: SiteFetcher['picture'] = async (url) => {
@@ -230,15 +230,16 @@ describe('readBrandSite keeps the logos (ONB-060b)', () => {
     }
     const down: Ask = async () => ({ ok: false, code: 'unavailable' })
     const { db, calls } = database()
-    await expect(
-      readBrandSite(db, job, {
-        fetcher: () => liveSite(slow),
-        askFor: () => down
-      })
-    ).rejects.toMatchObject({ code: 'unavailable' })
+    const run = await readBrandSite(db, job, {
+      fetcher: () => liveSite(slow),
+      askFor: () => down
+    })
     await new Promise((r) => setTimeout(r, 40))
     expect(loaded).toBe(true)
-    expect(calls).toEqual([])
+    expect(run.pages).toContainEqual(
+      expect.objectContaining({ state: 'read', offersOnly: true })
+    )
+    expect(calls.map((c) => c.name)).toContain('record_site_findings')
   })
 })
 

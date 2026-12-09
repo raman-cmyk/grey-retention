@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import type { Database } from '@/lib/supabase/database.types'
+import { promotionKinds } from '@/features/plan/offers/discovery'
 
 /**
  * Onboarding source findings (D19, AGENT_MAP §2): what each source says
@@ -28,7 +29,8 @@ export const sitePageKinds = [
   'about',
   'shipping',
   'returns',
-  'faq'
+  'faq',
+  'offers'
 ] as const
 export type SitePageKind = (typeof sitePageKinds)[number]
 
@@ -108,7 +110,14 @@ export const topicValues = {
       })
       .strict(),
     z.object({ kind: z.literal('gift') }).strict(),
-    z.object({ kind: z.literal('bundle') }).strict()
+    z.object({ kind: z.literal('bundle') }).strict(),
+    z
+      .object({
+        kind: z.enum(
+          promotionKinds.filter((k) => !['gift', 'bundle'].includes(k))
+        )
+      })
+      .strict()
   ]),
   /** Why the ads say to buy (in words). */
   angle: z.object({}).strict(),
@@ -196,10 +205,18 @@ export const sourceTopics: Record<FindingSource, readonly FindingTopic[]> = {
     'tone',
     'claim',
     'contact',
-    'founder'
+    'founder',
+    'promotion'
   ],
   catalog: ['locale', 'price_band', 'offering', 'claim'],
-  klaviyo_history: ['offering', 'audience', 'tone', 'claim', 'performance'],
+  klaviyo_history: [
+    'offering',
+    'audience',
+    'tone',
+    'claim',
+    'performance',
+    'promotion'
+  ],
   ads: [
     'offering',
     'audience',

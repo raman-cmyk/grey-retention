@@ -544,7 +544,9 @@ describe('BrandScreen', () => {
     const offers = card('Offers')
     expect(offers).toHaveTextContent('Biggest discount20% off.')
     expect(offers).toHaveTextContent('WELCOME2020% offNo end date')
-    expect(offers).toHaveTextContent('Offers seen20% off first order. · Ads')
+    const inventory = within(offers).getByRole('table')
+    expect(inventory).toHaveTextContent('20% off first order.')
+    expect(inventory).toHaveTextContent('Ads')
     expect(offers).toHaveTextContent(
       'Welcome offer' + 'Discount · Up to 15% off · Until Dec 31, 2026'
     )

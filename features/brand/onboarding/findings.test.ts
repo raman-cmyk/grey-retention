@@ -16,7 +16,7 @@ const migrations = path.join(process.cwd(), 'supabase/migrations')
 // The findings migrations in order: a later one may widen a list.
 const sql = readdirSync(migrations)
   .filter((f) =>
-    /_(brand_findings|klaviyo_history|ads_reading|reviews_reading|founder_findings|review_photos|meta_ad_account)\.sql$/.test(
+    /_(brand_findings|klaviyo_history|ads_reading|reviews_reading|founder_findings|review_photos|meta_ad_account|brand_offer_discovery)\.sql$/.test(
       f
     )
   )

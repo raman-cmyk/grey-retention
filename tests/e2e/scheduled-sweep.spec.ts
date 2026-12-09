@@ -952,15 +952,37 @@ test('ONB-103 the owner starts a history read and the readers run stores what th
   ])
   const findings = await owner.db
     .from('brand_findings')
-    .select('topic,pass')
+    .select('topic,pass,value,evidence')
     .eq('tenant_id', owner.tenant)
     .eq('source', 'klaviyo_history')
     .is('superseded_at', null)
   expect(findings.data!.map((f) => f.topic).sort()).toEqual([
     'audience',
     'performance',
-    'performance'
+    'performance',
+    'promotion',
+    'promotion',
+    'promotion',
+    'promotion',
+    'promotion'
   ])
+  const promotions = findings.data!.filter((f) => f.topic === 'promotion')
+  expect(promotions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        value: expect.objectContaining({ kind: 'percent_off', percent: 20 }),
+        evidence: { ref: 'klaviyo:campaign:MsgA02' }
+      }),
+      expect.objectContaining({
+        value: expect.objectContaining({ kind: 'shipping' }),
+        evidence: { ref: 'klaviyo:campaign:MsgA06' }
+      }),
+      expect.objectContaining({
+        value: expect.objectContaining({ kind: 'percent_off', percent: 15 }),
+        evidence: { ref: 'klaviyo:campaign:MsgA09' }
+      })
+    ])
+  )
   expect(findings.data!.every((f) => f.pass === 'sample')).toBe(true)
   // Another workspace reads none of it.
   const other = await signIn(accounts.other!.email, accounts.other!.password)

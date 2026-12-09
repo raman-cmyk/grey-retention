@@ -60,8 +60,8 @@ export function cappedEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 /**
  * How the Site reader is asked: the sample rules for the sample site
  * (never a paid call for sample pages); Gemini for a live site when it is
- * set up (D5, on the workspace's own budget); otherwise no one, and a live
- * site is not read.
+ * set up (D5, on the workspace's own budget); otherwise code collects only
+ * explicit offers while preserving all older model findings.
  */
 export function siteAsk(
   db: Db,

@@ -1,4 +1,5 @@
 import { minConfidence } from '@/features/brand/onboarding/brand-facts'
+import type { BrandOfferInventory } from './offers'
 
 /**
  * UI-BRAND-4: everything GROS knows about the brand, in the owner's words,
@@ -61,6 +62,7 @@ export type Known = {
   /** The owner's biggest discount in percent; null when not set. */
   maxDiscount: number | null
   codes: KnownCode[]
+  offerInventory?: BrandOfferInventory
   /** Parts that could not be read just now, in words. */
   unread: string[]
 }
