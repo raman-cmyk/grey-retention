@@ -1,8 +1,10 @@
 # Project to-dos and owner decisions
 
-- 10 Dec 2026 (approved, ADM-STORE-TOOLS, in progress): expand the admin client detail page with practical controls. Add store-scoped health/jobs and diagnostics, super-admin current-cycle limits, internal notes, and tenant-correct workspace tools while keeping existing billing, support visits and team management.
+- 10 Dec 2026 (GROS-REPLICA-009, approved recovery): finish rendering the validated saved design without another model call. Request supported CDN image formats, retain all download and pixel validation guards, and verify desktop/phone previews plus editable campaign fields.
 
-- 10 Dec 2026 (GROS-REPLICA-007, approved live recovery): use available AI connections to finish a real selected-reference design; verify the rendered artifact in the dedicated modal, save the internal draft, and restore the bounded temporary test allowance. No scheduling/sending.
+- 10 Dec 2026 (GROS-REPLICA-008, approved recovery): decode the complete model answer correctly, retain safe diagnostic categories, and prove a real branded render using the existing connections and unchanged spending limit.
+
+- 10 Dec 2026 (GROS-REPLICA-007, approved live recovery): use available AI connections to finish a real selected-reference design; verify the rendered artifact in the dedicated modal, and save the internal draft within the existing spending cap. The proposed cap increase was rejected and was not applied. No scheduling/sending.
 
 - 9 Dec 2026 (GROS-REPLICA-006, approved live trial): keep the saved reference layout and use the copy/edit model for its bounded correction pass; verify a real rendered branded draft before reporting success.
 
@@ -313,3 +315,12 @@ Owner decision: replace the long popup settings form with a preview-first worksp
 ### 9 December 2026 — Include prompts in every AI feature
 
 Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.
+
+### AUD-ACTIONS-002 — Segment actions (owner request, 10 December 2026)
+
+- Approved: replace the explanatory segments page with easy Find campaign / Create campaign actions and cleanup to reduce Klaviyo active-profile costs.
+- Implemented for review: compact searchable rows, audience-aware campaign finding/creation, and suppression review with explicit final confirmation in Klaviyo. Promotional exclusions and account-wide suppression are separate. Direct bulk suppression from GROS is not enabled. Local tests and responsive checks pass; publication awaits authorization.
+
+## Admin client controls
+
+- 10 Dec 2026 (approved, ADM-STORE-TOOLS, implemented; release checks): expand the admin client detail page with practical controls. Add store-scoped health/jobs and diagnostics, super-admin current-cycle limits, internal notes, and tenant-correct workspace tools while keeping existing billing, support visits and team management.
