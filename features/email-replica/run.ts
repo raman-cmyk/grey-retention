@@ -7,7 +7,7 @@ import { ownStoreSource } from '@/features/brand/onboarding/store-source'
 import { SupabaseOfferSource } from '@/features/plan/offers/source'
 import { offersAt, endOfLocalDay } from '@/features/email/build/ports'
 import { checkedWork, type WorkProposal } from '@/features/gros/work-contract'
-import { replicaAgent } from './agent'
+import { replicaAgent, replicaRepairAgent } from './agent'
 import { replicaCheckpointSchema, type ReplicaOutput } from './contracts'
 import { readReplicaSource, type ReplicaSource } from './source'
 import { compileReplica, replicaIssues } from './compile'
@@ -163,7 +163,7 @@ async function buildReplica(
   const at = plannedEnd && plannedEnd > today ? plannedEnd : today
   const offers = await offersAt(new SupabaseOfferSource(db), input.tenant, at)
   const result = await runAgent(
-    replicaAgent,
+    p.candidate ? replicaRepairAgent : replicaAgent,
     {
       request: p.request,
       reference: {

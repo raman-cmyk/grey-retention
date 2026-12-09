@@ -23,7 +23,10 @@ import {
   breakdownInstructions,
   breakdownPromptVersion
 } from '@/features/competitors/inspiration/breakdown'
-import { replicaAgent } from '@/features/email-replica/agent'
+import {
+  replicaAgent,
+  replicaRepairAgent
+} from '@/features/email-replica/agent'
 import { promptGuides, type PromptGuide } from './prompt-guides'
 import { grosAgent } from '@/features/gros/agent'
 import { emailClassifier } from '@/features/competitors/intelligence/classifier'
@@ -210,6 +213,12 @@ const entries: AgentEntry[] = [
     d(replicaAgent),
     'Reference email replicator',
     'Rebuilds a reference design using the brand’s own identity and assets.',
+    'Building an email'
+  ),
+  from(
+    d(replicaRepairAgent),
+    'Reference email correction',
+    'Corrects the saved replica while preserving its layout.',
     'Building an email'
   ),
   {

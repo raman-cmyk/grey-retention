@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 9 Dec 2026 (GROS-REPLICA-006, approved live trial): keep the saved reference layout and use the copy/edit model for its bounded correction pass; verify a real rendered branded draft before reporting success.
+
 - 9 Dec 2026 (approved, POP-STUDIO-003, in progress): major Alia-informed popup editor redesign; rename Ask GROS to Make changes; display settings offer Let AI optimize and Manual control. AI chooses validated draft settings on request; continuous visitor-level learning is not present in the current runtime.
 
 - 9 Dec 2026 (GROS-REPLICA-005, approved fix/live trial): allow the complete visual design and its repair to finish within the dedicated job deadline; resume the saved candidate, verify desktop/phone and editable fields, and save a GROS draft without scheduling or sending.
