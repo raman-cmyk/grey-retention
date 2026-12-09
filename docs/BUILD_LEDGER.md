@@ -9,6 +9,12 @@ This file is the durable cross-task memory. Every implementation task must updat
 | AUD-ACTIONS-002 | Codex | review | Compact segments, audience-aware campaign finding/creation and explicit Klaviyo suppression review |
 | AUD-HOME-001    | Codex | review | Put the Klaviyo list cleanup opportunity on Home and link directly to the review                   |
 
+## Crawled section library
+
+| Task            | Owner | Status      | Scope                                                                                                                              |
+| --------------- | ----- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| GROS-BLOCKS-005 | Codex | in progress | Crawl archived emails into the existing reusable block engine, dynamic categories, searchable admin previews and durable progress. |
+
 ## Published privacy policy
 
 | Task            | Owner       | Status | Scope                                                                                                                        |
@@ -60,10 +66,11 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## Popup studio
 
-| Task           | Owner | Status      | Scope                                                                                                                |
-| -------------- | ----- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
-| POP-STUDIO-003 | Codex | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations. |
-| POP-STUDIO-002 | Codex | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness           |
+| Task           | Owner | Status      | Scope                                                                                                                   |
+| -------------- | ----- | ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| POP-STUDIO-004 | Codex | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews. |
+| POP-STUDIO-003 | Codex | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.    |
+| POP-STUDIO-002 | Codex | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness              |
 
 ## Page-title cleanup
 
@@ -1208,6 +1215,8 @@ Confirmed: reference-neutral visual direction, white-label-first architecture, c
 
 - UI-AUTH (2026-11-24): **sign in and the account screens are GROS screens** (owner request of 24 November: nothing he clicks may open the old design). `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/admin/login`, `/onboarding` and the retired `/designer/login` moved from `app/(auth)` to a new route group `app/(gros-auth)` (same addresses; its layout checks nothing, as before; group `loading.tsx` and `error.tsx`), each on `FocusShell`. `app/(auth)/layout.tsx` is unchanged and still frames `/get-started`, `/first-draft`, `/import-reference`, `/create-email`, `/privacy` and `/terms`. `components/gros/steps.tsx` gains `FocusLoading` (the same shell with no `main`); `FocusShell` draws exactly what it did. `SignInPanel` loses its `description` prop. Button words: Create account (was Continue on /signup), Create workspace (was Continue on /onboarding), Send reset link, Reset password (the link, was Forgot password?); field labels are unchanged. `InvitationPanel` (`features/operations/panels.tsx`) is replaced by `PendingInvites` (`features/operations/invitations.tsx`, same RPC and `acceptInvite`). `/profile` is **`/settings/account`** (`app/(gros)/settings/account`, `features/profile/screen.tsx`), with a redirect in `next.config.ts` (`permanent: false` while routes settle); Settings' Account Change, the old shell's Profile Update and the email-change callback point there; `/auth/callback` now checks `next` with `callbackNext` (`features/auth/domain/next.ts`: `/reset-password`, else `safeNext(client)`, else Home), so `/\host` no longer passes. `app/not-found.tsx` is the GROS empty state "Page not found" (was "Nothing is pinned here."), and `app/error.tsx` the GROS error card "Page did not open" using Next 16's `retry`.
 - UI-AUDc (2026-11-24): **a segment's and a list's page are GROS pages under Audiences** (owner request of 24 November: nothing he clicks opens the old design). New addresses `/audiences/segments/[segmentId]` and `/audiences/lists/[listId]` (`app/(gros)/audiences/…`, on `AppPage` with Audiences current, the name as the title, Back to Audiences on top; loading, error, and `app/(gros)/audiences/not-found.tsx` for an id Klaviyo does not have). The old `/segments/:id` and `/lists/:id` pages (old AppShell and `components/ui/detail-page`) are deleted; `next.config.ts` redirects both addresses there permanently (308, the query kept), so `proxy.ts` no longer matches them and the old sidebar no longer maps them to Home. The facts come from the same Klaviyo reader (`features/audiences/detail.ts`, pure `segmentView`/`listView`): size, rules in words or how people join, starred and kept up to date, created and last changed in the brand's timezone, the Klaviyo ID, and the campaigns (sends to it or leaves it out) and flows (starts when someone joins) that use it, by name with no link (their pages are still old). Klaviyo's raw attributes and JSON definition (the old Advanced details) are not shown. Not connected, a key that stopped working and an unreadable Klaviyo read the same as on Audiences (`audiencesProblem` in `features/audiences/read-model.ts`, `AudiencesProblemCard` in `features/audiences/screen.tsx`). **Shared contract:** Audiences' Connect Klaviyo and Reconnect open `/settings#klaviyo`: the Settings Klaviyo card's title has `id="klaviyo"` (as `#support`); keep it when that card changes. `/connections` itself is unchanged.
+
+GROS-BLOCKS-005: Templates categories are stored independently of the renderer’s safe section-kind/family enums. The existing `library_blocks` geometry, fingerprint, source and quality gates remain the customer reuse contract. The admin crawl snapshots archived, non-removed email sources; current Observer approval gates each worker batch. Existing assets, blueprint and blocks jobs accept a targeted subject for this coordinator. Browser/cron requests share a four-minute coordinator lease; platform leases still guard each email stage. No new AI feature or prompt is introduced. Additive migration 090147 is allocated on the current main baseline; recheck at merge.
 
 ## Migration allocation
 
@@ -6121,6 +6130,17 @@ POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658
 - A single 1.8-second line movement indicates pending work. Reduced motion keeps the indicator stationary. No artificial wait, percentages, new dependency or network request is introduced. The current direction supersedes LOAD-002 artwork in DESIGN_RULES.md.
 - Verification: all 63 shared shell/loading checks passed. TypeScript, scoped lint and hosted checks follow; live review remains pending publication.
 
+### 2026-12-10 — POP-STUDIO-004 — Original popup previews and chat tools
+
+- Status: review. Branch: `codex/popup-chat-and-original-previews`. The library now shows the uploaded design without the reveal/questions special case that rebuilt it as a generic Sample brand popup. Preserves original words, images and colours within the existing sanitized, script-free reference frame. Brand drafts use larger visual cards; templates have a full-size original preview. Brand generation and source/version pinning remain unchanged.
+- Removed Edit details. Chat keeps its conversation and unfinished request across tools, with focused text, photo/logo, approved-offer, brand-style and signup setup cards. Image requests open a library/link picker without paid inference; photo/logo selections update the actual draft/preview. Existing question, consent, list, typography, teaser and publishing controls remain reachable.
+- Display defaults to Automatic, retains explicit saved Manual selections, and hides timing/device/page inputs until Manual is selected. Mode changes preserve existing rules and cost no AI. Separate Optimize proposes selected real-photo/headline/button/timing alternatives, compares against the current draft, and requires explicit application. Stale alternatives cannot overwrite newer edits. No live visitor assignment, experiment measurement or continuous learning is implemented or claimed.
+- New `popup-optimization-preview` prompt is registered in the editable admin inventory, guide and owner-facing error label; execution uses the existing versioned agent runtime and budget ledger. Server validation enforces selected areas independently of editable prompts; asset provenance, numeric bounds, consent, offers, list/origin authorization and publication review remain enforced. No schema, dependency, provider-lock or production setting change.
+- Verification: 181 focused popup/prompt-inventory tests pass, scoped TypeScript covering changed modules and their imported graph passes, and touched-file lint/format/diff checks pass. Full repository TypeScript and the broad local suite exceeded local memory; the broad attempt also hit an unrelated pathological-HTML timeout before termination. Do not report the full suite or production build as passed. Hosted full verify and browser checks remain required. A saved HTML design review was rendered from the actual editor/gallery components with synthetic data; it is a visual review, not the deployed application.
+- Release blocked: automatic approval review rejected the GitHub push to `raman-cmyk/grey-retention`, citing missing explicit authorization to publish code to that destination. No alternate publication route was attempted; no PR, production deployment, real form publication, visitor subscription or paid-model call occurred. Current source is committed locally. The owner must authorize push/release before hosted validation and deployment. Browser host restrictions also prevented opening the saved review through chatgpt.com; no alternative browser route was attempted.
+
+POP-STUDIO-004 release authorization: the owner explicitly approved pushing this prepared change to `raman-cmyk/grey-retention`, then merging and deploying the popup redesign after release checks pass. The earlier publication block is resolved by this authorization. No live form publication, customer signup or paid-model test is included. Hosted validation and production visual verification follow.
+
 ### 2026-12-10 — AUD-ACTIONS-002 — Segment campaign actions and list cleanup
 
 - Owner requested a user-friendly segments page with Find campaign / Create campaign actions and suppression to help reduce Klaviyo billing. Branch: `codex/segment-campaign-actions`. Owns the audience workspace and intent resolver, narrow campaign-route/planner/finder integration, styles, tests and these task notes.
@@ -6131,6 +6151,13 @@ POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658
 - Deployment remains pending explicit owner authorization, as required by AGENTS.md.
 
 AUD-ACTIONS-002 final interaction refinement: removed the extra acknowledgement checkbox before opening Klaviyo. The handoff itself is read-only; Klaviyo provides the actual suppression confirmation. Sample/non-owner restrictions, impact summary and final-review guidance remain.
+
+### 2026-12-10 — GROS-BLOCKS-005 — Growing reusable section library
+
+- Status: review. Branch: codex/crawl-section-library. Admin Crawl snapshots every eligible archived email and advances the existing asset, blueprint and geometry-block pipeline without waiting for a separate screenshot job. Runs, pause/resume, coordinator leases and per-email retry jobs survive page closure; active batches chain bounded requests, and the existing scheduler recovers only explicitly requested runs without a new idle workflow. A second tab cannot launch a second browser for the same active crawl.
+- Categories grow independently of the twenty legacy renderer families. Controlled semantic labels and measured structural fallback categories are discovered automatically; the super admin can create/move a category, with revision checks and manual labels preserved. Native grouped dropdowns, server search and pagination replace the static twenty-type table. Cards show current-approved original section examples for admin review and a separately rendered reusable sample. Customer reuse still reads the existing stripped geometry library with the established curation, tenant, retirement and quality checks.
+- Migration: 20260914090147_library_crawl.sql, additive tables/RLS, narrowly granted admin/worker commands, category trigger, catalog read. Local typed RPC overlay until generated schema catches up. Narrow Next tracing includes package the existing Chromium runtime in the two crawl handlers; no dependency added. No AI, mailbox poll, provider setup, draft push or send is called. Customer drag-and-drop assembly is future work; this delivers its reusable source library.
+- Verification: 93 scoped checks passed (category discovery beyond twenty types, existing dedupe and quality checks, source approval denial/withdrawal, targeted stages, retry hand-back and time-budget release). Database/RLS cases, HTTP authorization and UI interaction tests plus full hosted checks and live crawl proof follow before release.
 
 ### 2026-12-10 — AUD-HOME-001 — List cleanup on Home
 

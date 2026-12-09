@@ -2,21 +2,15 @@
 
 import type { Route } from 'next'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { Expand, X } from 'lucide-react'
 import { Button } from '@/components/gros/button'
-import { Card } from '@/components/gros/card'
-import { cn } from '@/lib/utils'
+import styles from './gallery.module.css'
 import { chooseStyle } from './actions'
 import { Answer } from './controls'
-import { PreviewThumb } from './preview-frame'
+import { PreviewFrame, PreviewThumb } from './preview-frame'
 
-/**
- * POP-001: Popups in the brand workspace. Two things only: the brand's own
- * popups (a picture, the name, one state word and three numbers; the row
- * opens the editor) and the styles (a picture of each in the brand's own
- * colours and its name, with one button, Use). Choosing a style makes the
- * popup in the brand's look and opens its editor.
- */
+/** Brand drafts and original, unbranded template references are separate collections. */
 
 export type PopupRow = {
   id: string
@@ -111,6 +105,7 @@ export function PopupsScreen({
   const [answer, setAnswer] = useState<{ error?: string; message?: string }>({})
   const [pending, start] = useTransition()
   const [choosing, setChoosing] = useState<string | null>(null)
+  const [preview, setPreview] = useState<GalleryItem | null>(null)
   const [goal, setGoal] = useState<Goal | 'all'>('all')
   const byGoal = useMemo(
     () => new Map(gallery.map((g) => [g.id, goalsOf(g)] as const)),
@@ -141,112 +136,108 @@ export function PopupsScreen({
     })
   }
   return (
-    <>
+    <div className={styles.gallery}>
       {popups.length ? (
-        <Card>
-          <h2 className="type-heading">Your popups</h2>
-          <ul
-            aria-label="Your popups"
-            className="gros-rows mt-[var(--space-5)] flex flex-col"
-          >
+        <section aria-labelledby="your-popups-title">
+          <div className={styles.heading}>
+            <h2 id="your-popups-title">Your popups</h2>
+          </div>
+          <ul aria-label="Your popups" className={styles.ownGrid}>
             {popups.map((p) => {
-              const word = stateWord(p.state)
               const n = rowNumbers(p.counts)
-              const picture = p.preview
               return (
                 <li key={p.id}>
                   <Link
                     href={`/popups/${p.id}` as Route}
-                    className="gros-row flex flex-wrap items-center rounded-[var(--radius-md)] hover:bg-[var(--mist)]"
+                    className={styles.ownCard}
                   >
-                    {picture ? (
+                    {p.preview ? (
                       <PreviewThumb
-                        document={picture}
+                        document={p.preview}
                         title={`${p.name} preview`}
-                        height={84}
-                        className="w-[126px] shrink-0"
+                        height={210}
+                        className={styles.ownPicture}
                       />
                     ) : (
-                      <span
-                        aria-hidden
-                        className="h-[84px] w-[126px] shrink-0 rounded-[var(--radius-md)] bg-[var(--mist)]"
-                      />
+                      <div className="h-[210px] bg-[var(--mist)]" />
                     )}
-                    <span className="gros-row-words flex flex-1 flex-col gap-[var(--space-1)]">
-                      <span className="type-body-strong break-words">
-                        {p.name}
-                      </span>
-                      <span
-                        title={p.state}
-                        className={cn(
-                          'type-caption',
-                          word === 'Live'
-                            ? 'text-[var(--forest)]'
-                            : 'text-[var(--stone)]'
-                        )}
-                      >
-                        {word}
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 gap-[var(--space-8)]">
-                      <Figure value={n.views} label="views" />
-                      <Figure value={n.signups} label="sign-ups" />
-                      <Figure value={n.rate} label="rate" />
-                    </span>
+                    <div className={styles.ownBody}>
+                      <div className={styles.name}>
+                        <strong>{p.name}</strong>
+                        <span className={styles.state} title={p.state}>
+                          {stateWord(p.state)}
+                        </span>
+                      </div>
+                      <div className={styles.stats}>
+                        <span>
+                          <b>{n.views}</b> views
+                        </span>
+                        <span>
+                          <b>{n.signups}</b> sign-ups
+                        </span>
+                        <span>
+                          <b>{n.rate}</b> rate
+                        </span>
+                      </div>
+                    </div>
                   </Link>
                 </li>
               )
             })}
           </ul>
-        </Card>
+        </section>
       ) : null}
-
-      <Card>
-        <h2 className="type-heading">Popup library</h2>
+      <section aria-labelledby="popup-library-title">
+        <div className={styles.heading}>
+          <h2 id="popup-library-title">Popup library</h2>
+          {gallery.length >= chipsFrom ? (
+            <div
+              role="group"
+              aria-label="Browse by goal"
+              className={styles.filters}
+            >
+              {chips.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={goal === c.id}
+                  onClick={() => setGoal(c.id)}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
         <Answer error={answer.error} message={answer.message} />
-        {gallery.length >= chipsFrom ? (
-          <div
-            role="group"
-            aria-label="Browse by goal"
-            className="mt-[var(--space-4)] flex flex-wrap gap-[var(--space-2)]"
-          >
-            {chips.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                aria-pressed={goal === c.id}
-                onClick={() => setGoal(c.id)}
-                className={cn(
-                  'type-label h-[var(--control-sm)] cursor-pointer rounded-[var(--radius-pill)] px-[var(--space-4)]',
-                  goal === c.id
-                    ? 'bg-[var(--forest)] text-[var(--white)]'
-                    : 'bg-[var(--mist)] text-[var(--ink)]'
-                )}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {gallery.length === 0 ? (
-          <p className="type-body mt-[var(--space-4)] text-[var(--stone)]">
-            No styles yet.
-          </p>
+        {!gallery.length ? (
+          <p className="type-body text-[var(--stone)]">No styles yet.</p>
         ) : (
-          <ul
-            className="mt-[var(--space-5)] grid grid-cols-1 gap-x-[var(--space-5)] gap-y-[var(--space-7)] md:grid-cols-2 xl:grid-cols-3"
-            aria-label="Popup styles"
-          >
+          <ul className={styles.templateGrid} aria-label="Popup styles">
             {shown.map((g) => (
-              <li key={g.id} className="flex flex-col gap-[var(--space-3)]">
-                <PreviewThumb
-                  document={g.preview}
-                  title={`${g.title} preview`}
-                />
-                <div className="flex items-center justify-between gap-[var(--space-3)]">
-                  <h3 className="type-body-strong min-w-0 break-words">
-                    {g.title}
-                  </h3>
+              <li key={g.id} className={styles.template}>
+                <button
+                  type="button"
+                  className={styles.templatePreview}
+                  aria-label={`Preview template: ${g.title}`}
+                  onClick={() => setPreview(g)}
+                >
+                  <PreviewThumb
+                    document={g.preview}
+                    title={`${g.title} preview`}
+                    height={300}
+                    viewportWidth={700}
+                  />
+                  <span>
+                    <Expand size={14} />
+                    Preview
+                  </span>
+                </button>
+                <div className={styles.templateInfo}>
+                  <div>
+                    <h3>{g.title}</h3>
+                    {g.category ? <p>{g.category}</p> : null}
+                  </div>
                   {canEdit ? (
                     <Button
                       size="row"
@@ -263,17 +254,76 @@ export function PopupsScreen({
             ))}
           </ul>
         )}
-      </Card>
-    </>
+      </section>
+      {preview ? (
+        <TemplatePreview
+          item={preview}
+          canEdit={canEdit}
+          pending={pending}
+          onClose={() => setPreview(null)}
+          onUse={() => use(preview.id, preview.version)}
+        />
+      ) : null}
+    </div>
   )
 }
 
-/** One number of a row with its one-word label under it. */
-function Figure({ value, label }: { value: string; label: string }) {
+function TemplatePreview({
+  item,
+  canEdit,
+  pending,
+  onClose,
+  onUse
+}: {
+  item: GalleryItem
+  canEdit: boolean
+  pending: boolean
+  onClose: () => void
+  onUse: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
   return (
-    <span className="flex min-w-[64px] flex-col items-end">
-      <span className="type-body-strong tabular-nums">{value}</span>
-      <span className="type-caption text-[var(--stone)]">{label}</span>
-    </span>
+    <dialog
+      ref={dialog}
+      className={styles.previewDialog}
+      aria-labelledby="popup-template-preview-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!pending) onClose()
+      }}
+    >
+      <div className={styles.previewHead}>
+        <h2 id="popup-template-preview-title">{item.title}</h2>
+        <div>
+          {canEdit ? (
+            <Button
+              size="row"
+              label={pending ? 'Generating…' : 'Use for my brand'}
+              disabled={pending}
+              onClick={onUse}
+            />
+          ) : null}
+          <button
+            type="button"
+            className={styles.close}
+            aria-label="Close template preview"
+            disabled={pending}
+            onClick={onClose}
+          >
+            <X size={20} />
+          </button>
+        </div>
+      </div>
+      <div className={styles.previewBody}>
+        <PreviewFrame
+          document={item.preview}
+          title={`${item.title} original template`}
+          fit
+        />
+      </div>
+    </dialog>
   )
 }

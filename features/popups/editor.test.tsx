@@ -45,7 +45,10 @@ const view = () =>
     listsAreSample: true,
     listsError: null,
     fonts: [],
-    photos: [],
+    photos: [
+      { url: 'https://meadow.example/a.jpg', alt: 'Product A' },
+      { url: 'https://meadow.example/b.jpg', alt: 'Product B' }
+    ],
     stateWords: 'Draft',
     counts: 'No visits recorded yet',
     canEdit: true
@@ -81,7 +84,7 @@ describe('popup studio', () => {
     expect(
       screen.getByRole('button', { name: 'Reveal your reward' })
     ).toBeVisible()
-    fireEvent.click(screen.getByRole('tab', { name: 'Edit details' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
     expect(screen.getByLabelText('Teaser text')).toBeVisible()
     fireEvent.change(screen.getByLabelText('Teaser text'), {
       target: { value: 'Open my offer' }
@@ -134,7 +137,100 @@ describe('popup studio', () => {
     expect(
       screen.queryByRole('button', { name: 'Review & publish' })
     ).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'Edit details' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
     expect(screen.getByLabelText('Question 1')).toBeDisabled()
+  })
+})
+
+describe('popup chat tools and optimization', () => {
+  it('opens an image picker from chat, changes the actual preview, and keeps chat when switching tabs', () => {
+    render(<PopupEditor view={view()} />)
+    fireEvent.change(screen.getByLabelText('Describe a popup change'), {
+      target: { value: 'Change the photo' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
+    expect(mocks.edit).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole('dialog', { name: 'Choose an image' })
+    ).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Use image 2: Product B' })
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(
+      screen.getByTitle('Welcome popup preview').getAttribute('srcdoc')
+    ).toContain('https://meadow.example/b.jpg')
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    expect(screen.getByRole('radio', { name: 'Automatic' })).toBeChecked()
+    expect(
+      screen.queryByRole('spinbutton', { name: 'Shows after (seconds)' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Manual' }))
+    expect(
+      screen.getByRole('spinbutton', { name: 'Shows after (seconds)' })
+    ).toBeVisible()
+    fireEvent.change(
+      screen.getByRole('spinbutton', { name: 'Shows after (seconds)' }),
+      { target: { value: '15' } }
+    )
+    fireEvent.click(screen.getByRole('radio', { name: 'Automatic' }))
+    expect(screen.getByText('15 seconds')).toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: 'Make changes' }))
+    expect(screen.getByText('Change the photo')).toBeVisible()
+    expect(screen.getByAltText('Current popup picture')).toHaveAttribute(
+      'src',
+      'https://meadow.example/b.jpg'
+    )
+  })
+  it('compares an AI alternative without changing the draft until explicitly applied', async () => {
+    const data = view()
+    mocks.edit.mockResolvedValue({
+      content: {
+        ...data.popup.content,
+        values: { ...data.popup.content.values, heading: 'A better headline' }
+      },
+      message: 'Try this shorter headline.'
+    })
+    render(<PopupEditor view={data} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Optimize' }))
+    expect(screen.getByRole('checkbox', { name: 'Buttons' })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Create alternative' }))
+    expect(
+      await screen.findByRole('button', { name: 'Use this version' })
+    ).toBeVisible()
+    expect(mocks.edit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        intent: 'optimize',
+        areas: ['image', 'headline', 'cta', 'timing']
+      })
+    )
+    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Current' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Alternative' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Use this version' }))
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+  })
+  it('rejects stale alternatives after another edit', async () => {
+    const data = view()
+    mocks.edit.mockResolvedValue({
+      content: {
+        ...data.popup.content,
+        values: { ...data.popup.content.values, heading: 'Alternative' }
+      }
+    })
+    render(<PopupEditor view={data} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Optimize' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create alternative' }))
+    await screen.findByRole('button', { name: 'Use this version' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Make changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
+    fireEvent.change(screen.getByLabelText('Headline', { exact: true }), {
+      target: { value: 'My own headline' }
+    })
+    fireEvent.click(screen.getByRole('tab', { name: 'Optimize' }))
+    expect(
+      screen.queryByRole('button', { name: 'Use this version' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByText(/Create a fresh alternative/)).toBeVisible()
   })
 })

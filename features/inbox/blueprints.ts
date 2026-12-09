@@ -18,8 +18,8 @@ type Db = SupabaseClient<Database>
 
 /**
  * DES-ENGINE-002: the blueprint browser job's side in the app. A server
- * function cannot run Chromium, so the scheduled browser job (GitHub
- * Actions, `scripts/inbox-blueprints.mjs`) asks for one Inspiration email
+ * job and the bounded admin crawl share this interface. The scheduled
+ * browser (`scripts/inbox-blueprints.mjs`) asks for one Inspiration email
  * at a time (`blueprintJobs`: its marked HTML and stored pictures as
  * short-lived signed links, nothing else), measures it in the locked
  * browser and reports the blueprint, pictures and links already dropped;
@@ -84,13 +84,15 @@ export async function blueprintsWaiting(db: Db) {
  */
 export async function blueprintJobs(
   db: Db,
-  engine: string | null
+  engine: string | null,
+  subject?: string
 ): Promise<{ jobs: BlueprintJob[]; skew: boolean }> {
   if (engine !== ENGINE_VERSION) return { jobs: [], skew: true }
   const jobs: BlueprintJob[] = []
   for (let i = 0; i < blueprintLimits.perCall; i++) {
     const claimed = await db.rpc('claim_platform_job', {
-      kinds: ['inbox.blueprint']
+      kinds: ['inbox.blueprint'],
+      ...(subject ? { subject } : {})
     })
     if (claimed.error) throw claimed.error
     const job = (claimed.data as unknown as Lease[] | null)?.[0]

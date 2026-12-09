@@ -18,12 +18,12 @@ import type {
   KlaviyoDetailView,
   MetricDetail
 } from './detail'
-import { resultsHref } from './hrefs'
+import { campaignsHref } from './hrefs'
 
 /**
  * The pages of Klaviyo's own campaigns, flows, flow emails and metrics
  * (UI-KLV) on the GROS components. They read what Klaviyo did, so the
- * bar's Results item stays current and Back to Results (or Back to the
+ * bar's Campaigns item stays current and Back to Campaigns (or Back to the
  * flow) leads back. No commands: changes are made in Klaviyo.
  */
 type Shown<T> = Exclude<KlaviyoDetailView<T>, { state: 'not_found' }>
@@ -403,10 +403,10 @@ export function MetricScreen({ view, owner, href }: Page<MetricDetail>) {
   )
 }
 
-/** The page: Results current in the bar, and the way back on top. */
+/** The page: Campaigns current in the bar, and the way back on top. */
 function Frame({
   title,
-  back = { href: resultsHref, label: 'Back to Results' },
+  back = { href: campaignsHref, label: 'Back to Campaigns' },
   hideHeading = false,
   children
 }: {
@@ -416,7 +416,7 @@ function Frame({
   children: ReactNode
 }) {
   return (
-    <AppPage current="results" title={title} hideHeading={hideHeading}>
+    <AppPage current="plan" title={title} hideHeading={hideHeading}>
       <div>
         <ButtonLink href={back.href} label={back.label} kind="quiet" />
       </div>

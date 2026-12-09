@@ -60,8 +60,9 @@ const oldClientPages: [source: string, destination: string][] = [
   ['/campaigns/:campaignId', '/plan/draft/:campaignId'],
   // The Klaviyo key is on Settings.
   ['/connections', '/settings?section=connections'],
-  // Results replaces "Results & learning".
-  ['/reports', '/results'],
+  // The standalone Results page is retired.
+  ['/results', '/plan'],
+  ['/reports', '/plan'],
   // Following brands and their emails are on Inspiration.
   ['/competitor-agent', '/inspiration'],
   ['/competitor-agent/:subscriptionId', '/inspiration'],
@@ -118,6 +119,8 @@ const nextConfig: NextConfig = {
     [
       '/api/v1/reference-campaigns',
       '/api/internal/reference-campaigns',
+      '/api/v1/admin/library-crawl',
+      '/api/internal/library-crawl',
       '/api/v1/gros/**',
       '/gros'
     ].map((route) => [route, captureRuntimeFiles])

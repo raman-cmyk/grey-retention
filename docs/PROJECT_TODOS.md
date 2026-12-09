@@ -6,6 +6,7 @@
 
 - 10 Dec 2026 (GROS-REPLICA-007, approved live recovery): use available AI connections to finish a real selected-reference design; verify the rendered artifact in the dedicated modal, and save the internal draft within the existing spending cap. The proposed cap increase was rejected and was not applied. No scheduling/sending.
 
+- 10 Dec 2026 (approved, GROS-BLOCKS-005, in progress): expand Templates into a categorized reusable section library. Admin Crawl processes all collected eligible emails, deduplicates layouts and discovers categories beyond the fixed renderer families. Preserve structure for future customer block assembly; show actual progress and concise controls.
 - 9 Dec 2026 (GROS-REPLICA-006, approved live trial): keep the saved reference layout and use the copy/edit model for its bounded correction pass; verify a real rendered branded draft before reporting success.
 
 - 9 Dec 2026 (approved, POP-STUDIO-003, in progress): major Alia-informed popup editor redesign; rename Ask GROS to Make changes; display settings offer Let AI optimize and Manual control. AI chooses validated draft settings on request; continuous visitor-level learning is not present in the current runtime.
@@ -315,6 +316,10 @@ Owner decision: replace the long popup settings form with a preview-first worksp
 ### 9 December 2026 — Include prompts in every AI feature
 
 Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.
+
+### 10 December 2026 — Popup previews and chat tools (POP-STUDIO-004)
+
+Approved: show the uploaded template's original design in the library even when it has another brand's identity; use large visual cards for the brand's drafts; remove Edit details and put focused text, photo, offer, brand-style and signup tools inside chat. Automatic display is the default; Manual exposes timing, devices and page rules. Keep AI optimization separate and cover pictures, headlines, buttons and timing. Implemented preview comparisons remain explicitly separate from live visitor A/B assignment and measurement, which the current publishing backend does not support. Do not claim continuous testing is active. Verification and release status are in BUILD_LEDGER.md.
 
 ### AUD-ACTIONS-002 — Segment actions (owner request, 10 December 2026)
 

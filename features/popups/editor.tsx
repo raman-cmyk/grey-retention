@@ -12,7 +12,11 @@ import {
   Check,
   HelpCircle
 } from 'lucide-react'
-import { PopupChat } from './editor-chat'
+import { PopupChat, type PopupChatHandle, type ChatTool } from './editor-chat'
+import { ChatPhotoPicker } from './chat-photo-picker'
+import { PopupOptimization } from './editor-optimization'
+import { OfferChooser } from './offer-chooser'
+import { TextArea } from './controls'
 import { AdvancedSection } from './editor-advanced'
 import { StepSettings, DisplaySettings } from './editor-settings'
 import { PublishReview } from './publish-review'
@@ -36,14 +40,7 @@ import { PreviewFrame } from './preview-frame'
 import type { SlotKey } from './slots'
 import type { EditorSectionProps } from './ui-field'
 
-/**
- * POP-001: the owner's popup editor. One bar at the top: the name, one
- * state word, what stops it going live (one line), the Live switch, Save
- * and a small menu (Duplicate, Archive, Reset to brand style); three
- * numbers under it. Then the preview, large, with the few fields that
- * matter beside it; everything else folds under Advanced. The Live switch
- * saves and publishes (the popup goes to Klaviyo as a form); off pauses it.
- */
+/** Preview-first popup studio with contextual chat tools and explicit draft publication. */
 
 const lines = (s: string) =>
   s
@@ -76,12 +73,34 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
   const [include, setInclude] = useState(content.display.include.join('\n'))
   const [exclude, setExclude] = useState(content.display.exclude.join('\n'))
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [styleOpen, setStyleOpen] = useState(false)
+  const [styleOpen, setStyleOpen] = useState(true)
   const reveal = template.compiled.interaction.kind === 'reveal'
   const [step, setStep] = useState<
     'teaser' | 'game' | 'ask' | 'signup' | 'success'
   >(reveal ? 'game' : content.questions.length ? 'ask' : 'signup')
-  const [panel, setPanel] = useState<'chat' | 'settings' | 'display'>('chat')
+  const [panel, setPanel] = useState<'chat' | 'display' | 'optimize'>('chat')
+  const chat = useRef<PopupChatHandle>(null)
+  const [alternative, setAlternative] = useState<{
+    content: PopupContent
+    base: string
+  } | null>(null)
+  const draftContent = useMemo(
+    () => ({
+      ...content,
+      origins: lines(origins),
+      display: {
+        ...content.display,
+        include: lines(include),
+        exclude: lines(exclude)
+      }
+    }),
+    [content, origins, include, exclude]
+  )
+  const showingAlternative =
+    panel === 'optimize' && alternative?.base === JSON.stringify(draftContent)
+  const previewContent = showingAlternative
+    ? alternative!.content
+    : draftContent
   const [review, setReview] = useState(false)
   const readOnly = !view.canEdit || popup.status === 'archived'
   const word = stateWord(view.stateWords)
@@ -89,11 +108,11 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
 
   const doc = useMemo(
     () =>
-      buildPopup(template.compiled, content, {
+      buildPopup(template.compiled, previewContent, {
         brandName: view.brandName,
         mode: 'preview'
       }).document,
-    [template.compiled, content, view.brandName]
+    [template.compiled, previewContent, view.brandName]
   )
 
   const change = (next: PopupContent) => {
@@ -124,15 +143,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
     readOnly: readOnly || pending
   }
 
-  const withLists = (): PopupContent => ({
-    ...content,
-    origins: lines(origins),
-    display: {
-      ...content.display,
-      include: lines(include),
-      exclude: lines(exclude)
-    }
-  })
+  const withLists = (): PopupContent => draftContent
 
   // What stops going live, from what is on screen now.
   const approved = useMemo(
@@ -336,7 +347,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
             role="tablist"
             aria-label="Editor tools"
           >
-            {(['chat', 'settings', 'display'] as const).map((id) => (
+            {(['chat', 'display', 'optimize'] as const).map((id) => (
               <button
                 key={id}
                 type="button"
@@ -347,7 +358,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                 tabIndex={panel === id ? 0 : -1}
                 onClick={() => setPanel(id)}
                 onKeyDown={(e) => {
-                  const ids = ['chat', 'settings', 'display'] as const
+                  const ids = ['chat', 'display', 'optimize'] as const
                   if (
                     !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)
                   )
@@ -369,9 +380,9 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
               >
                 {id === 'chat'
                   ? 'Make changes'
-                  : id === 'settings'
-                    ? 'Edit details'
-                    : 'Display'}
+                  : id === 'display'
+                    ? 'Display'
+                    : 'Optimize'}
               </button>
             ))}
           </div>
@@ -381,8 +392,9 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
             role="tabpanel"
             aria-labelledby={`popup-tool-${panel}`}
           >
-            {panel === 'chat' ? (
+            <div className={styles.chatPanel} hidden={panel !== 'chat'}>
               <PopupChat
+                ref={chat}
                 id={popup.id}
                 revision={revision}
                 content={withLists()}
@@ -394,37 +406,73 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                   setInclude(next.display.include.join('\n'))
                   setExclude(next.display.exclude.join('\n'))
                 }}
+                renderTool={(tool: ChatTool) =>
+                  tool === 'photo' ? (
+                    <ChatPhotoPicker
+                      content={content}
+                      view={view}
+                      disabled={readOnly || pending}
+                      onChange={change}
+                    />
+                  ) : tool === 'offer' ? (
+                    <div className={styles.inlineSettings}>
+                      <OfferChooser
+                        codes={view.codes}
+                        maxDiscountPercent={view.maxDiscountPercent}
+                        value={content.offer}
+                        onChange={(offer) => change({ ...content, offer })}
+                        disabled={readOnly || pending}
+                        settingsHref="/settings"
+                      />
+                    </div>
+                  ) : tool === 'style' ? (
+                    <div className={styles.inlineSettings}>
+                      <AdvancedSection
+                        {...section}
+                        part="style"
+                        view={view}
+                        open={styleOpen}
+                        setOpen={setStyleOpen}
+                        origins={origins}
+                        setOrigins={touched(setOrigins)}
+                        include={include}
+                        setInclude={touched(setInclude)}
+                        exclude={exclude}
+                        setExclude={touched(setExclude)}
+                        revision={revision}
+                        dirty={dirty}
+                        pending={pending}
+                        say={(a) => start(async () => setAnswer(await a))}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <StepSettings
+                        {...section}
+                        step={tool === 'setup' ? 'signup' : step}
+                        view={view}
+                        name={name}
+                        setName={touched(setName)}
+                      />
+                      {tool === 'setup' ? (
+                        <div className={styles.inlineSettings}>
+                          <TextArea
+                            label="Websites allowed to show it (one per line)"
+                            rows={2}
+                            value={origins}
+                            disabled={readOnly || pending}
+                            onChange={(e) =>
+                              touched(setOrigins)(e.target.value)
+                            }
+                          />
+                        </div>
+                      ) : null}
+                    </>
+                  )
+                }
               />
-            ) : panel === 'settings' ? (
-              <>
-                <StepSettings
-                  {...section}
-                  step={step}
-                  view={view}
-                  name={name}
-                  setName={touched(setName)}
-                />
-                <div className={styles.styleSettings}>
-                  <AdvancedSection
-                    {...section}
-                    part="style"
-                    view={view}
-                    open={styleOpen}
-                    setOpen={setStyleOpen}
-                    origins={origins}
-                    setOrigins={touched(setOrigins)}
-                    include={include}
-                    setInclude={touched(setInclude)}
-                    exclude={exclude}
-                    setExclude={touched(setExclude)}
-                    revision={revision}
-                    dirty={dirty}
-                    pending={pending}
-                    say={(a) => start(async () => setAnswer(await a))}
-                  />
-                </div>
-              </>
-            ) : (
+            </div>
+            <div hidden={panel !== 'display'}>
               <DisplaySettings
                 {...section}
                 view={view}
@@ -442,7 +490,19 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                 pending={pending}
                 say={(a) => start(async () => setAnswer(await a))}
               />
-            )}
+            </div>
+            <div hidden={panel !== 'optimize'}>
+              <PopupOptimization
+                id={popup.id}
+                revision={revision}
+                content={withLists()}
+                step={step}
+                disabled={readOnly || pending}
+                photos={view.photos.map((p) => p.url)}
+                onPreview={setAlternative}
+                onChange={change}
+              />
+            </div>
           </div>
         </aside>
         <section className={styles.visual} aria-label="Popup preview">
@@ -537,8 +597,8 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
               }}
             >
               <Settings2 size={13} />
-              {content.display.mode === 'ai'
-                ? 'AI display'
+              {(content.display.mode ?? 'ai') === 'ai'
+                ? 'Automatic display'
                 : `${content.display.delaySeconds}s delay`}
               <ChevronRight size={13} />
             </button>
@@ -550,8 +610,8 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
           type="button"
           className="type-caption self-start text-[var(--stone)] underline"
           onClick={() => {
-            setPanel('display')
-            setAdvancedOpen(true)
+            setPanel('chat')
+            chat.current?.openTool('setup')
           }}
         >
           {blockLine}

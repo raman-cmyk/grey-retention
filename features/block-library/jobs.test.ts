@@ -23,7 +23,7 @@ function fakeDb(o: {
   const calls: { fn: string; args: unknown }[] = []
   const rpc = vi.fn(async (fn: string, args?: unknown) => {
     calls.push({ fn, args })
-    if (fn === 'claim_library_blocks')
+    if (fn === 'claim_library_blocks' || fn === 'claim_platform_job')
       return { data: o.claim ?? [], error: null }
     if (fn === 'known_library_blocks')
       return o.knownError
@@ -39,6 +39,7 @@ function fakeDb(o: {
     const c: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'in']) c[m] = () => c
     c.maybeSingle = async () => ({ data, error: null })
+    c.single = async () => ({ data, error: null })
     return c
   }
   const from = vi.fn((table: string) =>
@@ -80,6 +81,21 @@ describe('the block job, the app side (DES-ENGINE-004)', () => {
       t: null,
       prints: [cutBlocks(twoAlike).blocks[0]!.fingerprint]
     })
+  })
+
+  it('targets the crawl email and renews its ordinary platform lease', async () => {
+    const { db, calls } = fakeDb({
+      claim: [{ id: job, subject_key: `inbox:${message}`, lease_token: lease }],
+      stored: twoAlike
+    })
+    const result = await blockJobs(db, ENGINE_VERSION, message)
+    expect(result.jobs).toHaveLength(1)
+    expect(calls[0]).toEqual({
+      fn: 'claim_platform_job',
+      args: { kinds: ['design.blocks'], subject: `inbox:${message}` }
+    })
+    expect(calls.some((c) => c.fn === 'renew_library_blocks')).toBe(true)
+    expect(calls.some((c) => c.fn === 'claim_library_blocks')).toBe(false)
   })
 
   it('records at once, with no drawing, a source whose structures the library has', async () => {
