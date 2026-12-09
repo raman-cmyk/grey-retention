@@ -339,3 +339,9 @@ Approved: show the uploaded template's original design in the library even when 
 ### 10 December 2026 — Weekly brand reads (BRAND-FRESH-002)
 
 Approved: read every brand source weekly, including products, with a manual refresh button on the Brand page. Existing push/deployment authorization applies. Implementation and release verification in progress.
+
+### BRAND-IMAGES-DRIVE — Add images from a folder
+
+- Owner requested adding more brand images by pasting a Drive link. Implemented on the review branch: public folder preview including subfolders, selection, bounded imports, bulk upload and private image gallery on Brand Images; 81 focused checks, TypeScript, lint and the production build pass. Hosted checks and production deployment remain pending. Private Drive OAuth and continuous sync are outside this first change.
+
+Owner explicitly approved deployment of this prepared feature; release checks and production verification are in progress.

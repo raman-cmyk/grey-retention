@@ -40,10 +40,7 @@ test('UC-01/02 private ZIP intake, replay, classification and owner correction p
   })
   await page.getByRole('button', { name: 'Import private assets' }).click()
   await expect(
-    page.getByText(
-      'Import persisted: 1 stored, 1 duplicates, 1 failed. Queue fixture classification; tags require owner review.',
-      { exact: true }
-    )
+    page.getByText('1 added · 1 already saved · 1 failed.', { exact: true })
   ).toBeVisible()
   await page.getByLabel('Brand image files or one ZIP').setInputFiles({
     name: 'original-synthetic-kit.zip',
@@ -52,10 +49,7 @@ test('UC-01/02 private ZIP intake, replay, classification and owner correction p
   })
   await page.getByRole('button', { name: 'Import private assets' }).click()
   await expect(
-    page.getByText(
-      'Import persisted: 0 stored, 2 duplicates, 1 failed. Queue fixture classification; tags require owner review.',
-      { exact: true }
-    )
+    page.getByText('0 added · 2 already saved · 1 failed.', { exact: true })
   ).toBeVisible()
   await page
     .getByRole('button', { name: 'Queue synthetic classification' })
@@ -128,4 +122,41 @@ test('UC-01/02 private ZIP intake, replay, classification and owner correction p
   await login(page, 'other')
   await page.goto('/brand/assets')
   await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0)
+})
+
+test('Brand Images opens Drive import and saves bulk uploads in the same gallery', async ({
+  page
+}, info) => {
+  await login(page)
+  await page.goto('/brand?tab=images')
+  await page.getByRole('button', { name: 'Add images', exact: true }).click()
+  const modal = page.getByRole('dialog', { name: 'Add images', exact: true })
+  await expect(modal.getByLabel('Google Drive folder link')).toBeVisible()
+  await modal
+    .getByLabel('Google Drive folder link')
+    .fill('https://example.com/not-drive')
+  await modal
+    .getByRole('button', { name: 'Preview images', exact: true })
+    .click()
+  await expect(modal.getByRole('alert')).toHaveText(
+    'Paste a Google Drive folder link.'
+  )
+  await modal.getByRole('button', { name: 'Upload files', exact: true }).click()
+  const name = `synthetic-detail-${info.project.name}-${Date.now()}.png`
+  await modal.getByLabel('Choose images or a ZIP').setInputFiles({
+    name,
+    mimeType: 'image/png',
+    buffer: fixtureGraphic(74, name)
+  })
+  await modal
+    .getByRole('button', { name: 'Upload images', exact: true })
+    .click()
+  await expect(
+    modal.getByText('1 added · 0 already saved · 0 failed.', { exact: true })
+  ).toBeVisible()
+  await modal.getByRole('button', { name: 'Done', exact: true }).click()
+  const gallery = page.getByRole('region', { name: 'Your images', exact: true })
+  await expect(gallery.getByRole('img', { name, exact: true })).toBeVisible()
+  await page.reload()
+  await expect(gallery.getByRole('img', { name, exact: true })).toBeVisible()
 })
