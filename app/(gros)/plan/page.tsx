@@ -1,3 +1,5 @@
+import { audiencesReadModel } from '@/features/audiences/read-model'
+import { resolveAudienceIntent } from '@/features/audiences/campaign-intent'
 import type { Metadata } from 'next'
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
@@ -26,11 +28,29 @@ export default async function CampaignPage({
     campaignPageData(context, params.month, mode.success),
     mode.success ? askReadModel(context, { chat: params.chat }) : null
   ])
+  const audienceKey = z.string().max(160).safeParse(params.audience)
+  const audienceView =
+    mode.success && audienceKey.success
+      ? await audiencesReadModel(context)
+      : null
+  const audience =
+    audienceKey.success && audienceView?.state === 'ready'
+      ? resolveAudienceIntent(
+          audienceView.insights,
+          audienceView.sample,
+          audienceKey.data
+        )
+      : null
   const picked = z.iso.date().safeParse(params.date)
   return (
     <CampaignScreen
       data={data}
       chat={chat}
+      audienceProblem={
+        params.audience !== undefined && !audience
+          ? 'This audience is no longer available. Go back to Audiences and choose it again.'
+          : undefined
+      }
       initial={
         mode.success
           ? {
@@ -38,6 +58,7 @@ export default async function CampaignPage({
               date: picked.success ? picked.data : data.today,
               purpose: purpose.success ? purpose.data : undefined,
               reference: reference.success ? reference.data : undefined,
+              audience: audience ?? undefined,
               chat: typeof params.chat === 'string' ? params.chat : undefined
             }
           : null

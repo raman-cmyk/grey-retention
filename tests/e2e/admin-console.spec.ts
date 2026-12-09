@@ -322,6 +322,10 @@ test('the super admin sees the email block library and retires a block', async (
       page.getByText('Back in use. Stores can get this block again.')
     ).toBeVisible()
   } else {
-    await expect(page.getByText(/No blocks here yet/)).toBeVisible()
+    await expect(
+      page.getByText('Crawl emails to collect reusable sections.', {
+        exact: true
+      })
+    ).toBeVisible()
   }
 })

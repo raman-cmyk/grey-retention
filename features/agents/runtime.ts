@@ -192,14 +192,56 @@ export async function runAgent<I, O>(
     const http = result.diagnostic?.match(/^([45][0-9]{2})(?: |$)/)?.[1]
     const category = result.diagnostic
       ?.split(' ')
-      .find((part) => ['schema_rejected', 'thinking_rejected'].includes(part))
+      .find((part) =>
+        [
+          'schema_rejected',
+          'thinking_rejected',
+          'invalid_json_schema',
+          'invalid_value',
+          'unsupported_parameter',
+          'unsupported_value',
+          'model_not_found',
+          'context_length_exceeded',
+          'invalid_request_error',
+          'malformed_json',
+          'no_output_text',
+          'usage_missing',
+          'unreadable_body',
+          'response_too_large',
+          'body_read',
+          'message_incomplete',
+          'incomplete:max_output_tokens',
+          'status:queued',
+          'status:in_progress',
+          'status:cancelled'
+        ].includes(part)
+      )
+    const parameter = result.diagnostic
+      ?.split(' ')
+      .find((part) =>
+        [
+          'param:model',
+          'param:reasoning',
+          'param:reasoning.effort',
+          'param:text.format',
+          'param:text.format.schema',
+          'param:text.format.strict',
+          'param:text.format.type',
+          'param:text.format.name',
+          'param:max_output_tokens',
+          'param:input',
+          'param:instructions',
+          'param:service_tier',
+          'param:temperature'
+        ].includes(part)
+      )
     const runId = await ctx.log.record({
       ...base,
       provider: null,
       model: null,
       costMicro: 0,
       verdict: 'failed',
-      detail: [result.code, http ? `http_${http}` : null, category]
+      detail: [result.code, http ? `http_${http}` : null, category, parameter]
         .filter(Boolean)
         .join(':'),
       output: null

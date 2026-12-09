@@ -1,5 +1,5 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Search } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { CampaignPreview } from './preview'
@@ -8,13 +8,15 @@ import { searchCampaignDesigns } from './design-search'
 import type { CampaignDesign, DesignSearchResult } from './design-model'
 
 export function DesignFinder({
-  choose
+  choose,
+  initialQuery = ''
 }: {
+  initialQuery?: string
   choose: (design: CampaignDesign) => void
 }) {
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [result, setResult] = useState<DesignSearchResult | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(Boolean(initialQuery))
   const request = useRef(0)
   async function search(value: string) {
     const current = ++request.current
@@ -33,6 +35,31 @@ export function DesignFinder({
       if (current === request.current) setBusy(false)
     }
   }
+  useEffect(() => {
+    if (!initialQuery) return
+    const current = ++request.current
+    let cancelled = false
+    void searchCampaignDesigns(initialQuery).then(
+      (next) => {
+        if (!cancelled && request.current === current) {
+          setResult(next)
+          setBusy(false)
+        }
+      },
+      () => {
+        if (!cancelled && request.current === current) {
+          setResult({
+            items: [],
+            error: 'Could not search your campaign library. Try again.'
+          })
+          setBusy(false)
+        }
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [initialQuery])
   return (
     <section
       className="campaign-section campaign-design-finder"
