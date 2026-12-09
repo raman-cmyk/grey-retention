@@ -140,6 +140,18 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/email-replica/agent.ts',
     'features/email-replica/run.ts'
   ),
+  'reference-email-repair': guide(
+    'After the reference designer saves a candidate that needs its one correction pass.',
+    [
+      'Saved complete candidate and validation findings',
+      'Reference screenshot and original section order',
+      'Current brand assets, exact links, palette, fonts, catalog facts and offers'
+    ],
+    'A complete corrected email artifact, preserving every section and all already-correct layout details.',
+    'Uses the configured copy/edit model rather than asking the planning model to reverse-engineer the email again. Archived source HTML is omitted; the full saved candidate and reference image remain. The same token, storage, copy, offer, asset and link checks apply. One repair only; an unknown response still requires explicit owner recovery.',
+    'features/email-replica/agent.ts',
+    'features/email-replica/run.ts'
+  ),
   copywriter: guide(
     'When a designed email needs copy, including a QA retry.',
     [
