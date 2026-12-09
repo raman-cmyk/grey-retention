@@ -285,12 +285,6 @@ function EmailsCard({
     niche: 'Your niche',
     picks: 'GROS best picks'
   }
-  const description =
-    selection.source === 'niche'
-      ? `Emails from brands${view.niche ? ` in ${view.niche}` : ' in your industry'}.`
-      : selection.source === 'picks'
-        ? 'Picked by our team, with a reason for each. Brands like yours come first.'
-        : null
   return (
     <section aria-label="Latest emails" className="flex flex-col gap-6">
       <div className="flex flex-col gap-5 rounded-[var(--radius-md)] bg-[var(--white)] p-6">
@@ -313,54 +307,32 @@ function EmailsCard({
           </nav>
           <BrandManagerTrigger />
         </div>
-        {description ? (
-          <p className="type-caption text-[var(--stone)]">{description}</p>
-        ) : null}
-        <BrowseFilters selection={selection} brands={view.brands} />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <nav
-            aria-label="Kind of email"
-            className="flex flex-wrap items-center gap-1"
-          >
-            {(['all', 'design', 'text'] as const).map((show) => (
-              <Link
-                key={show}
-                scroll={false}
-                href={choose(selection, { show })}
-                aria-current={show === selection.show ? 'true' : undefined}
-                className={buttonClasses(
-                  show === selection.show ? 'lime' : 'quiet',
-                  'row'
-                )}
-              >
-                {show === 'all' ? 'All' : show === 'design' ? 'Design' : 'Text'}
-              </Link>
-            ))}
-          </nav>
-          <div className="flex flex-wrap items-center gap-3">
-            {filtered ? (
-              <Link
-                scroll={false}
-                href={choose(selection, {
-                  show: 'all',
-                  brand: null,
-                  q: undefined
-                })}
-                className="type-caption text-[var(--forest)] underline underline-offset-4"
-              >
-                Clear filters
-              </Link>
-            ) : null}
-            {!unread ? (
-              <p role="status" className="type-caption text-[var(--stone)]">
-                {view.total === 1 ? '1 email' : `${view.total} emails`}
-                {selection.source !== 'picks' && view.total > 1
-                  ? ' · Newest first'
-                  : ''}
-              </p>
-            ) : null}
-          </div>
-        </div>
+        <BrowseFilters
+          selection={selection}
+          brands={view.brands}
+          formats={
+            <nav
+              aria-label="Kind of email"
+              className="inline-flex shrink-0 items-center rounded-full bg-[var(--mist)] p-0.5"
+            >
+              {(['all', 'design', 'text'] as const).map((show) => (
+                <Link
+                  key={show}
+                  scroll={false}
+                  href={choose(selection, { show })}
+                  aria-current={show === selection.show ? 'true' : undefined}
+                  className={`type-caption inline-flex min-h-11 items-center justify-center rounded-full px-4 focus-visible:outline-2 focus-visible:outline-offset-2 ${show === selection.show ? 'bg-[var(--forest)] text-white' : 'text-[var(--stone)] hover:text-[var(--ink)]'}`}
+                >
+                  {show === 'all'
+                    ? 'All'
+                    : show === 'design'
+                      ? 'Design'
+                      : 'Text'}
+                </Link>
+              ))}
+            </nav>
+          }
+        />
       </div>
       {unread ? (
         <div className="py-8">
@@ -521,17 +493,6 @@ function BrandSectionCard({
 }) {
   const { breakdown } = section
   const headingId = `brand-${section.domain.replace(/[^a-z0-9]/g, '-')}`
-  const facts = [
-    breakdown
-      ? `Last ${breakdown.windowDays} days · ${breakdown.emailsRead === 1 ? '1 email' : `${breakdown.emailsRead} emails`} read`
-      : '',
-    breakdown ? `Updated ${arrived(breakdown.writtenAt, timezone)}` : '',
-    breakdown
-      ? breakdown.source === 'ai'
-        ? 'Written by GROS'
-        : 'Written from the numbers'
-      : ''
-  ].filter(Boolean)
   return (
     <section
       aria-labelledby={headingId}
@@ -544,34 +505,38 @@ function BrandSectionCard({
           logo={section.logo}
         />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h3
               id={headingId}
               className="type-heading min-w-0 [overflow-wrap:anywhere]"
             >
-              {section.name}
+              {view.selection.brand === section.domain ? (
+                section.name
+              ) : (
+                <Link
+                  scroll={false}
+                  href={choose(view.selection, { brand: section.domain })}
+                  className="inline-flex min-h-11 items-center hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  {section.name}
+                </Link>
+              )}
             </h3>
             {section.sample ? (
               <span className="type-caption rounded-full bg-[var(--mist)] px-2 py-0.5">
                 Sample
               </span>
             ) : null}
+            <a
+              href={`https://${section.domain}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${section.domain} (opens in a new tab)`}
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-[var(--stone)] hover:bg-[var(--mist)] hover:text-[var(--forest)] focus-visible:outline-2"
+            >
+              <ArrowUpRight size={18} aria-hidden />
+            </a>
           </div>
-          <a
-            href={`https://${section.domain}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="type-caption inline-flex min-h-11 items-center gap-1 break-all text-[var(--forest)] underline underline-offset-4"
-          >
-            {section.domain}
-            <ArrowUpRight size={14} aria-hidden />
-            <span className="sr-only">(opens in a new tab)</span>
-          </a>
-          {facts.length ? (
-            <p className="type-caption text-[var(--stone)]">
-              {facts.join(' · ')}
-            </p>
-          ) : null}
         </div>
       </header>
       {section.total > 0 || breakdown ? (
@@ -592,27 +557,7 @@ function BrandSectionCard({
           <EmailGallery
             row={{
               label: `Latest emails from ${section.name}`,
-              caption: (
-                <span className="flex items-center gap-3">
-                  <span>
-                    {section.emails.length < section.total
-                      ? `Latest ${section.emails.length} of ${section.total} emails`
-                      : section.total === 1
-                        ? '1 email'
-                        : `${section.total} emails`}
-                    {' · Newest first'}
-                  </span>
-                  {section.emails.length < section.total ? (
-                    <Link
-                      scroll={false}
-                      href={choose(view.selection, { brand: section.domain })}
-                      className="text-[var(--forest)] underline underline-offset-4"
-                    >
-                      See all
-                    </Link>
-                  ) : null}
-                </span>
-              )
+              caption: null
             }}
             items={emails.map((email) => galleryItem(email, view, timezone))}
           />
