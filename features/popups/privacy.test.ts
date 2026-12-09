@@ -1,8 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
+const discovery = vi.hoisted(() => vi.fn())
+vi.mock('./privacy-discovery', () => ({ discoverPrivacyUrl: discovery }))
 import { brandPrivacyUrl } from './privacy'
+beforeEach(() => discovery.mockReset().mockResolvedValue(null))
 
 type Db = Parameters<typeof brandPrivacyUrl>[0]
 const domain = 'store.example'
@@ -46,6 +49,7 @@ describe('popup privacy-policy prefill', () => {
     expect(await brandPrivacyUrl(db, 'tenant-1', domain)).toBe(
       'https://store.example/legal/privacy-policy'
     )
+    expect(discovery).not.toHaveBeenCalled()
     expect(scopes.filter((s) => s.field === 'tenant_id')).toHaveLength(3)
     expect(
       scopes
@@ -119,5 +123,29 @@ describe('popup privacy-policy prefill', () => {
     expect(await brandPrivacyUrl(db, 'tenant-1', domain)).toBe(
       'https://store.example/privacy'
     )
+  })
+
+  it('discovers a missing policy for a store onboarded before capture existed', async () => {
+    discovery.mockResolvedValue('https://store.example/policies/privacy-policy')
+    expect(await brandPrivacyUrl(database().db, 'tenant-1', domain)).toBe(
+      'https://store.example/policies/privacy-policy'
+    )
+    expect(discovery).toHaveBeenCalledOnce()
+    expect(discovery).toHaveBeenCalledWith(domain)
+  })
+
+  it('still discovers when optional source reads fail', async () => {
+    discovery.mockResolvedValue('https://store.example/legal/privacy')
+    const { db } = database({
+      brand_findings: { data: null, error: { code: '42P01' } }
+    })
+    expect(await brandPrivacyUrl(db, 'tenant-1', domain)).toBe(
+      'https://store.example/legal/privacy'
+    )
+  })
+
+  it('rechecks the discovered destination against the current store', async () => {
+    discovery.mockResolvedValue('https://unrelated.example/privacy')
+    expect(await brandPrivacyUrl(database().db, 'tenant-1', domain)).toBeNull()
   })
 })
