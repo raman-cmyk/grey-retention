@@ -314,6 +314,10 @@ Owner decision: replace the long popup settings form with a preview-first worksp
 
 Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.
 
+### 10 December 2026 — Popup previews and chat tools (POP-STUDIO-004)
+
+Approved: show the uploaded template's original design in the library even when it has another brand's identity; use large visual cards for the brand's drafts; remove Edit details and put focused text, photo, offer, brand-style and signup tools inside chat. Automatic display is the default; Manual exposes timing, devices and page rules. Keep AI optimization separate and cover pictures, headlines, buttons and timing. Implemented preview comparisons remain explicitly separate from live visitor A/B assignment and measurement, which the current publishing backend does not support. Do not claim continuous testing is active. Verification and release status are in BUILD_LEDGER.md.
+
 ### AUD-ACTIONS-002 — Segment actions (owner request, 10 December 2026)
 
 - Approved: replace the explanatory segments page with easy Find campaign / Create campaign actions and cleanup to reduce Klaviyo active-profile costs.

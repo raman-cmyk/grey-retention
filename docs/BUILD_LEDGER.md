@@ -47,10 +47,11 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## Popup studio
 
-| Task           | Owner | Status      | Scope                                                                                                                |
-| -------------- | ----- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
-| POP-STUDIO-003 | Codex | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations. |
-| POP-STUDIO-002 | Codex | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness           |
+| Task           | Owner | Status      | Scope                                                                                                                   |
+| -------------- | ----- | ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| POP-STUDIO-004 | Codex | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews. |
+| POP-STUDIO-003 | Codex | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.    |
+| POP-STUDIO-002 | Codex | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness              |
 
 ## Page-title cleanup
 
@@ -6095,6 +6096,17 @@ POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658
 - Owner rejected the illustrated sci-fi loader and requested minimal, modern design. Removed the entire email-processing scene and replaced it with the existing 40px GROS mark, a 48px hairline activity track and one muted status line. The page canvas stays open; the shared member/admin/account coverage is preserved.
 - A single 1.8-second line movement indicates pending work. Reduced motion keeps the indicator stationary. No artificial wait, percentages, new dependency or network request is introduced. The current direction supersedes LOAD-002 artwork in DESIGN_RULES.md.
 - Verification: all 63 shared shell/loading checks passed. TypeScript, scoped lint and hosted checks follow; live review remains pending publication.
+
+### 2026-12-10 — POP-STUDIO-004 — Original popup previews and chat tools
+
+- Status: review. Branch: `codex/popup-chat-and-original-previews`. The library now shows the uploaded design without the reveal/questions special case that rebuilt it as a generic Sample brand popup. Preserves original words, images and colours within the existing sanitized, script-free reference frame. Brand drafts use larger visual cards; templates have a full-size original preview. Brand generation and source/version pinning remain unchanged.
+- Removed Edit details. Chat keeps its conversation and unfinished request across tools, with focused text, photo/logo, approved-offer, brand-style and signup setup cards. Image requests open a library/link picker without paid inference; photo/logo selections update the actual draft/preview. Existing question, consent, list, typography, teaser and publishing controls remain reachable.
+- Display defaults to Automatic, retains explicit saved Manual selections, and hides timing/device/page inputs until Manual is selected. Mode changes preserve existing rules and cost no AI. Separate Optimize proposes selected real-photo/headline/button/timing alternatives, compares against the current draft, and requires explicit application. Stale alternatives cannot overwrite newer edits. No live visitor assignment, experiment measurement or continuous learning is implemented or claimed.
+- New `popup-optimization-preview` prompt is registered in the editable admin inventory, guide and owner-facing error label; execution uses the existing versioned agent runtime and budget ledger. Server validation enforces selected areas independently of editable prompts; asset provenance, numeric bounds, consent, offers, list/origin authorization and publication review remain enforced. No schema, dependency, provider-lock or production setting change.
+- Verification: 181 focused popup/prompt-inventory tests pass, scoped TypeScript covering changed modules and their imported graph passes, and touched-file lint/format/diff checks pass. Full repository TypeScript and the broad local suite exceeded local memory; the broad attempt also hit an unrelated pathological-HTML timeout before termination. Do not report the full suite or production build as passed. Hosted full verify and browser checks remain required. A saved HTML design review was rendered from the actual editor/gallery components with synthetic data; it is a visual review, not the deployed application.
+- Release blocked: automatic approval review rejected the GitHub push to `raman-cmyk/grey-retention`, citing missing explicit authorization to publish code to that destination. No alternate publication route was attempted; no PR, production deployment, real form publication, visitor subscription or paid-model call occurred. Current source is committed locally. The owner must authorize push/release before hosted validation and deployment. Browser host restrictions also prevented opening the saved review through chatgpt.com; no alternative browser route was attempted.
+
+POP-STUDIO-004 release authorization: the owner explicitly approved pushing this prepared change to `raman-cmyk/grey-retention`, then merging and deploying the popup redesign after release checks pass. The earlier publication block is resolved by this authorization. No live form publication, customer signup or paid-model test is included. Hosted validation and production visual verification follow.
 
 ### 2026-12-10 — AUD-ACTIONS-002 — Segment campaign actions and list cleanup
 
