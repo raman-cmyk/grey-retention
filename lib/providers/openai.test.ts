@@ -124,6 +124,131 @@ describe('OpenAI Responses adapter', () => {
       await failure(json({ status: 'completed', output: [] }))
     ).toMatchObject({ kind: 'invalid_output', billing: 'unknown' })
   })
+  it('reads the final answer after commentary and joins every answer text part', async () => {
+    const fetch = json(
+      completed('', {
+        output: [
+          { type: 'reasoning', summary: [] },
+          {
+            type: 'message',
+            phase: 'commentary',
+            content: [{ type: 'output_text', text: 'Checking the candidate.' }]
+          },
+          {
+            type: 'message',
+            phase: 'final_answer',
+            status: 'completed',
+            content: [
+              { type: 'output_text', text: '{"subject":' },
+              { type: 'output_text', text: '"Ready"}' }
+            ]
+          }
+        ]
+      })
+    )
+    expect(await provider(fetch).generate(request)).toMatchObject({
+      content: { subject: 'Ready' }
+    })
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+  it('joins an unphased answer split across output messages', async () => {
+    const fetch = json(
+      completed('', {
+        output: [
+          {
+            type: 'message',
+            content: [{ type: 'output_text', text: '{"subject":' }]
+          },
+          {
+            type: 'message',
+            content: [{ type: 'output_text', text: '"Ready"}' }]
+          }
+        ]
+      })
+    )
+    expect(await provider(fetch).generate(request)).toMatchObject({
+      content: { subject: 'Ready' }
+    })
+  })
+  it('never treats commentary alone or an unfinished answer as a finished artifact', async () => {
+    expect(
+      await failure(
+        json(
+          completed('', {
+            output: [
+              {
+                type: 'message',
+                phase: 'commentary',
+                content: [
+                  { type: 'output_text', text: '{"subject":"Not finished"}' }
+                ]
+              }
+            ]
+          })
+        )
+      )
+    ).toMatchObject({ kind: 'invalid_output' })
+    expect(
+      await failure(
+        json(
+          completed('', {
+            output: [
+              {
+                type: 'message',
+                phase: 'final_answer',
+                status: 'incomplete',
+                content: [
+                  { type: 'output_text', text: '{"subject":"Not finished"}' }
+                ]
+              }
+            ]
+          })
+        )
+      )
+    ).toMatchObject({ kind: 'incomplete', billing: 'usage' })
+  })
+  it('honors a refusal in a later message instead of accepting earlier text', async () => {
+    expect(
+      await failure(
+        json(
+          completed('', {
+            output: [
+              {
+                type: 'message',
+                content: [{ type: 'output_text', text: '{"subject":"Ready"}' }]
+              },
+              {
+                type: 'message',
+                content: [{ type: 'refusal', refusal: 'Cannot finish' }]
+              }
+            ]
+          })
+        )
+      )
+    ).toMatchObject({ kind: 'refused', billing: 'usage' })
+  })
+  it('accepts only a complete outer JSON fence for non-strict schema calls', async () => {
+    const fetch = json(completed('```json\n{"subject":"Ready"}\n```'))
+    const bestEffort = new OpenAiResponsesProvider({
+      apiKey: 'test-key',
+      baseUrl: 'http://127.0.0.1:9/v1',
+      fetch,
+      options: { strict: false }
+    })
+    expect(await bestEffort.generate(request)).toMatchObject({
+      content: { subject: 'Ready' }
+    })
+    expect(await failure(fetch)).toMatchObject({ kind: 'invalid_output' })
+    const partial = new OpenAiResponsesProvider({
+      apiKey: 'test-key',
+      baseUrl: 'http://127.0.0.1:9/v1',
+      fetch: json(completed('```json\n{"subject":\n```')),
+      options: { strict: false }
+    })
+    await expect(partial.generate(request)).rejects.toMatchObject({
+      kind: 'invalid_output'
+    })
+  })
   it('classifies HTTP errors by what is known about billing', async () => {
     expect(
       await failure(json({ error: { code: 'invalid_api_key' } }, 401))
@@ -157,6 +282,19 @@ describe('OpenAI Responses adapter', () => {
     expect(
       await failure(json({ error: { code: 'invalid_model' } }, 400))
     ).toMatchObject({ kind: 'rejected_request', billing: 'none' })
+  })
+  it('retains only known request parameter names for a rejected request', async () => {
+    const known = await failure(
+      json(
+        { error: { code: 'invalid_json_schema', param: 'text.format.schema' } },
+        400
+      )
+    )
+    expect(known.details.diagnostic).toContain('param:text.format.schema')
+    const untrusted = await failure(
+      json({ error: { code: 'invalid_value', param: 'private-input' } }, 400)
+    )
+    expect(untrusted.details.diagnostic).not.toContain('private-input')
   })
   it('marks only a confirmed capacity rejection for bounded backoff', async () => {
     const error = {
