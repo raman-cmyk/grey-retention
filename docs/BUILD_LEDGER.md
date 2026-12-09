@@ -354,7 +354,7 @@ GROS-REPLICA-004 — review, Codex: save complete reference designs as typed ema
 
 INS-OFFERS-004 — review, Codex: restore compact report columns; compare all observed offers in a bounded dialog with repetition and source evidence.
 
-GROS-REPLICA-005 — in progress, Codex: let complete reference designs finish within their job deadline.
+GROS-REPLICA-005 — review, Codex: let complete reference designs finish within their job deadline.
 
 INS-COPY-005 — review, Codex: remove redundant page text and combine search, brand and format filters into one compact toolbar.
 
@@ -471,7 +471,7 @@ New migrations after the hosted project reached `20260914090016` use the next `2
 Use a valid 14-digit Supabase migration version inside the assigned UTC-hour namespace, for example `20260914010000_create_tenants.sql`, then increment seconds monotonically. The namespace is an ordering device, not a claim about wall-clock creation time.
 
 No numbers are reserved (D24): GEM-002 and GEM-003 merged as `090046` and `090047`; the `090060`/`090061` reservation they once had is void.
-On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013), `090122` (BDI-002), `090123` (BDI-003), `090124` (BDI-004), `090125`–`090126` (ADM-CONSOLE), `090127` (ADM-SUPPORT), `090128` (ADM-PROMPTS), `090132` (ADM-PLANS), `090133` (ADM-TEMPLATES), `090134` (AUD-INSIGHTS-001), `090135` (IMG-CUT-001), `090136` (INS-BRK-001), `090137`–`090139` (POP-001), `090140` (BRAND-FRESH-001), `090141` (POP-002), `090142` (META-ADS-001), `090143` (GROS-REPLICA-002), `090144` (GROS-REPLICA-003), `090145` (GROS-REPLICA-005). Open: `090146` (CLEANUP-F, `20260914090146_drop_retired_functions.sql`), after main's newest, `090145`; renamed at merge if another migration lands first (D24).
+On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013), `090122` (BDI-002), `090123` (BDI-003), `090124` (BDI-004), `090125`–`090126` (ADM-CONSOLE), `090127` (ADM-SUPPORT), `090128` (ADM-PROMPTS), `090132` (ADM-PLANS), `090133` (ADM-TEMPLATES), `090134` (AUD-INSIGHTS-001), `090135` (IMG-CUT-001), `090136` (INS-BRK-001), `090137`–`090139` (POP-001), `090140` (BRAND-FRESH-001), `090141` (POP-002), `090142` (META-ADS-001), `090143` (GROS-REPLICA-002), `090144` (GROS-REPLICA-003), `090145` (GROS-REPLICA-005), `090146` (GROS-REPLICA-005 audit). Open: `090147` (CLEANUP-F, `20260914090147_drop_retired_functions.sql`), after main's newest, `090146`; renamed at merge if another migration lands first (D24).
 
 ## Handoff log
 
@@ -507,7 +507,7 @@ Append entries using this exact shape:
 - Branch/worktree: `claude/amazing-keller-r297yu`
 - Commit(s): this change
 - Changed contracts: 35 `public` functions are dropped (list in `docs/CLEANUP_PLAN.md`, Part F). No live code, script or database function calls them. Tables are unchanged (D3).
-- Migrations: `20260914090146_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
+- Migrations: `20260914090147_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
 - Verification run: local Postgres 16 with a Supabase shim (no Docker here): all migrations apply; pgTAP 83 files, 4,382 checks, all pass except `brand_timezone` 21 (PG16 timezone names; fails the same without this migration). New `retired_tables.test.sql` (48: privacy rules of the kept tables, the live digest and learning finishers). Ten test files deleted, `email_studio_waits` → `picture_waits`, six edited (`core_campaigns`, `identity_rls`, `integration_acceptance`, `email_copies`, `assets_onboarding`, `email_file_import`).
 - Known issues: `database.types.ts` still lists the dropped functions until `pnpm supabase:types` runs with Docker. The old email rewrite and first-draft functions (`claim_email_generation`, `create_first_draft`, `enqueue_copy` …) are now used only by two CI scripts; a later cleanup can drop them with those scripts. The `rls-migration-reviewer` found nothing blocking; its leftover-functions list is in `docs/CLEANUP_PLAN.md` Part F.
 - Next consumer: CI `test:db` on the PR; regenerate the types in a session with Docker.
@@ -531,7 +531,7 @@ Append entries using this exact shape:
 - Changed contracts: the GROS chat no longer offers "Schedule the campaign", "Cancel the campaign" or "Ask for an assignment" (their jobs no longer run; scheduling happens in Klaviyo, D17; designers are retired, D3). Old proposals of those kinds still show with their labels. `Composer` and the chat card lose the `owner` prop.
 - Migrations: none.
 - Verification run: typecheck, lint, unit tests. The STAB-001 sweep journeys (`tests/e2e/scheduled-sweep.spec.ts`) now queue their own health-check jobs instead of the retired `copy.generate` jobs; run on the PR's browser job.
-- Known issues: merging applies `090146` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
+- Known issues: merging applies `090147` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
 - Next consumer: CI on the PR.
 
 ### 2026-12-05 — GROS-OBS-004 — Unblock Observer original ingestion
@@ -5328,7 +5328,7 @@ INS-OFFERS-004 release authorization: the owner explicitly approved pushing and 
 
 ### GROS-REPLICA-005 — Complete generation deadline
 
-Status: in progress. The authorized live visual trial returned a valid full design, then timed out during its one repair at the two-minute provider limit. Owns the dedicated campaign worker/action deadline, narrow server-only AI timeout override, generation lease migration 145, scheduled caller budget and regression tests. Preserve the selected provider/model, output and spending caps, conservative timeout accounting, unknown no-replay state and explicit scheduling gate. Resume the same saved candidate after deployment; do not generate another source or send/schedule an email.
+Status: review. The authorized live visual trial returned a valid full design, then timed out during its one repair at the two-minute provider limit. Owns the dedicated campaign worker/action deadline, narrow server-only AI timeout override, generation lease migration 145, scheduled caller budget and regression tests. Preserve the selected provider/model, output and spending caps, conservative timeout accounting, unknown no-replay state and explicit scheduling gate. Resume the same saved candidate after deployment; do not generate another source or send/schedule an email.
 
 GROS-REPLICA-005 handoff: `runAi` accepts a validated server-only per-call deadline up to 240 seconds; every existing caller retains its configured timeout. Only the dedicated campaign worker opts in. Its background slice reserves 270 seconds before starting a model stage, its generation/repair lease is five minutes (other leases stay three), and the scheduled catch-up caller waits 290 seconds. The 18-minute workflow budget covers its two bounded request attempts. Token limits, provider/model choice, usage reservations/settlement and uncertain no-replay behavior are unchanged. Slow-response and invalid-deadline tests passed alongside worker, retry, workflow and prompt inventory checks; production build, typecheck and wider tests are running. Migration 145 extends the existing service-only claim without granting client access. Hosted SQL/deployment and the saved-candidate live trial remain to verify.
 
@@ -5372,3 +5372,5 @@ POP-STUDIO-003 live follow-up: #772 merged as bb6ff8caaf16a200d5c4113cbf25041658
 - Owner rejected the illustrated sci-fi loader and requested minimal, modern design. Removed the entire email-processing scene and replaced it with the existing 40px GROS mark, a 48px hairline activity track and one muted status line. The page canvas stays open; the shared member/admin/account coverage is preserved.
 - A single 1.8-second line movement indicates pending work. Reduced motion keeps the indicator stationary. No artificial wait, percentages, new dependency or network request is introduced. The current direction supersedes LOAD-002 artwork in DESIGN_RULES.md.
 - Verification: all 63 shared shell/loading checks passed. TypeScript, scoped lint and hosted checks follow; live review remains pending publication.
+
+GROS-REPLICA-005 hosted verification: production build, typecheck, formatting and lint passed locally; 6,148 local tests passed (38 gated skips, unchanged TCP photo test excluded). PR #773's hosted verify, browser and database checks all passed, including 5,480 database assertions, and production deployed. The manual verification applied the same deadline function while the automatic main migration was also running. Both recorded applications have identical SQL after comments/whitespace normalization. Preserve the second application as audit migration 146, whose repeated service-only definition is deliberately idempotent, and align its timestamp record to that repository version. No user data or audit record is removed. The live trial resumes the saved repair candidate, not a new design; generation, rendered quality and internal draft save still need verification. No schedule/send was made.
