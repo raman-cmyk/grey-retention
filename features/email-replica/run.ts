@@ -11,7 +11,9 @@ import { replicaAgent } from './agent'
 import { replicaCheckpointSchema, type ReplicaOutput } from './contracts'
 import { readReplicaSource, type ReplicaSource } from './source'
 import { compileReplica, replicaIssues } from './compile'
-import type { z } from 'zod'
+import { emailLinks } from '@/features/release-qa/checks'
+import { replicaDraftMaxBytes, type ReplicaDesign } from './contracts'
+import { ZodError, type z } from 'zod'
 
 export type ReplicaProgress = z.infer<typeof replicaCheckpointSchema>
 export type ReplicaResult =
@@ -24,18 +26,92 @@ export type ReplicaResult =
       retryAfterSeconds?: number
     }
 
-/** One bounded model step per durable turn claim. No provider-side writes. */
+type ReplicaPending = Exclude<ReplicaResult, { kind: 'ready' }>
+type ReplicaRunInput = {
+  tenant: string
+  chat: string
+  turn: string
+  progress: ReplicaProgress
+  reference?: ReplicaSource
+}
+type ReplicaContext = { ai: AiCall; memory: MemoryStore; log: RunLog }
+type BuiltReplica =
+  | ReplicaPending
+  | {
+      kind: 'ready'
+      output: ReplicaOutput
+      design: ReplicaDesign
+      limitations: string[]
+    }
+export type CampaignReplicaResult =
+  | ReplicaPending
+  | {
+      kind: 'ready'
+      draft: ReplicaDesign
+      limitations: string[]
+    }
+
+/** Legacy chat keeps its small proposal contract. Campaign designs do not
+ * pass their full HTML through that conversation-content envelope. */
 export async function runReplica(
   db: SupabaseClient<Database>,
-  input: {
-    tenant: string
-    chat: string
-    turn: string
-    progress: ReplicaProgress
-    reference?: ReplicaSource
-  },
-  ctx: { ai: AiCall; memory: MemoryStore; log: RunLog }
+  input: ReplicaRunInput,
+  ctx: ReplicaContext
 ): Promise<ReplicaResult> {
+  const result = await buildReplica(db, input, ctx)
+  if (
+    result.kind === 'repair' &&
+    new TextEncoder().encode(JSON.stringify(result.progress)).byteLength > 12000
+  )
+    return {
+      kind: 'blocked',
+      message:
+        'This full email exceeds the chat preview size. Open it with Use this design in the campaign designer.'
+    }
+  if (result.kind !== 'ready') return result
+  try {
+    return {
+      kind: 'ready',
+      proposal: replicaProposal(
+        input.progress.request,
+        result.output,
+        result.design.html,
+        result.limitations
+      ),
+      limitations: result.limitations
+    }
+  } catch (error) {
+    if (error instanceof ZodError)
+      return {
+        kind: 'blocked',
+        message:
+          'This full email exceeds the chat preview size. Open it with Use this design in the campaign designer.'
+      }
+    throw error
+  }
+}
+
+/** Direct typed email artifact for the dedicated designer and renderer. */
+export async function runCampaignReplica(
+  db: SupabaseClient<Database>,
+  input: ReplicaRunInput,
+  ctx: ReplicaContext
+): Promise<CampaignReplicaResult> {
+  const result = await buildReplica(db, input, ctx)
+  if (result.kind !== 'ready') return result
+  return {
+    kind: 'ready',
+    draft: result.design,
+    limitations: result.limitations
+  }
+}
+
+/** One bounded model step per durable turn claim. No provider-side writes. */
+async function buildReplica(
+  db: SupabaseClient<Database>,
+  input: ReplicaRunInput,
+  ctx: ReplicaContext
+): Promise<BuiltReplica> {
   const p = input.progress
   const [reference, savedStore] = await Promise.all([
     input.reference ??
@@ -126,6 +202,20 @@ export async function runReplica(
     }
   const output = result.output
   const issues = replicaIssues(output, reference, store, offers, at)
+  const html = compileReplica(output, store)
+  const design: ReplicaDesign = {
+    subject: output.subject,
+    preview: output.preview,
+    html,
+    links: emailLinks(html)
+  }
+  if (
+    new TextEncoder().encode(JSON.stringify(design)).byteLength >
+    replicaDraftMaxBytes
+  )
+    issues.push(
+      `Reduce redundant markup and styling to fit the complete draft under ${replicaDraftMaxBytes} UTF-8 bytes. Preserve every section and all its content.`
+    )
   if (issues.length) {
     if (p.attempt === 0)
       return {
@@ -154,12 +244,8 @@ export async function runReplica(
     )
   return {
     kind: 'ready',
-    proposal: replicaProposal(
-      p.request,
-      output,
-      compileReplica(output, store),
-      limitations
-    ),
+    output,
+    design,
     limitations
   }
 }
