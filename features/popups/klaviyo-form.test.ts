@@ -99,6 +99,24 @@ describe('klaviyoHtml keeps the design inside Klaviyo’s custom HTML rules', ()
 })
 
 describe('klaviyoFormDefinition', () => {
+  it('publishes no teaser when disabled while preserving signup steps and display triggers', () => {
+    const input = source(plainHtml, plainCss)
+    input.content.display.teaser = false
+    const form = klaviyoFormDefinition(input)
+    const version = form.definition.versions[0]!
+    expect(version).not.toHaveProperty('teasers')
+    expect(version.steps.map((step) => step.name)).toEqual([
+      'Sign up',
+      'Success'
+    ])
+    expect(version.triggers).toContainEqual({
+      type: 'delay',
+      properties: { seconds: 7 }
+    })
+    expect(formUpdateBody('AbC123', form).data.attributes.definition).toEqual(
+      form.definition
+    )
+  })
   it('builds a draft popup form with the design, the sign-up blocks, the reward and the rules', () => {
     const form = klaviyoFormDefinition(source(plainHtml, plainCss))
     expect(form.name).toBe('GROS popup · Spring offer')

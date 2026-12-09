@@ -23,7 +23,7 @@ import { editPopup } from './edit-action'
 import type { PopupContent } from './content'
 import styles from './editor.module.css'
 
-export type ChatTool = 'text' | 'photo' | 'offer' | 'style' | 'setup'
+export type ChatTool = 'text' | 'photo' | 'offer' | 'style' | 'setup' | 'teaser'
 export type PopupChatHandle = { openTool: (tool: ChatTool) => void }
 type Message = { role: 'user' | 'assistant'; text: string; tool?: ChatTool }
 const toolLabels: Record<ChatTool, string> = {
@@ -31,7 +31,29 @@ const toolLabels: Record<ChatTool, string> = {
   photo: 'Change image',
   offer: 'Choose offer',
   style: 'Brand style',
-  setup: 'Signup setup'
+  setup: 'Signup setup',
+  teaser: 'Teaser settings'
+}
+
+/** Only unambiguous on/off requests bypass the model. Other edits stay scoped. */
+export function popupTeaserChoice(request: string): boolean | null {
+  const text = request
+    .trim()
+    .replace(/[.!]+$/, '')
+    .replace(/’/g, "'")
+  if (
+    /^(?:please\s+)?(?:(?:remove|hide|disable|turn off) (?:the |my |a )?teaser|no teaser|(?:i (?:don't|do not) (?:want|wanna keep)|(?:don't|do not) show) (?:a |the |my )?teaser)(?: please)?$/i.test(
+      text
+    )
+  )
+    return false
+  if (
+    /^(?:please\s+)?(?:add|show|enable|turn on) (?:the |my |a )?teaser(?: please)?$/i.test(
+      text
+    )
+  )
+    return true
+  return null
 }
 
 /** Deterministic tool requests open controls immediately without spending AI. */
@@ -54,11 +76,8 @@ export function popupChatTool(request: string): ChatTool | null {
     )
   )
     return 'setup'
-  if (
-    /^(edit text|edit words|text settings|teaser settings|edit teaser)$/i.test(
-      request.trim()
-    )
-  )
+  if (/^(teaser settings|edit teaser)$/i.test(request.trim())) return 'teaser'
+  if (/^(edit text|edit words|text settings)$/i.test(request.trim()))
     return 'text'
   if (
     /^(brand style|style settings|change fonts|change colours|change colors)$/i.test(
@@ -117,8 +136,30 @@ export const PopupChat = forwardRef<
   const send = async () => {
     if (busy || disabled || !request.trim()) return
     const asked = request.trim()
+    const teaserChoice = popupTeaserChoice(asked)
     const tool = popupChatTool(asked)
     setRequest('')
+    if (teaserChoice !== null) {
+      const next = {
+        ...content,
+        display: { ...content.display, teaser: teaserChoice }
+      }
+      if (teaserChoice !== content.display.teaser) {
+        setUndo({ before: content, after: JSON.stringify(next) })
+        onChange(next)
+      }
+      setMessages((all) => [
+        ...all.map((m) => ({ ...m, tool: undefined })),
+        { role: 'user', text: asked },
+        {
+          role: 'assistant',
+          text: teaserChoice
+            ? 'Teaser added to your draft.'
+            : 'Teaser removed from your draft. The popup still opens on schedule.'
+        }
+      ])
+      return
+    }
     if (tool) {
       setMessages((all) => [
         ...all.map((m) => ({ ...m, tool: undefined })),

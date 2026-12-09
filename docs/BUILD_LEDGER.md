@@ -78,11 +78,12 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## Popup studio
 
-| Task           | Owner | Status      | Scope                                                                                                                   |
-| -------------- | ----- | ----------- | ----------------------------------------------------------------------------------------------------------------------- |
-| POP-STUDIO-004 | Codex | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews. |
-| POP-STUDIO-003 | Codex | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.    |
-| POP-STUDIO-002 | Codex | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness              |
+| Task           | Owner | Status      | Scope                                                                                                                           |
+| -------------- | ----- | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| POP-TEASER-005 | Codex | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks. |
+| POP-STUDIO-004 | Codex | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.         |
+| POP-STUDIO-003 | Codex | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.            |
+| POP-STUDIO-002 | Codex | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness                      |
 
 ## Page-title cleanup
 
@@ -6198,3 +6199,9 @@ AUD-HOME-001 estimate and release follow-up. The owner explicitly asked for a sa
 BRAND-IMAGES-DRIVE release authorization: the owner explicitly instructed “Deploy” for the completed image-import change, authorizing publication of its code and documentation to raman-cmyk/grey-retention and deployment to live GROS after checks pass. Integrated the current main branch while preserving all other releases. Hosted verification and production checks follow.
 
 BRAND-FRESH-002 release verification: production scheduler migration applied successfully with Supabase-assigned version `20261209214038`; the repository filename matches migration history. Read-back confirms every source uses seven days, no daily interval remains, and only service_role can execute. No advisor finding references the scheduler. TypeScript and 60 focused checks passed, plus 33 checks after integrating current Brand image imports. Hosted checks and UI deployment verification follow.
+
+### 2026-12-10 — POP-TEASER-005 — Optional teaser
+
+- Branch: `codex/popup-no-teaser`. Owner requirement: a popup must work without a teaser, and these small choices must be discoverable. Display now offers No teaser / after closing / before opening / both in Automatic and Manual modes. Turning it off hides unused teaser fields and the teaser visitor tab, and a selected teaser falls back to the first real popup step. Existing teaser text, placement, shape and dismissal preference remain available when enabled again. Removing the last question also falls back to a valid preview step.
+- Chat handles explicit add/remove teaser requests locally, with undo and no AI request. Teaser settings open the correct contextual control independently of the current preview step. Saving and publication retain the existing validated boolean contract; no schema or provider changes. Optimization remains unable to re-enable an owner-disabled teaser. No new prompt or dependency.
+- Verification: 199 popup checks and five prompt-inventory checks passed across the scoped runs; typecheck, touched-file ESLint, formatting and whitespace checks passed. New coverage checks saved no-teaser content, restoring preferences, selected-step fallback, staff restrictions, chat undo and nuanced request handling, storefront opening/dismissal/cooldown without any teaser, native form payloads and optimization scope. Added the save/reload journey to the existing desktop/mobile browser suite; a local Supabase/Docker runtime is unavailable, so that journey runs in hosted CI. The final production build passed, including TypeScript and all 77 static pages. The owner explicitly approved push and deployment. Hosted checks and deployment verification follow; no live brand popup is published or modified by releasing this editor change.

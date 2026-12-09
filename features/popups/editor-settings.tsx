@@ -19,64 +19,69 @@ export function TeaserSettings(props: EditorSectionProps) {
     change({ ...content, display: { ...d, ...next } })
   return (
     <div className={styles.settings}>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          checked={d.teaser}
-          disabled={readOnly}
-          onChange={(e) => set({ teaser: e.target.checked })}
-        />
-        Enable teaser
-      </label>
-      <p className={styles.hint}>
-        A small tab visitors can click to open your popup.
-      </p>
-      <SourcedField {...props} slot="teaserLabel" label="Teaser text" />
       <Select
-        label="Show teaser"
-        value={d.teaserTiming ?? 'after'}
-        disabled={readOnly || !d.teaser}
-        onChange={(e) =>
-          set({ teaserTiming: e.target.value as typeof d.teaserTiming })
-        }
+        label="Teaser"
+        value={d.teaser ? (d.teaserTiming ?? 'after') : 'none'}
+        disabled={readOnly}
+        onChange={(e) => {
+          const value = e.target.value
+          set(
+            value === 'none'
+              ? { teaser: false }
+              : {
+                  teaser: true,
+                  teaserTiming: value as NonNullable<typeof d.teaserTiming>
+                }
+          )
+        }}
       >
+        <option value="none">No teaser</option>
         <option value="after">After the popup is closed</option>
         <option value="before">Before the popup opens</option>
         <option value="before_and_after">
           Before opening and after closing
         </option>
       </Select>
-      <Select
-        label="Teaser position"
-        value={d.teaserPosition ?? 'bottom_left'}
-        disabled={readOnly || !d.teaser}
-        onChange={(e) =>
-          set({ teaserPosition: e.target.value as typeof d.teaserPosition })
-        }
-      >
-        <option value="bottom_left">Bottom left</option>
-        <option value="bottom_right">Bottom right</option>
-      </Select>
-      <Select
-        label="Teaser shape"
-        value={d.teaserShape ?? 'pill'}
-        disabled={readOnly || !d.teaser}
-        onChange={(e) =>
-          set({ teaserShape: e.target.value as typeof d.teaserShape })
-        }
-      >
-        <option value="pill">Pill</option>
-        <option value="rectangle">Rectangle</option>
-      </Select>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          checked={d.teaserClose ?? false}
-          disabled={readOnly || !d.teaser}
-          onChange={(e) => set({ teaserClose: e.target.checked })}
-        />
-        Allow visitors to dismiss the teaser
-      </label>
+      {!d.teaser ? (
+        <p className={styles.hint}>
+          The popup opens on schedule. Closing it leaves no floating tab.
+        </p>
+      ) : (
+        <>
+          <SourcedField {...props} slot="teaserLabel" label="Teaser text" />
+          <Select
+            label="Teaser position"
+            value={d.teaserPosition ?? 'bottom_left'}
+            disabled={readOnly || !d.teaser}
+            onChange={(e) =>
+              set({ teaserPosition: e.target.value as typeof d.teaserPosition })
+            }
+          >
+            <option value="bottom_left">Bottom left</option>
+            <option value="bottom_right">Bottom right</option>
+          </Select>
+          <Select
+            label="Teaser shape"
+            value={d.teaserShape ?? 'pill'}
+            disabled={readOnly || !d.teaser}
+            onChange={(e) =>
+              set({ teaserShape: e.target.value as typeof d.teaserShape })
+            }
+          >
+            <option value="pill">Pill</option>
+            <option value="rectangle">Rectangle</option>
+          </Select>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={d.teaserClose ?? false}
+              disabled={readOnly || !d.teaser}
+              onChange={(e) => set({ teaserClose: e.target.checked })}
+            />
+            Allow visitors to dismiss the teaser
+          </label>
+        </>
+      )}
     </div>
   )
 }
@@ -219,6 +224,7 @@ export function DisplaySettings(
         change={change}
         readOnly={readOnly}
       />
+      <TeaserSettings {...props} />
       {(d.mode ?? 'ai') === 'manual' ? (
         <div className={styles.fieldGroup}>
           <h4>Timing & frequency</h4>
