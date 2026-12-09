@@ -1,0 +1,366 @@
+.frame {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-columns: minmax(15rem, 23%) minmax(0, 1fr);
+  background: var(--white);
+}
+
+.rail {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3rem;
+  padding: clamp(1.5rem, 3vw, 3.5rem);
+  background: var(--mist);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--forest);
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+
+.journey {
+  display: grid;
+  gap: 2rem;
+  margin-block: auto;
+  padding-block: 2rem;
+}
+
+.welcome {
+  max-width: 10ch;
+  color: var(--forest);
+  font-size: clamp(1.75rem, 2.2vw, 2.25rem);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.steps {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: 0.9rem;
+  padding-block: 0.4rem;
+  color: var(--stone);
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+
+a.step:hover {
+  color: var(--forest);
+}
+
+.stepMark {
+  display: grid;
+  width: 1.65rem;
+  height: 1.65rem;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 0.75rem;
+}
+
+.steps [aria-current='step'] .step {
+  color: var(--forest);
+  font-weight: 600;
+}
+
+.steps [aria-current='step'] .stepMark {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: var(--lime);
+}
+
+.steps [data-state='done'] .stepMark {
+  border-color: transparent;
+  color: var(--forest);
+}
+
+.stepWords {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.waiting {
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.domain {
+  overflow-wrap: anywhere;
+  color: var(--stone);
+  font-size: 0.8rem;
+}
+
+.main {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(2rem, 6vw, 6.5rem);
+}
+
+.content {
+  display: flex;
+  width: 100%;
+  max-width: 36rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.75rem;
+}
+
+.loading {
+  width: 100%;
+  max-width: 36rem;
+}
+
+.stepContent {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.75rem;
+  animation: setup-enter 220ms ease-out;
+}
+
+.title {
+  color: var(--ink);
+  font-size: clamp(2rem, 3vw, 2.75rem);
+  font-weight: 500;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.intro {
+  max-width: 40ch;
+  margin-top: -0.85rem;
+  color: var(--stone);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.facts {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 2rem;
+}
+
+.fact {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.fact dt {
+  color: var(--stone);
+  font-size: 0.8rem;
+}
+
+.fact dd {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.activity {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 0.4rem;
+}
+
+.activityMark {
+  display: grid;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.activityLine {
+  width: 2.25rem;
+  height: 2px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.activityLine::after {
+  display: block;
+  width: 0.75rem;
+  height: 100%;
+  background: var(--forest);
+  content: '';
+  animation: setup-travel 1.8s ease-in-out infinite alternate;
+}
+
+.activityWord {
+  color: var(--forest);
+  font-size: 1.45rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.word {
+  display: inline-block;
+  animation: setup-word 180ms ease-out;
+}
+
+.ellipsis {
+  color: var(--stone);
+}
+
+.activitySource {
+  margin-top: 0.15rem;
+  color: var(--stone);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.readerDetails {
+  width: 100%;
+}
+
+.readerDetails :global(.type-heading) {
+  font-size: 1rem;
+}
+
+.readerDetails :global(.type-body),
+.readerDetails :global(.type-body-strong) {
+  font-size: 0.9rem;
+}
+
+.pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.pending::before {
+  width: 0.55rem;
+  height: 0.55rem;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  content: '';
+  animation: setup-spin 800ms linear infinite;
+}
+
+@keyframes setup-travel {
+  to {
+    transform: translateX(1.5rem);
+  }
+}
+
+@keyframes setup-word {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@keyframes setup-enter {
+  from {
+    opacity: 0.5;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes setup-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (width <= 850px) {
+  .frame {
+    grid-template-columns: 1fr;
+    align-content: start;
+  }
+
+  .rail {
+    gap: 1.25rem;
+    padding: 1.5rem;
+  }
+
+  .journey {
+    gap: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  .welcome,
+  .domain {
+    display: none;
+  }
+
+  .steps {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.3rem;
+  }
+
+  .steps[data-count='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .step {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .waiting {
+    display: none;
+  }
+
+  .main {
+    padding: 2.5rem 1.5rem;
+  }
+
+  .content {
+    max-width: 36rem;
+  }
+}
+
+@media (width <= 420px) {
+  .facts {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepContent,
+  .word,
+  .pending::before,
+  .activityLine::after {
+    animation: none;
+  }
+
+  .activityLine::after {
+    transform: translateX(0.75rem);
+  }
+}
+
+@media (forced-colors: active) {
+  .steps [aria-current='step'] .stepMark {
+    border-color: Highlight;
+    color: Highlight;
+  }
+
+  .activityLine::after {
+    background: CanvasText;
+  }
+}

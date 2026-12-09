@@ -18,6 +18,7 @@ import {
 } from './setup-actions'
 import { SetupForm } from './setup-form'
 import { Facts, OwnerOnly, setupPath, Title } from './setup-parts'
+import styles from './setup.module.css'
 
 /**
  * The Klaviyo, Discount and Rivals steps of `/setup` and its finish
@@ -41,6 +42,9 @@ export function KlaviyoStep({ view }: { view: SetupView }) {
   return (
     <>
       <Title text="Connect Klaviyo" />
+      <p className={styles.intro}>
+        Bring your products and email history together.
+      </p>
       {working && k ? (
         <>
           <Facts
@@ -116,6 +120,9 @@ export function DiscountStep({ view }: { view: SetupView }) {
   return (
     <>
       <Title text="Your discount" />
+      <p className={styles.intro}>
+        Set the limit GROS will follow in every campaign.
+      </p>
       {view.owner && offers ? (
         <SetupForm
           action={saveSetupDiscount}
@@ -215,6 +222,7 @@ export function RivalsStep({
   return (
     <>
       <Title text="Your rivals" />
+      <p className={styles.intro}>Choose the brands you want to learn from.</p>
       {/* One place for the rows' answers, kept when the list empties. */}
       <ActionAnswers>
         {!rivals ? (

@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
-  references: vi.fn()
+  references: vi.fn(),
+  mcp: vi.fn()
 }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
 vi.mock('./reference-choices', () => ({
   conversationReferenceChoices: mocks.references
 }))
+vi.mock('./mcp-connection', () => ({ mcpRpc: () => mocks.mcp }))
 
 import { askReadModel, proposalItem } from './read-model'
 
@@ -82,6 +84,7 @@ const proposal = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.mcp.mockResolvedValue({ data: false, error: null })
   mocks.references.mockResolvedValue({
     data: [{ id: 'ref-1', subject: 'Rival winter sale' }],
     error: null
@@ -89,6 +92,41 @@ beforeEach(() => {
 })
 
 describe('askReadModel (UI-ASK)', () => {
+  it('reads connection readiness while conversation choices are still loading', async () => {
+    const { db } = database({
+      conversations: { data: [], error: null },
+      campaigns: { data: [], error: null }
+    })
+    mocks.createClient.mockResolvedValue(db)
+    let finishReferences!: (value: Answer) => void
+    mocks.references.mockReturnValueOnce(
+      new Promise<Answer>((resolve) => {
+        finishReferences = resolve
+      })
+    )
+    mocks.mcp.mockResolvedValueOnce({ data: true, error: null })
+    const reading = askReadModel(context, {}, now)
+    await vi.waitFor(() =>
+      expect(mocks.mcp).toHaveBeenCalledWith('klaviyo_mcp_status', {
+        t: context.tenantId
+      })
+    )
+    finishReferences({ data: [], error: null })
+    expect(await reading).toMatchObject({ kind: 'ready', mcpConnected: true })
+  })
+
+  it('keeps chats available when connection readiness cannot be read', async () => {
+    const { db } = database({
+      conversations: { data: [], error: null },
+      campaigns: { data: [], error: null }
+    })
+    mocks.createClient.mockResolvedValue(db)
+    mocks.mcp.mockRejectedValueOnce(new Error('temporarily unavailable'))
+    const view = await askReadModel(context, {}, now)
+    expect(view).toMatchObject({ kind: 'ready', open: null })
+    expect(view).not.toHaveProperty('mcpConnected')
+  })
+
   it('opens an explicitly chosen chat, oldest message first', async () => {
     const { db, calls } = database({
       conversations: [

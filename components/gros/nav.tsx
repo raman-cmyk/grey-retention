@@ -80,6 +80,9 @@ export function MenuBar({
             <li key={item.key}>
               <Link
                 href={item.href}
+                prefetchOnIntent={['/plan', '/inspiration', '/brand'].includes(
+                  item.href
+                )}
                 aria-current={item.key === current ? 'page' : undefined}
                 className={cn(
                   'inline-flex min-h-11 items-center rounded-xl px-4 text-[15px]',

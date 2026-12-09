@@ -70,14 +70,19 @@ export function countWords(stats: PopupStats | null) {
 
 export async function popupsPage(context: ClientRequestContext) {
   const client = await db()
-  const [gallery, popups, inputs] = await Promise.all([
+  const popupsRead = listBrandPopups(client, context.tenantId)
+  // Reports depend only on the saved form IDs, not on the style library.
+  const numbersRead = popupsRead.then((popups) =>
+    klaviyoNumbers(client, context.tenantId, popups)
+  )
+  const [gallery, popups, brandName, fromKlaviyo] = await Promise.all([
     readGallery(client),
-    listBrandPopups(client, context.tenantId),
-    readBrandInputs(client, context.tenantId, context)
+    popupsRead,
+    popupBrandName(client, context),
+    numbersRead
   ])
   const titles = new Map(gallery.map((g) => [g.template.id, g.template.title]))
   const versions = new Map(gallery.map((g) => [g.template.id, g.version]))
-  const fromKlaviyo = await klaviyoNumbers(client, context.tenantId, popups)
   const rows: PopupRow[] = popups
     .filter((p) => p.popup.status !== 'archived')
     .concat(popups.filter((p) => p.popup.status === 'archived'))
@@ -86,7 +91,7 @@ export async function popupsPage(context: ClientRequestContext) {
       const own =
         version && version.version === popup.templateVersion
           ? buildPopup(version.compiled, popup.content, {
-              brandName: inputs.brandName,
+              brandName,
               mode: 'preview'
             }).document
           : undefined
@@ -118,6 +123,25 @@ export async function popupsPage(context: ClientRequestContext) {
     gallery: items,
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
     missing: []
+  }
+}
+
+/** Browsing needs the saved brand name, not the generator's provider inputs. */
+async function popupBrandName(
+  client: Parameters<typeof listBrandPopups>[0],
+  context: Pick<ClientRequestContext, 'tenantId' | 'tenantName'>
+): Promise<string> {
+  try {
+    const profile = await client
+      .from('brand_profiles')
+      .select('brand_name')
+      .eq('tenant_id', context.tenantId)
+      .maybeSingle()
+    return (
+      (!profile.error && profile.data?.brand_name?.trim()) || context.tenantName
+    )
+  } catch {
+    return context.tenantName
   }
 }
 

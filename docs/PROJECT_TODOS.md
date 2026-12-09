@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 10 Dec 2026 (approved, GROS-SPEED-004 / GROS-ONBOARD-004, implemented for review): orchestrate independent performance, onboarding implementation and QA specialists. Reduce actual navigation work, remove unrelated Brand/Popup reads, reuse only request-local authenticated clients, avoid overlapping polling, and prefetch safe main destinations on deliberate intent. Redesign onboarding with minimal forms, a clear progress rail and subtle Claude-style active-work wording. Preserve saved progress, setup gates, owner permissions and reduced motion. After exact recovery, 152 focused tests, touched-file lint/format checks and the complete TypeScript/production build pass. Verification details and remaining hosted checks are in BUILD_LEDGER.md. The owner subsequently approved publication to raman-cmyk/grey-retention and deployment after hosted checks pass; the prior automatic-approval block is resolved.
+
 - 10 Dec 2026 (GROS-REPLICA-009, implemented and verified): the selected live design renders at desktop/phone widths with supported CDN formats and no further model call. SL/PL and six links are editable, and Save draft persists after reload. Klaviyo scheduling remains disabled in the current workspace/server configuration; nothing was scheduled or sent.
 
 - 10 Dec 2026 (GROS-REPLICA-008, approved recovery): decode the complete model answer correctly, retain safe diagnostic categories, and prove a real branded render using the existing connections and unchanged spending limit.
