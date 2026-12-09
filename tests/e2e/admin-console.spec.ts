@@ -30,6 +30,10 @@ test('the super admin runs stores, people and the admin team', async ({
     timeout: 15_000
   })
   await expect(page.getByText('Store created.')).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Store sections' })
+    .getByRole('link', { name: 'People', exact: true })
+    .click()
   const people = page.getByRole('table', { name: 'People' })
   await expect(people.getByText('owner@grey-retention.test')).toBeVisible()
 
@@ -43,6 +47,22 @@ test('the super admin runs stores, people and the admin team', async ({
   await expect(invites.getByText(`helper-${tag}@example.test`)).toBeVisible()
   await invites.getByRole('button', { name: /^Renew/ }).click()
   await expect(page.getByText('Invite renewed for 7 more days.')).toBeVisible()
+
+  // Internal notes stay with this store across reloads.
+  await page
+    .getByRole('navigation', { name: 'Store sections' })
+    .getByRole('link', { name: 'Activity', exact: true })
+    .click()
+  await page.getByText('Add note', { exact: true }).click()
+  await page
+    .getByLabel('Note', { exact: true })
+    .fill(`Check brand review ${tag}`)
+  await page.getByRole('button', { name: 'Save note' }).click()
+  await expect(page.getByText('Internal note added.')).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByText(`Check brand review ${tag}`, { exact: true })
+  ).toBeVisible()
 
   // The admin team: invite an admin.
   await page.goto('/admin/team')
@@ -105,6 +125,10 @@ test('the admin visits a store as support and ends the visit', async ({
   test.skip(info.project.name.includes('mobile'), 'desktop admin only')
   await login(page, 'admin')
   await page.goto('/admin/clients/00000000-0000-4000-8000-000000000102')
+  await page
+    .getByRole('navigation', { name: 'Store sections' })
+    .getByRole('link', { name: 'People', exact: true })
+    .click()
   await page.getByText('Open as support').click()
   await page.getByLabel('Why (the store sees this)').fill('Check the drafts')
   await page.getByRole('button', { name: 'Open the store' }).click()
@@ -116,6 +140,10 @@ test('the admin visits a store as support and ends the visit', async ({
   await expect(page).toHaveURL(
     /\/admin\/clients\/00000000-0000-4000-8000-000000000102$/
   )
+  await page
+    .getByRole('navigation', { name: 'Store sections' })
+    .getByRole('link', { name: 'People', exact: true })
+    .click()
   const visits = page.getByRole('table', { name: 'Support visits' })
   await expect(visits.getByText('Check the drafts').first()).toBeVisible()
   await expect(visits.getByText(/^Ended/).first()).toBeVisible()
@@ -244,6 +272,10 @@ test('the super admin makes a plan and puts a store on it', async ({
   await expect(page).toHaveURL(/\/admin\/clients\/[0-9a-f-]+\?created=1/, {
     timeout: 15_000
   })
+  await page
+    .getByRole('navigation', { name: 'Store sections' })
+    .getByRole('link', { name: 'Usage & billing', exact: true })
+    .click()
   const card = page.getByRole('region', { name: 'Plan and billing' })
   await card.getByText('Change plan').click()
   await card.getByLabel('Plan', { exact: true }).selectOption({
@@ -257,8 +289,29 @@ test('the super admin makes a plan and puts a store on it', async ({
   ).toBeVisible()
   await page.reload()
   await expect(
-    page.getByRole('region', { name: 'Plan and billing' }).getByText('0 of 8')
+    page
+      .getByRole('region', { name: 'Cycle limits' })
+      .getByText('8', { exact: true })
   ).toBeVisible()
+
+  // A per-store override changes this cycle without replacing the plan.
+  const limits = page.getByRole('region', { name: 'Cycle limits' })
+  await limits.getByText('Change cycle limits').click()
+  await limits.getByLabel('Cycle AI allowance, USD').fill('6')
+  await limits.getByLabel('Daily AI cap, USD').fill('0.75')
+  await limits.getByLabel('Emails this cycle (empty: unlimited)').fill('10')
+  await limits
+    .getByLabel('Reason', { exact: true })
+    .fill(`Pilot allowance ${tag}`)
+  await limits.getByRole('button', { name: 'Save cycle limits' }).click()
+  await expect(
+    limits.getByText(
+      'Cycle limits saved. Existing usage and the renewal date are unchanged.'
+    )
+  ).toBeVisible()
+  await page.reload()
+  await expect(limits.getByText('$6.00', { exact: true })).toBeVisible()
+  await expect(limits.getByText('10', { exact: true })).toBeVisible()
 
   // Then it pays.
   await card.getByText('Change billing status').click()

@@ -320,3 +320,7 @@ Approved owner requirement: while GROS is being built, every new AI feature must
 
 - Approved: replace the explanatory segments page with easy Find campaign / Create campaign actions and cleanup to reduce Klaviyo active-profile costs.
 - Implemented for review: compact searchable rows, audience-aware campaign finding/creation, and suppression review with explicit final confirmation in Klaviyo. Promotional exclusions and account-wide suppression are separate. Direct bulk suppression from GROS is not enabled. Local tests and responsive checks pass; publication awaits authorization.
+
+## Admin client controls
+
+- 10 Dec 2026 (approved, ADM-STORE-TOOLS, implemented; release checks): expand the admin client detail page with practical controls. Add store-scoped health/jobs and diagnostics, super-admin current-cycle limits, internal notes, and tenant-correct workspace tools while keeping existing billing, support visits and team management.
