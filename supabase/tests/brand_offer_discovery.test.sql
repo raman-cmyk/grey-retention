@@ -13,8 +13,8 @@ select ok(private.finding_value_ok('promotion','{"kind":"bogo"}'), 'buy one get 
 select ok(not private.finding_value_ok('promotion','{"kind":"shipping","invented":true}'), 'unknown structured promises refused');
 select ok(not private.finding_value_ok('promotion','{"kind":"invented"}'), 'unknown kind refused');
 
-insert into public.job_runs(id,tenant_id,kind,idempotency_key,input,status,lease_token,lease_until)
-values ('00000000-0000-4000-8000-00000000ab01','00000000-0000-4000-8000-000000000101','brand.read_site','offer-test-1','{"domain":"cedar-lane.example"}','running','00000000-0000-4000-8000-00000000aaaa',now()+interval '1 minute');
+insert into public.job_runs(id,tenant_id,kind,idempotency_key,input,status,lease_token,lease_until,created_by)
+values ('00000000-0000-4000-8000-00000000ab01','00000000-0000-4000-8000-000000000101','brand.read_site','offer-test-1','{"domain":"cedar-lane.example"}','running','00000000-0000-4000-8000-00000000aaaa',now()+interval '1 minute','00000000-0000-4000-8000-000000000001');
 create function pg_temp.promo(url text default 'https://cedar-lane.example/collections/bundles') returns jsonb language sql as $$
 select jsonb_build_array(jsonb_build_object('topic','promotion','statement','Bundle and save','value','{"kind":"bundle"}'::jsonb,
  'evidence',jsonb_build_object('url',url,'quote','Bundle and save','page','offers'),'confidence',1,'pass','code','model',null))
@@ -75,8 +75,8 @@ create function pg_temp.snap(extra jsonb default '{}') returns jsonb language sq
     'parts',jsonb_build_object('sent',true,'scheduled',true,'audiences',true,'campaignReport',true,'flows',true,'flowReport',true,
       'lists',true,'segments',true)) || extra
 $$;
-insert into public.job_runs(id,tenant_id,kind,idempotency_key,input,status,lease_token,lease_until)
-values ('00000000-0000-4000-8000-00000000ab02','00000000-0000-4000-8000-000000000101','brand.read_history','offer-history-test','{"mode":"live"}','running','00000000-0000-4000-8000-00000000aaaa',now()+interval '1 minute');
+insert into public.job_runs(id,tenant_id,kind,idempotency_key,input,status,lease_token,lease_until,created_by)
+values ('00000000-0000-4000-8000-00000000ab02','00000000-0000-4000-8000-000000000101','brand.read_history','offer-history-test','{"mode":"live"}','running','00000000-0000-4000-8000-00000000aaaa',now()+interval '1 minute','00000000-0000-4000-8000-000000000001');
 create function pg_temp.history_promo(ref text default 'klaviyo:campaign:MsgA02') returns jsonb language sql as $$
 select jsonb_build_array(jsonb_build_object('topic','promotion','statement','20% off knitwear','value','{"kind":"percent_off","percent":20}'::jsonb,
  'evidence',jsonb_build_object('ref',ref),'confidence',1,'pass','code','model',null))
