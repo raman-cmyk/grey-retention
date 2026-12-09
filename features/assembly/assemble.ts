@@ -982,7 +982,7 @@ export function fill(
           headline: w.headline,
           sub: w.sub,
           image: cut ? cut.image : p.image,
-          ...(cut ? { cutWidth: cutoutWidth(cut) } : {}),
+          ...(cut ? { cutWidth: cutoutWidth(cut), photo: p.image } : {}),
           alt: p.title,
           url: p.url,
           cta: w.cta ?? 'Shop now'

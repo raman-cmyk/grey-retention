@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '@/lib/logger'
 import { readEmailCutouts, type EmailCutout } from '@/features/cutouts/store'
+import { photoKey } from './site/photos'
 import { brandFromKit } from '@/features/blocks/brand'
 import { importable } from '@/features/klaviyo-push/html'
 import {
@@ -247,7 +248,8 @@ export function storeFrom(parts: OwnStoreParts): Store {
   const products = assemblyProducts(withSanePrices(parts.catalog, check)).map(
     (p) => {
       const c = cut.get(p.id)
-      return c
+      // Only the cut-out of the photo the product shows today.
+      return c && c.sourceKey === photoKey(p.image)
         ? {
             ...p,
             cutout: { image: c.image, width: c.width, height: c.height }

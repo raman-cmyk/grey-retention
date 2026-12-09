@@ -93,6 +93,8 @@ export const emailCutoutLinkSeconds = 365 * 24 * 60 * 60
 /** A product's cut-out as an email takes it. */
 export type EmailCutout = {
   productId: string
+  /** The key of the photo it was cut from (`photoKey`). */
+  sourceKey: string
   image: string
   width: number
   height: number
@@ -109,7 +111,7 @@ export async function readEmailCutouts(
 ): Promise<EmailCutout[]> {
   const { data, error } = await cutouts(db)
     .from('product_cutouts')
-    .select('product_id,path,width,height')
+    .select('product_id,source_key,path,width,height')
     .eq('tenant_id', tenantId)
     .eq('state', 'done')
     .not('product_id', 'is', null)
@@ -119,12 +121,13 @@ export async function readEmailCutouts(
   if (error) throw error
   const newest = new Map<
     string,
-    { path: string; width: number; height: number }
+    { sourceKey: string; path: string; width: number; height: number }
   >()
   for (const r of data ?? []) {
     if (!r.product_id || !r.path || !r.width || !r.height) continue
     if (!newest.has(r.product_id))
       newest.set(r.product_id, {
+        sourceKey: r.source_key,
         path: r.path,
         width: r.width,
         height: r.height
@@ -143,7 +146,17 @@ export async function readEmailCutouts(
   )
   return [...newest].flatMap(([productId, c]) => {
     const image = urlByPath.get(c.path)
-    return image ? [{ productId, image, width: c.width, height: c.height }] : []
+    return image
+      ? [
+          {
+            productId,
+            sourceKey: c.sourceKey,
+            image,
+            width: c.width,
+            height: c.height
+          }
+        ]
+      : []
   })
 }
 

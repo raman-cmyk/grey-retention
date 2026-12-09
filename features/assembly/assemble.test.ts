@@ -367,6 +367,8 @@ describe('assembleEmail with the AI port fake (sample writer)', () => {
       image: cutout.image,
       // 374 x 913 inside 420 x 420: 172 px wide.
       cutWidth: 172,
+      // The photo stays beside it, for the design studio.
+      photo: 'https://cdn.example/balm.png',
       alt: 'Example Balm'
     })
     const html = renderEmail({ blocks: draft.blocks, brand, mode: 'klaviyo' })
@@ -374,6 +376,7 @@ describe('assembleEmail with the AI port fake (sample writer)', () => {
     expect(html).toMatch(/<img src="[^"]*cut\/balm\.png[^"]*"[^>]*width="172"/)
     // The grid shows the toner's photo, not its cut-out.
     expect(html).toContain('https://cdn.example/toner.png')
+    expect(html).not.toContain('https://cdn.example/balm.png')
     expect(html.match(/cut\/balm\.png/g)).toHaveLength(1)
 
     // A cut-out that is not https, or would show as a sliver: the photo.

@@ -1,3 +1,4 @@
+import { photoKey } from './site/photos'
 import { describe, expect, it, vi } from 'vitest'
 import type { Correction } from '@/features/onboarding/brand-book-corrections'
 import type { CatalogEntry } from '@/features/onboarding/catalog/read'
@@ -190,9 +191,16 @@ describe('storeFrom (ONB-057b part 2)', () => {
     const { storeFingerprint } = await import('@/features/email-build/steps')
     const given = parts()
     const id = given.catalog[0]!.id
+    const key = photoKey(given.catalog[0]!.image!)
     const cut = (image: string) => [
-      { productId: id, image, width: 374, height: 913 },
-      { productId: 'not-in-the-catalog', image, width: 400, height: 400 }
+      { productId: id, sourceKey: key, image, width: 374, height: 913 },
+      {
+        productId: 'not-in-the-catalog',
+        sourceKey: key,
+        image,
+        width: 400,
+        height: 400
+      }
     ]
     const a = storeFrom({ ...given, cutouts: cut('https://db.test/a?token=1') })
     expect(a.products.find((p) => p.id === id)?.cutout).toEqual({
@@ -211,6 +219,15 @@ describe('storeFrom (ONB-057b part 2)', () => {
       cutouts: cut('https://db.test/a?token=1')
     })
     expect(sample.products.some((p) => p.cutout)).toBe(false)
+    // A cut-out of a photo the product no longer shows is not used.
+    const stale = storeFrom({
+      ...given,
+      cutouts: cut('https://db.test/a?token=1').map((c) => ({
+        ...c,
+        sourceKey: 'another-photo'
+      }))
+    })
+    expect(stale.products.some((p) => p.cutout)).toBe(false)
   })
 
   it('builds from the store’s own products, brand, facts, industry and customer words', () => {

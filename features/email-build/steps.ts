@@ -329,9 +329,9 @@ function canonical(value: unknown): string {
  * one goes on, drawn in the newest tokens, never `store_changed`.
  */
 export function storeFingerprint(store: Store) {
-  // IMG-CUT-002: a product's cut-out is left out, as the tokens: its link
-  // is signed anew at every read, and one made between two steps must not
-  // stop the build. The step that places the picture reads it fresh.
+  // IMG-CUT-002: a product's cut-out is left out: its link is signed anew
+  // at every read, and one made between two steps must not stop the build.
+  // The hero keeps the link the content step saved with its products.
   const products = store.products
     .map((p) => {
       const plain = { ...p }

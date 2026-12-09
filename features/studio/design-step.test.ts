@@ -145,6 +145,31 @@ describe('the design step with the studio (DST-006c part 2a)', () => {
     expect(out.seconds).toBeGreaterThanOrEqual(60)
   })
 
+  it("gives the designer the product's own photo, never a cut-out's signed link (IMG-CUT-002)", async () => {
+    const cut =
+      'https://db.example/storage/v1/object/sign/product-cutouts/cut/a.png?token=secret'
+    const withCut = {
+      type: 'hero_product',
+      content: {
+        ...(sampleBlocks.hero_product.content as object),
+        image: cut,
+        cutWidth: 172,
+        photo
+      }
+    } as Block
+    const p = ports()
+    await studioDesignStep(
+      {
+        ...input(),
+        blocks: [sampleBlocks.header_logo, withCut, sampleBlocks.footer]
+      },
+      p
+    )
+    const brief = vi.mocked(p.design).mock.calls[0]![0]
+    expect(brief).toMatchObject({ image: { url: photo } })
+    expect(JSON.stringify(brief)).not.toContain('token=secret')
+  })
+
   it('gives the storyboard the block a section is drawn as: steps in plain copy as text (DST-007)', async () => {
     const p = ports()
     await studioDesignStep(

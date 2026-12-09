@@ -141,6 +141,8 @@ const definitions = {
        * not stretched to the full width.
        */
       cutWidth: z.number().int().min(40).max(420).optional(),
+      /** The product's own photo, kept beside its cut-out (the studio draws from it). */
+      photo: imageUrlSchema.optional(),
       alt: optionalText(160),
       url: urlSchema,
       cta: text(40),
