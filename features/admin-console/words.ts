@@ -72,6 +72,10 @@ export function auditWords(
 ): string {
   const who = target ?? 'someone'
   switch (action) {
+    case 'store_note_added':
+      return `Added an internal note for ${who}`
+    case 'store_limits_changed':
+      return `Changed ${who}’s cycle limits: ${money(detail.allocationMicro)} AI, ${money(detail.dailyMicro)} daily${typeof detail.reason === 'string' ? ` · ${detail.reason}` : ''}`
     case 'admin_invited':
       return `Invited ${who} to the admin team as ${teamRole(detail.role)}`
     case 'admin_invite_cancelled':

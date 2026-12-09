@@ -1,0 +1,136 @@
+.navigation {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  overflow-x: auto;
+  padding: 0 4px;
+  border-bottom: 1px solid #dde2d8;
+}
+.navigation a {
+  padding: 13px 0;
+  font-size: 14px;
+  white-space: nowrap;
+  color: #66705f;
+  text-decoration: none;
+}
+.navigation a[aria-current='page'] {
+  color: #254328;
+  font-weight: 600;
+  box-shadow: inset 0 -2px #254328;
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.heading > a {
+  font-size: 13px;
+  color: #365631;
+  text-decoration: underline;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 30px;
+}
+.facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.facts dt {
+  font-size: 13px;
+  color: #68705f;
+}
+.facts dd {
+  font-size: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.tools,
+.utilities {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.utilities {
+  gap: 18px;
+}
+.utilities button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #4c6043;
+  cursor: pointer;
+  font-size: 13px;
+  min-height: 36px;
+}
+.utilities button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.utilityStatus {
+  font-size: 12px;
+  color: #4c6043;
+}
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.hint {
+  color: #66705f;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.attention {
+  color: #8f4b27;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.notes li p {
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.notes li span {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #68705f;
+}
+.navigation a:focus-visible,
+.utilities button:focus-visible {
+  outline: 2px solid #3f6134;
+  outline-offset: 4px;
+}
+@media (max-width: 800px) {
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .navigation {
+    gap: 20px;
+  }
+}
+@media (max-width: 450px) {
+  .facts,
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

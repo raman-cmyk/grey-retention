@@ -16,6 +16,19 @@ import { StorePlanCard } from './plans-screen'
 import { SupportCard } from './support-screen'
 import { AdminTable, ClosedForm, NotOpened, Two, day, moment } from './ui'
 import { storeRoleLabel } from './words'
+import type { StoreControls } from './store-controls-data'
+import type { KlaviyoHealth } from './data'
+import {
+  StoreNavigation,
+  StoreOverview,
+  StoreLimits,
+  StoreConnectionHealth,
+  StoreJobs,
+  StoreNotes,
+  type StoreSection
+} from './store-controls-screen'
+import { StoreUtilities } from './store-utilities'
+import styles from './store-controls.module.css'
 
 const storeHref = (id: string) => `/admin/clients/${id}` as Route
 const klaviyoWords = (k: 'active' | 'revoked' | null) =>
@@ -138,7 +151,7 @@ export function StoresScreen({
 
 function Facts({ items }: { items: [string, string][] }) {
   return (
-    <dl className="grid grid-cols-[200px_minmax(0,1fr)] gap-x-[var(--space-6)] gap-y-[var(--space-3)]">
+    <dl className={styles.facts}>
       {items.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="type-body text-[var(--stone)]">{k}</dt>
@@ -154,13 +167,23 @@ export function StoreScreen({
   store,
   created = false,
   visits = [],
-  plans = null
+  plans = null,
+  controls = null,
+  health = null,
+  section = 'overview',
+  canOpen = false,
+  isSuper = false
 }: {
   store: AdminStore | null
   created?: boolean
   visits?: SupportVisits | null
   /** ADM-PLANS: the plans read, for this store's plan and billing. */
   plans?: Plans | null
+  controls?: StoreControls | null
+  health?: KlaviyoHealth[number] | null
+  section?: StoreSection
+  canOpen?: boolean
+  isSuper?: boolean
 }) {
   if (!store) return <NotOpened what="This store" href="/admin/clients" />
   const s = store
@@ -173,7 +196,7 @@ export function StoreScreen({
               <h2 className="type-heading">{s.name}</h2>
               {created ? (
                 <p role="status" className="type-body text-[var(--forest)]">
-                  Store created. Add the rest of its people below.
+                  Store created.
                 </p>
               ) : null}
             </div>
@@ -230,187 +253,229 @@ export function StoreScreen({
               ]
             ]}
           />
+          <StoreUtilities storeId={s.id} diagnostics={controls} />
+        </div>
+      </Card>
+      <StoreNavigation storeId={s.id} section={section} />
+      {section === 'overview' ? (
+        <StoreOverview controls={controls} storeId={s.id} canOpen={canOpen} />
+      ) : null}
+      {section === 'billing' ? (
+        <>
+          <StoreLimits controls={controls} isSuper={isSuper} />
+          <StorePlanCard
+            plans={plans}
+            storeId={s.id}
+            showUsage={!controls?.cycle}
+          />
+        </>
+      ) : null}
+      {section === 'connections' ? (
+        <StoreConnectionHealth
+          health={health}
+          storeId={s.id}
+          canOpen={canOpen}
+        />
+      ) : null}
+      {section === 'people' ? (
+        <>
+          <SupportCard
+            store={s.id}
+            active={s.status === 'active'}
+            visits={visits}
+          />
+          <Card label="People">
+            <div className="flex flex-col gap-[var(--space-6)]">
+              <div className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">
+                <h2 className="type-heading">People</h2>
+                <ClosedForm label="Add a person" kind="main">
+                  <ActionButton
+                    action={addMember}
+                    label="Add"
+                    fields={{ store: s.id }}
+                  >
+                    <Field
+                      label="Email"
+                      name="email"
+                      type="email"
+                      required
+                      autoComplete="off"
+                    />
+                    <SelectField
+                      label="Role"
+                      name="role"
+                      defaultValue="staff"
+                      options={roleOptions}
+                    />
+                  </ActionButton>
+                </ClosedForm>
+              </div>
+              <ActionAnswers>
+                <AdminTable
+                  label="People"
+                  empty="Nobody is on this store yet."
+                  columns={[
+                    { label: 'Person', width: 'minmax(0,2fr)' },
+                    { label: 'Role' },
+                    { label: 'State' },
+                    { label: 'Last sign-in' },
+                    { label: '', width: 'minmax(0,2fr)' }
+                  ]}
+                  rows={s.members.map((m) => ({
+                    key: m.id,
+                    cells: [
+                      <Two
+                        key="p"
+                        main={m.name || m.email || 'No name'}
+                        sub={m.name ? m.email : null}
+                      />,
+                      storeRoleLabel[m.role],
+                      !m.accountActive
+                        ? 'Account off'
+                        : m.status === 'active'
+                          ? 'Active'
+                          : m.status === 'inactive'
+                            ? 'Switched off'
+                            : 'Invited',
+                      day(m.lastSignIn),
+                      <div
+                        key="a"
+                        className="flex flex-col gap-[var(--space-2)]"
+                      >
+                        <ClosedForm label="Change">
+                          <ActionButton
+                            action={changeMember}
+                            label="Save"
+                            spokenLabel={m.email ?? m.name}
+                            fields={{ membership: m.id, store: s.id }}
+                          >
+                            <SelectField
+                              label="Role"
+                              name="role"
+                              defaultValue={m.role}
+                              options={roleOptions}
+                            />
+                            <SelectField
+                              label="State"
+                              name="status"
+                              defaultValue={
+                                m.status === 'inactive' ? 'inactive' : 'active'
+                              }
+                              options={[
+                                { value: 'active', label: 'Active' },
+                                {
+                                  value: 'inactive',
+                                  label: 'Switched off this store'
+                                }
+                              ]}
+                            />
+                          </ActionButton>
+                        </ClosedForm>
+                      </div>
+                    ]
+                  }))}
+                />
+              </ActionAnswers>
+            </div>
+          </Card>
+          {s.invites.length ? (
+            <Card label="Open invites">
+              <div className="flex flex-col gap-[var(--space-6)]">
+                <div className="flex flex-col gap-[var(--space-1)]">
+                  <h2 className="type-heading">Open invites</h2>
+                  <p className="type-body text-[var(--stone)]">
+                    No email is sent yet. The person signs up with this email
+                    and accepts the invite.
+                  </p>
+                </div>
+                <ActionAnswers>
+                  <AdminTable
+                    label="Open invites"
+                    empty="No open invites."
+                    columns={[
+                      { label: 'Email', width: 'minmax(0,2fr)' },
+                      { label: 'Role' },
+                      { label: 'Ends' },
+                      { label: '', width: 'minmax(0,2fr)' }
+                    ]}
+                    rows={s.invites.map((i) => ({
+                      key: i.id,
+                      cells: [
+                        i.email,
+                        storeRoleLabel[i.role],
+                        i.expired ? 'Expired' : day(i.expiresAt),
+                        <div
+                          key="a"
+                          className="flex flex-wrap gap-[var(--space-2)]"
+                        >
+                          <ActionButton
+                            action={changeInvite}
+                            label="Renew"
+                            spokenLabel={i.email}
+                            kind="outline"
+                            size="row"
+                            fields={{
+                              invite: i.id,
+                              renew: 'true',
+                              store: s.id
+                            }}
+                          />
+                          <ActionButton
+                            action={changeInvite}
+                            label="Cancel"
+                            spokenLabel={i.email}
+                            kind="quiet"
+                            size="row"
+                            fields={{
+                              invite: i.id,
+                              renew: 'false',
+                              store: s.id
+                            }}
+                          />
+                        </div>
+                      ]
+                    }))}
+                  />
+                </ActionAnswers>
+              </div>
+            </Card>
+          ) : null}
+        </>
+      ) : null}
+      {section === 'activity' ? (
+        <>
+          <StoreNotes controls={controls} />
+          <StoreJobs controls={controls} />
           <ButtonLink
             href={`/admin/log?store=${s.id}` as Route}
-            label="Admin log for this store"
+            label="Admin log"
             kind="quiet"
             size="row"
           />
-        </div>
-      </Card>
-      <StorePlanCard plans={plans} storeId={s.id} />
-      <SupportCard
-        store={s.id}
-        active={s.status === 'active'}
-        visits={visits}
-      />
-      <Card label="People">
-        <div className="flex flex-col gap-[var(--space-6)]">
-          <div className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">
-            <h2 className="type-heading">People</h2>
-            <ClosedForm label="Add a person" kind="main">
-              <ActionButton
-                action={addMember}
-                label="Add"
-                fields={{ store: s.id }}
-              >
-                <Field
-                  label="Email"
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="off"
-                />
-                <SelectField
-                  label="Role"
-                  name="role"
-                  defaultValue="staff"
-                  options={roleOptions}
-                />
-              </ActionButton>
-            </ClosedForm>
-          </div>
-          <ActionAnswers>
-            <AdminTable
-              label="People"
-              empty="Nobody is on this store yet."
-              columns={[
-                { label: 'Person', width: 'minmax(0,2fr)' },
-                { label: 'Role' },
-                { label: 'State' },
-                { label: 'Last sign-in' },
-                { label: '', width: 'minmax(0,2fr)' }
-              ]}
-              rows={s.members.map((m) => ({
-                key: m.id,
-                cells: [
-                  <Two
-                    key="p"
-                    main={m.name || m.email || 'No name'}
-                    sub={m.name ? m.email : null}
-                  />,
-                  storeRoleLabel[m.role],
-                  !m.accountActive
-                    ? 'Account off'
-                    : m.status === 'active'
-                      ? 'Active'
-                      : m.status === 'inactive'
-                        ? 'Switched off'
-                        : 'Invited',
-                  day(m.lastSignIn),
-                  <div key="a" className="flex flex-col gap-[var(--space-2)]">
-                    <ClosedForm label="Change">
-                      <ActionButton
-                        action={changeMember}
-                        label="Save"
-                        spokenLabel={m.email ?? m.name}
-                        fields={{ membership: m.id, store: s.id }}
-                      >
-                        <SelectField
-                          label="Role"
-                          name="role"
-                          defaultValue={m.role}
-                          options={roleOptions}
-                        />
-                        <SelectField
-                          label="State"
-                          name="status"
-                          defaultValue={
-                            m.status === 'inactive' ? 'inactive' : 'active'
-                          }
-                          options={[
-                            { value: 'active', label: 'Active' },
-                            {
-                              value: 'inactive',
-                              label: 'Switched off this store'
-                            }
-                          ]}
-                        />
-                      </ActionButton>
-                    </ClosedForm>
-                  </div>
-                ]
-              }))}
-            />
-          </ActionAnswers>
-        </div>
-      </Card>
-      {s.invites.length ? (
-        <Card label="Open invites">
-          <div className="flex flex-col gap-[var(--space-6)]">
-            <div className="flex flex-col gap-[var(--space-1)]">
-              <h2 className="type-heading">Open invites</h2>
-              <p className="type-body text-[var(--stone)]">
-                No email is sent yet. The person signs up with this email and
-                accepts the invite.
-              </p>
-            </div>
-            <ActionAnswers>
+          <Card label="Recent activity">
+            <div className="flex flex-col gap-[var(--space-6)]">
+              <h2 className="type-heading">Recent activity in the store</h2>
               <AdminTable
-                label="Open invites"
-                empty="No open invites."
+                label="Recent activity"
+                empty="Nothing has happened in this store yet."
                 columns={[
-                  { label: 'Email', width: 'minmax(0,2fr)' },
-                  { label: 'Role' },
-                  { label: 'Ends' },
-                  { label: '', width: 'minmax(0,2fr)' }
+                  { label: 'When', width: 'minmax(0,1fr)' },
+                  { label: 'What', width: 'minmax(0,2fr)' },
+                  { label: 'Who', width: 'minmax(0,2fr)' }
                 ]}
-                rows={s.invites.map((i) => ({
-                  key: i.id,
+                rows={s.events.map((e, i) => ({
+                  key: `${e.at}-${i}`,
                   cells: [
-                    i.email,
-                    storeRoleLabel[i.role],
-                    i.expired ? 'Expired' : day(i.expiresAt),
-                    <div
-                      key="a"
-                      className="flex flex-wrap gap-[var(--space-2)]"
-                    >
-                      <ActionButton
-                        action={changeInvite}
-                        label="Renew"
-                        spokenLabel={i.email}
-                        kind="outline"
-                        size="row"
-                        fields={{ invite: i.id, renew: 'true', store: s.id }}
-                      />
-                      <ActionButton
-                        action={changeInvite}
-                        label="Cancel"
-                        spokenLabel={i.email}
-                        kind="quiet"
-                        size="row"
-                        fields={{ invite: i.id, renew: 'false', store: s.id }}
-                      />
-                    </div>
+                    moment(e.at),
+                    e.kind.replaceAll('_', ' '),
+                    e.actor ?? 'GROS'
                   ]
                 }))}
               />
-            </ActionAnswers>
-          </div>
-        </Card>
+            </div>
+          </Card>
+        </>
       ) : null}
-      <Card label="Recent activity">
-        <div className="flex flex-col gap-[var(--space-6)]">
-          <h2 className="type-heading">Recent activity in the store</h2>
-          <AdminTable
-            label="Recent activity"
-            empty="Nothing has happened in this store yet."
-            columns={[
-              { label: 'When', width: 'minmax(0,1fr)' },
-              { label: 'What', width: 'minmax(0,2fr)' },
-              { label: 'Who', width: 'minmax(0,2fr)' }
-            ]}
-            rows={s.events.map((e, i) => ({
-              key: `${e.at}-${i}`,
-              cells: [
-                moment(e.at),
-                e.kind.replaceAll('_', ' '),
-                e.actor ?? 'GROS'
-              ]
-            }))}
-          />
-        </div>
-      </Card>
     </>
   )
 }
