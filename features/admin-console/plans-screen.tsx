@@ -329,10 +329,12 @@ export function PlansScreen({
 export function StorePlanCard({
   plans,
   storeId,
+  showUsage = true,
   now = new Date()
 }: {
   plans: Plans | null
   storeId: string
+  showUsage?: boolean
   now?: Date
 }) {
   const s = plans?.stores.find((x) => x.storeId === storeId)
@@ -372,18 +374,22 @@ export function StorePlanCard({
             }
             value={b.main}
           />
-          <Tile
-            label="Emails this cycle"
-            value={s.plan ? used(s.emailsUsed, s.emailsLimit) : 'None'}
-          />
-          <Tile
-            label={`AI this cycle${s.cycleEnds ? `, ends ${day(s.cycleEnds)}` : ''}`}
-            value={
-              s.aiAllocationMicro !== null
-                ? `${dollars(s.aiUsedMicro ?? 0)} of ${dollars(s.aiAllocationMicro)}`
-                : 'None'
-            }
-          />
+          {showUsage ? (
+            <>
+              <Tile
+                label="Emails this cycle"
+                value={s.plan ? used(s.emailsUsed, s.emailsLimit) : 'None'}
+              />
+              <Tile
+                label={`AI this cycle${s.cycleEnds ? `, ends ${day(s.cycleEnds)}` : ''}`}
+                value={
+                  s.aiAllocationMicro !== null
+                    ? `${dollars(s.aiUsedMicro ?? 0)} of ${dollars(s.aiAllocationMicro)}`
+                    : 'None'
+                }
+              />
+            </>
+          ) : null}
         </div>
         {s.note ? (
           <p className="type-body text-[var(--ink)]">Note: {s.note}</p>

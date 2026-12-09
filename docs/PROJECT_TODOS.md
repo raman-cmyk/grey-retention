@@ -1,6 +1,6 @@
 # Project to-dos and owner decisions
 
-- 10 Dec 2026 (GROS-REPLICA-009, approved recovery): finish rendering the validated saved design without another model call. Request supported CDN image formats, retain all download and pixel validation guards, and verify desktop/phone previews plus editable campaign fields.
+- 10 Dec 2026 (GROS-REPLICA-009, implemented and verified): the selected live design renders at desktop/phone widths with supported CDN formats and no further model call. SL/PL and six links are editable, and Save draft persists after reload. Klaviyo scheduling remains disabled in the current workspace/server configuration; nothing was scheduled or sent.
 
 - 10 Dec 2026 (GROS-REPLICA-008, approved recovery): decode the complete model answer correctly, retain safe diagnostic categories, and prove a real branded render using the existing connections and unchanged spending limit.
 
@@ -321,3 +321,7 @@ Approved owner requirement: while GROS is being built, every new AI feature must
 
 - Approved: replace the explanatory segments page with easy Find campaign / Create campaign actions and cleanup to reduce Klaviyo active-profile costs.
 - Implemented for review: compact searchable rows, audience-aware campaign finding/creation, and suppression review with explicit final confirmation in Klaviyo. Promotional exclusions and account-wide suppression are separate. Direct bulk suppression from GROS is not enabled. Local tests and responsive checks pass; publication awaits authorization.
+
+## Admin client controls
+
+- 10 Dec 2026 (approved, ADM-STORE-TOOLS, implemented; release checks): expand the admin client detail page with practical controls. Add store-scoped health/jobs and diagnostics, super-admin current-cycle limits, internal notes, and tenant-correct workspace tools while keeping existing billing, support visits and team management.
