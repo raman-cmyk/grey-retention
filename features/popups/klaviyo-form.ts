@@ -22,10 +22,16 @@
 
 import { brandDesignStyles } from './design'
 import { colorVar } from './css'
+import { removeLegacyQuestionDecoration } from './question-progress'
 import { fillSlots, popupFontStyles } from './render'
 import { escapeAttr, escapeText } from './escape'
 import type { CompiledTemplate } from './compile'
-import { offerSlotValues, type PopupContent } from './content'
+import {
+  offerSlotValues,
+  popupPresentationCopy,
+  showsSuccessCode,
+  type PopupContent
+} from './content'
 import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
 import type { ColorSlot } from './slots'
 
@@ -223,10 +229,19 @@ export function brandCss(values: PopupContent['values']) {
 /** The whole form body for Create Form (no id) or Update Form (with id). */
 export function klaviyoFormDefinition(source: FormSource): FormDefinition {
   const { template, content, brandName } = source
-  const v = { ...content.values, ...offerSlotValues(content.offer) }
+  const v = {
+    ...content.values,
+    ...offerSlotValues(content.offer),
+    ...popupPresentationCopy(content)
+  }
   const warnings: string[] = []
+  const questions = content.questions.slice(0, 4)
+  const layoutHtml =
+    questions.length && template.interaction.kind !== 'reveal'
+      ? removeLegacyQuestionDecoration(template.html)
+      : template.html
   const layout = klaviyoHtml(
-    `<div class="gros-root gros-popup"><div class="gros-tpl">${fillSlots(template.html, v)}</div></div>`
+    `<div class="gros-root gros-popup"><div class="gros-tpl">${fillSlots(layoutHtml, v)}</div></div>`
   )
   if (layout.dropped.length)
     warnings.push(
@@ -234,7 +249,7 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
     )
   if (template.interaction.kind === 'reveal')
     warnings.push(
-      'Klaviyo forms run no JavaScript: the cards show as designed, but the pick-and-reveal animation does not run there. The visitor sees the reward after signing up.'
+      'Klaviyo forms run no JavaScript: the cards show as designed, but the pick-and-reveal animation does not run there.'
     )
 
   warnings.push(
@@ -259,7 +274,6 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
     ),
     { type: 'custom_html', properties: { content: layout.html } }
   ]
-  const questions = content.questions.slice(0, 4)
   if (questions.length === 0 && template.interaction.kind !== 'reveal') {
     // A plain sign-up: everything on one step.
     steps.push(
@@ -281,9 +295,10 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
       ])
     )
     questions.forEach((q, i) => {
+      const progress = `Question ${i + 1} of ${questions.length}`
       steps.push(
-        step(`Question ${i + 1}`, `gros-q${i + 1}`, [
-          text(`<h3>${escapeText(q.text)}</h3>`),
+        step(progress, `gros-q${i + 1}`, [
+          text(`<p>${progress}</p><h3>${escapeText(q.text)}</h3>`),
           {
             type: 'radio_buttons',
             properties: {
@@ -320,7 +335,7 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
       `<h2>${escapeText(v.successHeading)}</h2><p>${escapeText(v.successBody)}</p>`
     )
   ]
-  if (source.reward)
+  if (source.reward && showsSuccessCode(content))
     success.push({
       type: 'coupon',
       properties: {

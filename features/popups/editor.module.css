@@ -18,7 +18,6 @@
 .identity,
 .actions,
 .steps,
-.footer,
 .panelTabs {
   display: flex;
   align-items: center;
@@ -40,6 +39,14 @@
   font-weight: 600;
   width: 100%;
   padding: 6px 0;
+}
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  max-width: 560px;
+  gap: 2px;
 }
 .state {
   color: #5e655d;
@@ -115,18 +122,55 @@
 .canvas > div {
   width: 100%;
 }
-.footer {
-  justify-content: space-between;
-  padding: 14px 20px;
-  color: #60675c;
-  font-size: 12px;
+.previewControls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 10px 18px 0;
+  font-size: 12px;
+  color: #46523f;
 }
-.footer button {
+.previewControls label {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   cursor: pointer;
+}
+.previewControls input {
+  appearance: none;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: #b9c1b4;
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.previewControls input::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  top: 3px;
+  left: 3px;
+  border-radius: 50%;
+  background: #fff;
+}
+.previewControls input:checked {
+  background: var(--forest);
+}
+.previewControls input:checked::after {
+  transform: translateX(12px);
+}
+.previewControls input:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 3px;
+}
+.previewControls input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .panel {
   display: flex;

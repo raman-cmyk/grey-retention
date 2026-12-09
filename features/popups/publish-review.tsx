@@ -11,7 +11,8 @@ export function PublishReview({
   connected,
   pending,
   onClose,
-  onPublish
+  onPublish,
+  onFix
 }: {
   blockers: Blocker[]
   warnings: string[]
@@ -19,6 +20,7 @@ export function PublishReview({
   pending: boolean
   onClose: () => void
   onPublish: () => void
+  onFix?: (field: Blocker['field']) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -50,7 +52,19 @@ export function PublishReview({
           <h3>Finish setup</h3>
           <ul>
             {blockers.map((b) => (
-              <li key={b.field}>{b.message}</li>
+              <li key={b.field}>
+                {b.message}
+                {onFix ? (
+                  <Button
+                    kind="quiet"
+                    size="row"
+                    label="Fix"
+                    aria-label={`Fix: ${b.message}`}
+                    disabled={pending}
+                    onClick={() => onFix(b.field)}
+                  />
+                ) : null}
+              </li>
             ))}
           </ul>
         </div>

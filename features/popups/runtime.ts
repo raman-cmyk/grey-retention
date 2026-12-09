@@ -27,6 +27,7 @@ export const popupRuntime = `(function () {
   var live = root.querySelector('.gros-live');
   var picks = Number(root.getAttribute('data-picks') || 0);
   var reward = root.getAttribute('data-reward') || '';
+  var showCode = root.getAttribute('data-show-code') !== 'off';
   var sms = root.getAttribute('data-sms') === 'on';
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var picked = 0;
@@ -95,6 +96,7 @@ export const popupRuntime = `(function () {
   var qs = ask ? Array.prototype.slice.call(ask.querySelectorAll('[data-gros-question]')) : [];
   var progress = ask ? ask.querySelector('.gros-progress') : null;
   var bar = ask ? ask.querySelector('.gros-bar-fill') : null;
+  var questionBar = ask ? ask.querySelector('.gros-bar') : null;
   var back = ask ? ask.querySelector('.gros-back') : null;
   var answers = [];
   var qi = 0;
@@ -104,7 +106,8 @@ export const popupRuntime = `(function () {
     qs.forEach(function (q, j) { q.hidden = j !== i; });
     root.setAttribute('data-question', String(i));
     if (progress) progress.textContent = 'Question ' + (i + 1) + ' of ' + qs.length;
-    if (bar) bar.style.width = Math.round((i / qs.length) * 100) + '%';
+    if (bar) bar.style.width = Math.round(((i + 1) / qs.length) * 100) + '%';
+    if (questionBar) { questionBar.setAttribute('aria-valuenow', String(i + 1)); questionBar.setAttribute('aria-valuetext', 'Question ' + (i + 1) + ' of ' + qs.length); }
     if (back) back.hidden = i === 0;
     focusFirst('[data-gros-question="' + i + '"] .gros-option');
   }
@@ -116,13 +119,12 @@ export const popupRuntime = `(function () {
       b.addEventListener('click', function () {
         options.forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
         answers[i] = { question: text, answer: (b.textContent || '').trim() };
-        if (bar) bar.style.width = Math.round(((i + 1) / qs.length) * 100) + '%';
         clearTimeout(timer);
         timer = setTimeout(function () { if (i + 1 < qs.length) showQuestion(i + 1); else toSignup(); }, reduce ? 0 : 220);
       });
     });
   });
-  if (back) back.addEventListener('click', function () { if (qi > 0) showQuestion(qi - 1); });
+  if (back) back.addEventListener('click', function () { clearTimeout(timer); if (qi > 0) showQuestion(qi - 1); });
   if (next) next.addEventListener('click', function () { if (picks && picked < picks) return; if (qs.length) startAsk(); else toSignup(); });
   // Signup.
   var email = root.querySelector('#gros-email');
@@ -185,7 +187,7 @@ export const popupRuntime = `(function () {
     if (already) already.hidden = m.state !== 'duplicate';
     var code = root.querySelector('.gros-code');
     var codeText = root.querySelector('.gros-code-text');
-    if (code && codeText && typeof m.code === 'string' && /^[A-Za-z0-9_-]{3,40}$/.test(m.code)) { codeText.textContent = m.code; code.hidden = false; }
+    if (code && codeText) { var validCode = showCode && typeof m.code === 'string' && /^[A-Za-z0-9_-]{3,40}$/.test(m.code); codeText.textContent = validCode ? m.code : ''; code.hidden = !validCode; }
     show('success');
     focusFirst('.gros-success-heading');
   }
@@ -216,7 +218,7 @@ export const popupRuntime = `(function () {
       if (m.step === 'ask' && qs.length) startAsk();
       else if (m.step === 'game' && picks > 0) show('game');
       else if (m.step === 'signup') show('signup');
-      else if (m.step === 'success') { show('success'); var previewCode = root.querySelector('.gros-code'); var previewText = root.querySelector('.gros-code-text'); if (previewCode && previewText) { previewText.textContent = String(m.code || ''); previewCode.hidden = !m.code; } }
+      else if (m.step === 'success') { show('success'); var previewCode = root.querySelector('.gros-code'); var previewText = root.querySelector('.gros-code-text'); if (previewCode && previewText) { var validPreviewCode = showCode && typeof m.code === 'string' && /^[A-Za-z0-9_-]{3,40}$/.test(m.code); previewText.textContent = validPreviewCode ? m.code : ''; previewCode.hidden = !validPreviewCode; } }
       return;
     }
     if (m.type === 'result') result(m);

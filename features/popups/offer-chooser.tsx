@@ -101,7 +101,10 @@ export function OfferChooser({
   }
 
   return (
-    <div className="flex flex-col gap-[var(--space-2)]">
+    <div
+      className="flex flex-col gap-[var(--space-2)]"
+      data-popup-field="offer"
+    >
       <p id={`${groupId}-label`} className="gros-field-label text-[var(--ink)]">
         Offer
       </p>

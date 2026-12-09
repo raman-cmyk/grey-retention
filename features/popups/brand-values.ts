@@ -13,6 +13,7 @@ import type { FontFace } from './render'
 import {
   normalHex,
   safeImageUrl,
+  safeLinkUrl,
   slotDefaults,
   type SlotKey,
   type SlotValues
@@ -31,6 +32,7 @@ import {
 export type BrandInputs = {
   brandName: string
   domain: string | null
+  privacyUrl?: string | null
   logo: string | null
   colors: string[]
   fonts: { family: string; roles: ('heading' | 'body')[]; faces: FontFace[] }[]
@@ -46,6 +48,25 @@ export type Missing = {
   field: string
   label: string
   fix: { label: string; href: Route }
+}
+
+/** A discovered link fills only an untouched blank; owner clearing is intentional. */
+export function prefillPrivacy(
+  content: PopupContent,
+  url: string | null | undefined
+): PopupContent {
+  const policy = safeLinkUrl(url ?? '')
+  if (
+    !policy ||
+    content.values.privacyUrl ||
+    content.sources.privacyUrl === 'owner'
+  )
+    return content
+  return {
+    ...content,
+    values: { ...content.values, privacyUrl: policy },
+    sources: { ...content.sources, privacyUrl: 'site_privacy' }
+  }
 }
 
 const luminance = (hex: string) => {
@@ -265,11 +286,14 @@ export function generateContent(
     ),
     'brand_name'
   )
-  missing.push({
-    field: 'privacyUrl',
-    label: 'Privacy policy link',
-    fix: { label: 'Add it below', href: '#privacyUrl' as Route }
-  })
+  const privacyUrl = safeLinkUrl(brand.privacyUrl ?? '')
+  if (privacyUrl) set('privacyUrl', privacyUrl, 'site_privacy')
+  else
+    missing.push({
+      field: 'privacyUrl',
+      label: 'Privacy policy link',
+      fix: { label: 'Add it below', href: '#privacyUrl' as Route }
+    })
 
   const list = likelyList(brand.lists)
   if (!list)
@@ -335,4 +359,22 @@ export function resetChanges(
   return (Object.keys(fresh.values) as SlotKey[]).filter(
     (k) => current.values[k] !== fresh.values[k]
   )
+}
+
+/** Brand-style reset never replaces current draft behavior or owner privacy. */
+export function applyBrandStyle(
+  current: PopupContent,
+  fresh: PopupContent
+): PopupContent {
+  const sources = { ...fresh.sources }
+  if (current.sources.privacyUrl)
+    sources.privacyUrl = current.sources.privacyUrl
+  else delete sources.privacyUrl
+  return {
+    ...current,
+    values: { ...fresh.values, privacyUrl: current.values.privacyUrl },
+    sources,
+    fontFaces: fresh.fontFaces,
+    design: fresh.design
+  }
 }

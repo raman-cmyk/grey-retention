@@ -23,7 +23,8 @@ import { editPopup } from './edit-action'
 import type { PopupContent } from './content'
 import styles from './editor.module.css'
 
-export type ChatTool = 'text' | 'photo' | 'offer' | 'style' | 'setup' | 'teaser'
+export type ChatTool =
+  'text' | 'photo' | 'offer' | 'style' | 'setup' | 'teaser' | 'success'
 export type PopupChatHandle = { openTool: (tool: ChatTool) => void }
 type Message = { role: 'user' | 'assistant'; text: string; tool?: ChatTool }
 const toolLabels: Record<ChatTool, string> = {
@@ -32,7 +33,30 @@ const toolLabels: Record<ChatTool, string> = {
   offer: 'Choose offer',
   style: 'Brand style',
   setup: 'Signup setup',
-  teaser: 'Teaser settings'
+  teaser: 'Teaser settings',
+  success: 'Success settings'
+}
+
+/** Direct visibility choices never need an AI edit. */
+export function popupCodeChoice(request: string): boolean | null {
+  const text = request
+    .trim()
+    .replace(/[.!]+$/, '')
+    .replace(/’/g, "'")
+    .replace(/^i (?:don't|do not) (?:want to|wanna) show /i, "don't show ")
+  if (
+    /^(?:please\s+)?(?:(?:hide|remove|disable|turn off) (?:the |my )?(?:discount |coupon )?code(?: (?:at the end|after sign[ -]?up|on success))?|(?:don't|do not) show (?:the |my )?(?:discount |coupon )?code(?: (?:at the end|after sign[ -]?up|on success))?|no (?:discount |coupon )?code(?: at the end)?)(?: please)?$/i.test(
+      text
+    )
+  )
+    return false
+  if (
+    /^(?:please\s+)?(?:show|enable|turn on) (?:the |my )?(?:discount |coupon )?code(?: (?:at the end|after sign[ -]?up|on success))?(?: please)?$/i.test(
+      text
+    )
+  )
+    return true
+  return null
 }
 
 /** Only unambiguous on/off requests bypass the model. Other edits stay scoped. */
@@ -77,6 +101,12 @@ export function popupChatTool(request: string): ChatTool | null {
   )
     return 'setup'
   if (/^(teaser settings|edit teaser)$/i.test(request.trim())) return 'teaser'
+  if (
+    /^(success settings|edit success|edit success message)$/i.test(
+      request.trim()
+    )
+  )
+    return 'success'
   if (/^(edit text|edit words|text settings)$/i.test(request.trim()))
     return 'text'
   if (
@@ -137,8 +167,39 @@ export const PopupChat = forwardRef<
     if (busy || disabled || !request.trim()) return
     const asked = request.trim()
     const teaserChoice = popupTeaserChoice(asked)
+    const codeChoice = popupCodeChoice(asked)
     const tool = popupChatTool(asked)
     setRequest('')
+    if (codeChoice !== null) {
+      if (codeChoice && content.offer.mode !== 'code') {
+        setMessages((all) => [
+          ...all.map((m) => ({ ...m, tool: undefined })),
+          { role: 'user', text: asked },
+          {
+            role: 'assistant',
+            text: 'Choose an approved offer to show a discount code.',
+            tool: 'offer'
+          }
+        ])
+        return
+      }
+      const next = { ...content, success: { showCode: codeChoice } }
+      if (JSON.stringify(next) !== JSON.stringify(content)) {
+        setUndo({ before: content, after: JSON.stringify(next) })
+        onChange(next)
+      }
+      setMessages((all) => [
+        ...all.map((m) => ({ ...m, tool: undefined })),
+        { role: 'user', text: asked },
+        {
+          role: 'assistant',
+          text: codeChoice
+            ? 'The success step will show your approved discount code.'
+            : 'The success step will show a thank-you without the discount code.'
+        }
+      ])
+      return
+    }
     if (teaserChoice !== null) {
       const next = {
         ...content,

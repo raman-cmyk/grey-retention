@@ -168,6 +168,32 @@ describe('sign-ups', () => {
     expect(no.body).toMatchObject({ state: 'requested', doubleOptIn: false })
   })
 
+  it.each([true, false])(
+    'withholds a hidden code from new=%s sign-up responses while keeping truthful opt-in status',
+    async (isNew) => {
+      const subscribe = vi.fn(async () => ({
+        state: 'requested' as const,
+        detail: 'ok'
+      }))
+      const db = fakeDb({
+        config: live({ success: { showCode: false } }),
+        signup: { data: { id: 's1', new: isNew, state: 'requested' } }
+      })
+      const answer = await popupSignup(db, id, shop, '1.1.1.1', form(), {
+        subscribe
+      })
+      expect(answer.status).toBe(200)
+      expect(answer.body).toEqual({
+        ok: true,
+        state: isNew ? 'requested' : 'duplicate',
+        code: null,
+        doubleOptIn: isNew
+      })
+      expect(JSON.stringify(answer.body)).not.toContain('WELCOME10')
+      expect(subscribe).toHaveBeenCalledTimes(isNew ? 1 : 0)
+    }
+  )
+
   it('reports a repeat sign-up as already signed up, without sending it again', async () => {
     const subscribe = vi.fn()
     const db = fakeDb({

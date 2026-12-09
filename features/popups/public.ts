@@ -35,6 +35,7 @@ type Payload = {
   display: Record<string, unknown>
   origins: string[]
   reward: { code: string } | null
+  success?: { showCode: boolean }
   list: PopupList | null
   sms: { enabled: boolean }
   privacyUrl: string
@@ -310,7 +311,7 @@ export async function popupSignup(
     body: {
       ok: true,
       state,
-      code: p.reward?.code ?? null,
+      code: p.success?.showCode === false ? null : (p.reward?.code ?? null),
       doubleOptIn: state === 'requested' && p.list?.optIn === 'double'
     }
   }
