@@ -40,14 +40,15 @@ describe('sourceStates', () => {
     expect(by.catalog).toMatchObject({
       state: 'checked',
       at: '2026-12-08T09:00:00Z',
-      every: 'day'
+      every: 'week'
     })
     expect(by.history).toMatchObject({
       state: 'failed',
       at: '2026-12-08T08:00:00Z'
     })
+    expect(states.every((s) => s.every === 'week')).toBe(true)
     expect(by.reviews).toMatchObject({ state: 'never', every: 'week' })
-    // Products first: the source read every day.
+    // Keep the products-first source order while every source is weekly.
     expect(states.map((s) => s.key)).toEqual([
       'catalog',
       'site',

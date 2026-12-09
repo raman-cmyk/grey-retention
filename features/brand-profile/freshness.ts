@@ -44,7 +44,7 @@ export const freshnessSources: readonly {
     key: 'catalog',
     kind: 'brand.read_catalog',
     label: 'Products (Klaviyo)',
-    every: 'day'
+    every: 'week'
   },
   { key: 'site', kind: 'brand.read_site', label: 'Website', every: 'week' },
   {
@@ -209,7 +209,7 @@ const booksRead = 8
 
 /**
  * The workspace's freshness, with the member's own session: each source's
- * newest reads (one small query per source, so a source read every day
+ * newest reads (one small query per source, so a source read more often
  * never pushes another out) and the newest Brand books. Null when any of
  * it could not be read (the page shows the rest of the brand anyway).
  */

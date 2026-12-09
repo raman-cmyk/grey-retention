@@ -542,15 +542,14 @@ function sourceLine(source: SourceFreshness, timezone: string, now: Date) {
       ? `Checking now. Last checked ${ago(source.at)}.`
       : 'Checking now.'
   if (source.state === 'failed')
-    return `Could not read it ${ago(source.at)}. It is read again ${source.every === 'day' ? 'tomorrow' : 'next week'}.`
+    return `Could not read it ${ago(source.at)}. It is read again next week.`
   if (source.state === 'checked') return `Checked ${ago(source.at)}`
   return 'Not read yet'
 }
 
 /**
  * BRAND-FRESH-001: when GROS last read each source, the newest change it
- * found, and the owner's Check now. Products are read every day, the rest
- * every week, so nothing here goes stale.
+ * found, and the owner's manual refresh. Every source is read weekly.
  */
 export function FreshnessCard({
   freshness,
@@ -568,7 +567,7 @@ export function FreshnessCard({
   return (
     <Section
       title="Kept up to date"
-      note={`${assistant} reads your products every day and the rest every week.`}
+      note={`${assistant} reads your brand weekly. Refresh anytime below.`}
     >
       <ActionAnswers>
         {freshness ? (
@@ -613,10 +612,10 @@ export function FreshnessCard({
               )}
             </Row>
             {owner ? (
-              <Row label="Check again">
+              <Row label="Refresh">
                 <ActionButton
                   action={checkBrandNowAction}
-                  label="Check now"
+                  label="Refresh brand"
                   kind="outline"
                 />
               </Row>

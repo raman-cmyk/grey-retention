@@ -7,11 +7,11 @@ type Db = SupabaseClient<Database>
 
 /**
  * BRAND-FRESH-001: how often each of the brand's sources is read again.
- * The database (`queue_brand_refresh`) holds the same intervals, a little
- * shorter so a daily or weekly run never slips by one run.
+ * The database (`queue_brand_refresh`) enforces a full seven days between
+ * automatic reads. The owner can request an earlier read on the Brand page.
  */
 export const refreshEvery = {
-  'brand.read_catalog': 'day',
+  'brand.read_catalog': 'week',
   'brand.read_site': 'week',
   'brand.read_history': 'week',
   'brand.read_ads': 'week',
@@ -31,8 +31,8 @@ type RefreshDatabase = Database & {
 }
 
 /**
- * Queues the brand reads that are due again, as the worker: the catalog
- * every day, the website, email history, ads and reviews every week, only
+ * Queues the brand reads that are due again, as the worker: products,
+ * website, email history, ads and reviews every week, only
  * for sources read before. Returns how many reads were queued; a failure
  * is logged and counts as none, so the readers' run goes on.
  */
