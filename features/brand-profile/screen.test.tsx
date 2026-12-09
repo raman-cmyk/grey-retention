@@ -503,6 +503,32 @@ describe('BrandScreen', () => {
     ).toHaveAttribute('href', '/brand/assets')
   })
 
+  it('shows imported originals on the Images tab', () => {
+    render(
+      <BrandScreen
+        view={view({
+          known: {
+            ...known,
+            images: {
+              ...known.images,
+              own: [
+                {
+                  url: 'https://storage.example/signed/detail.png',
+                  alt: 'Detail.png'
+                }
+              ]
+            }
+          }
+        })}
+        tab="images"
+      />
+    )
+    expect(
+      within(card('Your images')).getByAltText('Detail.png')
+    ).toHaveAttribute('src', 'https://storage.example/signed/detail.png')
+    expect(screen.getByRole('button', { name: 'Add images' })).toBeVisible()
+  })
+
   it('shows the look read from the website, with nothing to upload', () => {
     render(<BrandScreen view={view()} tab="look" />)
     const look = card('Look')
@@ -563,7 +589,7 @@ describe('BrandScreen', () => {
       expect(screen.queryByRole('region', { name })).toBeNull()
   })
 
-  it('gives staff the same page with no buttons that change anything', () => {
+  it('keeps owner corrections restricted while members can add images', () => {
     const staff = view({ owner: false, mismatches: [] })
     for (const tab of [
       'overview',
@@ -574,7 +600,11 @@ describe('BrandScreen', () => {
       'offers'
     ] as const) {
       render(<BrandScreen view={staff} tab={tab} />)
-      expect(screen.queryByRole('button', { hidden: true })).toBeNull()
+      if (tab === 'images')
+        expect(
+          screen.getByRole('button', { name: 'Add images' })
+        ).toBeInTheDocument()
+      else expect(screen.queryByRole('button', { hidden: true })).toBeNull()
       expect(screen.queryByText('Add an offer')).toBeNull()
       expect(
         screen.queryByRole('link', { name: 'Change in Settings' })

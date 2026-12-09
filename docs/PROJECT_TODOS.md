@@ -339,3 +339,9 @@ Approved: show the uploaded template's original design in the library even when 
 - Owner requested that Home show the list cleanup opportunity. Implemented for review as a compact card with a real candidate count when available and a direct link to List cleanup.
 - Billing impact depends on Klaviyo's active profile count and plan. The Home card shows profiles to review instead of an unverified monthly dollar amount.
 - Follow-up approved for deployment. Home includes a monthly savings calculator using the owner's plan prices and limits, with an optional Klaviyo active profile count fill.
+
+### BRAND-IMAGES-DRIVE — Add images from a folder
+
+- Owner requested adding more brand images by pasting a Drive link. Implemented on the review branch: public folder preview including subfolders, selection, bounded imports, bulk upload and private image gallery on Brand Images; 81 focused checks, TypeScript, lint and the production build pass. Hosted checks and production deployment remain pending. Private Drive OAuth and continuous sync are outside this first change.
+
+Owner explicitly approved deployment of this prepared feature; release checks and production verification are in progress.
