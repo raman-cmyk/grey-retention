@@ -17,7 +17,7 @@ vi.mock('./actions', () => ({
   setBrandPopupStatus: vi.fn()
 }))
 import { PopupEditor } from './editor'
-import { popupTeaserChoice } from './editor-chat'
+import { popupCodeChoice, popupTeaserChoice } from './editor-chat'
 import { compileTemplate } from './compile'
 import { parseContent } from './content'
 import type { PopupEditorView } from './page-model'
@@ -347,5 +347,102 @@ describe('popup chat tools and optimization', () => {
       screen.queryByRole('button', { name: 'Use this version' })
     ).not.toBeInTheDocument()
     expect(screen.getByText(/Create a fresh alternative/)).toBeVisible()
+  })
+})
+
+describe('popup visibility and draft status', () => {
+  it.each([
+    "Don't show code at the end",
+    'Hide the discount code',
+    "I don't wanna show the code",
+    'No code at the end'
+  ])('hides a code directly for %s', (request) =>
+    expect(popupCodeChoice(request)).toBe(false)
+  )
+  it.each([
+    'Hide the code on mobile',
+    "Don't remove the code",
+    'Change the discount code',
+    'Should I hide the code?'
+  ])('keeps an ambiguous request in the editor for %s', (request) =>
+    expect(popupCodeChoice(request)).toBeNull()
+  )
+  it('lets a disabled teaser be enabled directly without leaving Display', () => {
+    const data = view()
+    data.popup.content.display.teaser = false
+    render(<PopupEditor view={data} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    fireEvent.click(screen.getByLabelText('Show teaser', { exact: true }))
+    expect(screen.getByRole('tab', { name: 'Display' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(screen.getByRole('tab', { name: 'Teaser' })).toBeInTheDocument()
+    expect(screen.queryByText('Automatic display')).not.toBeInTheDocument()
+    expect(screen.queryByText(/0 views/)).not.toBeInTheDocument()
+  })
+
+  it('hides code through chat without AI and supports undo', async () => {
+    const data = view()
+    data.popup.content.offer = {
+      mode: 'code',
+      codeId: '00000000-0000-4000-8000-000000000015',
+      code: 'WELCOME15',
+      percent: 15
+    }
+    render(<PopupEditor view={data} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
+    expect(
+      screen.getByLabelText('Show discount code', { exact: true })
+    ).toBeChecked()
+    fireEvent.change(screen.getByLabelText('Describe a popup change'), {
+      target: { value: "Don't show code at the end" }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
+    expect(
+      screen.getByLabelText('Show discount code', { exact: true })
+    ).not.toBeChecked()
+    expect(mocks.edit).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo last change' }))
+    expect(
+      screen.getByLabelText('Show discount code', { exact: true })
+    ).toBeChecked()
+    fireEvent.click(
+      screen.getByLabelText('Show discount code', { exact: true })
+    )
+    mocks.save.mockResolvedValueOnce({ revision: 2 })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(mocks.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({ success: { showCode: false } })
+        })
+      )
+    )
+  })
+
+  it('keeps unpublished revisions visible after saving a live popup', async () => {
+    const data = view()
+    data.popup.status = 'published'
+    data.popup.publishedRevision = 1
+    data.stateWords = 'Live: Klaviyo shows it on your website'
+    render(<PopupEditor view={data} />)
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'New name' }
+    })
+    expect(screen.getByText('Live · Unsaved changes')).toBeInTheDocument()
+    mocks.save.mockResolvedValueOnce({ revision: 2 })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(screen.getByText('Live · Unpublished changes')).toBeInTheDocument()
+    )
+  })
+
+  it('requires a discovered privacy link to be saved before publication', () => {
+    const data = view()
+    data.prefilledPrivacy = true
+    render(<PopupEditor view={data} />)
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    expect(screen.getByText('Draft · Unsaved changes')).toBeInTheDocument()
   })
 })

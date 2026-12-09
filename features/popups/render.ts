@@ -5,6 +5,11 @@ import type { Question } from './content'
 import { escapeAttr, escapeText } from './escape'
 import { colorVar } from './css'
 import { popupRuntime } from './runtime'
+import {
+  questionProgressMarkup,
+  questionProgressStyles,
+  removeLegacyQuestionDecoration
+} from './question-progress'
 import { colorSlots, textSlots, type SlotValues, type TextSlot } from './slots'
 
 /**
@@ -20,7 +25,7 @@ import { colorSlots, textSlots, type SlotValues, type TextSlot } from './slots'
  */
 
 /** SHA-256 of `popupRuntime` (base64). `runtime.test.ts` keeps it equal. */
-export const runtimeHash = 'sha256-4R4jEgbAWsGmYSAShTOhfH7XbuCm4eMVqLVUpsBfbCU='
+export const runtimeHash = 'sha256-5dSd0Y8ZhospOhv7uE8Y0pIvBPCnB3Ejw8ijaG544i8='
 
 export type FontFace = {
   family: string
@@ -40,6 +45,8 @@ export type RenderOptions = {
   design?: SiteTokens
   /** First-party data: questions asked before the sign-up (none by default). */
   questions?: Question[]
+  /** The approved code appears after sign-up unless explicitly hidden. */
+  showCode?: boolean
   /** Preview frames say so on the popup itself. */
   mode: 'preview' | 'live'
 }
@@ -110,15 +117,21 @@ ${template.boundSlots.includes('body') ? '' : `<p class="gros-text">${v('body')}
   const prior = !!reveal || asks
   const signupHeadingId = prior ? 'gros-signup-title' : 'gros-title'
   const layout = `<div class="gros-tpl">${fillSlots(template.html, values)}</div>`
+  const questionHtml = fillSlots(
+    removeLegacyQuestionDecoration(template.html),
+    values
+  )
+  const questionLayout = questionHtml.trim()
+    ? `<div class="gros-tpl">${questionHtml}</div>`
+    : ''
   // The template's layout shows on the first step: the game, else the
   // questions, else the sign-up itself.
   const ask = asks
     ? `<section class="gros-step" data-gros-section="ask" hidden>
 <h2 class="gros-heading" id="${reveal ? 'gros-ask-title' : 'gros-title'}">${v('heading')}</h2>
 ${template.boundSlots.includes('body') ? '' : `<p class="gros-text">${v('body')}</p>`}
-${reveal ? '' : layout}
-<div class="gros-bar" aria-hidden="true"><span class="gros-bar-fill"></span></div>
-<p class="gros-progress"></p>
+${reveal ? '' : questionLayout}
+${questionProgressMarkup(questions.length)}
 ${questions
   .map(
     (
@@ -137,7 +150,7 @@ ${q.options.map((o) => `<button class="gros-option" type="button" aria-pressed="
 </section>`
     : ''
   const layoutOnly = prior ? '' : layout
-  return `<div class="gros-root" data-picks="${reveal ? reveal.picks : 0}" data-reward="${escapeAttr(rewardText)}" data-sms="${options.sms ? 'on' : 'off'}" data-mode="${options.mode}" data-step="">
+  return `<div class="gros-root" data-picks="${reveal ? reveal.picks : 0}" data-reward="${escapeAttr(rewardText)}" data-sms="${options.sms ? 'on' : 'off'}" data-show-code="${options.showCode === false ? 'off' : 'on'}" data-mode="${options.mode}" data-step="">
 <div class="gros-backdrop" data-gros-close="backdrop"></div>
 <div class="gros-dialog${image ? ' gros-has-media' : ''}" role="dialog" aria-modal="true" aria-labelledby="gros-title" tabindex="-1">
 <button class="gros-close" type="button" data-gros-close="dismiss" aria-label="Close">${closeIcon}</button>
@@ -167,7 +180,7 @@ ${smsFields}
 <p class="gros-text">${v('successBody')}</p>
 <p class="gros-text gros-already" hidden>This email address is already signed up.</p>
 <p class="gros-text gros-confirm" hidden>Please check your inbox and confirm your subscription.</p>
-<div class="gros-code" hidden><p class="gros-text">Your code</p><p class="gros-code-text"></p></div>
+${options.showCode === false ? '' : '<div class="gros-code" hidden><p class="gros-text">Your code</p><p class="gros-code-text"></p></div>'}
 </section>
 <p class="gros-live" aria-live="polite"></p>
 <button class="gros-dismiss" type="button" data-gros-close="dismiss"><span class="gros-dismiss-text">${v('dismissLabel')}</span><span class="gros-done-text">Close</span></button>
@@ -238,9 +251,7 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .gros-root[data-step="success"] .gros-done-text { display: inline; }
 .gros-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
 .gros-preview-note { margin: 0 0 12px; font-size: 12px; color: var(--gp-muted); }
-.gros-bar { height: 6px; margin: 12px auto 6px; max-width: 320px; border-radius: 999px; background: color-mix(in srgb, var(--gp-primary) 18%, transparent); overflow: hidden; }
-.gros-bar-fill { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--gp-primary); transition: width .3s ease; }
-.gros-progress { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--gp-muted); }
+${questionProgressStyles}
 .gros-question { margin: 4px 0 10px; font-family: ${heading}; font-size: 19px; line-height: 1.25; color: var(--gp-text); }
 .gros-options { display: flex; flex-direction: column; gap: 8px; max-width: 320px; margin: 0 auto; }
 .gros-option { display: block; width: 100%; min-height: 48px; padding: 12px 16px; border: 2px solid color-mix(in srgb, var(--gp-primary) 45%, transparent); border-radius: 12px; background: var(--gp-surface); color: var(--gp-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }

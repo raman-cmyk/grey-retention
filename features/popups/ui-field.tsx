@@ -31,20 +31,22 @@ export function SourcedField({
   readOnly,
   label,
   maxLength,
-  placeholder
+  placeholder,
+  displayValue
 }: EditorSectionProps & {
   slot: SlotKey
   label?: string
   maxLength?: number
   placeholder?: string
+  displayValue?: string
 }) {
   const id = useId()
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col" data-popup-field={slot}>
       <Field
         id={id}
         label={label ?? slotLabels[slot]}
-        value={content.values[slot]}
+        value={displayValue ?? content.values[slot]}
         maxLength={maxLength ?? textLimits[slot as TextSlot]}
         placeholder={placeholder}
         disabled={readOnly}

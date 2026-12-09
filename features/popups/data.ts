@@ -24,6 +24,7 @@ import {
 import { parseContent, type PopupContent } from './content'
 import type { Issue } from './issues'
 import { readLists } from './lists'
+import { brandPrivacyUrl } from './privacy'
 
 /**
  * POP-001: the popup library's reads. Members and admins read with their
@@ -463,9 +464,15 @@ export async function readBrandInputs(
     soft('design corrections', () => listCorrections(db, tenantId), [])
   ])
   const site = hostOf(profile?.domain ?? '')
+  const privacyUrl = await soft(
+    'privacy policy',
+    () => brandPrivacyUrl(db, tenantId, site),
+    null
+  )
   return {
     brandName: profile?.brand_name?.trim() || context.tenantName,
     domain: site || null,
+    privacyUrl,
     // A logo read from a website the owner has since changed is not theirs.
     logo: logo && site && logo.domain === site ? logo.on_light : null,
     colors: kit?.colors ?? [],

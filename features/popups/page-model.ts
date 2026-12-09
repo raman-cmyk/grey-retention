@@ -2,7 +2,7 @@ import 'server-only'
 import { headers } from 'next/headers'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
-import { asksFirst } from './brand-values'
+import { asksFirst, prefillPrivacy } from './brand-values'
 import { templateReference } from './reference'
 import { readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
@@ -15,6 +15,7 @@ import {
   readBrandInputs,
   readBrandPopup,
   readGallery,
+  readVersion,
   type BrandPopup,
   type PopupStats
 } from './data'
@@ -39,7 +40,7 @@ export function stateWords(
 ) {
   const changed =
     p.publishedRevision != null && p.revision > p.publishedRevision
-      ? ' · has unsaved changes to publish'
+      ? ' · has unpublished changes'
       : ''
   switch (p.status) {
     case 'draft':
@@ -78,11 +79,16 @@ export async function popupsPage(context: ClientRequestContext) {
   const titles = new Map(gallery.map((g) => [g.template.id, g.template.title]))
   const versions = new Map(gallery.map((g) => [g.template.id, g.version]))
   const fromKlaviyo = await klaviyoNumbers(client, context.tenantId, popups)
-  const rows: PopupRow[] = popups
+  const ordered = popups
     .filter((p) => p.popup.status !== 'archived')
     .concat(popups.filter((p) => p.popup.status === 'archived'))
-    .map(({ popup, stats }) => {
-      const version = versions.get(popup.templateId)
+  const rows: PopupRow[] = await Promise.all(
+    ordered.map(async ({ popup, stats }) => {
+      const current = versions.get(popup.templateId)
+      const version =
+        current?.version === popup.templateVersion
+          ? current
+          : await readVersion(client, popup.templateId, popup.templateVersion)
       const own =
         version && version.version === popup.templateVersion
           ? buildPopup(version.compiled, popup.content, {
@@ -99,6 +105,7 @@ export async function popupsPage(context: ClientRequestContext) {
         ...(own ? { preview: own } : {})
       }
     })
+  )
   const items: GalleryItem[] = gallery.map(({ template, version }) => ({
     id: template.id,
     version: version.version,
@@ -209,13 +216,23 @@ export async function popupEditorPage(
       appOrigin(),
       readPopupAnswers(client, context.tenantId, id)
     ])
+  const nextContent =
+    found.popup.status !== 'archived' &&
+    ['owner', 'admin'].includes(context.tenantRole)
+      ? prefillPrivacy(found.popup.content, inputs.privacyUrl)
+      : found.popup.content
+  const prefilledPrivacy = nextContent !== found.popup.content
+  const popup = prefilledPrivacy
+    ? { ...found.popup, content: nextContent }
+    : found.popup
   const blockers = publishBlockers(
     found.version.compiled,
-    found.popup.content,
+    popup.content,
     new Set(codes.codes.map((c) => c.id))
   )
   return {
-    popup: found.popup,
+    popup,
+    prefilledPrivacy,
     template: {
       title: found.template?.title ?? 'Style',
       version: found.popup.templateVersion,
@@ -248,7 +265,7 @@ export async function popupEditorPage(
     counts: countWords(stats),
     stats,
     answers,
-    attention: attention(found.popup.content, blockers),
+    attention: attention(popup.content, blockers),
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
     embedSrc: `${origin}/api/popups/v1/embed`
   }
