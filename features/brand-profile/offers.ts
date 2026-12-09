@@ -177,6 +177,7 @@ export function brandOfferInventory(
         offers.length !== 1 ||
         messageSets.get(campaign)!.size > 1 ||
         email.abTest ||
+        email.collecting ||
         age < attributionDays * 86400000 ||
         (email.recipients ?? 0) < minRecipients ||
         email.revenue === null

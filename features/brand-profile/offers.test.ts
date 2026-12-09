@@ -62,6 +62,13 @@ const history = (sent: SentEmail[]): StoredHistory => ({
 })
 
 describe('brand offer performance', () => {
+  it('keeps an immature saved report ineligible after the campaign ages', () => {
+    const h = history([email('Pending', '20% off', { collecting: true })])
+    h.readAt = '2026-12-02T00:00:00Z'
+    const view = brandOfferInventory([], h, now)
+    expect(view.offers[0]!.results).toBeNull()
+    expect(view.leading).toBeNull()
+  })
   it('compares weighted revenue per recipient, and requires repeated sends for two offers', () => {
     const sent = Array.from({ length: 3 }, (_, i) =>
       email(`A${i}`, '20% off', {
