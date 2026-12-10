@@ -201,6 +201,7 @@ describe('runAi', () => {
       { ledger, env: env({}) }
     )
     expect(result).toMatchObject({ ok: true, provider: 'fake', costMicro: 0 })
+    expect(result).not.toHaveProperty('accounting')
     expect(ledger.reservations.size).toBe(0)
   })
 
@@ -223,6 +224,25 @@ describe('runAi', () => {
       content: { block: 'hero_product' }
     })
     expect(ledger.spentMicro(tenantId)).toBe(58)
+    expect(result.accounting).toMatchObject({
+      version: 1,
+      agent: 'label',
+      provider: 'gemini',
+      model: 'gemini-2.5-flash-lite',
+      billing: 'usage',
+      reportedCostMicro: 58,
+      budgetCostMicro: 58,
+      inputTokens: 500,
+      outputTokens: 20,
+      outcome: 'ok',
+      settled: true
+    })
+    const saved = [...ledger.reservations.values()][0]
+    expect(saved.report).toEqual(
+      expect.objectContaining({ billing: 'usage', reportedCostMicro: 58 })
+    )
+    expect(JSON.stringify(saved.report)).not.toContain('test-key')
+    expect(JSON.stringify(saved.report)).not.toContain(request.system)
   })
 
   it('refuses over the cap without sending anything', async () => {
@@ -269,6 +289,14 @@ describe('runAi', () => {
       }
     )
     expect(rateLimited).toMatchObject({ ok: false, code: 'rate_limited' })
+    expect(rateLimited.accounting).toMatchObject({
+      provider: 'gemini',
+      billing: 'none',
+      reportedCostMicro: 0,
+      budgetCostMicro: 0,
+      outcome: 'failed',
+      settled: true
+    })
     expect(ledger.spentMicro(tenantId)).toBe(0)
     const down = await runAi(
       { tenantId, callerKey: 'label:6', purpose: 'label', request },
@@ -281,6 +309,16 @@ describe('runAi', () => {
     expect(down).toMatchObject({ ok: false, code: 'unavailable' })
     const reserved = [...ledger.reservations.values()].at(-1)!
     expect(reserved.actualMicro).toBe(reserved.estimateMicro)
+    expect(down.accounting).toMatchObject({
+      provider: 'gemini',
+      model: 'gemini-2.5-flash-lite',
+      billing: 'unknown',
+      reportedCostMicro: null,
+      budgetCostMicro: reserved.estimateMicro,
+      outcome: 'failed',
+      settled: true
+    })
+    expect(reserved.report?.reportedCostMicro).toBeNull()
   })
 
   it('meters every call separately, so a retry is never free', async () => {
@@ -303,19 +341,162 @@ describe('runAi', () => {
   })
 
   it('settles exactly once and reports a failed settle without retrying it', async () => {
-    const settle = vi.fn(async () => {
-      throw new Error('lost response')
-    })
-    const ledger = {
-      reserve: vi.fn(async () => ({ ok: true as const, reservationId: 'r1' })),
-      settle
-    }
+    const ledger = new InMemoryBudgetLedger(1_000_000)
+    const settle = vi
+      .spyOn(ledger, 'settle')
+      .mockRejectedValue(new Error('lost response'))
     const result = await runAi(
       { tenantId, callerKey: 'label:10', purpose: 'label', request },
       { ledger, env: live, fetch: vi.fn(async () => geminiOk()) }
     )
     expect(result).toMatchObject({ ok: true, settled: false })
+    expect(result.accounting).toMatchObject({
+      billing: 'usage',
+      reportedCostMicro: 58,
+      inputTokens: 500,
+      outputTokens: 20,
+      settled: false
+    })
     expect(settle).toHaveBeenCalledTimes(1)
+    const reserved = [...ledger.reservations.values()][0]
+    expect(reserved.actualMicro).toBeNull()
+    expect(ledger.spentMicro(tenantId)).toBe(reserved.estimateMicro)
+  })
+
+  it('prices usage at dispatch when the response crosses a price-change boundary', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-31T23:59:59Z'))
+      const result = await runAi(
+        { tenantId, callerKey: 'price-boundary', purpose: 'plan', request },
+        {
+          ledger: new InMemoryBudgetLedger(1_000_000),
+          env: live,
+          fetch: vi.fn(async () => {
+            vi.setSystemTime(new Date('2027-01-01T00:00:01Z'))
+            return geminiOk()
+          })
+        }
+      )
+      expect(result).toMatchObject({
+        ok: true,
+        costMicro: 450,
+        accounting: {
+          reportedCostMicro: 450,
+          priceVersion: 'gemini-standard-3.8-through-2026-12-31'
+        }
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('preserves observed overrun cost when a legacy ungrouped ledger cannot settle it', async () => {
+    const ledger = new InMemoryBudgetLedger(1_000_000)
+    const result = await runAi(
+      { tenantId, callerKey: 'usage-overrun', purpose: 'label', request },
+      {
+        ledger,
+        env: live,
+        fetch: vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                candidates: [
+                  {
+                    content: { parts: [{ text: '{"block":"hero"}' }] },
+                    finishReason: 'STOP'
+                  }
+                ],
+                usageMetadata: {
+                  promptTokenCount: 100_000,
+                  candidatesTokenCount: 20
+                }
+              }),
+              { status: 200 }
+            )
+        )
+      }
+    )
+    const reserved = [...ledger.reservations.values()][0]
+    expect(result).toMatchObject({
+      ok: true,
+      costMicro: 10_008,
+      settled: false
+    })
+    expect(result.accounting).toMatchObject({
+      reportedCostMicro: 10_008,
+      budgetCostMicro: 10_008,
+      settled: false
+    })
+    expect(reserved.actualMicro).toBeNull()
+    expect(ledger.spentMicro(tenantId)).toBe(reserved.estimateMicro)
+    expect(reserved.estimateMicro).toBeLessThan(10_008)
+  })
+
+  it('keeps usage from a malformed paid response rather than logging a free failure', async () => {
+    const ledger = new InMemoryBudgetLedger(1_000_000)
+    const result = await runAi(
+      { tenantId, callerKey: 'malformed', purpose: 'label', request },
+      {
+        ledger,
+        env: live,
+        fetch: vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                candidates: [
+                  {
+                    content: { parts: [{ text: 'not json' }] },
+                    finishReason: 'STOP'
+                  }
+                ],
+                usageMetadata: {
+                  promptTokenCount: 500,
+                  candidatesTokenCount: 20,
+                  cachedContentTokenCount: 100
+                }
+              }),
+              { status: 200 }
+            )
+        )
+      }
+    )
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'invalid_output',
+      accounting: {
+        billing: 'usage',
+        reportedCostMicro: 49,
+        inputTokens: 500,
+        outputTokens: 20,
+        cachedInputTokens: 100,
+        outcome: 'failed'
+      }
+    })
+    expect(ledger.spentMicro(tenantId)).toBe(49)
+  })
+
+  it('does not replay a lost provider response and keeps its budget exposure explicit', async () => {
+    const fetch = vi.fn(async () => {
+      throw new Error('connection lost')
+    })
+    const ledger = new InMemoryBudgetLedger(1_000_000)
+    const result = await runAi(
+      { tenantId, callerKey: 'lost-response', purpose: 'label', request },
+      { ledger, env: live, fetch }
+    )
+    expect(result).toMatchObject({
+      ok: false,
+      accounting: {
+        billing: 'unknown',
+        reportedCostMicro: null,
+        outcome: 'failed'
+      }
+    })
+    expect(result.accounting?.budgetCostMicro).toBeGreaterThan(0)
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(ledger.reservations.size).toBe(1)
   })
 
   it('refuses bad input before reserving or sending', async () => {
@@ -490,6 +671,161 @@ describe('runAi', () => {
 })
 
 describe('SupabaseBudgetLedger', () => {
+  const report = {
+    version: 1 as const,
+    agent: 'reference-email-repair',
+    provider: 'openai' as const,
+    model: 'gpt-6-luna',
+    billing: 'usage' as const,
+    reportedCostMicro: 58,
+    inputTokens: 500,
+    outputTokens: 20,
+    outcome: 'ok' as const
+  }
+
+  it('saves metadata through the whole-design settlement rather than bypassing its identity and cap', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: null }))
+    const budgetGroup = {
+      kind: 'reference-email' as const,
+      id: '00000000-0000-4000-8000-000000000001'
+    }
+    await new SupabaseBudgetLedger({ rpc } as never).settle({
+      tenantId,
+      reservationId: 'r1',
+      actualMicro: 58,
+      budgetGroup,
+      report
+    })
+    expect(rpc).toHaveBeenCalledOnce()
+    expect(rpc).toHaveBeenCalledWith('settle_reference_design_usage_report', {
+      t: tenantId,
+      design: budgetGroup.id,
+      reservation: 'r1',
+      actual: 58,
+      report
+    })
+  })
+
+  it('falls back only to grouped legacy settlement when its accounting wrapper is missing', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, error: { code: 'PGRST202' } })
+      .mockResolvedValueOnce({ data: null, error: null })
+    const budgetGroup = {
+      kind: 'reference-email' as const,
+      id: '00000000-0000-4000-8000-000000000001'
+    }
+    await new SupabaseBudgetLedger({ rpc } as never).settle({
+      tenantId,
+      reservationId: 'r1',
+      actualMicro: 58,
+      budgetGroup,
+      report
+    })
+    expect(rpc.mock.calls).toEqual([
+      [
+        'settle_reference_design_usage_report',
+        {
+          t: tenantId,
+          design: budgetGroup.id,
+          reservation: 'r1',
+          actual: 58,
+          report
+        }
+      ],
+      [
+        'settle_reference_design_usage',
+        {
+          t: tenantId,
+          design: budgetGroup.id,
+          reservation: 'r1',
+          actual: 58
+        }
+      ]
+    ])
+  })
+
+  it('never bypasses a rejected grouped metadata settlement with an ungrouped RPC', async () => {
+    const rpc = vi.fn(async () => ({
+      data: null,
+      error: { code: '42501', message: 'Reservation belongs to another design' }
+    }))
+    await expect(
+      new SupabaseBudgetLedger({ rpc } as never).settle({
+        tenantId,
+        reservationId: 'r1',
+        actualMicro: 58,
+        budgetGroup: {
+          kind: 'reference-email',
+          id: '00000000-0000-4000-8000-000000000001'
+        },
+        report
+      })
+    ).rejects.toThrow('could not be settled')
+    expect(rpc).toHaveBeenCalledOnce()
+  })
+
+  it.each([tenantId, null])(
+    'settles accounting and the budget atomically for tenant %s',
+    async (tenant) => {
+      const rpc = vi.fn(async () => ({ data: null, error: null }))
+      await new SupabaseBudgetLedger({ rpc } as never).settle({
+        tenantId: tenant,
+        reservationId: 'r1',
+        actualMicro: 57.2,
+        report
+      })
+      expect(rpc).toHaveBeenCalledOnce()
+      expect(rpc).toHaveBeenCalledWith(
+        tenant === null
+          ? 'settle_platform_ai_usage_report'
+          : 'settle_ai_usage_report',
+        {
+          ...(tenant === null ? {} : { t: tenant }),
+          reservation: 'r1',
+          actual: 58,
+          report
+        }
+      )
+    }
+  )
+
+  it.each(['PGRST202', '42883'])(
+    'falls back to old settlement only when metadata RPC is absent (%s)',
+    async (code) => {
+      const rpc = vi
+        .fn()
+        .mockResolvedValueOnce({ data: null, error: { code } })
+        .mockResolvedValueOnce({ data: null, error: null })
+      await new SupabaseBudgetLedger({ rpc } as never).settle({
+        tenantId,
+        reservationId: 'r1',
+        actualMicro: 58,
+        report
+      })
+      expect(rpc.mock.calls.map((call) => call[0])).toEqual([
+        'settle_ai_usage_report',
+        'settle_ai_usage'
+      ])
+    }
+  )
+
+  it.each(['42501', '23514', '57014', 'PGRST000'])(
+    'does not replay a failed metadata settlement on %s',
+    async (code) => {
+      const rpc = vi.fn(async () => ({ data: null, error: { code } }))
+      await expect(
+        new SupabaseBudgetLedger({ rpc } as never).settle({
+          tenantId,
+          reservationId: 'r1',
+          actualMicro: 58,
+          report
+        })
+      ).rejects.toThrow('could not be settled')
+      expect(rpc).toHaveBeenCalledOnce()
+    }
+  )
+
   it('maps the allowance check failure to cap_reached', async () => {
     const rpc = vi.fn(async () => ({
       data: null,
@@ -772,6 +1108,32 @@ describe('the second provider (REL-PRV, off by default)', () => {
     )
   })
 
+  it('keeps cached usage and the returned model/response identity without repricing an alias', async () => {
+    const { result } = call(
+      vi.fn(async () =>
+        answer({
+          id: 'resp_metered',
+          model: 'gpt-6-luna-resolved',
+          usage: {
+            input_tokens: 1000,
+            output_tokens: 100,
+            input_tokens_details: { cached_tokens: 200 }
+          }
+        })
+      )
+    )
+    expect((await result).accounting).toMatchObject({
+      model: 'gpt-6-luna',
+      responseModel: 'gpt-6-luna-resolved',
+      providerResponseId: 'resp_metered',
+      inputTokens: 1000,
+      outputTokens: 100,
+      cachedInputTokens: 200,
+      reportedCostMicro: 132,
+      priceVersion: 'openai-standard-2026-10-29'
+    })
+  })
+
   it('settles what its failures cost: nothing when refused, the usage when cut short, the ceiling when unknown', async () => {
     const busy = vi.fn(
       async () =>
@@ -793,6 +1155,13 @@ describe('the second provider (REL-PRV, off by default)', () => {
     )
     const two = call(cut)
     expect(await two.result).toMatchObject({ ok: false, code: 'incomplete' })
+    expect((await two.result).accounting).toMatchObject({
+      billing: 'usage',
+      reportedCostMicro: 200,
+      inputTokens: 1000,
+      outputTokens: 200,
+      outcome: 'failed'
+    })
     // 1,000 input at $0.10/M + 200 output at $0.50/M = 100 + 100.
     expect(two.ledger.spentMicro(tenantId)).toBe(200)
 
@@ -855,6 +1224,10 @@ describe('admin prompts on direct provider paths', () => {
       { ledger: new InMemoryBudgetLedger(1_000_000), env: live, fetch, prompts }
     )
     expect(result.ok).toBe(true)
+    expect(result.accounting).toMatchObject({
+      agent: 'section-labeller',
+      promptVersion: 'v2~e7'
+    })
     expect(prompts).toHaveBeenCalledWith('section-labeller')
     const body = JSON.parse(
       String((fetch.mock.calls[0] as unknown as [unknown, RequestInit])[1].body)

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import type { AiImage } from '@/lib/providers/contracts'
 import type { Store } from '@/features/email/build/ports'
+import { sectionEmail } from '@/features/competitors/inbox/sections'
 import type { ReferenceSectionBlueprint } from './section-blueprint'
 import type { RenderedLayout } from './rendered-fidelity'
 import {
@@ -48,6 +49,56 @@ export type ReplicaInput = {
   repair: { candidate: ReplicaOutput; issues: string[] } | null
 }
 
+const withoutEmbeddedPictures = (html: string) =>
+  html.replace(
+    /data:image\/[^;]+;base64,[a-zA-Z0-9+/=]+/g,
+    '[embedded picture]'
+  )
+
+/** Complete blueprints take precedence. Legacy/raw source geometry is sent
+ * once when exact section markers can replace duplicated excerpts. Keep
+ * all measured layout and blueprint evidence in either representation. */
+function referenceTask(reference: ReplicaInput['reference']) {
+  const blueprintsComplete =
+    reference.sections.length > 0 &&
+    reference.sections.every((s) => s.blueprint && !s.blueprint.truncated)
+  const html =
+    !blueprintsComplete && reference.html && reference.html.length <= 80000
+      ? reference.html
+      : null
+  if (html && reference.sections.length) {
+    const marked = sectionEmail(html)
+    const sameSections =
+      marked.sections.length === reference.sections.length &&
+      marked.sections.every(
+        (section, i) =>
+          section.ordinal === reference.sections[i]!.ordinal &&
+          section.html === reference.sections[i]!.html
+      )
+    if (sameSections)
+      return {
+        ...reference,
+        html: withoutEmbeddedPictures(marked.markedHtml),
+        sectionAttribute: 'data-gr-section',
+        sections: reference.sections.map((section) => ({
+          ...section,
+          html: ''
+        }))
+      }
+  }
+  return {
+    ...reference,
+    html: html ? withoutEmbeddedPictures(html) : null,
+    sections: reference.sections.map((section) => ({
+      ...section,
+      html:
+        section.blueprint && !section.blueprint.truncated
+          ? ''
+          : withoutEmbeddedPictures(section.html).slice(0, 2000)
+    }))
+  }
+}
+
 export const replicaAgent: AgentDefinition<ReplicaInput, ReplicaOutput> = {
   name: 'reference-email-replicator',
   version: '2026-12-10.html-1',
@@ -70,40 +121,12 @@ Wrap each catalog product image in an anchor to that exact product's supplied UR
 Only use supplied product prices, verified facts and non-expired approved codes within the maximum discount. No invented urgency, stock, deadlines, shipping, guarantees or testimonials. With no suitable code use a non-discount message. A section promoting an unsupported claim keeps its design with truthful replacement copy.
 The compiler appends Klaviyo's legal footer. If the source has a legal footer, preserve its visual spacing using a short brand signoff rather than copying its address or unsubscribe links. Do not insert template tags yourself.
 Return a complete subject, complementary preview text, all sections, and honest limitations. Return exactly one valid JSON object with properly escaped HTML strings, without a Markdown wrapper or extra prose. Field limits: subject at most 120 characters, preview at most 200, each section purpose at most 100 and each section HTML at most 10000. Return at most 6 limitations, each at most 200 characters; keep each under 120 characters by summarizing the specific missing effect or asset. Use an empty limitations array when there is no genuine limitation. Keep the JSON under ${replicaOutputMaxBytes} UTF-8 bytes. Do not omit sections to shorten the result; avoid redundant markup and repeated styling. Do not include Markdown fences in HTML. On a repair, fix every reported issue and keep all correctly matched layout details.`,
-  task: (input) => {
-    const blueprintsComplete =
-      input.reference.sections.length > 0 &&
-      input.reference.sections.every(
-        (s) => s.blueprint && !s.blueprint.truncated
-      )
-    return JSON.stringify({
+  task: (input) =>
+    JSON.stringify({
       ...input,
       images: undefined,
-      reference: {
-        ...input.reference,
-        // The complete screenshot is authoritative. Avoid sending repeated styles,
-        // base64 images or huge archived markup to the language-model text window.
-        html:
-          !blueprintsComplete &&
-          input.reference.html &&
-          input.reference.html.length <= 80000
-            ? input.reference.html
-            : null,
-        sections: input.reference.sections.map((s) => ({
-          ...s,
-          html:
-            s.blueprint && !s.blueprint.truncated
-              ? ''
-              : s.html
-                  .replace(
-                    /data:image\/[^;]+;base64,[a-zA-Z0-9+/=]+/g,
-                    '[embedded picture]'
-                  )
-                  .slice(0, 2000)
-        }))
-      }
-    })
-  },
+      reference: referenceTask(input.reference)
+    }),
   images: (input) => input.images,
   schema: {
     name: 'reference_email_replica',

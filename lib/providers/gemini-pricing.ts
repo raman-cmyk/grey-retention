@@ -1,8 +1,8 @@
-// Standard paid-tier text prices in micro-USD per million tokens, from
-// https://ai.google.dev/gemini-api/docs/pricing (read 2026-11-07). The free
-// tier costs nothing, but usage is always metered at paid prices so the
-// per-client cap holds if the key moves to a paid project. Only models listed
-// here may be configured, so every request has a known cost ceiling.
+// Standard paid-tier text price ceilings in micro-USD per million tokens,
+// from https://ai.google.dev/gemini-api/docs/pricing (verified 2026-12-10).
+// Reservations use these conservative ceilings. Measured token costs use
+// the published rate effective when the request started, below. Neither
+// number is an invoice: a free-tier project may have no provider charge.
 export const geminiModels = {
   'gemini-2.5-flash-lite': {
     input: 100_000,
@@ -152,6 +152,19 @@ export function geminiCostMicro(
       ? { input: 750_000, cachedInput: 75_000, output: 3_750_000 }
       : geminiModels[model]
   return costAtPrice(price, usage)
+}
+
+/** Snapshot at dispatch, using the same effective date as geminiCostMicro. */
+export function geminiPriceVersion(
+  model: GeminiModel,
+  at: number | Date = Date.now()
+) {
+  const timestamp = at instanceof Date ? at.getTime() : at
+  return model === 'gemini-3.8-flash'
+    ? Number.isFinite(timestamp) && timestamp < Date.UTC(2027, 0, 1)
+      ? 'gemini-standard-3.8-through-2026-12-31'
+      : 'gemini-standard-3.8-from-2027-01-01'
+    : 'gemini-standard-2026-12-10'
 }
 
 /** Stable future-rate reservation ceiling; never use a promotion to reserve less. */

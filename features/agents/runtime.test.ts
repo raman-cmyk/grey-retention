@@ -371,6 +371,84 @@ describe('runAgent', () => {
   })
 
   it.each([
+    { billing: 'usage' as const, reportedCostMicro: 58, budgetCostMicro: 58 },
+    {
+      billing: 'unknown' as const,
+      reportedCostMicro: null,
+      budgetCostMicro: 12_000
+    },
+    { billing: 'none' as const, reportedCostMicro: 0, budgetCostMicro: 0 }
+  ])(
+    'retains failed-call billing information for $billing',
+    async (billing) => {
+      const log = new InMemoryRunLog()
+      await runAgent(
+        tagger,
+        { html: 'x' },
+        {
+          tenantId,
+          industry: null,
+          callerKey: 's',
+          memory: new InMemoryMemoryStore(),
+          log,
+          now,
+          ai: async () => ({
+            ok: false,
+            code: 'unavailable',
+            accounting: {
+              version: 1,
+              agent: 'section-tagger',
+              provider: 'gemini',
+              model: 'gemini-2.5-flash-lite',
+              reservationId: 'r1',
+              outcome: 'failed',
+              settled: true,
+              ...billing
+            }
+          })
+        }
+      )
+      expect(log.entries[0]).toMatchObject({
+        provider: 'gemini',
+        model: 'gemini-2.5-flash-lite',
+        costMicro: billing.reportedCostMicro ?? billing.budgetCostMicro,
+        verdict: 'failed',
+        detail: `unavailable:billing_${billing.billing}`,
+        output: null
+      })
+    }
+  )
+
+  it('accounts for the specific prompt variant while keeping shared learned rules', async () => {
+    const ai = ok({ family: 'hero', confidence: 1 })
+    const memory = new InMemoryMemoryStore()
+    const rulesFor = vi.spyOn(memory, 'rulesFor')
+    await runAgent(
+      { ...tagger, promptKey: 'section-tagger-repair' },
+      { html: 'x' },
+      {
+        tenantId,
+        industry: null,
+        callerKey: 's',
+        memory,
+        log: new InMemoryRunLog(),
+        ai,
+        now
+      }
+    )
+    expect(ai).toHaveBeenCalledWith(
+      expect.objectContaining({
+        callerKey: 'section-tagger:s',
+        promptKey: 'section-tagger-repair',
+        promptVersion: tagger.version
+      })
+    )
+    expect(rulesFor).toHaveBeenCalledWith(
+      expect.objectContaining({ agent: 'section-tagger' })
+    )
+  })
+
+  it.each([
     [
       '400 INVALID_ARGUMENT schema_rejected private-key',
       'rejected_request:http_400:schema_rejected'

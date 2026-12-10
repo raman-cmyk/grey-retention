@@ -6,6 +6,7 @@ import {
   geminiCostCeilingMicro,
   geminiCostMicro,
   geminiEstimateMicro,
+  geminiPriceVersion,
   imageTokenAllowance,
   protocolOverheadTokens
 } from './gemini-pricing'
@@ -132,5 +133,27 @@ describe('verified Gemini standard pricing and conservative reservations', () =>
     }
     expect(geminiContextLimit('gemini-2.5-pro')).toBe(200_000)
     expect(geminiContextLimit('gemini-3.8-flash')).toBe(1_048_576)
+  })
+})
+
+describe('Gemini accounting price snapshots', () => {
+  it('keeps the version aligned with the dispatch date and rounds a complete call up once', () => {
+    const before = Date.parse('2026-12-31T23:59:59.999Z')
+    const boundary = new Date('2027-01-01T00:00:00Z')
+    expect(geminiPriceVersion('gemini-3.8-flash', before)).toBe(
+      'gemini-standard-3.8-through-2026-12-31'
+    )
+    expect(geminiPriceVersion('gemini-3.8-flash', boundary)).toBe(
+      'gemini-standard-3.8-from-2027-01-01'
+    )
+    expect(geminiPriceVersion('gemini-3.8-flash', Number.NaN)).toBe(
+      'gemini-standard-3.8-from-2027-01-01'
+    )
+    expect(geminiPriceVersion('gemini-2.5-flash-lite', before)).toBe(
+      'gemini-standard-2026-12-10'
+    )
+    const usage = { inputTokens: 1, outputTokens: 1, cachedInputTokens: 1 }
+    expect(geminiCostMicro('gemini-3.8-flash', usage, before)).toBe(4)
+    expect(geminiCostMicro('gemini-3.8-flash', usage, boundary)).toBe(8)
   })
 })

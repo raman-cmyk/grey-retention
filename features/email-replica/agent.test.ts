@@ -1,8 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
 import { replicaAgent, replicaRepairAgent, type ReplicaInput } from './agent'
 import { referenceSectionBlueprint } from './section-blueprint'
 import { sampleStoreSource } from '@/features/email/build/ports'
+import { sectionEmail } from '@/features/competitors/inbox/sections'
+import { geminiEstimateMicro } from '@/lib/providers/gemini-pricing'
 
 async function input(): Promise<ReplicaInput> {
   const store = await sampleStoreSource.read(
@@ -208,5 +211,169 @@ describe('replica specialist handoffs', () => {
     expect(task.selected_context.supplied_ordinals).toEqual([1, 2])
     expect(task.repair.candidate).toEqual(data.repair.candidate)
     expect(task.reference.sections).toHaveLength(2)
+  })
+})
+
+async function fixture(html: string): Promise<ReplicaInput> {
+  const store = await sampleStoreSource.read('synthetic')
+  return {
+    request: {
+      source: 'library',
+      id: '00000000-0000-4000-8000-000000000001',
+      title: 'Reference campaign',
+      brief: 'Keep every section and its layout.',
+      plannedDate: null
+    },
+    reference: {
+      html,
+      sections: sectionEmail(html).sections.map(({ ordinal, html }) => ({
+        ordinal,
+        html
+      })),
+      visualMap: ['Visual 1: complete email from top to bottom.']
+    },
+    images: [{ mediaType: 'image/jpeg', base64: 'c3ludGhldGljLWltYWdl' }],
+    store,
+    offers: { maxDiscountPercent: 0, codes: [] },
+    repair: null
+  }
+}
+
+function previousTask(input: ReplicaInput) {
+  return JSON.stringify({
+    ...input,
+    images: undefined,
+    reference: {
+      ...input.reference,
+      html:
+        input.reference.html && input.reference.html.length <= 80000
+          ? input.reference.html
+          : null,
+      sections: input.reference.sections.map((section) => ({
+        ...section,
+        html: section.html
+          .replace(
+            /data:image\/[^;]+;base64,[a-zA-Z0-9+/=]+/g,
+            '[embedded picture]'
+          )
+          .slice(0, 2000)
+      }))
+    }
+  })
+}
+
+describe('reference design prompt input cost', () => {
+  it('sends complete section geometry once and preserves the full visual input', async () => {
+    const rows = Array.from(
+      { length: 16 },
+      (_, i) =>
+        `<tr><td align="${i % 2 ? 'left' : 'center'}" style="padding:32px;background-color:#eeeeee"><h2>Reference section ${i}</h2><table role="presentation" width="100%"><tr><td width="50%"><img src="https://source.example/${i}.jpg" width="280" height="320" alt="Reference product"></td><td width="50%"><p>${'A complete line of reference copy. '.repeat(8)}</p></td></tr></table></td></tr>`
+    ).join('')
+    const input = await fixture(
+      `<html><head><style>@media(max-width:480px){td{padding:16px}}</style></head><body><table width="600">${rows}</table></body></html>`
+    )
+    expect(input.reference.sections).toHaveLength(16)
+    const before = previousTask(input)
+    const after = replicaAgent.task(input)
+    const task = JSON.parse(after)
+    expect(Buffer.byteLength(after)).toBeLessThan(
+      Buffer.byteLength(before) * 0.7
+    )
+    expect(
+      geminiEstimateMicro('gemini-3.8-flash', after, 10000, 1)
+    ).toBeLessThan(geminiEstimateMicro('gemini-3.8-flash', before, 10000, 1))
+    expect(task.reference.sectionAttribute).toBe('data-gr-section')
+    expect(task.reference.sections).toEqual(
+      input.reference.sections.map(({ ordinal }) => ({ ordinal, html: '' }))
+    )
+    for (let i = 0; i < 16; i++) {
+      expect(task.reference.html).toContain(`data-gr-section="${i + 1}"`)
+      expect(task.reference.html).toContain(`Reference section ${i}`)
+      expect(task.reference.html).toContain(`https://source.example/${i}.jpg`)
+    }
+    expect(task.reference.html).toContain('@media(max-width:480px)')
+    expect(task.reference.html).toContain('width="50%"')
+    expect(task.reference.visualMap).toEqual(input.reference.visualMap)
+    expect(replicaAgent.images!(input)).toBe(input.images)
+    expect(task.request).toEqual(input.request)
+    expect(task.store).toEqual(input.store)
+    expect(replicaAgent.maxOutputTokens).toBe(10000)
+    expect(replicaAgent.purpose).toBe('plan')
+  })
+
+  it('retains the existing excerpts when cached section boundaries differ', async () => {
+    const input = await fixture('<table><tr><td>Original</td></tr></table>')
+    input.reference.sections = [{ ordinal: 1, html: '<p>Saved section</p>' }]
+    const task = JSON.parse(replicaAgent.task(input))
+    expect(task.reference.html).toBe(input.reference.html)
+    expect(task.reference.sections).toEqual(input.reference.sections)
+    expect(task.reference.sectionAttribute).toBeUndefined()
+  })
+
+  it('keeps incomplete blueprint and measured layout evidence when raw geometry can be deduplicated', async () => {
+    const data = await fixture(
+      '<table width="600"><tr><td><h1>Full geometry</h1><img src="https://source.example/photo.jpg" width="280" height="320"></td></tr></table>'
+    )
+    const section = data.reference.sections[0]!
+    section.blueprint = {
+      ...referenceSectionBlueprint(section.html),
+      truncated: true
+    }
+    data.reference.layout = { width: 600, height: 800, sections: [] }
+    const task = JSON.parse(replicaAgent.task(data))
+    expect(task.reference.sectionAttribute).toBe('data-gr-section')
+    expect(task.reference.html).toContain('data-gr-section="1"')
+    expect(task.reference.html).toContain('height="320"')
+    expect(task.reference.sections[0]).toEqual({ ...section, html: '' })
+    expect(task.reference.layout).toEqual(data.reference.layout)
+    expect(replicaAgent.images!(data)).toBe(data.images)
+  })
+
+  it('retains bounded section excerpts and the complete visual input for oversized source HTML', async () => {
+    const input = await fixture(
+      `<table width="600"><tr><td><p>${'Reference content. '.repeat(5000)}</p></td></tr></table>`
+    )
+    const task = JSON.parse(replicaAgent.task(input))
+    expect(input.reference.html!.length).toBeGreaterThan(80000)
+    expect(task.reference.html).toBeNull()
+    expect(task.reference.sections).toEqual(
+      input.reference.sections.map((section) => ({
+        ordinal: section.ordinal,
+        html: section.html.slice(0, 2000)
+      }))
+    )
+    expect(task.reference.visualMap).toEqual(input.reference.visualMap)
+    expect(replicaAgent.images!(input)).toBe(input.images)
+  })
+
+  it('omits embedded picture bytes from the text while preserving dimensions and the screenshot', async () => {
+    const data = 'aW1hZ2U='.repeat(500)
+    const input = await fixture(
+      `<table><tr><td><img src="data:image/png;base64,${data}" width="600" height="900" alt="Complete reference"></td></tr></table>`
+    )
+    const task = replicaAgent.task(input)
+    expect(task).not.toContain(data)
+    expect(task).toContain('[embedded picture]')
+    expect(JSON.parse(task).reference.html).toContain('height="900"')
+    expect(replicaAgent.images!(input)).toBe(input.images)
+  })
+
+  it('keeps every candidate section on repair and never resends source markup', async () => {
+    const input = await fixture('<table><tr><td>Original</td></tr></table>')
+    input.repair = {
+      candidate: {
+        subject: 'Our complete campaign',
+        preview: 'Explore the collection',
+        sections: [{ ordinal: 1, purpose: 'Hero', html: '<h1>Our brand</h1>' }],
+        limitations: []
+      },
+      issues: ['Preserve the subject and fix the brand color.']
+    }
+    const task = JSON.parse(replicaRepairAgent.task(input))
+    expect(task.reference.html).toBeNull()
+    expect(task.reference.sections).toEqual([{ ordinal: 1, html: '' }])
+    expect(task.repair).toEqual(input.repair)
+    expect(replicaRepairAgent.maxOutputTokens).toBe(10000)
+    expect(replicaRepairAgent.purpose).toBe('copy')
   })
 })
