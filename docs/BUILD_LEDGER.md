@@ -140,6 +140,13 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
 | GROS-UI-HEADINGS | Codex | review | Remove redundant visible page headings from Campaigns and Competitors while retaining accessible page names and navigation. |
 
+## Navigation performance and onboarding
+
+| Task             | Owner                                        | Status | Scope                                                                                                                                          |
+| ---------------- | -------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| GROS-SPEED-004   | Codex orchestrator + performance specialists | review | Request-local SDK reuse, intentional navigation prefetch, narrow Brand and Popup reads, concurrent chat readiness and non-overlapping polling. |
+| GROS-ONBOARD-004 | Codex onboarding specialist + QA             | review | Minimal onboarding frame, accessible step rail, subtle motion and active-work status words; preserve saved setup and reader recovery.          |
+
 ## Minimal modern loading
 
 | Task          | Owner | Status | Scope                                                                                   |
@@ -784,6 +791,10 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 The owner must not register new feature prompts manually. `AGENTS.md` now requires the implementation to include every template's editable library entry, execution guide and actual runtime edit wiring before the feature is complete. CI source coverage checks scan TypeScript and TSX in `features` and `lib`, validate agent/variant keys and direct request references against the real catalog, require complete guides/editable bases, and allow the catalog to grow without fixed entry counts. This is an implementation/release requirement; catalog creation remains part of the feature's code change rather than an owner admin task.
 
+### GROS-SPEED-004 / GROS-ONBOARD-004 — Loading and setup
+
+- GROS-SPEED-004 / GROS-ONBOARD-004 (10 December 2026): the owner requested parallel performance, implementation and QA work across GROS and a polished onboarding experience with Claude-style activity wording. Subtle purposeful motion is authorized within onboarding, with reduced-motion support and no artificial delays or completion claims. Authenticated SDK reuse must be request-scoped; full page prefetch is limited to deliberate intent for audited read-only destinations. No new AI task, paid-model call, provider write, migration or dependency is required. On 10 December 2026 the owner approved publishing this prepared branch and deploying it after hosted checks pass.
+
 ### GROS-PROMPTS-001 — Complete versioned prompt library
 
 The existing prompt editor now covers 31 templates, including dynamic-writer bases, fixed reference-layout copy, the whole-email critic and direct worker prompts. `AgentDefinition` gains optional `promptKey` and `instructionContext`; edits select the template key while learned rules/run names remain stable, and generated context survives editing. `AiProviderRequest.prompt` carries internal template/version/context metadata that adapters do not serialize; direct `runAi` calls resolve it through the existing service-only prompt cache before budget reservation. Direct successes may return `promptVersion`. Rewriting records its effective version before dispatch. Admin save/use forms submit the displayed code version and active ID, retaining existing atomic conflict checks, history and super-admin authorization. `ClosedForm.wide` is an additive layout option for long editors/tables. See `docs/PROMPT_LIBRARY.md` for execution and coverage details.
@@ -1383,6 +1394,23 @@ Append entries using this exact shape:
 - Known issues:
 - Next consumer:
 ```
+
+### 2026-12-10 — GROS-SPEED-004 / GROS-ONBOARD-004 — Faster navigation and focused onboarding
+
+- Status: review. Branch: `codex/gros-speed-onboarding-20261210`, based on main's offer-discovery release `0ccfa27a`. The root coordinated independent navigation, Brand data, Popup data and onboarding specialists, followed by an independent integrated code review with no blocking findings.
+- Performance: reuse the authenticated Supabase SDK only within React's request cache; existing request-context authorization remains. Plan, Competitors and Brand upgrade to full Next prefetch only on deliberate hover/focus/touch, with current-link, explicit-disabled, Save-Data and slow-connection guards. Other routes retain their existing behavior. Brand no longer reads campaigns/audiences or their unused payloads, retains complete stable product/offer pagination and starts independent reads concurrently. Popup browsing reads only its needed brand name instead of loading the generator's fonts/photos/offers/live lists/design inputs; real form reports start alongside other reads. Chat connection readiness starts with the main reads. Working screens allow only one pending route refresh, preserving draft input and existing visibility/timeout recovery.
+- Onboarding: shared workspace/setup frame, compact accessible step rail, spaced forms, flat brand facts, matching route loading states and subtle step/activity motion. Learning / Internalizing / Distilling / Connecting the dots rotate only during an actual working reader; queued work is static and the real source status stays available to assistive technology. Reduced motion and hidden-tab behavior are covered. Existing setup permissions, saved values, confirmation gates, retry actions and background work remain. No new model prompt, paid AI, provider write, dependency or migration is introduced by this change.
+- Verification before workspace restart: the integrated focused run passed 152 checks in 16 files. Touched-file ESLint, formatting and whitespace checks passed. The actual setup components rendered in Chromium for all six synthetic desktop screens at 1440×1000 and Brand at 390×844 with reduced motion, without horizontal overflow or JavaScript errors. The temporary fixture route was removed. This is rendered component QA, not a complete authenticated database/provider onboarding test or a production latency measurement.
+- Local broad verification limitation: the full-suite attempt hit the existing untouched real-HTTPS photo fixture timeout and was stopped to free memory after a concurrent build/typecheck worker was killed. A separate typecheck with a 1.5 GB heap exhausted that heap. The optimized application compiled successfully; the workspace restarted during a serial retry of final production validation. The exact patches were restored from the specialists' tool histories onto a fresh checkout; final recovery checks are recorded below. Hosted full unit/browser checks and authenticated production speed measurements remain required before release. No check or compiler gate was disabled.
+- Publication blocked: automatic approval review rejected pushing the feature branch to `raman-cmyk/grey-retention`, citing potential disclosure of repository source to an unverified GitHub destination without explicit publication authorization in this request. No alternate publication route was attempted. No PR, production deployment, live form publication, campaign send or model call was made. Next: explicit owner authorization to publish this prepared branch, then hosted checks and owner-authorized deployment.
+
+- Recovery verification: restored and committed all 30 intended files in `705d6e0e`. The final combined run again passed 152 tests in 16 files; recovered-file ESLint, formatting and whitespace checks passed. The complete production webpack build passed with TypeScript validation, all 77 static pages and final build tracing. Full hosted unit/browser checks and real authenticated navigation latency measurement still precede any release claim.
+
+GROS-SPEED-004 / GROS-ONBOARD-004 release authorization (10 December 2026): the owner replied “yea push” to the explicit request to publish this prepared branch to `raman-cmyk/grey-retention` and deploy after hosted checks pass. This resolves the earlier publication block. Release includes the app performance/onboarding changes only; no live form publication, campaign scheduling/send, provider setup or paid AI test is requested.
+
+GROS-SPEED-004 integration follow-up: main's popup cleanup release `c8a4b90e` landed during publication. The integration preserves its privacy prefill, pinned-version previews and editor controls. Gallery reports still run concurrently because gallery cards use their counts; the editor no longer fetches unused live reports, preserving its nullable statistics view contract. The specialist resolved the overlap and passed 71 focused checks covering performance, privacy, cleanup and editor behavior. Hosted checks run on the integrated PR before merge.
+
+GROS-SPEED-004 release integration: incorporated main’s admin Stores directory and privacy discovery updates through `d802ec1d`. Their runtime changes merge cleanly. This task’s notes now sit beside loading/setup records rather than shared append points. The mobile waiting-status text uses visually hidden CSS instead of display:none, preserving the existing mobile onboarding journey and screen-reader names; all 62 setup regressions pass. Hosted validation is refreshed for this integrated candidate.
 
 ### 2026-09-14 — FND-001 — root integration task
 

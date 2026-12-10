@@ -184,6 +184,16 @@ export async function askReadModel(
     }
   try {
     const tenant = context.tenantId
+    // Connection readiness is independent of the conversation and its history.
+    // Start it now rather than adding another round trip after those reads.
+    const connectionRead = (async () => {
+      try {
+        const mcp = await mcpRpc(db)('klaviyo_mcp_status', { t: tenant })
+        return !mcp.error && mcp.data === true
+      } catch {
+        return false
+      }
+    })()
     const [chats, campaigns, selected, references] = await Promise.all([
       db
         .from('conversations')
@@ -263,11 +273,7 @@ export async function askReadModel(
         )
       }
     }
-    let mcpConnected = false
-    try {
-      const mcp = await mcpRpc(db)('klaviyo_mcp_status', { t: tenant })
-      mcpConnected = !mcp.error && mcp.data === true
-    } catch {}
+    const mcpConnected = await connectionRead
     return {
       kind: 'ready',
       owner: context.tenantRole === 'owner',

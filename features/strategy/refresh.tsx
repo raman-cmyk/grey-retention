@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 
 /**
@@ -12,26 +12,36 @@ import { useRouter } from 'next/navigation'
 export function KeepFresh() {
   const router = useRouter()
   const [slow, setSlow] = useState(false)
+  const [pending, startTransition] = useTransition()
+  const refreshing = useRef(false)
+  // A route refresh can take longer than the polling interval. Keep one
+  // refresh in flight, including repeated visibility events in one tick.
+  useEffect(() => {
+    refreshing.current = pending
+  })
   useEffect(() => {
     let tries = 0
+    const refresh = () => {
+      if (document.hidden || refreshing.current) return
+      refreshing.current = true
+      startTransition(() => router.refresh())
+    }
     const timer = setInterval(() => {
       tries++
       if (tries === 10) setSlow(true)
-      if (tries > 40) return clearInterval(timer)
-      // Not while the tab is hidden: nobody is looking.
-      if (document.hidden) return
-      router.refresh()
+      if (tries === 40) clearInterval(timer)
+      refresh()
     }, 3000)
     // Back on the tab: read it once more, even after the two minutes.
     const back = () => {
-      if (!document.hidden) router.refresh()
+      refresh()
     }
     document.addEventListener('visibilitychange', back)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', back)
     }
-  }, [router])
+  }, [router, startTransition])
   return slow ? (
     <p role="status" className="type-caption text-[var(--stone)]">
       This is taking longer than usual. You can leave this page and come back.

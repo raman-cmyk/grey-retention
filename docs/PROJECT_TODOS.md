@@ -320,6 +320,10 @@ Approved: bring every prompt used by GROS into the admin backend, explain what i
 
 Owner decision: replace the long popup settings form with a preview-first workspace and contextual AI changes; expose the teaser and each visitor step. Research Klaviyo form/teaser controls and exact-design publishing requirements. Implemented and tested locally on `codex/popup-ai-studio`. Publication review distinguishes native Klaviyo conversion from the exact GROS embed. The owner approved push and deployment; hosted checks and live browser validation are in progress. Live popup publication is not requested.
 
+### 10 December 2026 — Faster navigation and focused onboarding
+
+- 10 Dec 2026 (approved, GROS-SPEED-004 / GROS-ONBOARD-004, implemented for review): orchestrate independent performance, onboarding implementation and QA specialists. Reduce actual navigation work, remove unrelated Brand/Popup reads, reuse only request-local authenticated clients, avoid overlapping polling, and prefetch safe main destinations on deliberate intent. Redesign onboarding with minimal forms, a clear progress rail and subtle Claude-style active-work wording. Preserve saved progress, setup gates, owner permissions and reduced motion. After exact recovery, 152 focused tests, touched-file lint/format checks and the complete TypeScript/production build pass. Verification details and remaining hosted checks are in BUILD_LEDGER.md. The owner subsequently approved publication to raman-cmyk/grey-retention and deployment after hosted checks pass; the prior automatic-approval block is resolved.
+
 ### 9 December 2026 — Include prompts in every AI feature
 
 Approved owner requirement: while GROS is being built, every new AI feature must come with its prompt-library entry, usage explanation and working editor integration. The owner must not add entries manually. Implemented by GROS-PROMPTS-002: repository-wide implementation requirement plus automatic source-coverage checks for new agent/variant and direct AI templates, with complete editable entries and guides. 74 tests, typecheck, lint and formatting passed; publication follows.
