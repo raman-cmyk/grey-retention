@@ -352,20 +352,8 @@ export class GeminiProvider implements AiProvider {
       // Billing not enabled, or the free tier isn't offered for this project.
       if (code === 'FAILED_PRECONDITION')
         throw new AiProviderError('provider_account', 'none', { diagnostic })
-      // A complete UNAVAILABLE response is a confirmed capacity rejection.
-      // Signal bounded backoff without treating lost replies as retryable.
-      if (
-        status === 503 &&
-        code === 'UNAVAILABLE' &&
-        parsed !== null &&
-        typeof parsed === 'object' &&
-        !('candidates' in parsed) &&
-        !('usageMetadata' in parsed)
-      )
-        throw new AiProviderError('unavailable', 'unknown', {
-          diagnostic,
-          retryAfterSeconds: retryHint(parsed, response.headers) ?? 10
-        })
+      // A complete 503 confirms a capacity error, not zero billing. Keep the
+      // reservation held and omit automatic retry hints for every 5xx reply.
       if (status >= 500 || status === 408)
         throw new AiProviderError('unavailable', 'unknown', { diagnostic })
       throw new AiProviderError('rejected_request', 'none', { diagnostic })

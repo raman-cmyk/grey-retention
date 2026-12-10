@@ -31,6 +31,10 @@ export type ReplicaResult =
       message: string
       uncertain?: boolean
       retryAfterSeconds?: number
+      billing?: 'none' | 'usage' | 'unknown'
+      costMicro?: number
+      reservedMicro?: number
+      settled?: boolean
     }
 
 type ReplicaPending = Exclude<ReplicaResult, { kind: 'ready' }>
@@ -243,19 +247,34 @@ async function buildReplica(
   if (!result.ok)
     return {
       kind: 'blocked',
-      uncertain: ['timeout', 'unavailable'].includes(result.code),
-      ...(result.code === 'unavailable' &&
+      uncertain:
+        result.billing === 'unknown' ||
+        (!result.billing && ['timeout', 'unavailable'].includes(result.code)),
+      ...(result.billing ? { billing: result.billing } : {}),
+      ...(result.costMicro !== undefined
+        ? { costMicro: result.costMicro }
+        : {}),
+      ...(result.reservedMicro !== undefined
+        ? { reservedMicro: result.reservedMicro }
+        : {}),
+      ...(result.settled !== undefined ? { settled: result.settled } : {}),
+      ...(result.billing === 'none' &&
+      result.settled !== false &&
       result.retryAfterSeconds !== undefined
         ? { retryAfterSeconds: result.retryAfterSeconds }
         : {}),
       message:
-        result.code === 'timeout'
-          ? 'The design model timed out before returning an email. This request may have used AI allowance and was not repeated.'
-          : result.code === 'unavailable'
-            ? 'The design model did not return a confirmed result. This request may have used AI allowance and was not repeated.'
-            : result.code === 'cap_reached'
-              ? 'The design or workspace AI allowance was reached. Your request is saved; no additional AI call was sent.'
-              : 'The replication agent could not finish this design. Your request is saved; try again.'
+        result.billing === 'unknown'
+          ? 'The design model did not return a confirmed result. Its reserved AI allowance remains held until usage is confirmed, and the request was not repeated.'
+          : result.billing === 'none'
+            ? 'The design model rejected this request before billable work. Your request is saved.'
+            : result.code === 'timeout'
+              ? 'The design model timed out before returning an email. This request may have used AI allowance and was not repeated.'
+              : result.code === 'unavailable'
+                ? 'The design model did not return a confirmed result. This request may have used AI allowance and was not repeated.'
+                : result.code === 'cap_reached'
+                  ? 'The design or workspace AI allowance was reached. Your request is saved; no additional AI call was sent.'
+                  : 'The replication agent could not finish this design. Your request is saved; try again.'
     }
   const output = p.candidate
     ? mergeReplicaRepair(p.candidate, result.output, p.issues)

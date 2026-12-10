@@ -275,19 +275,42 @@ describe('reference replication agent orchestration', () => {
       message: expect.stringContaining('campaign designer')
     })
   })
-  it('passes a confirmed overload delay to the durable job instead of hiding the recovery hint', async () => {
+  it('passes only a confirmed unbilled recovery delay to the durable job', async () => {
     m.agent.mockResolvedValue({
       ok: false,
       code: 'unavailable',
+      billing: 'none',
+      settled: true,
       runId: id,
       retryAfterSeconds: 29
     })
     expect(await runReplica(db, input, ctx)).toMatchObject({
       kind: 'blocked',
-      uncertain: true,
+      uncertain: false,
       retryAfterSeconds: 29
     })
   })
+  it.each(['unavailable', 'invalid_output', 'incomplete'])(
+    'holds an unknown %s result without any retry hint',
+    async (code) => {
+      m.agent.mockResolvedValue({
+        ok: false,
+        code,
+        runId: id,
+        billing: 'unknown',
+        reservedMicro: 400,
+        settled: false,
+        retryAfterSeconds: 29
+      })
+      const result = await runReplica(db, input, ctx)
+      expect(result).toMatchObject({
+        kind: 'blocked',
+        uncertain: true,
+        message: expect.stringContaining('remains held')
+      })
+      expect(result).not.toHaveProperty('retryAfterSeconds')
+    }
+  )
   it.each(['timeout', 'unavailable'])(
     'preserves an uncertain %s result instead of offering a silent retry',
     async (code) => {

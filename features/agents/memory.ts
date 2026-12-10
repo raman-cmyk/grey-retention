@@ -139,13 +139,16 @@ export function lessonsBlock(rules: readonly MemoryRule[]) {
   ].join('\n')
 }
 
-/** Largest Brand book excerpt put into one prompt. */
+/** Default largest Brand book excerpt put into one prompt. */
 export const maxBrandBookChars = 8_000
 
-export function brandBookBlock(book: BrandBook | null) {
+export function brandBookBlock(
+  book: BrandBook | null,
+  options: { complete?: boolean } = {}
+) {
   if (!book) return ''
   let text = JSON.stringify(book.content)
-  if (text.length > maxBrandBookChars)
+  if (!options.complete && text.length > maxBrandBookChars)
     text = `${text.slice(0, maxBrandBookChars)}…(truncated)`
   return `${brandBookHeader(book.version)}\n${text}`
 }

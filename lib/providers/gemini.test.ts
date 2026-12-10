@@ -226,7 +226,7 @@ describe('GeminiProvider', () => {
     expect(e.details.diagnostic).not.toContain('secret text')
   })
 
-  it('marks a complete overload response for backoff without assuming it was free', async () => {
+  it('keeps complete overload billing unknown without an automatic retry hint', async () => {
     const fetch = vi.fn(
       async () =>
         new Response(
@@ -237,9 +237,9 @@ describe('GeminiProvider', () => {
     const error = await failure(provider(fetch).generate(request))
     expect(error).toMatchObject({
       kind: 'unavailable',
-      billing: 'unknown',
-      details: { retryAfterSeconds: 29 }
+      billing: 'unknown'
     })
+    expect(error.details.retryAfterSeconds).toBeUndefined()
     expect(fetch).toHaveBeenCalledOnce()
   })
   it.each([

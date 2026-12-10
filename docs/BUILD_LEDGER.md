@@ -388,6 +388,8 @@ GROS-REPLICA-012 — review, Codex: HTML-first reference replication with sectio
 
 GROS-AI-COST-001 — review, Codex: reconcile every metered AI call in the admin AI report and reduce whole-design cost. Its `fail_email_generation_report` and `finish_email_generation_report` RPCs serve the email rewriter, which this branch retires, so they are unused here.
 
+GROS-REPLICA-013 — review, Codex orchestrator: unknown provider billing keeps its reservation instead of counting as actual usage, only confirmed unbilled failures retry automatically, and the reference writer uses the lower-cost priced visual model. Scope and checks: `docs/handoffs/GROS-REPLICA-013.md`. No migration.
+
 AUD-ACTIONS-002 — review, Codex: segments page with Find campaign / Create campaign actions and a Klaviyo list-cleanup review.
 
 INS-COPY-005 — review, Codex: remove redundant page text and combine search, brand and format filters into one compact toolbar.
@@ -5583,6 +5585,12 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Status: review. Implementation and focused checks are complete; hosted full-suite, database/browser and release verification remain pending. Production diagnosis is read-only. No provider key, account setting, spend cap or model downgrade is changed by this task, and no new paid generation, email schedule or send is part of verification. Migrations remain additive and use the next version after current main at merge time under D24.
 
 This file is the durable cross-task memory. Every implementation task must update only its own row and append a handoff entry. Never mark an item complete without verification evidence.
+
+### 2026-12-10 — GROS-REPLICA-013 — Truthful unknown usage and economical writing
+
+- Unknown provider failures now keep reservations open rather than converting estimates into actual charges. Safe provider/model and held-allowance diagnostics survive the shared runtime and replica boundaries. Only confirmed unbilled and settled failures may trigger automatic backoff; the worker separately enforces that evidence. Raw provider messages remain excluded from logs.
+- The reference writer defaults to the existing priced Gemini 3.5 Flash-Lite model, with explicit validated feature overrides and unchanged full screenshot/blueprint, catalog/brand, destination, artifact and browser-layout gates. A second provider key alone no longer selects a more expensive repair model. No dependency, schema, secret, workspace-limit or send-setting change.
+- Integrated focused validation: 195 checks passed, touched lint/format/whitespace checks passed, strict changed/imported TypeScript passed with a 4 GB heap. Hosted full checks and same-design live recovery are pending. Prior conservative reservations are not silently erased or reset by a new design identity.
 
 ### 2026-12-10 — GROS-AI-COST-001 — Accounting and design-efficiency handoff
 

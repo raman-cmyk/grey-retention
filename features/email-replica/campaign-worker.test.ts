@@ -252,13 +252,41 @@ describe('durable campaign design and schedule worker', () => {
     })
     expect(m.replicate).toHaveBeenCalledOnce()
   })
+  it.each([
+    { billing: 'unknown', uncertain: true, settled: false },
+    { billing: 'usage', uncertain: false, settled: true },
+    { billing: 'none', uncertain: false, settled: false },
+    { uncertain: false }
+  ])(
+    'does not treat a retry hint as proof of unbilled usage: %j',
+    async (evidence) => {
+      const s = setup('generating', {
+        replica: { request, attempt: 0, inFlight: false, digest: 'digest' }
+      })
+      m.replicate.mockResolvedValue({
+        kind: 'blocked',
+        message: 'No complete design was returned.',
+        retryAfterSeconds: 10,
+        ...evidence
+      })
+      await runReferenceCampaign(s.db, id)
+      const saved = s.saves().at(-1)!
+      expect(saved.available_at).toBeUndefined()
+      expect(
+        (saved.checkpoint as Record<string, unknown>).providerRetries
+      ).toBeUndefined()
+      expect(m.replicate).toHaveBeenCalledOnce()
+    }
+  )
   it('saves backoff after a confirmed overload and releases the lease without replaying within the claim', async () => {
     const s = setup('generating', {
       replica: { request, attempt: 0, inFlight: false, digest: 'digest' }
     })
     m.replicate.mockResolvedValue({
       kind: 'blocked',
-      uncertain: true,
+      uncertain: false,
+      billing: 'none',
+      settled: true,
       retryAfterSeconds: 29,
       message: 'Busy'
     })
@@ -281,7 +309,9 @@ describe('durable campaign design and schedule worker', () => {
     })
     m.replicate.mockResolvedValue({
       kind: 'blocked',
-      uncertain: true,
+      uncertain: false,
+      billing: 'none',
+      settled: true,
       retryAfterSeconds: 10,
       message: 'Busy'
     })

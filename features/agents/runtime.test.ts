@@ -4,6 +4,7 @@ vi.mock('server-only', () => ({}))
 import { z } from 'zod'
 import {
   InMemoryMemoryStore,
+  brandBookBlock,
   lessonsBlock,
   maxBrandBookChars,
   maxRulesInPrompt,
@@ -177,6 +178,31 @@ describe('selectRules', () => {
   })
 })
 
+describe('Brand book context size', () => {
+  it.each([undefined, false, true])(
+    'includes the complete JSON only when explicitly selected: %s',
+    (complete) => {
+      const book = {
+        version: 3,
+        content: {
+          notes: 'x'.repeat(maxBrandBookChars + 300),
+          finalRule: 'Keep this trailing brand instruction'
+        }
+      }
+      const block = brandBookBlock(book, { complete })
+      expect(block).toContain('Brand book (version 3)')
+      expect(block).toContain('"facts" and "owner" are confirmed')
+      if (complete) {
+        expect(block).not.toContain('…(truncated)')
+        expect(block).toContain(JSON.stringify(book.content))
+      } else {
+        expect(block).toContain('…(truncated)')
+        expect(block).not.toContain(book.content.finalRule)
+      }
+    }
+  )
+})
+
 describe('runAgent', () => {
   it('adds the lessons and brand book to the instructions and logs the run', async () => {
     const memory = new InMemoryMemoryStore(
@@ -320,6 +346,36 @@ describe('runAgent', () => {
     expect(system.length).toBeLessThan(maxBrandBookChars + 600)
   })
 
+  it('passes the complete brand book through an opted-in runtime without losing its governance', async () => {
+    const content = {
+      notes: 'x'.repeat(maxBrandBookChars + 300),
+      finalRule: 'Use the complete brand book for this design'
+    }
+    const memory = new InMemoryMemoryStore(
+      [],
+      new Map([[tenantId, { version: 1, content }]])
+    )
+    const ai = ok({ family: 'hero', confidence: 1 })
+    await runAgent(
+      { ...tagger, usesBrandBook: true, completeBrandBook: true },
+      { html: 'x' },
+      {
+        tenantId,
+        industry: null,
+        callerKey: 'complete-book',
+        memory,
+        log: new InMemoryRunLog(),
+        ai,
+        now
+      }
+    )
+    const system: string = (ai as ReturnType<typeof vi.fn>).mock.calls[0][0]
+      .request.system
+    expect(system).toContain(content.finalRule)
+    expect(system).toContain('"facts" and "owner" are confirmed')
+    expect(system).not.toContain('…(truncated)')
+  })
+
   it('rejects an answer that does not match the shape, and logs why without the answer', async () => {
     const log = new InMemoryRunLog()
     const result = await runAgent(
@@ -370,6 +426,53 @@ describe('runAgent', () => {
     })
   })
 
+  it.each(['none', 'usage', 'unknown'] as const)(
+    'preserves %s billing evidence and retries only confirmed unbilled calls',
+    async (billing) => {
+      const log = new InMemoryRunLog()
+      const result = await runAgent(
+        tagger,
+        { html: 'x' },
+        {
+          tenantId,
+          industry: null,
+          callerKey: 'billing',
+          memory: new InMemoryMemoryStore(),
+          log,
+          now,
+          ai: async () => ({
+            ok: false,
+            code: 'unavailable',
+            provider: 'gemini',
+            model: 'gemini-2.5-flash-lite',
+            billing,
+            ...(billing === 'unknown'
+              ? { reservedMicro: 400, settled: false }
+              : { costMicro: billing === 'usage' ? 58 : 0, settled: true }),
+            retryAfterSeconds: 20
+          })
+        }
+      )
+      expect(result).toMatchObject({ ok: false, billing })
+      if (billing === 'none')
+        expect(result).toHaveProperty('retryAfterSeconds', 20)
+      else expect(result).not.toHaveProperty('retryAfterSeconds')
+      if (billing === 'unknown') {
+        expect(result).toHaveProperty('reservedMicro', 400)
+        expect(result).not.toHaveProperty('costMicro')
+        expect(log.entries[0].detail).toContain('reservation_held')
+        expect(log.entries[0].detail).toContain('reserved_micro_400')
+      }
+      expect(log.entries[0]).toMatchObject({
+        provider: 'gemini',
+        model: 'gemini-2.5-flash-lite',
+        costMicro: billing === 'usage' ? 58 : 0,
+        verdict: 'failed'
+      })
+      expect(log.entries[0].detail).toContain(`billing_${billing}`)
+    }
+  )
+
   it.each([
     { billing: 'usage' as const, reportedCostMicro: 58, budgetCostMicro: 58 },
     {
@@ -382,7 +485,7 @@ describe('runAgent', () => {
     'retains failed-call billing information for $billing',
     async (billing) => {
       const log = new InMemoryRunLog()
-      await runAgent(
+      const result = await runAgent(
         tagger,
         { html: 'x' },
         {
@@ -395,6 +498,7 @@ describe('runAgent', () => {
           ai: async () => ({
             ok: false,
             code: 'unavailable',
+            retryAfterSeconds: 20,
             accounting: {
               version: 1,
               agent: 'section-tagger',
@@ -402,18 +506,30 @@ describe('runAgent', () => {
               model: 'gemini-2.5-flash-lite',
               reservationId: 'r1',
               outcome: 'failed',
-              settled: true,
+              settled: billing.billing !== 'unknown',
               ...billing
             }
           })
         }
       )
+      expect(result).toMatchObject({
+        ok: false,
+        billing: billing.billing,
+        settled: billing.billing !== 'unknown',
+        accounting: expect.objectContaining(billing)
+      })
+      if (billing.billing === 'none')
+        expect(result).toHaveProperty('retryAfterSeconds', 20)
+      else expect(result).not.toHaveProperty('retryAfterSeconds')
       expect(log.entries[0]).toMatchObject({
         provider: 'gemini',
         model: 'gemini-2.5-flash-lite',
-        costMicro: billing.reportedCostMicro ?? billing.budgetCostMicro,
+        costMicro: billing.reportedCostMicro ?? 0,
         verdict: 'failed',
-        detail: `unavailable:billing_${billing.billing}`,
+        detail:
+          billing.billing === 'unknown'
+            ? 'unavailable:billing_unknown:reservation_held:reserved_micro_12000'
+            : `unavailable:billing_${billing.billing}`,
         output: null
       })
     }
