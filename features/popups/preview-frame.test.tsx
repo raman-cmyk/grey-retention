@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useLayoutEffect, useState } from 'react'
+import { useState } from 'react'
+import { renderToString } from 'react-dom/server'
 import { PreviewFrame, PreviewThumb } from './preview-frame'
 
 afterEach(() => {
@@ -19,13 +20,7 @@ const send = (frame: HTMLIFrameElement, type: string, step?: string) => {
 }
 
 describe('selected popup preview step', () => {
-  it('follows natural visitor steps after an early ready message without replaying or replacing the preview', () => {
-    function ReadyDuringCommit() {
-      useLayoutEffect(() => {
-        send(screen.getByTitle('Visitor preview') as HTMLIFrameElement, 'ready')
-      }, [])
-      return null
-    }
+  it('recovers readiness missed before hydration and follows visitor steps without replaying or replacing the preview', () => {
     function Editor() {
       const [step, setStep] = useState('game')
       const [renders, setRenders] = useState(0)
@@ -41,18 +36,42 @@ describe('selected popup preview step', () => {
           <button onClick={() => setRenders(renders + 1)}>
             Refresh controls
           </button>
-          <ReadyDuringCommit />
         </>
       )
     }
-    render(<Editor />)
+    const container = window.document.createElement('div')
+    container.innerHTML = renderToString(<Editor />)
+    window.document.body.append(container)
     const frame = screen.getByTitle('Visitor preview') as HTMLIFrameElement
     const document = frame.contentDocument!
     document.body.innerHTML = '<input aria-label="Visitor email">'
     const input = document.querySelector('input')!
     input.value = 'visitor@example.com'
-    const post = vi.spyOn(frame.contentWindow!, 'postMessage')
+    // The iframe finished its startup before the parent page hydrated. Its
+    // runtime will repeat ready only when the newly attached listener asks.
+    send(frame, 'ready')
+    const post = vi
+      .spyOn(frame.contentWindow!, 'postMessage')
+      .mockImplementation((message: unknown) => {
+        if (
+          message &&
+          typeof message === 'object' &&
+          'type' in message &&
+          message.type === 'preview_ready'
+        )
+          send(frame, 'ready')
+      })
     const source = frame.srcdoc
+    render(<Editor />, { container, hydrate: true })
+    expect(post).toHaveBeenCalledWith(
+      { gros: 'popup', v: 1, type: 'preview_ready' },
+      '*'
+    )
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'preview_step', step: 'game' }),
+      '*'
+    )
+    post.mockClear()
 
     fireEvent(
       window,

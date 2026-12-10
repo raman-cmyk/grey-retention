@@ -557,3 +557,93 @@ describe('editor-only step navigation', () => {
     }
   )
 })
+
+describe('preview readiness recovery', () => {
+  afterEach(() => {
+    document.querySelectorAll('iframe').forEach((frame) => frame.remove())
+    vi.restoreAllMocks()
+  })
+
+  const request = { gros: 'popup', v: 1, type: 'preview_ready' }
+  const start = (mode: 'live' | 'preview') => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const win = frame.contentWindow!
+    const doc = win.document
+    const sent: unknown[] = []
+    vi.spyOn(win.parent, 'postMessage').mockImplementation(
+      (message: unknown) => {
+        sent.push(message)
+      }
+    )
+    doc.body.innerHTML = buildPopup(template, content(), {
+      brandName: 'Meadow',
+      mode
+    }).markup
+    new Function('document', 'window', 'getComputedStyle', popupRuntime)(
+      doc,
+      win,
+      win.getComputedStyle.bind(win)
+    )
+    return {
+      win,
+      root: doc.querySelector<HTMLElement>('.gros-root')!,
+      sent,
+      receive: (data: unknown, source: Window | null = win.parent) =>
+        win.dispatchEvent(new MessageEvent('message', { data, source }))
+    }
+  }
+
+  it.each(['preview', 'live'] as const)(
+    'keeps startup ready and restricts readiness recovery in %s mode',
+    (mode) => {
+      const flow = start(mode)
+      expect(flow.sent.at(-1)).toEqual({
+        gros: 'popup',
+        v: 1,
+        type: 'ready'
+      })
+      flow.sent.length = 0
+      flow.receive(request)
+      expect(flow.sent).toEqual(
+        mode === 'preview' ? [{ gros: 'popup', v: 1, type: 'ready' }] : []
+      )
+      expect(flow.root.dataset.step).toBe('game')
+    }
+  )
+
+  it('recovers a missed startup notification without resetting the selected preview step', () => {
+    const flow = start('preview')
+    flow.receive({ gros: 'popup', v: 1, type: 'preview_step', step: 'signup' })
+    flow.sent.length = 0
+    flow.receive(request)
+    expect(flow.sent).toEqual([{ gros: 'popup', v: 1, type: 'ready' }])
+    expect(flow.root.dataset.step).toBe('signup')
+  })
+
+  it.each(['self', 'none'])(
+    'ignores a recovery request from %s instead of the parent',
+    (source) => {
+      const flow = start('preview')
+      flow.sent.length = 0
+      flow.receive(request, source === 'self' ? flow.win : null)
+      expect(flow.sent).toEqual([])
+    }
+  )
+
+  it.each([
+    null,
+    {},
+    { ...request, gros: 'other' },
+    { ...request, v: 2 },
+    { ...request, v: '1' },
+    { gros: 'popup', type: 'preview_ready' },
+    { gros: 'popup', v: 1 },
+    { ...request, type: 'unknown' }
+  ])('ignores a malformed or unrelated recovery message: %j', (data) => {
+    const flow = start('preview')
+    flow.sent.length = 0
+    flow.receive(data)
+    expect(flow.sent).toEqual([])
+  })
+})

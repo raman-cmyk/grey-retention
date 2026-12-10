@@ -171,8 +171,8 @@ export function PreviewFrame({
       )
   }, [previewStep, code])
 
-  // srcDoc may run before passive effects. Listen during the commit so its
-  // one-time readiness handshake cannot leave natural step updates blocked.
+  // A server-rendered srcDoc can finish before this page hydrates. Ask an
+  // already-running preview to repeat ready after the listener is attached.
   useLayoutEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow) return
@@ -214,6 +214,10 @@ export function PreviewFrame({
       })
     }
     window.addEventListener('message', onMessage)
+    frame.current?.contentWindow?.postMessage(
+      { gros: 'popup', v: 1, type: 'preview_ready' },
+      '*'
+    )
     return () => window.removeEventListener('message', onMessage)
   }, [])
 

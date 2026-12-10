@@ -10,6 +10,8 @@
  *   `submit` (`email`, `phone`, `smsConsent`)
  * page → frame `{ gros: 'popup', v: 1, type: 'result', ok, state, code,
  *   doubleOptIn, message }` or `{ …, type: 'open' }`.
+ * Editor previews also accept `preview_ready` (replies with `ready`) and
+ * `preview_step`; live popups ignore both editor-only messages.
  *
  * The frame has no origin of its own (sandbox without same-origin), so it
  * answers only messages from its own parent window, and the page answers
@@ -215,6 +217,7 @@ export const popupRuntime = `(function () {
     if (ev.source !== window.parent) return;
     var m = ev.data;
     if (!m || m.gros !== 'popup' || m.v !== 1) return;
+    if (m.type === 'preview_ready' && root.getAttribute('data-mode') === 'preview') { send('ready'); return; }
     if (m.type === 'preview_step' && root.getAttribute('data-mode') === 'preview') {
       clearTimeout(timer);
       if (m.step === 'ask' && qs.length) startAsk();
