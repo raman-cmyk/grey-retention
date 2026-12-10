@@ -86,10 +86,9 @@ export function sampleCustomerData(now: number): CustomerData {
         Math.round(-Math.log(1 - rand()) * (n === 1 ? 52 : 70))
       )
       at += gap * dayMs + Math.floor(rand() * dayMs)
-      if (at > now) {
-        orders.pop()
-        break
-      }
+      // The next order has not been added yet. Keep the valid last order,
+      // including the first profile's first order when it cannot repeat yet.
+      if (at > now) break
     }
     // Recent buyers click more.
     const lastAt = orders[orders.length - 1]!.at
