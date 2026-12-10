@@ -84,6 +84,9 @@ export class InMemoryRunLog implements RunLog {
 export type AiCall = (input: {
   tenantId: string | null
   callerKey: string
+  /** Accounting identity; learned rules may intentionally use a shared name. */
+  promptKey?: string
+  promptVersion?: string
   purpose: AiPurpose
   /** Stable server-owned design/turn budget, never serialized to providers. */
   budgetGroup?: AiBudgetGroup
@@ -177,6 +180,8 @@ export async function runAgent<I, O>(
   const result = await ctx.ai({
     tenantId: ctx.tenantId,
     callerKey: `${def.name}:${ctx.callerKey}`,
+    promptKey: def.promptKey ?? def.name,
+    promptVersion: def.version,
     purpose: ctx.purpose ?? def.purpose,
     request: {
       system,
@@ -240,11 +245,20 @@ export async function runAgent<I, O>(
       )
     const runId = await ctx.log.record({
       ...base,
-      provider: null,
-      model: null,
-      costMicro: 0,
+      provider: result.accounting?.provider ?? null,
+      model: result.accounting?.model ?? null,
+      costMicro:
+        result.accounting?.reportedCostMicro ??
+        result.accounting?.budgetCostMicro ??
+        0,
       verdict: 'failed',
-      detail: [result.code, http ? `http_${http}` : null, category, parameter]
+      detail: [
+        result.code,
+        http ? `http_${http}` : null,
+        category,
+        parameter,
+        result.accounting ? `billing_${result.accounting.billing}` : null
+      ]
         .filter(Boolean)
         .join(':'),
       output: null

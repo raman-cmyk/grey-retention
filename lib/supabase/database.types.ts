@@ -9975,6 +9975,10 @@ export type Database = {
         Args: { failure: Json; job: string; lease: string }
         Returns: string
       }
+      fail_email_generation_report: {
+        Args: { failure: Json; job: string; lease: string; report: Json }
+        Returns: string
+      }
       fail_email_generation: {
         Args: { failure: Json; job: string; lease: string }
         Returns: string
@@ -10054,6 +10058,16 @@ export type Database = {
       finish_email_file_import: {
         Args: { job: string; lease: string; output: Json }
         Returns: string
+      }
+      finish_email_generation_report: {
+        Args: {
+          job: string
+          lease: string
+          output: Json
+          usage: Json
+          report: Json
+        }
+        Returns: number
       }
       finish_email_generation: {
         Args: { job: string; lease: string; output: Json; usage: Json }
@@ -11120,8 +11134,26 @@ export type Database = {
         }
         Returns: number
       }
+      settle_ai_usage_report: {
+        Args: { actual: number; reservation: string; t: string; report: Json }
+        Returns: undefined
+      }
       settle_ai_usage: {
         Args: { actual: number; reservation: string; t: string }
+        Returns: undefined
+      }
+      settle_reference_design_usage_report: {
+        Args: {
+          actual: number
+          design: string
+          reservation: string
+          t: string
+          report: Json
+        }
+        Returns: undefined
+      }
+      settle_platform_ai_usage_report: {
+        Args: { actual: number; reservation: string; report: Json }
         Returns: undefined
       }
       settle_platform_ai_usage: {

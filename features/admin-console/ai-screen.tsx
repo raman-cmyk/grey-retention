@@ -9,23 +9,15 @@ import type { AiUsage, KlaviyoHealth } from './data'
 import type { LiveSwitch } from '@/features/operations/live-switches'
 import { AdminTable, ClosedForm, NotOpened, Two, day, moment } from './ui'
 
-/** Micro-dollars in dollars: "$0.42", or "$0.0031" for tiny sums. */
-export function dollars(micro: number) {
-  const v = micro / 1_000_000
-  if (v > 0 && v < 0.0001) return 'under $0.0001'
-  return new Intl.NumberFormat('en', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: v > 0 && v < 0.01 ? 4 : 2
-  }).format(v)
-}
+export { dollars } from './money'
+import { dollars } from './money'
+import { CostAmount } from './cost-amount'
 
 const featureWords: Record<string, string> = {
-  copy: 'Writing emails',
+  copy: 'Writing',
   design: 'Designing emails',
   assets: 'Pictures',
-  playbook: 'Brand playbook',
+  playbook: 'Planning and design',
   calendar: 'Planning',
   gros: 'Ask GROS chat',
   learning: 'Learning from results'
@@ -47,18 +39,21 @@ function DailyBars({ days }: { days: AiUsage['byDay'] }) {
   if (!totals.some(Boolean))
     return (
       <p className="type-body text-[var(--stone)]">
-        No AI spend in these days.
+        No metered budget activity in these days.
       </p>
     )
   return (
-    <figure className="flex flex-col gap-[var(--space-2)]">
+    <figure
+      aria-label="Budget accounted by day"
+      className="flex flex-col gap-[var(--space-2)]"
+    >
       <div
         aria-hidden
         className="flex h-[160px] items-end gap-[2px] border-b border-[var(--mist)]"
       >
         {days.map((d, i) => {
           const total = totals[i] ?? 0
-          const label = `${day(d.day)}: ${dollars(total)}`
+          const label = `${day(d.day)}: ${dollars(total)} budget accounted`
           return (
             <div
               key={d.day}
@@ -77,18 +72,18 @@ function DailyBars({ days }: { days: AiUsage['byDay'] }) {
       </div>
       <figcaption className="type-caption flex justify-between text-[var(--stone)]">
         <span>{day(days[0]?.day)}</span>
-        <span>Highest day {dollars(max)}</span>
+        <span>Highest daily budget {dollars(max)}</span>
         <span>{day(days.at(-1)?.day)}</span>
       </figcaption>
       <ClosedForm label="Numbers per day">
         <AdminTable
-          label="AI spend per day"
+          label="AI budget per day"
           empty="No days."
           columns={[
             { label: 'Day', width: 'minmax(0,2fr)' },
             { label: 'Stores' },
             { label: 'GROS itself' },
-            { label: 'Total' }
+            { label: 'Budget accounted' }
           ]}
           rows={days.map((d, i) => ({
             key: d.day,
@@ -115,25 +110,21 @@ export function AiScreen({
   isSuper: boolean
   days?: number
 }) {
-  if (!usage)
+  if (!usage?.accounting)
     return <NotOpened what="AI cost" href={`/admin/ai?days=${days}` as Route} />
   const u = usage
-  const total = u.byDay.reduce((s, d) => s + d.storesMicro + d.platformMicro, 0)
-  const stores = u.byDay.reduce((s, d) => s + d.storesMicro, 0)
-  const today = u.byDay.at(-1)
-  const todayTotal = today ? today.storesMicro + today.platformMicro : 0
-  const runs = u.byModel.reduce((s, m) => s + m.runs, 0)
-  const failed = u.byModel.reduce((s, m) => s + m.failed, 0)
+  const totals = usage.accounting
   return (
     <>
       <Card label="AI spend">
         <div className="flex flex-col gap-[var(--space-6)]">
           <div className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">
             <div className="flex flex-col gap-[var(--space-1)]">
-              <h2 className="type-heading">AI spend, last {u.days} days</h2>
+              <h2 className="type-heading">Last {u.days} days</h2>
               <p className="type-body text-[var(--stone)]">
-                Real cost where a call finished, its estimate while it runs.
-                Days are UTC.
+                Usage cost uses provider tokens and the app&apos;s rate table.
+                Unconfirmed amounts are estimates; unclassified history has no
+                billing evidence. Provider invoices may differ. Days are UTC.
               </p>
             </div>
             <div className="flex flex-wrap gap-[var(--space-2)]">
@@ -149,14 +140,29 @@ export function AiScreen({
             </div>
           </div>
           <div className="grid grid-cols-2 gap-[var(--space-3)] lg:grid-cols-4">
-            <Tile label="Total" value={dollars(total)} />
-            <Tile label="Stores" value={dollars(stores)} />
-            <Tile label="Today" value={dollars(todayTotal)} />
             <Tile
-              label="Agent runs that failed"
-              value={`${failed} of ${runs}`}
+              label="Usage cost"
+              value={
+                totals.knownCalls === 0 && totals.calls > 0
+                  ? 'Unknown'
+                  : dollars(totals.usageMicro)
+              }
+            />
+            <Tile label="Unconfirmed" value={dollars(totals.estimatedMicro)} />
+            <Tile
+              label="Unclassified history"
+              value={dollars(totals.unclassifiedMicro)}
+            />
+            <Tile
+              label="Counted against limits"
+              value={dollars(totals.budgetMicro)}
             />
           </div>
+          <p className="type-caption text-[var(--stone)]">
+            {totals.calls} metered calls · {totals.knownCalls} with billing
+            evidence · {totals.failed} recorded provider failures ·{' '}
+            {totals.unclassifiedCalls} calls without billing evidence
+          </p>
           <DailyBars days={u.byDay} />
         </div>
       </Card>
@@ -164,14 +170,15 @@ export function AiScreen({
         <div className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">
           <div className="flex flex-col gap-[var(--space-1)]">
             <h2 className="type-heading">
-              GROS&apos;s own AI: {dollars(u.cap.spentTodayMicro)} of{' '}
+              GROS&apos;s own allowance:{' '}
+              {dollars(u.cap.spentTodayMicro + u.cap.reservedTodayMicro)} of{' '}
               {dollars(u.cap.capMicro)} today
             </h2>
             <p className="type-body text-[var(--stone)]">
               Work that belongs to no store (tagging competitor emails) stops
               for the day at this cap.
               {u.cap.reservedTodayMicro
-                ? ` ${dollars(u.cap.reservedTodayMicro)} is running now.`
+                ? ` ${dollars(u.cap.reservedTodayMicro)} is reserved or awaiting a result.`
                 : ''}{' '}
               Each store&apos;s own allowance is its plan.
             </p>
@@ -199,9 +206,10 @@ export function AiScreen({
             empty="No stores yet."
             columns={[
               { label: 'Store', width: 'minmax(0,2fr)' },
-              { label: `Last ${u.days} days` },
-              { label: 'Today' },
-              { label: 'AI calls' },
+              { label: 'Usage cost', width: 'minmax(0,2fr)' },
+              { label: 'Budget accounted' },
+              { label: 'Today’s budget' },
+              { label: 'Metered calls' },
               { label: 'Plan allowance used', width: 'minmax(0,2fr)' }
             ]}
             rows={u.byStore.map((s) => ({
@@ -214,6 +222,11 @@ export function AiScreen({
                 >
                   {s.store}
                 </Link>,
+                <CostAmount
+                  key="cost"
+                  amount={{ ...s, costMicro: s.usageMicro, runs: s.calls }}
+                  available
+                />,
                 dollars(s.spentMicro),
                 dollars(s.todayMicro),
                 String(s.calls),
@@ -236,20 +249,24 @@ export function AiScreen({
       <div className="grid gap-[var(--space-5)] xl:grid-cols-2">
         <Card label="Spend per job">
           <div className="flex flex-col gap-[var(--space-6)]">
-            <h2 className="type-heading">Per job</h2>
+            <h2 className="type-heading">Per feature</h2>
             <AdminTable
               label="AI spend per job"
-              empty="No AI was used in this window."
+              empty="No metered calls in this window."
               columns={[
                 { label: 'Job', width: 'minmax(0,2fr)' },
-                { label: 'Spend' },
-                { label: 'Calls' }
+                { label: 'Usage cost', width: 'minmax(0,2fr)' },
+                { label: 'Metered calls' }
               ]}
               rows={u.byFeature.map((f) => ({
                 key: f.feature,
                 cells: [
                   feature(f.feature),
-                  dollars(f.spentMicro),
+                  <CostAmount
+                    key="cost"
+                    amount={{ ...f, runs: f.calls }}
+                    available
+                  />,
                   String(f.calls)
                 ]
               }))}
@@ -261,18 +278,18 @@ export function AiScreen({
             <h2 className="type-heading">Per model</h2>
             <AdminTable
               label="AI spend per model"
-              empty="No agent ran in this window."
+              empty="No metered calls in this window."
               columns={[
                 { label: 'Model', width: 'minmax(0,2fr)' },
-                { label: 'Cost' },
-                { label: 'Runs' },
-                { label: 'Failed' }
+                { label: 'Usage cost', width: 'minmax(0,2fr)' },
+                { label: 'Metered calls' },
+                { label: 'Provider failures' }
               ]}
               rows={u.byModel.map((m) => ({
                 key: `${m.provider}/${m.model}`,
                 cells: [
                   <Two key="m" main={m.model} sub={m.provider} />,
-                  dollars(m.costMicro),
+                  <CostAmount key="cost" amount={m} available />,
                   String(m.runs),
                   String(m.failed)
                 ]
@@ -286,21 +303,19 @@ export function AiScreen({
           <h2 className="type-heading">Per agent</h2>
           <AdminTable
             label="AI spend per agent"
-            empty="No agent ran in this window."
+            empty="No metered calls in this window."
             columns={[
               { label: 'Agent', width: 'minmax(0,2fr)' },
-              { label: 'Cost' },
-              { label: 'Runs' },
-              { label: 'Fell back to code' },
-              { label: 'Failed' }
+              { label: 'Usage cost', width: 'minmax(0,2fr)' },
+              { label: 'Metered calls' },
+              { label: 'Provider failures' }
             ]}
             rows={u.byAgent.map((a) => ({
               key: a.agent,
               cells: [
                 a.agent,
-                dollars(a.costMicro),
+                <CostAmount key="cost" amount={a} available />,
                 String(a.runs),
-                String(a.fallbacks),
                 String(a.failed)
               ]
             }))}

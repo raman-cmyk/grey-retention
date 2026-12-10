@@ -166,7 +166,27 @@ export const readAuditLog = (store?: string, beforeId?: number) =>
   )
 
 const micro = z.coerce.number()
+const accountingAmounts = {
+  knownCalls: z.number().optional(),
+  estimatedMicro: micro.optional(),
+  unclassifiedMicro: micro.optional(),
+  unclassifiedCalls: z.number().optional(),
+  budgetMicro: micro.optional()
+}
 export const aiUsageSchema = z.object({
+  accounting: z
+    .object({
+      version: z.literal(1),
+      usageMicro: micro,
+      estimatedMicro: micro,
+      unclassifiedMicro: micro,
+      budgetMicro: micro,
+      calls: z.number(),
+      knownCalls: z.number(),
+      unclassifiedCalls: z.number(),
+      failed: z.number()
+    })
+    .optional(),
   days: z.number(),
   since: z.string(),
   cap: z.object({
@@ -176,12 +196,20 @@ export const aiUsageSchema = z.object({
     reservedTodayMicro: micro
   }),
   byDay: z.array(
-    z.object({ day: z.string(), storesMicro: micro, platformMicro: micro })
+    z.object({
+      day: z.string(),
+      storesMicro: micro,
+      platformMicro: micro,
+      usageMicro: micro.optional(),
+      ...accountingAmounts
+    })
   ),
   byStore: z.array(
     z.object({
       storeId: z.uuid(),
       store: z.string(),
+      usageMicro: micro.optional(),
+      ...accountingAmounts,
       spentMicro: micro,
       todayMicro: micro,
       calls: z.number(),
@@ -193,7 +221,13 @@ export const aiUsageSchema = z.object({
     })
   ),
   byFeature: z.array(
-    z.object({ feature: z.string(), spentMicro: micro, calls: z.number() })
+    z.object({
+      feature: z.string(),
+      spentMicro: micro,
+      calls: z.number(),
+      costMicro: micro.optional(),
+      ...accountingAmounts
+    })
   ),
   byModel: z.array(
     z.object({
@@ -201,6 +235,7 @@ export const aiUsageSchema = z.object({
       model: z.string(),
       runs: z.number(),
       costMicro: micro,
+      ...accountingAmounts,
       failed: z.number()
     })
   ),
@@ -209,6 +244,7 @@ export const aiUsageSchema = z.object({
       agent: z.string(),
       runs: z.number(),
       costMicro: micro,
+      ...accountingAmounts,
       fallbacks: z.number(),
       failed: z.number()
     })

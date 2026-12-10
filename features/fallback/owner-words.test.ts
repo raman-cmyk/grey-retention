@@ -31,6 +31,9 @@ describe('the fallback log in the owner’s words (REL-084b)', () => {
     expect(line('email-inspector', 'inspector_agent_failed').who).toBe(
       'The email check'
     )
+    expect(line('email-rewriter', 'agent_failed').who).toBe(
+      'Rewriting your email'
+    )
     // An agent not named here, or a key from the object's prototype: never
     // a name that could mean a person (the Team page, human designers).
     expect(unnamed).toBe('The app')
