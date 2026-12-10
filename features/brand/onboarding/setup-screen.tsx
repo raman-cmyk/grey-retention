@@ -1,7 +1,6 @@
 import { ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { Progress, type ProgressStep } from '@/components/gros/progress'
-import { FocusShell, StepCards } from '@/components/gros/steps'
 import { KeepFresh } from '@/features/plan/strategy/refresh'
 import type { SetupView } from './flow'
 import { maxBrandWords, maxWebsite, type SetupPlace } from './flow-model'
@@ -19,6 +18,9 @@ import {
   RivalsStep
 } from './setup-steps'
 import { StepFocus } from './setup-title'
+import { SetupFrame } from './setup-frame'
+import { SetupActivity } from './setup-activity'
+import styles from './setup.module.css'
 
 /**
  * Onboarding (UI-ONBb) on the GROS focused shell: the lime panel shows the
@@ -40,7 +42,7 @@ export function SetupScreen({
   const flow = view.flow
   if (!flow)
     return (
-      <FocusShell>
+      <SetupFrame>
         <SetupError
           title="Setup did not open"
           reason={
@@ -50,27 +52,26 @@ export function SetupScreen({
           }
           action={<ButtonLink href={setupPath()} label="Try again" />}
         />
-      </FocusShell>
+      </SetupFrame>
     )
   const shown = flow.steps.findIndex((s) => s.key === place)
   return (
-    <FocusShell
-      panel={
-        <StepCards
-          current={flow.current}
-          shown={shown === -1 ? undefined : shown}
-          steps={flow.steps.map((s, i) => ({
-            name: s.name,
-            done: s.done,
-            // Brand waits while the website is read; it opens like a done step.
-            waiting: s.waiting ? 'Reading your website' : undefined,
-            href:
-              (s.done || s.waiting) && i < flow.current
-                ? setupPath(s.key)
-                : undefined
-          }))}
-        />
+    <SetupFrame
+      current={flow.current}
+      shown={shown === -1 ? undefined : shown}
+      domain={
+        place === 'store' || place === 'finish' ? null : view.brand?.domain
       }
+      steps={flow.steps.map((s, i) => ({
+        name: s.name,
+        done: s.done,
+        // Brand waits while the website is read; it opens like a done step.
+        waiting: s.waiting ? 'Reading your website' : undefined,
+        href:
+          (s.done || s.waiting) && i < flow.current
+            ? setupPath(s.key)
+            : undefined
+      }))}
     >
       <StepFocus step={place}>
         {place === 'store' ? (
@@ -87,7 +88,7 @@ export function SetupScreen({
           <FinishStep view={view} />
         )}
       </StepFocus>
-    </FocusShell>
+    </SetupFrame>
   )
 }
 
@@ -95,6 +96,9 @@ function StoreStep({ view }: { view: SetupView }) {
   return (
     <>
       <Title text="Your store" />
+      <p className={styles.intro}>
+        Start with the place your brand calls home.
+      </p>
       {view.owner ? (
         <SetupForm
           action={saveStore}
@@ -238,24 +242,59 @@ function BrandStep({ view }: { view: SetupView }) {
   // never while it waits or reads.
   const site = view.reading?.steps.find((s) => s.key === 'site')?.state
   const siteReading = site === 'waiting' || site === 'working'
+  const active = view.reading?.steps.find(
+    (step) =>
+      ['site', 'ads', 'reviews', 'catalog', 'history'].includes(step.key) &&
+      step.state === 'working'
+  )
+  const queued =
+    !active &&
+    view.reading?.steps.some(
+      (step) =>
+        ['site', 'ads', 'reviews', 'catalog', 'history'].includes(step.key) &&
+        step.state === 'waiting'
+    )
+  const activeSource: Partial<Record<StepKey, string>> = {
+    site: 'Getting to know your storefront',
+    ads: 'Working through your public ads',
+    reviews: 'Listening to your customers',
+    catalog: 'Getting to know your products',
+    history: 'Studying your email history'
+  }
   return (
     <>
       <Title text="Your brand" />
-      {steps.some((s) => s.state !== 'done') ? (
-        <Progress
-          title="Reading your store"
-          steps={steps}
-          retry={
-            view.owner ? (
-              <ActionButton
-                action={readStoreAgain}
-                label="Try again"
-                kind="outline"
-                size="row"
-              />
-            ) : undefined
+      {active || queued ? (
+        <SetupActivity
+          working={!!active}
+          source={
+            active
+              ? activeSource[active.key]!
+              : 'Your brand reads are waiting to start'
           }
         />
+      ) : (
+        <p className={styles.intro}>
+          A first look at what makes your brand yours.
+        </p>
+      )}
+      {steps.some((s) => s.state !== 'done') ? (
+        <div className={styles.readerDetails}>
+          <Progress
+            title="Reading your store"
+            steps={steps}
+            retry={
+              view.owner ? (
+                <ActionButton
+                  action={readStoreAgain}
+                  label="Try again"
+                  kind="outline"
+                  size="row"
+                />
+              ) : undefined
+            }
+          />
+        </div>
       ) : null}
       {running ? <KeepFresh /> : null}
       <KeepLast
@@ -345,8 +384,8 @@ function ReadingWebsite({ view }: { view: SetupView }) {
   return (
     <>
       <p className="type-body text-[var(--stone)]">
-        Reading your website. This can take a few hours. Go on with the next
-        steps; we’ll ask you to confirm your brand when it’s read.
+        Keep going while we read your website. You can confirm your brand when
+        it’s ready.
       </p>
       {next ? (
         <ButtonLink

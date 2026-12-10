@@ -1,6 +1,7 @@
 import type { Route } from 'next'
 import type { ReactNode } from 'react'
 import type { SetupStepKey } from './flow-model'
+import styles from './setup.module.css'
 
 /** The parts every setup step uses (UI-ONBb). */
 export const setupPath = (step?: SetupStepKey) =>
@@ -12,7 +13,7 @@ export const setupPath = (step?: SetupStepKey) =>
  */
 export function Title({ text }: { text: string }) {
   return (
-    <h1 tabIndex={-1} className="type-title">
+    <h1 tabIndex={-1} className={styles.title}>
       {text}
     </h1>
   )
@@ -30,12 +31,9 @@ export function OwnerOnly() {
 /** Small mist boxes inside the white shell, a label over each value. */
 export function Facts({ items }: { items: [string, ReactNode][] }) {
   return (
-    <dl className="grid w-full gap-[var(--space-3)] sm:grid-cols-2">
+    <dl className={styles.facts}>
       {items.map(([label, value]) => (
-        <div
-          key={label}
-          className="gros-tile flex flex-col gap-[var(--space-1)] rounded-[var(--radius-md)] bg-[var(--mist)]"
-        >
+        <div key={label} className={styles.fact}>
           <dt className="type-label text-[var(--stone)]">{label}</dt>
           <dd className="type-body-strong">{value}</dd>
         </div>

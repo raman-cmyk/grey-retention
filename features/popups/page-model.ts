@@ -71,14 +71,19 @@ export function countWords(stats: PopupStats | null) {
 
 export async function popupsPage(context: ClientRequestContext) {
   const client = await db()
-  const [gallery, popups, inputs] = await Promise.all([
+  const popupsRead = listBrandPopups(client, context.tenantId)
+  // Reports depend only on the saved form IDs, not on the style library.
+  const numbersRead = popupsRead.then((popups) =>
+    klaviyoNumbers(client, context.tenantId, popups)
+  )
+  const [gallery, popups, brandName, fromKlaviyo] = await Promise.all([
     readGallery(client),
-    listBrandPopups(client, context.tenantId),
-    readBrandInputs(client, context.tenantId, context)
+    popupsRead,
+    popupBrandName(client, context),
+    numbersRead
   ])
   const titles = new Map(gallery.map((g) => [g.template.id, g.template.title]))
   const versions = new Map(gallery.map((g) => [g.template.id, g.version]))
-  const fromKlaviyo = await klaviyoNumbers(client, context.tenantId, popups)
   const ordered = popups
     .filter((p) => p.popup.status !== 'archived')
     .concat(popups.filter((p) => p.popup.status === 'archived'))
@@ -92,7 +97,7 @@ export async function popupsPage(context: ClientRequestContext) {
       const own =
         version && version.version === popup.templateVersion
           ? buildPopup(version.compiled, popup.content, {
-              brandName: inputs.brandName,
+              brandName,
               mode: 'preview'
             }).document
           : undefined
@@ -125,6 +130,25 @@ export async function popupsPage(context: ClientRequestContext) {
     gallery: items,
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
     missing: []
+  }
+}
+
+/** Browsing needs the saved brand name, not the generator's provider inputs. */
+async function popupBrandName(
+  client: Parameters<typeof listBrandPopups>[0],
+  context: Pick<ClientRequestContext, 'tenantId' | 'tenantName'>
+): Promise<string> {
+  try {
+    const profile = await client
+      .from('brand_profiles')
+      .select('brand_name')
+      .eq('tenant_id', context.tenantId)
+      .maybeSingle()
+    return (
+      (!profile.error && profile.data?.brand_name?.trim()) || context.tenantName
+    )
+  } catch {
+    return context.tenantName
   }
 }
 
@@ -202,20 +226,14 @@ export async function popupEditorPage(
   const client = await db()
   const found = await readBrandPopup(client, context.tenantId, id)
   if (!found || !found.version) return null
-  const [inputs, codes, photos, fonts, stats, origin, answers] =
-    await Promise.all([
-      readBrandInputs(client, context.tenantId, context),
-      approvedCodes(client, context.tenantId),
-      readPhotoLibrary(client, context.tenantId).catch(() => []),
-      brandFonts(client, context.tenantId).catch(() => []),
-      listBrandPopups(client, context.tenantId).then(async (all) => {
-        const mine = all.filter((p) => p.popup.id === id)
-        const live = await klaviyoNumbers(client, context.tenantId, mine)
-        return live.get(id) ?? mine[0]?.stats ?? null
-      }),
-      appOrigin(),
-      readPopupAnswers(client, context.tenantId, id)
-    ])
+  const [inputs, codes, photos, fonts, origin, answers] = await Promise.all([
+    readBrandInputs(client, context.tenantId, context),
+    approvedCodes(client, context.tenantId),
+    readPhotoLibrary(client, context.tenantId).catch(() => []),
+    brandFonts(client, context.tenantId).catch(() => []),
+    appOrigin(),
+    readPopupAnswers(client, context.tenantId, id)
+  ])
   const nextContent =
     found.popup.status !== 'archived' &&
     ['owner', 'admin'].includes(context.tenantRole)
@@ -262,8 +280,9 @@ export async function popupEditorPage(
       }))
     })),
     stateWords: stateWords(found.popup),
-    counts: countWords(stats),
-    stats,
+    // The editor no longer displays counters. Reports belong to the gallery.
+    counts: countWords(null),
+    stats: null as PopupStats | null,
     answers,
     attention: attention(popup.content, blockers),
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',

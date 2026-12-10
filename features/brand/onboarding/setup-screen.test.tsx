@@ -249,7 +249,7 @@ describe('the Brand step (UI-ONBc)', () => {
     render(<SetupScreen view={waiting} place="brand" />)
     expect(
       screen.getByText(
-        'Reading your website. This can take a few hours. Go on with the next steps; we’ll ask you to confirm your brand when it’s read.'
+        'Keep going while we read your website. You can confirm your brand when it’s ready.'
       )
     ).toBeVisible()
     // Brand waits, so Klaviyo is Now: one main button there.

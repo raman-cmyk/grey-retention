@@ -1,6 +1,7 @@
-import { accountSteps, AuthTitle } from '@/components/auth/auth-feedback'
+import { accountSteps } from '@/components/auth/auth-feedback'
 import { WorkspaceForm } from '@/components/auth/workspace-form'
-import { FocusShell, StepCards } from '@/components/gros/steps'
+import { SetupFrame } from '@/features/brand/onboarding/setup-frame'
+import { Title } from '@/features/brand/onboarding/setup-parts'
 import { PendingInvites } from '@/features/operations/invitations'
 import type { Metadata } from 'next'
 
@@ -12,10 +13,10 @@ export const metadata: Metadata = { title: 'Set up your workspace' }
  */
 export default function OnboardingPage() {
   return (
-    <FocusShell panel={<StepCards steps={accountSteps} current={1} />}>
-      <AuthTitle text="Your workspace" />
+    <SetupFrame steps={accountSteps} current={1}>
+      <Title text="Your workspace" />
       <PendingInvites />
       <WorkspaceForm />
-    </FocusShell>
+    </SetupFrame>
   )
 }
