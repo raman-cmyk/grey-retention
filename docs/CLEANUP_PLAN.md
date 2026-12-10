@@ -11,7 +11,7 @@ Written 4 December 2026 at the owner's request ("the code base has become too co
 | C    | Done (option 1): the design studio is deleted (decision D28). The design engine, coded blocks and the letter stay.                                                                            |
 | D    | Done: 11 old documents moved to `docs/archive/`, one reading order, the ledger cut from 5,157 to about 370 lines (the full one is archived).                                                  |
 | E    | Done: `features/` went from 58 to 26 folders. Each group moved under one parent (`email/`, `competitors/`, `brand/`, `plan/`, `klaviyo/`, `learning/`); only paths changed.                   |
-| F    | Done: migration `20261209231321_drop_retired_functions.sql` drops 35 database functions only the deleted code used. Tables stay (D3). See the end of this file.                               |
+| F    | Done: migration `20261210001946_drop_retired_functions.sql` drops 35 database functions only the deleted code used. Tables stay (D3). See the end of this file.                               |
 
 ## The short version
 
@@ -169,7 +169,7 @@ Every PR: `pnpm verify` passes, the browser journeys pass, the code reviewer run
 
 Every import, test path, workflow path filter and current document was rewritten; old migrations and `docs/archive/` keep the old paths as history. Checked: typecheck, lint, 4,475 unit tests, production build. Open pull requests that touch these folders will need their paths updated when they merge.
 
-**Part F is done.** `supabase/migrations/20261209231321_drop_retired_functions.sql` drops 35 functions that only the deleted code called (designer, design studio, render, approval note, and the sample-data jobs for onboarding, plan, optimizer, results, reminders and delivery). It drops without `cascade`, so if anything still depended on one, the migration would fail instead of removing something else.
+**Part F is done.** `supabase/migrations/20261210001946_drop_retired_functions.sql` drops 35 functions that only the deleted code called (designer, design studio, render, approval note, and the sample-data jobs for onboarding, plan, optimizer, results, reminders and delivery). It drops without `cascade`, so if anything still depended on one, the migration would fail instead of removing something else.
 
 - Kept on purpose: `approve_copy`, `enqueue_cancel`, `enqueue_delivery`, `fixture_copy_preference` (GROS chat's `decide_chat_proposal` still calls them), `search_block_variants`, `fail_email_file_import`, and `fail_email_generation` (the old email rewrite pipeline is still tested as a whole by `scripts/test-email-concurrency.mjs` in CI).
 - Database tests: 10 files that only tested the dropped functions are deleted (`rendering`, `email_previews`, `section_renders`, `render_grids`, `design_escalation`, `design_delivery`, `delivery_fidelity`, `optimizer_library`, `results_learning`, `planning`). `email_studio_waits` became `picture_waits` (the picture wait the email build still uses). Six others lost only the checks of dropped functions; `assets_onboarding` now seeds the brand kit directly instead of through the old fixture job.

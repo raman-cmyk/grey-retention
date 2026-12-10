@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { sampleCustomerData } from './insights-sample'
+import { buildInsights } from './insights'
 
 const dayMs = 86_400_000
 const profiles = Array.from({ length: 1840 }, (_, index) => `sample-${index}`)
@@ -37,6 +38,11 @@ function validSample(now: number) {
 }
 
 describe('sample customer history', () => {
+  it('builds customer insights from the formerly failing seed', () => {
+    const data = validSample(Date.parse('2026-12-10T00:00:00Z'))
+    expect(buildInsights(data)).not.toBeNull()
+  })
+
   it.each([
     '2026-12-09T23:59:59.999Z',
     '2026-12-10T00:00:00.000Z',
@@ -46,9 +52,9 @@ describe('sample customer history', () => {
     validSample(Date.parse(at))
   })
 
-  it('keeps valid histories and coherent clicks across two weeks of daily seeds', () => {
+  it('keeps valid histories and coherent clicks across every December daily seed', () => {
     const start = Date.parse('2026-12-01T12:00:00Z')
-    for (let day = 0; day < 14; day++) validSample(start + day * dayMs)
+    for (let day = 0; day < 31; day++) validSample(start + day * dayMs)
   })
 
   it('produces the same history for the same seeded instant', () => {

@@ -8,8 +8,12 @@ import { readEmail } from '@/features/email/design-engine/leaks'
 import type { ReplicaOutput } from './contracts'
 import type { ReplicaSource } from './source'
 import { replicaFonts } from './fonts'
+import { replicaLinkIssues } from './link-issues'
 
-type ReplicaStore = Pick<Store, 'brand' | 'products' | 'facts' | 'fonts'>
+type ReplicaStore = Pick<
+  Store,
+  'brand' | 'products' | 'facts' | 'fonts' | 'confirmed'
+>
 type Offers = {
   maxDiscountPercent: number
   codes: { code: string; percent: number; expiresAt: string | null }[]
@@ -89,7 +93,10 @@ export function replicaAssets(store: ReplicaStore) {
     [
       store.brand.logo,
       store.brand.logoOnDark,
-      ...store.products.map((p) => p.image)
+      ...store.products.map((p) => p.image),
+      store.confirmed?.lifestylePhoto?.image,
+      store.confirmed?.founder?.photo?.image,
+      ...(store.confirmed?.customerPhotos ?? []).map((photo) => photo.image)
     ].filter((v): v is string => !!v && https(v))
   )
 }
@@ -253,7 +260,12 @@ export function replicaIssues(
   offers: Offers,
   at: string
 ) {
-  const issues = output.sections.flatMap((s) => fragmentIssues(s.html, store))
+  const issues = output.sections.flatMap((s) => [
+    ...fragmentIssues(s.html, store),
+    ...replicaLinkIssues(s.html, store).map(
+      (issue) => `Section ${s.ordinal}: ${issue}`
+    )
+  ])
   const expected = source.sections.map((s) => s.ordinal)
   const ordinals = output.sections.map((s) => s.ordinal)
   if (

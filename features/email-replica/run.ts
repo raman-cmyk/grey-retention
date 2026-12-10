@@ -1,4 +1,5 @@
 import 'server-only'
+import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { runAgent, type AiCall, type RunLog } from '@/features/agents/runtime'
@@ -8,12 +9,18 @@ import { SupabaseOfferSource } from '@/features/plan/offers/source'
 import { offersAt, endOfLocalDay } from '@/features/email/build/ports'
 import { checkedWork, type WorkProposal } from '@/features/gros/work-contract'
 import { replicaAgent, replicaRepairAgent } from './agent'
-import { replicaCheckpointSchema, type ReplicaOutput } from './contracts'
+import {
+  replicaCheckpointSchema,
+  replicaOutputSchema,
+  type ReplicaOutput
+} from './contracts'
 import { readReplicaSource, type ReplicaSource } from './source'
 import { compileReplica, replicaIssues } from './compile'
 import { emailLinks } from '@/features/email/release-qa/checks'
 import { replicaDraftMaxBytes, type ReplicaDesign } from './contracts'
 import { ZodError, type z } from 'zod'
+import { mergeReplicaRepair, sectionFidelityIssues } from './section-fidelity'
+import { referenceDesignBudgetGroup, referenceDesignCall } from './budget'
 
 export type ReplicaProgress = z.infer<typeof replicaCheckpointSchema>
 export type ReplicaResult =
@@ -42,6 +49,7 @@ type BuiltReplica =
       output: ReplicaOutput
       design: ReplicaDesign
       limitations: string[]
+      progress: ReplicaProgress
     }
 export type CampaignReplicaResult =
   | ReplicaPending
@@ -49,6 +57,7 @@ export type CampaignReplicaResult =
       kind: 'ready'
       draft: ReplicaDesign
       limitations: string[]
+      progress: ReplicaProgress
     }
 
 /** Legacy chat keeps its small proposal contract. Campaign designs do not
@@ -102,7 +111,8 @@ export async function runCampaignReplica(
   return {
     kind: 'ready',
     draft: result.design,
-    limitations: result.limitations
+    limitations: result.limitations,
+    progress: result.progress
   }
 }
 
@@ -113,6 +123,13 @@ async function buildReplica(
   ctx: ReplicaContext
 ): Promise<BuiltReplica> {
   const p = input.progress
+  const budgetGroup = referenceDesignBudgetGroup(input.turn)
+  if (!budgetGroup)
+    return {
+      kind: 'blocked',
+      message:
+        'The design request identity could not be verified. Start a new design request.'
+    }
   const [reference, savedStore] = await Promise.all([
     input.reference ??
       readReplicaSource(db, input.tenant, input.chat, p.request),
@@ -162,6 +179,31 @@ async function buildReplica(
     : null
   const at = plannedEnd && plannedEnd > today ? plannedEnd : today
   const offers = await offersAt(new SupabaseOfferSource(db), input.tenant, at)
+  // A resumed correction must not mix the candidate with changed brand DNA.
+  const book =
+    typeof ctx.memory.brandBook === 'function'
+      ? await ctx.memory.brandBook(input.tenant)
+      : null
+  const storeDigest = createHash('sha256')
+    .update(JSON.stringify({ store, offers, book }))
+    .digest('hex')
+  if (p.storeDigest && p.storeDigest !== storeDigest)
+    return {
+      kind: 'blocked',
+      message:
+        'Your brand, catalog or approved offers changed during this build. Start again to use the current brand DNA.'
+    }
+  const memory =
+    typeof ctx.memory.brandBook === 'function'
+      ? {
+          rulesFor: (query: Parameters<MemoryStore['rulesFor']>[0]) =>
+            ctx.memory.rulesFor(query),
+          brandBook: async () => book,
+          ...(ctx.memory.promptEdit
+            ? { promptEdit: (key: string) => ctx.memory.promptEdit!(key) }
+            : {})
+        }
+      : ctx.memory
   const result = await runAgent(
     p.candidate ? replicaRepairAgent : replicaAgent,
     {
@@ -169,7 +211,8 @@ async function buildReplica(
       reference: {
         html: reference.html,
         sections: reference.sections,
-        visualMap: reference.visualMap
+        visualMap: reference.visualMap,
+        layout: reference.layout
       },
       images: reference.images,
       store: {
@@ -178,13 +221,20 @@ async function buildReplica(
         facts: store.facts,
         fonts: store.fonts,
         confirmed: store.confirmed,
-        neverWords: store.neverWords
+        neverWords: store.neverWords,
+        design: store.design,
+        tokens: store.tokens,
+        customerWords: store.customerWords,
+        ownerExamples: store.ownerExamples
       },
       offers,
       repair: p.candidate ? { candidate: p.candidate, issues: p.issues } : null
     },
     {
       ...ctx,
+      ai: (call) =>
+        ctx.ai(referenceDesignCall(call, budgetGroup, !!p.candidate)),
+      memory,
       tenantId: input.tenant,
       industry: store.industry,
       callerKey: `replica:${input.turn}:${p.attempt}`
@@ -204,11 +254,27 @@ async function buildReplica(
           : result.code === 'unavailable'
             ? 'The design model did not return a confirmed result. This request may have used AI allowance and was not repeated.'
             : result.code === 'cap_reached'
-              ? 'The workspace AI allowance was reached. Your request is saved.'
+              ? 'The design or workspace AI allowance was reached. Your request is saved; no additional AI call was sent.'
               : 'The replication agent could not finish this design. Your request is saved; try again.'
     }
-  const output = result.output
-  const issues = replicaIssues(output, reference, store, offers, at)
+  const output = p.candidate
+    ? mergeReplicaRepair(p.candidate, result.output, p.issues)
+    : result.output
+  if (!output)
+    return {
+      kind: 'blocked',
+      message:
+        'The correction did not return every requested section. Your saved candidate was preserved; no incomplete replacement was saved.'
+    }
+  const findings = [
+    ...replicaIssues(output, reference, store, offers, at),
+    ...sectionFidelityIssues(output, reference)
+  ]
+  const artifactFindings: string[] = []
+  if (!replicaOutputSchema.safeParse(output).success)
+    artifactFindings.push(
+      'Reduce redundant markup while keeping every section; the complete corrected email exceeds its validated artifact limits.'
+    )
   const html = compileReplica(output, store)
   const design: ReplicaDesign = {
     subject: output.subject,
@@ -220,9 +286,15 @@ async function buildReplica(
     new TextEncoder().encode(JSON.stringify(design)).byteLength >
     replicaDraftMaxBytes
   )
-    issues.push(
+    artifactFindings.push(
       `Reduce redundant markup and styling to fit the complete draft under ${replicaDraftMaxBytes} UTF-8 bytes. Preserve every section and all its content.`
     )
+  // Apply checkpoint count/length bounds once after prioritizing storage fixes.
+  const issues = [
+    ...new Set(
+      [...artifactFindings, ...findings].map((issue) => issue.slice(0, 300))
+    )
+  ].slice(0, 20)
   if (issues.length) {
     if (p.attempt === 0)
       return {
@@ -232,6 +304,7 @@ async function buildReplica(
           attempt: 1,
           inFlight: false,
           digest: reference.digest,
+          storeDigest,
           candidate: output,
           issues
         }
@@ -243,7 +316,7 @@ async function buildReplica(
   }
   const limitations = [
     ...output.limitations,
-    'The layout has not been scored by a rendered visual comparison. Review the desktop and phone previews before export.'
+    'Rendered geometry checks do not score aesthetics or pixel similarity. Review the desktop and phone previews before export.'
   ]
   if (p.request.source === 'attachment' && !reference.html)
     limitations.push(
@@ -253,7 +326,15 @@ async function buildReplica(
     kind: 'ready',
     output,
     design,
-    limitations
+    limitations,
+    progress: {
+      ...p,
+      inFlight: false,
+      digest: reference.digest,
+      storeDigest,
+      candidate: output,
+      issues: []
+    }
   }
 }
 

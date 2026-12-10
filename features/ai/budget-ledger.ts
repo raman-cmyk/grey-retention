@@ -10,6 +10,14 @@ export type Reservation =
   | { ok: true; reservationId: string }
   | { ok: false; code: 'cap_reached' | 'ledger_unavailable' }
 
+/** Server-owned immutable workflow identity, independent of retry/revision. */
+export type AiBudgetGroup = { kind: 'reference-email'; id: string }
+const validGroup = (group: AiBudgetGroup) =>
+  group.kind === 'reference-email' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    group.id
+  )
+
 /**
  * Per-client spend cap (VISION section 10). A request reserves its upper-bound
  * cost before dispatch and settles the real cost afterwards. Operation ids
@@ -22,11 +30,13 @@ export interface BudgetLedger {
     operationId: string
     feature: BudgetFeature
     estimateMicro: number
+    budgetGroup?: AiBudgetGroup
   }): Promise<Reservation>
   settle(input: {
     tenantId: string | null
     reservationId: string
     actualMicro: number
+    budgetGroup?: AiBudgetGroup
   }): Promise<void>
 }
 
@@ -39,6 +49,7 @@ export class InMemoryBudgetLedger implements BudgetLedger {
       operationId: string
       estimateMicro: number
       actualMicro: number | null
+      budgetGroup?: AiBudgetGroup
     }
   >()
   constructor(private readonly capMicro: number) {}
@@ -60,27 +71,78 @@ export class InMemoryBudgetLedger implements BudgetLedger {
       this.spentMicro(input.tenantId) + input.estimateMicro > this.capMicro
     )
       return { ok: false as const, code: 'cap_reached' as const }
+    if (input.budgetGroup) {
+      if (!input.tenantId || !validGroup(input.budgetGroup))
+        return { ok: false as const, code: 'ledger_unavailable' as const }
+      let groupSpent = 0
+      for (const reservation of this.reservations.values())
+        if (
+          reservation.tenantId === input.tenantId &&
+          reservation.budgetGroup?.id.toLowerCase() ===
+            input.budgetGroup.id.toLowerCase()
+        )
+          groupSpent += reservation.actualMicro ?? reservation.estimateMicro
+      if (groupSpent + input.estimateMicro > 1_000_000)
+        return { ok: false as const, code: 'cap_reached' as const }
+    }
     this.reservations.set(id, {
       tenantId: input.tenantId,
       operationId: input.operationId,
       estimateMicro: input.estimateMicro,
-      actualMicro: null
+      actualMicro: null,
+      ...(input.budgetGroup
+        ? {
+            budgetGroup: {
+              ...input.budgetGroup,
+              id: input.budgetGroup.id.toLowerCase()
+            }
+          }
+        : {})
     })
     return { ok: true as const, reservationId: id }
   }
 
   async settle(input: Parameters<BudgetLedger['settle']>[0]) {
+    if (!Number.isSafeInteger(input.actualMicro) || input.actualMicro < 0)
+      throw new Error('Actual AI usage must be a nonnegative integer')
     const r = this.reservations.get(input.reservationId)
     if (!r || r.tenantId !== input.tenantId || r.actualMicro !== null)
       throw new Error('Usage reservation already closed')
-    if (input.actualMicro > r.estimateMicro)
+    if (
+      input.budgetGroup &&
+      (r.budgetGroup?.id.toLowerCase() !== input.budgetGroup.id.toLowerCase() ||
+        !validGroup(input.budgetGroup))
+    )
+      throw new Error('Usage reservation belongs to another design')
+    if (input.actualMicro > r.estimateMicro && !r.budgetGroup)
       throw new Error('Actual usage exceeds reservation')
+    if (input.actualMicro > r.estimateMicro) r.estimateMicro = input.actualMicro
     r.actualMicro = Math.max(0, input.actualMicro)
   }
 }
 
 /** Live usage commands added by GEM-002 (service role only). */
 type LiveUsageRpc = {
+  (
+    fn: 'reserve_reference_design_usage',
+    args: {
+      t: string
+      design: string
+      operation: string
+      feature: string
+      estimate: number
+    }
+  ): PromiseLike<{
+    data: string | null
+    error: { code?: string; message?: string } | null
+  }>
+  (
+    fn: 'settle_reference_design_usage',
+    args: { t: string; design: string; reservation: string; actual: number }
+  ): PromiseLike<{
+    data: null
+    error: { code?: string; message?: string } | null
+  }>
   (
     fn: 'reserve_ai_usage',
     args: { t: string; operation: string; feature: string; estimate: number }
@@ -130,19 +192,32 @@ export class SupabaseBudgetLedger implements BudgetLedger {
   }
 
   async reserve(input: Parameters<BudgetLedger['reserve']>[0]) {
+    if (
+      input.budgetGroup &&
+      (!input.tenantId || !validGroup(input.budgetGroup))
+    )
+      return { ok: false as const, code: 'ledger_unavailable' as const }
     const { data, error } =
-      input.tenantId === null
-        ? await this.rpc('reserve_platform_ai_usage', {
-            operation: input.operationId,
-            feature: input.feature,
-            estimate: input.estimateMicro
-          })
-        : await this.rpc('reserve_ai_usage', {
+      input.budgetGroup && input.tenantId
+        ? await this.rpc('reserve_reference_design_usage', {
             t: input.tenantId,
+            design: input.budgetGroup.id,
             operation: input.operationId,
             feature: input.feature,
             estimate: input.estimateMicro
           })
+        : input.tenantId === null
+          ? await this.rpc('reserve_platform_ai_usage', {
+              operation: input.operationId,
+              feature: input.feature,
+              estimate: input.estimateMicro
+            })
+          : await this.rpc('reserve_ai_usage', {
+              t: input.tenantId,
+              operation: input.operationId,
+              feature: input.feature,
+              estimate: input.estimateMicro
+            })
     if (error || !data)
       return {
         ok: false as const,
@@ -158,18 +233,30 @@ export class SupabaseBudgetLedger implements BudgetLedger {
   }
 
   async settle(input: Parameters<BudgetLedger['settle']>[0]) {
+    if (
+      input.budgetGroup &&
+      (!input.tenantId || !validGroup(input.budgetGroup))
+    )
+      throw new Error('A design budget requires its workspace and identity')
     const actual = Math.max(0, Math.ceil(input.actualMicro))
     const { error } =
-      input.tenantId === null
-        ? await this.rpc('settle_platform_ai_usage', {
-            reservation: input.reservationId,
-            actual
-          })
-        : await this.rpc('settle_ai_usage', {
+      input.budgetGroup && input.tenantId
+        ? await this.rpc('settle_reference_design_usage', {
             t: input.tenantId,
+            design: input.budgetGroup.id,
             reservation: input.reservationId,
             actual
           })
+        : input.tenantId === null
+          ? await this.rpc('settle_platform_ai_usage', {
+              reservation: input.reservationId,
+              actual
+            })
+          : await this.rpc('settle_ai_usage', {
+              t: input.tenantId,
+              reservation: input.reservationId,
+              actual
+            })
     if (error) throw new Error('AI usage could not be settled')
   }
 }

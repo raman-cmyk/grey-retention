@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import type { AiImage, AiProviderRequest } from '@/lib/providers/contracts'
 import type { AiPurpose } from '@/lib/providers/gemini-pricing'
 import type { AiRunResult } from '@/features/ai/run'
+import type { AiBudgetGroup } from '@/features/ai/budget-ledger'
 import {
   brandBookBlock,
   lessonsBlock,
@@ -84,6 +85,8 @@ export type AiCall = (input: {
   tenantId: string | null
   callerKey: string
   purpose: AiPurpose
+  /** Stable server-owned design/turn budget, never serialized to providers. */
+  budgetGroup?: AiBudgetGroup
   request: Omit<AiProviderRequest, 'model' | 'timeoutMs'>
 }) => Promise<AiRunResult>
 

@@ -19,6 +19,7 @@ import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
 import { onboardedStrategyData } from '@/features/brand/onboarding/strategy-data'
 import { emailLinks } from '@/features/email/release-qa/checks'
 import type { CampaignDb } from './campaign-store'
+import { replicaLinkIssues } from './link-issues'
 
 /** Until advanced exposure rules are available, retain the safe engaged
  * segments and the conservative occupied-date rule for every new send. */
@@ -77,6 +78,7 @@ export async function checkCampaignContent(
     sendAt: at
   })
   const problems = [
+    ...replicaLinkIssues(content.html, store),
     ...qa.failures.map((f) => f.reason),
     ...hardProblems(content.html, {
       maxDiscountPercent: offers.maxDiscountPercent,

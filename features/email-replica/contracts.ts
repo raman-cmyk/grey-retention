@@ -48,6 +48,7 @@ export const replicaCheckpointSchema = z.object({
   attempt: z.number().int().min(0).max(1).default(0),
   inFlight: z.boolean().default(false),
   digest: z.string().nullable().default(null),
+  storeDigest: z.string().nullable().optional(),
   candidate: replicaOutputSchema.nullable().default(null),
   issues: z.array(z.string().max(300)).max(20).default([])
 })

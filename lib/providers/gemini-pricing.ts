@@ -9,7 +9,7 @@ export const geminiModels = {
     cachedInput: 10_000,
     output: 400_000
   },
-  // Up to 200k input tokens; longer prompts are refused before dispatch.
+  // Up to 200k input tokens. geminiContextLimit enforces this priced tier.
   'gemini-2.5-pro': {
     input: 1_250_000,
     cachedInput: 125_000,
@@ -38,9 +38,7 @@ export const geminiModels = {
     cachedInput: 30_000,
     output: 2_500_000
   },
-  // Read 2026-11-24. Google's named replacement for 2.5 Pro. Google charges
-  // half of this through 31 December 2026; the 2027 price is kept so the
-  // meter never counts less than Google charges.
+  // Reservation ceiling. Actual usage has a date-aware promotional rate below.
   'gemini-3.8-flash': {
     input: 1_500_000,
     cachedInput: 150_000,
@@ -73,10 +71,12 @@ export const defaultGeminiModels = {
 export type AiPurpose = keyof typeof defaultGeminiModels
 
 /**
- * Upper bound of input tokens per picture. Gemini counts a picture as 258
- * tokens per 768px tile; 8,000 covers a full-length email screenshot (about
- * 30 tiles). Pictures are left out of the byte count, so a large base64
- * string doesn't inflate the reservation.
+ * Conservative allowance per Gemini 3.x picture or verified PDF page.
+ * https://aistudio.google.com/docs/media-resolution (read 2026-12-10) documents
+ * 1,120 image tokens at default/high and 2,240 at ultra-high. Keep the existing
+ * larger reservation rather than lower an established spending guard.
+ * Legacy 2.5 images use dimension-dependent tiling, so this allowance cannot
+ * certify arbitrary tall pictures; estimatedGeminiInputTokens fails closed.
  */
 export const imageTokenAllowance = 8_000
 
@@ -87,15 +87,42 @@ export function isGeminiModel(value: string): value is GeminiModel {
   return Object.hasOwn(geminiModels, value)
 }
 
-export function geminiCostMicro(
+type GeminiPrice = { input: number; cachedInput: number; output: number }
+type GeminiUsage = {
+  inputTokens: number
+  outputTokens: number
+  cachedInputTokens?: number
+}
+
+/** Our supported pricing tier, not a claim that every model's context is this size. */
+export function geminiContextLimit(model: GeminiModel) {
+  return model === 'gemini-2.5-pro' ? 200_000 : 1_048_576
+}
+
+/**
+ * No dimensions or explicit media resolution reach this pricing interface.
+ * A 2.5 visual input can consume the whole allowed context. Adding the text
+ * and framing makes that request exceed our verified ceiling, so the caller
+ * must refuse it before dispatch rather than assume that 8k is sufficient.
+ * The normal 3.x design path keeps its existing conservative image allowance.
+ */
+export function estimatedGeminiInputTokens(
   model: GeminiModel,
-  usage: {
-    inputTokens: number
-    outputTokens: number
-    cachedInputTokens?: number
-  }
+  serializedRequest: string,
+  imageCount = 0
 ) {
-  const price = geminiModels[model]
+  const visualTokens =
+    imageCount > 0 && model.startsWith('gemini-2.5')
+      ? geminiContextLimit(model)
+      : imageCount * imageTokenAllowance
+  return (
+    Buffer.byteLength(serializedRequest, 'utf8') +
+    protocolOverheadTokens +
+    visualTokens
+  )
+}
+
+function costAtPrice(price: GeminiPrice, usage: GeminiUsage) {
   const cached = Math.min(usage.cachedInputTokens ?? 0, usage.inputTokens)
   return Math.ceil(
     ((usage.inputTokens - cached) * price.input +
@@ -103,6 +130,33 @@ export function geminiCostMicro(
       usage.outputTokens * price.output) /
       1_000_000
   )
+}
+
+/**
+ * Paid standard-tier cost at the request's usage date. Google publishes half
+ * rates for 3.8 Flash through December 31, 2026; the full rates start January 1,
+ * 2027: https://aistudio.google.com/docs/pricing#gemini-3.8-flash (read 2026-12-10).
+ * Reservations use geminiCostCeilingMicro instead. Historical ledger rows are
+ * not rewritten by this function; callers can supply a known request timestamp.
+ */
+export function geminiCostMicro(
+  model: GeminiModel,
+  usage: GeminiUsage,
+  at: number | Date = Date.now()
+) {
+  const timestamp = at instanceof Date ? at.getTime() : at
+  const price =
+    model === 'gemini-3.8-flash' &&
+    Number.isFinite(timestamp) &&
+    timestamp < Date.UTC(2027, 0, 1)
+      ? { input: 750_000, cachedInput: 75_000, output: 3_750_000 }
+      : geminiModels[model]
+  return costAtPrice(price, usage)
+}
+
+/** Stable future-rate reservation ceiling; never use a promotion to reserve less. */
+export function geminiCostCeilingMicro(model: GeminiModel, usage: GeminiUsage) {
+  return costAtPrice(geminiModels[model], usage)
 }
 
 /**
@@ -119,11 +173,12 @@ export function geminiEstimateMicro(
 ) {
   return Math.max(
     1,
-    geminiCostMicro(model, {
-      inputTokens:
-        Buffer.byteLength(serializedRequest, 'utf8') +
-        protocolOverheadTokens +
-        imageCount * imageTokenAllowance,
+    geminiCostCeilingMicro(model, {
+      inputTokens: estimatedGeminiInputTokens(
+        model,
+        serializedRequest,
+        imageCount
+      ),
       outputTokens: maxOutputTokens
     })
   )

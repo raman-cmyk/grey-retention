@@ -8,6 +8,7 @@ import {
 } from '@/features/competitors/inbox/images'
 import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
 import type { ImageFetcher } from '@/lib/providers/image-fetch'
+import { measureRenderedLayout, type RenderedLayout } from './rendered-fidelity'
 
 // Ask CDNs only for formats verified by sniffImage below. The shared fetcher
 // also advertises AVIF, which may be returned even for a .png URL.
@@ -15,7 +16,7 @@ const captureImageFetcher = createImageFetcher({
   accept: 'image/webp,image/png,image/jpeg,image/gif'
 })
 
-export type DesignCapture = { bytes: Uint8Array; width: number; height: number }
+export type DesignCapture = RenderedLayout & { bytes: Uint8Array }
 export type CaptureDesign = (
   html: string,
   width?: number
@@ -199,27 +200,7 @@ export const captureDesign: CaptureDesign = async (html, width = 600) => {
     await context.route('**/*', (route) => route.abort())
     const page = await context.newPage()
     await page.setContent(htmlDocument, { waitUntil: 'load', timeout: 15000 })
-    const size = await page.evaluate(async (canvasWidth) => {
-      await Promise.all(
-        Array.from(document.images, (image) =>
-          image.decode().catch(() => undefined)
-        )
-      )
-      if (
-        Array.from(document.images).some(
-          (image) => !image.complete || image.naturalWidth === 0
-        )
-      )
-        throw new Error('A reference picture failed to decode.')
-      return {
-        width: Math.max(canvasWidth, document.documentElement.scrollWidth),
-        height: Math.max(
-          1,
-          document.documentElement.scrollHeight,
-          document.body.scrollHeight
-        )
-      }
-    }, width)
+    const size = await page.evaluate(measureRenderedLayout, width)
     if (size.width > 1200 || size.height > 20000)
       throw new Error('This email exceeds the full-length render dimensions.')
     const bytes = await page.screenshot({

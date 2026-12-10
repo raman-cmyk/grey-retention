@@ -16,5 +16,51 @@ describe.skipIf(process.env.REPLICA_BROWSER !== 'on')(
       const phone = await captureDesign(html, 375)
       expect(phone.width).toBe(375)
     }, 40000)
+    it('measures actual source/candidate geometry and desktop columns without utility controls', async () => {
+      const body = `<table role="presentation" width="600" style="width:100%;max-width:600px"><tr data-gr-section="1"><td style="padding:20px"><h1>Our collection</h1><a>Explore the collection</a><p><a>Unsubscribe</a> <a>Manage preferences</a> <a>View in browser</a> <a>Privacy policy</a> <a>Terms of service</a> <a>IG</a> <a>FB</a> <a>TikTok</a> <a>YouTube</a></p></td></tr><tr data-gr-section="2"><td><table role="presentation" width="100%"><tr><td width="50%"><p>First product</p><a>Shop the first product</a></td><td width="50%"><p>Second product</p><a>Shop the second product</a></td></tr></table></td></tr></table>`
+      const source = await captureDesign(
+        `<html><body style="margin:0">${body}</body></html>`
+      )
+      const candidate = await captureDesign(
+        `<html><body style="margin:0">${body.replaceAll('data-gr-section', 'data-replica-section')}</body></html>`
+      )
+      expect(source.sections?.map((s) => s.ordinal)).toEqual([1, 2])
+      expect(source.sections?.[0]).toMatchObject({ columns: 1 })
+      expect(source.sections?.[0]?.headings).toHaveLength(1)
+      expect(source.sections?.[0]?.buttons).toHaveLength(1)
+      expect(source.sections?.[0]?.textLength).toBeGreaterThan(20)
+      expect(source.sections?.[1]).toMatchObject({ columns: 2 })
+      expect(source.sections?.[1]?.buttons).toHaveLength(2)
+      expect(source.overflow).toBe(false)
+      expect(candidate.sections).toEqual(source.sections)
+    }, 40000)
+    it('proves hidden CSS ordinals without treating zero size as proof of hidden content', async () => {
+      const result = await captureDesign(
+        `<html><body style="margin:0"><table role="presentation" width="600"><tr data-gr-section="1"><td><h1>Visible heading</h1></td></tr><tr data-gr-section="2" style="display:none"><td><p>Hidden mobile alternate</p></td></tr><tr data-gr-section="3"><td style="height:0;font-size:0;line-height:0;padding:0"></td></tr><tr style="opacity:0"><td data-gr-section="4"><p>Hidden by ancestor</p></td></tr></table></body></html>`
+      )
+      expect(result.sections?.map((s) => s.ordinal)).toEqual([1])
+      expect(result.hiddenSections).toEqual([2, 4])
+    }, 40000)
+    it('excludes identified icons but preserves product photos and unknown small images', async () => {
+      const image = (attrs: string) =>
+        `<img src="data:image/png;base64,${png}" ${attrs}>`
+      const result = await captureDesign(
+        `<html><body style="margin:0"><table role="presentation" width="600"><tr data-gr-section="1"><td><p>A note from the brand</p>${image('alt="Instagram icon" width="24" height="24"')}<a aria-label="Visit Facebook">${image('alt="" width="24" height="24"')}</a><a title="Privacy policy">${image('alt="" width="24" height="24"')}</a>${image('alt="Everyday product" width="240" height="240"')}${image('alt="Small product" width="40" height="40"')}${image('alt="" width="24" height="24"')}${image('alt="Instagram-inspired bracelet" width="40" height="40"')}</td></tr></table></body></html>`
+      )
+      expect(result.sections?.[0]?.images).toHaveLength(4)
+      expect(result.sections?.[0]?.images.map((p) => p.width)).toEqual([
+        240, 40, 24, 40
+      ])
+    }, 40000)
+    it('excludes utility-only social cells from product columns', async () => {
+      const result = await captureDesign(
+        `<html><body style="margin:0"><table role="presentation" width="600"><tr data-gr-section="1"><td><p>Our brand signoff</p><table role="presentation" width="100%"><tr>${['Instagram', 'Facebook', 'TikTok', 'YouTube'].map((social) => `<td width="25%"><a aria-label="Visit ${social}"><img src="data:image/png;base64,${png}" alt="${social} icon" width="24" height="24"></a></td>`).join('')}</tr></table></td></tr></table></body></html>`
+      )
+      expect(result.sections?.[0]).toMatchObject({
+        columns: 1,
+        images: [],
+        buttons: []
+      })
+    }, 40000)
   }
 )

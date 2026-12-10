@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
 import {
   campaignEditSchema,
@@ -23,6 +24,11 @@ import {
 } from './campaign-store'
 import { runReferenceCampaign } from './campaign-worker'
 import { campaignAudiences, checkCampaignContent } from './campaign-checks'
+import {
+  campaignHtmlPreview,
+  campaignLinkContexts,
+  type CampaignLinkContexts
+} from './campaign-preview'
 
 function kick(id: string) {
   after(async () => {
@@ -67,9 +73,16 @@ async function session() {
 async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
   const row = await ownReferenceCampaign(db, tenant, actor, id)
   const source = createServiceClient() ?? db
-  const [original, audiences] = await Promise.all([
+  const [original, audiences, brand] = await Promise.all([
     readReferenceOriginal(source, tenant, row.reference_id).catch(() => null),
-    campaignAudiences(db, tenant)
+    campaignAudiences(db, tenant),
+    row.draft
+      ? db
+          .from('brand_profiles')
+          .select('domain,brand_name')
+          .eq('tenant_id', tenant)
+          .maybeSingle()
+      : Promise.resolve({ data: null })
   ])
   const sign = async (path: string | null) => {
     if (!path || !path.startsWith(`${tenant}/${id}/`)) return null
@@ -94,7 +107,31 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     time: '10:00',
     audience: audiences.length === 1 ? audiences[0]!.id : ''
   }
+  const preview: { html?: string; linkContexts?: CampaignLinkContexts } = {}
+  if (row.draft) {
+    preview.linkContexts = campaignLinkContexts(row.draft)
+    const domain = brand.data?.domain
+    if (domain) {
+      try {
+        const site = domain.startsWith('https://')
+          ? domain
+          : `https://${domain}`
+        preview.html = campaignHtmlPreview(
+          row.draft,
+          edits,
+          site,
+          brand.data?.brand_name ?? null
+        )
+      } catch {
+        // Invalid/stale saved edits never prevent recovery of the draft.
+      }
+    }
+    preview.html ??= originalPreviewHtml(
+      previewFooterTags(row.draft.html, brand.data?.brand_name ?? null)
+    )
+  }
   return {
+    ...preview,
     id: row.id,
     revision: row.revision,
     state: row.state,

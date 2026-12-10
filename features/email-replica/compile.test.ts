@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { compileReplica, replicaIssues } from './compile'
+import { compileReplica, replicaAssets, replicaIssues } from './compile'
 import { unknownFacts } from '@/features/email/assembly/inputs'
 import type { ReplicaSource } from './source'
 import type { ReplicaOutput } from './contracts'
@@ -46,7 +46,7 @@ const output = (): ReplicaOutput => ({
     {
       ordinal: 1,
       purpose: 'Hero',
-      html: '<h1 style="font-size:32px;color:#111111">Your everyday staple</h1><img src="https://north.example/shirt.jpg" alt="Everyday Shirt in a front view" width="600" style="max-width:100%;height:auto">'
+      html: '<h1 style="font-size:32px;color:#111111">Your everyday staple</h1><a href="https://north.example/shirt"><img src="https://north.example/shirt.jpg" alt="Everyday Shirt in a front view" width="600" style="max-width:100%;height:auto"></a>'
     },
     {
       ordinal: 2,
@@ -141,6 +141,72 @@ describe('reference replica compilation and checks', () => {
     o.sections[1]!.ordinal = 3
     expect(check(o, { ...source, html: null, sections: [] })).toContain(
       'Preserve every reference section exactly once in its original top-to-bottom order.'
+    )
+  })
+  it('identifies the exact section whose product link needs repair', () => {
+    const o = output()
+    o.sections[1]!.html =
+      '<a href="https://north.example">Shop the Everyday Shirt</a>'
+    expect(check(o)).toContain(
+      'Section 2: Link the Everyday Shirt button to its matching catalog product page, not the homepage or another product.'
+    )
+  })
+  it('permits only exact confirmed lifestyle, founder and customer photos', () => {
+    const confirmed = {
+      lifestylePhoto: {
+        image: 'https://north.example/lifestyle.jpg',
+        alt: 'A shirt worn outside'
+      },
+      customerPhotos: [
+        { image: 'https://north.example/customer.jpg', alt: 'A customer photo' }
+      ],
+      founder: {
+        name: 'Sample Founder',
+        photo: { image: 'https://north.example/founder.jpg', alt: 'Founder' }
+      }
+    }
+    const own = { ...store, confirmed }
+    for (const photo of [
+      confirmed.lifestylePhoto,
+      ...confirmed.customerPhotos,
+      confirmed.founder.photo
+    ]) {
+      const o = output()
+      o.sections[0]!.html += `<img src="${photo.image}" alt="${photo.alt}">`
+      expect(replicaAssets(own)).toContain(photo.image)
+      expect(
+        replicaIssues(
+          o,
+          source,
+          own,
+          { maxDiscountPercent: 0, codes: [] },
+          '2026-12-09T00:00:00Z'
+        )
+      ).toEqual([])
+    }
+    const unsafe = {
+      ...store,
+      confirmed: {
+        customerPhotos: [{ image: 'javascript:alert(1)', alt: 'Rejected' }]
+      }
+    }
+    expect(replicaAssets(unsafe)).not.toContain('javascript:alert(1)')
+    expect(replicaAssets(own)).not.toContain(
+      'https://north.example/unconfirmed.jpg'
+    )
+    const unconfirmed = output()
+    unconfirmed.sections[0]!.html +=
+      '<img src="https://north.example/unconfirmed.jpg" alt="Unconfirmed photo">'
+    expect(
+      replicaIssues(
+        unconfirmed,
+        source,
+        own,
+        { maxDiscountPercent: 0, codes: [] },
+        '2026-12-09T00:00:00Z'
+      )
+    ).toContain(
+      'Every image must use an exact supplied brand or catalog image URL.'
     )
   })
 })

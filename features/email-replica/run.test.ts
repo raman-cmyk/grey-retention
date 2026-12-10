@@ -23,7 +23,7 @@ vi.mock('./compile', async (original) => {
   }
 })
 import { runReplica, runCampaignReplica } from './run'
-import { replicaOutputSchema } from './contracts'
+import { replicaCheckpointSchema, replicaOutputSchema } from './contracts'
 import { sampleStoreSource } from '@/features/email/build/ports'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
@@ -89,6 +89,117 @@ beforeEach(async () => {
   m.issues.mockReturnValue([])
 })
 describe('reference replication agent orchestration', () => {
+  it('bounds all repair findings after adding storage errors so its durable checkpoint remains valid', async () => {
+    m.issues.mockReturnValue(
+      Array.from(
+        { length: 25 },
+        (_, i) =>
+          `Section 1: Fix product ${i} ${'Long catalog title '.repeat(40)}`
+      )
+    )
+    m.compiled = '<p>' + '🙂'.repeat(16000) + '</p>'
+    const first = await runCampaignReplica(db, input, ctx)
+    if (first.kind !== 'repair') throw new Error('Expected bounded repair')
+    expect(first.progress.issues).toHaveLength(20)
+    expect(first.progress.issues[0]).toContain('Reduce redundant markup')
+    expect(first.progress.issues.every((issue) => issue.length <= 300)).toBe(
+      true
+    )
+    expect(replicaCheckpointSchema.safeParse(first.progress).success).toBe(true)
+  })
+  it('passes saved design preferences, customer language and owner examples into the real generator', async () => {
+    const store = {
+      ...(await sampleStoreSource.read(id)),
+      sample: false,
+      customerWords: ['A verified customer phrase'],
+      ownerExamples: {
+        likes: [{ subject: 'A liked example', why: 'Specific voice' }],
+        never: []
+      }
+    }
+    m.store.mockResolvedValue(store)
+    const result = await runCampaignReplica(db, input, ctx)
+    expect(result.kind).toBe('ready')
+    expect(m.agent.mock.calls[0]![1].store).toMatchObject({
+      customerWords: store.customerWords,
+      ownerExamples: store.ownerExamples
+    })
+    if (result.kind === 'ready') {
+      expect(result.progress.candidate?.subject).toBe(result.draft.subject)
+      expect(result.progress.storeDigest).toMatch(/^[a-f0-9]{64}$/)
+    }
+  })
+  it('blocks a resumed render correction if the owner changed the brand palette after the candidate was saved', async () => {
+    const first = await runCampaignReplica(db, input, ctx)
+    if (first.kind !== 'ready') throw new Error('Expected saved candidate')
+    const store = await sampleStoreSource.read(id)
+    m.store.mockResolvedValue({
+      ...store,
+      sample: false,
+      brand: { ...store.brand, accent: '#b88a3b' }
+    })
+    const correction = await runCampaignReplica(
+      db,
+      {
+        ...input,
+        progress: {
+          ...first.progress,
+          attempt: 1,
+          issues: ['Section 1: Fix its spacing.']
+        }
+      },
+      ctx
+    )
+    expect(correction).toMatchObject({
+      kind: 'blocked',
+      message: expect.stringContaining(
+        'brand, catalog or approved offers changed'
+      )
+    })
+    expect(m.agent).toHaveBeenCalledTimes(1)
+  })
+  it('merges a section-only model correction into the durable candidate', async () => {
+    const original = {
+      subject: 'Keep this subject',
+      preview: 'Keep this preview',
+      limitations: [],
+      sections: [
+        { ordinal: 1, purpose: 'Header', html: '<h1>Brand header</h1>' },
+        { ordinal: 2, purpose: 'Product', html: '<p>Product original</p>' },
+        { ordinal: 3, purpose: 'Footer', html: '<p>Brand signoff</p>' }
+      ]
+    }
+    m.agent.mockResolvedValueOnce({ ok: true, output: original })
+    m.issues
+      .mockReturnValueOnce(['Section 2: Fix its product link.'])
+      .mockReturnValue([])
+    const first = await runCampaignReplica(db, input, ctx)
+    if (first.kind !== 'repair') throw new Error('Expected scoped repair')
+    m.agent.mockResolvedValueOnce({
+      ok: true,
+      output: {
+        subject: 'Changed subject ignored',
+        preview: 'Changed preview ignored',
+        limitations: [],
+        sections: [
+          { ordinal: 2, purpose: 'Product', html: '<p>Product corrected</p>' }
+        ]
+      }
+    })
+    const second = await runCampaignReplica(
+      db,
+      { ...input, progress: first.progress },
+      ctx
+    )
+    expect(second.kind).toBe('ready')
+    if (second.kind !== 'ready') return
+    expect(second.draft.subject).toBe(original.subject)
+    expect(second.progress.candidate?.sections).toEqual([
+      original.sections[0],
+      { ordinal: 2, purpose: 'Product', html: '<p>Product corrected</p>' },
+      original.sections[2]
+    ])
+  })
   it('edits the saved candidate through the copy model without resending archived HTML', async () => {
     m.issues.mockReturnValueOnce(['Fix the contrast.']).mockReturnValue([])
     const first = await runCampaignReplica(db, input, ctx)
@@ -224,14 +335,14 @@ describe('reference replication agent orchestration', () => {
       expect.objectContaining({
         tenantId: id,
         callerKey: `replica:${id}:0`,
-        ai: ctx.ai
+        ai: expect.any(Function)
       })
     )
     if (r.kind === 'ready') {
       expect(r.proposal.steps).toEqual([])
       expect(r.proposal.content).toContain('```html')
       expect(r.proposal.content).toContain('Reference: library ' + id)
-      expect(r.proposal.content).toContain('not been scored')
+      expect(r.proposal.content).toContain('do not score aesthetics')
     }
   })
   it('blocks sample brands and changed references before paying for generation', async () => {
