@@ -75,6 +75,49 @@ describe('durable design budget dispatch metadata', () => {
     expect(ledger.reservations.size).toBe(0)
     expect(fetch).not.toHaveBeenCalled()
   })
+  it('counts an uncertain reservation against the same whole-design cap without recording actual usage', async () => {
+    const ledger = new InMemoryBudgetLedger(5_000_000)
+    const settle = vi.spyOn(ledger, 'settle')
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ error: { code: 503, status: 'UNAVAILABLE' } }),
+          { status: 503, headers: { 'retry-after': '10' } }
+        )
+    )
+    const call = {
+      tenantId,
+      callerKey: 'held-group',
+      purpose: 'label' as const,
+      budgetGroup,
+      request
+    }
+    const result = await runAi(call, { ledger, env, fetch })
+    const held = [...ledger.reservations.values()][0]!
+    expect(result).toMatchObject({
+      ok: false,
+      billing: 'unknown',
+      reservedMicro: held.estimateMicro,
+      settled: false
+    })
+    expect(held.actualMicro).toBeNull()
+    expect(settle).not.toHaveBeenCalled()
+    // Other saved work consumes the remainder; the unknown hold still counts.
+    expect(
+      await ledger.reserve({
+        tenantId,
+        operationId: 'other-saved-work',
+        feature: 'copy',
+        estimateMicro: 1_000_000 - held.estimateMicro,
+        budgetGroup
+      })
+    ).toMatchObject({ ok: true })
+    expect(await runAi(call, { ledger, env, fetch })).toEqual({
+      ok: false,
+      code: 'cap_reached'
+    })
+    expect(fetch).toHaveBeenCalledOnce()
+  })
   it('refuses a Pro request outside its verified short-context price tier before dispatch', async () => {
     const ledger = new InMemoryBudgetLedger(5_000_000)
     const fetch = vi.fn()

@@ -93,6 +93,8 @@ describe('the Copywriter on the agent path (REL-AI part 2b)', () => {
     const ai = vi.fn<AiCall>(async () => ({
       ok: false,
       code: 'rate_limited',
+      billing: 'none',
+      settled: true,
       retryAfterSeconds: 20
     }))
     const log = new InMemoryRunLog()
@@ -107,9 +109,34 @@ describe('the Copywriter on the agent path (REL-AI part 2b)', () => {
     })
     expect(log.entries[0]).toMatchObject({
       verdict: 'failed',
-      detail: 'rate_limited'
+      detail: 'rate_limited:billing_none'
     })
   })
+
+  it.each(['rate_limited', 'unavailable'] as const)(
+    'withholds a retry hint for an unknown %s outcome',
+    async (code) => {
+      const ai = vi.fn<AiCall>(async () => ({
+        ok: false,
+        code,
+        billing: 'unknown',
+        settled: false,
+        reservedMicro: 400,
+        retryAfterSeconds: 20
+      }))
+      const log = new InMemoryRunLog()
+      const run = copywriterRun(
+        { memory: new InMemoryMemoryStore(), log, ai },
+        { tenantId, callerKey: 'unknown-outcome', industry: null }
+      )
+      expect(await run(request)).toEqual({ ok: false, code })
+      expect(log.entries[0]).toMatchObject({
+        verdict: 'failed',
+        costMicro: 0,
+        detail: `${code}:billing_unknown:reservation_held:reserved_micro_400`
+      })
+    }
+  )
 
   it('makes no call without an answer shape', async () => {
     const ai = vi.fn<AiCall>()

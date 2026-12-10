@@ -78,6 +78,15 @@ export type AiRunResult =
         | 'unsupported_model'
       retryAfterSeconds?: number
       diagnostic?: string
+      /** Billing evidence from a dispatched call; unknown keeps its hold. */
+      billing?: AiProviderError['billing']
+      provider?: 'gemini' | 'openai'
+      model?: string
+      /** Measured cost only, never the held estimate. */
+      costMicro?: number
+      /** Conservative exposure still held against the allowance. */
+      reservedMicro?: number
+      settled?: boolean
       /** Present only after a metered provider dispatch. */
       accounting?: AiCallAccounting
     }
@@ -234,7 +243,12 @@ export async function runAi(
   const provider = live.provider()
   let outcome:
     | { ok: true; response: AiProviderResponse; cost: number }
-    | { ok: false; error: AiProviderError; cost: number }
+    | {
+        ok: false
+        error: AiProviderError
+        billing: AiProviderError['billing']
+        cost: number | null
+      }
   try {
     const response = await provider.generate(live.request)
     outcome = {
@@ -243,40 +257,36 @@ export async function runAi(
       cost: live.cost(response)
     }
   } catch (error) {
-    // none: provably unbilled. usage: bill what was used. unknown (or an
-    // unexpected crash): assume the whole reservation was spent.
-    outcome =
+    const failure =
       error instanceof AiProviderError
-        ? {
-            ok: false,
-            error,
-            cost:
-              error.billing === 'none'
-                ? 0
-                : error.billing === 'usage' && error.details.usage
-                  ? live.cost(error.details.usage)
-                  : estimate
-          }
-        : {
-            ok: false,
-            error: new AiProviderError('unavailable', 'unknown', {
-              diagnostic: 'unexpected_error'
-            }),
-            cost: estimate
-          }
+        ? error
+        : new AiProviderError('unavailable', 'unknown', {
+            diagnostic: 'unexpected_error'
+          })
+    // No usage is not zero usage. An uncertain result keeps the reservation
+    // open until evidence permits reconciliation; an estimate is never actual.
+    const billing =
+      failure.billing === 'usage' && !failure.details.usage
+        ? 'unknown'
+        : failure.billing
+    outcome = {
+      ok: false,
+      error: failure,
+      billing,
+      cost:
+        billing === 'none'
+          ? 0
+          : billing === 'usage' && failure.details.usage
+            ? live.cost(failure.details.usage)
+            : null
+    }
   }
   const usage = outcome.ok
     ? outcome.response
-    : outcome.error.billing === 'usage'
+    : outcome.billing === 'usage'
       ? outcome.error.details.usage
       : undefined
-  const billing = outcome.ok
-    ? 'usage'
-    : outcome.error.billing === 'none'
-      ? 'none'
-      : usage
-        ? 'usage'
-        : 'unknown'
+  const billing = outcome.ok ? 'usage' : outcome.billing
   const report: AiUsageReport = {
     version: 1,
     agent:
@@ -294,7 +304,7 @@ export async function runAi(
         }
       : {}),
     billing,
-    reportedCostMicro: billing === 'unknown' ? null : outcome.cost,
+    reportedCostMicro: outcome.cost,
     ...(usage
       ? {
           inputTokens: usage.inputTokens,
@@ -307,22 +317,25 @@ export async function runAi(
     outcome: outcome.ok ? 'ok' : 'failed',
     priceVersion: live.priceVersion
   }
-  // Record observed overruns as well as unknown exposure. A failed legacy
-  // settlement retains its reservation; the result still preserves usage.
-  const budgetCostMicro = outcome.cost
-  let settled = true
-  try {
-    await deps.ledger.settle({
-      tenantId: input.tenantId,
-      reservationId: reservation.reservationId,
-      actualMicro: budgetCostMicro,
-      ...(valid.data.budgetGroup
-        ? { budgetGroup: valid.data.budgetGroup }
-        : {}),
-      report
-    })
-  } catch {
-    settled = false
+  // Keep unobserved usage as an open hold. Known usage and unbilled
+  // rejections retain the reporting wrapper's atomic reconciliation.
+  const budgetCostMicro = outcome.cost ?? estimate
+  let settled = false
+  if (outcome.cost !== null) {
+    try {
+      await deps.ledger.settle({
+        tenantId: input.tenantId,
+        reservationId: reservation.reservationId,
+        actualMicro: outcome.cost,
+        ...(valid.data.budgetGroup
+          ? { budgetGroup: valid.data.budgetGroup }
+          : {}),
+        report
+      })
+      settled = true
+    } catch {
+      // Every applicable cap continues counting the original reservation.
+    }
   }
   const accounting: AiCallAccounting = {
     ...report,
@@ -334,8 +347,18 @@ export async function runAi(
     return {
       ok: false,
       code: outcome.error.kind,
-      retryAfterSeconds: outcome.error.details.retryAfterSeconds,
+      ...(outcome.billing === 'none' &&
+      settled &&
+      outcome.error.details.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: outcome.error.details.retryAfterSeconds }
+        : {}),
       diagnostic: outcome.error.details.diagnostic,
+      billing: outcome.billing,
+      provider: setup.provider,
+      model: setup.model,
+      ...(outcome.cost !== null ? { costMicro: outcome.cost } : {}),
+      ...(!settled ? { reservedMicro: estimate } : {}),
+      settled,
       accounting
     }
   return {
