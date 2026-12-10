@@ -162,7 +162,12 @@ export async function runReferenceCampaign(
         }
       )
       if (result.kind === 'blocked') {
-        if (result.retryAfterSeconds !== undefined) {
+        if (
+          result.billing === 'none' &&
+          result.settled === true &&
+          !result.uncertain &&
+          result.retryAfterSeconds !== undefined
+        ) {
           const retries = Number(cp.providerRetries ?? 0)
           cp.replica = { ...progress, inFlight: false }
           if (retries < 2) {

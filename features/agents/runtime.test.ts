@@ -370,6 +370,53 @@ describe('runAgent', () => {
     })
   })
 
+  it.each(['none', 'usage', 'unknown'] as const)(
+    'preserves %s billing evidence and retries only confirmed unbilled calls',
+    async (billing) => {
+      const log = new InMemoryRunLog()
+      const result = await runAgent(
+        tagger,
+        { html: 'x' },
+        {
+          tenantId,
+          industry: null,
+          callerKey: 'billing',
+          memory: new InMemoryMemoryStore(),
+          log,
+          now,
+          ai: async () => ({
+            ok: false,
+            code: 'unavailable',
+            provider: 'gemini',
+            model: 'gemini-2.5-flash-lite',
+            billing,
+            ...(billing === 'unknown'
+              ? { reservedMicro: 400, settled: false }
+              : { costMicro: billing === 'usage' ? 58 : 0, settled: true }),
+            retryAfterSeconds: 20
+          })
+        }
+      )
+      expect(result).toMatchObject({ ok: false, billing })
+      if (billing === 'none')
+        expect(result).toHaveProperty('retryAfterSeconds', 20)
+      else expect(result).not.toHaveProperty('retryAfterSeconds')
+      if (billing === 'unknown') {
+        expect(result).toHaveProperty('reservedMicro', 400)
+        expect(result).not.toHaveProperty('costMicro')
+        expect(log.entries[0].detail).toContain('reservation_held')
+        expect(log.entries[0].detail).toContain('reserved_micro_400')
+      }
+      expect(log.entries[0]).toMatchObject({
+        provider: 'gemini',
+        model: 'gemini-2.5-flash-lite',
+        costMicro: billing === 'usage' ? 58 : 0,
+        verdict: 'failed'
+      })
+      expect(log.entries[0].detail).toContain(`billing_${billing}`)
+    }
+  )
+
   it.each([
     [
       '400 INVALID_ARGUMENT schema_rejected private-key',

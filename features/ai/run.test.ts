@@ -252,8 +252,9 @@ describe('runAi', () => {
     expect(result.ok).toBe(true)
   })
 
-  it('settles zero for a provably unbilled failure, and the estimate when unknown', async () => {
+  it('settles zero for a provably unbilled failure and keeps unknown usage reserved', async () => {
     const ledger = new InMemoryBudgetLedger(1_000_000)
+    const settle = vi.spyOn(ledger, 'settle')
     const rateLimited = await runAi(
       { tenantId, callerKey: 'label:5', purpose: 'label', request },
       {
@@ -263,12 +264,19 @@ describe('runAi', () => {
           async () =>
             new Response(
               JSON.stringify({ error: { status: 'RESOURCE_EXHAUSTED' } }),
-              { status: 429 }
+              { status: 429, headers: { 'retry-after': '20' } }
             )
         )
       }
     )
-    expect(rateLimited).toMatchObject({ ok: false, code: 'rate_limited' })
+    expect(rateLimited).toMatchObject({
+      ok: false,
+      code: 'rate_limited',
+      billing: 'none',
+      costMicro: 0,
+      settled: true,
+      retryAfterSeconds: 20
+    })
     expect(ledger.spentMicro(tenantId)).toBe(0)
     const down = await runAi(
       { tenantId, callerKey: 'label:6', purpose: 'label', request },
@@ -278,9 +286,104 @@ describe('runAi', () => {
         fetch: vi.fn(async () => new Response('{}', { status: 503 }))
       }
     )
-    expect(down).toMatchObject({ ok: false, code: 'unavailable' })
+    expect(down).toMatchObject({
+      ok: false,
+      code: 'unavailable',
+      billing: 'unknown',
+      settled: false
+    })
     const reserved = [...ledger.reservations.values()].at(-1)!
-    expect(reserved.actualMicro).toBe(reserved.estimateMicro)
+    expect(reserved.actualMicro).toBeNull()
+    expect(down).toHaveProperty('reservedMicro', reserved.estimateMicro)
+    expect(down).not.toHaveProperty('costMicro')
+    expect(down).not.toHaveProperty('retryAfterSeconds')
+    expect(settle).toHaveBeenCalledOnce()
+    expect(ledger.spentMicro(tenantId)).toBe(reserved.estimateMicro)
+  })
+
+  it.each([
+    {
+      name: 'a complete capacity rejection',
+      fetch: async () =>
+        new Response(
+          JSON.stringify({ error: { code: 503, status: 'UNAVAILABLE' } }),
+          { status: 503, headers: { 'retry-after': '10' } }
+        )
+    },
+    {
+      name: 'a lost response',
+      fetch: async () => {
+        throw new Error('network unavailable')
+      }
+    },
+    {
+      name: 'a completed response without usage',
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: { parts: [{ text: '{"block":"hero"}' }] },
+                finishReason: 'STOP'
+              }
+            ]
+          })
+        )
+    }
+  ])(
+    'retains an unsettled hold and strips retries for $name',
+    async ({ fetch }) => {
+      const ledger = new InMemoryBudgetLedger(1_000_000)
+      const settle = vi.spyOn(ledger, 'settle')
+      const result = await runAi(
+        { tenantId, callerKey: 'unknown-billing', purpose: 'label', request },
+        { ledger, env: live, fetch: vi.fn(fetch) }
+      )
+      const reservation = [...ledger.reservations.values()][0]!
+      expect(result).toMatchObject({
+        ok: false,
+        billing: 'unknown',
+        settled: false,
+        reservedMicro: reservation.estimateMicro
+      })
+      expect(result).not.toHaveProperty('costMicro')
+      expect(result).not.toHaveProperty('retryAfterSeconds')
+      expect(reservation.actualMicro).toBeNull()
+      expect(settle).not.toHaveBeenCalled()
+      expect(ledger.spentMicro(tenantId)).toBe(reservation.estimateMicro)
+    }
+  )
+
+  it('does not offer an automatic retry when a confirmed zero-cost release cannot settle', async () => {
+    const ledger = {
+      reserve: vi.fn(async () => ({ ok: true as const, reservationId: 'r1' })),
+      settle: vi.fn(async () => {
+        throw new Error('ledger unavailable')
+      })
+    }
+    const result = await runAi(
+      { tenantId, callerKey: 'release-failed', purpose: 'label', request },
+      {
+        ledger,
+        env: live,
+        fetch: vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({ error: { status: 'RESOURCE_EXHAUSTED' } }),
+              { status: 429, headers: { 'retry-after': '20' } }
+            )
+        )
+      }
+    )
+    expect(result).toMatchObject({
+      ok: false,
+      billing: 'none',
+      costMicro: 0,
+      settled: false,
+      reservedMicro: expect.any(Number)
+    })
+    expect(result).not.toHaveProperty('retryAfterSeconds')
+    expect(ledger.settle).toHaveBeenCalledOnce()
   })
 
   it('meters every call separately, so a retry is never free', async () => {
@@ -772,7 +875,7 @@ describe('the second provider (REL-PRV, off by default)', () => {
     )
   })
 
-  it('settles what its failures cost: nothing when refused, the usage when cut short, the ceiling when unknown', async () => {
+  it('settles reported failure usage and retains the ceiling as a hold when unknown', async () => {
     const busy = vi.fn(
       async () =>
         new Response(
@@ -781,7 +884,14 @@ describe('the second provider (REL-PRV, off by default)', () => {
         )
     )
     const one = call(busy)
-    expect(await one.result).toMatchObject({ ok: false, code: 'rate_limited' })
+    expect(await one.result).toMatchObject({
+      ok: false,
+      code: 'rate_limited',
+      billing: 'none',
+      costMicro: 0,
+      retryAfterSeconds: 20,
+      settled: true
+    })
     expect(one.ledger.spentMicro(tenantId)).toBe(0)
 
     const cut = vi.fn(async () =>
@@ -792,15 +902,39 @@ describe('the second provider (REL-PRV, off by default)', () => {
       })
     )
     const two = call(cut)
-    expect(await two.result).toMatchObject({ ok: false, code: 'incomplete' })
+    expect(await two.result).toMatchObject({
+      ok: false,
+      code: 'incomplete',
+      billing: 'usage',
+      costMicro: 200,
+      settled: true
+    })
     // 1,000 input at $0.10/M + 200 output at $0.50/M = 100 + 100.
     expect(two.ledger.spentMicro(tenantId)).toBe(200)
 
-    const down = vi.fn(async () => new Response('oops', { status: 500 }))
+    const down = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              type: 'service_unavailable_error',
+              code: 'server_is_overloaded'
+            }
+          }),
+          { status: 503, headers: { 'retry-after': '27' } }
+        )
+    )
     const three = call(down)
     expect(await three.result).toMatchObject({ ok: false })
     const estimate = [...three.ledger.reservations.values()][0].estimateMicro
     expect(three.ledger.spentMicro(tenantId)).toBe(estimate)
+    expect([...three.ledger.reservations.values()][0].actualMicro).toBeNull()
+    expect(await three.result).toMatchObject({
+      billing: 'unknown',
+      reservedMicro: estimate,
+      settled: false
+    })
+    expect(await three.result).not.toHaveProperty('retryAfterSeconds')
   })
 
   it('refuses before reserving or sending: pictures, a request too large, no answer shape', async () => {

@@ -99,7 +99,16 @@ export type AgentResult<O> =
       /** Which provider answered (REL-PRV). */
       provider: 'gemini' | 'openai' | 'fake'
     }
-  | { ok: false; code: string; runId: string; retryAfterSeconds?: number }
+  | {
+      ok: false
+      code: string
+      runId: string
+      retryAfterSeconds?: number
+      billing?: Extract<AiRunResult, { ok: false }>['billing']
+      costMicro?: number
+      reservedMicro?: number
+      settled?: boolean
+    }
 
 export function buildInstructions(
   def: { instructions: string },
@@ -240,11 +249,21 @@ export async function runAgent<I, O>(
       )
     const runId = await ctx.log.record({
       ...base,
-      provider: null,
-      model: null,
-      costMicro: 0,
+      provider: result.provider ?? null,
+      model: result.model ?? null,
+      costMicro: result.costMicro ?? 0,
       verdict: 'failed',
-      detail: [result.code, http ? `http_${http}` : null, category, parameter]
+      detail: [
+        result.code,
+        http ? `http_${http}` : null,
+        category,
+        parameter,
+        result.billing ? `billing_${result.billing}` : null,
+        result.settled === false ? 'reservation_held' : null,
+        result.settled === false && Number.isSafeInteger(result.reservedMicro)
+          ? `reserved_micro_${result.reservedMicro}`
+          : null
+      ]
         .filter(Boolean)
         .join(':'),
       output: null
@@ -253,7 +272,19 @@ export async function runAgent<I, O>(
       ok: false,
       code: result.code,
       runId,
-      retryAfterSeconds: result.retryAfterSeconds
+      ...(result.billing === 'none' &&
+      result.settled !== false &&
+      result.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: result.retryAfterSeconds }
+        : {}),
+      ...(result.billing ? { billing: result.billing } : {}),
+      ...(result.costMicro !== undefined
+        ? { costMicro: result.costMicro }
+        : {}),
+      ...(result.reservedMicro !== undefined
+        ? { reservedMicro: result.reservedMicro }
+        : {}),
+      ...(result.settled !== undefined ? { settled: result.settled } : {})
     }
   }
   const parsed = def.output.safeParse(result.content)

@@ -68,6 +68,15 @@ export type AiRunResult =
         | 'unsupported_model'
       retryAfterSeconds?: number
       diagnostic?: string
+      /** Billing evidence from a dispatched call; unknown keeps its hold. */
+      billing?: AiProviderError['billing']
+      provider?: 'gemini' | 'openai'
+      model?: string
+      /** Measured cost only, never the held estimate. */
+      costMicro?: number
+      /** Conservative exposure still held against the allowance. */
+      reservedMicro?: number
+      settled?: boolean
     }
 
 /** Most pictures one call may carry. */
@@ -214,7 +223,12 @@ export async function runAi(
   const provider = live.provider()
   let outcome:
     | { ok: true; response: AiProviderResponse; cost: number }
-    | { ok: false; error: AiProviderError; cost: number }
+    | {
+        ok: false
+        error: AiProviderError
+        billing: AiProviderError['billing']
+        cost: number | null
+      }
   try {
     const response = await provider.generate(live.request)
     outcome = {
@@ -223,47 +237,64 @@ export async function runAi(
       cost: live.cost(response)
     }
   } catch (error) {
-    // none: provably unbilled. usage: bill what was used. unknown (or an
-    // unexpected crash): assume the whole reservation was spent.
-    outcome =
+    const failure =
       error instanceof AiProviderError
-        ? {
-            ok: false,
-            error,
-            cost:
-              error.billing === 'none'
-                ? 0
-                : error.billing === 'usage' && error.details.usage
-                  ? live.cost(error.details.usage)
-                  : estimate
-          }
-        : {
-            ok: false,
-            error: new AiProviderError('unavailable', 'unknown', {
-              diagnostic: 'unexpected_error'
-            }),
-            cost: estimate
-          }
+        ? error
+        : new AiProviderError('unavailable', 'unknown', {
+            diagnostic: 'unexpected_error'
+          })
+    // No usage is not zero usage. An uncertain result keeps the reservation
+    // open until evidence permits reconciliation; an estimate is never actual.
+    const billing =
+      failure.billing === 'usage' && !failure.details.usage
+        ? 'unknown'
+        : failure.billing
+    outcome = {
+      ok: false,
+      error: failure,
+      billing,
+      cost:
+        billing === 'none'
+          ? 0
+          : billing === 'usage' && failure.details.usage
+            ? live.cost(failure.details.usage)
+            : null
+    }
   }
   // Report the actual usage even if an unexpected provider change exceeds
   // the estimate. A ledger failure retains the reservation; never hide cost.
-  let settled = true
-  try {
-    await deps.ledger.settle({
-      tenantId: input.tenantId,
-      reservationId: reservation.reservationId,
-      actualMicro: outcome.cost,
-      ...(valid.data.budgetGroup ? { budgetGroup: valid.data.budgetGroup } : {})
-    })
-  } catch {
-    settled = false
+  let settled = false
+  if (outcome.cost !== null) {
+    try {
+      await deps.ledger.settle({
+        tenantId: input.tenantId,
+        reservationId: reservation.reservationId,
+        actualMicro: outcome.cost,
+        ...(valid.data.budgetGroup
+          ? { budgetGroup: valid.data.budgetGroup }
+          : {})
+      })
+      settled = true
+    } catch {
+      // The reservation continues to count against every applicable cap.
+    }
   }
   if (!outcome.ok)
     return {
       ok: false,
       code: outcome.error.kind,
-      retryAfterSeconds: outcome.error.details.retryAfterSeconds,
-      diagnostic: outcome.error.details.diagnostic
+      ...(outcome.billing === 'none' &&
+      settled &&
+      outcome.error.details.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: outcome.error.details.retryAfterSeconds }
+        : {}),
+      diagnostic: outcome.error.details.diagnostic,
+      billing: outcome.billing,
+      provider: setup.provider,
+      model: setup.model,
+      ...(outcome.cost !== null ? { costMicro: outcome.cost } : {}),
+      ...(!settled ? { reservedMicro: estimate } : {}),
+      settled
     }
   return {
     ok: true,
