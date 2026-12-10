@@ -2,12 +2,11 @@ import type { Route } from 'next'
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { ListRow, RowList } from '@/components/gros/list-row'
-import { EmptyState } from '@/components/gros/states'
 
 type Area = { title: string; details: string[]; href: Route; label: string }
 
-/** What the admin works with today, and what is not built yet. */
-export const adminAreas: { built: Area[]; planned: Area[] } = {
+/** What the admin works with. */
+export const adminAreas: { built: Area[] } = {
   built: [
     {
       title: 'Operations',
@@ -62,9 +61,7 @@ export const adminAreas: { built: Area[]; planned: Area[] } = {
       details: ['Agent instructions, versions and tiers'],
       href: '/admin/prompts',
       label: 'Open prompts'
-    }
-  ],
-  planned: [
+    },
     {
       title: 'Templates',
       details: ['The email block library: see, retire and fix blocks'],
@@ -104,24 +101,9 @@ function AreaCard({ title, areas }: { title: string; areas: Area[] }) {
 }
 
 /**
- * The admin Dashboard (UI-ADM): the areas that work today and the ones not
- * built yet.
+ * The admin Dashboard (UI-ADM): the areas that work today. Every area is
+ * built, so there is no "Not built yet" card.
  */
 export function AdminDashboard() {
-  return (
-    <>
-      <AreaCard title="Tools" areas={adminAreas.built} />
-      <AreaCard title="Not built yet" areas={adminAreas.planned} />
-    </>
-  )
-}
-
-/** A planned admin page: the empty state with the way back. */
-export function NotBuiltYet() {
-  return (
-    <EmptyState
-      title="Not built yet"
-      action={<ButtonLink href="/admin/dashboard" label="Open dashboard" />}
-    />
-  )
+  return <AreaCard title="Tools" areas={adminAreas.built} />
 }

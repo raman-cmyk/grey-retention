@@ -5,12 +5,15 @@ import { expect, test } from '@playwright/test'
 import {
   desktopWindow,
   measureHtml
-} from '../../features/design-engine/browser'
-import { libraryCopy } from '../../features/design-engine/library-copy'
-import { blueprintFrom } from '../../features/design-engine/measure'
-import { photoTools } from '../../features/design-engine/photos'
-import { ENGINE_VERSION, forStorage } from '../../features/design-engine/stored'
-import { libraryEmails } from '../../features/design-engine/golden/library'
+} from '../../features/email/design-engine/browser'
+import { libraryCopy } from '../../features/email/design-engine/library-copy'
+import { blueprintFrom } from '../../features/email/design-engine/measure'
+import { photoTools } from '../../features/email/design-engine/photos'
+import {
+  ENGINE_VERSION,
+  forStorage
+} from '../../features/email/design-engine/stored'
+import { libraryEmails } from '../../features/email/design-engine/golden/library'
 import { run as runCopies } from '../../scripts/design-copies.mjs'
 import { newOwner } from './new-owner'
 

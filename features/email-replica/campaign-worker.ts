@@ -11,11 +11,11 @@ import {
   liveDraftPusher,
   type PushProgress,
   type PushStep
-} from '@/features/klaviyo-push/pusher'
-import { liveSource } from '@/features/klaviyo-push/live'
+} from '@/features/klaviyo/push/pusher'
+import { liveSource } from '@/features/klaviyo/push/live'
 import { readDraft } from '@/lib/providers/klaviyo/drafts'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
-import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 import { referenceCampaignSchema } from './campaign-contract'
 import {
   campaignRpc,

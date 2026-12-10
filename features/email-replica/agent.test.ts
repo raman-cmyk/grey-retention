@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { replicaAgent, replicaRepairAgent, type ReplicaInput } from './agent'
 import { referenceSectionBlueprint } from './section-blueprint'
-import { sampleStoreSource } from '@/features/email-build/ports'
-import { sectionEmail } from '@/features/inbox/sections'
+import { sampleStoreSource } from '@/features/email/build/ports'
+import { sectionEmail } from '@/features/competitors/inbox/sections'
 import { geminiEstimateMicro } from '@/lib/providers/gemini-pricing'
 
 async function input(): Promise<ReplicaInput> {

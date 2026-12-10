@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from '@playwright/test'
 import { pictureOrigins, run } from './inbox-blueprints.mjs'
-import { blueprint } from '@/features/design-engine/fixtures'
-import { forStorage } from '@/features/design-engine/stored'
+import { blueprint } from '@/features/email/design-engine/fixtures'
+import { forStorage } from '@/features/email/design-engine/stored'
 import { findFile } from './ts-hooks.mjs'
 
 const job = (n: number) => ({
@@ -89,12 +89,12 @@ describe('the blueprint browser', () => {
   })
 
   it('finds the engine’s TypeScript the way the app does', () => {
-    expect(findFile(`${process.cwd()}/features/design-engine/stored`)).toMatch(
-      /stored\.ts$/
-    )
-    expect(findFile(`${process.cwd()}/features/design-engine/nothing`)).toBe(
-      null
-    )
+    expect(
+      findFile(`${process.cwd()}/features/email/design-engine/stored`)
+    ).toMatch(/stored\.ts$/)
+    expect(
+      findFile(`${process.cwd()}/features/email/design-engine/nothing`)
+    ).toBe(null)
   })
 
   it('measures nothing when the app runs another engine version, and says so', async () => {

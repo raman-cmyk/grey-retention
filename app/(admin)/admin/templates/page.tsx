@@ -8,7 +8,7 @@ import {
 import { BlocksScreen } from '@/features/admin-console/blocks-screen'
 import { adminAlsoMember } from '@/features/auth/application/admin-member'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { blockKinds } from '@/features/design-engine/blocks'
+import { blockKinds } from '@/features/email/design-engine/blocks'
 
 export const metadata: Metadata = { title: 'Templates' }
 

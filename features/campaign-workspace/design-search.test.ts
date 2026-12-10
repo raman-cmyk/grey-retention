@@ -15,13 +15,13 @@ vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.context
 }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }))
-vi.mock('@/features/inbox/observer-access', () => ({
+vi.mock('@/features/competitors/inbox/observer-access', () => ({
   observerAllowed: mocks.allowed
 }))
-vi.mock('@/features/inbox/original-previews', () => ({
+vi.mock('@/features/competitors/inbox/original-previews', () => ({
   originalPreviews: mocks.originals
 }))
-vi.mock('@/features/onboarding/suggested-competitors', () => ({
+vi.mock('@/features/brand/onboarding/suggested-competitors', () => ({
   readCompetitorSuggestions: mocks.niche
 }))
 import { searchCampaignDesigns } from './design-search'

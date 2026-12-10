@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { campaignHtmlPreview, campaignLinkContexts } from './campaign-preview'
-import { footerHtml } from '@/features/blocks/klaviyo-tags'
+import { footerHtml } from '@/features/email/blocks/klaviyo-tags'
 
 const product = 'https://brand.example/products/daily-balm'
 const draft = {

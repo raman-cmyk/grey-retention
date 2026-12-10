@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.context
 }))
-vi.mock('@/features/connections/live-klaviyo', () => ({
+vi.mock('@/features/klaviyo/connections/live-klaviyo', () => ({
   klaviyoMode: () => 'live',
   revisionOk: () => true
 }))

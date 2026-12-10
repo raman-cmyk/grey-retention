@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test, type Page } from '@playwright/test'
-import { uploadEmails } from '../../features/design-engine/golden/uploads'
-import { picture } from '../../features/design-engine/golden/pictures'
-import { ENGINE_VERSION, isBare } from '../../features/design-engine/stored'
-import { parseBlueprint } from '../../features/design-engine/blueprint'
-import { measureUpload } from '../../features/email-uploads/measure'
+import { uploadEmails } from '../../features/email/design-engine/golden/uploads'
+import { picture } from '../../features/email/design-engine/golden/pictures'
+import {
+  ENGINE_VERSION,
+  isBare
+} from '../../features/email/design-engine/stored'
+import { parseBlueprint } from '../../features/email/design-engine/blueprint'
+import { measureUpload } from '../../features/competitors/email-uploads/measure'
 import { run as measureUploads } from '../../scripts/design-uploads.mjs'
 import { newOwner } from './new-owner'
 

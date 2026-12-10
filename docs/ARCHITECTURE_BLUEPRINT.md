@@ -6,7 +6,7 @@ The rationale, NFRs, failure modes, deployment path, and scalability thresholds 
 
 ## October 4, 2026 — New-product v2 amendment
 
-The user confirmed a new implementation and owner-led design review. `docs/UML_DIAGRAMS.md` describes the updated use-case, main sequence, and workflow views; `docs/OVERNIGHT_BUILD_PLAN.md` assigns the implementation phases and reversible development defaults. Those confirmed product changes supersede older admin-review wording. Existing technology, security, path ownership, and migration-allocation contracts remain in force.
+The user confirmed a new implementation and owner-led design review. `docs/archive/UML_DIAGRAMS.md` describes the updated use-case, main sequence, and workflow views; `docs/OVERNIGHT_BUILD_PLAN.md` assigns the implementation phases and reversible development defaults. Those confirmed product changes supersede older admin-review wording. Existing technology, security, path ownership, and migration-allocation contracts remain in force.
 
 - Owner approval binds to the current copy/design revision. Section feedback and each resubmission are retained. Platform admin handles assignment, SLA issues, and escalation, not silent creative approval.
 - Separate calendar/content approval, design workflow, delivery, and background-job states. Material changes invalidate dependent approvals and delivery-package confirmations; a job error does not erase an owner's creative decision.
@@ -84,8 +84,7 @@ Pin exact versions in the lockfile during FND-001. Subsequent tasks must not rep
 │  │  ├─ login/
 │  │  ├─ forgot-password/
 │  │  ├─ signup/
-│  │  ├─ admin/login/
-│  │  └─ designer/login/
+│  │  └─ admin/login/
 │  ├─ (client)/
 │  │  ├─ dashboard/
 │  │  ├─ brand/

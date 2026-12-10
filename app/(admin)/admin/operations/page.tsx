@@ -7,7 +7,7 @@ import {
   RetirementWatchPanel,
   SupportPanel
 } from '@/features/operations/panels'
-import { FallbackLogPanel } from '@/features/fallback/panel'
+import { FallbackLogPanel } from '@/features/email/fallback/panel'
 
 export const metadata: Metadata = { title: 'Operations' }
 

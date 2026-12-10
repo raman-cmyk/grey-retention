@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-/** The four request types of the old app (OWNER_JOURNEYS §15). */
+/** The four request types of the old app (docs/archive/OWNER_JOURNEYS.md §15). */
 export const categories = [
   {
     value: 'feature',

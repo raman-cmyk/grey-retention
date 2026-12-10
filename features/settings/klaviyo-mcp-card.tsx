@@ -1,8 +1,8 @@
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { Button, buttonClasses } from '@/components/gros/button'
 import { Card } from './settings-card'
-import { disconnectKlaviyoMcp } from '@/features/connections/mcp-actions'
-import { mcpConnectionNotices } from '@/features/connections/mcp-state'
+import { disconnectKlaviyoMcp } from '@/features/klaviyo/connections/mcp-actions'
+import { mcpConnectionNotices } from '@/features/klaviyo/connections/mcp-state'
 import { formatBrandDate } from '@/lib/brand-time'
 import type { SettingsView } from './page-model'
 

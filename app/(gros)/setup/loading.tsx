@@ -1,6 +1,6 @@
 import { LoadingSignal } from '@/components/gros/loading-signal'
-import { setupSteps } from '@/features/onboarding/flow-model'
-import { SetupFrame } from '@/features/onboarding/setup-frame'
+import { setupSteps } from '@/features/brand/onboarding/flow-model'
+import { SetupFrame } from '@/features/brand/onboarding/setup-frame'
 
 /**
  * Setup is opening (UI-LOAD): no second `<main>` while the page streams in,

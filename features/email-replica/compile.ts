@@ -1,13 +1,13 @@
 import { parseFragment, type DefaultTreeAdapterTypes as T } from 'parse5'
-import type { Store } from '@/features/email-build/ports'
-import { fontStack, safeColor } from '@/features/blocks/brand'
-import { footerHtml } from '@/features/blocks/klaviyo-tags'
-import { hardProblems } from '@/features/email-build/hard-checks'
-import { checkCopy } from '@/features/copy-qa/check'
-import { readEmail } from '@/features/design-engine/leaks'
+import type { Store } from '@/features/email/build/ports'
+import { fontStack, safeColor } from '@/features/email/blocks/brand'
+import { footerHtml } from '@/features/email/blocks/klaviyo-tags'
+import { hardProblems } from '@/features/email/build/hard-checks'
+import { checkCopy } from '@/features/email/copy-qa/check'
+import { readEmail } from '@/features/email/design-engine/leaks'
 import type { ReplicaOutput } from './contracts'
 import type { ReplicaSource } from './source'
-import { studioFonts } from '@/features/studio/design-step'
+import { replicaFonts } from './fonts'
 import { replicaLinkIssues } from './link-issues'
 
 type ReplicaStore = Pick<
@@ -236,7 +236,7 @@ function fragmentIssues(html: string, store: ReplicaStore) {
 
 export function compileReplica(output: ReplicaOutput, store: ReplicaStore) {
   const b = store.brand
-  const faces = (studioFonts(store.fonts) ?? [])
+  const faces = replicaFonts(store.fonts)
     .map(
       (f) =>
         `@font-face{font-family:"${f.family}";src:url("${new URL(f.url).href}");font-weight:${f.weight ?? 400};font-style:${f.italic ? 'italic' : 'normal'};font-display:swap}`

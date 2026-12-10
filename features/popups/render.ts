@@ -1,5 +1,5 @@
 import type { CompiledTemplate } from './compile'
-import type { SiteTokens } from '@/features/design-engine/tokens'
+import type { SiteTokens } from '@/features/email/design-engine/tokens'
 import { brandDesignStyles } from './design'
 import type { Question } from './content'
 import { escapeAttr, escapeText } from './escape'

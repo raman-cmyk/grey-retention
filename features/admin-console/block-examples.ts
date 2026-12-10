@@ -1,8 +1,8 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
-import { observerAllowed } from '@/features/inbox/observer-access'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { observerAllowed } from '@/features/competitors/inbox/observer-access'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 
 /** Admin-only source examples. Customer library rows still contain geometry
  * alone. Current curation/removal rules are repeated before any source HTML. */

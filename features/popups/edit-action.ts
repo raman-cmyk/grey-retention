@@ -12,8 +12,8 @@ import {
   SupabaseMemoryStore,
   SupabaseRunLog
 } from '@/features/agents/supabase-stores'
-import { readPhotoLibrary } from '@/features/onboarding/photo-library'
-import { brandFonts } from '@/features/onboarding/brand-fonts'
+import { readPhotoLibrary } from '@/features/brand/onboarding/photo-library'
+import { brandFonts } from '@/features/brand/onboarding/brand-fonts'
 import { readBrandPopup, readBrandInputs } from './data'
 import { parseContent, type PopupContent } from './content'
 import { applyPopupEdit, popupEditorAgent } from './edit-agent'

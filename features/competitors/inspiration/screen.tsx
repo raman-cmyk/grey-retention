@@ -1,0 +1,744 @@
+import type { Route } from 'next'
+import { Suspense } from 'react'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import { ArrowUpRight } from 'lucide-react'
+import { ActionAnswers, ActionButton } from '@/components/gros/action'
+import { ButtonLink, buttonClasses } from '@/components/gros/button'
+import { AppPage } from '@/components/gros/nav'
+import { ErrorState } from '@/components/gros/states'
+import {
+  stopTracking,
+  trackDomain
+} from '@/features/competitors/library/inspirations/actions'
+import type { TrackedDomain } from '@/features/competitors/library/reference-library/data'
+import {
+  referenceHref,
+  type LibraryItem
+} from '@/features/competitors/library/reference-library/model'
+import { FollowForm } from './follow-form'
+import { BrowseFilters } from './browse-filters'
+import { BrandLogo } from './brand-logo'
+import { BrandManager, BrandManagerTrigger } from './brand-manager'
+import { EmailGallery, type GalleryEmail } from './email-gallery'
+import { ReportPanel, type OfferReads } from './report-panel'
+import { UseReferenceDesign } from '@/features/email-replica/use-reference'
+import {
+  emailsPerPage,
+  shownOf,
+  type BrandSection,
+  type InspirationSelection,
+  type InspirationView
+} from './read-model'
+
+const inspirationHref: Route = '/inspiration'
+
+/** Browse first. Brand management and secondary tools stay within reach. */
+export function InspirationScreen({
+  view,
+  timezone,
+  uploads = false,
+  library = false,
+  previews,
+  offerReports
+}: {
+  view: InspirationView
+  timezone: string
+  uploads?: boolean
+  library?: boolean
+  previews?: Promise<LibraryItem[]>
+  offerReports?: OfferReads
+}) {
+  return (
+    <AppPage current="inspiration" title="Competitors" hideHeading>
+      {view.unread.includes('library') &&
+      view.unread.includes('suggestions') ? (
+        <ErrorState
+          title="Competitors did not open"
+          reason="We could not read the brands you follow just now. Nothing was changed. Try again in a minute."
+          action={<ButtonLink href={inspirationHref} label="Try again" />}
+        />
+      ) : (
+        <>
+          {uploads || library ? (
+            <nav
+              aria-label="Competitor tools"
+              className="flex flex-wrap justify-end gap-2"
+            >
+              {uploads ? (
+                <ButtonLink
+                  href="/inspiration/add"
+                  label="Add your own email"
+                  kind="outline"
+                  size="row"
+                />
+              ) : null}
+              {library ? (
+                <ButtonLink
+                  href="/inspiration/library"
+                  label="Block library"
+                  kind="quiet"
+                  size="row"
+                />
+              ) : null}
+            </nav>
+          ) : null}
+          <BrandManager
+            brands={view.tracked.map((brand) => ({
+              name: brand.label,
+              domain: brand.domain,
+              logo:
+                view.sections.find((section) => section.domain === brand.domain)
+                  ?.logo ?? null
+            }))}
+            limit={view.limit}
+            unavailable={view.unread.includes('library')}
+            management={<FollowedCard view={view} />}
+          >
+            <EmailsCard
+              view={view}
+              timezone={timezone}
+              previews={previews}
+              offerReports={offerReports}
+            />
+          </BrandManager>
+        </>
+      )}
+    </AppPage>
+  )
+}
+
+/** How following a brand is going, in words (not one of the four statuses). */
+const followWords: Record<TrackedDomain['status'], string> = {
+  live: '',
+  pending: 'Waiting for its first email',
+  error: 'Its emails could not be brought in',
+  // GROS-INS-002: a real brand Grey Observer is signing up to.
+  requested: 'Requested: we are subscribing to its emails',
+  subscribed: 'Subscribed: waiting for an email our team rates Exemplary'
+}
+
+/** A compact management list, with one website entry point for owners. */
+function FollowedCard({ view }: { view: InspirationView }) {
+  const title = 'Brands you follow'
+  const unread = view.unread.includes('library')
+  const canManage = view.owner && !unread
+  return (
+    <section aria-label={title}>
+      <ActionAnswers>
+        <div
+          className={
+            canManage ? 'grid gap-7 lg:grid-cols-[minmax(0,1fr)_20rem]' : ''
+          }
+        >
+          <div className="min-w-0">
+            <h2 className="type-body-strong mb-3">{title}</h2>
+            {unread ? (
+              <p className="type-body text-[var(--stone)]">
+                The brands you follow could not be read just now. Open
+                Competitors again in a minute.
+              </p>
+            ) : view.tracked.length === 0 ? (
+              <p className="type-body py-4 text-[var(--stone)]">
+                No brands followed yet.
+              </p>
+            ) : (
+              <ul
+                aria-label={title}
+                className="max-h-80 divide-y divide-[var(--line)] overflow-y-auto"
+              >
+                {view.tracked.map((brand) => (
+                  <li
+                    key={brand.subscriptionId}
+                    className="flex flex-wrap items-center gap-x-5 gap-y-3 py-4 first:pt-1"
+                  >
+                    <BrandLogo
+                      name={brand.label}
+                      domain={brand.domain}
+                      logo={
+                        view.sections.find(
+                          (section) => section.domain === brand.domain
+                        )?.logo ?? null
+                      }
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1 basis-44">
+                      <p className="type-body-strong break-words">
+                        {brand.label}
+                      </p>
+                      <p className="type-caption mt-1 break-words text-[var(--stone)]">
+                        {[
+                          brand.label === brand.domain ? '' : brand.domain,
+                          followWords[brand.status],
+                          brand.sample ? 'Sample' : ''
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    </div>
+                    <Link
+                      href={selectionHref({
+                        source: 'competitors',
+                        show: 'all',
+                        brand: brand.domain
+                      })}
+                      aria-label={`View ${brand.emails === 1 ? '1 email' : `${brand.emails} emails`} from ${brand.label}`}
+                      className="type-caption inline-flex min-h-11 items-center text-[var(--forest)] underline underline-offset-4"
+                    >
+                      {brand.emails === 1
+                        ? '1 email'
+                        : `${brand.emails} emails`}
+                    </Link>
+                    {view.owner ? (
+                      <ActionButton
+                        action={stopTracking}
+                        label="Unfollow"
+                        spokenLabel={brand.label}
+                        kind="quiet"
+                        size="row"
+                        fields={{
+                          subscription: brand.subscriptionId,
+                          revision: String(brand.revision),
+                          domain: brand.domain
+                        }}
+                      />
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {canManage ? (
+            <div className="border-t border-[var(--line)] pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7">
+              <h2 className="type-body-strong mb-3">Add a brand</h2>
+              {view.slotsLeft > 0 ? (
+                <FollowForm compact />
+              ) : (
+                <p className="type-caption text-[var(--stone)]">
+                  You follow {view.limit} brands, the most at a time. Unfollow
+                  one to add another.
+                </p>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </ActionAnswers>
+    </section>
+  )
+}
+
+/** Dates use the store's timezone. */
+function arrived(iso: string, timezone: string) {
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return ''
+  try {
+    return at.toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: timezone
+    })
+  } catch {
+    return at.toISOString().slice(0, 10)
+  }
+}
+
+/** A shareable selection. Changing a filter starts at the first page. */
+export function selectionHref(selection: InspirationSelection): Route {
+  const params = new URLSearchParams()
+  if (selection.source !== 'competitors') params.set('source', selection.source)
+  if (selection.show !== 'all') params.set('show', selection.show)
+  if (selection.brand) params.set('brand', selection.brand)
+  if (selection.q) params.set('q', selection.q)
+  if (selection.shown && selection.shown > emailsPerPage)
+    params.set('shown', String(selection.shown))
+  return (
+    params.size ? `${inspirationHref}?${params}` : inspirationHref
+  ) as Route
+}
+const choose = (
+  selection: InspirationSelection,
+  change: Partial<InspirationSelection>
+) => selectionHref({ ...selection, ...change, shown: undefined })
+
+function EmailsCard({
+  view,
+  timezone,
+  previews,
+  offerReports
+}: {
+  view: InspirationView
+  timezone: string
+  previews?: Promise<LibraryItem[]>
+  offerReports?: OfferReads
+}) {
+  const { selection } = view
+  const filtered =
+    selection.show !== 'all' || !!selection.brand || !!selection.q
+  const unread =
+    selection.source === 'niche'
+      ? view.unread.includes('niche') || view.unread.includes('suggestions')
+      : selection.source === 'picks'
+        ? view.unread.includes('picks')
+        : view.unread.includes('library')
+  const sources = {
+    competitors: 'Your competitors',
+    niche: 'Your niche',
+    picks: 'GROS best picks'
+  }
+  return (
+    <section aria-label="Latest emails" className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5 rounded-[var(--radius-md)] bg-[var(--white)] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <nav aria-label="Whose emails" className="flex flex-wrap gap-2">
+            {(['competitors', 'niche', 'picks'] as const).map((source) => (
+              <Link
+                key={source}
+                scroll={false}
+                href={choose(selection, { source, brand: null })}
+                aria-current={source === selection.source ? 'true' : undefined}
+                className={buttonClasses(
+                  source === selection.source ? 'lime' : 'quiet',
+                  'row'
+                )}
+              >
+                {sources[source]}
+              </Link>
+            ))}
+          </nav>
+          <BrandManagerTrigger />
+        </div>
+        <BrowseFilters
+          selection={selection}
+          brands={view.brands}
+          formats={
+            <nav
+              aria-label="Kind of email"
+              className="inline-flex shrink-0 items-center rounded-full bg-[var(--mist)] p-0.5"
+            >
+              {(['all', 'design', 'text'] as const).map((show) => (
+                <Link
+                  key={show}
+                  scroll={false}
+                  href={choose(selection, { show })}
+                  aria-current={show === selection.show ? 'true' : undefined}
+                  className={`type-caption inline-flex min-h-11 items-center justify-center rounded-full px-4 focus-visible:outline-2 focus-visible:outline-offset-2 ${show === selection.show ? 'bg-[var(--forest)] text-white' : 'text-[var(--stone)] hover:text-[var(--ink)]'}`}
+                >
+                  {show === 'all'
+                    ? 'All'
+                    : show === 'design'
+                      ? 'Design'
+                      : 'Text'}
+                </Link>
+              ))}
+            </nav>
+          }
+        />
+      </div>
+      {unread ? (
+        <div className="py-8">
+          <p className="type-body text-[var(--stone)]">
+            The emails could not be read just now. Open Competitors again in a
+            minute.
+          </p>
+          <ButtonLink
+            href={selectionHref(selection)}
+            label="Try again"
+            kind="outline"
+            size="row"
+            className="mt-4"
+          />
+        </div>
+      ) : selection.source === 'competitors' && view.sections.length ? (
+        previews ? (
+          <Suspense
+            key={selectionHref(selection)}
+            fallback={
+              <BrandSections
+                view={view}
+                timezone={timezone}
+                galleries={null}
+                offerReports={offerReports}
+              />
+            }
+          >
+            <ResolvedSections
+              view={view}
+              timezone={timezone}
+              previews={previews}
+              offerReports={offerReports}
+            />
+          </Suspense>
+        ) : (
+          <BrandSections
+            view={view}
+            timezone={timezone}
+            galleries={new Map(view.emails.map((e) => [e.id, e]))}
+            offerReports={offerReports}
+          />
+        )
+      ) : view.emails.length === 0 ? (
+        <EmptyResults view={view} filtered={filtered} />
+      ) : (
+        <>
+          {previews ? (
+            <Suspense
+              key={selectionHref(selection)}
+              fallback={<PreviewsLoading count={view.emails.length} />}
+            >
+              <ResolvedGallery
+                view={view}
+                timezone={timezone}
+                previews={previews}
+              />
+            </Suspense>
+          ) : (
+            <EmailGallery
+              key={selectionHref(selection)}
+              items={view.emails.map((email) =>
+                galleryItem(email, view, timezone)
+              )}
+            />
+          )}
+          {view.more > 0 ? (
+            <div className="flex justify-center pt-2">
+              <Link
+                scroll={false}
+                href={selectionHref({
+                  ...selection,
+                  shown: shownOf(selection) + emailsPerPage
+                })}
+                className={buttonClasses('outline', 'row')}
+              >{`Show more (${view.more} more)`}</Link>
+            </div>
+          ) : null}
+          {view.total > view.emails.length && !view.more ? (
+            <p className="type-caption text-[var(--stone)]">
+              Showing the first {view.emails.length} results. Search or choose a
+              brand to narrow the collection.
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
+  )
+}
+
+async function ResolvedSections({
+  view,
+  timezone,
+  previews,
+  offerReports
+}: {
+  view: InspirationView
+  timezone: string
+  previews: Promise<LibraryItem[]>
+  offerReports?: OfferReads
+}) {
+  const emails = await previews
+  return (
+    <BrandSections
+      view={view}
+      timezone={timezone}
+      galleries={new Map(emails.map((e) => [e.id, e]))}
+      offerReports={offerReports}
+    />
+  )
+}
+
+/** Your competitors (INS-BRK-001): one section per followed brand. */
+function BrandSections({
+  view,
+  timezone,
+  galleries,
+  offerReports
+}: {
+  view: InspirationView
+  timezone: string
+  /** The emails with their previews, by id; null while they load. */
+  galleries: Map<string, LibraryItem> | null
+  offerReports?: OfferReads
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      {view.sections.map((section) => (
+        <BrandSectionCard
+          key={section.domain}
+          section={section}
+          view={view}
+          timezone={timezone}
+          offerRead={offerReports?.[section.domain]}
+          emails={
+            galleries
+              ? section.emails.map((e) => galleries.get(e.id) ?? e)
+              : null
+          }
+        />
+      ))}
+    </div>
+  )
+}
+
+function BrandSectionCard({
+  section,
+  view,
+  timezone,
+  emails,
+  offerRead
+}: {
+  section: BrandSection
+  view: InspirationView
+  timezone: string
+  emails: LibraryItem[] | null
+  offerRead?: OfferReads[string]
+}) {
+  const { breakdown } = section
+  const headingId = `brand-${section.domain.replace(/[^a-z0-9]/g, '-')}`
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-6 rounded-[var(--radius-md)] bg-[var(--white)] p-6"
+    >
+      <header className="flex flex-wrap items-center gap-4">
+        <BrandLogo
+          name={section.name}
+          domain={section.domain}
+          logo={section.logo}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h3
+              id={headingId}
+              className="type-heading min-w-0 [overflow-wrap:anywhere]"
+            >
+              {view.selection.brand === section.domain ? (
+                section.name
+              ) : (
+                <Link
+                  scroll={false}
+                  href={choose(view.selection, { brand: section.domain })}
+                  className="inline-flex min-h-11 items-center hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  {section.name}
+                </Link>
+              )}
+            </h3>
+            {section.sample ? (
+              <span className="type-caption rounded-full bg-[var(--mist)] px-2 py-0.5">
+                Sample
+              </span>
+            ) : null}
+            <a
+              href={`https://${section.domain}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${section.domain} (opens in a new tab)`}
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-[var(--stone)] hover:bg-[var(--mist)] hover:text-[var(--forest)] focus-visible:outline-2"
+            >
+              <ArrowUpRight size={18} aria-hidden />
+            </a>
+          </div>
+        </div>
+      </header>
+      {section.total > 0 || breakdown ? (
+        <ReportPanel
+          domain={section.domain}
+          name={section.name}
+          report={breakdown}
+          inventory={offerRead}
+          timezone={timezone}
+        />
+      ) : (
+        <p className="type-body text-[var(--stone)]">
+          {followWords[section.status] || 'No emails from this brand yet.'}
+        </p>
+      )}
+      {section.total > 0 ? (
+        emails ? (
+          <EmailGallery
+            row={{
+              label: `Latest emails from ${section.name}`,
+              caption: null
+            }}
+            items={emails.map((email) => galleryItem(email, view, timezone))}
+          />
+        ) : (
+          <div role="status" aria-label="Loading email previews">
+            <p className="sr-only">Loading email previews…</p>
+            <div
+              aria-hidden
+              className="mt-14 grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-6"
+            >
+              {Array.from(
+                { length: Math.min(6, section.emails.length) },
+                (_, index) => (
+                  <div
+                    key={index}
+                    className="aspect-[2/5] rounded-[var(--radius-md)] bg-[var(--mist)]"
+                  />
+                )
+              )}
+            </div>
+          </div>
+        )
+      ) : null}
+    </section>
+  )
+}
+
+/** The brand's logo as found on its site, else its first letter. */
+async function ResolvedGallery({
+  view,
+  timezone,
+  previews
+}: {
+  view: InspirationView
+  timezone: string
+  previews: Promise<LibraryItem[]>
+}) {
+  const emails = await previews
+  return (
+    <EmailGallery
+      items={emails.map((email) => galleryItem(email, view, timezone))}
+    />
+  )
+}
+
+function PreviewsLoading({ count }: { count: number }) {
+  return (
+    <div role="status" aria-label="Loading email previews">
+      <p className="sr-only">Loading email previews…</p>
+      <div
+        aria-hidden
+        className="grid grid-cols-1 gap-x-4 gap-y-9 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+      >
+        {Array.from({ length: count }, (_, index) => (
+          <div
+            key={index}
+            className="aspect-[2/5] rounded-[var(--radius-md)] bg-[var(--white)]"
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function EmptyResults({
+  view,
+  filtered
+}: {
+  view: InspirationView
+  filtered: boolean
+}) {
+  const { selection } = view
+  const pending = view.tracked.some((t) => t.status !== 'live')
+  return (
+    <div className="flex min-h-64 flex-col items-start justify-center gap-4 px-6 py-10">
+      <h3 className="type-heading">
+        {filtered
+          ? 'No matching emails'
+          : selection.source === 'competitors' && pending
+            ? 'Your brands are on their way'
+            : selection.source === 'niche'
+              ? 'Your niche collection is growing'
+              : selection.source === 'picks'
+                ? 'Best picks are on their way'
+                : 'Start with a brand you love'}
+      </h3>
+      <p className="type-body max-w-xl text-[var(--stone)]">
+        {filtered
+          ? 'Try fewer search words or clear your filters to see the full collection.'
+          : selection.source === 'niche'
+            ? `No emails from brands like yours yet. As our team adds brands${view.niche ? ` in ${view.niche}` : ' of your industry'} and rates them Exemplary, their emails appear here.`
+            : selection.source === 'picks'
+              ? 'No best picks yet. Our team picks the best emails by hand, and they appear here.'
+              : pending
+                ? 'We are collecting emails from your requested brands. They appear here after our team reviews them. You can browse your niche while you wait.'
+                : view.owner
+                  ? 'No emails yet. Follow a brand and its emails arrive here.'
+                  : 'No emails yet.'}
+      </p>
+      {filtered ? (
+        <ButtonLink
+          href={choose(selection, { show: 'all', brand: null, q: undefined })}
+          label="Clear filters"
+          kind="outline"
+          size="row"
+        />
+      ) : selection.source !== 'niche' ? (
+        <ButtonLink
+          href={choose(selection, { source: 'niche', brand: null })}
+          label="Explore your niche"
+          kind="outline"
+          size="row"
+        />
+      ) : (
+        <ButtonLink
+          href={choose(selection, { source: 'picks', brand: null })}
+          label="Explore best picks"
+          kind="outline"
+          size="row"
+        />
+      )}
+    </div>
+  )
+}
+
+/** Keep authorization in existing server actions; explain the next step. */
+function galleryItem(
+  email: LibraryItem,
+  view: InspirationView,
+  timezone: string
+): GalleryEmail {
+  const followed = view.followed.includes(email.domain ?? '')
+  const nicheDesign =
+    email.source === 'competitor' && view.selection.source === 'niche'
+  const usable = email.source === 'competitor' && (followed || nicheDesign)
+  const designHref = referenceHref(email) as Route
+  const action = !view.owner ? null : usable && !email.sample ? (
+    <UseReferenceDesign id={email.id} href={designHref} />
+  ) : usable ? (
+    <ButtonLink
+      href={
+        nicheDesign
+          ? (`/plan?mode=single&reference=${encodeURIComponent(email.id)}` as Route)
+          : (referenceHref(email) as Route)
+      }
+      label="Use this design"
+      kind="main"
+      size="row"
+    />
+  ) : email.domain && email.source === 'competitor' && view.slotsLeft > 0 ? (
+    <ActionButton
+      action={trackDomain}
+      label="Follow brand"
+      spokenLabel={`Follow brand: ${email.from || email.domain}`}
+      kind="outline"
+      size="row"
+      fields={{ domain: email.domain }}
+    />
+  ) : null
+  const help = !view.owner
+    ? 'Only the workspace owner can follow brands and create emails.'
+    : !nicheDesign && view.unread.includes('library')
+      ? 'We could not check your followed brands. Reopen Competitors in a minute.'
+      : usable
+        ? nicheDesign
+          ? null
+          : 'Choose a planned campaign next. GROS adapts this design to your brand.'
+        : email.source === 'import'
+          ? 'Manage your uploaded emails from Add your own email.'
+          : followed
+            ? null
+            : view.slotsLeft > 0
+              ? 'Follow this brand to use its email designs. Your collection updates automatically.'
+              : `You follow ${view.limit} brands. Stop one in Manage brands to follow another.`
+  return {
+    email,
+    date: arrived(email.at, timezone),
+    action,
+    help,
+    brandHref: email.domain
+      ? choose(view.selection, { brand: email.domain, q: undefined })
+      : null
+  }
+}

@@ -7,7 +7,7 @@ import {
   uploadJobs,
   uploadResult,
   uploadsWaiting
-} from '@/features/email-uploads/jobs'
+} from '@/features/competitors/email-uploads/jobs'
 import { logger } from '@/lib/logger'
 import { createServiceClient } from '@/lib/supabase/service'
 export const runtime = 'nodejs'

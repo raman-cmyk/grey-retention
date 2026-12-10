@@ -73,9 +73,17 @@ describe('the agent list (ADM-PROMPTS)', () => {
     expect(editableAgent('letter-writer')?.instructions).toContain(
       'personal email'
     )
-    expect(editableAgent('design-critic-email')?.instructions).toContain(
-      'whole email'
-    )
+    // Retired agents (the design studio, D28, and the old rewrite worker)
+    // never run, so they have no prompt to edit.
+    for (const retired of [
+      'art-director',
+      'section-designer',
+      'design-critic',
+      'design-critic-email',
+      'visual-inspector',
+      'email-rewriter'
+    ])
+      expect(agentEntry(retired)).toBeNull()
     expect(editableAgent('nobody')).toBeNull()
     for (const a of agentEntries.filter((e) => !e.locked)) {
       expect(a.instructions?.length).toBeGreaterThanOrEqual(20)

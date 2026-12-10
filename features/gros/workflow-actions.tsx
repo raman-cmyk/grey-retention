@@ -1,7 +1,7 @@
 'use client'
 import { ActionButton } from '@/components/gros/action'
-import { startPlan } from '@/features/strategy/actions'
-import { createEmail } from '@/features/email-build/actions'
+import { startPlan } from '@/features/plan/strategy/actions'
+import { createEmail } from '@/features/email/build/actions'
 import { GrosButton } from './gros-button'
 import type { RichAnswer } from './answer'
 

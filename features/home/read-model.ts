@@ -1,19 +1,19 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import { learnedRows } from '@/features/learned/read-model'
-import { offersPage } from '@/features/offers/data'
-import type { ManagedOffers } from '@/features/offers/source'
+import { learnedRows } from '@/features/learning/learned-read-model'
+import { offersPage } from '@/features/plan/offers/data'
+import type { ManagedOffers } from '@/features/plan/offers/source'
 import {
   resultsReadModel,
   type ResultLine
-} from '@/features/results/read-model'
+} from '@/features/klaviyo/results/read-model'
 import {
   latestPlanRun,
   storeToday,
   type EmailBuildView,
   type PlanRun
-} from '@/features/strategy/load'
+} from '@/features/plan/strategy/load'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 

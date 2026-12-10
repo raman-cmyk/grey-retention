@@ -4,7 +4,7 @@ vi.mock('./workflow-actions', () => ({ WorkflowActions: () => null }))
 import { AnswerBody } from './answer-body'
 import { answerPlainText, readAnswer } from './answer'
 import { workspaceAnswer, type AnswerContext } from './workspace-answer'
-import type { ResultLine } from '@/features/results/read-model'
+import type { ResultLine } from '@/features/klaviyo/results/read-model'
 
 afterEach(cleanup)
 const context: AnswerContext = {

@@ -1,18 +1,21 @@
 import 'server-only'
-import { createImageFetcher } from '@/features/inbox/image-fetch'
+import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
 import {
   liveSiteFetcher,
   maxPageBytes,
   siteFetchOptions,
   type SiteFetcher,
   type SitePageResult
-} from '@/features/onboarding/site/fetch'
-import { bareDomain, homeUrl } from '@/features/onboarding/site/fetch-hosts'
-import { readPage } from '@/features/onboarding/site/pages'
+} from '@/features/brand/onboarding/site/fetch'
+import {
+  bareDomain,
+  homeUrl
+} from '@/features/brand/onboarding/site/fetch-hosts'
+import { readPage } from '@/features/brand/onboarding/site/pages'
 import {
   privacyPolicyFromPage,
   storePolicyUrl
-} from '@/features/onboarding/site/privacy'
+} from '@/features/brand/onboarding/site/privacy'
 
 /** A fallback read must not hold the popup editor open behind a slow store. */
 export const privacyDiscoveryTimeoutMs = 3_000

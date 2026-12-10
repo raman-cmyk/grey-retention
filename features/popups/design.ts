@@ -1,4 +1,7 @@
-import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
+import {
+  clampTokens,
+  type SiteTokens
+} from '@/features/email/design-engine/tokens'
 import type { SlotValues } from './slots'
 
 /** Known brand rules override surface styling while the template owns layout. */

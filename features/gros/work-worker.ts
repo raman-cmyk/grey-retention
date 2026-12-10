@@ -11,11 +11,11 @@ import {
   resolveDraftReferences,
   type DraftStep
 } from '@/lib/providers/klaviyo/mcp-policy'
-import { SupabaseOfferSource } from '@/features/offers/source'
-import { ownStoreSource } from '@/features/onboarding/store-source'
-import { checkCopy } from '@/features/copy-qa/check'
-import { hardProblems } from '@/features/email-build/hard-checks'
-import { footerProblems } from '@/features/klaviyo-push/html'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
+import { checkCopy } from '@/features/email/copy-qa/check'
+import { hardProblems } from '@/features/email/build/hard-checks'
+import { footerProblems } from '@/features/klaviyo/push/html'
 import type { KlaviyoMcpClient } from '@/lib/providers/klaviyo/mcp'
 
 export const draftCreationEnabled = () =>

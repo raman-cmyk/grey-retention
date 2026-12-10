@@ -25,7 +25,7 @@ vi.mock('../application/request-context', () => ({
   resolveRequestContext: () => resolveRequestContext()
 }))
 
-vi.mock('@/features/onboarding/landing', () => ({
+vi.mock('@/features/brand/onboarding/landing', () => ({
   setupLanding: (context: unknown) => setupLanding(context)
 }))
 
@@ -39,10 +39,7 @@ const form = (next?: string) => {
   if (next !== undefined) data.set('next', next)
   return data
 }
-const landsOn = async (
-  surface: 'client' | 'admin' | 'designer',
-  data: FormData
-) => {
+const landsOn = async (surface: 'client' | 'admin', data: FormData) => {
   try {
     await signIn(surface, idle, data)
   } catch (error) {
@@ -78,8 +75,8 @@ describe('signing in after the session ran out', () => {
     expect(await landsOn('client', form('https://evil.example/'))).toBe('/home')
     expect(await landsOn('client', form('/admin/clients'))).toBe('/home')
     expect(await landsOn('admin', form('/plan'))).toBe('/admin/dashboard')
-    expect(await landsOn('designer', form('//evil.example'))).toBe(
-      '/designer/dashboard'
+    expect(await landsOn('admin', form('//evil.example'))).toBe(
+      '/admin/dashboard'
     )
   })
 
@@ -107,7 +104,6 @@ describe('signing in after the session ran out', () => {
     expect(rpc).toHaveBeenCalledWith('accept_platform_admin_invite')
     rpc.mockClear()
     await landsOn('client', form())
-    await landsOn('designer', form())
     expect(rpc).not.toHaveBeenCalled()
     // A failed accept leaves the sign-in as it was.
     rpc.mockRejectedValue(new Error('offline'))

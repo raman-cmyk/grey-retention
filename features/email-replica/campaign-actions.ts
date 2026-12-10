@@ -6,8 +6,8 @@ import { resolveRequestContext } from '@/features/auth/application/request-conte
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
-import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
 import {
   campaignEditSchema,

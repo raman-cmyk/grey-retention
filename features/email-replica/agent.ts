@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import type { AiImage } from '@/lib/providers/contracts'
-import type { Store } from '@/features/email-build/ports'
-import { sectionEmail } from '@/features/inbox/sections'
+import type { Store } from '@/features/email/build/ports'
+import { sectionEmail } from '@/features/competitors/inbox/sections'
 import type { ReferenceSectionBlueprint } from './section-blueprint'
 import type { RenderedLayout } from './rendered-fidelity'
 import {

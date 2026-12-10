@@ -1,6 +1,6 @@
 import { accountSteps } from '@/components/auth/auth-feedback'
 import { LoadingSignal } from '@/components/gros/loading-signal'
-import { SetupFrame } from '@/features/onboarding/setup-frame'
+import { SetupFrame } from '@/features/brand/onboarding/setup-frame'
 
 export default function WorkspaceLoading() {
   return (

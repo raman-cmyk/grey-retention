@@ -92,7 +92,7 @@ describe('design tokens', () => {
   )
 
   it('documents the pairings that are too weak for small text', () => {
-    // These are the reasons behind the usage limits in docs/DESIGN.md.
+    // These are the reasons behind the usage limits in docs/archive/DESIGN.md.
     expect(
       contrastRatio(colorThemes.light['ink-subtle'], colorThemes.light.canvas)
     ).toBeLessThan(4.5)

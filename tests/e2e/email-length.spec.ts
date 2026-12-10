@@ -1,16 +1,19 @@
 import { expect, test, type Page } from '@playwright/test'
-import { blockTypes, type Block } from '../../features/blocks/catalog'
+import { blockTypes, type Block } from '../../features/email/blocks/catalog'
 import {
   blockHeight,
   blockHeights,
   heroButtonRow
-} from '../../features/blocks/heights'
-import { blockPreviewDocument, renderEmail } from '../../features/blocks/render'
-import { sampleBlocks, sampleBrand } from '../../features/blocks/samples'
-import { goldenBriefs } from '../../features/email-build/golden/briefs'
-import { runGolden } from '../../features/email-build/golden/run'
-import { sectionsHeight } from '../../features/email-build/sections'
-import { memoryFallbackLog } from '../../features/fallback/log'
+} from '../../features/email/blocks/heights'
+import {
+  blockPreviewDocument,
+  renderEmail
+} from '../../features/email/blocks/render'
+import { sampleBlocks, sampleBrand } from '../../features/email/blocks/samples'
+import { goldenBriefs } from '../../features/email/build/golden/briefs'
+import { runGolden } from '../../features/email/build/golden/run'
+import { sectionsHeight } from '../../features/email/build/sections'
+import { memoryFallbackLog } from '../../features/email/fallback/log'
 
 // DST-007: how tall the blocks really are, at 600 wide in a desktop
 // window (700: the email's phone layout starts under 620), measured in

@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-vi.mock('@/features/connections/mcp-actions', () => ({
+vi.mock('@/features/klaviyo/connections/mcp-actions', () => ({
   disconnectKlaviyoMcp: vi.fn()
 }))
 import { KlaviyoMcpCard } from './klaviyo-mcp-card'

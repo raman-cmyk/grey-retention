@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { validateDesignBytes } from '@/features/designers/uploads'
+import { validateDesignBytes } from '@/features/brand/assets/image-bytes'
 
 export const attachmentAccept =
   '.png,.jpg,.jpeg,.webp,.pdf,.csv,.tsv,.txt,.md,.json,.html'

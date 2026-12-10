@@ -20,8 +20,8 @@ import {
   type PopupStats
 } from './data'
 import type { GalleryItem, PopupRow } from './gallery'
-import { readPhotoLibrary } from '@/features/onboarding/photo-library'
-import { brandFonts } from '@/features/onboarding/brand-fonts'
+import { readPhotoLibrary } from '@/features/brand/onboarding/photo-library'
+import { brandFonts } from '@/features/brand/onboarding/brand-fonts'
 
 /**
  * POP-001: what the Popups pages show, read with the member's own client

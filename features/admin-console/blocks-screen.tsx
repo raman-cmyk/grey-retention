@@ -1,13 +1,16 @@
 import type { Route } from 'next'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
-import { BlockPreview } from '@/features/block-library/block-preview'
+import { BlockPreview } from '@/features/email/block-library/block-preview'
 import { Search } from 'lucide-react'
-import { CrawlControls } from '@/features/block-library/crawl-controls'
+import { CrawlControls } from '@/features/email/block-library/crawl-controls'
 import { moveBlockCategory } from './block-category-action'
 import { TextAreaField } from '@/features/admin/fields'
-import { blockCatalog } from '@/features/blocks/catalog'
-import { blockKinds, type BlockKind } from '@/features/design-engine/blocks'
+import { blockCatalog } from '@/features/email/blocks/catalog'
+import {
+  blockKinds,
+  type BlockKind
+} from '@/features/email/design-engine/blocks'
 import { retireBlock } from './actions'
 import type { AdminBlock, BlockLibraryView, BlockState } from './blocks-read'
 import { ClosedForm, NotOpened, day } from './ui'

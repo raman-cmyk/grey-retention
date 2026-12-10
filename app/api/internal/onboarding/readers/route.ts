@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { cronAuthorized } from '@/features/cron/gate'
-import { runSourceReadings } from '@/features/onboarding/readers'
-import { queueBrandRefresh } from '@/features/onboarding/refresh'
+import { runSourceReadings } from '@/features/brand/onboarding/readers'
+import { queueBrandRefresh } from '@/features/brand/onboarding/refresh'
 import {
   booksNeedingStrategy,
   strategistReady
-} from '@/features/onboarding/strategist-run'
+} from '@/features/brand/onboarding/strategist-run'
 import { createServiceClient } from '@/lib/supabase/service'
 export const runtime = 'nodejs'
 export const maxDuration = 60

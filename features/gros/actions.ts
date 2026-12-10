@@ -21,14 +21,9 @@ const schema = z.discriminatedUnion('kind', [
     chat: z.uuid(),
     campaign: z.uuid(),
     question: z.string().trim().min(1).max(5000),
-    intent: z.enum([
-      'explain',
-      'edit_goal',
-      'select_reference',
-      'schedule',
-      'cancel',
-      'request_assignment'
-    ]),
+    // Scheduling, cancelling and designer assignments are retired (D3, D17):
+    // the owner schedules in Klaviyo, and their jobs no longer run.
+    intent: z.enum(['explain', 'edit_goal', 'select_reference']),
     value: z.string().max(5000)
   }),
   z.object({
@@ -94,7 +89,6 @@ export async function grosAction(
     if (r?.error) throw r.error
     revalidatePath('/gros')
     revalidatePath('/home')
-    revalidatePath('/campaigns', 'layout')
     revalidatePath('/plan')
   } catch (e) {
     const x = e as { code?: string; message?: string }

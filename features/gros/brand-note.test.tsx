@@ -2,7 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const data = vi.hoisted(() => ({ brandGuard: vi.fn() }))
-vi.mock('@/features/brand-profile/data', () => data)
+vi.mock('@/features/brand/profile/data', () => data)
 
 import { BrandNote } from './brand-note'
 

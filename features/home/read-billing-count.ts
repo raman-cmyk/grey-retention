@@ -2,7 +2,10 @@
 
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { klaviyoMode, revisionOk } from '@/features/connections/live-klaviyo'
+import {
+  klaviyoMode,
+  revisionOk
+} from '@/features/klaviyo/connections/live-klaviyo'
 import { getServerEnvironment } from '@/lib/env/server'
 import { klaviyoClient } from '@/lib/providers/klaviyo/client'
 import { createClient } from '@/lib/supabase/server'

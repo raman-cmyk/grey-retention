@@ -1,5 +1,5 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
-import type { CatalogProduct } from '@/features/assembly/inputs'
+import type { CatalogProduct } from '@/features/email/assembly/inputs'
 
 type LinkCatalog = {
   brand: { site: string; name?: string; logo?: string; logoOnDark?: string }

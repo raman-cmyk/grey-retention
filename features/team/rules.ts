@@ -3,7 +3,7 @@ import { z } from 'zod'
 /**
  * Team roles. The database keeps 'admin'; the page calls it **Manager** so
  * it never clashes with the platform admins who review designs
- * (OWNER_JOURNEYS §18 decision 17).
+ * (docs/archive/OWNER_JOURNEYS.md §18 decision 17).
  */
 export type TeamRole = 'owner' | 'admin' | 'staff'
 export type AssignableRole = Exclude<TeamRole, 'owner'>

@@ -1,5 +1,8 @@
 import type { Route } from 'next'
-import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
+import {
+  clampTokens,
+  type SiteTokens
+} from '@/features/email/design-engine/tokens'
 import type { CompiledTemplate } from './compile'
 import {
   cleanOrigin,

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { AgentDefinition } from '@/features/agents/runtime'
-import { clampTokens } from '@/features/design-engine/tokens'
+import { clampTokens } from '@/features/email/design-engine/tokens'
 import { parseContent, type PopupContent } from './content'
 import { slotDefaults, type SlotKey } from './slots'
 

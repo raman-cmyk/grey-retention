@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 import { createServiceClient } from '@/lib/supabase/service'
 import {
   fileRpc,

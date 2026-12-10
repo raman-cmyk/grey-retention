@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const made = vi.hoisted(() => [] as unknown[])
 const http = vi.hoisted(() => vi.fn())
-vi.mock('@/features/inbox/image-fetch', () => ({
+vi.mock('@/features/competitors/inbox/image-fetch', () => ({
   createImageFetcher: (options: unknown) => {
     made.push(options)
     return { fetch: http }
@@ -14,7 +14,7 @@ import {
   maxPageBytes,
   type SitePageResult,
   type siteFetchOptions
-} from '@/features/onboarding/site/fetch'
+} from '@/features/brand/onboarding/site/fetch'
 import {
   createPrivacyDiscovery,
   maxPrivacyDiscoveryEntries,

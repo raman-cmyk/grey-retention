@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { cronAuthorized } from '@/features/cron/gate'
-import { runBreakdowns } from '@/features/inspiration/breakdown-run'
+import { runBreakdowns } from '@/features/competitors/inspiration/breakdown-run'
 import { createServiceClient } from '@/lib/supabase/service'
 export const runtime = 'nodejs'
 export const maxDuration = 60

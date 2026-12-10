@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const refresh = vi.hoisted(() => vi.fn())
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
-vi.mock('@/features/inspiration/follow-form', () => ({
+vi.mock('@/features/competitors/inspiration/follow-form', () => ({
   FollowForm: () => <div>Follow website form</div>
 }))
 import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'

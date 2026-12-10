@@ -18,7 +18,7 @@ vi.mock('./agents', () => ({ editableAgent: () => null }))
 vi.mock('./tiers', () => ({ tierModels: () => [] }))
 
 import { savePlan, setStoreBilling, setStorePlan } from './actions'
-import { planStop } from '@/features/email-build/plan-stop'
+import { planStop } from '@/features/email/build/plan-stop'
 
 const store = '00000000-0000-4000-8000-000000000102'
 const plan = '00000000-0000-4000-8000-0000000000d1'

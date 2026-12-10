@@ -10,8 +10,11 @@ import {
   fileRpc,
   storedFileSchema
 } from '@/features/gros/file-store'
-import { maxSections, sectionEmail } from '@/features/inbox/sections'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import {
+  maxSections,
+  sectionEmail
+} from '@/features/competitors/inbox/sections'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 import { captureDesign, type CaptureDesign } from './capture'
 import type { ReplicaRequest } from './contracts'
 import {

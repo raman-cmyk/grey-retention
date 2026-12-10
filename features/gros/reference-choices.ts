@@ -2,7 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { readPages } from '@/lib/db/read-pages'
-import { storedBreakdown } from '@/features/inspiration/breakdown'
+import { storedBreakdown } from '@/features/competitors/inspiration/breakdown'
 import type { BrandBreakdownRow } from './inspiration-result'
 
 export async function conversationReferenceChoices(

@@ -9,7 +9,7 @@ import {
 import {
   enabledWorkspaces,
   rewriteSetup
-} from '@/features/email-generation/config'
+} from '@/features/email/generation/config'
 import { aiSetup } from './setup'
 import {
   deprecationPages,

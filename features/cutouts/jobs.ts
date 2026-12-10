@@ -3,8 +3,11 @@ import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { logger } from '@/lib/logger'
-import { readPhotoLibrary } from '@/features/onboarding/photo-library'
-import { emailPhotoUrl, photoKey } from '@/features/onboarding/site/photos'
+import { readPhotoLibrary } from '@/features/brand/onboarding/photo-library'
+import {
+  emailPhotoUrl,
+  photoKey
+} from '@/features/brand/onboarding/site/photos'
 import { cutoutBucket, cutouts } from './store'
 
 /**

@@ -4,61 +4,52 @@ import { popupDisplayAgent } from '@/features/popups/display-agent'
 import { popupEditorAgent } from '@/features/popups/edit-agent'
 import type { AiPurpose } from '@/lib/providers/gemini-pricing'
 import type { AgentDefinition } from '@/features/agents/runtime'
-import { contentLockerAgent } from '@/features/email-build/content'
-import { visualInspectorAgent } from '@/features/email-build/design'
+import { contentLockerAgent } from '@/features/email/build/content'
 import {
   brandInspectorAgent,
   emailInspectorAgent
-} from '@/features/email-build/inspect'
-import { sectionPlannerAgent } from '@/features/email-build/sections'
-import { copywriterVersion } from '@/features/email-build/copywriter'
-import { copywriterInstructions } from '@/features/assembly/assemble'
+} from '@/features/email/build/inspect'
+import { sectionPlannerAgent } from '@/features/email/build/sections'
+import { copywriterVersion } from '@/features/email/build/copywriter'
+import { copywriterInstructions } from '@/features/email/assembly/assemble'
 import {
   fixedCopywriterInstructions,
   fixedCopywriterVersion
-} from '@/features/assembly/modes'
+} from '@/features/email/assembly/modes'
 import {
   labelInstructions,
   labelPromptVersion
-} from '@/features/blocks/labeller'
+} from '@/features/email/blocks/labeller'
 import {
   breakdownInstructions,
   breakdownPromptVersion
-} from '@/features/inspiration/breakdown'
-import {
-  rewriteInstructions,
-  rewritePromptVersion
-} from '@/features/email-generation/prompt'
+} from '@/features/competitors/inspiration/breakdown'
 import {
   replicaAgent,
   replicaRepairAgent
 } from '@/features/email-replica/agent'
 import { promptGuides, type PromptGuide } from './prompt-guides'
 import { grosAgent } from '@/features/gros/agent'
-import { emailClassifier } from '@/features/intelligence/classifier'
-import { variantMaker } from '@/features/intelligence/maker'
-import { sectionTagger } from '@/features/intelligence/tagger'
+import { emailClassifier } from '@/features/competitors/intelligence/classifier'
+import { variantMaker } from '@/features/competitors/intelligence/maker'
+import { sectionTagger } from '@/features/competitors/intelligence/tagger'
 import {
   letterWriterVersion,
   letterInstructions
-} from '@/features/letter/writer'
-import { adsAnalyst } from '@/features/onboarding/ads/analyst'
-import { catalogAnalyst } from '@/features/onboarding/catalog/analyst'
-import { historian } from '@/features/onboarding/history/historian'
-import { reviewsReader } from '@/features/onboarding/reviews/reader'
-import { siteReader } from '@/features/onboarding/site/reader'
-import { strategistAgent } from '@/features/onboarding/strategist'
-import { competitorMapperAgent } from '@/features/strategy/competitors'
+} from '@/features/email/letter/writer'
+import { adsAnalyst } from '@/features/brand/onboarding/ads/analyst'
+import { catalogAnalyst } from '@/features/brand/onboarding/catalog/analyst'
+import { historian } from '@/features/brand/onboarding/history/historian'
+import { reviewsReader } from '@/features/brand/onboarding/reviews/reader'
+import { siteReader } from '@/features/brand/onboarding/site/reader'
+import { strategistAgent } from '@/features/brand/onboarding/strategist'
+import { competitorMapperAgent } from '@/features/plan/strategy/competitors'
 import {
   briefWriterAgent,
   calendarPlannerAgent,
   strategyCriticAgent
-} from '@/features/strategy/plan'
-import { brandPulseAgent } from '@/features/strategy/pulse'
-import { designCriticAgent } from '@/features/studio/critic'
-import { sectionDesignerAgent } from '@/features/studio/designer'
-import { emailCriticAgent } from '@/features/studio/email-critic'
-import { artDirectorAgent } from '@/features/studio/storyboard'
+} from '@/features/plan/strategy/plan'
+import { brandPulseAgent } from '@/features/plan/strategy/pulse'
 
 /**
  * ADM-PROMPTS: every GROS agent the admin can see, in the order the work
@@ -276,39 +267,9 @@ const entries: AgentEntry[] = [
     'Fixes the message before design starts.',
     'Building an email'
   ),
-  from(
-    d(artDirectorAgent),
-    'Art director',
-    'Plans the pictures for the email.',
-    'Building an email'
-  ),
-  from(
-    d(sectionDesignerAgent),
-    'Section designer',
-    'Designs each block.',
-    'Building an email'
-  ),
-  from(
-    d(designCriticAgent),
-    'Design critic',
-    'Judges each designed block.',
-    'Building an email'
-  ),
-  {
-    ...from(
-      d(emailCriticAgent),
-      'Design critic (whole email)',
-      'Judges the finished email on desktop and phone.',
-      'Building an email'
-    ),
-    key: 'design-critic-email'
-  },
-  from(
-    d(visualInspectorAgent),
-    'Visual inspector',
-    'Checks pictures and layout for faults.',
-    'Building an email'
-  ),
+  // The design studio's art director, section designer, design critics
+  // and the Visual inspector of its pictures are retired (D28): they no
+  // longer run, so they have no prompt to edit.
   from(
     d(brandInspectorAgent),
     'Brand inspector',
@@ -364,17 +325,6 @@ const entries: AgentEntry[] = [
     codeVersion: breakdownPromptVersion,
     purpose: 'review',
     instructions: breakdownInstructions,
-    locked: null,
-    tierFixed: true
-  },
-  {
-    key: 'email-rewriter',
-    label: 'Email rewriter',
-    does: 'Rewrites a pasted email for the owner’s brand.',
-    stage: 'Building an email',
-    codeVersion: rewritePromptVersion,
-    purpose: 'copy',
-    instructions: rewriteInstructions,
     locked: null,
     tierFixed: true
   }

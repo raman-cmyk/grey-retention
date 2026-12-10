@@ -22,10 +22,10 @@ vi.mock('@/features/ai/setup', () => ({
 }))
 vi.mock('@/features/agents/runtime', () => ({ runAgent: m.run }))
 vi.mock('./data', () => ({ readBrandPopup: m.read, readBrandInputs: m.brand }))
-vi.mock('@/features/onboarding/photo-library', () => ({
+vi.mock('@/features/brand/onboarding/photo-library', () => ({
   readPhotoLibrary: async () => []
 }))
-vi.mock('@/features/onboarding/brand-fonts', () => ({
+vi.mock('@/features/brand/onboarding/brand-fonts', () => ({
   brandFonts: async () => []
 }))
 import { editPopup } from './edit-action'

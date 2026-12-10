@@ -1,5 +1,5 @@
 /**
- * Grey Retention design tokens (docs/DESIGN.md).
+ * Grey Retention design tokens (docs/archive/DESIGN.md).
  *
  * `app/styles/tokens.css` publishes the same values as `--gr-*` CSS custom
  * properties; `tokens.test.ts` keeps both files identical and checks every
@@ -120,7 +120,7 @@ export const scaleTokens = {
   'weight-ui-strong': '500',
   'tracking-display': '-0.03em',
   'tracking-label': '0.08em',
-  // §0 layout facts (docs/UI_REBUILD_SPEC.md) win over the editorial scale.
+  // §0 layout facts (docs/archive/UI_REBUILD_SPEC.md) win over the editorial scale.
   'text-label': '0.6875rem',
   'text-small': '0.875rem',
   'text-body': '1.0625rem',
