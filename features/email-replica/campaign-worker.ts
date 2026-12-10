@@ -29,7 +29,12 @@ import { runCampaignReplica } from './run'
 import { captureDesign, type CaptureDesign } from './capture'
 import { schedulePreflight } from './campaign-checks'
 import { replicaAgent, replicaRepairAgent } from './agent'
-import { replicaProviderEnv, replicaProviderCall } from './provider'
+import {
+  replicaProviderEnv,
+  replicaProviderCall,
+  replicaRepairNeedsVisuals
+} from './provider'
+import { renderedFidelityIssues } from './rendered-fidelity'
 
 export async function runReferenceCampaign(
   db: CampaignDb,
@@ -107,8 +112,10 @@ export async function runReferenceCampaign(
         return
       }
       const correction = !!progress.candidate
+      const textCorrection =
+        correction && !replicaRepairNeedsVisuals(progress.issues)
       const purpose = (correction ? replicaRepairAgent : replicaAgent).purpose
-      const env = replicaProviderEnv(purpose, correction)
+      const env = replicaProviderEnv(purpose, textCorrection)
       const setup = aiSetup(purpose, env)
       if (!setup.ready || setup.provider === 'fake')
         throw new Error(
@@ -143,7 +150,7 @@ export async function runReferenceCampaign(
         },
         {
           ai: (call) =>
-            runAi(replicaProviderCall(call, correction, setup.provider), {
+            runAi(replicaProviderCall(call, textCorrection, setup.provider), {
               ledger,
               env,
               // Full email generation/repair can exceed chat's timeout.
@@ -210,7 +217,9 @@ export async function runReferenceCampaign(
         )
         return
       }
-      cp.replica = null
+      // Retain the candidate until the independent render inspector accepts it.
+      cp.replica = result.progress ?? null
+      cp.limitations = result.limitations
       await save(
         {
           state: 'rendering',
@@ -228,10 +237,77 @@ export async function runReferenceCampaign(
       const capture = deps.capture ?? captureDesign
       const desktop = await capture(html)
       const phone = await capture(html, 375)
+      const progress = replicaCheckpointSchema.safeParse(cp.replica)
+      // A render retry may clear its checkpoint. The cached reference remains
+      // authoritative, so a failed measured design cannot become unscored.
+      const cached = await db.storage
+        .from('reference-campaigns')
+        .download(`${row.tenant_id}/${row.id}/source.json`)
+      if (cached.error || !cached.data)
+        throw new Error(
+          'The captured reference could not be read for layout checks. Retry the render.'
+        )
+      const source = JSON.parse(await cached.data.text()) as ReplicaSource
+      if (
+        progress.success &&
+        progress.data.digest &&
+        source.digest !== progress.data.digest
+      )
+        throw new Error(
+          'The reference changed before layout inspection. Reopen this design.'
+        )
+      if (source.layout) {
+        const issues = renderedFidelityIssues(source.layout, desktop, phone)
+        cp.quality = {
+          method: 'rendered-geometry-v1',
+          state: issues.length ? 'needs_correction' : 'passed',
+          issues,
+          desktopWidth: desktop.width,
+          phoneWidth: phone.width
+        }
+        if (issues.length) {
+          if (
+            progress.success &&
+            progress.data.candidate &&
+            progress.data.attempt === 0
+          ) {
+            cp.replica = {
+              ...progress.data,
+              attempt: 1,
+              inFlight: false,
+              issues: issues.slice(0, 20).map((issue) => issue.slice(0, 300))
+            }
+            await save(
+              {
+                state: 'repairing',
+                draft: null,
+                image_path: null,
+                phone_path: null,
+                progress:
+                  'Correcting sections after desktop and phone layout checks'
+              },
+              true
+            )
+            return
+          }
+          throw new Error(
+            'The design still differs from the reference layout after its correction pass. ' +
+              issues.slice(0, 2).join(' ')
+          )
+        }
+      } else {
+        // Only sources actually captured before the inspector are unscored.
+        cp.quality = {
+          method: 'rendered-geometry-v1',
+          state: 'unscored',
+          reason: 'This older reference capture has no section measurements.'
+        }
+      }
       if (phone.width > 390)
         throw new Error(
           'The design overflows the phone preview. Try rebuilding this design.'
         )
+      cp.replica = null
       const image = await storeCampaignFile(
         db,
         row,

@@ -36,6 +36,7 @@ const base: ReferenceCampaignView = {
     image: 'https://images.example/reference.jpg'
   },
   image: 'https://images.example/design.jpg',
+  linkContexts: { 'https://brand.example/p': ['Shop essentials'] },
   phone: 'https://images.example/phone.jpg',
   audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }],
   ready: true,
@@ -128,9 +129,12 @@ describe('dedicated reference campaign modal', () => {
       target: { value: 'A complementary preview' }
     })
     fireEvent.click(screen.getByText('Links attached'))
-    fireEvent.change(screen.getByLabelText('Link 1'), {
-      target: { value: 'https://brand.example/new' }
-    })
+    fireEvent.change(
+      screen.getByLabelText('Shop essentials', { exact: true }),
+      {
+        target: { value: 'https://brand.example/new' }
+      }
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     await screen.findByText('Draft saved')
     const writes = m.fetch.mock.calls
@@ -205,6 +209,73 @@ describe('dedicated reference campaign modal', () => {
       .filter((c) => c.op === 'start')
     expect(starts).toHaveLength(2)
     expect(starts[0].input.request).toBe(starts[1].input.request)
+  })
+  it('reviews real HTML at desktop and phone widths with labelled destinations outside the sandbox', async () => {
+    saved = {
+      ...saved,
+      html: '<!doctype html><html><body><h1>Our essentials</h1><a>Shop essentials</a></body></html>'
+    }
+    open()
+    const preview = await screen.findByTitle('Your email HTML')
+    expect(preview).toHaveAttribute('sandbox', '')
+    expect(preview).toHaveAttribute('referrerpolicy', 'no-referrer')
+    expect(preview).toHaveAttribute('srcdoc', saved.html)
+    expect(preview).toHaveStyle({ width: '600px' })
+    expect(screen.queryByAltText('Your rendered brand email design')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Phone preview' }))
+    expect(screen.getByTitle('Your phone email HTML')).toHaveStyle({
+      width: '375px'
+    })
+    fireEvent.click(screen.getByText('Links attached'))
+    const destination = screen.getByRole('link', {
+      name: 'Open Shop essentials'
+    })
+    expect(destination).toHaveAttribute('href', 'https://brand.example/p')
+    expect(destination).toHaveAttribute('rel', 'noopener noreferrer')
+    fireEvent.change(
+      screen.getByLabelText('Shop essentials', { exact: true }),
+      {
+        target: { value: 'https://www.brand.example/new' }
+      }
+    )
+    expect(
+      screen.getByRole('link', { name: 'Open Shop essentials' })
+    ).toHaveAttribute('href', 'https://www.brand.example/new')
+  })
+  it.each([
+    'https://foreign.example/product',
+    'javascript:alert(1)',
+    'https://name:pass@brand.example/p',
+    'https://brand.example:444/p'
+  ])(
+    'does not expose typed unsafe or foreign destination %s as a review link',
+    async (url) => {
+      open()
+      await screen.findByAltText('Your rendered brand email design')
+      fireEvent.click(screen.getByText('Links attached'))
+      fireEvent.change(
+        screen.getByLabelText('Shop essentials', { exact: true }),
+        {
+          target: { value: url }
+        }
+      )
+      expect(
+        screen.queryByRole('link', { name: 'Open Shop essentials' })
+      ).toBeNull()
+    }
+  )
+  it('keeps destination fields locked while delivery confirmation is pending', async () => {
+    saved = {
+      ...saved,
+      state: 'scheduling',
+      progress: 'Waiting for confirmation'
+    }
+    open()
+    await screen.findByText('Waiting for confirmation')
+    fireEvent.click(screen.getByText('Links attached'))
+    expect(
+      screen.getByLabelText('Shop essentials', { exact: true })
+    ).toBeDisabled()
   })
   it('does not report a schedule as complete while Klaviyo confirmation is pending', async () => {
     saved = {

@@ -10,16 +10,26 @@ import {
   fileRpc,
   storedFileSchema
 } from '@/features/gros/file-store'
-import { sectionEmail } from '@/features/inbox/sections'
+import { maxSections, sectionEmail } from '@/features/inbox/sections'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 import { captureDesign, type CaptureDesign } from './capture'
 import type { ReplicaRequest } from './contracts'
+import {
+  referenceSectionBlueprint,
+  type ReferenceSectionBlueprint
+} from './section-blueprint'
+import type { RenderedLayout } from './rendered-fidelity'
 
 type Db = SupabaseClient<Database>
 export class ReplicaSourceError extends Error {}
 export type ReplicaSource = {
   html: string | null
-  sections: { ordinal: number; html: string }[]
+  sections: {
+    ordinal: number
+    html: string
+    blueprint?: ReferenceSectionBlueprint
+  }[]
+  layout?: RenderedLayout
   images: AiImage[]
   visualMap: string[]
   names: string[]
@@ -32,7 +42,12 @@ export function visibleReferenceHtml(html: string) {
   const doc = parse(originalPreviewHtml(html))
   const walk = (parent: T.ParentNode) => {
     parent.childNodes = parent.childNodes.filter((n) => {
-      if (!('tagName' in n) || n.tagName !== 'img') return true
+      if (!('tagName' in n)) return true
+      // Source markup cannot impersonate our later measurement boundaries.
+      n.attrs = n.attrs.filter(
+        (a) => !['data-gr-section', 'data-replica-section'].includes(a.name)
+      )
+      if (n.tagName !== 'img') return true
       const dimension = (key: string) => {
         const v = n.attrs.find((a) => a.name === key)?.value
         return v && /^\d+$/.test(v) ? Number(v) : null
@@ -57,9 +72,27 @@ export async function sourceFromHtml(
     throw new ReplicaSourceError(
       'This reference exceeds the full-design capture limit. Choose another design.'
     )
-  const sections = sectionEmail(safe).sections.map(({ ordinal, html }) => ({
+  const sectioned = sectionEmail(safe)
+  // Classification is capped; a replica must not silently omit its source end.
+  if (sectioned.sections.length === maxSections) {
+    let end = 0
+    for (const section of sectioned.sections) {
+      const start = safe.indexOf(section.html, end)
+      if (start < 0)
+        throw new ReplicaSourceError(
+          'This reference has too many sections to preserve completely. Choose a shorter design.'
+        )
+      end = start + section.html.length
+    }
+    if (sectionEmail(safe.slice(end)).sections.length)
+      throw new ReplicaSourceError(
+        'This reference has more than 40 sections. Choose a shorter design so no section is omitted.'
+      )
+  }
+  let sections = sectioned.sections.map(({ ordinal, html }) => ({
     ordinal,
-    html
+    html,
+    blueprint: referenceSectionBlueprint(html)
   }))
   if (!sections.length)
     throw new ReplicaSourceError(
@@ -69,7 +102,7 @@ export async function sourceFromHtml(
   // sliced art regardless of how many individual pictures the email contains.
   let shot
   try {
-    shot = await capture(safe)
+    shot = await capture(sectioned.markedHtml)
   } catch (error) {
     throw new ReplicaSourceError(
       error instanceof Error
@@ -77,6 +110,39 @@ export async function sourceFromHtml(
         : 'The reference could not be captured. Retry the capture.'
     )
   }
+  // A new capture must not masquerade as legacy unmeasured saved input.
+  if (!shot.sections?.length)
+    throw new ReplicaSourceError(
+      'The reference has no measurable visible sections. Retry its capture or choose another design.'
+    )
+  const expected = new Set(sections.map((s) => s.ordinal))
+  const measured = new Set(shot.sections.map((s) => s.ordinal))
+  const hidden = new Set(shot.hiddenSections ?? [])
+  if (
+    !Number.isFinite(shot.width) ||
+    !Number.isFinite(shot.height) ||
+    shot.width <= 0 ||
+    shot.height <= 0 ||
+    measured.size !== shot.sections.length ||
+    shot.sections.some(
+      (s) =>
+        !expected.has(s.ordinal) ||
+        hidden.has(s.ordinal) ||
+        ![s.x, s.y, s.width, s.height].every(Number.isFinite) ||
+        s.width <= 0 ||
+        s.height <= 0
+    ) ||
+    [...hidden].some((ordinal) => !expected.has(ordinal)) ||
+    sections.some((s) => !measured.has(s.ordinal) && !hidden.has(s.ordinal))
+  )
+    throw new ReplicaSourceError(
+      'Some reference sections could not be measured completely. Retry its capture before building this design.'
+    )
+  const top = new Map(shot.sections.map((s) => [s.ordinal, s.y]))
+  // Drop only CSS-hidden alternates proven by the browser; retain ordinals.
+  sections = sections
+    .filter((s) => !hidden.has(s.ordinal))
+    .sort((a, b) => top.get(a.ordinal)! - top.get(b.ordinal)!)
   const images: AiImage[] = [
     {
       mediaType: 'image/jpeg',
@@ -91,6 +157,13 @@ export async function sourceFromHtml(
   return {
     html: safe,
     sections,
+    layout: {
+      width: shot.width,
+      height: shot.height,
+      sections: shot.sections,
+      overflow: shot.overflow,
+      ...(shot.hiddenSections ? { hiddenSections: shot.hiddenSections } : {})
+    },
     images,
     visualMap,
     ...meta,

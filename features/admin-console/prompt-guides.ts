@@ -145,24 +145,24 @@ export const promptGuides: Record<string, PromptGuide> = {
   'reference-email-replicator': guide(
     'When the dedicated Use this design campaign modal starts a reference-led build, Ask GROS requests a replica, or its candidate needs repair.',
     [
-      'Automatically captured full reference, original HTML and section order',
-      'Own-brand identity, catalog photos, fonts and verified facts',
+      'Automatically captured full reference and ordered structural section blueprints',
+      'Own-brand identity, catalog photos, fonts, design preferences, tokens, owner examples and verified facts',
       'Approved offers, owner brief and repair findings'
     ],
     'Subject, preview text, complete email sections and honest limitations. The campaign modal saves checked HTML directly as an email artifact; it does not use the smaller chat-proposal envelope. Responses are bounded to 48 KB and compiled drafts to 60 KB, with one repair for an oversized compiled draft.',
-    'The runtime adds the real brand book and relevant learned rules. The dedicated campaign job permits at most four minutes per model step without changing model, token or spend caps. Confirmed model-overload responses retry at most twice with saved backoff and a fresh budget reservation each time. Lost replies stay paused until an explicit owner retry; the full reference is reused. The compiler validates assets, links, facts, responsive HTML and legal-footer handling; no prompt edit bypasses those checks.',
+    'The runtime adds the real brand book and learned rules. Complete redacted blueprints preserve every section beyond the raw-HTML excerpt; duplicate archived HTML is omitted when those blueprints are complete. The result is live HTML rendered by a browser, with no image-generation request. A fingerprint prevents corrections from mixing changed brand DNA, catalog, offers or brand-book data with an older candidate. The dedicated campaign job permits at most four minutes per model step without changing model, token or spend caps. Confirmed model-overload responses retry at most twice with saved backoff and a fresh budget reservation each time. Lost replies stay paused until an explicit owner retry. Code checks section structure, assets, product destinations, facts, responsive HTML and legal-footer handling; no prompt edit bypasses those checks.',
     'features/email-replica/agent.ts',
     'features/email-replica/run.ts'
   ),
   'reference-email-repair': guide(
     'After the reference designer saves a candidate that needs its one correction pass.',
     [
-      'Saved complete candidate and validation findings',
-      'Reference screenshot and original section order',
+      'Affected saved candidate sections and validation findings; the complete candidate for global findings',
+      'Original section order and redacted structural blueprints; the source screenshot only for geometry findings',
       'Current brand assets, exact links, palette, fonts, catalog facts and offers'
     ],
-    'A complete corrected email artifact, preserving every section and all already-correct layout details.',
-    'Uses the configured copy/edit model rather than asking the planning model to reverse-engineer the email again. When an existing valid OpenAI connection is available, the dedicated worker uses it for text-only correction of the saved HTML; otherwise it retains the configured provider and visual inputs. No key or global provider setting is changed. Archived source HTML is omitted. The same metered allowance, token, storage, copy, offer, asset and link checks apply. One repair only; an unknown response still requires explicit owner recovery.',
+    'Corrected sections merged into the saved email. When every finding names a section, unaffected sections, subject and preview remain byte-for-byte unchanged; global findings require the complete corrected email.',
+    'Uses a compact correction template instead of repeating the complete initial design instructions. Section-local corrections send only affected candidate HTML, source blueprints and measured section boxes, with an explicit subset label and unchanged full-canvas dimensions; code preserves every untouched section. Global findings retain the complete candidate. Geometry corrections keep the source screenshot and visual provider; link and copy corrections omit duplicate screenshots and may use an existing valid OpenAI text connection. No key or global setting changes. Archived source HTML is omitted. The same metered allowance, token, storage, copy, offer, asset and link checks apply. One repair only; missing requested sections are rejected, and an unknown response requires explicit owner recovery.',
     'features/email-replica/agent.ts',
     'features/email-replica/run.ts'
   ),

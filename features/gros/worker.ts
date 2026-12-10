@@ -62,13 +62,21 @@ export async function runGrosTurn(
     if (tenant.error) throw new Error('workspace_unavailable')
     const timezone = tenant.data.timezone || 'UTC'
     const ledger = new SupabaseBudgetLedger(db)
-    const ai =
+    const ungroupedAi =
       options.ai ??
       ((call) =>
         runAi(call, {
           ledger,
           env: cappedAiEnv(call.purpose, process.env, 60000)
         }))
+    // A conversation can choose the reference builder after its first read.
+    // Count that preparation and its eventual writer under the same durable
+    // turn identity, without changing the recorded agent/purpose category.
+    const ai: AiCall = (call) =>
+      ungroupedAi({
+        ...call,
+        budgetGroup: { kind: 'reference-email', id: turn.id }
+      })
     if (checkpoint.replica) {
       if (checkpoint.replica.inFlight) {
         await finishError(

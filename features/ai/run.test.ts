@@ -342,7 +342,7 @@ describe('runAi', () => {
     expect(ledger.reservations.size).toBe(0)
   })
 
-  it('sends pictures and reserves a fixed allowance per picture, not its byte size', async () => {
+  it('sends pictures to current models with a conservative resolution allowance instead of base64 byte pricing', async () => {
     const big = 'A'.repeat(3_000_000)
     const ledger = new InMemoryBudgetLedger(10_000_000)
     const fetch = vi.fn(async () => geminiOk())
@@ -356,7 +356,14 @@ describe('runAi', () => {
           images: [{ mediaType: 'image/png', base64: big }]
         }
       },
-      { ledger, env: live, fetch }
+      {
+        ledger,
+        env: env({
+          GEMINI_API_KEY: 'test-key',
+          GEMINI_LABEL_MODEL: 'gemini-3.5-flash-lite'
+        }),
+        fetch
+      }
     )
     expect(result.ok).toBe(true)
     const sent = JSON.parse(
@@ -366,10 +373,10 @@ describe('runAi', () => {
       )
     )
     expect(sent.contents[0].parts[1].inlineData.data).toHaveLength(3_000_000)
-    // 3M base64 bytes counted as tokens would reserve ~$0.30 on Flash-Lite;
-    // the per-picture allowance keeps it under a cent.
+    // Modern image resolution is bounded independently of encoded byte size.
+    // This includes the answer and default thinking room, not base64 bytes.
     const reserved = [...ledger.reservations.values()][0]
-    expect(reserved.estimateMicro).toBeLessThan(10_000)
+    expect(reserved.estimateMicro).toBeLessThan(50_000)
   })
 
   it('sends the thinking level and reserves the answer room plus the thinking room', async () => {

@@ -19,6 +19,8 @@ import {
 import {
   geminiCostMicro,
   geminiEstimateMicro,
+  geminiContextLimit,
+  estimatedGeminiInputTokens,
   type AiPurpose
 } from '@/lib/providers/gemini-pricing'
 import {
@@ -31,7 +33,11 @@ import {
   maxRequestBytes as openAiMaxRequestBytes
 } from '@/lib/providers/openai-pricing'
 import { aiSetup, type AiSetup } from './setup'
-import type { BudgetFeature, BudgetLedger } from './budget-ledger'
+import type {
+  AiBudgetGroup,
+  BudgetFeature,
+  BudgetLedger
+} from './budget-ledger'
 
 const purposeFeature: Record<AiPurpose, BudgetFeature> = {
   label: 'learning',
@@ -71,6 +77,10 @@ const runInput = z.object({
   tenantId: z.uuid().nullable(),
   callerKey: z.string().trim().min(1).max(120),
   purpose: z.enum(['label', 'copy', 'plan', 'review']),
+  budgetGroup: z
+    .object({ kind: z.literal('reference-email'), id: z.uuid() })
+    .strict()
+    .optional(),
   maxOutputTokens: z.number().int().min(1).max(65_536),
   images: z
     .array(
@@ -116,6 +126,7 @@ export async function runAi(
     /** What the call is for, e.g. `section:<id>`; never a raw job id. */
     callerKey: string
     purpose: AiPurpose
+    budgetGroup?: AiBudgetGroup
     request: Omit<AiProviderRequest, 'model' | 'timeoutMs'>
   },
   deps: {
@@ -134,6 +145,7 @@ export async function runAi(
     tenantId: input.tenantId,
     callerKey: input.callerKey,
     purpose: input.purpose,
+    budgetGroup: input.budgetGroup,
     maxOutputTokens: input.request.maxOutputTokens,
     images: input.request.images
   })
@@ -195,7 +207,8 @@ export async function runAi(
     tenantId: input.tenantId,
     operationId: `ai:${input.purpose}:${valid.data.callerKey}:${randomUUID()}`,
     feature: purposeFeature[input.purpose],
-    estimateMicro: estimate
+    estimateMicro: estimate,
+    ...(valid.data.budgetGroup ? { budgetGroup: valid.data.budgetGroup } : {})
   })
   if (!reservation.ok) return { ok: false, code: reservation.code }
   const provider = live.provider()
@@ -232,14 +245,15 @@ export async function runAi(
             cost: estimate
           }
   }
-  // Settle exactly once. The estimate is a proven upper bound, so the
-  // settled amount never exceeds the reservation.
+  // Report the actual usage even if an unexpected provider change exceeds
+  // the estimate. A ledger failure retains the reservation; never hide cost.
   let settled = true
   try {
     await deps.ledger.settle({
       tenantId: input.tenantId,
       reservationId: reservation.reservationId,
-      actualMicro: Math.min(outcome.cost, estimate)
+      actualMicro: outcome.cost,
+      ...(valid.data.budgetGroup ? { budgetGroup: valid.data.budgetGroup } : {})
     })
   } catch {
     settled = false
@@ -345,27 +359,45 @@ function liveProvider(
     }
   }
   const model = setup.model
+  const pricedAt = Date.now()
+  const imagePages =
+    request.images?.reduce(
+      (sum, file) =>
+        sum +
+        (file.mediaType === 'application/pdf'
+          ? (file.estimatedPages ?? 20)
+          : 1),
+      0
+    ) ?? 0
   return {
     request,
     body: () => geminiRequestBody(request),
-    estimate: (body) =>
-      geminiEstimateMicro(
+    estimate: (body) => {
+      const textBody = request.images?.length
+        ? geminiRequestBody({ ...request, images: [] })
+        : body
+      // Unmeasured legacy pictures reserve the full context conservatively.
+      // Flash has one rate across that context; Pro's cheaper tier ends at
+      // 200k, so refuse it unless the entire conservative estimate fits.
+      if (
+        estimatedGeminiInputTokens(model, textBody, 0) >
+          geminiContextLimit(model) ||
+        (model === 'gemini-2.5-pro' &&
+          estimatedGeminiInputTokens(model, textBody, imagePages) >
+            geminiContextLimit(model))
+      )
+        throw new AiProviderError('rejected_request', 'none', {
+          diagnostic: 'context_limit'
+        })
+      return geminiEstimateMicro(
         model,
-        request.images?.length
-          ? geminiRequestBody({ ...request, images: [] })
-          : body,
+        textBody,
         geminiOutputTokens(request),
-        request.images?.reduce(
-          (sum, file) =>
-            sum +
-            (file.mediaType === 'application/pdf'
-              ? (file.estimatedPages ?? 20)
-              : 1),
-          0
-        ) ?? 0
-      ),
+        imagePages
+      )
+    },
     provider: () =>
       new GeminiProvider({ apiKey: setup.apiKey, fetch: fetchImpl }),
-    cost: (usage) => geminiCostMicro(model, usage)
+    cost: (usage) => geminiCostMicro(model, usage, pricedAt)
   }
 }

@@ -2,6 +2,7 @@ import 'server-only'
 import { aiSetup } from '@/features/ai/setup'
 import type { AiCall } from '@/features/agents/runtime'
 import type { AiPurpose } from '@/lib/providers/gemini-pricing'
+export { replicaRepairNeedsVisuals } from './section-fidelity'
 
 /** A saved HTML candidate can be corrected by the existing text adapter.
  * Initial composition still requires the reference's visual inputs. */

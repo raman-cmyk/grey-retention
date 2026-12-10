@@ -2,7 +2,15 @@
 /* eslint-disable @next/next/no-img-element */
 'use client'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Check, ChevronLeft, Link2, Monitor, Smartphone, X } from 'lucide-react'
+import {
+  Check,
+  ChevronLeft,
+  ExternalLink,
+  Link2,
+  Monitor,
+  Smartphone,
+  X
+} from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { grosRoot } from '@/components/gros/font'
 import type { ReferenceCampaignView } from './campaign-actions'
@@ -13,6 +21,89 @@ import './campaign-modal.css'
 const subscribeClient = () => () => {}
 const clientSnapshot = () => true
 const serverSnapshot = () => false
+
+function destinationLabel(from: string, labels: string[] | undefined) {
+  if (labels?.length) return labels.join(' · ')
+  try {
+    const url = new URL(from)
+    if (url.pathname === '/') return 'Store homepage'
+    const part = decodeURIComponent(
+      url.pathname.split('/').filter(Boolean).at(-1) ?? ''
+    )
+    return part.replace(/[-_]+/g, ' ') || 'Store page'
+  } catch {
+    return 'Store page'
+  }
+}
+
+/** Link inspection stays outside the sandbox. Never turn a typed foreign,
+ * credential-bearing or non-HTTPS destination into an actionable link. */
+function reviewDestination(from: string, to: string) {
+  try {
+    const original = new URL(from),
+      destination = new URL(to)
+    const host = (url: URL) => url.hostname.replace(/^www\./, '')
+    return original.protocol === 'https:' &&
+      destination.protocol === 'https:' &&
+      !original.username &&
+      !original.password &&
+      !destination.username &&
+      !destination.password &&
+      (!original.port || original.port === '443') &&
+      (!destination.port || destination.port === '443') &&
+      host(original) === host(destination)
+      ? destination.href
+      : null
+  } catch {
+    return null
+  }
+}
+
+function HtmlCampaignPreview({
+  html,
+  phone
+}: {
+  html: string
+  phone: boolean
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const [available, setAvailable] = useState(600)
+  useEffect(() => {
+    const el = host.current
+    if (!el) return
+    const measure = () => {
+      const width = el.getBoundingClientRect().width
+      if (width > 0) setAvailable(width)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const width = phone ? 375 : 600
+  const scale = Math.min(1, available / width)
+  return (
+    <div className="reference-html-preview" ref={host}>
+      <div
+        className="reference-html-viewport"
+        style={{ width: Math.min(available, width) }}
+      >
+        <iframe
+          title={phone ? 'Your phone email HTML' : 'Your email HTML'}
+          srcDoc={html}
+          sandbox=""
+          referrerPolicy="no-referrer"
+          style={{
+            width,
+            height: `${100 / scale}%`,
+            transform: `scale(${scale})`
+          }}
+        />
+      </div>
+    </div>
+  )
+}
 
 type Reply = { campaign: ReferenceCampaignView } | { error: string }
 export async function campaignRequest(
@@ -344,7 +435,9 @@ export function ReferenceCampaignModal({
               className="reference-design-scroll reference-brand-canvas"
               aria-busy={active}
             >
-              {resultImage ? (
+              {data?.html ? (
+                <HtmlCampaignPreview html={data.html} phone={phone} />
+              ) : resultImage ? (
                 <img
                   src={resultImage}
                   alt={
@@ -378,7 +471,7 @@ export function ReferenceCampaignModal({
                 </div>
               )}
             </div>
-            {resultImage && active && !locked ? (
+            {(resultImage || data?.html) && active && !locked ? (
               <p className="reference-live-status" role="status">
                 {data?.progress}
               </p>
@@ -466,24 +559,44 @@ export function ReferenceCampaignModal({
                     <Link2 size={16} />
                     Links attached <span>{edits.links.length || ''}</span>
                   </summary>
-                  {edits.links.map((link, index) => (
-                    <label key={link.from}>
-                      Link {index + 1}
-                      <input
-                        type="url"
-                        value={link.to}
-                        disabled={locked || busy}
-                        onChange={(e) =>
-                          change(
-                            'links',
-                            edits.links.map((l, i) =>
-                              i === index ? { ...l, to: e.target.value } : l
-                            )
-                          )
-                        }
-                      />
-                    </label>
-                  ))}
+                  {edits.links.map((link, index) => {
+                    const label = destinationLabel(
+                      link.from,
+                      data?.linkContexts?.[link.from]
+                    )
+                    const href = reviewDestination(link.from, link.to)
+                    return (
+                      <div className="reference-link" key={link.from}>
+                        <label>
+                          <span title={label}>{label}</span>
+                          <input
+                            type="url"
+                            aria-label={label}
+                            value={link.to}
+                            disabled={!data?.ready || locked || busy}
+                            onChange={(e) =>
+                              change(
+                                'links',
+                                edits.links.map((l, i) =>
+                                  i === index ? { ...l, to: e.target.value } : l
+                                )
+                              )
+                            }
+                          />
+                        </label>
+                        {href ? (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open ${label}`}
+                          >
+                            <ExternalLink size={15} />
+                          </a>
+                        ) : null}
+                      </div>
+                    )
+                  })}
                   {!edits.links.length ? (
                     <p>Product and button links appear with your design.</p>
                   ) : null}

@@ -1,0 +1,9 @@
+## GROS-REPLICA-012 release authorization and design cost ceiling
+
+The owner explicitly authorized publication to `raman-cmyk/grey-retention`, deployment after CI, and one live regeneration within the existing workspace budget on 10 December 2026. The earlier publication block is resolved by this instruction. No additional approval is needed for these steps.
+
+A complete reference design has a durable $1 AI reservation ceiling across preparation, writing, corrections, capacity retries and explicit owner retries. The preferred $0.25 cost is an efficiency target, not an asserted measured result. The private reservation mapping survives checkpoint deletion and revision changes; tenant and package caps remain stricter when applicable. Unknown outcomes retain their full reservations, zero-cost confirmed rejections release unused allowance, and unexpected provider overruns are recorded without clipping and block further dispatch.
+
+Section-local repair requests now carry only affected sections, with complete-canvas coordinates and deterministic merging of untouched HTML. Repair instructions are shorter and remain in the editable prompt library. Gemini usage is priced at the request date, while reservations use conservative future rates. Current-model visual resolution bounds are verified against official documentation; legacy Pro requests outside the verified short-context price tier fail before dispatch.
+
+Local final validation: 254 focused tests passed, seven gated tests skipped. The earlier 217-test run and five real Chromium capture checks also passed. Full repository CI, the database assertions and live regeneration remain release gates. A prior full local test run was interrupted by a workspace reset, and full local TypeScript exceeded host memory; no full production build is claimed locally. New live data must never be committed to this public repository.
