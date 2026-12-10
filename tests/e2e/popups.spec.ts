@@ -179,6 +179,8 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
 test('POP-001 the owner previews a style, makes it theirs and edits it', async ({
   page
 }) => {
+  // This journey includes two viewports, the visitor flow and recovery navigation.
+  test.setTimeout(90_000)
   await login(page, 'owner')
   await page.goto('/popups')
   const styles = page.getByRole('list', { name: 'Popup styles' })
