@@ -145,6 +145,9 @@ export function PopupsScreen({
           <ul aria-label="Your popups" className={styles.ownGrid}>
             {popups.map((p) => {
               const n = rowNumbers(p.counts)
+              const hasPerformance = [n.views, n.signups].some(
+                (value) => Number(value.replace(/,/g, '')) > 0
+              )
               return (
                 <li key={p.id}>
                   <Link
@@ -169,17 +172,19 @@ export function PopupsScreen({
                           {stateWord(p.state)}
                         </span>
                       </div>
-                      <div className={styles.stats}>
-                        <span>
-                          <b>{n.views}</b> views
-                        </span>
-                        <span>
-                          <b>{n.signups}</b> sign-ups
-                        </span>
-                        <span>
-                          <b>{n.rate}</b> rate
-                        </span>
-                      </div>
+                      {hasPerformance ? (
+                        <div className={styles.stats}>
+                          <span>
+                            <b>{n.views}</b> views
+                          </span>
+                          <span>
+                            <b>{n.signups}</b> sign-ups
+                          </span>
+                          <span>
+                            <b>{n.rate}</b> rate
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
                   </Link>
                 </li>

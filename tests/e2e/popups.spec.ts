@@ -179,6 +179,8 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
 test('POP-001 the owner previews a style, makes it theirs and edits it', async ({
   page
 }) => {
+  // This journey includes two viewports, the visitor flow and recovery navigation.
+  test.setTimeout(90_000)
   await login(page, 'owner')
   await page.goto('/popups')
   const styles = page.getByRole('list', { name: 'Popup styles' })
@@ -292,6 +294,62 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   expect(previewBox!.y + previewBox!.height).toBeLessThanOrEqual(
     workspaceBox!.y + workspaceBox!.height + 1
   )
+
+  // Natural runtime navigation must update the editor without rebuilding
+  // the frame or sending an instruction that restarts the visitor flow.
+  await page.getByRole('tab', { name: 'Design', exact: true }).click()
+  const visitor = page.frameLocator(`iframe[title="${popupName} preview"]`)
+  for (const card of [1, 2, 3])
+    await visitor
+      .getByRole('button', {
+        name: `Card ${card} of 9, face down`,
+        exact: true
+      })
+      .click()
+  await expect(visitor.locator('.gros-live')).toContainText(
+    'All 3 cards turned over.'
+  )
+  await expect(visitor.locator('.gros-live')).not.toContainText(
+    'Your reward: Your reward:'
+  )
+  await visitor.getByRole('button', { name: 'Claim my reward' }).click()
+  await expect(
+    page.getByRole('tab', { name: 'Sign-up', exact: true })
+  ).toHaveAttribute('aria-selected', 'true')
+  await visitor
+    .getByRole('textbox', { name: 'Email address' })
+    .fill('preview@example.com')
+  await visitor.getByRole('button', { name: 'Sign me up' }).click()
+  await expect(
+    page.getByRole('tab', { name: 'Success', exact: true })
+  ).toHaveAttribute('aria-selected', 'true')
+  await expect(visitor.locator('.gros-live')).toHaveText('')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Saved', exact: true })
+  ).toBeDisabled()
+  await expect(
+    page.getByRole('tab', { name: 'Success', exact: true })
+  ).toHaveAttribute('aria-selected', 'true')
+
+  // A route change must retain unsaved local work until a confirmed Save.
+  await page.getByLabel('Popup name').fill(`${popupName} unsaved`)
+  await page.getByRole('link', { name: 'Back to popups' }).click()
+  await page
+    .getByRole('list', { name: 'Your popups' })
+    .getByRole('link', { name: popupName })
+    .click()
+  await expect(page.getByLabel('Popup name')).toHaveValue(
+    `${popupName} unsaved`
+  )
+  await expect(
+    page.getByText(/Restored your unsaved changes from this tab/)
+  ).toBeVisible()
+  await page.getByLabel('Popup name').fill(popupName)
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Saved', exact: true })
+  ).toBeDisabled()
 })
 
 test('POP-001 staff see the popup but cannot make or change one', async ({

@@ -42,8 +42,14 @@ import type { PopupEditorView } from './page-model'
 import { PreviewFrame } from './preview-frame'
 import type { SlotKey } from './slots'
 import type { EditorSectionProps } from './ui-field'
-import { applyBrandStyle, resetChanges } from './brand-values'
+import { applyBrandStyle, prefillPrivacy, resetChanges } from './brand-values'
 import { slotLabels } from './slots'
+import {
+  clearPopupDraft,
+  keepPopupDraft,
+  restorePopupDraft,
+  stalePopupAction
+} from './draft-recovery'
 
 /** Preview-first popup studio with contextual chat tools and explicit draft publication. */
 
@@ -63,6 +69,15 @@ const blockWords: Record<string, string> = {
   smsConsentText: 'add the SMS consent wording'
 }
 export function PopupEditor({ view }: { view: PopupEditorView }) {
+  return (
+    <PopupDraftEditor
+      key={`${view.popup.id}:${view.template.version}`}
+      view={view}
+    />
+  )
+}
+
+function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   const { popup, template } = view
   const [name, setName] = useState(popup.name)
   const [content, setContent] = useState<PopupContent>(popup.content)
@@ -78,6 +93,11 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
   const [include, setInclude] = useState(content.display.include.join('\n'))
   const [exclude, setExclude] = useState(content.display.exclude.join('\n'))
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [recoveryReady, setRecoveryReady] = useState(false)
+  const [recovered, setRecovered] = useState(false)
+  const [reloadReady, setReloadReady] = useState(false)
+  const reloading = useRef(false)
+  const handledServerRevision = useRef<number | null>(null)
   const [styleOpen, setStyleOpen] = useState(true)
   const reveal = template.compiled.interaction.kind === 'reveal'
   const [selectedStep, setStep] = useState<
@@ -114,6 +134,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
   useEffect(() => {
     if (!dirty) return
     const leaving = (event: BeforeUnloadEvent) => {
+      if (reloading.current) return
       event.preventDefault()
       event.returnValue = ''
     }
@@ -145,6 +166,91 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
   const readOnly = !view.canEdit || popup.status === 'archived'
   const word = stateWord(view.stateWords)
   const live = popup.status === 'published'
+  const newerSavedVersion = popup.revision > revision
+
+  useEffect(() => {
+    if (handledServerRevision.current === popup.revision) return
+    if (handledServerRevision.current !== null) {
+      // A confirmed Save already advanced our CAS revision. Revalidation
+      // must preserve chat, panel, selected visitor step and iframe state.
+      if (popup.revision <= revision) {
+        handledServerRevision.current = popup.revision
+        return
+      }
+      // Keep unsaved local work and its original CAS boundary if another
+      // editor saved a newer version. Never replace it during a refresh.
+      if (dirty) return
+    }
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      const initial = handledServerRevision.current === null
+      handledServerRevision.current = popup.revision
+      let restored: ReturnType<typeof restorePopupDraft> = null
+      if (!readOnly) {
+        restored = restorePopupDraft({
+          popupId: popup.id,
+          revision: popup.revision,
+          templateVersion: template.version
+        })
+      }
+      if (restored) {
+        setName(restored.name)
+        setContent(
+          prefillPrivacy(restored.content, popup.content.values.privacyUrl)
+        )
+        setOrigins(restored.origins)
+        setInclude(restored.include)
+        setExclude(restored.exclude)
+        setDirty(true)
+        setRecovered(true)
+      } else if (!initial) {
+        setName(popup.name)
+        setContent(popup.content)
+        setOrigins(popup.content.origins.join('\n'))
+        setInclude(popup.content.display.include.join('\n'))
+        setExclude(popup.content.display.exclude.join('\n'))
+        setDirty(view.prefilledPrivacy ?? false)
+        setRecovered(false)
+        setReloadReady(false)
+      }
+      setRevision(popup.revision)
+      setRecoveryReady(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [
+    popup.id,
+    popup.revision,
+    popup.name,
+    popup.content,
+    template.version,
+    view.prefilledPrivacy,
+    readOnly,
+    revision,
+    dirty
+  ])
+
+  useEffect(() => {
+    if (!recoveryReady || !dirty || readOnly) return
+    keepPopupDraft(
+      { popupId: popup.id, revision, templateVersion: template.version },
+      { name, content, origins, include, exclude }
+    )
+  }, [
+    recoveryReady,
+    dirty,
+    readOnly,
+    popup.id,
+    revision,
+    template.version,
+    name,
+    content,
+    origins,
+    include,
+    exclude
+  ])
 
   const doc = useMemo(
     () =>
@@ -198,18 +304,44 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
       }.`
     : ''
 
-  const saveNow = async () => {
-    const result = await saveBrandPopup({
-      id: popup.id,
-      expected: revision,
-      name,
-      content: withLists()
-    })
-    if (result.revision) {
-      setRevision(result.revision)
-      setDirty(false)
+  const keepCurrentDraft = () =>
+    keepPopupDraft(
+      { popupId: popup.id, revision, templateVersion: template.version },
+      { name, content, origins, include, exclude }
+    )
+  const saveNow = async (): Promise<ActionAnswer & { revision?: number }> => {
+    keepCurrentDraft()
+    try {
+      const result = await saveBrandPopup({
+        id: popup.id,
+        expected: revision,
+        name,
+        content: withLists()
+      })
+      if (result.revision) {
+        clearPopupDraft({
+          popupId: popup.id,
+          revision,
+          templateVersion: template.version
+        })
+        setRevision(result.revision)
+        setDirty(false)
+        setRecovered(false)
+        setReloadReady(false)
+      }
+      return result
+    } catch (error) {
+      const backedUp = keepCurrentDraft()
+      const stale = stalePopupAction(error)
+      setReloadReady(stale && backedUp)
+      return {
+        error: stale
+          ? backedUp
+            ? 'The editor was updated. Your unsaved changes are backed up in this tab. Reload to continue.'
+            : 'The editor was updated, but this browser could not back up your edits. Keep this tab open and try saving again.'
+          : 'Your changes could not be saved. Your edits are still here. Try again.'
+      }
     }
-    return result
   }
   const save = () =>
     start(async () => {
@@ -374,6 +506,38 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
         </div>
       </div>
       <Answer error={answer.error} message={answer.message} />
+      {newerSavedVersion && dirty ? (
+        <p className={styles.hint} role="status">
+          This popup has a newer saved version. Your unsaved edits are still
+          here; they will not overwrite it.
+        </p>
+      ) : null}
+      {recovered ? (
+        <p className={styles.hint} role="status">
+          Restored your unsaved changes from this tab. Save to keep them.
+        </p>
+      ) : null}
+      {reloadReady ? (
+        <div>
+          <Button
+            kind="outline"
+            size="row"
+            label="Reload editor"
+            onClick={() => {
+              if (keepCurrentDraft()) {
+                reloading.current = true
+                window.location.reload()
+              } else {
+                setReloadReady(false)
+                setAnswer({
+                  error:
+                    'This browser could not back up your latest edits. Keep this tab open and try saving again.'
+                })
+              }
+            }}
+          />
+        </div>
+      ) : null}
       {reset ? (
         <div
           className={styles.notice}

@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
 
 // The screen's server actions are not under test (and are server-only).
 vi.mock('./actions', () => ({ chooseStyle: vi.fn() }))
 
-import { rowNumbers, stateWord } from './gallery'
+import { PopupsScreen, rowNumbers, stateWord } from './gallery'
+
+afterEach(cleanup)
 
 describe('POP-001 the popup rows', () => {
   it('say the state in one word', () => {
@@ -32,5 +35,61 @@ describe('POP-001 the popup rows', () => {
       signups: '0',
       rate: '—'
     })
+  })
+
+  it.each([
+    'No visits recorded yet',
+    '0 views · 0 sign-ups · — converted',
+    '0 views · 0 sign-ups · 0% converted'
+  ])('omits empty performance rows for %s', (counts) => {
+    render(
+      <PopupsScreen
+        popups={[
+          {
+            id: 'saved-popup',
+            name: 'Welcome popup',
+            state: 'Draft: not on your website',
+            style: 'Welcome v1',
+            counts
+          }
+        ]}
+        gallery={[]}
+        canEdit
+      />
+    )
+    const card = screen.getByRole('link', { name: /Welcome popup/ })
+    expect(card).toHaveAttribute('href', '/popups/saved-popup')
+    expect(card).not.toHaveTextContent(/views|sign-ups|rate/)
+  })
+
+  it.each([
+    [
+      '1240 views · 86 sign-ups · 6.9% converted',
+      '1,240 views',
+      '86 sign-ups',
+      '6.9% rate'
+    ],
+    ['3 views · 0 sign-ups · 0% converted', '3 views', '0 sign-ups', '0% rate'],
+    ['0 views · 3 sign-ups · — converted', '0 views', '3 sign-ups', '— rate']
+  ])('retains recorded performance for %s', (counts, views, signups, rate) => {
+    render(
+      <PopupsScreen
+        popups={[
+          {
+            id: 'saved-popup',
+            name: 'Welcome popup',
+            state: 'Off: your website does not show it',
+            style: 'Welcome v1',
+            counts
+          }
+        ]}
+        gallery={[]}
+        canEdit
+      />
+    )
+    const card = screen.getByRole('link', { name: /Welcome popup/ })
+    expect(card).toHaveTextContent(views)
+    expect(card).toHaveTextContent(signups)
+    expect(card).toHaveTextContent(rate)
   })
 })
