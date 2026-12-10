@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode } from 'react'
+import styles from './setup.module.css'
 
 /**
  * Around the open step: a saved step sends the owner back to `/setup` and
@@ -24,7 +25,7 @@ export function StepFocus({
     shown.current = step
   }, [step])
   return (
-    <div ref={area} className="contents">
+    <div key={step} ref={area} className={styles.stepContent}>
       {children}
     </div>
   )

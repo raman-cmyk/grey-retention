@@ -1,6 +1,7 @@
 import 'server-only'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import { campaignWorkspace } from '@/features/campaigns/data'
+import { requireRequestContext } from '@/features/auth/application/request-context'
+import { readPages } from '@/lib/db/read-pages'
 import { createClient } from '@/lib/supabase/server'
 import { listCorrections } from '@/features/onboarding/brand-book-corrections'
 import { brandBookView, type BookRow, type BrandBookView } from './book-view'
@@ -124,38 +125,73 @@ const unavailable = (owner: boolean) =>
 
 /** The Brand page's data for the signed-in member. */
 export async function brandPage(): Promise<BrandPageView> {
-  const { context, data } = await campaignWorkspace()
+  const context = await requireRequestContext('client')
   const owner = context.tenantRole === 'owner'
   const db = await createClient()
-  if (!data || !db) return unavailable(owner)
+  if (!db || process.env.AUTH_MODE === 'demo') return unavailable(owner)
   const t = context.tenantId
-  const [profile, events, known, freshness] = await Promise.all([
-    brandProfileData(t, data.brand),
+  // Brand needs no campaign or audience history. Fetch only the columns its
+  // controls display; pagination still preserves the entire saved catalogue.
+  const brandRead = Promise.resolve(
     db
-      .from('brand_events')
-      .select('id,revision,action,created_at')
+      .from('brand_profiles')
+      .select(
+        'brand_name,domain,positioning,voice,prohibitions,revision,approved_revision'
+      )
       .eq('tenant_id', t)
-      .order('created_at', { ascending: false })
-      .limit(20),
-    readKnown(db, t),
-    readFreshness(db, t).catch(() => null)
-  ])
+      .maybeSingle()
+  )
+  const [brand, products, offers, profile, events, known, freshness] =
+    await Promise.all([
+      brandRead,
+      readPages((from, to) =>
+        db
+          .from('products')
+          .select('id,title,stock,source,synthetic,stock_observed_at')
+          .eq('tenant_id', t)
+          .order('title')
+          .order('id')
+          .range(from, to)
+      ),
+      readPages((from, to) =>
+        db
+          .from('offers')
+          .select('id,label,conditions,kind,depth_percent,ends_at')
+          .eq('tenant_id', t)
+          .order('label')
+          .order('id')
+          .range(from, to)
+      ),
+      brandRead.then((read) =>
+        read.error ? null : brandProfileData(t, read.data)
+      ),
+      db
+        .from('brand_events')
+        .select('id,revision,action,created_at')
+        .eq('tenant_id', t)
+        .order('created_at', { ascending: false })
+        .limit(20),
+      readKnown(db, t),
+      readFreshness(db, t).catch(() => null)
+    ])
+  if (brand.error || products.error || offers.error) return unavailable(owner)
+  const identity = brand.data
   const rows = profile?.sections ?? []
   return {
     state: 'ready',
     owner,
     timezone: context.timezone,
-    brand: data.brand
+    brand: identity
       ? {
-          revision: data.brand.revision,
-          approvedRevision: data.brand.approved_revision
+          revision: identity.revision,
+          approvedRevision: identity.approved_revision
         }
       : null,
-    views: profileViews(data.brand, rows),
+    views: profileViews(identity, rows),
     lastUpdated: lastUpdated(rows),
     mismatches: profile?.mismatches ?? [],
     sectionsUnavailable: !profile || profile.unavailable,
-    products: data.products.map((p) => ({
+    products: (products.data ?? []).map((p) => ({
       id: p.id,
       title: p.title,
       stock: p.stock,
@@ -163,7 +199,7 @@ export async function brandPage(): Promise<BrandPageView> {
       synthetic: p.synthetic,
       stockCheckedAt: p.stock_observed_at
     })),
-    offers: data.offers.map((o) => ({
+    offers: (offers.data ?? []).map((o) => ({
       id: o.id,
       label: o.label,
       conditions: o.conditions,
@@ -181,8 +217,8 @@ export async function brandPage(): Promise<BrandPageView> {
         })),
     known,
     freshness,
-    name: data.brand?.brand_name ?? '',
-    domain: data.brand?.domain ?? ''
+    name: identity?.brand_name ?? '',
+    domain: identity?.domain ?? ''
   }
 }
 

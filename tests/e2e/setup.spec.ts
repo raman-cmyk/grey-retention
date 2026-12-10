@@ -72,7 +72,7 @@ test('UI-ONBb a new owner saves the store and comes back to the step that is Now
   // Confirm brand waits for the website to be read; he can go on meanwhile.
   await expect(
     main.getByText(
-      'Reading your website. This can take a few hours. Go on with the next steps; we’ll ask you to confirm your brand when it’s read.'
+      'Keep going while we read your website. You can confirm your brand when it’s ready.'
     )
   ).toBeVisible()
   await expect(

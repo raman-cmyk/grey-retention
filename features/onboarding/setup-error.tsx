@@ -1,5 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
+import styles from './setup.module.css'
 
 /**
  * The error state on the focused screen: the shell is already the white
@@ -24,7 +25,7 @@ export function SetupError({
         <TriangleAlert size={22} strokeWidth={2} />
       </span>
       <div role="alert" className="flex flex-col gap-[var(--space-2)]">
-        <h1 className="type-title">{title}</h1>
+        <h1 className={styles.title}>{title}</h1>
         <p className="type-body text-[var(--stone)]">{reason}</p>
       </div>
       {action}
