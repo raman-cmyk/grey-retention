@@ -17,6 +17,26 @@ const validGroup = (group: AiBudgetGroup) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     group.id
   )
+/** Token-rate calculation and billing certainty, never a provider invoice. */
+export type AiUsageReport = {
+  version: 1
+  agent: string
+  promptVersion?: string
+  provider: 'gemini' | 'openai'
+  /** The configured model whose rates were used. */
+  model: string
+  /** Provider-returned alias, when supplied. */
+  responseModel?: string
+  providerResponseId?: string
+  billing: 'usage' | 'none' | 'unknown'
+  /** Null means the ceiling is exposure, not observed token cost. */
+  reportedCostMicro: number | null
+  inputTokens?: number
+  outputTokens?: number
+  cachedInputTokens?: number
+  outcome: 'ok' | 'failed'
+  priceVersion?: string
+}
 
 /**
  * Per-client spend cap (VISION section 10). A request reserves its upper-bound
@@ -37,6 +57,8 @@ export interface BudgetLedger {
     reservationId: string
     actualMicro: number
     budgetGroup?: AiBudgetGroup
+    /** Same-transaction accounting metadata; old callers may omit it. */
+    report?: AiUsageReport
   }): Promise<void>
 }
 
@@ -50,6 +72,7 @@ export class InMemoryBudgetLedger implements BudgetLedger {
       estimateMicro: number
       actualMicro: number | null
       budgetGroup?: AiBudgetGroup
+      report?: AiUsageReport
     }
   >()
   constructor(private readonly capMicro: number) {}
@@ -118,6 +141,7 @@ export class InMemoryBudgetLedger implements BudgetLedger {
       throw new Error('Actual usage exceeds reservation')
     if (input.actualMicro > r.estimateMicro) r.estimateMicro = input.actualMicro
     r.actualMicro = Math.max(0, input.actualMicro)
+    if (input.report) r.report = structuredClone(input.report)
   }
 }
 
@@ -144,6 +168,19 @@ type LiveUsageRpc = {
     error: { code?: string; message?: string } | null
   }>
   (
+    fn: 'settle_reference_design_usage_report',
+    args: {
+      t: string
+      design: string
+      reservation: string
+      actual: number
+      report: AiUsageReport
+    }
+  ): PromiseLike<{
+    data: null
+    error: { code?: string; message?: string } | null
+  }>
+  (
     fn: 'reserve_ai_usage',
     args: { t: string; operation: string; feature: string; estimate: number }
   ): PromiseLike<{
@@ -162,6 +199,25 @@ type LiveUsageRpc = {
     args: { operation: string; feature: string; estimate: number }
   ): PromiseLike<{
     data: string | null
+    error: { code?: string; message?: string } | null
+  }>
+  (
+    fn: 'settle_ai_usage_report',
+    args: {
+      t: string
+      reservation: string
+      actual: number
+      report: AiUsageReport
+    }
+  ): PromiseLike<{
+    data: null
+    error: { code?: string; message?: string } | null
+  }>
+  (
+    fn: 'settle_platform_ai_usage_report',
+    args: { reservation: string; actual: number; report: AiUsageReport }
+  ): PromiseLike<{
+    data: null
     error: { code?: string; message?: string } | null
   }>
   (
@@ -239,6 +295,35 @@ export class SupabaseBudgetLedger implements BudgetLedger {
     )
       throw new Error('A design budget requires its workspace and identity')
     const actual = Math.max(0, Math.ceil(input.actualMicro))
+    if (input.report) {
+      const { error } =
+        input.budgetGroup && input.tenantId
+          ? await this.rpc('settle_reference_design_usage_report', {
+              t: input.tenantId,
+              design: input.budgetGroup.id,
+              reservation: input.reservationId,
+              actual,
+              report: input.report
+            })
+          : input.tenantId === null
+            ? await this.rpc('settle_platform_ai_usage_report', {
+                reservation: input.reservationId,
+                actual,
+                report: input.report
+              })
+            : await this.rpc('settle_ai_usage_report', {
+                t: input.tenantId,
+                reservation: input.reservationId,
+                actual,
+                report: input.report
+              })
+      if (!error) return
+      // Expand/migrate compatibility only: a deployment running before its
+      // new wrappers exist still settles the cap. It remains unclassified
+      // in reporting. Never replay a timeout, validation or permission error.
+      if (!['PGRST202', '42883'].includes(error.code ?? ''))
+        throw new Error('AI usage could not be settled')
+    }
     const { error } =
       input.budgetGroup && input.tenantId
         ? await this.rpc('settle_reference_design_usage', {

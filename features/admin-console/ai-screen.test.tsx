@@ -9,6 +9,17 @@ afterEach(cleanup)
 
 const store = '00000000-0000-4000-8000-000000000101'
 const usage: AiUsage = {
+  accounting: {
+    version: 1,
+    usageMicro: 1_450_000,
+    estimatedMicro: 0,
+    unclassifiedMicro: 0,
+    budgetMicro: 1_450_000,
+    calls: 13,
+    knownCalls: 13,
+    unclassifiedCalls: 0,
+    failed: 1
+  },
   days: 7,
   since: '2026-12-01',
   cap: {
@@ -64,6 +75,8 @@ describe('AI cost (ADM-AI)', () => {
     expect(dollars(1_250_000)).toBe('$1.25')
     expect(dollars(3_100)).toBe('$0.0031')
     expect(dollars(0)).toBe('$0.00')
+    expect(dollars(1)).toBe('$0.000001')
+    expect(dollars(2_798_142)).toBe('$2.798142')
   })
 
   it('shows spend per store, job and model, and names GROS’s own AI', () => {
@@ -72,7 +85,7 @@ describe('AI cost (ADM-AI)', () => {
       'href',
       `/admin/clients/${store}`
     )
-    expect(screen.getByText('Writing emails')).toBeInTheDocument()
+    expect(screen.getByText('Writing')).toBeInTheDocument()
     expect(
       screen.getByText('GROS itself: Learning from results')
     ).toBeInTheDocument()
@@ -84,10 +97,10 @@ describe('AI cost (ADM-AI)', () => {
       (t) => t.textContent
     )
     expect(tiles).toEqual([
-      'Total$1.45',
-      'Stores$1.25',
-      'Today$0.45',
-      'Agent runs that failed1 of 12'
+      'Usage cost$1.45',
+      'Unconfirmed$0.00',
+      'Unclassified history$0.00',
+      'Counted against limits$1.45'
     ])
     // 30 days is not chosen; 7 is.
     expect(screen.getByRole('link', { name: '7 days' })).toHaveAttribute(
@@ -96,7 +109,7 @@ describe('AI cost (ADM-AI)', () => {
     )
     // Every day's numbers, split into stores and GROS itself.
     const perDay = within(
-      screen.getByRole('table', { name: 'AI spend per day' })
+      screen.getByRole('table', { name: 'AI budget per day' })
     )
     expect(perDay.getAllByRole('row')).toHaveLength(3)
     expect(perDay.getByText('$0.20')).toBeInTheDocument()
@@ -130,7 +143,9 @@ describe('AI cost (ADM-AI)', () => {
         isSuper
       />
     )
-    expect(screen.getByText('No AI spend in these days.')).toBeInTheDocument()
+    expect(
+      screen.getByText('No metered budget activity in these days.')
+    ).toBeInTheDocument()
   })
 })
 
