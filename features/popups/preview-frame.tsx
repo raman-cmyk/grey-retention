@@ -1,12 +1,6 @@
 'use client'
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState
-} from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { cn } from '@/lib/utils'
 import { frameSandbox } from './render'
@@ -132,22 +126,39 @@ export function PreviewFrame({
   }, [fit, fill])
   // Read through refs so the listener is not re-attached on every change.
   const readyRef = useRef(false)
+  const runtimeStepRef = useRef<string | null>(null)
   useLayoutEffect(() => {
     readyRef.current = false
+    runtimeStepRef.current = null
   }, [document])
   const attachFrame = useCallback((node: HTMLIFrameElement | null) => {
     frame.current = node
     readyRef.current = false
+    runtimeStepRef.current = null
   }, [])
   const onEventRef = useRef(onEvent)
   const simulateRef = useRef(simulate)
   const codeRef = useRef(code ?? null)
   const previewStepRef = useRef(previewStep)
   const onStepChangeRef = useRef(onStepChange)
-  useEffect(() => {
+  useLayoutEffect(() => {
     previewStepRef.current = previewStep
     onStepChangeRef.current = onStepChange
-    if (previewStep)
+    onEventRef.current = onEvent
+    simulateRef.current = simulate
+    codeRef.current = code ?? null
+  }, [onEvent, onStepChange, simulate, code, previewStep])
+  const previousCodeRef = useRef(code ?? null)
+  useLayoutEffect(() => {
+    const codeChanged = previousCodeRef.current !== (code ?? null)
+    previousCodeRef.current = code ?? null
+    // Natural navigation already reached this step. Do not echo it back and
+    // restart the question step or interrupt the visitor's current input.
+    if (
+      readyRef.current &&
+      previewStep &&
+      (previewStep !== runtimeStepRef.current || codeChanged)
+    )
       frame.current?.contentWindow?.postMessage(
         {
           gros: 'popup',
@@ -158,14 +169,11 @@ export function PreviewFrame({
         },
         '*'
       )
-  }, [previewStep, code, onStepChange])
-  useEffect(() => {
-    onEventRef.current = onEvent
-    simulateRef.current = simulate
-    codeRef.current = code ?? null
-  }, [onEvent, simulate, code])
+  }, [previewStep, code])
 
-  useEffect(() => {
+  // srcDoc may run before passive effects. Listen during the commit so its
+  // one-time readiness handshake cannot leave natural step updates blocked.
+  useLayoutEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow) return
       const parsed = frameMessage.safeParse(event.data)
@@ -183,7 +191,10 @@ export function PreviewFrame({
           },
           '*'
         )
-      if (type === 'step' && data.step) setLast(data.step)
+      if (type === 'step' && data.step) {
+        runtimeStepRef.current = data.step
+        setLast(data.step)
+      }
       if (type === 'step' && data.step && readyRef.current)
         onStepChangeRef.current?.(data.step)
       if (type === 'close') setClosedAt(previewStepRef.current ?? 'initial')

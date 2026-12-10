@@ -34,12 +34,13 @@ export const popupRuntime = `(function () {
   var busy = false;
   var step = '';
   var timer = 0;
+  var announcementTimer = 0;
   function send(type, extra) {
     var m = { gros: 'popup', v: 1, type: type };
     if (extra) for (var k in extra) m[k] = extra[k];
     try { window.parent.postMessage(m, '*'); } catch (e) {}
   }
-  function say(text) { if (live) { live.textContent = ''; setTimeout(function () { live.textContent = text; }, 30); } }
+  function say(text) { if (live) { clearTimeout(announcementTimer); live.textContent = ''; announcementTimer = setTimeout(function () { live.textContent = text; }, 30); } }
   function visible(el) { return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== 'hidden'; }
   function focusables() {
     return Array.prototype.filter.call(dialog.querySelectorAll('button, input, a[href], [tabindex="0"]'), function (el) {
@@ -47,6 +48,7 @@ export const popupRuntime = `(function () {
     });
   }
   function show(name) {
+    if (name !== step) { clearTimeout(timer); clearTimeout(announcementTimer); if (live) live.textContent = ''; }
     step = name;
     root.setAttribute('data-step', name);
     Array.prototype.forEach.call(root.querySelectorAll('[data-gros-section]'), function (s) {
@@ -84,7 +86,7 @@ export const popupRuntime = `(function () {
       root.classList.add('gros-revealed');
       cards.forEach(function (c) { c.setAttribute('tabindex', '-1'); });
       if (next) { next.disabled = false; next.removeAttribute('aria-hidden'); next.hidden = false; }
-      say('All ' + picks + ' cards turned over.' + (reward ? ' Your reward: ' + reward + '.' : ''));
+      say('All ' + picks + ' cards turned over.' + (reward ? ' ' + reward + '.' : ''));
       clearTimeout(timer);
       timer = setTimeout(function () { focusFirst('.gros-next'); }, reduce ? 80 : 1000);
     }

@@ -293,6 +293,154 @@ describe('the reviewed runtime (in a test page)', () => {
   })
 })
 
+describe('reveal announcements', () => {
+  afterEach(() => {
+    document.querySelectorAll('iframe').forEach((frame) => frame.remove())
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  const start = (
+    extra: Record<string, unknown> = {},
+    mode: 'live' | 'preview' = 'live'
+  ) => {
+    vi.useFakeTimers()
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const win = frame.contentWindow!
+    const doc = win.document
+    doc.body.innerHTML = buildPopup(template, content(extra), {
+      brandName: 'Field & Co',
+      mode
+    }).markup
+    new Function('document', 'window', 'getComputedStyle', popupRuntime)(
+      doc,
+      win,
+      win.getComputedStyle.bind(win)
+    )
+    return {
+      doc,
+      win,
+      root: doc.querySelector<HTMLElement>('.gros-root')!,
+      dialog: doc.querySelector<HTMLElement>('.gros-dialog')!,
+      live: doc.querySelector<HTMLElement>('.gros-live')!,
+      cards: [...doc.querySelectorAll<HTMLElement>('[data-gros-card]')],
+      next: doc.querySelector<HTMLButtonElement>('.gros-next')!
+    }
+  }
+
+  it('announces the approved reward once after the final card', () => {
+    const flow = start()
+    flow.cards.slice(0, 3).forEach((card) => card.click())
+    vi.advanceTimersByTime(30)
+    expect(flow.live.getAttribute('aria-live')).toBe('polite')
+    expect(flow.live.textContent).toBe(
+      'All 3 cards turned over. Your reward: 10% off.'
+    )
+    expect(flow.cards[0]!.getAttribute('aria-label')).toBe(
+      'Card 1 of 9, turned over: Your reward: 10% off'
+    )
+  })
+
+  it('does not announce a reward when no offer is approved', () => {
+    const flow = start({ offer: { mode: 'none' } })
+    flow.cards.slice(0, 3).forEach((card) => card.click())
+    vi.advanceTimersByTime(30)
+    expect(flow.live.textContent).toBe('All 3 cards turned over.')
+    expect(flow.cards[0]!.getAttribute('aria-label')).toBe(
+      'Card 1 of 9, turned over'
+    )
+  })
+
+  it('repeats useful game feedback after another selection', () => {
+    const flow = start()
+    flow.cards[0]!.click()
+    vi.advanceTimersByTime(30)
+    expect(flow.live.textContent).toBe(
+      'Card 1 turned over: Your reward: 10% off. Pick 2 more.'
+    )
+    flow.cards[0]!.click()
+    expect(flow.live.textContent).toBe('')
+    vi.advanceTimersByTime(30)
+    expect(flow.live.textContent).toBe(
+      'Card 1 is already turned over. Pick another card.'
+    )
+  })
+
+  it.each([false, true])(
+    'clears game feedback and delayed focus when continuing (questions: %s)',
+    (withQuestions) => {
+      const flow = start(
+        withQuestions
+          ? {
+              questions: [{ text: 'Shopping for?', options: ['Me', 'A gift'] }]
+            }
+          : {}
+      )
+      flow.cards.slice(0, 3).forEach((card) => card.click())
+      vi.advanceTimersByTime(30)
+      expect(flow.live.textContent).not.toBe('')
+      const focusDialog = vi.spyOn(flow.dialog, 'focus')
+      flow.next.click()
+      expect(flow.root.dataset.step).toBe(withQuestions ? 'ask' : 'signup')
+      expect(flow.live.textContent).toBe('')
+      focusDialog.mockClear()
+      vi.advanceTimersByTime(1100)
+      expect(flow.live.textContent).toBe('')
+      expect(focusDialog).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['ask', 'signup', 'success'])(
+    'cancels a pending game announcement when preview navigation opens %s',
+    (step) => {
+      const flow = start(
+        { questions: [{ text: 'Shopping for?', options: ['Me', 'A gift'] }] },
+        'preview'
+      )
+      flow.cards[0]!.click()
+      flow.win.dispatchEvent(
+        new MessageEvent('message', {
+          source: flow.win.parent,
+          data: { gros: 'popup', v: 1, type: 'preview_step', step }
+        })
+      )
+      expect(flow.root.dataset.step).toBe(step)
+      vi.advanceTimersByTime(1100)
+      expect(flow.live.textContent).toBe('')
+    }
+  )
+
+  it('keeps the live region empty through signup and a successful submission', () => {
+    const flow = start()
+    flow.cards.slice(0, 3).forEach((card) => card.click())
+    flow.next.click()
+    const email = flow.doc.querySelector<HTMLInputElement>('#gros-email')!
+    email.value = 'ana@example.com'
+    flow.doc.querySelector<HTMLButtonElement>('.gros-submit')!.click()
+    flow.win.dispatchEvent(
+      new MessageEvent('message', {
+        source: flow.win.parent,
+        data: {
+          gros: 'popup',
+          v: 1,
+          type: 'result',
+          ok: true,
+          state: 'received',
+          code: 'WELCOME10',
+          doubleOptIn: false
+        }
+      })
+    )
+    expect(flow.root.dataset.step).toBe('success')
+    vi.advanceTimersByTime(1100)
+    expect(flow.live.textContent).toBe('')
+    expect(flow.doc.querySelector('.gros-code-text')!.textContent).toBe(
+      'WELCOME10'
+    )
+  })
+})
+
 describe('the questions step', () => {
   const asked = content({
     questions: [

@@ -21,6 +21,11 @@ import { popupCodeChoice, popupTeaserChoice } from './editor-chat'
 import { compileTemplate } from './compile'
 import { parseContent } from './content'
 import type { PopupEditorView } from './page-model'
+import {
+  keepPopupDraft,
+  popupDraftKey,
+  restorePopupDraft
+} from './draft-recovery'
 
 const view = () =>
   ({
@@ -56,10 +61,12 @@ const view = () =>
   }) as unknown as PopupEditorView
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 beforeEach(() => {
   vi.clearAllMocks()
+  sessionStorage.clear()
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -444,5 +451,371 @@ describe('popup visibility and draft status', () => {
     render(<PopupEditor view={data} />)
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
     expect(screen.getByText('Draft · Unsaved changes')).toBeInTheDocument()
+  })
+})
+
+describe('popup draft survival across deployments', () => {
+  const scopeFor = (data: PopupEditorView) => ({
+    popupId: data.popup.id,
+    revision: data.popup.revision,
+    templateVersion: data.template.version
+  })
+  const backupFor = (data: PopupEditorView) => ({
+    name: 'Unsaved local name',
+    content: data.popup.content,
+    origins: data.popup.content.origins.join('\n'),
+    include: data.popup.content.display.include.join('\n'),
+    exclude: data.popup.content.display.exclude.join('\n')
+  })
+
+  it('catches a stale Server Action, retains the editor and offers a backed-up reload', async () => {
+    const data = view()
+    mocks.save.mockRejectedValueOnce(
+      Object.assign(new Error('Server Action "old-build" was not found'), {
+        name: 'UnrecognizedActionError'
+      })
+    )
+    render(<PopupEditor view={data} />)
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'Keep my work' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(
+      await screen.findByText(
+        /The editor was updated. Your unsaved changes are backed up/
+      )
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Reload editor' })).toBeVisible()
+    expect(screen.getByLabelText('Popup name')).toHaveValue('Keep my work')
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    )
+    expect(restorePopupDraft(scopeFor(data))?.name).toBe('Keep my work')
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ expected: 1 })
+    )
+    const leaving = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(leaving)
+    expect(leaving.defaultPrevented).toBe(true)
+  })
+
+  it('restores unsaved name, content and exact multiline buffers after reloading the same revision', async () => {
+    const data = view()
+    const first = render(<PopupEditor view={data} />)
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'My recovered popup' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
+    fireEvent.change(screen.getByLabelText('Headline', { exact: true }), {
+      target: { value: 'A recovered headline' }
+    })
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Manual' }))
+    fireEvent.change(screen.getByLabelText('Show on these pages'), {
+      target: { value: '/new*\n/summer*\n\n' }
+    })
+    fireEvent.change(screen.getByLabelText('Hide on these pages'), {
+      target: { value: '/cart*\n/checkout*\n' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Publishing setup' }))
+    fireEvent.change(
+      screen.getByLabelText('Websites allowed to show it (one per line)'),
+      {
+        target: { value: 'https://store.example\nhttps://www.store.example\n' }
+      }
+    )
+    await waitFor(() =>
+      expect(restorePopupDraft(scopeFor(data))?.name).toBe('My recovered popup')
+    )
+    first.unmount()
+    render(<PopupEditor view={data} />)
+    expect(
+      await screen.findByText(/Restored your unsaved changes from this tab/)
+    ).toBeVisible()
+    expect(screen.getByLabelText('Popup name')).toHaveValue(
+      'My recovered popup'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
+    expect(screen.getByLabelText('Headline', { exact: true })).toHaveValue(
+      'A recovered headline'
+    )
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    expect(screen.getByLabelText('Show on these pages')).toHaveValue(
+      '/new*\n/summer*\n\n'
+    )
+    expect(screen.getByLabelText('Hide on these pages')).toHaveValue(
+      '/cart*\n/checkout*\n'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Publishing setup' }))
+    expect(
+      screen.getByLabelText('Websites allowed to show it (one per line)')
+    ).toHaveValue('https://store.example\nhttps://www.store.example\n')
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+  })
+
+  it('never restores old local work over a newer server revision or a read-only popup', async () => {
+    const data = view()
+    keepPopupDraft(scopeFor(data), backupFor(data))
+    const current = view()
+    current.popup.revision = 2
+    current.popup.name = 'Newer saved name'
+    const rendered = render(<PopupEditor view={current} />)
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    )
+    expect(screen.getByLabelText('Popup name')).toHaveValue('Newer saved name')
+    expect(
+      screen.queryByText(/Restored your unsaved changes/)
+    ).not.toBeInTheDocument()
+    rendered.unmount()
+    render(<PopupEditor view={{ ...data, canEdit: false }} />)
+    await waitFor(() =>
+      expect(screen.getByLabelText('Popup name')).toBeDisabled()
+    )
+    expect(screen.getByLabelText('Popup name')).toHaveValue('Welcome popup')
+  })
+
+  it('keeps local edits visible and withholds reload if storage cannot preserve them', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('Quota exceeded')
+    })
+    mocks.save.mockRejectedValueOnce(
+      new Error('Failed to find Server Action "old-build"')
+    )
+    render(<PopupEditor view={view()} />)
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'Still here' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(
+      await screen.findByText(/this browser could not back up your edits/)
+    ).toBeVisible()
+    expect(screen.getByLabelText('Popup name')).toHaveValue('Still here')
+    expect(
+      screen.queryByRole('button', { name: 'Reload editor' })
+    ).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    )
+  })
+
+  it('retains edits on ordinary save failures without claiming a deployment issue', async () => {
+    mocks.save.mockRejectedValueOnce(new Error('network unavailable'))
+    render(<PopupEditor view={view()} />)
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'Retry this name' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(
+      await screen.findByText(
+        /Your changes could not be saved. Your edits are still here/
+      )
+    ).toBeVisible()
+    expect(screen.getByLabelText('Popup name')).toHaveValue('Retry this name')
+    expect(
+      screen.queryByRole('button', { name: 'Reload editor' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('clears the recovery copy and restored notice only after a confirmed save', async () => {
+    const data = view()
+    keepPopupDraft(scopeFor(data), backupFor(data))
+    mocks.save.mockResolvedValueOnce({ revision: 2, message: 'Saved' })
+    render(<PopupEditor view={data} />)
+    await screen.findByText(/Restored your unsaved changes/)
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    )
+    expect(sessionStorage.getItem(popupDraftKey(scopeFor(data)))).toBeNull()
+    expect(
+      screen.queryByText(/Restored your unsaved changes/)
+    ).not.toBeInTheDocument()
+    const leaving = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(leaving)
+    expect(leaving.defaultPrevented).toBe(false)
+  })
+
+  it('preserves an owner-cleared privacy link while restoring other changes', async () => {
+    const data = view()
+    const local = backupFor(data)
+    local.content = {
+      ...local.content,
+      sources: { ...local.content.sources, privacyUrl: 'owner' },
+      values: { ...local.content.values, privacyUrl: '' }
+    }
+    keepPopupDraft(scopeFor(data), local)
+    data.popup.content.values.privacyUrl = 'https://store.example/privacy'
+    data.prefilledPrivacy = true
+    render(<PopupEditor view={data} />)
+    await screen.findByText(/Restored your unsaved changes/)
+    expect(restorePopupDraft(scopeFor(data))?.content.values.privacyUrl).toBe(
+      ''
+    )
+    expect(restorePopupDraft(scopeFor(data))?.content.sources.privacyUrl).toBe(
+      'owner'
+    )
+  })
+
+  it('preserves chat, visitor step, panel and preview input through Save revalidation and advances the next CAS', async () => {
+    const data = view()
+    mocks.save
+      .mockResolvedValueOnce({ revision: 2 })
+      .mockResolvedValueOnce({ revision: 3 })
+    const rendered = render(<PopupEditor view={data} />)
+    fireEvent.change(screen.getByLabelText('Describe a popup change'), {
+      target: { value: 'No teaser' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    const frame = screen.getByTitle(
+      'Welcome popup preview'
+    ) as HTMLIFrameElement
+    const previewInput = frame.contentDocument!.createElement('input')
+    previewInput.value = 'visitor@example.com'
+    frame.contentDocument!.body.appendChild(previewInput)
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    )
+    const saved = mocks.save.mock.calls[0]![0]
+    rendered.rerender(
+      <PopupEditor
+        view={{
+          ...data,
+          popup: { ...data.popup, revision: 2, content: saved.content }
+        }}
+      />
+    )
+    expect(screen.getByRole('tab', { name: 'Display' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(screen.getByRole('tab', { name: 'Success' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(screen.getByTitle('Welcome popup preview')).toBe(frame)
+    expect(frame.contentDocument!.body.contains(previewInput)).toBe(true)
+    expect(previewInput.value).toBe('visitor@example.com')
+    fireEvent.click(screen.getByRole('tab', { name: 'Make changes' }))
+    expect(screen.getByText('No teaser', { exact: true })).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'Second edit' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(mocks.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({ expected: 2, name: 'Second edit' })
+      )
+    )
+  })
+
+  it('retains dirty local edits and their CAS revision when a newer server version arrives', async () => {
+    const data = view()
+    const rendered = render(<PopupEditor view={data} />)
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'My unsaved name' }
+    })
+    await waitFor(() =>
+      expect(restorePopupDraft(scopeFor(data))?.name).toBe('My unsaved name')
+    )
+    const newer = view()
+    newer.popup.revision = 2
+    newer.popup.name = 'Saved elsewhere'
+    keepPopupDraft(scopeFor(newer), {
+      ...backupFor(newer),
+      name: 'Other revision recovery'
+    })
+    rendered.rerender(<PopupEditor view={newer} />)
+    expect(
+      await screen.findByText(/This popup has a newer saved version/)
+    ).toBeVisible()
+    expect(screen.getByLabelText('Popup name')).toHaveValue('My unsaved name')
+    mocks.save.mockResolvedValueOnce({ error: 'This popup changed elsewhere.' })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await screen.findByText('This popup changed elsewhere.')
+    expect(mocks.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expected: 1, name: 'My unsaved name' })
+    )
+    expect(restorePopupDraft(scopeFor(data))?.name).toBe('My unsaved name')
+    expect(restorePopupDraft(scopeFor(newer))?.name).toBe(
+      'Other revision recovery'
+    )
+  })
+
+  it('keeps just-typed edits and owner-cleared privacy when a same-revision RSC update discovers a link', async () => {
+    const data = view()
+    data.popup.content.sources.privacyUrl = 'owner'
+    const rendered = render(<PopupEditor view={data} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
+    fireEvent.change(screen.getByLabelText('Headline', { exact: true }), {
+      target: { value: 'Words I just typed' }
+    })
+    await waitFor(() =>
+      expect(restorePopupDraft(scopeFor(data))?.content.values.heading).toBe(
+        'Words I just typed'
+      )
+    )
+    const updated = {
+      ...data,
+      prefilledPrivacy: true,
+      popup: {
+        ...data.popup,
+        content: {
+          ...data.popup.content,
+          values: {
+            ...data.popup.content.values,
+            privacyUrl: 'https://store.example/privacy'
+          },
+          sources: {
+            ...data.popup.content.sources,
+            privacyUrl: 'site_privacy' as const
+          }
+        }
+      }
+    }
+    rendered.rerender(<PopupEditor view={updated} />)
+    expect(screen.getByLabelText('Headline', { exact: true })).toHaveValue(
+      'Words I just typed'
+    )
+    expect(restorePopupDraft(scopeFor(data))?.content.values.privacyUrl).toBe(
+      ''
+    )
+    expect(restorePopupDraft(scopeFor(data))?.content.sources.privacyUrl).toBe(
+      'owner'
+    )
+  })
+
+  it('withholds safe reload and retains a valid prior backup when current content has validation problems', async () => {
+    const data = view()
+    render(<PopupEditor view={data} />)
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'Valid local edit' }
+    })
+    await waitFor(() =>
+      expect(restorePopupDraft(scopeFor(data))?.name).toBe('Valid local edit')
+    )
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Publishing setup' }))
+    fireEvent.change(screen.getByLabelText('Privacy policy link'), {
+      target: { value: 'javascript:alert(1)' }
+    })
+    mocks.save.mockRejectedValueOnce(
+      new Error('Failed to find Server Action "old-build"')
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await screen.findByText(/this browser could not back up your edits/)
+    expect(
+      screen.queryByRole('button', { name: 'Reload editor' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Privacy policy link')).toHaveValue(
+      'javascript:alert(1)'
+    )
+    expect(restorePopupDraft(scopeFor(data))?.name).toBe('Valid local edit')
+    expect(restorePopupDraft(scopeFor(data))?.content.values.privacyUrl).toBe(
+      ''
+    )
   })
 })
