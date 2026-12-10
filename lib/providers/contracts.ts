@@ -80,7 +80,9 @@ export interface AiProvider {
 /**
  * Typed provider failure. `billing` says whether the provider may have
  * charged: `none` (rejected before work), `usage` (usage is attached) or
- * `unknown` (the outcome could not be observed, so assume the full estimate).
+ * `unknown` (retain the full estimate as a reservation until billing is
+ * confirmed; never present that estimate as measured usage or retry it
+ * automatically).
  */
 export type AiFailureKind =
   | 'setup_required'

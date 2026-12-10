@@ -16,9 +16,16 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## HTML-first reference replication
 
+### GROS-REPLICA-013 — Capacity failures and truthful design costs
+
+- Owner: Codex orchestrator. Status: review. The owner authorized publication, deployment after CI, and one live design within the existing $1 ceiling, with a preferred $0.25 target.
+- Unknown provider billing must retain a reservation, never be presented as measured actual usage. Only confirmed unbilled failures may retry automatically. Reference writing uses a dedicated lower-cost priced visual model while preserving full reference input, brand DNA, exact product destinations and all structural/rendered checks. Existing conservative exposure is not silently erased or moved to a fresh design identity.
+- Scope and verification: `docs/handoffs/GROS-REPLICA-013.md`. No sending, scheduling, new key or workspace allowance increase is authorized or required.
+
 | Task             | Owner              | Status | Scope                                                                                                                                                  |
 | ---------------- | ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | GROS-REPLICA-012 | Codex orchestrator | review | Complete section blueprints, full brand DNA, semantic product links, measured desktop/mobile layout QA, bounded repairs and inspectable HTML previews. |
+| GROS-REPLICA-013 | Codex orchestrator | review | Unknown-billing holds, safe retries, an economical visual writer and one budgeted live acceptance test.                                                |
 
 ### GROS-REPLICA-012 integration decisions
 
@@ -6310,6 +6317,12 @@ BRAND-FRESH-002 release verification: production scheduler migration applied suc
 ### 2026-12-10 — GROS-REPLICA-012 — Authorized release and design budget
 
 The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment after CI and one live regeneration within the unchanged workspace budget. The earlier publication block is resolved. The owner additionally set a $1 whole-design maximum with a preferred $0.25 target. Durable shared reservation groups now count preparation, generation, repairs, retries and unknown outcomes independently of checkpoints; actual provider usage is never silently clipped. See `docs/handoffs/GROS-REPLICA-012.md` for the implementation, release order and validation. Local final focused validation: 254 passed; hosted full CI, database tests and live cost/section comparison follow.
+
+### 2026-12-10 — GROS-REPLICA-013 — Truthful unknown usage and economical writing
+
+- Unknown provider failures now keep reservations open rather than converting estimates into actual charges. Safe provider/model and held-allowance diagnostics survive the shared runtime and replica boundaries. Only confirmed unbilled and settled failures may trigger automatic backoff; the worker separately enforces that evidence. Raw provider messages remain excluded from logs.
+- The reference writer defaults to the existing priced Gemini 3.5 Flash-Lite model, with explicit validated feature overrides and unchanged full screenshot/blueprint, catalog/brand, destination, artifact and browser-layout gates. A second provider key alone no longer selects a more expensive repair model. No dependency, schema, secret, workspace-limit or send-setting change.
+- Integrated focused validation: 195 checks passed, touched lint/format/whitespace checks passed, strict changed/imported TypeScript passed with a 4 GB heap. Hosted full checks and same-design live recovery are pending. Prior conservative reservations are not silently erased or reset by a new design identity.
 
 ### 2026-12-10 — GROS-AI-COST-001 — Accounting and design-efficiency handoff
 

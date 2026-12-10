@@ -104,6 +104,7 @@ export const replicaAgent: AgentDefinition<ReplicaInput, ReplicaOutput> = {
   version: '2026-12-10.html-1',
   purpose: 'plan',
   usesBrandBook: true,
+  completeBrandBook: true,
   reasoningEffort: 'low',
   instructionContext:
     "The current store.brand and resolved store.tokens carry the owner's current saved identity corrections. They override conflicting older brand-book observations about palette, logo or typography. The reference governs section geometry only. Verified facts, approved offers, banned claims and exact product destinations remain mandatory.",

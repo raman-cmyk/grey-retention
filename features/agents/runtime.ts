@@ -45,6 +45,8 @@ export type AgentDefinition<I, O> = {
   reasoningEffort?: 'none' | 'low' | 'medium'
   /** Agents that judge their own industry read industry rules too. */
   usesBrandBook?: boolean
+  /** The workflow needs the whole book; its AI preflight still bounds cost. */
+  completeBrandBook?: boolean
 }
 
 export type RunVerdict = 'ok' | 'invalid_output' | 'failed'
@@ -102,14 +104,28 @@ export type AgentResult<O> =
       /** Which provider answered (REL-PRV). */
       provider: 'gemini' | 'openai' | 'fake'
     }
-  | { ok: false; code: string; runId: string; retryAfterSeconds?: number }
+  | {
+      ok: false
+      code: string
+      runId: string
+      retryAfterSeconds?: number
+      billing?: Extract<AiRunResult, { ok: false }>['billing']
+      costMicro?: number
+      reservedMicro?: number
+      settled?: boolean
+      accounting?: Extract<AiRunResult, { ok: false }>['accounting']
+    }
 
 export function buildInstructions(
-  def: { instructions: string },
+  def: { instructions: string; completeBrandBook?: boolean },
   rules: readonly MemoryRule[],
   book: Parameters<typeof brandBookBlock>[0]
 ) {
-  return [def.instructions.trim(), brandBookBlock(book), lessonsBlock(rules)]
+  const bookBlock = brandBookBlock(
+    book,
+    def.completeBrandBook ? { complete: true } : undefined
+  )
+  return [def.instructions.trim(), bookBlock, lessonsBlock(rules)]
     .filter(Boolean)
     .join('\n\n')
 }
@@ -243,21 +259,35 @@ export async function runAgent<I, O>(
           'param:temperature'
         ].includes(part)
       )
+    const billing = result.accounting?.billing ?? result.billing
+    const settled = result.accounting?.settled ?? result.settled
+    const costMicro =
+      billing === 'unknown'
+        ? undefined
+        : result.accounting
+          ? (result.accounting.reportedCostMicro ?? undefined)
+          : result.costMicro
+    const reservedMicro =
+      settled === false
+        ? (result.reservedMicro ?? result.accounting?.budgetCostMicro)
+        : undefined
     const runId = await ctx.log.record({
       ...base,
-      provider: result.accounting?.provider ?? null,
-      model: result.accounting?.model ?? null,
-      costMicro:
-        result.accounting?.reportedCostMicro ??
-        result.accounting?.budgetCostMicro ??
-        0,
+      provider: result.accounting?.provider ?? result.provider ?? null,
+      model: result.accounting?.model ?? result.model ?? null,
+      costMicro: costMicro ?? 0,
+
       verdict: 'failed',
       detail: [
         result.code,
         http ? `http_${http}` : null,
         category,
         parameter,
-        result.accounting ? `billing_${result.accounting.billing}` : null
+        billing ? `billing_${billing}` : null,
+        settled === false ? 'reservation_held' : null,
+        settled === false && Number.isSafeInteger(reservedMicro)
+          ? `reserved_micro_${reservedMicro}`
+          : null
       ]
         .filter(Boolean)
         .join(':'),
@@ -267,7 +297,16 @@ export async function runAgent<I, O>(
       ok: false,
       code: result.code,
       runId,
-      retryAfterSeconds: result.retryAfterSeconds
+      ...(billing === 'none' &&
+      settled !== false &&
+      result.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: result.retryAfterSeconds }
+        : {}),
+      ...(billing ? { billing } : {}),
+      ...(costMicro !== undefined ? { costMicro } : {}),
+      ...(reservedMicro !== undefined ? { reservedMicro } : {}),
+      ...(settled !== undefined ? { settled } : {}),
+      ...(result.accounting ? { accounting: result.accounting } : {})
     }
   }
   const parsed = def.output.safeParse(result.content)
