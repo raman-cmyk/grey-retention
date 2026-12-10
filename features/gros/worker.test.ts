@@ -61,6 +61,40 @@ function database(claim: unknown = turn, prior: unknown[] = []) {
 }
 beforeEach(() => vi.clearAllMocks())
 describe('durable GROS investigation', () => {
+  it('shares the stable turn budget with preparation calls before choosing a design', async () => {
+    const { db } = database()
+    const ai = vi.fn(async () => ({
+      ok: true as const,
+      content: {},
+      provider: 'fake' as const,
+      model: 'fake',
+      costMicro: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      settled: true
+    }))
+    m.agent.mockResolvedValueOnce(decision())
+    await runGrosTurn(db, id, { ai })
+    const context = m.agent.mock.calls[0]![2]
+    await context.ai({
+      tenantId: id,
+      callerKey: 'preparation',
+      purpose: 'plan',
+      request: {
+        system: 'Check the source',
+        user: 'Prepare',
+        responseKind: 'json',
+        maxOutputTokens: 100,
+        temperature: 0
+      }
+    })
+    expect(ai).toHaveBeenCalledWith(
+      expect.objectContaining({
+        budgetGroup: { kind: 'reference-email', id: turn.id },
+        purpose: 'plan'
+      })
+    )
+  })
   const replicaRequest = {
     source: 'library' as const,
     id,

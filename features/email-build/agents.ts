@@ -1,11 +1,15 @@
 import 'server-only'
+import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import {
   SupabaseMemoryStore,
   SupabaseRunLog
 } from '@/features/agents/supabase-stores'
-import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
+import {
+  SupabaseBudgetLedger,
+  type AiBudgetGroup
+} from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
 import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
 import type { BuildAgents } from './build'
@@ -44,6 +48,18 @@ export function emailAgentsReady(env: NodeJS.ProcessEnv = process.env) {
   return emailAgentsOn(env) && setup.provider !== 'fake' && setup.ready
 }
 
+/** Every build stage carries the same server-owned job UUID, including
+ * nested section designers and critics. Ambiguous or synthetic callers
+ * cannot start paid work without a durable budget identity. */
+export function emailBuildBudgetGroup(callerKey: string): AiBudgetGroup | null {
+  const matches = [...callerKey.matchAll(/(?:^|:)email-build:([^:]+)(?=:|$)/g)]
+  if (matches.length !== 1) return null
+  const id = z.uuid().safeParse(matches[0]![1])
+  return id.success
+    ? { kind: 'reference-email', id: id.data.toLowerCase() }
+    : null
+}
+
 /**
  * The build's agents, or null for the code-only path: when the switch is
  * off, or no live model is set up (the fake), the build stays on the code
@@ -62,6 +78,14 @@ export function buildAgentsFor(
   return {
     memory: new SupabaseMemoryStore(db),
     log: new SupabaseRunLog(db),
-    ai: (call) => runAi(call, { ledger, env: capped })
+    ai: (call) => {
+      const budgetGroup = emailBuildBudgetGroup(call.callerKey)
+      if (!call.tenantId || !budgetGroup)
+        return Promise.resolve({
+          ok: false as const,
+          code: 'rejected_request' as const
+        })
+      return runAi({ ...call, budgetGroup }, { ledger, env: capped })
+    }
   }
 }

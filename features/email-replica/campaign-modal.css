@@ -96,6 +96,21 @@
 .reference-brand-canvas {
   background: var(--mist);
 }
+.reference-html-preview {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.reference-html-viewport {
+  height: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+}
+.reference-html-viewport iframe {
+  display: block;
+  max-width: none;
+  transform-origin: top left;
+}
 .reference-preview-controls {
   display: flex;
   gap: 2px;
@@ -173,6 +188,24 @@
 }
 .reference-links label {
   margin-top: 12px;
+}
+.reference-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  align-items: end;
+  gap: 6px;
+}
+.reference-link label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reference-link > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  color: var(--stone);
 }
 .reference-links p,
 .reference-muted,
