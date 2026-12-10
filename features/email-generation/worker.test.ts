@@ -325,12 +325,15 @@ describe('worker', () => {
     options: {},
     actor: 'u'
   }
-  const completed = (content: unknown) =>
+  const completed = (
+    content: unknown,
+    usage: Record<string, unknown> = { input_tokens: 900, output_tokens: 200 }
+  ) =>
     new Response(
       JSON.stringify({
         status: 'completed',
         id: 'resp_1',
-        usage: { input_tokens: 900, output_tokens: 200 },
+        usage,
         output: [
           {
             type: 'message',
@@ -364,13 +367,24 @@ describe('worker', () => {
         return { data: [claim], error: null }
       if (name === 'begin_email_dispatch')
         return { data: 'reservation', error: null }
-      if (name === 'finish_email_generation') return { data: 1, error: null }
-      if (name === 'fail_email_generation')
+      if (
+        ['finish_email_generation', 'finish_email_generation_report'].includes(
+          name
+        )
+      )
+        return { data: 1, error: null }
+      if (
+        ['fail_email_generation', 'fail_email_generation_report'].includes(name)
+      )
         return { data: 'failed', error: null }
       return { data: null, error: null }
     })
   })
   const calls = (name: string) => rpc.mock.calls.filter(([n]) => n === name)
+  const failureCalls = () =>
+    rpc.mock.calls.filter(([name]) =>
+      ['fail_email_generation', 'fail_email_generation_report'].includes(name)
+    )
 
   it('reserves an upper bound, calls the provider once and saves once', async () => {
     const fetch = vi.fn(async () => completed(goodOutput))
@@ -386,7 +400,7 @@ describe('worker', () => {
         )
       )
     )
-    const [, finish] = calls('finish_email_generation')[0]
+    const [, finish] = calls('finish_email_generation_report')[0]
     expect(finish.usage).toEqual({
       inputTokens: 900,
       outputTokens: 200,
@@ -394,7 +408,23 @@ describe('worker', () => {
       responseId: 'resp_1'
     })
     expect(finish.output.html).toContain('https://cedar.example/')
-    expect(calls('finish_email_generation')).toHaveLength(1)
+    expect(finish.report).toEqual({
+      version: 1,
+      agent: 'email-rewriter',
+      provider: 'openai',
+      model: 'gpt-6.1-terra',
+      promptVersion: 'email-rewrite-v1',
+      priceVersion: 'openai-standard-2026-10-29',
+      billing: 'usage',
+      reportedCostMicro: 1900,
+      inputTokens: 900,
+      outputTokens: 200,
+      cachedInputTokens: 0,
+      providerResponseId: 'resp_1',
+      outcome: 'ok'
+    })
+    expect(calls('finish_email_generation_report')).toHaveLength(1)
+    expect(calls('finish_email_generation')).toHaveLength(0)
   })
   it('uses the edited rewrite prompt before reserving spend and records its version', async () => {
     const fetch = vi.fn(async () => completed(goodOutput))
@@ -412,6 +442,9 @@ describe('worker', () => {
     expect(calls('begin_email_dispatch')[0][1].prompt_version).toBe(
       'email-rewrite-v1~e5'
     )
+    expect(
+      calls('finish_email_generation_report')[0][1].report.promptVersion
+    ).toBe('email-rewrite-v1~e5')
     const sent = JSON.parse(
       String((fetch.mock.calls[0] as unknown as [unknown, RequestInit])[1].body)
     )
@@ -438,7 +471,7 @@ describe('worker', () => {
     })
     expect(fetch).not.toHaveBeenCalled()
     expect(calls('begin_email_dispatch')).toHaveLength(0)
-    expect(calls('fail_email_generation')[0][1].failure).toMatchObject({
+    expect(failureCalls()[0][1].failure).toMatchObject({
       code: 'setup_required',
       billing: 'none',
       retryable: false
@@ -456,7 +489,7 @@ describe('worker', () => {
         })
       ).toBe('failed')
       expect(calls('begin_email_dispatch')).toHaveLength(0)
-      expect(calls('fail_email_generation')[0][1].failure).toMatchObject({
+      expect(failureCalls()[0][1].failure).toMatchObject({
         code: 'setup_required',
         billing: 'none',
         retryable: false,
@@ -492,11 +525,17 @@ describe('worker', () => {
       })
     ).toBe('failed')
     expect(fetch).toHaveBeenCalledTimes(1)
-    expect(calls('fail_email_generation')[0][1].failure).toMatchObject({
+    expect(failureCalls()[0][1].failure).toMatchObject({
       code: 'timeout',
       billing: 'unknown',
       retryable: false
     })
+    expect(calls('fail_email_generation_report')[0][1].report).toMatchObject({
+      billing: 'unknown',
+      reportedCostMicro: null,
+      outcome: 'failed'
+    })
+    expect(calls('fail_email_generation')).toHaveLength(0)
     expect(calls('finish_email_generation')).toHaveLength(0)
   }, 10_000)
   it('keeps known usage when the output is unusable', async () => {
@@ -504,12 +543,154 @@ describe('worker', () => {
       completed({ ...goodOutput, cta_url: 'https://evil.example' })
     )
     await runEmailGeneration(clients(), tenant, 'g', { env, fetch })
-    expect(calls('fail_email_generation')[0][1].failure).toMatchObject({
+    expect(failureCalls()[0][1].failure).toMatchObject({
       code: 'invalid_output',
       billing: 'usage',
       costMicro: 1900,
       inputTokens: 900
     })
+    expect(calls('fail_email_generation_report')[0][1].report).toMatchObject({
+      billing: 'usage',
+      reportedCostMicro: 1900,
+      providerResponseId: 'resp_1',
+      outcome: 'failed'
+    })
+  })
+  it('records discounted cached tokens without changing the reserved attempt', async () => {
+    const fetch = vi.fn(async () =>
+      completed(goodOutput, {
+        input_tokens: 900,
+        output_tokens: 200,
+        input_tokens_details: { cached_tokens: 400 }
+      })
+    )
+    await runEmailGeneration(clients(), tenant, 'g', { env, fetch })
+    const args = calls('finish_email_generation_report')[0][1]
+    expect(args.usage.costMicro).toBe(1520)
+    expect(args.report).toMatchObject({
+      billing: 'usage',
+      reportedCostMicro: 1520,
+      inputTokens: 900,
+      outputTokens: 200,
+      cachedInputTokens: 400
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(calls('begin_email_dispatch')).toHaveLength(1)
+  })
+  it('retains cached usage on a provider-level incomplete response', async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: 'incomplete',
+            incomplete_details: { reason: 'max_output_tokens' },
+            usage: {
+              input_tokens: 900,
+              output_tokens: 200,
+              input_tokens_details: { cached_tokens: 400 }
+            }
+          })
+        )
+    )
+    await runEmailGeneration(clients(), tenant, 'g', { env, fetch })
+    expect(calls('fail_email_generation_report')[0][1]).toMatchObject({
+      failure: { code: 'incomplete', costMicro: 1520, billing: 'usage' },
+      report: {
+        cachedInputTokens: 400,
+        reportedCostMicro: 1520,
+        billing: 'usage',
+        outcome: 'failed'
+      }
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+  it('reports a rejected provider attempt as known unbilled', async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ error: { code: 'rate_limit_exceeded' } }),
+          {
+            status: 429
+          }
+        )
+    )
+    await runEmailGeneration(clients(), tenant, 'g', { env, fetch })
+    expect(calls('fail_email_generation_report')[0][1].report).toMatchObject({
+      billing: 'none',
+      reportedCostMicro: 0,
+      outcome: 'failed'
+    })
+    expect(calls('begin_email_dispatch')).toHaveLength(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+  it.each(['PGRST202', '42883'])(
+    'falls back only when the accounting wrapper is absent (%s)',
+    async (code) => {
+      const original = rpc.getMockImplementation()!
+      rpc.mockImplementation(async (name: string, ...args: unknown[]) =>
+        name === 'finish_email_generation_report'
+          ? { data: null, error: { code } }
+          : original(name, ...args)
+      )
+      const fetch = vi.fn(async () => completed(goodOutput))
+      expect(
+        await runEmailGeneration(clients(), tenant, 'g', { env, fetch })
+      ).toBe('succeeded')
+      expect(calls('finish_email_generation_report')).toHaveLength(1)
+      expect(calls('finish_email_generation')).toHaveLength(1)
+      expect(calls('begin_email_dispatch')).toHaveLength(1)
+      expect(fetch).toHaveBeenCalledTimes(1)
+    }
+  )
+  it('falls back for an absent failure wrapper without replaying the provider', async () => {
+    const original = rpc.getMockImplementation()!
+    rpc.mockImplementation(async (name: string, ...args: unknown[]) =>
+      name === 'fail_email_generation_report'
+        ? { data: null, error: { code: 'PGRST202' } }
+        : original(name, ...args)
+    )
+    const fetch = vi.fn(async () => new Response('{}', { status: 400 }))
+    expect(
+      await runEmailGeneration(clients(), tenant, 'g', { env, fetch })
+    ).toBe('failed')
+    expect(calls('fail_email_generation_report')).toHaveLength(1)
+    expect(calls('fail_email_generation')).toHaveLength(1)
+    expect(calls('begin_email_dispatch')).toHaveLength(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+  it.each(['42501', '23514', '57014'])(
+    'does not replay a report mutation through the old RPC after %s',
+    async (code) => {
+      const original = rpc.getMockImplementation()!
+      rpc.mockImplementation(async (name: string, ...args: unknown[]) =>
+        name === 'finish_email_generation_report'
+          ? { data: null, error: { code } }
+          : original(name, ...args)
+      )
+      const fetch = vi.fn(async () => completed(goodOutput))
+      expect(
+        await runEmailGeneration(clients(), tenant, 'g', { env, fetch })
+      ).toBe('failed')
+      expect(calls('finish_email_generation_report')).toHaveLength(1)
+      expect(calls('finish_email_generation')).toHaveLength(0)
+      expect(calls('fail_email_generation')).toHaveLength(0)
+      expect(calls('begin_email_dispatch')).toHaveLength(1)
+      expect(fetch).toHaveBeenCalledTimes(1)
+    }
+  )
+  it('keeps sample work out of live usage reporting', async () => {
+    const fetch = vi.fn()
+    expect(
+      await runEmailGeneration(clients(), tenant, 'g', {
+        env: { ...env, EMAIL_REWRITE_PROVIDER: 'sample' },
+        fetch
+      })
+    ).toBe('succeeded')
+    expect(fetch).not.toHaveBeenCalled()
+    expect(calls('finish_email_generation_report')).toHaveLength(0)
+    expect(calls('fail_email_generation_report')).toHaveLength(0)
+    expect(calls('finish_email_generation')).toHaveLength(1)
+    expect(calls('finish_email_generation')[0][1].usage.costMicro).toBe(0)
   })
   it('stops before spending when brand details changed', async () => {
     tables.brand_profiles = {
@@ -519,7 +700,7 @@ describe('worker', () => {
     const fetch = vi.fn()
     await runEmailGeneration(clients(), tenant, 'g', { env, fetch })
     expect(calls('begin_email_dispatch')).toHaveLength(0)
-    expect(calls('fail_email_generation')[0][1].failure).toMatchObject({
+    expect(failureCalls()[0][1].failure).toMatchObject({
       code: 'stale_inputs',
       billing: 'none'
     })

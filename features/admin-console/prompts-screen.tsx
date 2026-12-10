@@ -7,7 +7,8 @@ import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { SelectField } from '@/features/admin/fields'
 import { PromptEditor } from './prompt-editor'
 import { savePrompt, usePrompt } from './actions'
-import { dollars } from './ai-screen'
+import { dollars } from './money'
+import { CostAmount, costNotes } from './cost-amount'
 import type { AgentEntry, AgentStage } from './agents'
 import type { AiUsage, PromptVersions, Prompts } from './data'
 import { AdminTable, ClosedForm, NotOpened, Two, day, moment } from './ui'
@@ -161,12 +162,12 @@ export function PromptsScreen({
   stage?: string
 }) {
   if (!prompts) return <NotOpened what="Prompts" href="/admin/prompts" />
+  const usageAvailable = usage?.accounting?.version === 1
   const active = new Map(prompts.active.map((a) => [a.agent, a]))
   const runs = new Map<string, AgentUse>(
     (usage?.byAgent ?? []).map((a) => [a.agent, a])
   )
   const shownEntries = filterPromptEntries(entries, query, stage)
-  const edited = entries.filter((e) => inUse(e, active.get(e.key)).edit).length
   return (
     <>
       <Card label="Prompt library">
@@ -174,14 +175,44 @@ export function PromptsScreen({
           <div className="flex flex-col gap-[var(--space-1)]">
             <h2 className="sr-only">Prompt library</h2>
             <p className="type-body text-[var(--stone)]">
-              {entries.length} prompts, {edited} on edited instructions. Edit
-              the way GROS thinks, writes and checks its work. Runs and cost
-              cover the last 30 days, all stores.
+              Metered calls cover the last 30 days, all stores. Usage cost is
+              calculated from provider tokens; unconfirmed amounts and
+              unclassified history are separate. These are not provider
+              invoices.
               {prompts.super
                 ? ''
                 : ' Only a super admin can change instructions.'}
             </p>
+            {!usageAvailable ? (
+              <p role="status" className="type-body text-[var(--stone)]">
+                Cost reporting is unavailable.{' '}
+                <Link href="/admin/prompts" className="underline">
+                  Try again
+                </Link>
+              </p>
+            ) : null}
           </div>
+          {usageAvailable && usage?.accounting ? (
+            <div className="grid gap-[var(--space-3)] md:grid-cols-3">
+              <Tile
+                label="Usage cost"
+                value={
+                  usage.accounting.knownCalls === 0 &&
+                  usage.accounting.calls > 0
+                    ? 'Unknown'
+                    : dollars(usage.accounting.usageMicro)
+                }
+              />
+              <Tile
+                label="Unconfirmed"
+                value={dollars(usage.accounting.estimatedMicro)}
+              />
+              <Tile
+                label="Unclassified history"
+                value={dollars(usage.accounting.unclassifiedMicro)}
+              />
+            </div>
+          ) : null}
           <form
             action="/admin/prompts"
             method="get"
@@ -239,8 +270,8 @@ export function PromptsScreen({
                     { label: 'Agent', width: 'minmax(0,3fr)' },
                     { label: 'Tier', width: 'minmax(0,2fr)' },
                     { label: 'Instructions', width: 'minmax(0,2fr)' },
-                    { label: 'Runs' },
-                    { label: 'Cost' },
+                    { label: 'Metered calls' },
+                    { label: 'Usage cost', width: 'minmax(0,2fr)' },
                     { label: '', width: '96px' }
                   ]}
                   rows={shownEntries
@@ -248,12 +279,7 @@ export function PromptsScreen({
                     .map((e) => {
                       const a = active.get(e.key)
                       const tier = inUse(e, a).tier
-                      const r =
-                        e.locked && e.instructions ? null : runs.get(e.key)
-                      const shared =
-                        e.guide?.tracking === 'shared' ||
-                        (e.locked && e.instructions)
-                      const job = e.guide?.tracking === 'job'
+                      const r = runs.get(e.key)
                       return {
                         key: e.key,
                         cells: [
@@ -268,12 +294,12 @@ export function PromptsScreen({
                             />
                           ),
                           <span key="i">{source(e, a)}</span>,
-                          job
-                            ? 'Job records'
-                            : shared
-                              ? 'Shared totals'
-                              : String(r?.runs ?? 0),
-                          job || shared ? '—' : dollars(r?.costMicro ?? 0),
+                          usageAvailable ? String(r?.runs ?? 0) : 'Unavailable',
+                          <CostAmount
+                            key="c"
+                            amount={r}
+                            available={usageAvailable}
+                          />,
                           <Link
                             key="o"
                             href={`/admin/prompts/${e.key}` as Route}
@@ -326,12 +352,14 @@ export function PromptScreen({
   versions,
   tiers,
   use,
-  shown
+  shown,
+  usageAvailable = false
 }: {
   entry: AgentEntry
   versions: PromptVersions | null
   tiers: TierModel[]
   use: AgentUse | null
+  usageAvailable?: boolean
   /** The version number asked for with ?v=, to read its text. */
   shown: number | null
 }) {
@@ -396,12 +424,9 @@ export function PromptScreen({
             <Tile
               label="Last 30 days"
               value={
-                entry.guide?.tracking === 'job'
-                  ? 'See job records'
-                  : entry.guide?.tracking === 'shared' ||
-                      (entry.locked && entry.instructions)
-                    ? 'Shared agent totals'
-                    : `${use?.runs ?? 0} runs, ${dollars(use?.costMicro ?? 0)}`
+                !usageAvailable
+                  ? 'Unavailable'
+                  : `${use?.runs ?? 0} metered calls · ${use?.knownCalls === 0 && use.runs > 0 ? 'unknown cost' : `${dollars(use?.costMicro ?? 0)} usage`}${costNotes(use ?? undefined) ? ` · ${costNotes(use ?? undefined)}` : ''}`
               }
             />
           </div>
@@ -463,7 +488,7 @@ export function PromptScreen({
                   <p className="type-caption text-[var(--stone)]">
                     {entry.guide.tracking === 'job'
                       ? 'Usage is recorded by the worker/budget ledger, rather than as an independent agent-run total.'
-                      : 'This prompt variant shares agent-run totals and learned rules with its parent writer or critic.'}
+                      : 'This variant shares learned rules and historical run logs. New metered costs are attributed to its own prompt key.'}
                   </p>
                 )}
                 {entry.maxOutputTokens && (

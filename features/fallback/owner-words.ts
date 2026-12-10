@@ -30,6 +30,7 @@ export const teamNames = {
   'section-planner': 'The email planner',
   'content-locker': 'Choosing the email’s content',
   copywriter: 'The copywriter',
+  'email-rewriter': 'Rewriting your email',
   'letter-writer': 'The letter writer',
   'copy-check': 'The copy check',
   'copy-inspectors': 'The copy check',

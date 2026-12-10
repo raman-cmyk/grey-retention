@@ -3,6 +3,7 @@ import { SupabaseMemoryStore } from '@/features/agents/supabase-stores'
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
+import type { AiUsageReport } from '@/features/ai/budget-ledger'
 import { AiProviderError, type AiProvider } from '@/lib/providers/contracts'
 import { logger } from '@/lib/logger'
 import { rewriteSetup, type RewriteSetup } from './config'
@@ -213,6 +214,20 @@ export async function runEmailGeneration(
   const claim = claimed.data?.[0] as Claim | undefined
   if (!claim) return 'idle'
   const lease = { job: claim.job_id, lease: claim.lease_token }
+  let liveReport:
+    | Pick<
+        AiUsageReport,
+        'provider' | 'model' | 'promptVersion' | 'priceVersion'
+      >
+    | undefined
+  let responseReport:
+    | Pick<
+        AiUsageReport,
+        'cachedInputTokens' | 'providerResponseId' | 'responseModel'
+      >
+    | undefined
+  const missingReportRpc = (error: { code?: string } | null) =>
+    ['PGRST202', '42883'].includes(error?.code ?? '')
   const fail = async (failure: {
     code: string
     billing: 'none' | 'usage' | 'unknown'
@@ -223,10 +238,15 @@ export async function runEmailGeneration(
     retryAfter?: number
     diagnostic?: string
   }): Promise<RunOutcome> => {
-    const result = await worker.rpc('fail_email_generation', {
+    const billing =
+      failure.billing === 'usage' && failure.costMicro === undefined
+        ? 'unknown'
+        : failure.billing
+    const args = {
       ...lease,
       failure: {
         ...failure,
+        billing,
         ...(failure.diagnostic
           ? {
               diagnostic: failure.diagnostic
@@ -235,7 +255,38 @@ export async function runEmailGeneration(
             }
           : {})
       }
-    })
+    }
+    const report: AiUsageReport | undefined = liveReport && {
+      version: 1,
+      agent: 'email-rewriter',
+      ...liveReport,
+      ...responseReport,
+      billing,
+      reportedCostMicro:
+        billing === 'unknown'
+          ? null
+          : billing === 'none'
+            ? 0
+            : (failure.costMicro ?? null),
+      ...(failure.inputTokens !== undefined
+        ? { inputTokens: failure.inputTokens }
+        : {}),
+      ...(failure.outputTokens !== undefined
+        ? { outputTokens: failure.outputTokens }
+        : {}),
+      outcome: 'failed'
+    }
+    let result = report
+      ? await worker.rpc('fail_email_generation_report', {
+          ...args,
+          report: report as unknown as Json
+        })
+      : await worker.rpc('fail_email_generation', args)
+    // Only an absent expansion wrapper permits compatibility with an older
+    // database. A timeout or permission/validation error can have an unknown
+    // result and must never replay through a second workflow mutation.
+    if (report && missingReportRpc(result.error))
+      result = await worker.rpc('fail_email_generation', args)
     if (result.error) throw result.error
     return result.data === 'retrying' ? 'retrying' : 'failed'
   }
@@ -327,6 +378,13 @@ export async function runEmailGeneration(
       throw dispatch.error
     }
     dispatched = true
+    if (setup.provider === 'openai')
+      liveReport = {
+        provider: 'openai',
+        model: setup.model,
+        promptVersion: prompt.version,
+        priceVersion: 'openai-standard-2026-10-29'
+      }
     const priced = (usage: {
       inputTokens: number
       outputTokens: number
@@ -338,6 +396,10 @@ export async function runEmailGeneration(
     } catch (error) {
       if (!(error instanceof AiProviderError)) throw error
       const usage = error.details.usage
+      if (usage)
+        responseReport = {
+          cachedInputTokens: usage.cachedInputTokens ?? 0
+        }
       return await fail({
         code: error.kind,
         billing: error.billing,
@@ -357,6 +419,13 @@ export async function runEmailGeneration(
           : {}),
         diagnostic: error.details.diagnostic
       })
+    }
+    responseReport = {
+      cachedInputTokens: response.cachedInputTokens ?? 0,
+      ...(response.providerResponseId
+        ? { providerResponseId: response.providerResponseId }
+        : {}),
+      ...(response.model ? { responseModel: response.model } : {})
     }
     known = {
       costMicro: priced(response),
@@ -378,7 +447,7 @@ export async function runEmailGeneration(
             : 'invalid_output'
       })
     }
-    const finished = await worker.rpc('finish_email_generation', {
+    const finishArgs = {
       ...lease,
       output: {
         subject: output.subject,
@@ -398,7 +467,26 @@ export async function runEmailGeneration(
           ? { responseId: response.providerResponseId }
           : {})
       }
-    })
+    }
+    const report: AiUsageReport | undefined = liveReport && {
+      version: 1,
+      agent: 'email-rewriter',
+      ...liveReport,
+      ...responseReport,
+      billing: 'usage',
+      reportedCostMicro: known.costMicro,
+      inputTokens: response.inputTokens,
+      outputTokens: response.outputTokens,
+      outcome: 'ok'
+    }
+    let finished = report
+      ? await worker.rpc('finish_email_generation_report', {
+          ...finishArgs,
+          report: report as unknown as Json
+        })
+      : await worker.rpc('finish_email_generation', finishArgs)
+    if (report && missingReportRpc(finished.error))
+      finished = await worker.rpc('finish_email_generation', finishArgs)
     if (finished.error) throw finished.error
     return finished.data === null ? 'stale' : 'succeeded'
   } catch (error) {

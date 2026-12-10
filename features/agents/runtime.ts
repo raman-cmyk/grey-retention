@@ -45,6 +45,8 @@ export type AgentDefinition<I, O> = {
   reasoningEffort?: 'none' | 'low' | 'medium'
   /** Agents that judge their own industry read industry rules too. */
   usesBrandBook?: boolean
+  /** The workflow needs the whole book; its AI preflight still bounds cost. */
+  completeBrandBook?: boolean
 }
 
 export type RunVerdict = 'ok' | 'invalid_output' | 'failed'
@@ -84,6 +86,9 @@ export class InMemoryRunLog implements RunLog {
 export type AiCall = (input: {
   tenantId: string | null
   callerKey: string
+  /** Accounting identity; learned rules may intentionally use a shared name. */
+  promptKey?: string
+  promptVersion?: string
   purpose: AiPurpose
   /** Stable server-owned design/turn budget, never serialized to providers. */
   budgetGroup?: AiBudgetGroup
@@ -108,14 +113,19 @@ export type AgentResult<O> =
       costMicro?: number
       reservedMicro?: number
       settled?: boolean
+      accounting?: Extract<AiRunResult, { ok: false }>['accounting']
     }
 
 export function buildInstructions(
-  def: { instructions: string },
+  def: { instructions: string; completeBrandBook?: boolean },
   rules: readonly MemoryRule[],
   book: Parameters<typeof brandBookBlock>[0]
 ) {
-  return [def.instructions.trim(), brandBookBlock(book), lessonsBlock(rules)]
+  const bookBlock = brandBookBlock(
+    book,
+    def.completeBrandBook ? { complete: true } : undefined
+  )
+  return [def.instructions.trim(), bookBlock, lessonsBlock(rules)]
     .filter(Boolean)
     .join('\n\n')
 }
@@ -186,6 +196,8 @@ export async function runAgent<I, O>(
   const result = await ctx.ai({
     tenantId: ctx.tenantId,
     callerKey: `${def.name}:${ctx.callerKey}`,
+    promptKey: def.promptKey ?? def.name,
+    promptVersion: def.version,
     purpose: ctx.purpose ?? def.purpose,
     request: {
       system,
@@ -247,21 +259,34 @@ export async function runAgent<I, O>(
           'param:temperature'
         ].includes(part)
       )
+    const billing = result.accounting?.billing ?? result.billing
+    const settled = result.accounting?.settled ?? result.settled
+    const costMicro =
+      billing === 'unknown'
+        ? undefined
+        : result.accounting
+          ? (result.accounting.reportedCostMicro ?? undefined)
+          : result.costMicro
+    const reservedMicro =
+      settled === false
+        ? (result.reservedMicro ?? result.accounting?.budgetCostMicro)
+        : undefined
     const runId = await ctx.log.record({
       ...base,
-      provider: result.provider ?? null,
-      model: result.model ?? null,
-      costMicro: result.costMicro ?? 0,
+      provider: result.accounting?.provider ?? result.provider ?? null,
+      model: result.accounting?.model ?? result.model ?? null,
+      costMicro: costMicro ?? 0,
+
       verdict: 'failed',
       detail: [
         result.code,
         http ? `http_${http}` : null,
         category,
         parameter,
-        result.billing ? `billing_${result.billing}` : null,
-        result.settled === false ? 'reservation_held' : null,
-        result.settled === false && Number.isSafeInteger(result.reservedMicro)
-          ? `reserved_micro_${result.reservedMicro}`
+        billing ? `billing_${billing}` : null,
+        settled === false ? 'reservation_held' : null,
+        settled === false && Number.isSafeInteger(reservedMicro)
+          ? `reserved_micro_${reservedMicro}`
           : null
       ]
         .filter(Boolean)
@@ -272,19 +297,16 @@ export async function runAgent<I, O>(
       ok: false,
       code: result.code,
       runId,
-      ...(result.billing === 'none' &&
-      result.settled !== false &&
+      ...(billing === 'none' &&
+      settled !== false &&
       result.retryAfterSeconds !== undefined
         ? { retryAfterSeconds: result.retryAfterSeconds }
         : {}),
-      ...(result.billing ? { billing: result.billing } : {}),
-      ...(result.costMicro !== undefined
-        ? { costMicro: result.costMicro }
-        : {}),
-      ...(result.reservedMicro !== undefined
-        ? { reservedMicro: result.reservedMicro }
-        : {}),
-      ...(result.settled !== undefined ? { settled: result.settled } : {})
+      ...(billing ? { billing } : {}),
+      ...(costMicro !== undefined ? { costMicro } : {}),
+      ...(reservedMicro !== undefined ? { reservedMicro } : {}),
+      ...(settled !== undefined ? { settled } : {}),
+      ...(result.accounting ? { accounting: result.accounting } : {})
     }
   }
   const parsed = def.output.safeParse(result.content)

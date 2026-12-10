@@ -66,9 +66,9 @@ select is((select (e->>'spentMicro')::bigint from jsonb_array_elements(public.ad
 select is((select e->>'plan' from jsonb_array_elements(public.admin_ai_usage()->'byStore') e
   where e->>'storeId' = '00000000-0000-4000-8000-000000000101'), 'Starter', 'the store shows its plan');
 select is((public.admin_ai_usage()->'byDay'->28->>'storesMicro')::bigint, 400000::bigint, 'yesterday''s bar has the settled cost');
-select is((public.admin_ai_usage()->'byModel'->0->>'costMicro')::bigint, 300000::bigint, 'model cost comes from agent runs');
-select is((public.admin_ai_usage()->'byModel'->0->>'failed')::int, 1, 'a fallback is not counted as a failed run');
-select is((public.admin_ai_usage()->'byAgent'->0->>'fallbacks')::int, 1, 'fallbacks are counted per agent');
+select is((public.admin_ai_usage()->'byModel'->0->>'costMicro')::bigint, 0::bigint, 'uncorrelated agent logs are not added to ledger cost');
+select is((public.admin_ai_usage()->'byModel'->0->>'failed')::int, 0, 'legacy reservations have no inferred provider failures');
+select is((public.admin_ai_usage()->'byAgent'->0->>'fallbacks')::int, 0, 'unlinked fallback logs do not manufacture metered outcomes');
 select ok(position('00000000-0000-4000-8000-0000000000d1' in public.admin_klaviyo_health()::text) = 0
   and position('00000000-0000-4000-8000-0000000000d2' in public.admin_klaviyo_health()::text) = 0
   and position('pk_abcde' in public.admin_klaviyo_health()::text) = 0, 'Klaviyo health never shows a secret or the key hint');

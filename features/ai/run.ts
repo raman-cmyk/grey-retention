@@ -21,6 +21,7 @@ import {
   geminiEstimateMicro,
   geminiContextLimit,
   estimatedGeminiInputTokens,
+  geminiPriceVersion,
   type AiPurpose
 } from '@/lib/providers/gemini-pricing'
 import {
@@ -35,6 +36,7 @@ import {
 import { aiSetup, type AiSetup } from './setup'
 import type {
   AiBudgetGroup,
+  AiUsageReport,
   BudgetFeature,
   BudgetLedger
 } from './budget-ledger'
@@ -44,6 +46,13 @@ const purposeFeature: Record<AiPurpose, BudgetFeature> = {
   copy: 'copy',
   plan: 'playbook',
   review: 'learning'
+}
+
+export type AiCallAccounting = AiUsageReport & {
+  reservationId: string
+  /** Amount counted against the budget; unknown calls retain their ceiling. */
+  budgetCostMicro: number
+  settled: boolean
 }
 
 export type AiRunResult =
@@ -58,6 +67,7 @@ export type AiRunResult =
       settled: boolean
       /** Exact template/edit used by a direct AI call, when registered. */
       promptVersion?: string
+      accounting?: AiCallAccounting
     }
   | {
       ok: false
@@ -77,6 +87,8 @@ export type AiRunResult =
       /** Conservative exposure still held against the allowance. */
       reservedMicro?: number
       settled?: boolean
+      /** Present only after a metered provider dispatch. */
+      accounting?: AiCallAccounting
     }
 
 /** Most pictures one call may carry. */
@@ -85,6 +97,8 @@ export const maxImages = 8
 const runInput = z.object({
   tenantId: z.uuid().nullable(),
   callerKey: z.string().trim().min(1).max(120),
+  promptKey: z.string().trim().min(1).max(120).optional(),
+  promptVersion: z.string().trim().min(1).max(200).optional(),
   purpose: z.enum(['label', 'copy', 'plan', 'review']),
   budgetGroup: z
     .object({ kind: z.literal('reference-email'), id: z.uuid() })
@@ -134,6 +148,9 @@ export async function runAi(
     tenantId: string | null
     /** What the call is for, e.g. `section:<id>`; never a raw job id. */
     callerKey: string
+    /** Stable library identity when the agent runtime already resolved it. */
+    promptKey?: string
+    promptVersion?: string
     purpose: AiPurpose
     budgetGroup?: AiBudgetGroup
     request: Omit<AiProviderRequest, 'model' | 'timeoutMs'>
@@ -150,9 +167,12 @@ export async function runAi(
     prompts?: PromptReader
   }
 ): Promise<AiRunResult> {
+  const startedAt = Date.now()
   const valid = runInput.safeParse({
     tenantId: input.tenantId,
     callerKey: input.callerKey,
+    promptKey: input.promptKey ?? input.request.prompt?.key,
+    promptVersion: input.promptVersion,
     purpose: input.purpose,
     budgetGroup: input.budgetGroup,
     maxOutputTokens: input.request.maxOutputTokens,
@@ -187,7 +207,7 @@ export async function runAi(
       settled: true
     }
   }
-  let promptVersion: string | undefined
+  let promptVersion = valid.data.promptVersion
   if (request.prompt) {
     const resolved = await configuredPrompt(
       request.prompt,
@@ -197,7 +217,7 @@ export async function runAi(
     request.system = resolved.instructions
     promptVersion = resolved.version
   }
-  const live = liveProvider(setup, request, deps.fetch)
+  const live = liveProvider(setup, request, deps.fetch, startedAt)
   let body: string
   let estimate: number
   try {
@@ -261,8 +281,45 @@ export async function runAi(
             : null
     }
   }
-  // Report the actual usage even if an unexpected provider change exceeds
-  // the estimate. A ledger failure retains the reservation; never hide cost.
+  const usage = outcome.ok
+    ? outcome.response
+    : outcome.billing === 'usage'
+      ? outcome.error.details.usage
+      : undefined
+  const billing = outcome.ok ? 'usage' : outcome.billing
+  const report: AiUsageReport = {
+    version: 1,
+    agent:
+      valid.data.promptKey ??
+      (valid.data.callerKey.split(':')[0] || 'unregistered'),
+    ...(promptVersion ? { promptVersion } : {}),
+    provider: setup.provider,
+    model: setup.model,
+    ...(outcome.ok && outcome.response.model
+      ? { responseModel: outcome.response.model.slice(0, 200) }
+      : {}),
+    ...(outcome.ok && outcome.response.providerResponseId
+      ? {
+          providerResponseId: outcome.response.providerResponseId.slice(0, 200)
+        }
+      : {}),
+    billing,
+    reportedCostMicro: outcome.cost,
+    ...(usage
+      ? {
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          ...(usage.cachedInputTokens !== undefined
+            ? { cachedInputTokens: usage.cachedInputTokens }
+            : {})
+        }
+      : {}),
+    outcome: outcome.ok ? 'ok' : 'failed',
+    priceVersion: live.priceVersion
+  }
+  // Keep unobserved usage as an open hold. Known usage and unbilled
+  // rejections retain the reporting wrapper's atomic reconciliation.
+  const budgetCostMicro = outcome.cost ?? estimate
   let settled = false
   if (outcome.cost !== null) {
     try {
@@ -272,12 +329,19 @@ export async function runAi(
         actualMicro: outcome.cost,
         ...(valid.data.budgetGroup
           ? { budgetGroup: valid.data.budgetGroup }
-          : {})
+          : {}),
+        report
       })
       settled = true
     } catch {
-      // The reservation continues to count against every applicable cap.
+      // Every applicable cap continues counting the original reservation.
     }
+  }
+  const accounting: AiCallAccounting = {
+    ...report,
+    reservationId: reservation.reservationId,
+    budgetCostMicro,
+    settled
   }
   if (!outcome.ok)
     return {
@@ -294,7 +358,8 @@ export async function runAi(
       model: setup.model,
       ...(outcome.cost !== null ? { costMicro: outcome.cost } : {}),
       ...(!settled ? { reservedMicro: estimate } : {}),
-      settled
+      settled,
+      accounting
     }
   return {
     ok: true,
@@ -307,7 +372,8 @@ export async function runAi(
     // false: the call was paid but not recorded; the reservation (at the
     // estimate) still counts against the cap until ops reconciles it.
     ...(promptVersion ? { promptVersion } : {}),
-    settled
+    settled,
+    accounting
   }
 }
 
@@ -340,7 +406,8 @@ type Usage = {
 function liveProvider(
   setup: Extract<AiSetup, { ready: true; provider: 'gemini' | 'openai' }>,
   request: AiProviderRequest,
-  fetchImpl: typeof fetch | undefined
+  fetchImpl: typeof fetch | undefined,
+  startedAt: number
 ): {
   /** The request as it is sent. */
   request: AiProviderRequest
@@ -348,6 +415,7 @@ function liveProvider(
   estimate: (body: string) => number
   provider: () => AiProvider
   cost: (usage: Usage) => number
+  priceVersion: string
 } {
   if (setup.provider === 'openai') {
     const model = setup.model
@@ -386,11 +454,11 @@ function liveProvider(
           fetch: fetchImpl,
           options: openAiOptions
         }),
-      cost: (usage) => openAiCostMicro(model, usage)
+      cost: (usage) => openAiCostMicro(model, usage),
+      priceVersion: 'openai-standard-2026-10-29'
     }
   }
   const model = setup.model
-  const pricedAt = Date.now()
   const imagePages =
     request.images?.reduce(
       (sum, file) =>
@@ -429,6 +497,7 @@ function liveProvider(
     },
     provider: () =>
       new GeminiProvider({ apiKey: setup.apiKey, fetch: fetchImpl }),
-    cost: (usage) => geminiCostMicro(model, usage, pricedAt)
+    cost: (usage) => geminiCostMicro(model, usage, startedAt),
+    priceVersion: geminiPriceVersion(model, startedAt)
   }
 }

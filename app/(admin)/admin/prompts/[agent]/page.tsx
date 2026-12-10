@@ -34,6 +34,7 @@ export default async function AdminAgentPage({
         versions={versions}
         tiers={tierModels()}
         use={usage?.byAgent.find((a) => a.agent === entry.key) ?? null}
+        usageAvailable={usage?.accounting?.version === 1}
         shown={Number.isInteger(v) && v > 0 ? v : null}
       />
     </AdminPage>
