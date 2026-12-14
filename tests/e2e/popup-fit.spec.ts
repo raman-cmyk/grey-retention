@@ -6,6 +6,10 @@ import {
   nineCardCss,
   nineCardHtml
 } from '../../features/popups/samples/nine-card'
+import {
+  askFirstCss,
+  askFirstHtml
+} from '../../features/popups/samples/ask-first'
 
 // POP-FIX-104: the nine-card game fits its box. Before and after the reveal,
 // the whole popup (logo, heading, body, hint, 3×3 cards, claim button and
@@ -183,5 +187,134 @@ for (const size of sizes) {
         await page.getByRole('button', { name: 'Sign me up' }).click()
       }
     }
+  })
+}
+
+// POP-FIX-106: the question template ("Ask first") has no game, so fit()
+// does not run there. Its steps size themselves: no step scrolls inside the
+// popup at desktop and phone sizes, and the tallest step (the five-option
+// question) never makes another step reserve its height.
+const askFirstTemplate = (() => {
+  const draft = compileTemplate({ html: askFirstHtml, css: askFirstCss })
+  return compileTemplate({
+    html: askFirstHtml,
+    css: askFirstCss,
+    schema: suggestSchema(draft.compiled)
+  }).compiled
+})()
+const askFirstContent = generateContent(
+  askFirstTemplate,
+  {
+    brandName: 'Sample Store',
+    domain: 'store.example.com',
+    logo: 'https://cdn.example.com/logo.png',
+    colors: ['#2f5d46'],
+    fonts: [],
+    photos: [{ url: 'https://cdn.example.com/photo.jpg', kind: 'lifestyle' }],
+    codes: [
+      {
+        id: '00000000-0000-4000-8000-000000000001',
+        code: 'WELCOME10',
+        percent: 10
+      }
+    ],
+    maxDiscountPercent: 10,
+    lists: []
+  },
+  { askFirst: true }
+).content
+
+/** The shown step: inside the popup and the screen, no inner scroll. */
+async function expectStepFits(page: Page, label: string) {
+  const report = await page.evaluate(() => {
+    const dialog = document.querySelector<HTMLElement>('.gros-dialog')!
+    const box = dialog.getBoundingClientRect()
+    const step = document.querySelector<HTMLElement>(
+      '.gros-body > .gros-step:not([hidden])'
+    )
+    const parts = step
+      ? [
+          ...step.querySelectorAll<HTMLElement>(
+            '.gros-heading, .gros-q:not([hidden]) .gros-question, .gros-q:not([hidden]) .gros-option, #gros-email, .gros-submit, .gros-dismiss'
+          )
+        ].filter((el) => !el.closest('[hidden]'))
+      : []
+    const cut = parts.flatMap((el) => {
+      const r = el.getBoundingClientRect()
+      const inside =
+        r.top >= Math.max(box.top, 0) - 1 &&
+        r.bottom <= Math.min(box.bottom, window.innerHeight) + 1
+      return inside
+        ? []
+        : [
+            `${el.className || el.id}: cut off (${Math.round(r.top)}–${Math.round(r.bottom)})`
+          ]
+    })
+    return {
+      step: step?.dataset.grosSection ?? null,
+      parts: parts.length,
+      scrolls: dialog.scrollHeight > dialog.clientHeight + 1,
+      cut
+    }
+  })
+  expect(report.step, label).not.toBeNull()
+  expect(report.parts, `${label}: nothing to check`).toBeGreaterThan(0)
+  expect(report.scrolls, `${label}: the popup scrolls inside itself`).toBe(
+    false
+  )
+  expect(report.cut, label).toEqual([])
+}
+
+for (const size of sizes.filter((s) => s.name !== 'editor desktop preview')) {
+  test(`POP-FIX-106 the question template fits every step at ${size.name} (${size.width}×${size.height})`, async ({
+    page
+  }) => {
+    await page.setViewportSize(size)
+    await page.route('https://cdn.example.com/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'image/svg+xml',
+        body: route.request().url().endsWith('logo.png')
+          ? picture(320, 80)
+          : picture(600, 800)
+      })
+    )
+    const built = buildPopup(askFirstTemplate, askFirstContent, {
+      brandName: 'Sample Store',
+      mode: 'preview'
+    })
+    await page.setContent(built.document)
+    await page.evaluate(() => document.fonts.ready)
+    const root = page.locator('.gros-root')
+    await expect(root).toHaveAttribute('data-step', 'ask')
+    // Each question in turn, answered by its first option.
+    const questions = askFirstContent.questions.length
+    expect(questions).toBeGreaterThan(0)
+    for (let i = 0; i < questions; i++) {
+      const shown = page.locator(`[data-gros-question="${i}"]`)
+      await expect(shown).toBeVisible()
+      await expectStepFits(page, `${size.name}, question ${i + 1}`)
+      await shown.locator('.gros-option').first().click()
+    }
+    await expect(root).toHaveAttribute('data-step', 'signup')
+    await expectStepFits(page, `${size.name}, sign-up`)
+    // Hidden steps take no room here (no fit() to keep a shared height).
+    expect(
+      await page.evaluate(() =>
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            '.gros-body > .gros-step[hidden]'
+          )
+        ].every((el) => getComputedStyle(el).display === 'none')
+      )
+    ).toBe(true)
+    await page.evaluate(() =>
+      window.postMessage(
+        { gros: 'popup', v: 1, type: 'preview_step', step: 'success' },
+        '*'
+      )
+    )
+    await expect(root).toHaveAttribute('data-step', 'success')
+    await expectStepFits(page, `${size.name}, success`)
   })
 }

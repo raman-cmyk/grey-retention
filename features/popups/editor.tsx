@@ -377,6 +377,11 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     start(async () => {
       setAnswer(await saveNow())
     })
+  // Only the owner's own edits guard leaving, not `unsavedPrefill`: a
+  // prefilled blank (the website's privacy link) is worked out again from
+  // the brand's data every time the editor opens, so leaving loses nothing,
+  // and a popup nobody edited shows "Saved" and never asks Save / Discard.
+  // It still joins the next save, publish or duplicate.
   const leave = useLeaveGuard(dirty)
   const go = (href: string) => {
     // Some routes load as a full page; the owner already chose, so skip the browser prompt.

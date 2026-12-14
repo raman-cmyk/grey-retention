@@ -179,15 +179,19 @@ describe('brand font fallback', () => {
     }).content
     const view = render(<TeaserPreview content={content} onOpen={() => {}} />)
     const style = view.container.querySelector('style')
+    // The page's own face name (POP-FIX-106): a brand font can never
+    // restyle app text that names the same family.
     expect(style?.textContent).toContain(
-      '@font-face { font-family: "Sample Sans"'
+      '@font-face { font-family: "gros-teaser-Sample Sans"'
     )
+    expect(style?.textContent).not.toContain('font-family: "Sample Sans"')
     expect(style?.textContent).toContain(
       'https://cdn.example.com/sample-sans.woff2'
     )
     const teaser = screen.getByRole('button', {
       name: content.values.teaserLabel
     }).parentElement!
+    expect(teaser.style.fontFamily).toContain('gros-teaser-Sample Sans')
     expect(teaser.style.fontFamily).toContain('system-ui')
     expect(teaser.style.fontFamily).toContain('sans-serif')
   })
