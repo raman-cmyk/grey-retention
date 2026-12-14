@@ -332,24 +332,51 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
     page.getByRole('tab', { name: 'Success', exact: true })
   ).toHaveAttribute('aria-selected', 'true')
 
-  // A route change must retain unsaved local work until a confirmed Save.
-  await page.getByLabel('Popup name').fill(`${popupName} unsaved`)
-  await page.getByRole('link', { name: 'Back to popups' }).click()
-  await page
+  // Leaving with unsaved edits asks first: Keep editing stays put.
+  const yourPopup = page
     .getByRole('list', { name: 'Your popups' })
     .getByRole('link', { name: popupName })
-    .click()
+  const leave = page.getByRole('dialog', { name: 'Save your changes?' })
+  await page.getByLabel('Popup name').fill(`${popupName} unsaved`)
+  await page.getByRole('link', { name: 'Back to popups' }).click()
+  await expect(leave).toBeVisible()
+  await leave.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(leave).toHaveCount(0)
+  await expect(page.getByLabel('Popup name')).toHaveValue(
+    `${popupName} unsaved`
+  )
+
+  // The browser's own "Leave site?" really leaves once accepted, and the tab
+  // keeps a backup of the unsaved work for the next visit.
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.goto('/popups')
+  await expect(page).toHaveURL(/\/popups$/)
+  await yourPopup.click()
   await expect(page.getByLabel('Popup name')).toHaveValue(
     `${popupName} unsaved`
   )
   await expect(
     page.getByText(/Restored your unsaved changes from this tab/)
   ).toBeVisible()
-  await page.getByLabel('Popup name').fill(popupName)
-  await page.getByRole('button', { name: 'Save changes' }).click()
+
+  // Discard leaves and throws the edits and their backup away.
+  await page.getByRole('link', { name: 'Back to popups' }).click()
+  await leave.getByRole('button', { name: 'Discard' }).click()
+  await expect(page).toHaveURL(/\/popups$/)
+  await yourPopup.click()
+  await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
   await expect(
     page.getByRole('button', { name: 'Saved', exact: true })
   ).toBeDisabled()
+
+  // Preview switches never change what is saved.
+  await page.getByLabel('Show teaser', { exact: true }).click()
+  await expect(
+    page.getByRole('button', { name: 'Saved', exact: true })
+  ).toBeDisabled()
+  await page.getByRole('link', { name: 'Back to popups' }).click()
+  await expect(page).toHaveURL(/\/popups$/)
+  await expect(leave).toHaveCount(0)
 })
 
 test('POP-001 staff see the popup but cannot make or change one', async ({

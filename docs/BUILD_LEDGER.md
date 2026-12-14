@@ -146,12 +146,13 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 
 ## Popup studio
 
-| Task           | Owner | Status      | Scope                                                                                                                           |
-| -------------- | ----- | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| POP-TEASER-005 | Codex | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks. |
-| POP-STUDIO-004 | Codex | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.         |
-| POP-STUDIO-003 | Codex | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.            |
-| POP-STUDIO-002 | Codex | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness                      |
+| Task           | Owner       | Status      | Scope                                                                                                                           |
+| -------------- | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| POP-FIX-101    | Claude Code | review      | Preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.     |
+| POP-TEASER-005 | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks. |
+| POP-STUDIO-004 | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.         |
+| POP-STUDIO-003 | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.            |
+| POP-STUDIO-002 | Codex       | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness                      |
 
 ## Page-title cleanup
 
