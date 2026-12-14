@@ -289,6 +289,11 @@ export type StoreMetrics = {
   refundedOrder: string | null
   /** Klaviyo's own Clicked Email metric (a campaign's link clicks, LRN-001). */
   clickedEmail: string | null
+  /** Every Placed Order metric, from any source (AUD-HOME-002). */
+  placedOrders: string[]
+  /** Klaviyo's own Opened Email and Received Email (AUD-HOME-002). */
+  openedEmail: string | null
+  receivedEmail: string | null
   /** False when not every page of metrics was read. */
   complete: boolean
 }
@@ -340,23 +345,29 @@ export async function findStoreMetrics(
         ? storePlatforms.length
         : storePlatforms.length + 1
   }
+  const klaviyoMetric = (name: string) =>
+    read.records.find(
+      (m) =>
+        m.attributes.name === name &&
+        (m.attributes.integration?.name ?? '').toLowerCase() === 'klaviyo'
+    )?.id ?? null
   const pick = (...names: string[]) =>
     read.records
       .filter((m) => names.includes(m.attributes.name))
       .sort((a, b) => rank(a) - rank(b))[0]?.id ?? null
   return {
     placedOrder: pick('Placed Order'),
+    placedOrders: read.records
+      .filter((m) => m.attributes.name === 'Placed Order')
+      .map((m) => m.id),
     viewedProduct: pick('Viewed Product'),
     // Shopify's name, and the one Klaviyo's guide for other stores uses.
     cancelledOrder: pick('Cancelled Order', 'Canceled Order'),
     refundedOrder: pick('Refunded Order'),
-    // Klaviyo's own Clicked Email, never one another integration sends.
-    clickedEmail:
-      read.records.find(
-        (m) =>
-          m.attributes.name === 'Clicked Email' &&
-          (m.attributes.integration?.name ?? '').toLowerCase() === 'klaviyo'
-      )?.id ?? null,
+    // Klaviyo's own email metrics, never ones another integration sends.
+    clickedEmail: klaviyoMetric('Clicked Email'),
+    openedEmail: klaviyoMetric('Opened Email'),
+    receivedEmail: klaviyoMetric('Received Email'),
     complete: read.complete && read.skipped === 0
   }
 }

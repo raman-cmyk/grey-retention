@@ -76,12 +76,16 @@ describe('the catalog read, against recorded Klaviyo answers', () => {
     const transport = recordedCatalogTransport({ now })
     expect(await findStoreMetrics(client(transport), always)).toEqual({
       placedOrder: 'PlcdOr',
+      placedOrders: ['PlcdOr'],
       viewedProduct: 'VwdPrd',
       // No Cancelled or Refunded Order metric: the store has none of them.
       cancelledOrder: null,
       refundedOrder: null,
       // The recorded store has no Clicked Email metric (LRN-001's own does).
       clickedEmail: null,
+      // Its Opened Email is Klaviyo's own; it has no Received Email.
+      openedEmail: 'OpnEml',
+      receivedEmail: null,
       complete: true
     })
     expect(transport.calls).toEqual([`GET ${metricsPath}`])

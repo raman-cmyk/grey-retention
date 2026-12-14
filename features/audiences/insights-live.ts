@@ -21,6 +21,7 @@ import {
   readCustomerEvents,
   readGroups
 } from '@/lib/providers/klaviyo/customers'
+import { readBillCheck } from './bill-check'
 import { buildInsights, type CustomerData } from './insights'
 import { insightsDb } from './insights-db'
 import type { StoredInsights } from './stored'
@@ -60,6 +61,10 @@ export async function readCustomerData(
   const segments = await readGroups(client, 'segments', more)
   const lists = more() ? await readGroups(client, 'lists', more) : null
   const metrics = await findStoreMetrics(client, more)
+  // AUD-HOME-002: the bill check is a few small requests; before the events.
+  const bill = more()
+    ? await readBillCheck(client, metrics, currency, now, more)
+    : undefined
   /** One metric's events, none once the time is used up. */
   const events = (
     metric: string,
@@ -114,21 +119,21 @@ export async function readCustomerData(
     segments: segments.records,
     lists: lists
       ? lists.records.map(({ id, name, people }) => ({ id, name, people }))
-      : null
+      : null,
+    ...(bill ? { bill } : {})
   }
 }
 
 /** What is stored from a read: the insights, or the segments alone. */
 export function storedFrom(data: CustomerData): StoredInsights {
-  return (
-    buildInsights(data) ?? {
-      v: 1,
-      empty: true,
-      readAt: new Date(data.now).toISOString(),
-      segments: data.segments,
-      lists: data.lists
-    }
-  )
+  const insights: StoredInsights = buildInsights(data) ?? {
+    v: 1,
+    empty: true,
+    readAt: new Date(data.now).toISOString(),
+    segments: data.segments,
+    lists: data.lists
+  }
+  return data.bill ? { ...insights, bill: data.bill } : insights
 }
 
 /** Where a workspace's read goes: its live account, or why it is not read. */
