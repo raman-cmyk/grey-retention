@@ -81,6 +81,8 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 Global decision POP-FIX-102: the app Content-Security-Policy now allows `font-src https:` (was `'self' data:`). Popup preview frames are `srcdoc` documents that inherit the app policy, so brand font files on the store's own https host could never load in previews or the teaser preview. Fonts cannot run code; scripts, connections and frames are unchanged.
 
+Global decision POP-FIX-106 (15 Dec 2026): `font-src 'self' data: https:` stays app-wide (as POP-FIX-102). A popup-screens-only rule was tried and dropped: Next `<Link>` navigation keeps the first page's policy, so an owner arriving at /popups from the sidebar would lose brand fonts in previews and the teaser. Fonts cannot run code. Also: a popup that never saved its code choice now sends the code by email (`showsSuccessCode` is true only for an explicit "Shown on screen"; the frame's `data-show-code` is `on` only then).
+
 Global decision BRAND-OFFERS-001: promotion findings may come from the website and Klaviyo history. Offer discovery is evidence, never authorization to use a discovered code or exceed owner limits. Existing approval and discount checks remain authoritative. History comparisons exclude immature, small, mixed-offer and A/B sends from the leading-offer calculation. No live AI run, provider mutation, merge or deployment is authorized by this implementation request.
 
 ### 2026-12-10 — BRAND-OFFERS-001 — Store offer discovery and comparison
@@ -154,6 +156,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | POP-FIX-102    | Claude Code | review      | Code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup. |
 | POP-FIX-103    | Claude Code | review      | Library cards and full preview use the same builder as Your popups, filled with the brand's look (sample store for gaps), whole-popup thumbnails.                 |
 | POP-FIX-104    | Claude Code | review      | Game popups fit their box at 1440×900, 960×640 and 375×667 before and after the reveal; one popup height across steps (shared shell + reviewed runtime).          |
+| POP-FIX-106    | Claude Code | review      | Review follow-ups: popup-only font policy, question templates fit, teaser font names, leave guard note, code by email for older popups.                           |
 | POP-TEASER-005 | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks.                                   |
 | POP-STUDIO-004 | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.                                           |
 | POP-STUDIO-003 | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.                                              |
@@ -1504,6 +1507,17 @@ GROS-SPEED-004 release integration: incorporated main’s admin Stores directory
 - Verification run: `pnpm verify`. Both tabs looked at in a browser at 1440 px with sample data. Event shapes (profile id, `$value`, `Items`, `Discount Codes`) checked against a live Shopify store's Placed Order events through the Klaviyo connector (read only). pgTAP and browser journeys not run locally (Supabase images cannot be pulled here); the Database and Browser workflows run them on the pull request.
 - Known issues: generated types not regenerated (no local Supabase): `insights-db.ts` overlays the table and commands. Cancelled orders are not taken out yet. A read stops asking Klaviyo after 35 seconds (segments and lists first, then orders, clicks, refunds; at most 40,000 orders) and says how far back it goes. Ideas are not created in Klaviyo (needs the owner's OK and the write lock lifted). Repeat rate counts only orders in the two years read.
 - Next consumer: creating an idea as a Klaviyo segment (SEG-STRATEGY-001b) once the owner allows Klaviyo writes; the planner can read `customer_insights` for audiences.
+
+### 2026-12-15 — POP-FIX-106 — Popup review follow-ups
+
+- Status: review
+- Branch/worktree: claude/pop-fix-106-review-followups (from main 3f56a6a)
+- Commit(s): see the pull request
+- Changed contracts: `showsSuccessCode` is true only for `success.showCode === true` (unset now means sent by email; the frame reads a missing `data-show-code` as email); `popupFontStyles(faces, prefix?)`; the popup runtime fits every template (new runtime hash). The app-wide font policy is unchanged. See Global decisions POP-FIX-106.
+- Migrations: none.
+- Verification run: format, lint, typecheck and unit tests locally; `tests/e2e/popup-fit.spec.ts` run locally with Chrome (all 8 checks pass; the new question-template check failed on the phone size before the fix). Production build and the full browser suite run in CI (Google Fonts cannot be reached here).
+- Known issues: older live popups get the code-by-email words when next published. The tight fit level makes answer buttons 40 px tall on small phones only when needed.
+- Next consumer: none.
 
 ## Release checklist
 
