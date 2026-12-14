@@ -22,6 +22,7 @@ export function sequenceBrief({
   anchorDate,
   touchpoints,
   references,
+  style,
   holidays,
   audience
 }: {
@@ -30,6 +31,8 @@ export function sequenceBrief({
   anchorDate: string
   touchpoints: DatedTouchpoint[]
   references: Record<number, string | undefined>
+  /** The kind of store the sequence was built for, in words. */
+  style?: string
   holidays: string[]
   audience?: AudienceIntent
 }) {
@@ -48,7 +51,7 @@ export function sequenceBrief({
   })
   const skipped = touchpoints.length - live.length
   return [
-    `Set up a ${playbook.name} sequence with me in this conversation. Intensity: ${level}. ${playbook.anchor}: ${anchorDate}.`,
+    `Set up a ${playbook.name} sequence with me in this conversation. Intensity: ${level}. ${playbook.anchor}: ${anchorDate}.${style ? ` Store type: ${style}; write and design it the way these brands run it.` : ''}`,
     `Touchpoints (${live.length}):`,
     ...lines,
     skipped

@@ -158,6 +158,7 @@ export function CampaignScreen({
             <Mark size={40} />
           </div>
           <PlaybookPicker
+            style={data.store.style}
             onPick={(p) =>
               open('sequence', data.today, undefined, { purpose: p.id })
             }
@@ -413,6 +414,7 @@ export function CampaignScreen({
                 key={chat.open?.id ?? openingQuery(opening)}
                 view={chat}
                 assistant="GROS"
+                introOnly={opening.mode === 'sequence'}
                 embedded={{
                   base: modalBase,
                   context: openingContext(opening),
@@ -427,7 +429,7 @@ export function CampaignScreen({
                       purpose={opening.purpose}
                       date={opening.date}
                       today={data.today}
-                      references={data.references}
+                      store={data.store}
                       audience={opening.audience}
                       holidays={holidays
                         .filter((h) => h.date >= data.today)

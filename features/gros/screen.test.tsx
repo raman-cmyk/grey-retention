@@ -139,6 +139,28 @@ describe('Conversational Ask GROS', () => {
       { scroll: false }
     )
   })
+  it('shows only the intro until it sends the first message', () => {
+    const view = ready({ open: null })
+    if (view.kind !== 'ready') throw new Error('Ready chat required')
+    render(
+      <Conversation
+        view={view}
+        assistant="GROS"
+        proposals={null}
+        introOnly
+        intro={<p>Sequence planner</p>}
+        embedded={{
+          base: '/plan?mode=sequence&date=2026-12-25',
+          title: 'Let’s plan your restock.'
+        }}
+      />
+    )
+    expect(screen.getByText('Sequence planner')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('textbox', { name: 'Your question' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Let’s plan your restock.')).toBeNull()
+  })
   it('shows a completed follow-up while refreshed messages still contain its placeholder', async () => {
     const firstTurn = '00000000-0000-4000-8000-000000000101'
     const secondTurn = '00000000-0000-4000-8000-000000000102'

@@ -120,7 +120,8 @@ export function Conversation({
   home = false,
   draft,
   embedded,
-  intro
+  intro,
+  introOnly = false
 }: {
   view: Ready
   assistant: string
@@ -130,6 +131,8 @@ export function Conversation({
   /** Retain the same durable chat and uploads inside the Campaigns dialog. */
   embedded?: { base: string; title: string; context?: string }
   intro?: ReactNode
+  /** Before the first message, show only the intro (it sends the first message). */
+  introOnly?: boolean
 }) {
   const basePath = home ? '/home' : '/gros'
   const homePrompt = useHomePrompt()
@@ -584,7 +587,7 @@ export function Conversation({
           </div>
         ) : (
           <>
-            {!hasMessages ? (
+            {!hasMessages && introOnly && intro ? null : !hasMessages ? (
               <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-center px-6 pt-10 pb-12 sm:px-10">
                 <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
                   {embedded ? embedded.title : 'What can I help you do?'}
