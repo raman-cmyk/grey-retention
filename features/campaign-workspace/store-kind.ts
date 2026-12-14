@@ -22,12 +22,19 @@ export async function readStoreKind(
   positioning?: string | null
 ): Promise<StoreKind> {
   try {
-    const [findings, corrections] = await Promise.all([
+    const [profile, findings, corrections] = await Promise.all([
+      db
+        .from('brand_profiles')
+        .select('synthetic')
+        .eq('tenant_id', tenantId)
+        .maybeSingle(),
       listFindings(db, tenantId, { topic: 'offering' }),
       listCorrections(db, tenantId)
     ])
-    const real = findings.filter((f) => f.pass !== 'sample')
-    const own = real.length ? real : findings
+    if (profile.error) throw profile.error
+    // A real store never counts what the sample rules found.
+    const live = profile.data ? !profile.data.synthetic : true
+    const own = live ? findings.filter((f) => f.pass !== 'sample') : findings
     if (!own.length && !positioning) return { industry: null, style: 'general' }
     const industry = own.length ? correctedIndustry(own, corrections) : null
     const words = [positioning ?? '', ...own.map((f) => f.statement)].join(' ')

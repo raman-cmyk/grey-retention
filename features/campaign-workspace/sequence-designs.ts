@@ -11,7 +11,13 @@ import { isSampleDomain } from '@/features/library/inspirations/domain'
 import { emailFormat } from '@/features/library/reference-library/model'
 import { readCompetitorSuggestions } from '@/features/onboarding/suggested-competitors'
 import { maxAgeDays } from '@/features/studio/reference'
-import { emailTypeOf, findPlaybook, touchpointsOf } from './playbooks'
+import {
+  brandStyles,
+  emailTypeOf,
+  findPlaybook,
+  touchpointsOf,
+  type BrandStyle
+} from './playbooks'
 import {
   designScore,
   type SequenceDesign,
@@ -22,9 +28,14 @@ import { readStoreKind } from './store-kind'
 /** Library emails read per sequence before ranking. */
 const readLimit = 400
 /** Ranked designs whose markup is loaded and returned. */
-const returned = 24
-/** Seasonal emails come once a year, so a year and a bit of them is read. */
-const seasonalDays = 400
+const returned = 12
+/** A design larger than this is left out rather than sent to the browser. */
+const maxHtml = 300_000
+
+const request = z.object({
+  id: z.string().trim().max(80),
+  style: z.enum(brandStyles.map((b) => b.id) as [BrandStyle, ...BrandStyle[]])
+})
 
 /**
  * DESIGN-PICK for a sequence: designed emails, from the brands the store
@@ -40,9 +51,12 @@ export async function sequenceDesigns(
   input: unknown
 ): Promise<SequenceDesignResult> {
   const context = await requireRequestContext('client')
-  const id = z.string().trim().max(80).safeParse(input)
-  const playbook = id.success ? findPlaybook(id.data) : undefined
-  if (!playbook) return { items: [], error: 'This sequence is not available.' }
+  const parsed = request.safeParse(input)
+  const playbook = parsed.success ? findPlaybook(parsed.data.id) : undefined
+  if (!parsed.success || !playbook)
+    return { items: [], error: 'This sequence is not available.' }
+  // The version the owner is planning (they may change the store type).
+  const style = parsed.data.style
   const db = await createClient()
   if (!db || process.env.AUTH_MODE === 'demo')
     return { items: [], error: 'Sign in to see your library designs.' }
@@ -93,12 +107,11 @@ export async function sequenceDesigns(
       : `email_type.in.(${[
           ...new Set([
             ...playbook.match.types,
-            ...touchpointsOf(playbook, kind.style).map((tp) =>
+            ...touchpointsOf(playbook, style).map((tp) =>
               emailTypeOf(tp, playbook)
             )
           ])
         ].join(',')})`
-    const days = seasons.length ? seasonalDays : maxAgeDays
     const result = await reader
       .from('competitor_emails')
       .select(
@@ -109,13 +122,17 @@ export async function sequenceDesigns(
       .or(labels)
       .not('inbox_message_id', 'is', null)
       .is('removed_at', null)
-      .gte('received_at', new Date(Date.now() - days * 86400000).toISOString())
+      // The same age limit GROS uses when it reads a chosen reference.
+      .gte(
+        'received_at',
+        new Date(Date.now() - maxAgeDays * 86400000).toISOString()
+      )
       .order('received_at', { ascending: false })
       .order('id')
       .limit(readLimit)
     if (result.error) throw result.error
-    // A followed brand's sample emails never show for a real store, and a
-    // niche brand's emails are of its own kind (sample or real).
+    // A followed brand's sample emails never show (as in design search), and
+    // a niche brand's emails are of its own kind (sample or real).
     const rows = (await observerAllowed(result.data)).filter((row) =>
       followed.has(row.capture_id)
         ? !row.synthetic
@@ -127,7 +144,7 @@ export async function sequenceDesigns(
         0,
         ...[
           ...new Set(
-            touchpointsOf(playbook, kind.style).map((tp) =>
+            touchpointsOf(playbook, style).map((tp) =>
               emailTypeOf(tp, playbook)
             )
           )
@@ -154,7 +171,7 @@ export async function sequenceDesigns(
       .map((row, order) => ({ row, order, score: best(row) }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score || a.order - b.order)
-      .slice(0, returned * 2)
+      .slice(0, Math.ceil(returned * 1.5))
       .map((x) => x.row)
     if (!ranked.length) return { items: [], error: null }
     const [brands, markup, originals] = await Promise.all([
@@ -188,16 +205,22 @@ export async function sequenceDesigns(
       )
         continue
       const brand = brands.data.find((b) => b.id === row.capture_id)
+      const html = originalPreviewHtml(original?.html ?? safe_html ?? '')
+      if (html.length > maxHtml) continue
+      const isFollowed = followed.has(row.capture_id)
       items.push({
         id: row.id,
         subject: row.subject || 'Untitled email',
-        brand: brand?.brand_name || brand?.domain || 'Your library',
-        followed: followed.has(row.capture_id),
+        brand:
+          brand?.brand_name ||
+          brand?.domain ||
+          (isFollowed ? 'A brand you follow' : 'A brand in your niche'),
+        followed: isFollowed,
         industry: row.industry,
         emailType: row.email_type,
         season: row.season,
         offerType: row.offer_type,
-        html: originalPreviewHtml(original?.html ?? safe_html ?? '')
+        html
       })
       if (items.length >= returned) break
     }

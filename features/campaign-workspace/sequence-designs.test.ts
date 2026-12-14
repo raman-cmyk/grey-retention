@@ -113,8 +113,50 @@ beforeEach(() => {
 })
 
 describe('designs for a sequence', () => {
+  it('reads nothing without a signed-in member', async () => {
+    mocks.context.mockRejectedValue(new Error('Unauthorized'))
+    await expect(
+      sequenceDesigns({ id: 'bfcm', style: 'general' })
+    ).rejects.toThrow('Unauthorized')
+    expect(mocks.calls).toHaveLength(0)
+    expect(mocks.niche).not.toHaveBeenCalled()
+  })
+
+  it('asks for the session workspace’s own niche', async () => {
+    await sequenceDesigns({ id: 'bfcm', style: 'general' })
+    expect(mocks.niche).toHaveBeenCalledWith(
+      expect.anything(),
+      'session-tenant',
+      expect.anything()
+    )
+  })
+
+  it('keeps sample and real content apart and honours the Observer check', async () => {
+    mocks.observer.mockReturnValue(true)
+    mocks.rows.competitor_emails = [
+      row('followed sample', { synthetic: true }),
+      row('real niche', { capture_id: 'niche-real' }),
+      row('real niche sample', { capture_id: 'niche-real', synthetic: true }),
+      row('rejected', { capture_id: 'niche-real' })
+    ]
+    mocks.rows.competitor_captures = [
+      { id: 'niche-real', brand_name: 'Real', domain: 'real-brand.com' }
+    ]
+    mocks.allowed.mockImplementation(async (rows: { id: string }[]) =>
+      rows.filter((r) => r.id !== 'rejected')
+    )
+    const got = await sequenceDesigns({ id: 'bfcm', style: 'general' })
+    expect(got.items.map((i) => i.id)).toEqual(['real niche'])
+    expect(mocks.calls).toContainEqual({
+      who: 'service',
+      table: 'competitor_emails',
+      method: 'in',
+      args: ['capture_id', ['followed', 'niche-sample', 'niche-real']]
+    })
+  })
+
   it('reads only Black Friday designs from followed and niche brands', async () => {
-    const got = await sequenceDesigns('bfcm')
+    const got = await sequenceDesigns({ id: 'bfcm', style: 'streetwear' })
     expect(got.error).toBeNull()
     expect(got.items.map((i) => [i.id, i.followed])).toEqual([
       ['followed bf', true],
@@ -145,7 +187,7 @@ describe('designs for a sequence', () => {
     mocks.rows.competitor_emails = [
       row('restock', { email_type: 'restock', season: 'none' })
     ]
-    const got = await sequenceDesigns('restock')
+    const got = await sequenceDesigns({ id: 'restock', style: 'general' })
     expect(got.items.map((i) => i.id)).toEqual(['restock'])
     const or = mocks.calls.find(
       (c) => c.table === 'competitor_emails' && c.method === 'or'
@@ -156,7 +198,11 @@ describe('designs for a sequence', () => {
   })
 
   it('refuses an unknown sequence and survives a failed read', async () => {
-    expect(await sequenceDesigns('nope')).toEqual({
+    expect(await sequenceDesigns({ id: 'restock', style: 'nope' })).toEqual({
+      items: [],
+      error: 'This sequence is not available.'
+    })
+    expect(await sequenceDesigns({ id: 'nope', style: 'general' })).toEqual({
       items: [],
       error: 'This sequence is not available.'
     })
@@ -166,6 +212,8 @@ describe('designs for a sequence', () => {
         throw Error('down')
       }
     })
-    expect((await sequenceDesigns('bfcm')).error).toMatch(/GROS will pick/)
+    expect(
+      (await sequenceDesigns({ id: 'bfcm', style: 'streetwear' })).error
+    ).toMatch(/GROS will pick/)
   })
 })

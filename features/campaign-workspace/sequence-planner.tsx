@@ -170,6 +170,7 @@ export function SequencePlanner({
     firstDate(initial ?? playbooks[0], store.style)
   )
   const [dateTouched, setDateTouched] = useState(false)
+  const [sent, setSent] = useState(false)
   const [picks, setPicks] = useState<Record<string, string | undefined>>({})
   const [results, setResults] = useState<Record<string, SequenceDesignResult>>(
     {}
@@ -204,11 +205,13 @@ export function SequencePlanner({
     if (!dateTouched) setAnchor(firstDate(playbook, s))
   }
   // The library's designs for this sequence, read once it reaches Designs.
-  const wanted = step === 'designs' ? playbook.id : null
+  const designKey = `${playbook.id}:${style}`
+  const wanted = step === 'designs' ? designKey : null
   useEffect(() => {
     if (!wanted || results[wanted]) return
     let live = true
-    sequenceDesigns(wanted)
+    const [id, kind] = wanted.split(':')
+    sequenceDesigns({ id, style: kind })
       .catch(() => ({
         items: [],
         error: 'Could not read your library designs. GROS will pick them.'
@@ -220,7 +223,7 @@ export function SequencePlanner({
       live = false
     }
   }, [wanted, results])
-  const designs = results[playbook.id]
+  const designs = results[designKey]
   const library: SequenceDesign[] = designs?.items ?? []
   // Each designed email gets its own best matches where the library allows.
   const used = new Set<string>()
@@ -233,10 +236,15 @@ export function SequencePlanner({
       used
     )
     options.forEach((o) => used.add(o.id))
-    return { tp, i, key: `${tp.day}:${tp.title}`, options }
+    const key = `${tp.day}:${tp.title}`
+    // A pick counts only while it is still one of this email's choices.
+    const pick = options.some((o) => o.id === picks[key])
+      ? picks[key]
+      : undefined
+    return { tp, i, key, options, pick }
   })
   const chosen: Record<number, string | undefined> = Object.fromEntries(
-    choices.map((c) => [c.i, picks[c.key]])
+    choices.map((c) => [c.i, c.pick])
   )
   const first = plan[0]?.day ?? 0
   const last = plan.at(-1)?.day ?? 0
@@ -254,6 +262,7 @@ export function SequencePlanner({
   const seasonal = Boolean(playbook.match.seasons?.length)
 
   function submit() {
+    setSent(true)
     reply?.(
       sequenceBrief({
         playbook,
@@ -261,7 +270,7 @@ export function SequencePlanner({
         anchorDate: anchor,
         touchpoints: plan,
         references: chosen,
-        style: styleName,
+        style: hasVariant(playbook, style) ? styleName : undefined,
         holidays,
         audience
       })
@@ -430,7 +439,20 @@ export function SequencePlanner({
                 </p>
               ) : designs.error ? (
                 <p className="sequence-warning" role="status">
-                  {designs.error}
+                  {designs.error}{' '}
+                  <button
+                    type="button"
+                    className="campaign-text-button"
+                    onClick={() =>
+                      setResults((all) =>
+                        Object.fromEntries(
+                          Object.entries(all).filter(([k]) => k !== designKey)
+                        )
+                      )
+                    }
+                  >
+                    Try again
+                  </button>
                 </p>
               ) : !library.length ? (
                 <p className="sequence-note" role="status">
@@ -439,7 +461,7 @@ export function SequencePlanner({
                 </p>
               ) : null}
               <ul className="sequence-design-rows">
-                {choices.map(({ tp, key, options }) => (
+                {choices.map(({ tp, key, options, pick }) => (
                   <li key={key}>
                     <div className="sequence-design-head">
                       <strong>{tp.title}</strong>
@@ -455,7 +477,7 @@ export function SequencePlanner({
                       <button
                         type="button"
                         role="radio"
-                        aria-checked={!picks[key]}
+                        aria-checked={!pick}
                         className="sequence-design-auto"
                         onClick={() =>
                           setPicks((p) => ({ ...p, [key]: undefined }))
@@ -468,7 +490,7 @@ export function SequencePlanner({
                           type="button"
                           role="radio"
                           key={o.id}
-                          aria-checked={picks[key] === o.id}
+                          aria-checked={pick === o.id}
                           aria-label={`${o.subject} from ${o.brand}`}
                           onClick={() =>
                             setPicks((p) => ({ ...p, [key]: o.id }))
@@ -540,7 +562,7 @@ export function SequencePlanner({
               <button
                 type="button"
                 className="campaign-button"
-                disabled={!live.length}
+                disabled={!live.length || sent}
                 onClick={submit}
               >
                 Set up with GROS <ArrowRight size={18} />

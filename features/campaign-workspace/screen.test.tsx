@@ -263,7 +263,10 @@ describe('Campaigns workspace', () => {
     )
     fireEvent.click(within(dialog).getByRole('button', { name: /Continue/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: /Continue/ }))
-    expect(mocks.designs).toHaveBeenCalledWith('bfcm')
+    expect(mocks.designs).toHaveBeenCalledWith({
+      id: 'bfcm',
+      style: 'streetwear'
+    })
     const options = await within(dialog).findAllByRole('radio', {
       name: 'Black Friday capsule from Niche label'
     })
