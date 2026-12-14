@@ -39,6 +39,31 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.reference-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.reference-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--forest);
+  background: var(--mist);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.reference-download:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .reference-icon-button,
 .reference-preview-controls button {
   display: inline-flex;

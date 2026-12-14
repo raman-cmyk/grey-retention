@@ -6349,3 +6349,13 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Verification run: `pnpm format:check`, `pnpm lint`, `pnpm typecheck` and `pnpm test` passed locally (680 files, 6845 tests). New `playbooks.test.ts` checks every sequence at every intensity against `campaignPlanSchema` (max 16 rows), unique ids, day 0, categories, search and the GROS brief. `pnpm build` could not finish locally only because the sandbox cannot reach Google Fonts; hosted CI runs the build. The Playwright journey was updated; it needs Supabase/Docker and runs in hosted CI.
 - Known issues: touchpoint timings and copy are sensible defaults written for this change, not learned from results; the owner should adjust them. Send-time choice is left to GROS.
 - Next consumer: Campaigns lane — learn timings per brand from results, and let GROS save a sequence plan without the chat step.
+
+### 2026-12-15 — CAMP-DL-001 — Download finished email as HTML
+
+- Status: done (owner request in chat: "need a email download button up there once design is done")
+- Branch/worktree: `claude/camp-dl-001-download-email`
+- Changed contracts: `/api/v1/reference-campaigns` accepts a new read-only op `download`. New `downloadReferenceCampaign` in `campaign-actions.ts` and `campaignDownloadName` in `campaign-content.ts`.
+- What changed: the "Make this design yours" dialog shows a "Download email" button in its header, next to close, once the design is finished (`ready` and not active). It saves an `.html` file named from the subject line. The file is the HTML Klaviyo would receive (real links, Klaviyo tags such as `{% unsubscribe %}` kept), not the sandboxed preview, which has its links removed. It uses the owner's current edits when they are valid, else the saved edits, else the checked design. Owner-only, same tenant check as the other ops. Nothing is saved, scheduled, sent or charged.
+- Migrations: none. No prompt, model call, dependency or provider change.
+- Verification run: format check, lint and typecheck passed; `features/email-replica`, `app/api` and `features/campaign-workspace` tests passed (35 files, 286 tests) including new `campaign-download.test.ts` and `campaign-modal-download.test.tsx`. Full unit suite and `pnpm build` could not finish in the sandbox (2-core timeout, Google Fonts blocked); hosted CI runs both.
+- Known issues: images in the file still load from their hosted addresses, so the file needs internet to show images.

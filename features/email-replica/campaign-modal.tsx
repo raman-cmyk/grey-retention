@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Check,
   ChevronLeft,
+  Download,
   ExternalLink,
   Link2,
   Monitor,
@@ -15,7 +16,11 @@ import { createPortal } from 'react-dom'
 import { grosRoot } from '@/components/gros/font'
 import type { ReferenceCampaignView } from './campaign-actions'
 import { localTimeCandidates } from '@/lib/local-time'
-import { campaignIsActive, type CampaignEdits } from './campaign-contract'
+import {
+  campaignEditSchema,
+  campaignIsActive,
+  type CampaignEdits
+} from './campaign-contract'
 import './campaign-modal.css'
 
 const subscribeClient = () => () => {}
@@ -156,6 +161,7 @@ export function ReferenceCampaignModal({
     [review, setReview] = useState(false),
     [phone, setPhone] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [downloading, setDownloading] = useState(false)
   useEffect(() => {
     const el = dialog.current
     if (!el) return
@@ -341,7 +347,47 @@ export function ReferenceCampaignModal({
       setBusy(false)
     }
   }
+  async function download() {
+    if (!data) return
+    setDownloading(true)
+    setError('')
+    try {
+      const response = await fetch('/api/v1/reference-campaigns', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          op: 'download',
+          input: {
+            id: data.id,
+            ...(campaignEditSchema.safeParse(edits).success ? { edits } : {})
+          }
+        })
+      })
+      if (!response.ok) throw new Error()
+      const r = (await response.json()) as
+        { download: { html: string; filename: string } } | { error: string }
+      if ('error' in r) {
+        setError(r.error)
+        return
+      }
+      const url = URL.createObjectURL(
+        new Blob([r.download.html], { type: 'text/html;charset=utf-8' })
+      )
+      const link = document.createElement('a')
+      link.href = url
+      link.download = r.download.filename
+      document.body.append(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      setError('The email could not be downloaded. Try again.')
+    } finally {
+      setDownloading(false)
+    }
+  }
   const state = data?.state
+  const canDownload = !!data?.ready && !active
   const steps = [
     { label: 'Capture reference', done: !!data?.reference.image },
     { label: 'Apply your brand', done: !!data?.ready },
@@ -376,14 +422,27 @@ export function ReferenceCampaignModal({
             </h2>
             <p>{data?.reference.title ?? 'Opening your selected design…'}</p>
           </div>
-          <button
-            type="button"
-            className="reference-icon-button"
-            aria-label="Close campaign designer"
-            onClick={onClose}
-          >
-            <X size={20} />
-          </button>
+          <div className="reference-header-actions">
+            {canDownload ? (
+              <button
+                type="button"
+                className="reference-download"
+                onClick={() => void download()}
+                disabled={downloading}
+              >
+                <Download size={16} />
+                {downloading ? 'Preparing…' : 'Download email'}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="reference-icon-button"
+              aria-label="Close campaign designer"
+              onClick={onClose}
+            >
+              <X size={20} />
+            </button>
+          </div>
         </header>
         <div className="reference-campaign-body">
           <section className="reference-source" aria-label="Selected design">

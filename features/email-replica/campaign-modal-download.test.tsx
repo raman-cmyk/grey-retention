@@ -1,0 +1,118 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor
+} from '@testing-library/react'
+import { ReferenceCampaignModal } from './campaign-modal'
+
+const id = '00000000-0000-4000-8000-000000000001'
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+function stubDialog() {
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = true
+    }
+  })
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = false
+    }
+  })
+}
+function campaign(state: string, ready: boolean) {
+  return {
+    id,
+    revision: 1,
+    state,
+    progress: ready ? null : 'Applying your brand',
+    error: null,
+    timezone: 'UTC',
+    edits: {
+      subject: 'Simpler skincare',
+      preview: '',
+      links: [],
+      date: '',
+      time: '10:00',
+      audience: ''
+    },
+    reference: { title: 'Selected design', html: null, image: null },
+    html: ready ? '<p>preview</p>' : undefined,
+    image: null,
+    phone: null,
+    audiences: [],
+    ready,
+    sendAt: null,
+    schedulingEnabled: false,
+    canRetryGeneration: false,
+    klaviyoUrl: null
+  }
+}
+
+describe('download email button', () => {
+  it('is hidden while the design is still being made', async () => {
+    stubDialog()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ campaign: campaign('generating', false) })
+          )
+      )
+    )
+    render(<ReferenceCampaignModal campaignId={id} onClose={() => {}} />)
+    await screen.findByText('Applying your brand', { selector: 'p' })
+    expect(screen.queryByRole('button', { name: /Download email/ })).toBeNull()
+  })
+  it('appears once the design is done and downloads the HTML file', async () => {
+    stubDialog()
+    const operations: { op: string; input: unknown }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        const body = JSON.parse(init.body as string)
+        operations.push(body)
+        return new Response(
+          JSON.stringify(
+            body.op === 'download'
+              ? {
+                  download: {
+                    html: '<html>email</html>',
+                    filename: 'simpler-skincare.html'
+                  }
+                }
+              : { campaign: campaign('ready', true) }
+          )
+        )
+      })
+    )
+    const created = vi.fn(() => 'blob:email')
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() })
+    )
+    const clicked = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        expect(this.download).toBe('simpler-skincare.html')
+      })
+    render(<ReferenceCampaignModal campaignId={id} onClose={() => {}} />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Download email/ })
+    )
+    await waitFor(() => expect(clicked).toHaveBeenCalledOnce())
+    expect(operations.find((o) => o.op === 'download')?.input).toMatchObject({
+      id,
+      edits: { subject: 'Simpler skincare' }
+    })
+  })
+})
