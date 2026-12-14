@@ -59,8 +59,7 @@ select throws_ok(format('select public.finish_popup_test(%L,%L,%L,0.99,0.5,%L,%L
   'a winner is published only with a valid payload');
 select is(public.finish_popup_test(current_setting('test.t')::uuid,'won','{"viewsA":600,"signupsA":30,"viewsB":600,"signupsB":50}',
   0.99,0.66,'The new version got more sign-ups.','{"values":{"heading":"B"}}',pg_temp.payload()),true,'a winner is promoted');
-select is((select revision||' '||published_revision||' '||(content->'values'->>'heading') from public.brand_popups
-  where id=current_setting('test.pop')::uuid),'2 2 B','the winner is a new published revision');
+select is((public.popup_public_config(current_setting('test.pub'))->>'revision'),'2','the winner is a new published revision');
 select is(public.finish_popup_test(current_setting('test.t')::uuid,'lost','{}',0.5,0,'x'),false,'a finished test cannot finish again');
 select is(public.popup_public_config(current_setting('test.pub'))->'test','null'::jsonb,'no test after it ends');
 

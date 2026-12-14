@@ -12,6 +12,8 @@ export default defineConfig([
     'playwright-report/**',
     'test-results/**',
     'supabase/.temp/**',
-    'graphify-out/**'
+    'graphify-out/**',
+    // SITE-001: static marketing website files (plain browser script)
+    'public/**'
   ])
 ])

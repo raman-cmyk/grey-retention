@@ -36,7 +36,6 @@ import {
   replicaRepairAgent
 } from '@/features/email-replica/agent'
 import { promptGuides, type PromptGuide } from './prompt-guides'
-import { photoTaggerAgent } from '@/features/photo-tags/agent'
 import { designInspectorAgent } from '@/features/email-replica/inspector'
 import { grosAgent } from '@/features/gros/agent'
 import { emailClassifier } from '@/features/intelligence/classifier'
@@ -174,12 +173,6 @@ const entries: AgentEntry[] = [
     d(siteReader),
     'Site reader',
     'Reads the store’s website pages.',
-    'Learning the brand'
-  ),
-  from(
-    d(photoTaggerAgent),
-    'Photo tagger',
-    'Looks at every brand photo once: what it shows, whether it has words on it, whether it may be cropped.',
     'Learning the brand'
   ),
   from(

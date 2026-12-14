@@ -1,156 +1,155 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
-import type { PhotoKind, PhotoTagRow, TextAmount } from './tags'
+import { untyped } from '@/features/popups/data'
+import { samplesAllowed } from '@/features/popups/photo-check'
+import { photoKey } from '@/features/onboarding/site/photos'
+import {
+  photoKinds,
+  type PhotoKind,
+  type PhotoTagRow,
+  type TextAmount
+} from './tags'
 
 /**
- * PHOTO-TAG-001: the `brand_photo_tags` table and its commands, until the
- * generated types are refreshed (`pnpm supabase:types` after the migration
- * is applied).
+ * PHOTO-TAG-002: the brand's photo checks (`brand_photo_checks`, the one
+ * photo check popups and emails share) in the shape the email designer and
+ * the Brand page read. Pure mapping below; the read is `readPhotoTags`.
  */
-type TagDatabase = Database & {
-  public: {
-    Tables: {
-      brand_photo_tags: {
-        Row: PhotoTagRow & { tenant_id: string }
-        Insert: never
-        Update: never
-        Relationships: []
-      }
-    }
-    Functions: {
-      queue_brand_photo_tags: {
-        Args: { t: string; photos: QueuedPhoto[] }
-        Returns: number
-      }
-      claim_brand_photo_tags: {
-        Args: { n: number; t?: string | null; pass_over?: string[] }
-        Returns: ClaimedPhoto[]
-      }
-      record_brand_photo_tags: {
-        Args: { c: string; results: PhotoResult[] }
-        Returns: number
-      }
-      release_brand_photo_tags: { Args: { c: string }; Returns: number }
-    }
+
+export type CheckRow = {
+  url: string
+  status: string
+  attempts: number | string | null
+  checked_by: string | null
+  has_text: boolean | null
+  text_coverage: number | string | null
+  photo_type: string | null
+  has_badges_or_arrows: boolean | null
+  has_watermark: boolean | null
+  kind: string | null
+  people: boolean | null
+  plain_background: boolean | null
+  crop_safe: boolean | null
+  width: number | null
+  height: number | null
+  about: string | null
+  product_id: string | null
+  source: string | null
+  position: number | null
+}
+
+/** The popup check's type as the designer's kind, for older checks. */
+const typeKind: Record<string, PhotoKind> = {
+  lifestyle: 'lifestyle',
+  product: 'packshot',
+  infographic: 'infographic',
+  cutout: 'packshot',
+  logo: 'logo',
+  collage: 'group'
+}
+
+const key = (url: string) => {
+  try {
+    return photoKey(url)
+  } catch {
+    return url
   }
 }
 
-type Db = SupabaseClient<Database>
-export const photoTags = (db: Db) =>
-  db as unknown as SupabaseClient<TagDatabase>
-
-export type QueuedPhoto = {
-  url: string
-  key: string
-  product?: string | null
-  source: 'catalog' | 'gallery' | 'site'
-  position?: number
+/**
+ * One check as a tag. A check with no design details yet (made before
+ * they existed) keeps its words answer and is never croppable until its
+ * second look; a sample answer counts only where samples are allowed.
+ */
+export function checkToTag(
+  row: CheckRow,
+  catalog: ReadonlyMap<string, string>,
+  samples: boolean = samplesAllowed()
+): PhotoTagRow {
+  const attempts = Number(row.attempts ?? 0)
+  const usable =
+    row.status === 'done' && (row.checked_by === 'model' || samples)
+  const state: PhotoTagRow['state'] = usable
+    ? 'tagged'
+    : row.status === 'failed' && attempts >= 4
+      ? 'failed'
+      : row.status === 'checking'
+        ? 'tagging'
+        : 'queued'
+  const words =
+    !!row.has_text || !!row.has_badges_or_arrows || !!row.has_watermark
+  const text: TextAmount = !words
+    ? 'none'
+    : Number(row.text_coverage ?? 0) >= 0.1
+      ? 'large'
+      : 'small'
+  const kind =
+    row.kind && (photoKinds as readonly string[]).includes(row.kind)
+      ? (row.kind as PhotoKind)
+      : row.photo_type
+        ? (typeKind[row.photo_type] ?? 'other')
+        : null
+  const tagged = state === 'tagged'
+  return {
+    id: row.url,
+    url: row.url,
+    url_key: key(row.url),
+    product_id: row.product_id ?? catalog.get(row.url) ?? null,
+    source:
+      row.source === 'gallery' ||
+      row.source === 'site' ||
+      row.source === 'catalog'
+        ? row.source
+        : catalog.has(row.url)
+          ? 'catalog'
+          : 'site',
+    position: row.position ?? 0,
+    state,
+    kind: tagged ? kind : null,
+    text_amount: tagged ? text : null,
+    people: tagged ? row.people : null,
+    plain_background: tagged ? row.plain_background : null,
+    // Unknown until the photo had its design look: never cropped meanwhile.
+    crop_safe: tagged ? row.crop_safe : null,
+    width: row.width,
+    height: row.height,
+    about: row.about
+  }
 }
-
-export type ClaimedPhoto = {
-  id: string
-  tenant_id: string
-  url: string
-  product_id: string | null
-  source: 'catalog' | 'gallery' | 'site'
-  claim: string
-}
-
-export const photoFailures = [
-  'fetch_failed',
-  'not_a_photo',
-  'too_large',
-  'model_failed'
-] as const
-export type PhotoFailure = (typeof photoFailures)[number]
-
-export type PhotoResult =
-  | {
-      id: string
-      kind: PhotoKind
-      text: TextAmount
-      people: boolean
-      plain: boolean
-      crop_safe: boolean
-      width: number | null
-      height: number | null
-      about: string
-      model: string
-    }
-  | { id: string; failure: PhotoFailure }
 
 const columns =
-  'id,url,url_key,product_id,source,position,state,kind,text_amount,people,plain_background,crop_safe,width,height,about'
+  'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,kind,people,plain_background,crop_safe,width,height,about,product_id,source,position'
 
 /**
  * A workspace's photo tags. Called with the member's own client (row
  * rules) or the job's. A failed read throws.
  */
 export async function readPhotoTags(
-  db: Db,
+  db: SupabaseClient<Database>,
   tenantId: string
 ): Promise<PhotoTagRow[]> {
-  const { data, error } = await photoTags(db)
-    .from('brand_photo_tags')
-    .select(columns)
-    .eq('tenant_id', tenantId)
-    .order('position', { ascending: true })
-    .order('created_at', { ascending: true })
-    .limit(1500)
-  if (error) throw error
-  return (data ?? []) as PhotoTagRow[]
-}
-
-/** Queues photos, 200 a call. Returns how many were new. */
-export async function queuePhotoTags(
-  db: Db,
-  tenantId: string,
-  photos: readonly QueuedPhoto[]
-): Promise<number> {
-  let added = 0
-  for (let i = 0; i < photos.length; i += 200) {
-    const { data, error } = await photoTags(db).rpc('queue_brand_photo_tags', {
-      t: tenantId,
-      photos: photos.slice(i, i + 200) as QueuedPhoto[]
-    })
-    if (error) throw error
-    added += data ?? 0
-  }
-  return added
-}
-
-export async function claimPhotoTags(
-  db: Db,
-  n: number,
-  tenantId: string | null = null,
-  skip: readonly string[] = []
-): Promise<ClaimedPhoto[]> {
-  const { data, error } = await photoTags(db).rpc('claim_brand_photo_tags', {
-    n,
-    t: tenantId,
-    pass_over: [...skip]
-  })
-  if (error) throw error
-  return (data ?? []) as ClaimedPhoto[]
-}
-
-export async function recordPhotoTags(
-  db: Db,
-  claim: string,
-  results: readonly PhotoResult[]
-): Promise<number> {
-  const { data, error } = await photoTags(db).rpc('record_brand_photo_tags', {
-    c: claim,
-    results: results as PhotoResult[]
-  })
-  if (error) throw error
-  return data ?? 0
-}
-
-export async function releasePhotoTags(db: Db, claim: string) {
-  const { error } = await photoTags(db).rpc('release_brand_photo_tags', {
-    c: claim
-  })
-  if (error) throw error
+  const [checks, products] = await Promise.all([
+    untyped(db)
+      .from('brand_photo_checks')
+      .select(columns)
+      .eq('tenant_id', tenantId)
+      .order('priority', { ascending: true })
+      .limit(3000),
+    db
+      .from('products')
+      .select('id,image_url')
+      .eq('tenant_id', tenantId)
+      .limit(3000)
+  ])
+  if (checks.error) throw checks.error
+  // The product links are a convenience: a failed read leaves them out.
+  const catalog = new Map(
+    (products.error ? [] : (products.data ?? [])).flatMap((p) =>
+      p.image_url ? [[p.image_url, p.id] as const] : []
+    )
+  )
+  return ((checks.data ?? []) as unknown as CheckRow[]).map((row) =>
+    checkToTag(row, catalog)
+  )
 }

@@ -33,3 +33,14 @@ Owner request, 15 December 2026: the reference clone ("Make this design yours") 
 - Reviews: code reviewer and RLS/migration reviewer findings fixed (schedule check accepts tagged photos and cut-outs by stored path; a capped workspace no longer blocks others; unknown tagger outcomes are not repeated; galleries are read before their catalog photo is queued; height:auto is not a crop; hidden products' photos are excluded; chat replicas keep their earlier thinking level; inspection skipped for overflowing renders; queue cap lock; maintain revoked).
 - Generated types were not regenerated (no Docker): `features/photo-tags/store.ts` and two readers use typed overlays/casts until `pnpm supabase:types` runs. Docker was not available in the session; CI runs the database job.
 - Not verified live: no paid model call, no live tagging run and no live design were made in this task.
+
+## PHOTO-TAG-002 — One photo check
+
+Owner request, 15 December 2026, right after PHOTO-TAG-001: the popup photo check (POP-FIX-105, `brand_photo_checks`) and the email photo tags (`brand_photo_tags`) were both looking at every photo. They are now one.
+
+- `brand_photo_checks` is the only photo check. One look (`photo-check` agent, version 2026-12-15.1) answers the popup questions and the designer's: kind, people, plain background, crop safety and one line; code adds width and height. Model and thinking come from the AI page's photo tagger choice (Gemini 3.5 Flash-Lite, no thinking, by default).
+- Photos checked before the merge keep their popup answers and stay usable by popups. With time left after the due checks, the route gives each one a second look for the details (`claim_photo_details`, `finish_photo_detail`, `end_photo_detail`: its own lease, three tries, budget waits give the try back). Until then the designer may use them but never crops them.
+- Product galleries: `/api/internal/photo-checks` first reads new products' Shopify galleries (12 s, 24 a run) and queues their photos with the product (`queue_gallery_photo_checks`, `product_galleries`).
+- What `brand_photo_tags` had learnt is copied in by the migration (details added to known photos; other tagged photos become finished checks). Its commands are revoked; the table stays read-only. The `/api/internal/photo-tags` route, `photo-tagging.yml` workflow and `photo-tagger` agent are removed.
+- Readers (`features/photo-tags/store.ts` `readPhotoTags`) now map `brand_photo_checks` rows; the reference designer, schedule check, phone inspector and Brand page Photo check are unchanged otherwise.
+- Migration `supabase/migrations/20261215030000_photo_checks_merge.sql`; tests `supabase/tests/photo_checks_merge.test.sql`, `features/photo-tags/store.test.ts`, `features/photo-tags/galleries.test.ts`, the worker's detail phase in `features/popups/photo-check.test.tsx`.

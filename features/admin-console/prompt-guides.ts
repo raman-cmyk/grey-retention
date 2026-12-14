@@ -66,13 +66,15 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/popups/edit-action.ts'
   ),
   'photo-check': guide(
-    'Once for each new brand photo (catalog pictures and website photos) and once for every existing photo, by the photo-check route the scheduled jobs call after each sweep.',
+    'Once for each new brand photo (catalog pictures, every photo of each product’s own gallery, and website photos), by the photo-check route the scheduled jobs call after each sweep. PHOTO-TAG-002: photos checked before the design details existed get one more look with the time left over; their popup answers stay in use meanwhile.',
     ['One brand photo (the picture only)'],
-    'Text present and coverage, photo type, badges/arrows, watermark and a focal point, stored once per photo.',
-    'The picture is data. The cheapest vision tier (label) runs through the versioned agent runtime and budget ledger. Without a vision model, production checks nothing (photos wait unused); only tests and local runs on fake providers use the sample rule, whose answers production never uses and a real model checks again. Code decides which photos a popup may use: only checked photos with no text, lifestyle first, then product, else none.',
+    'Text present and coverage, photo type, badges/arrows, watermark and a focal point for popups; for emails also the finer kind, people, plain background, crop safety and one line on what it shows. Code adds the picture’s width and height. Stored once per photo in brand_photo_checks, the one photo check popups and emails share.',
+    'The picture is data. The model and thinking level are the AI page’s choice for the photo tagger (Design models; Gemini 3.5 Flash-Lite by default), through the versioned agent runtime and budget ledger. The email designer never crops a photo with words on it, or one that has not had its design look yet. Without a vision model, production checks nothing (photos wait unused); only tests and local runs on fake providers use the sample rule, whose answers production never uses and a real model checks again. Code decides which photos a popup may use: only checked photos with no text, lifestyle first, then product, else none.',
     'features/popups/photo-check.ts',
     'features/popups/photo-check-worker.ts',
-    'features/popups/brand-values.ts'
+    'features/popups/brand-values.ts',
+    'features/photo-tags/galleries.ts',
+    'features/photo-tags/store.ts'
   ),
   'site-reader': guide(
     'During brand setup and a website refresh.',
@@ -176,18 +178,6 @@ export const promptGuides: Record<string, PromptGuide> = {
     'The runtime adds the real brand book and learned rules. Complete redacted blueprints preserve every section beyond the raw-HTML excerpt; duplicate archived HTML is omitted when those blueprints are complete. Legacy raw HTML is sent once with numbered section markers only when its saved section boundaries match exactly; otherwise its existing excerpts remain. Embedded image bytes are omitted from text while screenshots and measured layout evidence are preserved. This designer and its repair opt into the complete brand book; the shared excerpt limit remains unchanged for other agents. The result is live HTML rendered by a browser, with no image-generation request. A fingerprint prevents corrections from mixing changed brand DNA, catalog, offers or brand-book data with an older candidate. The dedicated campaign job permits at most four minutes per model step without changing model, token or spend caps. PHOTO-TAG-001: the designer gets every brand photo with its tags (kind, words on it, people, crop safety, shape) and the products’ cut-outs; code rejects a photo with words on it, or not looked at yet, that is put in a circle, cover crop or box of another shape. The model and thinking level are chosen on the AI page (Design models): Gemini 4 Neon at high thinking by default; GEMINI_REPLICA_MODEL is used only when no choice is saved. The whole design shares the admin’s design allowance ($3 by default). Only confirmed unbilled, settled rejections can retry at most twice with saved backoff and a fresh reservation. Unknown billing remains held and pauses instead of becoming measured actual usage or silently repeating a paid request. Code checks section structure, assets, product destinations, facts, responsive HTML and legal-footer handling; no prompt edit bypasses those checks.',
     'features/email-replica/agent.ts',
     'features/email-replica/run.ts'
-  ),
-  'photo-tagger': guide(
-    'Every 15 minutes, for brand photos not looked at yet: the catalog’s photos, every photo of each product’s own gallery and the website’s photos, so a new brand is tagged during onboarding.',
-    [
-      'Up to six photos at once, sent as pictures (Shopify photos asked for at 1,000 px)',
-      'Each photo’s source and the catalog product it belongs to'
-    ],
-    'Per photo: kind (packshot, lifestyle, model, detail, texture, group, infographic, banner, ugc, logo, other), words printed on the photo (none, small, large), people, plain background, crop safety and a one-sentence description. Code adds the width and height read from the file.',
-    'Runs on the workspace’s own AI allowance with the model and thinking level chosen for the photo tagger on the AI page (Design models; Gemini 3.5 Flash-Lite at low thinking by default). A photo is claimed with a lease, tried three times at most, and a used-up allowance puts it back without using a try. The tags feed the Brand page’s Photo check (what is missing) and the reference designer’s photo list; code, not the model, refuses to crop a photo with words on it.',
-    'features/photo-tags/agent.ts',
-    'features/photo-tags/run.ts',
-    'app/api/internal/photo-tags/route.ts'
   ),
   'reference-design-inspector': guide(
     'After a reference design is rendered, once per attempt: the finished phone version (375 px) is looked at like a customer would.',
