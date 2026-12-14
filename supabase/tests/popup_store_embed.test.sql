@@ -1,5 +1,5 @@
 begin;
-select plan(16);
+select plan(17);
 
 -- POP-AUTO-102: one embed line per store, and the welcome flow GROS makes
 -- once per list. Workspace 101: owner ...01, staff ...05. Workspace 102:
