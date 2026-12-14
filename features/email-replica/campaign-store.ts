@@ -41,6 +41,8 @@ export const campaignRpc = (db: CampaignDb) =>
     data: Json | null
     error: { code?: string; message?: string } | null
   }>
+/** No such campaign for this person in this workspace (a real 404). */
+export class ReferenceCampaignMissing extends Error {}
 export async function ownReferenceCampaign(
   db: CampaignDb,
   tenant: string,
@@ -53,8 +55,12 @@ export async function ownReferenceCampaign(
     .eq('actor_id', actor)
     .eq('id', id)
     .maybeSingle()
-  if (result.error || !result.data)
+  if (result.error)
     throw new Error('This campaign is unavailable in this workspace.')
+  if (!result.data)
+    throw new ReferenceCampaignMissing(
+      'This campaign is unavailable in this workspace.'
+    )
   return referenceCampaignSchema.parse(result.data)
 }
 export async function saveCampaignProgress(

@@ -51,3 +51,19 @@ describe('admin error states', () => {
     expect(retry).toHaveBeenCalledOnce()
   })
 })
+
+// AUD-FIX-001: a missing admin page keeps the admin menu and leads back to
+// the admin dashboard.
+describe('admin not found', () => {
+  it('keeps the admin menu and links to the dashboard', async () => {
+    const { default: AdminNotFound } = await import('./not-found')
+    render(<AdminNotFound />)
+    expect(screen.getByText('Page not found')).toBeInTheDocument()
+    expect(
+      screen.getByRole('navigation', { name: 'Admin' })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Back to dashboard' })
+    ).toHaveAttribute('href', '/admin/dashboard')
+  })
+})
