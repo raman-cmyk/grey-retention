@@ -36,6 +36,8 @@ import type { Industry } from '@/features/intelligence/taxonomy'
 import { localDateTime } from '@/lib/local-time'
 import { logger } from '@/lib/logger'
 import type { Database } from '@/lib/supabase/database.types'
+import { readAutopilot } from '@/features/autopilot/read'
+import { blackoutsIn, type Autopilot } from '@/features/autopilot/rules'
 
 /**
  * ONB-057a (owner pick #57, D27): "Plan next 15 days" reads what onboarding
@@ -70,6 +72,12 @@ export type OnboardedParts = {
   /** ONB-057c: the owner's corrections (what the brand sells). */
   corrections?: readonly Correction[]
   keyDates: KeyDate[]
+  /**
+   * AUD-AUTO-001: the owner's autopilot rules (emails per week, no-email
+   * weekdays and dates); missing or null: GROS follows the Klaviyo rhythm
+   * and plans no no-email days.
+   */
+  rules?: Pick<Autopilot, 'sendsPerWeek' | 'weekdays' | 'dates'> | null
   /**
    * PICK-97: the best send times the history read counted; missing or
    * null: none (every email at the usual time).
@@ -238,7 +246,8 @@ export function strategyFrom(
     },
     plan: {
       industry,
-      sendsPerWeek: fromHistory.sendsPerWeek,
+      // The owner's choice first, else the store's own rhythm (AUD-AUTO-001).
+      sendsPerWeek: parts.rules?.sendsPerWeek ?? fromHistory.sendsPerWeek,
       sendTime,
       // Nothing counted yet: no send times, so no time is changed or
       // explained (never "not enough history" for a history not counted).
@@ -253,7 +262,7 @@ export function strategyFrom(
         }
       }),
       audiences: fromHistory.audiences,
-      blackouts: [],
+      blackouts: parts.rules ? blackoutsIn(parts.rules, start, planDays) : [],
       existing: fromHistory.existing,
       ...(fromHistory.saleOffers ? { saleOffers: fromHistory.saleOffers } : {}),
       ...(parts.noTextEmails ? { noTextEmails: true } : {})
@@ -306,7 +315,7 @@ export function onboardedStrategyData(
         synthetic: !history.live
       })
       if (catalog.length === 0) return fallback.load({ tenantId, start })
-      const [findings, corrections, profile, sendTimes, design] =
+      const [findings, corrections, profile, sendTimes, design, rules] =
         await Promise.all([
           listFindings(db, tenantId, { topic: 'offering' }),
           listCorrections(db, tenantId),
@@ -324,8 +333,15 @@ export function onboardedStrategyData(
           readDesignPreferences(db, tenantId).catch(() => {
             logger.warn('Plan: design preferences unreadable; GROS chooses')
             return null
-          })
+          }),
+          // AUD-AUTO-001: the owner's rules. Unreadable rules are tried
+          // again, never planned without (an email on a no-email day).
+          readAutopilot(db, tenantId)
         ])
+      if (!rules)
+        throw Object.assign(new Error('autopilot_rules_unreadable'), {
+          code: 'autopilot_rules_unreadable'
+        })
       if (profile.error) throw profile.error
       // PLN-040b: the offers GROS drafted for the sends already in
       // Klaviyo; a failed read plans as before (each sale starts low).
@@ -366,7 +382,8 @@ export function onboardedStrategyData(
           keyDates: keyDates.dates,
           sendTimes,
           offerPercents,
-          noTextEmails: design?.prefs.textEmails === 'never'
+          noTextEmails: design?.prefs.textEmails === 'never',
+          rules
         },
         start,
         at

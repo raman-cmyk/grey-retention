@@ -160,7 +160,7 @@ export async function schedulePreflight(
       'Another campaign already sends on that date. Choose a free day.'
     )
   if (strategy.plan.blackouts.includes(day))
-    throw new Error('That date is blocked in your campaign rules.')
+    throw new Error('That date is a no-email day in your autopilot rules.')
   const weekStart = Date.parse(`${day}T00:00:00Z`) - 6 * 86400000
   if (
     strategy.plan.existing.filter(
@@ -168,7 +168,7 @@ export async function schedulePreflight(
     ).length >= strategy.plan.sendsPerWeek
   )
     throw new Error(
-      'That week has reached your campaign frequency limit. Choose a later date.'
+      'That week already has its emails-per-week limit. Choose a later date.'
     )
   const host = new URL(store.brand.site).hostname.replace(/^www\./, '')
   const fetcher = createImageFetcher({

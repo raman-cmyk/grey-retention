@@ -10,6 +10,10 @@ import {
   sequencePurpose
 } from '@/features/campaign-workspace/creation'
 import { askReadModel } from '@/features/gros/read-model'
+import { AutopilotPanel } from '@/features/autopilot/panel'
+import { readAutopilot } from '@/features/autopilot/read'
+import { SupabaseOfferSource } from '@/features/offers/source'
+import { createClient } from '@/lib/supabase/server'
 import '@/app/styles/campaigns.css'
 
 export const metadata: Metadata = { title: 'Campaigns' }
@@ -24,9 +28,16 @@ export default async function CampaignPage({
   const mode = creationMode.safeParse(params.mode)
   const purpose = sequencePurpose.safeParse(params.purpose)
   const reference = z.uuid().safeParse(params.reference)
-  const [data, chat] = await Promise.all([
+  const db = await createClient()
+  const [data, chat, autopilot, offers] = await Promise.all([
     campaignPageData(context, params.month, mode.success),
-    mode.success ? askReadModel(context, { chat: params.chat }) : null
+    mode.success ? askReadModel(context, { chat: params.chat }) : null,
+    // AUD-AUTO-001: "Run my emails", its rules and Pause. A failed read
+    // shows the panel's own error line; the page still opens.
+    db ? readAutopilot(db, context.tenantId).catch(() => null) : null,
+    db
+      ? new SupabaseOfferSource(db).managed(context.tenantId).catch(() => null)
+      : null
   ])
   const audienceKey = z.string().max(160).safeParse(params.audience)
   const audienceView =
@@ -46,6 +57,20 @@ export default async function CampaignPage({
     <CampaignScreen
       data={data}
       chat={chat}
+      autopilot={
+        <AutopilotPanel
+          view={{
+            owner: context.tenantRole === 'owner',
+            autopilot,
+            offers: offers
+              ? {
+                  maxDiscountPercent: offers.maxDiscountPercent,
+                  revision: offers.revision
+                }
+              : null
+          }}
+        />
+      }
       audienceProblem={
         params.audience !== undefined && !audience
           ? 'This audience is no longer available. Go back to Audiences and choose it again.'

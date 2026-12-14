@@ -1576,7 +1576,7 @@ export const ruleWords: Record<CalendarRule | 'critic', string> = {
   kind_needs_founder_note: 'it was a founder note without the founder’s note',
   kind_never_offers: 'it was a kind of letter that never has an offer',
   same_day: 'that audience already gets an email that day',
-  weekly_cap: 'that week already has as many emails as you chose',
+  weekly_cap: 'that week already has its emails-per-week limit',
   audience_cap: 'that audience already gets enough emails that week',
   offer_spacing: 'it was too close to another offer email',
   offer_share: 'too many of that week’s emails carried an offer',

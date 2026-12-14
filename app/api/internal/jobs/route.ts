@@ -12,6 +12,7 @@ import { runFixtureJobs } from '@/features/integrations/worker'
 import { runInboxStep } from '@/features/inbox/step'
 import { runObserverRequests } from '@/features/inbox/observer-requests'
 import { runStrategyRuns } from '@/features/strategy/worker'
+import { runAutopilotTick } from '@/features/autopilot/tick'
 import { onboardedStrategyData } from '@/features/onboarding/strategy-data'
 import { runEmailBuilds } from '@/features/email-build/worker'
 import { draftPusherFor } from '@/features/klaviyo-push/live'
@@ -80,6 +81,11 @@ export async function GET(request: NextRequest) {
   // queued for the next run.
   // The workspace's own store once onboarding has read enough of it
   // (ONB-057), else the sample store.
+  // AUD-AUTO-001: "Run my emails". Workspaces whose plan is about to end
+  // get the next 15 days started (and GROS's offer choice once read), so
+  // the plan steps just below run them. Counts only; a failure waits for
+  // the next run.
+  const autopilot = await runAutopilotTick(db)
   const plans = await runStrategyRuns(db, {
     data: onboardedStrategyData(db),
     deadline: Date.now() + planBudgetMs
@@ -121,6 +127,7 @@ export async function GET(request: NextRequest) {
         error: 'Scheduled jobs run only with sample providers in this build.',
         inbox,
         requests,
+        autopilot,
         plans,
         emails
       },
@@ -147,6 +154,7 @@ export async function GET(request: NextRequest) {
         skipped: 'out_of_time',
         inbox,
         requests,
+        autopilot,
         plans,
         emails,
         notices
@@ -165,7 +173,16 @@ export async function GET(request: NextRequest) {
     })
     logger.info('Scheduled job run finished', run)
     return NextResponse.json(
-      { live: false, ...run, inbox, requests, plans, emails, notices },
+      {
+        live: false,
+        ...run,
+        inbox,
+        requests,
+        autopilot,
+        plans,
+        emails,
+        notices
+      },
       { headers: noStore }
     )
   } catch (error) {

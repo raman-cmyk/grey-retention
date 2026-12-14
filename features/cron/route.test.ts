@@ -33,6 +33,10 @@ const notices = vi.hoisted(() => ({
   sendNoticeEmails: vi.fn(async () => ({ sent: 3 }))
 }))
 vi.mock('@/features/notifications/email', () => notices)
+const autopilot = vi.hoisted(() => ({
+  runAutopilotTick: vi.fn(async () => ({ moved: 1 }))
+}))
+vi.mock('@/features/autopilot/tick', () => autopilot)
 
 import { GET } from '@/app/api/internal/jobs/route'
 
@@ -192,6 +196,7 @@ describe('GET /api/internal/jobs (scheduled sweep)', () => {
       failed: 0,
       deferred: 0,
       rounds: 1,
+      autopilot: { moved: 1 },
       inbox: {
         transport: 'fake',
         ready: true,
