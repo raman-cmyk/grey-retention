@@ -43,6 +43,32 @@ export const geminiModels = {
     input: 1_500_000,
     cachedInput: 150_000,
     output: 7_500_000
+  },
+  // PHOTO-TAG-001 (owner request, 15 Dec 2026: stronger design models).
+  // Prompts up to 200k tokens; geminiContextLimit keeps calls in that tier.
+  // https://ai.google.dev/gemini-api/docs/pricing (read 2026-12-15).
+  'gemini-3.1-pro-preview': {
+    input: 2_000_000,
+    cachedInput: 200_000,
+    output: 12_000_000
+  },
+  // Gemini 4, from https://aistudio.google.com/docs/latest-model (read
+  // 2026-12-15). No cached-input price is published there, so cached input
+  // is reserved and measured at the full input price (never under-counted).
+  'gemini-4-hydrogen': {
+    input: 1_500_000,
+    cachedInput: 1_500_000,
+    output: 7_500_000
+  },
+  'gemini-4-neon': {
+    input: 3_000_000,
+    cachedInput: 3_000_000,
+    output: 15_000_000
+  },
+  'gemini-4-carbon': {
+    input: 4_000_000,
+    cachedInput: 4_000_000,
+    output: 20_000_000
   }
 } as const
 
@@ -96,7 +122,9 @@ type GeminiUsage = {
 
 /** Our supported pricing tier, not a claim that every model's context is this size. */
 export function geminiContextLimit(model: GeminiModel) {
-  return model === 'gemini-2.5-pro' ? 200_000 : 1_048_576
+  return model === 'gemini-2.5-pro' || model === 'gemini-3.1-pro-preview'
+    ? 200_000
+    : 1_048_576
 }
 
 /**

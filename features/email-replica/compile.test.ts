@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { compileReplica, replicaAssets, replicaIssues } from './compile'
+import {
+  compileReplica,
+  cutoutPlaceholder,
+  replicaAssets,
+  replicaIssues
+} from './compile'
 import { unknownFacts } from '@/features/email/assembly/inputs'
 import type { ReplicaSource } from './source'
 import type { ReplicaOutput } from './contracts'
@@ -208,5 +213,65 @@ describe('reference replica compilation and checks', () => {
     ).toContain(
       'Every image must use an exact supplied brand or catalog image URL.'
     )
+  })
+
+  it('PHOTO-TAG-001: allows tagged brand photos, refuses cropping one with words, and swaps cut-out placeholders for real links', () => {
+    const placeholder = cutoutPlaceholder('p1')
+    const tagged = {
+      ...store,
+      photos: [
+        {
+          id: 'P1',
+          url: 'https://north.example/label.jpg',
+          kind: 'infographic' as const,
+          text: 'large' as const,
+          people: false,
+          background: 'plain' as const,
+          crop: 'whole' as const,
+          aspect: 1,
+          product: { id: 'p1', title: 'Everyday Shirt' },
+          about: 'A shirt with callouts'
+        },
+        {
+          id: 'C1',
+          url: placeholder,
+          kind: 'cutout' as const,
+          text: 'none' as const,
+          people: false,
+          background: 'transparent' as const,
+          crop: 'any' as const,
+          aspect: 0.8,
+          product: { id: 'p1', title: 'Everyday Shirt' },
+          about: null
+        }
+      ],
+      cutoutLinks: {
+        [placeholder]: 'https://store.example/sign/cut.png?token=a&b'
+      }
+    }
+    expect(replicaAssets(tagged).has('https://north.example/label.jpg')).toBe(
+      true
+    )
+    const cropped = output()
+    cropped.sections[0]!.html = `<a href="https://north.example/shirt"><img src="https://north.example/label.jpg" alt="Everyday Shirt with callouts" style="width:300px;height:300px;border-radius:50%"></a>`
+    const issues = replicaIssues(
+      cropped,
+      source,
+      tagged,
+      { maxDiscountPercent: 0, codes: [] },
+      '2026-12-09T00:00:00Z'
+    )
+    expect(
+      issues.some((i) =>
+        i.startsWith('Section 1: Photo P1 has words or badges on it')
+      )
+    ).toBe(true)
+    const circled = output()
+    circled.sections[0]!.html = `<a href="https://north.example/shirt"><img src="${placeholder}" alt="Everyday Shirt cut out" style="width:300px;height:300px;border-radius:50%"></a>`
+    const html = compileReplica(circled, tagged)
+    expect(html).toContain(
+      'src="https://store.example/sign/cut.png?token=a&amp;b"'
+    )
+    expect(html).not.toContain(placeholder)
   })
 })

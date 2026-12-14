@@ -21,6 +21,8 @@ import { replicaDraftMaxBytes, type ReplicaDesign } from './contracts'
 import { ZodError, type z } from 'zod'
 import { mergeReplicaRepair, sectionFidelityIssues } from './section-fidelity'
 import { referenceDesignBudgetGroup, referenceDesignCall } from './budget'
+import type { DesignReasoning } from '@/features/ai/design-models'
+import { brandPhotoAssets } from './photo-assets'
 
 export type ReplicaProgress = z.infer<typeof replicaCheckpointSchema>
 export type ReplicaResult =
@@ -45,7 +47,13 @@ type ReplicaRunInput = {
   progress: ReplicaProgress
   reference?: ReplicaSource
 }
-type ReplicaContext = { ai: AiCall; memory: MemoryStore; log: RunLog }
+type ReplicaContext = {
+  ai: AiCall
+  memory: MemoryStore
+  log: RunLog
+  /** PHOTO-TAG-001: the admin's thinking level for this step. */
+  reasoning?: DesignReasoning
+}
 type BuiltReplica =
   | ReplicaPending
   | {
@@ -177,6 +185,18 @@ async function buildReplica(
       message:
         'Add at least one real, featurable catalog product with an image and link before building this email.'
     }
+  // PHOTO-TAG-001: every brand photo with what GROS saw in it, and the
+  // products' cut-outs. Cut-outs get a stable placeholder address (their
+  // signed links change on every read); the compiler swaps in the real
+  // link. Photos are left out of the brand fingerprint: a tag finishing
+  // between the build and its correction must not block the correction;
+  // the compiler still checks every picture against the current list.
+  const { photos, cutoutLinks } = await brandPhotoAssets(
+    db,
+    input.tenant,
+    store.products
+  )
+  const designStore = { ...store, photos, cutoutLinks }
   const today = new Date().toISOString()
   const plannedEnd = p.request.plannedDate
     ? endOfLocalDay(p.request.plannedDate, store.timezone)
@@ -222,6 +242,7 @@ async function buildReplica(
       store: {
         brand: store.brand,
         products: store.products,
+        photos,
         facts: store.facts,
         fonts: store.fonts,
         confirmed: store.confirmed,
@@ -237,7 +258,16 @@ async function buildReplica(
     {
       ...ctx,
       ai: (call) =>
-        ctx.ai(referenceDesignCall(call, budgetGroup, !!p.candidate)),
+        ctx.ai(
+          referenceDesignCall(
+            call,
+            budgetGroup,
+            !!p.candidate,
+            // The campaign designer passes the admin's choice; the GROS chat
+            // keeps its earlier, shorter thinking under its 60 s cap.
+            ctx.reasoning ?? (p.candidate ? 'none' : 'low')
+          )
+        ),
       memory,
       tenantId: input.tenant,
       industry: store.industry,
@@ -286,7 +316,7 @@ async function buildReplica(
         'The correction did not return every requested section. Your saved candidate was preserved; no incomplete replacement was saved.'
     }
   const findings = [
-    ...replicaIssues(output, reference, store, offers, at),
+    ...replicaIssues(output, reference, designStore, offers, at),
     ...sectionFidelityIssues(output, reference)
   ]
   const artifactFindings: string[] = []
@@ -294,7 +324,7 @@ async function buildReplica(
     artifactFindings.push(
       'Reduce redundant markup while keeping every section; the complete corrected email exceeds its validated artifact limits.'
     )
-  const html = compileReplica(output, store)
+  const html = compileReplica(output, designStore)
   const design: ReplicaDesign = {
     subject: output.subject,
     preview: output.preview,

@@ -4,6 +4,8 @@ import { readAiUsage } from '@/features/admin-console/data'
 import { AiScreen } from '@/features/admin-console/ai-screen'
 import { adminAlsoMember } from '@/features/auth/application/admin-member'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { DesignModelsCard } from '@/features/admin-console/design-models-screen'
+import { readDesignModelSettings } from '@/features/admin-console/design-models-data'
 
 export const metadata: Metadata = { title: 'AI cost' }
 
@@ -18,12 +20,17 @@ export default async function AdminAiPage({
   const ctx = await requireRequestContext('admin')
   const asked = Number((await searchParams).days)
   const days = windows.find((w) => w === asked) ?? 30
-  const [usage, member] = await Promise.all([
+  const [usage, member, design] = await Promise.all([
     readAiUsage(days),
-    adminAlsoMember()
+    adminAlsoMember(),
+    readDesignModelSettings()
   ])
   return (
     <AdminPage current="ai" title="AI cost" member={member}>
+      <DesignModelsCard
+        settings={design}
+        isSuper={ctx.adminRole === 'super_admin'}
+      />
       <AiScreen
         usage={usage}
         isSuper={ctx.adminRole === 'super_admin'}

@@ -19,6 +19,7 @@ import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
 import { onboardedStrategyData } from '@/features/brand/onboarding/strategy-data'
 import { emailLinks } from '@/features/email/release-qa/checks'
 import type { CampaignDb } from './campaign-store'
+import { brandPhotoAssets, storagePath } from './photo-assets'
 import { replicaLinkIssues } from './link-issues'
 
 /** Until advanced exposure rules are available, retain the safe engaged
@@ -88,11 +89,22 @@ export async function checkCampaignContent(
       preheader: content.preview
     }).map((p) => p.problem)
   ]
+  const featurable = store.products.filter((p) => p.featurable)
+  // PHOTO-TAG-001: the designer may also use tagged gallery and site photos
+  // and cut-outs. A cut-out's signed link changes on every read, so it is
+  // matched by its stored path.
+  const brand = await brandPhotoAssets(db, row.tenant_id, featurable)
   const assets = replicaAssets({
     ...store,
-    products: store.products.filter((p) => p.featurable)
+    products: featurable,
+    photos: brand.photos
   })
-  if (imageSources(content.html).some((image) => !assets.has(image)))
+  const allowed = (image: string) => {
+    if (assets.has(image)) return true
+    const path = storagePath(image)
+    return !!path && brand.cutoutPaths.has(path)
+  }
+  if (imageSources(content.html).some((image) => !allowed(image)))
     problems.push(
       'A featured product or image is no longer available in your brand catalog.'
     )

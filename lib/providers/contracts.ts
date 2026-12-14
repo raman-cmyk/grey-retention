@@ -52,7 +52,7 @@ export interface AiProviderRequest {
   responseKind: 'json' | 'text'
   /** Strict JSON Schema for structured output; required by real JSON adapters. */
   schema?: { name: string; definition: Record<string, unknown> }
-  reasoningEffort?: 'none' | 'low' | 'medium'
+  reasoningEffort?: 'none' | 'low' | 'medium' | 'high'
   timeoutMs?: number
   /** Hashed, non-identifying end-user identifier for provider abuse checks. */
   safetyIdentifier?: string

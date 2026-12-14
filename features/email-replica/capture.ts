@@ -16,11 +16,23 @@ const captureImageFetcher = createImageFetcher({
   accept: 'image/webp,image/png,image/jpeg,image/gif'
 })
 
-export type DesignCapture = RenderedLayout & { bytes: Uint8Array }
+export type DesignCapture = RenderedLayout & {
+  bytes: Uint8Array
+  /**
+   * PHOTO-TAG-001: the page cut into slices top to bottom, for the design
+   * inspector (a long email shrunk to one picture is unreadable).
+   */
+  tiles?: { y: number; height: number; bytes: Uint8Array }[]
+}
 export type CaptureDesign = (
   html: string,
-  width?: number
+  width?: number,
+  options?: { tiles?: boolean }
 ) => Promise<DesignCapture>
+
+/** At most this many slices, each at least `minTile` px tall. */
+export const maxTiles = 7
+const minTile = 900
 
 /** All network access happens through the DNS-pinned downloader. The browser
  * receives only sanitized markup and embedded pixels, and cannot make requests. */
@@ -178,7 +190,11 @@ export async function captureDocument(
   return safe
 }
 
-export const captureDesign: CaptureDesign = async (html, width = 600) => {
+export const captureDesign: CaptureDesign = async (
+  html,
+  width = 600,
+  options = {}
+) => {
   const htmlDocument = await captureDocument(html)
   const [{ default: binary }, { chromium }] = await Promise.all([
     import('@sparticuz/chromium'),
@@ -212,7 +228,30 @@ export const captureDesign: CaptureDesign = async (html, width = 600) => {
     })
     if (bytes.length > 6_000_000)
       throw new Error('The full-length preview exceeds the image budget.')
-    return { bytes, ...size }
+    if (!options.tiles) return { bytes, ...size }
+    const tileHeight = Math.max(minTile, Math.ceil(size.height / maxTiles))
+    const tiles: NonNullable<DesignCapture['tiles']> = []
+    for (
+      let y = 0;
+      y < size.height && tiles.length < maxTiles;
+      y += tileHeight
+    ) {
+      const height = Math.min(tileHeight, size.height - y)
+      if (height < 8) break
+      tiles.push({
+        y,
+        height,
+        bytes: await page.screenshot({
+          type: 'jpeg',
+          quality: 80,
+          fullPage: true,
+          clip: { x: 0, y, width: size.width, height },
+          animations: 'disabled',
+          timeout: 15000
+        })
+      })
+    }
+    return { bytes, ...size, tiles }
   } finally {
     await browser.close()
   }

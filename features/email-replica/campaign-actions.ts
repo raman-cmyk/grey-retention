@@ -152,6 +152,16 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     sendAt: row.send_at,
     schedulingEnabled: draftCreationEnabled(),
     canRetryGeneration: canRetryCampaignGeneration(row),
+    // PHOTO-TAG-001: what the phone check still noticed after the correction.
+    notes: Array.isArray(row.checkpoint.limitations)
+      ? (row.checkpoint.limitations as unknown[])
+          .filter(
+            (v): v is string =>
+              typeof v === 'string' &&
+              v.startsWith('Still noticed on the phone')
+          )
+          .slice(0, 3)
+      : [],
     klaviyoUrl:
       typeof (row.checkpoint.delivery as { campaignId?: unknown } | undefined)
         ?.campaignId === 'string'

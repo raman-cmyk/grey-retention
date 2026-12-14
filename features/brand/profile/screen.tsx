@@ -38,6 +38,7 @@ import type {
   PermittedOffer
 } from './page-model'
 import { ProfileSections } from './section-cards'
+import { kindWords, type PhotoCheck } from '@/features/photo-tags/tags'
 import { brandTabHref, brandTabs, type BrandTab } from './tabs'
 
 /**
@@ -787,6 +788,10 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
       <div className="flex justify-end px-[var(--space-2)]">
         <AddImages />
       </div>
+      <PhotoCheckSection
+        check={known.photoCheck ?? null}
+        assistant={assistant}
+      />
       {known.images.own?.length ? (
         <Section title="Your images">
           <Gallery images={known.images.own} />
@@ -814,6 +819,88 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
         </NavigationLink>
       </p>
     </>
+  )
+}
+
+/**
+ * PHOTO-TAG-001: what GROS saw in the brand's photos, and which kinds of
+ * photo the library is missing, so emails never have to force a product
+ * photo into a slot made for people, or crop a photo with words on it.
+ */
+function PhotoCheckSection({
+  check,
+  assistant
+}: {
+  check: PhotoCheck | null
+  assistant: string
+}) {
+  if (!check) return null
+  const note = [
+    `${number(check.tagged)} checked`,
+    check.waiting ? `${number(check.waiting)} waiting` : '',
+    check.failed ? `${number(check.failed)} could not be read` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  if (!check.tagged)
+    return (
+      <Section title="Photo check" note={note} id="photo-check">
+        <Quiet>
+          {check.waiting
+            ? `${assistant} is looking at your photos one by one. What it finds shows here within the hour.`
+            : `${assistant} looks at every photo once your Klaviyo catalog is synced.`}
+        </Quiet>
+      </Section>
+    )
+  return (
+    <Section title="Photo check" note={note} id="photo-check">
+      <Rows>
+        <Row label="What we found">
+          <ul className="flex flex-wrap gap-x-[var(--space-6)] gap-y-[var(--space-2)]">
+            {check.counts.map((c) => (
+              <li key={c.kind} className="type-body">
+                <span className="type-body-strong">{number(c.count)}</span>{' '}
+                {kindWords[c.kind].toLowerCase()}
+              </li>
+            ))}
+          </ul>
+        </Row>
+        <Row label="Words on photos">
+          <p className="type-body">
+            {check.withText
+              ? `${number(check.withText)} ${check.withText === 1 ? 'photo has' : 'photos have'} words or badges on it. Emails show ${check.withText === 1 ? 'it' : 'them'} whole, never cropped into a circle or a banner.`
+              : 'None of your photos has words on it.'}
+          </p>
+        </Row>
+        <Row label="Missing">
+          {check.missing.length ? (
+            <ul className="flex flex-col gap-[var(--space-3)]">
+              {check.missing.map((m) => (
+                <li key={m.need} className="type-body">
+                  <span className="type-body-strong">{m.need}</span>
+                  <span className="text-[var(--stone)]">
+                    {' '}
+                    · {number(m.have)} of {number(m.want)}
+                  </span>
+                  <br />
+                  <span className="text-[var(--stone)]">{m.why}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="type-body">
+              Nothing. Your library has every kind of photo emails need.
+            </p>
+          )}
+        </Row>
+      </Rows>
+      {check.missing.length ? (
+        <p className="type-body text-[var(--stone)]">
+          Add photos like these to your website’s product pages. {assistant}{' '}
+          finds them on its next check and uses them in the next emails.
+        </p>
+      ) : null}
+    </Section>
   )
 }
 

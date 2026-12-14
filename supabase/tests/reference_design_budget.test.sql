@@ -9,6 +9,9 @@ select ok(has_function_privilege('service_role','public.reserve_reference_design
 -- Synthetic seed workspaces only. Give the tenant room so design limits are
 -- exercised independently of its stricter normal package/day allowance.
 select private.ensure_package_cycle('00000000-0000-4000-8000-000000000101');
+-- PHOTO-TAG-001: the ceiling is the admin's design allowance (default $3);
+-- these checks keep exercising it at one dollar.
+update public.ai_design_settings set design_allowance_micro=1000000 where id;
 update public.package_cycles set allocation_micro=100000000,daily_micro=100000000
  where tenant_id='00000000-0000-4000-8000-000000000101' and state='active';
 -- A failed legacy build and its owner-created retry have distinct job IDs
@@ -110,6 +113,15 @@ select throws_ok($$select public.reserve_reference_design_usage('00000000-0000-4
 select lives_ok($$select public.settle_reference_design_usage('00000000-0000-4000-8000-000000000101',current_setting('test.design')::uuid,current_setting('test.repair')::uuid,1100000)$$,'reported overrun is recorded rather than hidden');
 select is((select actual_micro from public.usage_reservations where id=current_setting('test.repair')::uuid),1100000::bigint,'usage ledger retains full reported cost');
 select throws_ok($$select public.reserve_reference_design_usage('00000000-0000-4000-8000-000000000101',current_setting('test.design')::uuid,'ai:after-overrun','design',1)$$,'23514',null,'actual overrun stops all later model dispatch');
+
+-- PHOTO-TAG-001: the ceiling is the admin's design allowance. At $2 the
+-- chat design that was full at $1 may reserve up to its new ceiling.
+reset role;
+update public.ai_design_settings set design_allowance_micro=2000000 where id;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+set local role service_role;
+select lives_ok($$select public.reserve_reference_design_usage('00000000-0000-4000-8000-000000000101',current_setting('test.chat_design')::uuid,'ai:chat-after-raise','copy',900000)$$,'a raised allowance gives the same design more room');
+select throws_ok($$select public.reserve_reference_design_usage('00000000-0000-4000-8000-000000000101',current_setting('test.chat_design')::uuid,'ai:chat-over-raise','copy',100001)$$,'23514',null,'and still stops at the new ceiling');
 
 select * from finish();
 rollback;

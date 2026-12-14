@@ -1,5 +1,6 @@
 import { minConfidence } from '@/features/brand/onboarding/brand-facts'
 import type { BrandOfferInventory } from './offers'
+import type { PhotoCheck } from '@/features/photo-tags/tags'
 
 /**
  * UI-BRAND-4: everything GROS knows about the brand, in the owner's words,
@@ -63,6 +64,11 @@ export type Known = {
   maxDiscount: number | null
   codes: KnownCode[]
   offerInventory?: BrandOfferInventory
+  /**
+   * PHOTO-TAG-001: the kinds of photo GROS found and what is missing;
+   * null when the tags could not be read.
+   */
+  photoCheck?: PhotoCheck | null
   /** Parts that could not be read just now, in words. */
   unread: string[]
 }

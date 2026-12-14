@@ -525,6 +525,27 @@ describe('thinking level (AI-MDL-001: Gemini 3.x takes a level, not a budget)', 
     }
   })
 
+  it('PHOTO-TAG-001: asks the design models for HIGH thinking and keeps room for it', () => {
+    for (const model of [
+      'gemini-4-neon',
+      'gemini-4-carbon',
+      'gemini-3.1-pro-preview'
+    ])
+      expect(geminiThinkingLevel({ model, reasoningEffort: 'high' })).toBe(
+        'HIGH'
+      )
+    expect(
+      geminiOutputTokens({
+        model: 'gemini-4-neon',
+        reasoningEffort: 'high',
+        maxOutputTokens: 14000
+      })
+    ).toBe(14000 + 32768)
+    expect(
+      config({ model: 'gemini-4-neon', reasoningEffort: 'high' }).thinkingConfig
+    ).toEqual({ thinkingLevel: 'HIGH' })
+  })
+
   it('asks for MINIMAL thinking on "none" where the model has it, LOW on 3.8 Flash, which refuses MINIMAL', () => {
     for (const model of [
       'gemini-3.5-flash-lite',

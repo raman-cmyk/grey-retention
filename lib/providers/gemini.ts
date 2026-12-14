@@ -37,7 +37,12 @@ const refusalReasons = new Set([
   'SPII',
   'LANGUAGE'
 ])
-const thinkingBudgets = { none: 0, low: 1_024, medium: 4_096 } as const
+const thinkingBudgets = {
+  none: 0,
+  low: 1_024,
+  medium: 4_096,
+  high: 16_384
+} as const
 /** 2.5 Pro cannot switch thinking off; this is its smallest budget. */
 const proMinThinking = 128
 /**
@@ -55,6 +60,11 @@ export const selfThinkingAllowance = 4_096
  * yet: the paid live run of the golden set checks it.
  */
 export const deepThinkingAllowance = 16_384
+/**
+ * PHOTO-TAG-001: room kept for a 3.x or 4 model asked to think at `HIGH`
+ * (the reference designer, where design quality matters most).
+ */
+export const highThinkingAllowance = 32_768
 /** The largest answer the supported models give. */
 const maxModelOutput = 65_536
 
@@ -105,8 +115,9 @@ export function geminiThinkingBudget(
  */
 export function geminiThinkingLevel(
   request: Pick<AiProviderRequest, 'model' | 'reasoningEffort'>
-): 'MINIMAL' | 'LOW' | 'MEDIUM' | null {
+): 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH' | null {
   if (!request.reasoningEffort || isGemini25(request.model)) return null
+  if (request.reasoningEffort === 'high') return 'HIGH'
   if (request.reasoningEffort === 'medium') return 'MEDIUM'
   if (request.reasoningEffort === 'low') return 'LOW'
   return minimalThinkingModels.has(request.model) ? 'MINIMAL' : 'LOW'
@@ -121,6 +132,10 @@ function thinkingRoom(
   if (request.model.startsWith('gemini-2.5-flash-lite')) return 0
   if (isGemini25(request.model)) return selfThinkingAllowance
   const level = geminiThinkingLevel(request)
+  if (level === 'HIGH') return highThinkingAllowance
+  // Gemini 4 Neon and Hydrogen think at HIGH when no level is sent.
+  if (level === null && request.model.startsWith('gemini-4'))
+    return highThinkingAllowance
   return level === 'MINIMAL' || level === 'LOW'
     ? selfThinkingAllowance
     : deepThinkingAllowance
