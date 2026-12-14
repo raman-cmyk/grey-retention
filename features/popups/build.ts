@@ -3,6 +3,7 @@ import {
   offerLabel,
   offerSlotValues,
   popupPresentationCopy,
+  sendsCodeByEmail,
   showsSuccessCode,
   type PopupContent
 } from './content'
@@ -100,11 +101,19 @@ export function buildPopup(
     design: content.design,
     questions: content.questions,
     showCode: showsSuccessCode(content),
+    doneLabel: sendsCodeByEmail(content) ? 'Keep shopping' : 'Close',
     mode: options.mode
   }
   const markup = popupMarkup(template, values, renderOptions)
   const styles = popupStyles(template, values, renderOptions)
-  return { markup, styles, document: popupDocument(markup, styles) }
+  // Shown beside the preview, never inside the popup's own design.
+  const note =
+    options.mode !== 'preview'
+      ? null
+      : renderOptions.placeholder
+        ? 'Preview: no approved offer yet, so the reward is a placeholder'
+        : 'Preview: nothing is sent'
+  return { markup, styles, note, document: popupDocument(markup, styles) }
 }
 
 /**

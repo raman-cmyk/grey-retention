@@ -109,14 +109,16 @@ describe('the frame document', () => {
   })
 
   it('shows a clear placeholder, never a made-up discount, when no offer is approved', () => {
-    const { markup } = buildPopup(
+    const { markup, note } = buildPopup(
       template,
       content({ offer: { mode: 'none' } }),
       { brandName: 'Field & Co', mode: 'preview' }
     )
     expect(markup).not.toMatch(/\d+%/)
     expect(markup).toContain('mc-pct">Offer<')
-    expect(markup).toContain('no approved offer yet')
+    // The preview label sits beside the popup, never inside its design.
+    expect(note).toContain('no approved offer yet')
+    expect(markup).not.toContain('Preview:')
   })
 })
 

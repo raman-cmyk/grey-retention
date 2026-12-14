@@ -107,6 +107,10 @@ export const textLimits: Record<TextSlot, number> = {
   offerSuffix: 20
 }
 
+/** A brand font with a plain fallback, so a missing file never shows Times. */
+export const brandFontFamily = (family: string) =>
+  family ? `"${family}", system-ui, sans-serif` : ''
+
 /** The neutral defaults a template starts from (never a brand's own). */
 export const slotDefaults: SlotValues = {
   primary: '#0b7a3b',

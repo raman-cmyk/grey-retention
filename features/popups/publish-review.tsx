@@ -8,6 +8,7 @@ import styles from './editor.module.css'
 export function PublishReview({
   blockers,
   warnings,
+  emailCode = null,
   connected,
   pending,
   onClose,
@@ -16,6 +17,8 @@ export function PublishReview({
 }: {
   blockers: Blocker[]
   warnings: string[]
+  /** The code visitors get by email: a Klaviyo welcome email must send it. */
+  emailCode?: string | null
   connected: boolean
   pending: boolean
   onClose: () => void
@@ -45,6 +48,13 @@ export function PublishReview({
         <p className={styles.notice}>
           <a href="/settings?section=connections">Connect Klaviyo</a> and load a
           real sign-up list first. Sample lists cannot be published.
+        </p>
+      ) : null}
+      {emailCode ? (
+        <p className={styles.notice} role="note">
+          Visitors get their code by email. Make sure a Klaviyo welcome email
+          sends {emailCode} to new sign-ups from this list. GROS cannot check
+          this for you.
         </p>
       ) : null}
       {blockers.length ? (

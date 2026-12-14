@@ -1,5 +1,6 @@
 import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
 import type { SlotValues } from './slots'
+import { brandFontFamily } from './slots'
 
 /** Known brand rules override surface styling while the template owns layout. */
 export function brandDesignStyles(values: SlotValues, raw?: SiteTokens) {
@@ -13,8 +14,7 @@ export function brandDesignStyles(values: SlotValues, raw?: SiteTokens) {
     design[key] === undefined
       ? []
       : [`${property}: ${design[key]}${unit} !important`]
-  const family = (name: string) =>
-    name ? `"${name}", system-ui, sans-serif` : ''
+  const family = brandFontFamily
   add(
     '.gros-root, .gros-root .gros-tpl p, .gros-root [data-gros-bound="body"]',
     [

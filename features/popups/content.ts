@@ -8,7 +8,8 @@ import {
   slotDefaults,
   type SlotKey,
   type SlotProblem,
-  type SlotValues
+  type SlotValues,
+  type TextSlot
 } from './slots'
 
 /**
@@ -340,10 +341,35 @@ export function showsSuccessCode(content: Pick<PopupContent, 'success'>) {
   return content.success?.showCode !== false
 }
 
+/** A code the popup does not show is sent to the visitor by email. */
+export function sendsCodeByEmail(
+  content: Pick<PopupContent, 'success' | 'offer'>
+) {
+  return content.offer.mode === 'code' && !showsSuccessCode(content)
+}
+
 /** Generated words must not promise a code that the visitor cannot see. */
 export function popupPresentationCopy(content: PopupContent) {
   const hidden = !showsSuccessCode(content)
+  const own = (slot: TextSlot, generated: string) =>
+    content.sources[slot] === 'owner' ? content.values[slot] : generated
+  if (content.offer.mode === 'code' && hidden) {
+    const percent = content.offer.percent
+    return {
+      signupHeading: own('signupHeading', 'Where should we send your code?'),
+      signupBody: own(
+        'signupBody',
+        `Enter your email and we'll send your ${percent}% off code.`
+      ),
+      successHeading: own('successHeading', 'Check your inbox'),
+      successBody: own(
+        'successBody',
+        `Your ${percent}% off code is on its way. It can take a minute to arrive.`
+      )
+    }
+  }
   return {
+    signupBody: content.values.signupBody,
     signupHeading:
       hidden && content.sources.signupHeading !== 'owner'
         ? 'Join our email list'

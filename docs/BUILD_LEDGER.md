@@ -79,6 +79,8 @@ This file is the durable cross-task memory. Every implementation task must updat
 | ---------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------- |
 | BRAND-OFFERS-001 | Codex | review | Discover multiple website/email promotions with terms and evidence; compare matched campaign results on Brand Offers. |
 
+Global decision POP-FIX-102: the app Content-Security-Policy now allows `font-src https:` (was `'self' data:`). Popup preview frames are `srcdoc` documents that inherit the app policy, so brand font files on the store's own https host could never load in previews or the teaser preview. Fonts cannot run code; scripts, connections and frames are unchanged.
+
 Global decision BRAND-OFFERS-001: promotion findings may come from the website and Klaviyo history. Offer discovery is evidence, never authorization to use a discovered code or exceed owner limits. Existing approval and discount checks remain authoritative. History comparisons exclude immature, small, mixed-offer and A/B sends from the leading-offer calculation. No live AI run, provider mutation, merge or deployment is authorized by this implementation request.
 
 ### 2026-12-10 — BRAND-OFFERS-001 — Store offer discovery and comparison
@@ -146,13 +148,14 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 
 ## Popup studio
 
-| Task           | Owner       | Status      | Scope                                                                                                                           |
-| -------------- | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| POP-FIX-101    | Claude Code | review      | Preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.     |
-| POP-TEASER-005 | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks. |
-| POP-STUDIO-004 | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.         |
-| POP-STUDIO-003 | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.            |
-| POP-STUDIO-002 | Codex       | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness                      |
+| Task           | Owner       | Status      | Scope                                                                                                                                                             |
+| -------------- | ----------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POP-FIX-101    | Claude Code | review      | Preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.                                       |
+| POP-FIX-102    | Claude Code | review      | Code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup. |
+| POP-TEASER-005 | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks.                                   |
+| POP-STUDIO-004 | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.                                           |
+| POP-STUDIO-003 | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.                                              |
+| POP-STUDIO-002 | Codex       | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness                                                        |
 
 ## Page-title cleanup
 

@@ -985,4 +985,14 @@ describe('preview switches and leaving the editor', () => {
     expect(mocks.push).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Popup name')).toHaveValue('Edited name')
   })
+
+  it('labels the preview outside the popup frame', () => {
+    render(<PopupEditor view={view()} />)
+    const note = screen.getByText('Preview: nothing is sent')
+    expect(note.closest('iframe')).toBeNull()
+    const frame = document.querySelector('iframe')
+    expect(frame?.getAttribute('srcdoc') ?? '').not.toContain(
+      'Preview: nothing is sent'
+    )
+  })
 })

@@ -106,3 +106,13 @@ Owner brief of 14 December 2026: five popup fixes, one pull request each. Each p
 - Browser Back/Forward buttons are not intercepted; the tab backup still keeps the edits.
 - No schema, provider, AI, prompt or dependency change.
 - Verification: editor unit tests (54) cover preview-only switches, popup B opening as Saved after previewing popup A, the real setting taking over, the leave prompt (keep editing / save / discard / failed save) and no prompt when clean. The popup browser journey covers Keep editing, the accepted browser prompt, Discard and preview switches staying Saved.
+
+### POP-FIX-102 — Code sent by email, teaser font, preview label
+
+- Owner rule: the discount code is sent to the visitor by email, not shown on screen. "Code hidden" now means "code sent by email". For a popup with a code offer and the code not shown, generated words become: sign-up "Where should we send your code?" / "Enter your email and we'll send your {percent}% off code."; success "Check your inbox" / "Your {percent}% off code is on its way. It can take a minute to arrive."; the success button says "Keep shopping" and closes the popup (also in the Klaviyo export, which has no coupon block in this case). Owner-written words still win. Popups with no offer keep the plain list words.
+- New popups made from the library with an approved code start as "Sent by email". Existing saved popups keep their current setting (no stored choice still means "shown on screen"), so no live popup changes by itself.
+- The choice is a clear select, "How visitors get the code: Sent by email / Shown on screen after sign-up", in Display (and in the Success settings, the same real setting). It replaces the old success checkbox; the preview switch stays preview-only (POP-FIX-101).
+- Review & publish shows a non-blocking note: a Klaviyo welcome email must send the code to new sign-ups; GROS cannot check this. Nothing in Klaviyo is read or changed.
+- Fonts: the teaser preview now loads the same `@font-face` files as the popup frame. Every brand font family now falls back to `system-ui, sans-serif` (teaser preview, popup brand rules, Klaviyo export; the shell already had a fallback). The storefront loader's teaser uses `system-ui, sans-serif` and sets no brand font, so it needed no change. App CSP `font-src` now allows https (Global decision POP-FIX-102): `srcdoc` preview frames inherit the app policy, which had blocked brand font files.
+- "Preview: nothing is sent" (and the no-offer placeholder note) is no longer drawn inside the popup design. `buildPopup` returns it as `note` and the editor shows it under the preview.
+- No schema, provider, AI, prompt or dependency change. Depends on POP-FIX-101.
