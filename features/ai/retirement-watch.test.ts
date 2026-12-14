@@ -72,13 +72,8 @@ describe('the model retirement watch (owner pick #83)', () => {
     expect(modelsInUseNow(env({ GEMINI_API_KEY: 'k' })).inUse).toEqual([
       {
         provider: 'gemini',
-        model: 'gemini-2.5-flash-lite',
-        purposes: ['label']
-      },
-      {
-        provider: 'gemini',
         model: 'gemini-3.5-flash-lite',
-        purposes: ['copy', 'review']
+        purposes: ['label', 'copy', 'review']
       },
       { provider: 'gemini', model: 'gemini-3.8-flash', purposes: ['plan'] }
     ])
@@ -127,8 +122,7 @@ describe('the model retirement watch (owner pick #83)', () => {
     )
     expect(input.unpriced).toEqual([{ provider: 'gemini', purpose: 'copy' }])
     expect(input.inUse.map((m) => m.purposes)).toEqual([
-      ['label'],
-      ['review'],
+      ['label', 'review'],
       ['plan']
     ])
     expect(retirementWatch(input, '2027-01-01')[0]).toEqual({
