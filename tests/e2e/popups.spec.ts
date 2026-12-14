@@ -230,7 +230,9 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   popupUrl = new URL(page.url()).pathname.replace(/\/ready$/, '')
   // GROS named it and set it up; the preview plays on a desktop and a phone.
   await expect(
-    page.getByText(/ · Card game · [A-Z][a-z]{2} \d{4}$/)
+    page
+      .getByRole('paragraph')
+      .filter({ hasText: / · Card game · [A-Z][a-z]{2} \d{4}$/ })
   ).toBeVisible()
   await expect(
     page.getByRole('list', { name: 'What GROS set up' })
