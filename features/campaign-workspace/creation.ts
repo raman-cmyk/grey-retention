@@ -3,35 +3,20 @@ import {
   type AudienceIntent
 } from '@/features/audiences/campaign-intent'
 import { z } from 'zod'
+import { findPlaybook } from './playbooks'
 
-export const sequences = [
-  {
-    title: 'Product drop',
-    stages: ['Build anticipation', 'The reveal', 'Last chance']
-  },
-  { title: 'Restock', stages: ['Heads up', 'Back in stock', 'Selling fast'] },
-  {
-    title: 'Collection launch',
-    stages: ['Tell the story', 'Meet the collection', 'Find your favourite']
-  },
-  {
-    title: 'Sale or event',
-    stages: ['Early access', 'Doors open', 'Final reminder']
-  }
-] as const
-
-export const sequencePurpose = z.enum([
-  'Product drop',
-  'Restock',
-  'Collection launch',
-  'Sale or event'
-])
+/** Any sequence in the library, by id (older links may use its name). */
+export const sequencePurpose = z
+  .string()
+  .max(80)
+  .transform((value) => findPlaybook(value)?.id)
+  .pipe(z.string())
 export const creationMode = z.enum(['sequence', 'single'])
 export type CampaignOpening = {
   mode: z.infer<typeof creationMode>
   date: string
   chat?: string
-  purpose?: z.infer<typeof sequencePurpose>
+  purpose?: string
   reference?: string
   audience?: AudienceIntent
 }
@@ -45,5 +30,5 @@ export function openingQuery(opening: CampaignOpening) {
 }
 
 export function openingContext(opening: CampaignOpening) {
-  return `${opening.mode === 'sequence' ? `Help me plan a ${opening.purpose ?? 'launch'} campaign sequence. Ask me to confirm the launch date.` : `Help me plan one campaign for ${opening.date}.`}${opening.reference ? ` My chosen authorized reference is ${opening.reference}. Read its layout with the inspiration tool and adapt the design to our brand.` : ''}${audienceContext(opening.audience)}`
+  return `${opening.mode === 'sequence' ? `Help me plan a ${findPlaybook(opening.purpose)?.name ?? 'launch'} campaign sequence. Ask me to confirm the launch date.` : `Help me plan one campaign for ${opening.date}.`}${opening.reference ? ` My chosen authorized reference is ${opening.reference}. Read its layout with the inspiration tool and adapt the design to our brand.` : ''}${audienceContext(opening.audience)}`
 }

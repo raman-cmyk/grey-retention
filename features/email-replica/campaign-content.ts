@@ -11,6 +11,18 @@ export function campaignDraft(proposal: WorkProposal) {
     throw new Error('The agent did not return a complete email design.')
   return { html, subject, preview, links: emailLinks(html) }
 }
+/** File name for the downloaded email, from its subject line. */
+export function campaignDownloadName(subject: string) {
+  const slug = subject
+    .normalize('NFKD')
+    .replace(/[^\w\s-]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '-')
+    .slice(0, 60)
+    .replace(/-+$/, '')
+  return `${slug || 'email'}.html`
+}
 export function editedCampaign(
   draft: NonNullable<ReferenceCampaign['draft']>,
   edits: CampaignEdits,

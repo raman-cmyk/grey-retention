@@ -339,9 +339,13 @@ export function parseContent(input: unknown): {
   }
 }
 
-/** Existing popups show their code until the owner explicitly hides it. */
+/**
+ * The owner's rule: the code is sent to the visitor by email. A popup shows
+ * its code on screen only when the owner chose "Shown on screen"; a popup
+ * that never saved the choice (older popups) sends it by email too.
+ */
 export function showsSuccessCode(content: Pick<PopupContent, 'success'>) {
-  return content.success?.showCode !== false
+  return content.success?.showCode === true
 }
 
 /** A code the popup does not show is sent to the visitor by email. */
@@ -353,10 +357,9 @@ export function sendsCodeByEmail(
 
 /** Generated words must not promise a code that the visitor cannot see. */
 export function popupPresentationCopy(content: PopupContent) {
-  const hidden = !showsSuccessCode(content)
   const own = (slot: TextSlot, generated: string) =>
     content.sources[slot] === 'owner' ? content.values[slot] : generated
-  if (content.offer.mode === 'code' && hidden) {
+  if (content.offer.mode === 'code' && sendsCodeByEmail(content)) {
     const percent = content.offer.percent
     return {
       signupHeading: own('signupHeading', 'Where should we send your code?'),
@@ -371,6 +374,21 @@ export function popupPresentationCopy(content: PopupContent) {
       )
     }
   }
+  // Shown on screen: the generic list line becomes the offer's own words.
+  if (content.offer.mode === 'code')
+    return {
+      signupHeading: content.values.signupHeading,
+      signupBody:
+        content.sources.signupBody !== 'owner' &&
+        content.values.signupBody === slotDefaults.signupBody
+          ? `Enter your email to get your ${content.offer.percent}% off code.`
+          : content.values.signupBody,
+      successHeading: content.values.successHeading,
+      successBody: content.values.successBody
+    }
+  // No offer: the plain list words; an explicit "not shown" keeps them
+  // generic, so they never promise a code.
+  const hidden = content.success?.showCode === false
   return {
     signupBody: content.values.signupBody,
     signupHeading:

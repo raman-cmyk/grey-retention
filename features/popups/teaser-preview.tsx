@@ -6,6 +6,13 @@ import { popupFontStyles } from './render'
 import { brandFontFamily } from './slots'
 import styles from './editor.module.css'
 
+/**
+ * The teaser preview draws on the app page itself, not in a frame, so the
+ * brand's font faces get a family name of their own: a brand font named
+ * like one the app uses (or "system-ui") can never restyle app text.
+ */
+export const teaserFontPrefix = 'gros-teaser-'
+
 export function TeaserPreview({
   content,
   onOpen
@@ -16,7 +23,7 @@ export function TeaserPreview({
   const [device, setDevice] = useState('desktop')
   const [dismissed, setDismissed] = useState(false)
   // The brand's font files, the same faces the popup frame loads.
-  const faces = popupFontStyles(content.fontFaces)
+  const faces = popupFontStyles(content.fontFaces, teaserFontPrefix)
   return (
     <div>
       {faces ? <style>{faces}</style> : null}
@@ -67,7 +74,12 @@ export function TeaserPreview({
               color: content.values.onPrimary,
               borderRadius:
                 content.display.teaserShape === 'rectangle' ? 4 : 999,
-              fontFamily: brandFontFamily(content.values.bodyFont) || 'inherit'
+              fontFamily:
+                (content.values.bodyFont &&
+                  brandFontFamily(
+                    `${teaserFontPrefix}${content.values.bodyFont}`
+                  )) ||
+                'inherit'
             }}
           >
             <button type="button" onClick={onOpen}>
