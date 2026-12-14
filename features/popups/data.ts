@@ -383,10 +383,14 @@ export async function approvedCodes(
 export async function readBrandInputs(
   db: Db,
   tenantId: string,
-  context: { tenantName: string; timezone: string }
+  context: { tenantName: string; timezone: string },
+  /** Library previews need neither Klaviyo lists nor the privacy lookup. */
+  options: { lists?: boolean; privacy?: boolean } = {}
 ): Promise<
   BrandInputs & { listsAreSample: boolean; listsError: string | null }
 > {
+  const withLists = options.lists ?? true
+  const withPrivacy = options.privacy ?? true
   const soft = async <T>(
     what: string,
     read: () => Promise<T>,
@@ -455,20 +459,24 @@ export async function readBrandInputs(
       codes: [],
       maxDiscountPercent: null
     }),
-    soft('lists', () => readLists(db, tenantId, context.timezone), {
-      lists: [],
-      sample: false,
-      error: 'Your Klaviyo lists could not be read.'
-    }),
+    withLists
+      ? soft('lists', () => readLists(db, tenantId, context.timezone), {
+          lists: [],
+          sample: false,
+          error: 'Your Klaviyo lists could not be read.'
+        })
+      : { lists: [], sample: false, error: null },
     soft('design', () => brandTokens(db, tenantId), null),
     soft('design corrections', () => listCorrections(db, tenantId), [])
   ])
   const site = hostOf(profile?.domain ?? '')
-  const privacyUrl = await soft(
-    'privacy policy',
-    () => brandPrivacyUrl(db, tenantId, site),
-    null
-  )
+  const privacyUrl = withPrivacy
+    ? await soft(
+        'privacy policy',
+        () => brandPrivacyUrl(db, tenantId, site),
+        null
+      )
+    : null
   return {
     brandName: profile?.brand_name?.trim() || context.tenantName,
     domain: site || null,

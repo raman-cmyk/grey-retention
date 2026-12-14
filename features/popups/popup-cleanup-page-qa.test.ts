@@ -39,7 +39,17 @@ const context = {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.client.mockResolvedValue({})
-  mocks.inputs.mockResolvedValue({ brandName: 'Meadow' })
+  mocks.inputs.mockResolvedValue({
+    brandName: 'Meadow',
+    domain: null,
+    logo: null,
+    colors: [],
+    fonts: [],
+    photos: [],
+    codes: [],
+    maxDiscountPercent: null,
+    lists: []
+  })
   mocks.popups.mockResolvedValue([
     {
       popup: {

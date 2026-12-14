@@ -139,7 +139,14 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
     .getByRole('list', { name: 'Popup styles' })
     .getByRole('listitem')
     .filter({ hasText: `Library ${run}` })
+  // The library card is the uploaded layout filled with the brand's look,
+  // drawn by the same builder as the owner's own popups.
   await expect(card.locator('iframe')).toHaveAttribute(
+    'srcdoc',
+    /grid-template-columns: 1fr 1fr/
+  )
+  await expect(card.locator('iframe')).toHaveAttribute('srcdoc', /<script>/)
+  await expect(card.locator('iframe')).not.toHaveAttribute(
     'srcdoc',
     /Original offer/
   )
