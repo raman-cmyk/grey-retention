@@ -398,6 +398,8 @@ POP-FIX-103 — review, Claude Code: library cards and full preview use the same
 
 POP-FIX-104 — review, Claude Code: game popups fit their box at 1440×900, 960×640 and 375×667 before and after the reveal; one popup height across steps.
 
+POP-FIX-105 — review, Claude Code: one-time photo check with backfill, fair queue and own route; popups use only photos with no text and crop around the subject. Migration `20261214120000_brand_photo_checks.sql`.
+
 POP-FIX-106 — review, Claude Code: popup review follow-ups — font policy stays app-wide, question templates fit, teaser font names, leave-guard note, code by email for older popups.
 
 CAMP-SEQ-001 — review, Claude Code: sequence library and launch planner (34 sequences in six categories in `features/campaign-workspace/playbooks.ts`).
@@ -528,7 +530,7 @@ New migrations after the hosted project reached `20260914090016` use the next `2
 Use a valid 14-digit Supabase migration version inside the assigned UTC-hour namespace, for example `20260914010000_create_tenants.sql`, then increment seconds monotonically. The namespace is an ordering device, not a claim about wall-clock creation time.
 
 No numbers are reserved (D24): GEM-002 and GEM-003 merged as `090046` and `090047`; the `090060`/`090061` reservation they once had is void.
-On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013), `090122` (BDI-002), `090123` (BDI-003), `090124` (BDI-004), `090125`–`090126` (ADM-CONSOLE), `090127` (ADM-SUPPORT), `090128` (ADM-PROMPTS), `090132` (ADM-PLANS), `090133` (ADM-TEMPLATES), `090134` (AUD-INSIGHTS-001), `090135` (IMG-CUT-001), `090136` (INS-BRK-001), `090137`–`090139` (POP-001), `090140` (BRAND-FRESH-001), `090141` (POP-002), `090142` (META-ADS-001), `090143` (GROS-REPLICA-002), `090144` (GROS-REPLICA-003), `090145` (GROS-REPLICA-005), `090146` (GROS-REPLICA-005 audit). `20260914090147` (GROS-BLOCKS-005), `20261209190348` (ADM-STORE-TOOLS, a timestamp-style number that sorts after every `20260914…` file). `20261209211812` (BRAND-OFFERS-001), `20261209214038` (BRAND-FRESH-002). `20261209231320` (popup cleanup and privacy intake, #797). `20261210001945` (GROS-REPLICA-012). `20261210105218` (GROS-AI-COST-001). Open: `20261210105219` (CLEANUP-F, `20261210105219_drop_retired_functions.sql`), after main's newest, `20261210105218`; renamed at merge if another migration lands first (D24).
+On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013), `090122` (BDI-002), `090123` (BDI-003), `090124` (BDI-004), `090125`–`090126` (ADM-CONSOLE), `090127` (ADM-SUPPORT), `090128` (ADM-PROMPTS), `090132` (ADM-PLANS), `090133` (ADM-TEMPLATES), `090134` (AUD-INSIGHTS-001), `090135` (IMG-CUT-001), `090136` (INS-BRK-001), `090137`–`090139` (POP-001), `090140` (BRAND-FRESH-001), `090141` (POP-002), `090142` (META-ADS-001), `090143` (GROS-REPLICA-002), `090144` (GROS-REPLICA-003), `090145` (GROS-REPLICA-005), `090146` (GROS-REPLICA-005 audit). `20260914090147` (GROS-BLOCKS-005), `20261209190348` (ADM-STORE-TOOLS, a timestamp-style number that sorts after every `20260914…` file). `20261209211812` (BRAND-OFFERS-001), `20261209214038` (BRAND-FRESH-002). `20261209231320` (popup cleanup and privacy intake, #797). `20261210001945` (GROS-REPLICA-012). `20261210105218` (GROS-AI-COST-001). `20261214120000` (POP-FIX-105). Open: `20261214120001` (CLEANUP-F, `20261214120001_drop_retired_functions.sql`), after main's newest, `20261214120000`; renamed at merge if another migration lands first (D24).
 
 ## Handoff log
 
@@ -564,7 +566,7 @@ Append entries using this exact shape:
 - Branch/worktree: `claude/amazing-keller-r297yu`
 - Commit(s): this change
 - Changed contracts: 35 `public` functions are dropped (list in `docs/CLEANUP_PLAN.md`, Part F). No live code, script or database function calls them. Tables are unchanged (D3).
-- Migrations: `20261210105219_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
+- Migrations: `20261214120001_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
 - Verification run: local Postgres 16 with a Supabase shim (no Docker here): all migrations apply; pgTAP 83 files, 4,382 checks, all pass except `brand_timezone` 21 (PG16 timezone names; fails the same without this migration). New `retired_tables.test.sql` (48: privacy rules of the kept tables, the live digest and learning finishers). Ten test files deleted, `email_studio_waits` → `picture_waits`, six edited (`core_campaigns`, `identity_rls`, `integration_acceptance`, `email_copies`, `assets_onboarding`, `email_file_import`).
 - Known issues: `database.types.ts` still lists the dropped functions until `pnpm supabase:types` runs with Docker. The old email rewrite and first-draft functions (`claim_email_generation`, `create_first_draft`, `enqueue_copy` …) are now used only by two CI scripts; a later cleanup can drop them with those scripts. The `rls-migration-reviewer` found nothing blocking; its leftover-functions list is in `docs/CLEANUP_PLAN.md` Part F.
 - Next consumer: CI `test:db` on the PR; regenerate the types in a session with Docker.
@@ -588,7 +590,7 @@ Append entries using this exact shape:
 - Changed contracts: the GROS chat no longer offers "Schedule the campaign", "Cancel the campaign" or "Ask for an assignment" (their jobs no longer run; scheduling happens in Klaviyo, D17; designers are retired, D3). Old proposals of those kinds still show with their labels. `Composer` and the chat card lose the `owner` prop.
 - Migrations: none.
 - Verification run: typecheck, lint, unit tests. The STAB-001 sweep journeys (`tests/e2e/scheduled-sweep.spec.ts`) now queue their own health-check jobs instead of the retired `copy.generate` jobs; run on the PR's browser job.
-- Known issues: merging applies `20261210105219` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
+- Known issues: merging applies `20261214120001` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
 - Next consumer: CI on the PR.
 
 ### 2026-12-05 — GROS-OBS-004 — Unblock Observer original ingestion
@@ -853,6 +855,28 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Verification run: `pnpm verify`. Both tabs looked at in a browser at 1440 px with sample data. Event shapes (profile id, `$value`, `Items`, `Discount Codes`) checked against a live Shopify store's Placed Order events through the Klaviyo connector (read only). pgTAP and browser journeys not run locally (Supabase images cannot be pulled here); the Database and Browser workflows run them on the pull request.
 - Known issues: generated types not regenerated (no local Supabase): `insights-db.ts` overlays the table and commands. Cancelled orders are not taken out yet. A read stops asking Klaviyo after 35 seconds (segments and lists first, then orders, clicks, refunds; at most 40,000 orders) and says how far back it goes. Ideas are not created in Klaviyo (needs the owner's OK and the write lock lifted). Repeat rate counts only orders in the two years read.
 - Next consumer: creating an idea as a Klaviyo segment (SEG-STRATEGY-001b) once the owner allows Klaviyo writes; the planner can read `customer_insights` for audiences.
+
+### 2026-12-14 — POP-FIX-105 — Never use photos that have text on them (review fixes)
+
+- Status: review
+- Branch/worktree: claude/pop-fix-105-photo-check (main merged in, no force-push)
+- Commit(s): see pull request #809
+- Changed contracts: `runPhotoChecks(db, { deadline, maxPhotos?, concurrency?, checker? })` replaces the batch/budget options and may answer `{ state: 'skipped', reason: 'no_vision_model' }`; `photoChecker` returns `null` without a vision model in production. `readPhotoChecks(db, tenantId, urls)` returns `{ done, waiting }`. `BrandInputs.photos[]` gains `alt`, `BrandInputs` gains `photosChecking`; the editor view gains `photosChecking`. New `prefillPhoto` and `keepPhotoWhileChecking` (brand-values). New route `/api/internal/photo-checks` (CRON_SECRET), called by the Scheduled jobs workflow after each sweep.
+- Migrations: `20261214120000_brand_photo_checks.sql` (unmerged, edited in place; still sorts after main's newest `20261210105218`): claim ends a lease that ran out on the fourth try as `failed` (`lease_expired`), hands photos out round-robin across active workspaces, popup photos first (site lifestyle, then other site photos and the 24 best sellers, then the rest).
+- Verification run: format, lint, typecheck, unit tests and build locally; migration and claim order run on a Postgres 16 stub schema. pgTAP (38 assertions) and browser journeys run in hosted CI (local Supabase images cannot be pulled here).
+- Known issues: generated database types not regenerated (no local Supabase; reads go through `untyped`). Pictures are downscaled only where the CDN resizes on request (Shopify `width`); other pictures are sent at their size (≤ 4 MB) because the project has no direct image library. A popup's prefilled photo joins the next save, so a published popup gets it after the owner saves and republishes.
+- Next consumer: none.
+
+### 2026-12-15 — POP-FIX-105 — Photo checks: second review
+
+- Status: review
+- Branch/worktree: claude/pop-fix-105-photo-check (main merged in, no force-push)
+- Commit(s): see pull request #809
+- Changed contracts: `claim_photo_checks(max_rows, recheck_samples default false, skip_tenants default '{}')`; new `release_photo_check(t, address, lease, delay_seconds, code)` gives a claim back without using its try; `brand_photo_checks.priority` (set when queued); members get column grants without `lease_token`. `runPhotoChecks` answers `deferred` too; `PhotoChecker` failures may carry a `wait`. `samplesAllowed` (photo-check.ts): sample answers never run or count when `NODE_ENV` or `VERCEL_ENV` is production. The jobs sweep no longer checks photos (only `/api/internal/photo-checks`). Scheduled jobs workflow timeout 30 minutes.
+- Migrations: `20261214120000_brand_photo_checks.sql` (unmerged, edited in place; still sorts after main's newest).
+- Verification run: format, lint, typecheck, unit tests locally; migration, triggers, priorities, release and claim plans run on a Postgres 16 stub schema. pgTAP (58 assertions) and browser journeys in hosted CI.
+- Known issues: generated database types not regenerated (no local Supabase). A catalog picture's priority is set when it is queued; later best-seller changes do not move it. Resetting all `failed` rows after a later fix would be a one-line update in a new migration.
+- Next consumer: none.
 
 ### 2026-12-15 — POP-FIX-106 — Popup review follow-ups
 

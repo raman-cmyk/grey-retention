@@ -15,6 +15,7 @@ export const teamNames = {
   'popup-optimization-preview': 'The popup optimization preview',
   'popup-display-optimizer': 'The popup display optimizer',
   'popup-editor': 'The popup editor',
+  'photo-check': 'The photo check',
   'reference-email-replicator': 'The reference email builder',
   // Planning the next 15 days.
   'brand-pulse': 'The store check',

@@ -25,6 +25,11 @@ import {
   type TemplateSchema
 } from './compile'
 import { parseContent, type PopupContent } from './content'
+import {
+  photoCheckSchema,
+  samplesAllowed,
+  type PhotoCheck
+} from './photo-check'
 import type { Issue } from './issues'
 import { readLists } from './lists'
 import { brandPrivacyUrl } from './privacy'
@@ -472,6 +477,16 @@ export async function readBrandInputs(
     soft('design', () => brandTokens(db, tenantId), null),
     soft('design corrections', () => listCorrections(db, tenantId), [])
   ])
+  const checks = await soft(
+    'photo checks',
+    () =>
+      readPhotoChecks(
+        db,
+        tenantId,
+        photos.map((p) => p.url)
+      ),
+    { done: new Map<string, PhotoCheck>(), waiting: 0 }
+  )
   const site = hostOf(profile?.domain ?? '')
   const privacyUrl = withPrivacy
     ? await soft(
@@ -499,8 +514,11 @@ export async function readBrandInputs(
     })),
     photos: photos.map((p) => ({
       url: p.url,
-      kind: p.kind === 'product' ? 'product' : 'lifestyle'
+      kind: p.kind === 'product' ? 'product' : 'lifestyle',
+      alt: p.alt,
+      check: checks.done.get(p.url) ?? null
     })),
+    photosChecking: checks.waiting,
     codes: offers.codes,
     maxDiscountPercent: offers.maxDiscountPercent,
     design: givenTokens(
@@ -510,4 +528,62 @@ export async function readBrandInputs(
     listsAreSample: lists.sample,
     listsError: lists.error ?? null
   }
+}
+
+/**
+ * POP-FIX-105: the one-time checks of these photos (the workspace's photo
+ * library), by address: the finished ones, and how many are still waiting
+ * for their check (pending, being checked, a failed try with tries left, or
+ * a sample answer in production).
+ * Photos that are not finished are never used. Read in small groups of
+ * addresses, so a large library never makes an over-long request.
+ */
+export async function readPhotoChecks(
+  db: Db,
+  tenantId: string,
+  urls: readonly string[]
+): Promise<{ done: Map<string, PhotoCheck>; waiting: number }> {
+  const wanted = [...new Set(urls)].filter((u) => u.length <= 2000)
+  const groups: string[][] = []
+  for (let i = 0; i < wanted.length; i += 40)
+    groups.push(wanted.slice(i, i + 40))
+  const pages = await Promise.all(
+    groups.map(async (group) => {
+      const { data, error } = await untyped(db)
+        .from('brand_photo_checks')
+        .select(
+          'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y'
+        )
+        .eq('tenant_id', tenantId)
+        .in('url', group)
+      if (error) throw new Error(error.message ?? 'photo checks')
+      return (data ?? []) as Record<string, unknown>[]
+    })
+  )
+  const done = new Map<string, PhotoCheck>()
+  let waiting = 0
+  const samples = samplesAllowed()
+  for (const row of pages.flat()) {
+    if (typeof row.url !== 'string') continue
+    if (row.status !== 'done') {
+      if (row.status !== 'failed' || Number(row.attempts) < 4) waiting++
+      continue
+    }
+    // A sample answer is never used in production; a real model redoes it.
+    if (row.checked_by === 'sample' && !samples) {
+      waiting++
+      continue
+    }
+    const check = photoCheckSchema.safeParse({
+      hasText: row.has_text,
+      textCoverage: Number(row.text_coverage),
+      type: row.photo_type,
+      hasBadgesOrArrows: row.has_badges_or_arrows,
+      hasWatermark: row.has_watermark,
+      focalX: Number(row.focal_x),
+      focalY: Number(row.focal_y)
+    })
+    if (check.success) done.set(row.url, check.data)
+  }
+  return { done, waiting }
 }

@@ -102,6 +102,11 @@ export function buildPopup(
     questions: content.questions,
     showCode: showsSuccessCode(content),
     doneLabel: sendsCodeByEmail(content) ? 'Keep shopping' : 'Close',
+    // A focus belongs to the picture it was found for, never a replacement.
+    imageFocus:
+      content.imageFocus && content.imageFocus.url === values.image
+        ? { x: content.imageFocus.x, y: content.imageFocus.y }
+        : null,
     mode: options.mode
   }
   const markup = popupMarkup(template, values, renderOptions)

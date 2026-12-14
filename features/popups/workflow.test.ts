@@ -37,7 +37,21 @@ const brand: BrandInputs = {
     },
     { family: 'Brand Body', roles: ['body'], faces: [] }
   ],
-  photos: [{ url: 'https://meadow.example/product.jpg', kind: 'product' }],
+  photos: [
+    {
+      url: 'https://meadow.example/product.jpg',
+      kind: 'product',
+      check: {
+        hasText: false,
+        textCoverage: 0,
+        type: 'product',
+        hasBadgesOrArrows: false,
+        hasWatermark: false,
+        focalX: 0.5,
+        focalY: 0.5
+      }
+    }
+  ],
   codes: [],
   maxDiscountPercent: 20,
   lists: [],
