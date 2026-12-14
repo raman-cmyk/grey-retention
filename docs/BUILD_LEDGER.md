@@ -154,7 +154,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | POP-FIX-102    | Claude Code | review      | Code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup. |
 | POP-FIX-103    | Claude Code | review      | Library cards and full preview use the same builder as Your popups, filled with the brand's look (sample store for gaps), whole-popup thumbnails.                 |
 | POP-FIX-104    | Claude Code | review      | Game popups fit their box at 1440×900, 960×640 and 375×667 before and after the reveal; one popup height across steps (shared shell + reviewed runtime).          |
-| POP-FIX-105    | Claude Code | review      | One-time photo check (text, type, badges, watermark, focal point) with backfill; popups only use photos with no text and crop around the subject.                 |
+| POP-FIX-105    | Claude Code | review      | One-time photo check with backfill, fair queue and own route; popups use only photos with no text and crop around the subject.                                    |
 | POP-TEASER-005 | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks.                                   |
 | POP-STUDIO-004 | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.                                           |
 | POP-STUDIO-003 | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.                                              |
@@ -1505,6 +1505,17 @@ GROS-SPEED-004 release integration: incorporated main’s admin Stores directory
 - Verification run: `pnpm verify`. Both tabs looked at in a browser at 1440 px with sample data. Event shapes (profile id, `$value`, `Items`, `Discount Codes`) checked against a live Shopify store's Placed Order events through the Klaviyo connector (read only). pgTAP and browser journeys not run locally (Supabase images cannot be pulled here); the Database and Browser workflows run them on the pull request.
 - Known issues: generated types not regenerated (no local Supabase): `insights-db.ts` overlays the table and commands. Cancelled orders are not taken out yet. A read stops asking Klaviyo after 35 seconds (segments and lists first, then orders, clicks, refunds; at most 40,000 orders) and says how far back it goes. Ideas are not created in Klaviyo (needs the owner's OK and the write lock lifted). Repeat rate counts only orders in the two years read.
 - Next consumer: creating an idea as a Klaviyo segment (SEG-STRATEGY-001b) once the owner allows Klaviyo writes; the planner can read `customer_insights` for audiences.
+
+### 2026-12-14 — POP-FIX-105 — Never use photos that have text on them (review fixes)
+
+- Status: review
+- Branch/worktree: claude/pop-fix-105-photo-check (main merged in, no force-push)
+- Commit(s): see pull request #809
+- Changed contracts: `runPhotoChecks(db, { deadline, maxPhotos?, concurrency?, checker? })` replaces the batch/budget options and may answer `{ state: 'skipped', reason: 'no_vision_model' }`; `photoChecker` returns `null` without a vision model in production. `readPhotoChecks(db, tenantId, urls)` returns `{ done, waiting }`. `BrandInputs.photos[]` gains `alt`, `BrandInputs` gains `photosChecking`; the editor view gains `photosChecking`. New `prefillPhoto` and `keepPhotoWhileChecking` (brand-values). New route `/api/internal/photo-checks` (CRON_SECRET), called by the Scheduled jobs workflow after each sweep.
+- Migrations: `20261214120000_brand_photo_checks.sql` (unmerged, edited in place; still sorts after main's newest `20261210105218`): claim ends a lease that ran out on the fourth try as `failed` (`lease_expired`), hands photos out round-robin across active workspaces, popup photos first (site lifestyle, then other site photos and the 24 best sellers, then the rest).
+- Verification run: format, lint, typecheck, unit tests and build locally; migration and claim order run on a Postgres 16 stub schema. pgTAP (38 assertions) and browser journeys run in hosted CI (local Supabase images cannot be pulled here).
+- Known issues: generated database types not regenerated (no local Supabase; reads go through `untyped`). Pictures are downscaled only where the CDN resizes on request (Shopify `width`); other pictures are sent at their size (≤ 4 MB) because the project has no direct image library. A popup's prefilled photo joins the next save, so a published popup gets it after the owner saves and republishes.
+- Next consumer: none.
 
 ## Release checklist
 

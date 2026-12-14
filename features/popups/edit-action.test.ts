@@ -23,11 +23,7 @@ vi.mock('@/features/ai/setup', () => ({
 vi.mock('@/features/agents/runtime', () => ({ runAgent: m.run }))
 vi.mock('./data', () => ({
   readBrandPopup: m.read,
-  readBrandInputs: m.brand,
-  readPhotoChecks: async () => new Map()
-}))
-vi.mock('@/features/onboarding/photo-library', () => ({
-  readPhotoLibrary: async () => []
+  readBrandInputs: m.brand
 }))
 vi.mock('@/features/onboarding/brand-fonts', () => ({
   brandFonts: async () => []
@@ -50,7 +46,7 @@ beforeEach(() => {
     popup: { id, status: 'draft', revision: 1 },
     version: { compiled: { boundSlots: [], interaction: { kind: 'none' } } }
   })
-  m.brand.mockResolvedValue({ brandName: 'Meadow', logo: null })
+  m.brand.mockResolvedValue({ brandName: 'Meadow', logo: null, photos: [] })
   m.service.mockReturnValue({
     rpc: vi.fn().mockResolvedValue({ data: 'reservation', error: null })
   })

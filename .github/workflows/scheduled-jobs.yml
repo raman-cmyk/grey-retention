@@ -78,6 +78,15 @@ jobs:
             echo "::warning::$failed workspace visit(s) stopped on an error; their jobs stay queued. See the Vercel function logs."
           fi
 
+          # POP-FIX-105: one-time brand photo checks (no words, badges or
+          # watermarks in popup photos), up to 100 s each run. A failure here
+          # is a warning: the photos stay queued for the next run.
+          if call '/api/internal/photo-checks' photos.json 130; then
+            jq -c '.photos' photos.json || true
+          else
+            echo "::warning::The photo checks did not run; their photos stay queued."
+          fi
+
           # Resume only explicitly started campaign jobs after the existing sweep.
           call '/api/internal/reference-campaigns' campaigns.json 290 || exit 1
       # A saved owner-requested crawl chains bounded batches itself. This

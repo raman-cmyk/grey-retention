@@ -4,7 +4,12 @@ vi.mock('server-only', () => ({}))
 import { InMemoryMemoryStore } from '@/features/agents/memory'
 import { InMemoryRunLog } from '@/features/agents/runtime'
 import type { ImageFetcher } from '@/lib/providers/image-fetch'
-import { generateContent, type BrandInputs } from './brand-values'
+import {
+  generateContent,
+  keepPhotoWhileChecking,
+  prefillPhoto,
+  type BrandInputs
+} from './brand-values'
 import { buildPopup } from './build'
 import { ChatPhotoPicker } from './chat-photo-picker'
 import { compileTemplate, suggestSchema } from './compile'
@@ -18,7 +23,13 @@ import {
   samplePhotoCheck,
   type PhotoCheck
 } from './photo-check'
-import { modelChecker, runPhotoChecks } from './photo-check-worker'
+import {
+  modelChecker,
+  photoChecker,
+  pictureFor,
+  runPhotoChecks,
+  smallerPictureUrl
+} from './photo-check-worker'
 import { nineCardCss, nineCardHtml } from './samples/nine-card'
 
 // POP-FIX-105: popups never use photos with text on them. Fake vision
@@ -228,13 +239,18 @@ describe('the sample rule (no vision model)', () => {
 
 describe('the photo check worker', () => {
   type Call = { fn: string; args?: Record<string, unknown> }
-  const fakeDb = (claimed: unknown[]) => {
+  /** A queue of due photos the fake database hands out on each claim. */
+  const fakeDb = (due: unknown[]) => {
     const calls: Call[] = []
+    const queue = [...due]
     const db = {
       rpc: async (fn: string, args?: Record<string, unknown>) => {
         calls.push({ fn, args })
         return fn === 'claim_photo_checks'
-          ? { data: claimed, error: null }
+          ? {
+              data: queue.splice(0, Number(args?.max_rows ?? 1)),
+              error: null
+            }
           : { data: null, error: null }
       }
     }
@@ -246,6 +262,7 @@ describe('the photo check worker', () => {
     lease_token: '00000000-0000-4000-8000-00000000aaaa',
     attempts: 1
   })
+  const far = () => Date.now() + 60_000
 
   it('stores each claimed check once and gives back a failed try', async () => {
     const { db, calls } = fakeDb([
@@ -253,6 +270,8 @@ describe('the photo check worker', () => {
       row('https://cdn.example.com/broken.jpg')
     ])
     const run = await runPhotoChecks(db as never, {
+      deadline: far(),
+      concurrency: 1,
       checker: {
         mode: 'model',
         check: async ({ url }) =>
@@ -265,34 +284,171 @@ describe('the photo check worker', () => {
     expect(calls.map((c) => c.fn)).toEqual([
       'claim_photo_checks',
       'finish_photo_check',
-      'fail_photo_check'
+      'claim_photo_checks',
+      'fail_photo_check',
+      'claim_photo_checks'
     ])
     expect(calls[1]!.args).toMatchObject({
       address: 'https://cdn.example.com/walk.jpg',
       lease: '00000000-0000-4000-8000-00000000aaaa',
       result: { hasText: false, checkedBy: 'model', model: 'test-model' }
     })
-    expect(calls[2]!.args).toMatchObject({ code: 'fetch_broken' })
+    expect(calls[3]!.args).toMatchObject({ code: 'fetch_broken' })
   })
 
-  it('starts no new photo once its time is used up', async () => {
-    const { db, calls } = fakeDb([
-      row('https://cdn.example.com/a.jpg'),
-      row('https://cdn.example.com/b.jpg')
-    ])
+  it('claims only photos it starts at once, and only while a whole check fits', async () => {
+    const { db, calls } = fakeDb(
+      ['a', 'b', 'c', 'd', 'e'].map((x) =>
+        row(`https://cdn.example.com/${x}.jpg`)
+      )
+    )
     let clock = 0
-    await runPhotoChecks(db as never, {
+    let started = 0
+    const run = await runPhotoChecks(db as never, {
       now: () => clock,
-      budgetMs: 100,
+      deadline: 250,
+      worstMs: 100,
+      concurrency: 2,
       checker: {
         mode: 'sample',
         check: async () => {
-          clock += 200
+          started++
+          clock += 60
           return { ok: true, check: check(), by: 'sample' }
         }
       }
     })
-    expect(calls.filter((c) => c.fn === 'finish_photo_check')).toHaveLength(1)
+    const claims = calls.filter((c) => c.fn === 'claim_photo_checks')
+    // Each claim asks for no more than the free slots, never the whole batch.
+    expect(claims.every((c) => Number(c.args!.max_rows) <= 2)).toBe(true)
+    // Every claimed photo was started and finished: none waits for its lease.
+    const claimed = claims.reduce((n, c) => n + Number(c.args!.max_rows), 0)
+    expect(started).toBe(claimed)
+    expect(run).toEqual({ checked: claimed, failed: 0, mode: 'sample' })
+    // Nothing is claimed once a whole check no longer fits before the deadline.
+    expect(claimed).toBeLessThan(5)
+  })
+
+  it('runs several checks side by side', async () => {
+    const { db } = fakeDb(
+      ['a', 'b', 'c', 'd'].map((x) => row(`https://cdn.example.com/${x}.jpg`))
+    )
+    let inFlight = 0,
+      most = 0
+    await runPhotoChecks(db as never, {
+      deadline: far(),
+      concurrency: 4,
+      checker: {
+        mode: 'model',
+        check: async () => {
+          most = Math.max(most, ++inFlight)
+          await new Promise((r) => setTimeout(r, 5))
+          inFlight--
+          return { ok: true, check: check(), by: 'model' }
+        }
+      }
+    })
+    expect(most).toBe(4)
+  })
+
+  it('stops after one wave when asked to', async () => {
+    const { db, calls } = fakeDb(
+      ['a', 'b', 'c', 'd', 'e', 'f'].map((x) =>
+        row(`https://cdn.example.com/${x}.jpg`)
+      )
+    )
+    const run = await runPhotoChecks(db as never, {
+      deadline: far(),
+      concurrency: 4,
+      maxPhotos: 4,
+      checker: {
+        mode: 'model',
+        check: async () => ({ ok: true, check: check(), by: 'model' })
+      }
+    })
+    expect(run).toEqual({ checked: 4, failed: 0, mode: 'model' })
+    expect(calls.filter((c) => c.fn === 'claim_photo_checks')).toHaveLength(1)
+  })
+
+  it('checks nothing in production without a vision model', async () => {
+    const { db, calls } = fakeDb([row('https://cdn.example.com/a.jpg')])
+    expect(
+      photoChecker(
+        db as never,
+        {
+          NODE_ENV: 'production'
+        } as unknown as NodeJS.ProcessEnv
+      )
+    ).toBeNull()
+    expect(
+      await runPhotoChecks(db as never, { deadline: far(), checker: null })
+    ).toEqual({ state: 'skipped', reason: 'no_vision_model' })
+    expect(calls).toEqual([])
+  })
+
+  it('uses the sample rule only on fake providers outside production', () => {
+    const noDb = { rpc: vi.fn(), from: vi.fn() } as never
+    const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv
+    expect(
+      photoChecker(
+        noDb,
+        env({ AI_DEFAULT_PROVIDER: 'fake', NODE_ENV: 'production' })
+      )?.mode
+    ).toBe('sample')
+    expect(photoChecker(noDb, env({ NODE_ENV: 'test' }))?.mode).toBe('sample')
+    expect(
+      photoChecker(
+        noDb,
+        env({ NODE_ENV: 'production', GEMINI_API_KEY: 'test-key' })
+      )?.mode
+    ).toBe('model')
+    // The second provider cannot see pictures: no check, no sample either.
+    expect(
+      photoChecker(
+        noDb,
+        env({
+          NODE_ENV: 'production',
+          AI_V2_PROVIDER: 'openai',
+          OPENAI_API_KEY: 'test-key'
+        })
+      )
+    ).toBeNull()
+  })
+
+  it('asks image CDNs that resize on request for a smaller copy', () => {
+    expect(
+      smallerPictureUrl('https://cdn.shopify.com/s/files/1/walk.jpg?v=3')
+    ).toBe('https://cdn.shopify.com/s/files/1/walk.jpg?v=3&width=768')
+    expect(
+      smallerPictureUrl('https://store.example.com/cdn/shop/files/walk.jpg')
+    ).toBe('https://store.example.com/cdn/shop/files/walk.jpg?width=768')
+    expect(
+      smallerPictureUrl('https://cdn.shopify.com/s/files/1/walk.jpg?width=400')
+    ).toBe('https://cdn.shopify.com/s/files/1/walk.jpg?width=400')
+    expect(smallerPictureUrl('https://cdn.example.com/walk.jpg')).toBe(
+      'https://cdn.example.com/walk.jpg'
+    )
+  })
+
+  it('falls back to the original picture when the smaller copy fails', async () => {
+    const asked: string[] = []
+    const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0])
+    const picture = await pictureFor(
+      {
+        fetch: async (url) => {
+          asked.push(url)
+          return url.includes('width=')
+            ? { ok: false, failure: 'broken' }
+            : { ok: true, bytes: jpeg }
+        }
+      },
+      'https://cdn.shopify.com/s/files/1/walk.jpg'
+    )
+    expect(asked).toEqual([
+      'https://cdn.shopify.com/s/files/1/walk.jpg?width=768',
+      'https://cdn.shopify.com/s/files/1/walk.jpg'
+    ])
+    expect(picture).toMatchObject({ mediaType: 'image/jpeg' })
   })
 
   it('sends the picture to the vision agent on the cheapest tier and keeps its answer', async () => {
@@ -353,6 +509,76 @@ describe('the photo check worker', () => {
   })
 })
 
+describe('while photos are still being checked', () => {
+  const clean = {
+    url: 'https://cdn.example.com/walk.jpg',
+    kind: 'lifestyle' as const,
+    check: check({ focalX: 0.3, focalY: 0.2 })
+  }
+
+  it('says the photos are being checked instead of asking for a photo', () => {
+    const { content, missing } = generateContent(template, {
+      ...store([{ url: 'https://cdn.example.com/a.jpg', kind: 'lifestyle' }]),
+      photosChecking: 1
+    })
+    expect(content.values.image).toBeFalsy()
+    expect(missing.find((m) => m.field === 'image')).toMatchObject({
+      label: 'A photo (your photos are still being checked)',
+      fix: { label: 'Open Brand' }
+    })
+  })
+
+  it('fills a popup made without a photo once a clean photo is checked', () => {
+    const made = generateContent(template, {
+      ...store([{ url: clean.url, kind: 'lifestyle' }]),
+      photosChecking: 1
+    }).content
+    expect(made.values.image).toBeFalsy()
+    const later = prefillPhoto(made, [clean])
+    expect(later.values.image).toBe(clean.url)
+    expect(later.sources.image).toBe('photo_library')
+    expect(later.imageFocus).toEqual({ url: clean.url, x: 30, y: 20 })
+    // Never a photo with words, and never over the owner's own choice.
+    expect(prefillPhoto(made, [{ ...clean, check: infographic }])).toBe(made)
+    const removed = {
+      ...made,
+      sources: { ...made.sources, image: 'owner' as const }
+    }
+    expect(prefillPhoto(removed, [clean])).toBe(removed)
+    const kept = {
+      ...made,
+      values: { ...made.values, image: 'https://cdn.example.com/own.jpg' }
+    }
+    expect(prefillPhoto(kept, [clean])).toBe(kept)
+  })
+
+  it('keeps the current picture on a brand-style reset until the checks are done', () => {
+    const current = generateContent(template, store([clean])).content
+    const fresh = generateContent(template, {
+      ...store([{ url: clean.url, kind: 'lifestyle' }]),
+      photosChecking: 3
+    }).content
+    const kept = keepPhotoWhileChecking(current, fresh, {
+      photos: [{ url: clean.url, kind: 'lifestyle' }],
+      photosChecking: 3
+    })
+    expect(kept.values.image).toBe(clean.url)
+    expect(kept.imageFocus).toEqual(current.imageFocus)
+    // Checks done: a reset never keeps a picture without a clean check.
+    expect(
+      keepPhotoWhileChecking(current, fresh, { photos: [], photosChecking: 0 })
+        .values.image
+    ).toBeFalsy()
+    // A picture whose check found words is dropped even while others wait.
+    expect(
+      keepPhotoWhileChecking(current, fresh, {
+        photos: [{ ...clean, check: infographic }],
+        photosChecking: 3
+      }).values.image
+    ).toBeFalsy()
+  })
+})
+
 describe('the chat photo picker', () => {
   const view = (photos: { url: string; alt: string; focus: unknown }[]) =>
     ({ photos, brandLogo: null }) as unknown as PopupEditorView
@@ -382,6 +608,25 @@ describe('the chat photo picker', () => {
         imageFocus: { url: 'https://cdn.example.com/walk.jpg', x: 40, y: 20 }
       })
     )
+  })
+
+  it('says photos are still being checked rather than asking for one', () => {
+    render(
+      <ChatPhotoPicker
+        content={parseContent({}).content}
+        view={
+          {
+            photos: [],
+            brandLogo: null,
+            photosChecking: 2
+          } as unknown as PopupEditorView
+        }
+        disabled={false}
+        onChange={() => {}}
+      />
+    )
+    expect(screen.getByText(/still being checked/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Add a photo' })).toBeNull()
   })
 
   it('asks for a photo when no photo without words is available', () => {

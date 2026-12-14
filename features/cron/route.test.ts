@@ -34,6 +34,7 @@ const notices = vi.hoisted(() => ({
 }))
 vi.mock('@/features/notifications/email', () => notices)
 const photos = vi.hoisted(() => ({
+  photoCheckStep: { concurrency: 4 },
   runPhotoChecks: vi.fn(async () => ({
     checked: 2,
     failed: 0,
@@ -233,6 +234,29 @@ describe('GET /api/internal/jobs (scheduled sweep)', () => {
     // The inbox is read first, then the workspace jobs.
     expect(inbox.runInboxStep.mock.invocationCallOrder[0]).toBeLessThan(
       scheduler.runScheduledJobs.mock.invocationCallOrder[0]!
+    )
+  })
+
+  it('runs one wave of photo checks after the plans, emails and pushes (POP-FIX-105)', async () => {
+    photos.runPhotoChecks.mockClear()
+    emails.runEmailBuilds.mockClear()
+    strategy.runStrategyRuns.mockClear()
+    const before = Date.now()
+    await GET(request(`Bearer ${secret}`))
+    expect(photos.runPhotoChecks).toHaveBeenCalledOnce()
+    const [, options] = photos.runPhotoChecks.mock.calls[0] as unknown as [
+      unknown,
+      { deadline: number; maxPhotos: number }
+    ]
+    expect(options.maxPhotos).toBe(4)
+    // Never past 40 s into the route.
+    expect(options.deadline).toBeLessThanOrEqual(Date.now() + 40_000)
+    expect(options.deadline).toBeGreaterThanOrEqual(before)
+    expect(photos.runPhotoChecks.mock.invocationCallOrder[0]).toBeGreaterThan(
+      emails.runEmailBuilds.mock.invocationCallOrder[0]!
+    )
+    expect(photos.runPhotoChecks.mock.invocationCallOrder[0]).toBeGreaterThan(
+      strategy.runStrategyRuns.mock.invocationCallOrder[0]!
     )
   })
 

@@ -472,8 +472,13 @@ export async function readBrandInputs(
   ])
   const checks = await soft(
     'photo checks',
-    () => readPhotoChecks(db, tenantId),
-    new Map<string, PhotoCheck>()
+    () =>
+      readPhotoChecks(
+        db,
+        tenantId,
+        photos.map((p) => p.url)
+      ),
+    { done: new Map<string, PhotoCheck>(), waiting: 0 }
   )
   const site = hostOf(profile?.domain ?? '')
   const privacyUrl = withPrivacy
@@ -503,8 +508,10 @@ export async function readBrandInputs(
     photos: photos.map((p) => ({
       url: p.url,
       kind: p.kind === 'product' ? 'product' : 'lifestyle',
-      check: checks.get(p.url) ?? null
+      alt: p.alt,
+      check: checks.done.get(p.url) ?? null
     })),
+    photosChecking: checks.waiting,
     codes: offers.codes,
     maxDiscountPercent: offers.maxDiscountPercent,
     design: givenTokens(
@@ -517,24 +524,42 @@ export async function readBrandInputs(
 }
 
 /**
- * POP-FIX-105: the finished one-time checks of this workspace's photos, by
- * address. Unchecked photos are absent, and a popup never uses them.
+ * POP-FIX-105: the one-time checks of these photos (the workspace's photo
+ * library), by address: the finished ones, and how many are still waiting
+ * for their check (pending, being checked, or a failed try with tries left).
+ * Photos that are not finished are never used. Read in small groups of
+ * addresses, so a large library never makes an over-long request.
  */
 export async function readPhotoChecks(
   db: Db,
-  tenantId: string
-): Promise<Map<string, PhotoCheck>> {
-  const { data, error } = await untyped(db)
-    .from('brand_photo_checks')
-    .select(
-      'url,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y'
-    )
-    .eq('tenant_id', tenantId)
-    .eq('status', 'done')
-    .limit(2000)
-  if (error) throw new Error(error.message ?? 'photo checks')
-  const out = new Map<string, PhotoCheck>()
-  for (const row of (data ?? []) as Record<string, unknown>[]) {
+  tenantId: string,
+  urls: readonly string[]
+): Promise<{ done: Map<string, PhotoCheck>; waiting: number }> {
+  const wanted = [...new Set(urls)].filter((u) => u.length <= 2000)
+  const groups: string[][] = []
+  for (let i = 0; i < wanted.length; i += 40)
+    groups.push(wanted.slice(i, i + 40))
+  const pages = await Promise.all(
+    groups.map(async (group) => {
+      const { data, error } = await untyped(db)
+        .from('brand_photo_checks')
+        .select(
+          'url,status,attempts,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y'
+        )
+        .eq('tenant_id', tenantId)
+        .in('url', group)
+      if (error) throw new Error(error.message ?? 'photo checks')
+      return (data ?? []) as Record<string, unknown>[]
+    })
+  )
+  const done = new Map<string, PhotoCheck>()
+  let waiting = 0
+  for (const row of pages.flat()) {
+    if (typeof row.url !== 'string') continue
+    if (row.status !== 'done') {
+      if (row.status !== 'failed' || Number(row.attempts) < 4) waiting++
+      continue
+    }
     const check = photoCheckSchema.safeParse({
       hasText: row.has_text,
       textCoverage: Number(row.text_coverage),
@@ -544,8 +569,7 @@ export async function readPhotoChecks(
       focalX: Number(row.focal_x),
       focalY: Number(row.focal_y)
     })
-    if (check.success && typeof row.url === 'string')
-      out.set(row.url, check.data)
+    if (check.success) done.set(row.url, check.data)
   }
-  return out
+  return { done, waiting }
 }

@@ -1,7 +1,12 @@
 import type { Route } from 'next'
 import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
 import type { CompiledTemplate } from './compile'
-import { photoFocus, pickPopupPhoto, type PhotoCheck } from './photo-check'
+import {
+  cleanPhoto,
+  photoFocus,
+  pickPopupPhoto,
+  type PhotoCheck
+} from './photo-check'
 import {
   cleanOrigin,
   defaultDisplay,
@@ -41,8 +46,12 @@ export type BrandInputs = {
   photos: {
     url: string
     kind: 'product' | 'lifestyle'
+    /** Its description (untrusted text), when the library has one. */
+    alt?: string | null
     check?: PhotoCheck | null
   }[]
+  /** Library photos still waiting for their one-time check (POP-FIX-105). */
+  photosChecking?: number
   /** Approved codes: active, unexpired and within the max discount. */
   codes: { id: string; code: string; percent: number }[]
   maxDiscountPercent: number | null
@@ -73,6 +82,60 @@ export function prefillPrivacy(
     values: { ...content.values, privacyUrl: policy },
     sources: { ...content.sources, privacyUrl: 'site_privacy' }
   }
+}
+
+/**
+ * POP-FIX-105: a popup made while its brand's photos were still being
+ * checked has no picture. Once a clean photo is checked, it fills that
+ * untouched blank when the editor opens (it joins the next save, like the
+ * privacy link). A picture the owner removed (`owner` source) stays removed,
+ * and a popup that has a picture keeps it.
+ */
+export function prefillPhoto(
+  content: PopupContent,
+  photos: BrandInputs['photos']
+): PopupContent {
+  if (content.values.image || content.sources.image === 'owner') return content
+  const photo = pickPopupPhoto(photos.filter((p) => safeImageUrl(p.url)))
+  const url = photo ? safeImageUrl(photo.url) : null
+  if (!photo || !url) return content
+  const focus = photoFocus(photo.check)
+  const next: PopupContent = {
+    ...content,
+    values: { ...content.values, image: url },
+    sources: { ...content.sources, image: 'photo_library' }
+  }
+  if (focus) next.imageFocus = { url, x: focus.x, y: focus.y }
+  else delete next.imageFocus
+  return next
+}
+
+/**
+ * "Reset to brand style" while the brand's photos are still being checked
+ * finds no clean photo yet. Rather than drop the popup's current picture,
+ * it keeps it, unless that picture's own check found words or badges on it.
+ * Once the checks are done, a reset uses only clean photos (or none).
+ */
+export function keepPhotoWhileChecking(
+  current: PopupContent,
+  fresh: PopupContent,
+  brand: Pick<BrandInputs, 'photos' | 'photosChecking'>
+): PopupContent {
+  const image = current.values.image
+  if (fresh.values.image || !image || !brand.photosChecking) return fresh
+  const own = brand.photos.find((p) => p.url === image)
+  if (own?.check && !cleanPhoto(own.check)) return fresh
+  const next: PopupContent = {
+    ...fresh,
+    values: { ...fresh.values, image },
+    sources: {
+      ...fresh.sources,
+      image: current.sources.image ?? 'photo_library'
+    }
+  }
+  if (current.imageFocus?.url === image) next.imageFocus = current.imageFocus
+  else delete next.imageFocus
+  return next
 }
 
 const luminance = (hex: string) => {
@@ -218,11 +281,21 @@ export function generateContent(
   const focus = photo ? photoFocus(photo.check) : null
   if (photo) set('image', safeImageUrl(photo.url)!, 'photo_library')
   else
-    missing.push({
-      field: 'image',
-      label: 'A photo with no words on it',
-      fix: { label: 'Add a photo', href: '/brand' }
-    })
+    missing.push(
+      // Not "Add a photo" while the brand's photos are still being checked:
+      // a clean one is filled in when the editor next opens (`prefillPhoto`).
+      brand.photosChecking
+        ? {
+            field: 'image',
+            label: 'A photo (your photos are still being checked)',
+            fix: { label: 'Open Brand', href: '/brand' }
+          }
+        : {
+            field: 'image',
+            label: 'A photo with no words on it',
+            fix: { label: 'Add a photo', href: '/brand' }
+          }
+    )
 
   // Offer: the most modest approved code; never a new one.
   const code = [...brand.codes].sort(

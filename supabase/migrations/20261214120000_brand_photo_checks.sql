@@ -4,11 +4,16 @@
 -- * `brand_photo_checks` is both the queue and the stored result, one row per
 --   workspace photo address (catalog product pictures and the site reader's
 --   photos, the two sources of the photo library). A row starts `pending`;
---   the server worker claims a few at a time under a short lease, checks the
---   picture (vision model, or the honest sample rule when none is set up) and
---   finishes it once. The primary key makes queueing idempotent and a
---   finished row is never claimed again. A failed try waits and is retried,
---   at most four tries.
+--   the server worker claims only the photos it starts at once, under a short
+--   lease, checks each picture (the vision model; the sample rule only on
+--   fake providers outside production) and finishes it once. The primary key
+--   makes queueing idempotent and a finished row is never claimed again. A
+--   claim is a try: a failed try waits and is retried, at most four tries; a
+--   lease that runs out on the fourth try ends `failed` (never `checking`
+--   forever).
+-- * Claims go round-robin across workspaces, and inside a workspace the
+--   photos a popup looks at first: site lifestyle photos, then the other site
+--   photos and the 24 best-selling catalog pictures, then the rest.
 -- * New photos are queued by triggers when the site reader keeps a photo or
 --   the catalog gives a product a picture. Existing photos are queued below
 --   (the backfill), once, by the same idempotent insert.
@@ -107,7 +112,11 @@ insert into public.brand_photo_checks (tenant_id, url)
 
 -- The worker takes up to `max_rows` due photos of active workspaces (a
 -- pending one, a failed one whose wait is over with tries left, or one whose
--- lease ran out) and leases each for two minutes.
+-- lease ran out with tries left) and leases each for two minutes. The worker
+-- claims only what it starts at once, so the claim counts the try. Photos go
+-- round-robin across workspaces (each workspace's first photo, then each
+-- one's second, ...), and inside a workspace the photos a popup looks at
+-- first come first. A lease that ran out on the last try is ended `failed`.
 create or replace function public.claim_photo_checks(max_rows integer)
 returns table (tenant_id uuid, url text, lease_token uuid, attempts integer)
 language plpgsql security definer set search_path = '' as $$
@@ -117,21 +126,65 @@ begin
   if max_rows is null or max_rows not between 1 and 50 then
     raise exception 'Claim between 1 and 50 photos' using errcode = '22023';
   end if;
+  update public.brand_photo_checks c
+    set status = 'failed', lease_token = null, lease_until = null, error_code = 'lease_expired'
+    where c.status = 'checking' and c.lease_until < now() and c.attempts >= 4;
   return query
   with due as (
-    select c.tenant_id, c.url from public.brand_photo_checks c
+    select c.tenant_id, c.url, c.available_at, c.created_at
+    from public.brand_photo_checks c
       join public.tenants t on t.id = c.tenant_id and t.status = 'active'
     where ((c.status in ('pending', 'failed') and c.available_at <= now())
         or (c.status = 'checking' and c.lease_until < now()))
       and c.attempts < 4
-    order by c.available_at, c.created_at
+  ),
+  -- The catalog's 24 best sellers per workspace with a due photo (the
+  -- library lists catalog pictures in this order).
+  top_products as (
+    select x.tenant_id, x.image_url, x.n from (
+      select pr.tenant_id, pr.image_url,
+        row_number() over (partition by pr.tenant_id
+          order by pr.bestseller_rank asc nulls last, pr.title) as n
+      from public.products pr
+      where pr.image_url is not null and pr.source = 'klaviyo' and pr.retired_at is null
+        and pr.hidden_reason is null
+        and pr.tenant_id in (select distinct d.tenant_id from due d)
+    ) x where x.n <= 24
+  ),
+  ranked as (
+    select d.tenant_id, d.url, d.available_at, d.created_at,
+      coalesce((select min(tp.n) from top_products tp
+        where tp.tenant_id = d.tenant_id and tp.image_url = d.url), 25) as place,
+      case
+        when exists (select 1 from public.brand_photos p
+          where p.tenant_id = d.tenant_id and p.url = d.url and p.kind = 'lifestyle') then 0
+        when exists (select 1 from public.brand_photos p where p.tenant_id = d.tenant_id and p.url = d.url)
+          or exists (select 1 from top_products tp where tp.tenant_id = d.tenant_id and tp.image_url = d.url) then 1
+        else 2
+      end as tier
+    from due d
+  ),
+  turns as (
+    select r.tenant_id, r.url, r.tier, r.available_at,
+      row_number() over (partition by r.tenant_id
+        order by r.tier, r.place, r.available_at, r.created_at, r.url) as turn
+    from ranked r
+  ),
+  picked as (
+    select c.tenant_id, c.url from public.brand_photo_checks c
+      join turns u on u.tenant_id = c.tenant_id and u.url = c.url
+    -- Checked again on the locked row: a parallel claim may have taken it.
+    where ((c.status in ('pending', 'failed') and c.available_at <= now())
+        or (c.status = 'checking' and c.lease_until < now()))
+      and c.attempts < 4
+    order by u.turn, u.tier, u.available_at, c.tenant_id
     limit max_rows
     for update of c skip locked
   )
   update public.brand_photo_checks c
     set status = 'checking', lease_token = gen_random_uuid(), lease_until = now() + interval '2 minutes',
       attempts = c.attempts + 1, error_code = null
-    from due where c.tenant_id = due.tenant_id and c.url = due.url
+    from picked where c.tenant_id = picked.tenant_id and c.url = picked.url
     returning c.tenant_id, c.url, c.lease_token, c.attempts;
 end $$;
 revoke all on function public.claim_photo_checks(integer) from public, anon, authenticated;
@@ -185,7 +238,7 @@ revoke all on function public.finish_photo_check(uuid, text, uuid, jsonb) from p
 grant execute on function public.finish_photo_check(uuid, text, uuid, jsonb) to service_role;
 
 -- Gives a try back under its lease: waits 5, 20, then 80 minutes; after the
--- fourth try the photo stays unchecked (and unused).
+-- fourth try the photo stays `failed` for good (unchecked, so never used).
 create or replace function public.fail_photo_check(t uuid, address text, lease uuid, code text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare c public.brand_photo_checks;

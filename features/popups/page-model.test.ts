@@ -27,7 +27,6 @@ vi.mock('./data', () => ({
   readBrandInputs: reads.inputs,
   approvedCodes: reads.codes,
   readBrandPopup: reads.popup,
-  readPhotoChecks: async () => new Map(),
   readPopupAnswers: reads.answers,
   readVersion: reads.version
 }))
@@ -46,7 +45,8 @@ vi.mock('./build', () => ({
 vi.mock('./library-preview', () => ({ libraryPreview: reads.library }))
 vi.mock('./brand-values', () => ({
   asksFirst: () => false,
-  prefillPrivacy: reads.prefill
+  prefillPrivacy: reads.prefill,
+  prefillPhoto: (content: unknown) => content
 }))
 
 import { popupsPage, popupEditorPage } from './page-model'
@@ -250,7 +250,8 @@ describe('popup gallery read performance', () => {
       lists: [],
       listsAreSample: false,
       listsError: null,
-      privacyUrl: 'https://meadow.example/privacy'
+      privacyUrl: 'https://meadow.example/privacy',
+      photos: []
     })
     reads.codes.mockResolvedValue({ codes: [], maxDiscountPercent: null })
     reads.photos.mockResolvedValue([])

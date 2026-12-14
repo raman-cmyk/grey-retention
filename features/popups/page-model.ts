@@ -2,9 +2,14 @@ import 'server-only'
 import { headers } from 'next/headers'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
-import { asksFirst, prefillPrivacy, type BrandInputs } from './brand-values'
+import {
+  asksFirst,
+  prefillPhoto,
+  prefillPrivacy,
+  type BrandInputs
+} from './brand-values'
 import { libraryPreview } from './library-preview'
-import { cleanPhotos, photoFocus, type PhotoCheck } from './photo-check'
+import { cleanPhotos, photoFocus } from './photo-check'
 import { readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
 import { buildPopup, publishBlockers } from './build'
@@ -13,7 +18,6 @@ import {
   approvedCodes,
   listBrandPopups,
   readPopupAnswers,
-  readPhotoChecks,
   readBrandInputs,
   readBrandPopup,
   readGallery,
@@ -22,7 +26,6 @@ import {
   type PopupStats
 } from './data'
 import type { GalleryItem, PopupRow } from './gallery'
-import { readPhotoLibrary } from '@/features/onboarding/photo-library'
 import { brandFonts } from '@/features/onboarding/brand-fonts'
 
 /**
@@ -202,7 +205,8 @@ async function appOrigin() {
 /** What still needs the owner, from the popup as saved now. */
 export function attention(
   content: PopupContent,
-  blockers: { field: string; message: string }[]
+  blockers: { field: string; message: string }[],
+  photosChecking = 0
 ) {
   const out = blockers.map((b) => ({ field: b.field, message: b.message }))
   if (!content.values.logo)
@@ -214,8 +218,9 @@ export function attention(
   if (!content.values.image)
     out.push({
       field: 'image',
-      message:
-        'No photo: the popup shows without a picture. Choose one from your photo library below.'
+      message: photosChecking
+        ? 'No photo yet: your photos are still being checked for words and badges. A clean one is added here when the check is done, or paste an https image address below.'
+        : 'No photo: the popup shows without a picture. Choose one from your photo library below.'
     })
   return out
 }
@@ -227,22 +232,25 @@ export async function popupEditorPage(
   const client = await db()
   const found = await readBrandPopup(client, context.tenantId, id)
   if (!found || !found.version) return null
-  const [inputs, codes, photos, fonts, origin, answers, checks] =
-    await Promise.all([
-      readBrandInputs(client, context.tenantId, context),
-      approvedCodes(client, context.tenantId),
-      readPhotoLibrary(client, context.tenantId).catch(() => []),
-      brandFonts(client, context.tenantId).catch(() => []),
-      appOrigin(),
-      readPopupAnswers(client, context.tenantId, id),
-      readPhotoChecks(client, context.tenantId).catch(
-        () => new Map<string, PhotoCheck>()
-      )
-    ])
+  // The brand inputs carry the photo library with each photo's one-time
+  // check (POP-FIX-105), read once.
+  const [inputs, codes, fonts, origin, answers] = await Promise.all([
+    readBrandInputs(client, context.tenantId, context),
+    approvedCodes(client, context.tenantId),
+    brandFonts(client, context.tenantId).catch(() => []),
+    appOrigin(),
+    readPopupAnswers(client, context.tenantId, id)
+  ])
+  // Untouched blanks the brand can now fill (the privacy link; a clean photo
+  // for a popup made while its photos were still being checked). They join
+  // the next save; the editor still opens as "Saved".
   const nextContent =
     found.popup.status !== 'archived' &&
     ['owner', 'admin'].includes(context.tenantRole)
-      ? prefillPrivacy(found.popup.content, inputs.privacyUrl)
+      ? prefillPhoto(
+          prefillPrivacy(found.popup.content, inputs.privacyUrl),
+          inputs.photos
+        )
       : found.popup.content
   const prefilledPrivacy = nextContent !== found.popup.content
   const popup = prefilledPrivacy
@@ -275,17 +283,15 @@ export async function popupEditorPage(
     listsAreSample: inputs.listsAreSample,
     listsError: inputs.listsError,
     // Only checked photos with no words on them (POP-FIX-105).
-    photos: cleanPhotos(
-      photos.map((p) => ({
+    photos: cleanPhotos(inputs.photos)
+      .slice(0, 24)
+      .map((p) => ({
         url: p.url,
         alt: p.alt ?? '',
-        kind:
-          p.kind === 'product' ? ('product' as const) : ('lifestyle' as const),
-        check: checks.get(p.url) ?? null
-      }))
-    )
-      .slice(0, 24)
-      .map((p) => ({ url: p.url, alt: p.alt, focus: photoFocus(p.check) })),
+        focus: photoFocus(p.check)
+      })),
+    /** Library photos still waiting for their check (not offered yet). */
+    photosChecking: inputs.photosChecking ?? 0,
     fonts: fonts.map((f) => ({
       family: f.family,
       faces: f.faces.map((x) => ({
@@ -300,7 +306,7 @@ export async function popupEditorPage(
     counts: countWords(null),
     stats: null as PopupStats | null,
     answers,
-    attention: attention(popup.content, blockers),
+    attention: attention(popup.content, blockers, inputs.photosChecking ?? 0),
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
     embedSrc: `${origin}/api/popups/v1/embed`
   }

@@ -9,7 +9,7 @@ import {
 } from '@/features/agents/supabase-stores'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
-import { aiSetup, aiTakesPictures } from '@/features/ai/setup'
+import { aiSetup, aiTakesPictures, cappedAiEnv } from '@/features/ai/setup'
 import { liveImageFetcher } from '@/features/inbox/image-fetch'
 import { sniffImage } from '@/features/inbox/images'
 import type { ImageFetcher } from '@/lib/providers/image-fetch'
@@ -23,34 +23,50 @@ import {
 } from './photo-check'
 
 /**
- * POP-FIX-105: drains the one-time photo checks (`brand_photo_checks`), a few
- * per scheduled sweep. Each claimed photo is leased; its check is stored once
- * (`finish_photo_check`) or its try is given back (`fail_photo_check`), so a
- * crash or a second sweep never checks a finished photo again.
+ * POP-FIX-105: drains the one-time photo checks (`brand_photo_checks`).
  *
- * With no vision model set up (the fake, the default in tests and Claude
- * sessions) the honest sample rule answers without reading the picture.
- * With Gemini set up, the cheapest tier (`label`, Flash-Lite) looks at it
- * through the versioned agent runtime and the metered budget ledger.
+ * - A photo is claimed only when its check starts at once (a claim is a
+ *   try), and only while a whole check still fits before the deadline, so no
+ *   claimed photo waits unstarted until its lease runs out.
+ * - Up to `concurrency` checks run side by side; the database hands photos
+ *   out round-robin across workspaces, the photos a popup looks at first.
+ * - Each claimed photo is leased; its check is stored once
+ *   (`finish_photo_check`) or its try is given back (`fail_photo_check`), so a
+ *   crash or a second sweep never checks a finished photo again.
+ *
+ * The vision model is Gemini's cheapest tier (`label`, Flash-Lite), each call
+ * capped at `callMs`, through the versioned agent runtime and the metered
+ * budget ledger. The sample rule answers only on fake providers outside
+ * production; a production server with no vision model checks nothing and
+ * its photos wait (unused) until the model is set up.
  */
 
 type Db = SupabaseClient<Database>
 
 export const photoCheckStep = {
-  /** Photos claimed per sweep. */
-  batch: 6,
-  /** No new photo is started after this long. */
-  budgetMs: 6_000,
+  /** Checks running side by side. */
+  concurrency: 4,
+  /** One model call at most (the setup's own timeout, capped). */
+  callMs: 10_000,
   /** The picture sent to the model. */
   maxBytes: 4_000_000,
-  fetchTimeoutMs: 4_000
+  fetchTimeoutMs: 4_000,
+  /**
+   * The longest one check can take: two picture fetches (the smaller copy,
+   * then the original), the model call and its database calls. A photo is
+   * claimed only while this much time is left.
+   */
+  worstMs: 20_000,
+  /** The width asked of image CDNs that resize on request. */
+  pictureWidth: 768
 }
 
-export type PhotoCheckRun = {
-  checked: number
-  failed: number
-  mode: 'sample' | 'model'
-}
+export type PhotoCheckRun =
+  | { checked: number; failed: number; mode: 'sample' | 'model' }
+  | { state: 'skipped'; reason: 'no_vision_model' }
+  | { state: 'failed'; code: string }
+
+export type CheckerMode = 'sample' | 'model'
 
 /** How one photo is checked: the sample rule or the vision agent. */
 export type PhotoChecker = (photo: {
@@ -101,15 +117,45 @@ export function sampleChecker(db: Db): PhotoChecker {
   }
 }
 
+/**
+ * A smaller copy of the picture, from image CDNs that resize on request
+ * (Shopify's `width`). The model needs no more than this to see words and
+ * badges; fewer bytes are faster to fetch and send, and cost less. Any other
+ * address is sent as it is (the project has no image library to resize).
+ */
+export function smallerPictureUrl(
+  url: string,
+  width = photoCheckStep.pictureWidth
+): string {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return url
+  }
+  const shopify =
+    parsed.hostname === 'cdn.shopify.com' ||
+    parsed.pathname.startsWith('/cdn/shop/')
+  if (!shopify || parsed.protocol !== 'https:') return url
+  const asked = Number(parsed.searchParams.get('width'))
+  if (Number.isFinite(asked) && asked > 0 && asked <= width) return url
+  parsed.searchParams.set('width', String(width))
+  return parsed.toString()
+}
+
 /** Reads the picture (public https only, size and time capped) for the model. */
 export async function pictureFor(
   fetcher: ImageFetcher,
   url: string
 ): Promise<AiImage | { failure: string }> {
-  const got = await fetcher.fetch(url, {
+  const limits = {
     maxBytes: photoCheckStep.maxBytes,
     timeoutMs: photoCheckStep.fetchTimeoutMs
-  })
+  }
+  const small = smallerPictureUrl(url)
+  let got = await fetcher.fetch(small, limits)
+  // The CDN's smaller copy failed: the original, once.
+  if (!got.ok && small !== url) got = await fetcher.fetch(url, limits)
   if (!got.ok) return { failure: `fetch_${got.failure}` }
   const type = sniffImage(got.bytes)
   if (
@@ -157,72 +203,96 @@ export function modelChecker(ctx: {
   }
 }
 
-/** The live checker when Gemini can see pictures; otherwise the sample rule. */
+/**
+ * Which checker runs here:
+ * - `model` when Gemini is set up and takes pictures;
+ * - `sample` only on fake providers outside production
+ *   (`AI_DEFAULT_PROVIDER=fake`, or a development or test server with no AI
+ *   key, as in CI's browser tests);
+ * - otherwise none: photos stay pending and unused until a model is set up.
+ */
 export function photoChecker(
   db: Db,
   env: NodeJS.ProcessEnv = process.env
-): { check: PhotoChecker; mode: 'sample' | 'model' } {
+): { check: PhotoChecker; mode: CheckerMode } | null {
+  const setup = aiSetup('label', env)
   if (
-    aiSetup('label', env).provider === 'fake' ||
-    !aiTakesPictures('label', env)
-  )
-    return { check: sampleChecker(db), mode: 'sample' }
-  const ledger = new SupabaseBudgetLedger(db)
-  return {
-    check: modelChecker({
-      ai: (call) => runAi(call, { ledger, env }),
-      memory: new SupabaseMemoryStore(db),
-      log: new SupabaseRunLog(db),
-      fetcher: liveImageFetcher
-    }),
-    mode: 'model'
+    setup.ready &&
+    setup.provider !== 'fake' &&
+    aiTakesPictures('label', env)
+  ) {
+    const capped = cappedAiEnv('label', env, photoCheckStep.callMs)
+    const ledger = new SupabaseBudgetLedger(db)
+    return {
+      check: modelChecker({
+        ai: (call) => runAi(call, { ledger, env: capped }),
+        memory: new SupabaseMemoryStore(db),
+        log: new SupabaseRunLog(db),
+        fetcher: liveImageFetcher
+      }),
+      mode: 'model'
+    }
   }
+  const fake =
+    setup.provider === 'fake' &&
+    (setup.reason === 'fake_selected' ||
+      (setup.reason === 'missing_key' && env.NODE_ENV !== 'production'))
+  return fake ? { check: sampleChecker(db), mode: 'sample' } : null
 }
 
-/** One bounded pass over due photos. Never throws: problems are logged. */
+/**
+ * Checks due photos until the deadline (no photo is claimed unless a whole
+ * check fits before it) or until `maxPhotos`. Never throws: problems are
+ * logged and the try is given back.
+ */
 export async function runPhotoChecks(
   db: Db,
   options: {
-    checker?: { check: PhotoChecker; mode: 'sample' | 'model' }
+    /** Absolute time (ms) by which every started check has finished. */
+    deadline: number
+    checker?: { check: PhotoChecker; mode: CheckerMode } | null
     now?: () => number
-    budgetMs?: number
-    batch?: number
-  } = {}
-): Promise<PhotoCheckRun | { state: 'failed'; code: string }> {
-  const now = options.now ?? Date.now
-  const started = now()
-  const { check, mode } = options.checker ?? photoChecker(db)
-  const claimed = await untyped(db).rpc('claim_photo_checks', {
-    max_rows: options.batch ?? photoCheckStep.batch
-  })
-  if (claimed.error) {
-    logger.warn('popups.photo_checks_unavailable', {
-      code: claimed.error.code ?? 'claim_failed'
-    })
-    return { state: 'failed', code: 'claim_failed' }
+    concurrency?: number
+    maxPhotos?: number
+    worstMs?: number
   }
-  const rows = (claimed.data ?? []) as Claimed[]
+): Promise<PhotoCheckRun> {
+  const now = options.now ?? Date.now
+  const chosen =
+    options.checker === undefined ? photoChecker(db) : options.checker
+  if (!chosen) return { state: 'skipped', reason: 'no_vision_model' }
+  const { check, mode } = chosen
+  const concurrency = Math.max(
+    1,
+    Math.min(options.concurrency ?? photoCheckStep.concurrency, 50)
+  )
+  const maxPhotos = options.maxPhotos ?? Number.POSITIVE_INFINITY
+  const worstMs = options.worstMs ?? photoCheckStep.worstMs
   let checked = 0,
-    failed = 0
-  for (const row of rows) {
+    failed = 0,
+    claimedTotal = 0,
+    drained = false,
+    claimError: string | null = null
+  const running = new Set<Promise<void>>()
+
+  const one = async (row: Claimed) => {
     const give = async (code: string) => {
       failed++
-      await untyped(db).rpc('fail_photo_check', {
+      const back = await untyped(db).rpc('fail_photo_check', {
         t: row.tenant_id,
         address: row.url,
         lease: row.lease_token,
         code
       })
+      // The lease then runs out and the photo is taken again later.
+      if (back.error)
+        logger.warn('popups.photo_check_try_not_returned', {
+          code: back.error.code ?? 'fail_failed'
+        })
     }
-    // Out of time: the lease simply expires (2 minutes) and a later sweep
-    // takes the photo again.
-    if (now() - started >= (options.budgetMs ?? photoCheckStep.budgetMs)) break
     try {
       const answer = await check({ tenantId: row.tenant_id, url: row.url })
-      if (!answer.ok) {
-        await give(answer.code)
-        continue
-      }
+      if (!answer.ok) return await give(answer.code)
       const stored = await untyped(db).rpc('finish_photo_check', {
         t: row.tenant_id,
         address: row.url,
@@ -236,8 +306,38 @@ export async function runPhotoChecks(
       if (stored.error) await give('store_failed')
       else checked++
     } catch {
-      await give('check_failed')
+      await give('check_failed').catch(() => undefined)
     }
   }
+
+  for (;;) {
+    const free = concurrency - running.size
+    const want = Math.min(free, maxPhotos - claimedTotal)
+    if (!drained && want > 0 && now() + worstMs <= options.deadline) {
+      const claimed = await untyped(db).rpc('claim_photo_checks', {
+        max_rows: Math.min(want, 50)
+      })
+      if (claimed.error) {
+        claimError = claimed.error.code ?? 'claim_failed'
+        logger.warn('popups.photo_checks_unavailable', { code: claimError })
+        drained = true
+      } else {
+        const rows = (claimed.data ?? []) as Claimed[]
+        if (rows.length < want) drained = true
+        claimedTotal += rows.length
+        for (const row of rows) {
+          const task: Promise<void> = one(row).finally(() =>
+            running.delete(task)
+          )
+          running.add(task)
+        }
+        if (rows.length) continue
+      }
+    }
+    if (!running.size) break
+    await Promise.race(running)
+  }
+  if (claimError && claimedTotal === 0)
+    return { state: 'failed', code: 'claim_failed' }
   return { checked, failed, mode }
 }

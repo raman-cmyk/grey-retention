@@ -144,7 +144,13 @@ export function ChatPhotoPicker({
               </li>
             ))}
           </ul>
-          {!view.photos.length ? (
+          {view.photosChecking ? (
+            <p className={styles.hint}>
+              {view.photos.length ? 'More of your photos' : 'Your photos'} are
+              still being checked for words, badges and watermarks. Clean ones
+              appear here when their check is done.
+            </p>
+          ) : !view.photos.length ? (
             <p className={styles.hint}>
               No brand photos without words on them yet. Photos with text,
               badges or watermarks are left out.{' '}

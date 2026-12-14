@@ -88,10 +88,13 @@ const wordy =
   /infographic|badge|banner|chart|size[-_ ]?guide|comparison|vs[-_]|sale|promo|discount|text|label|logo|icon|guarantee|trial|review|testimonial|before[-_ ]?after/i
 
 /**
- * The honest sample rule (no vision model set up, the default): it cannot
- * see the picture, so a file or description that names words, badges or a
- * logo is treated as having text, and anything else keeps the library's
- * own kind. Stored as `sample`, so a live check can replace it later.
+ * The honest sample rule, for fake providers outside production only (tests,
+ * local runs and Claude sessions: `photo-check-worker.ts` `photoChecker`). It
+ * cannot see the picture, so a file or description that names words, badges
+ * or a logo is treated as having text, and anything else keeps the library's
+ * own kind. Stored as `sample` so it is never mistaken for a real check. A
+ * production server with no vision model never uses it: its photos stay
+ * pending (and unused) until the model is set up.
  */
 export function samplePhotoCheck(photo: {
   url: string
