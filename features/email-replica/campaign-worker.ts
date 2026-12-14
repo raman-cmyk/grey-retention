@@ -35,6 +35,9 @@ import {
   replicaRepairNeedsVisuals
 } from './provider'
 import { renderedFidelityIssues } from './rendered-fidelity'
+import { readDesignChoices } from '@/features/ai/design-models'
+import { stepProviderEnv } from '@/features/ai/step-env'
+import { inspectPhone, type PhoneInspection } from './inspect-run'
 
 export async function runReferenceCampaign(
   db: CampaignDb,
@@ -43,6 +46,7 @@ export async function runReferenceCampaign(
     capture?: CaptureDesign
     replicate?: typeof runCampaignReplica
     preflight?: typeof schedulePreflight
+    inspect?: typeof inspectPhone
   } = {}
 ) {
   const claim = await campaignRpc(db)('claim_reference_campaign', {
@@ -115,7 +119,17 @@ export async function runReferenceCampaign(
       const textCorrection =
         correction && !replicaRepairNeedsVisuals(progress.issues)
       const purpose = (correction ? replicaRepairAgent : replicaAgent).purpose
-      const env = replicaProviderEnv(purpose, textCorrection)
+      // PHOTO-TAG-001: the admin's model and thinking level for this step
+      // (AI page, Design models); else the deployment setting or default.
+      const choice = (await readDesignChoices(db))[
+        correction ? 'reference_repair' : 'reference_design'
+      ]
+      const env = replicaProviderEnv(
+        purpose,
+        correction,
+        process.env,
+        choice.source === 'admin' ? choice : undefined
+      )
       const setup = aiSetup(purpose, env)
       if (!setup.ready || setup.provider === 'fake')
         throw new Error(
@@ -158,7 +172,8 @@ export async function runReferenceCampaign(
               timeoutMs: 240000
             }),
           memory: new SupabaseMemoryStore(db),
-          log: new SupabaseRunLog(db)
+          log: new SupabaseRunLog(db),
+          reasoning: choice.reasoning
         }
       )
       if (result.kind === 'blocked') {
@@ -229,7 +244,7 @@ export async function runReferenceCampaign(
         {
           state: 'rendering',
           draft: result.draft,
-          progress: 'Rendering your desktop and phone previews'
+          progress: 'Rendering your previews and checking the phone version'
         },
         true
       )
@@ -241,7 +256,8 @@ export async function runReferenceCampaign(
       const html = previewFooterTags(row.draft.html, null)
       const capture = deps.capture ?? captureDesign
       const desktop = await capture(html)
-      const phone = await capture(html, 375)
+      // The owner asked for the phone version only to be looked at.
+      const phone = await capture(html, 375, { tiles: true })
       const progress = replicaCheckpointSchema.safeParse(cp.replica)
       // A render retry may clear its checkpoint. The cached reference remains
       // authoritative, so a failed measured design cannot become unscored.
@@ -261,14 +277,116 @@ export async function runReferenceCampaign(
         throw new Error(
           'The reference changed before layout inspection. Reopen this design.'
         )
-      if (source.layout) {
-        const issues = renderedFidelityIssues(source.layout, desktop, phone)
+      // PHOTO-TAG-001: look at the finished phone version once per attempt.
+      // An inspection interrupted mid-call is never repeated (it may have
+      // been charged); the design is then unscored by the inspector.
+      const attempt = progress.success ? progress.data.attempt : 1
+      const prior = cp.inspection as
+        { attempt?: number; inFlight?: boolean } | undefined
+      let visual: PhoneInspection
+      const inspectorChoice = (await readDesignChoices(db)).design_inspector
+      const inspectorEnv = stepProviderEnv(
+        'review',
+        inspectorChoice,
+        process.env
+      )
+      const inspectorSetup = aiSetup('review', inspectorEnv)
+      if (prior?.inFlight && prior.attempt === attempt)
+        visual = {
+          state: 'unscored',
+          reason:
+            'The last phone inspection was interrupted and was not repeated.',
+          issues: []
+        }
+      else if (phone.width > 390)
+        // Overflowing designs are corrected or refused below; never pay to
+        // inspect one first.
+        visual = {
+          state: 'unscored',
+          reason: 'The phone version overflows the screen.',
+          issues: []
+        }
+      else if (!inspectorSetup.ready || inspectorSetup.provider === 'fake')
+        visual = {
+          state: 'unscored',
+          reason: 'The design inspector model is not connected.',
+          issues: []
+        }
+      else {
+        cp.inspection = { attempt, inFlight: true }
+        await save({
+          progress: 'Checking the phone version like a customer would'
+        })
+        const ledger = new SupabaseBudgetLedger(db)
+        visual = await (deps.inspect ?? inspectPhone)(
+          db,
+          {
+            tenantId: row.tenant_id,
+            id: row.id,
+            revision: row.revision,
+            attempt,
+            html: row.draft.html,
+            brand: 'this store',
+            candidate: progress.success ? progress.data.candidate : null
+          },
+          phone,
+          {
+            ai: (call) =>
+              runAi(call, { ledger, env: inspectorEnv, timeoutMs: 90000 }),
+            memory: new SupabaseMemoryStore(db),
+            log: new SupabaseRunLog(db),
+            reasoning: inspectorChoice.reasoning
+          }
+        )
+        cp.inspection = { attempt, inFlight: false, state: visual.state }
+      }
+      const visualQuality = {
+        method: 'phone-inspector-v1',
+        state: visual.state,
+        issues: visual.issues,
+        ...(visual.state === 'unscored' ? { reason: visual.reason } : {})
+      }
+      if (
+        !source.layout &&
+        visual.issues.length &&
+        progress.success &&
+        progress.data.candidate &&
+        progress.data.attempt === 0
+      ) {
         cp.quality = {
           method: 'rendered-geometry-v1',
-          state: issues.length ? 'needs_correction' : 'passed',
-          issues,
+          state: 'unscored',
+          reason: 'This older reference capture has no section measurements.',
+          visual: visualQuality
+        }
+        cp.replica = {
+          ...progress.data,
+          attempt: 1,
+          inFlight: false,
+          issues: visual.issues.map((issue) => issue.slice(0, 300))
+        }
+        await save(
+          {
+            state: 'repairing',
+            draft: null,
+            image_path: null,
+            phone_path: null,
+            progress: 'Correcting what the phone check found'
+          },
+          true
+        )
+        return
+      }
+      if (source.layout) {
+        const geometry = renderedFidelityIssues(source.layout, desktop, phone)
+        const issues = [...geometry, ...visual.issues]
+        cp.quality = {
+          method: 'rendered-geometry-v1',
+          state: geometry.length ? 'needs_correction' : 'passed',
+          issues: geometry,
           desktopWidth: desktop.width,
-          phoneWidth: phone.width
+          phoneWidth: phone.width,
+          visual: visualQuality
         }
         if (issues.length) {
           if (
@@ -295,19 +413,32 @@ export async function runReferenceCampaign(
             )
             return
           }
-          throw new Error(
-            'The design still differs from the reference layout after its correction pass. ' +
-              issues.slice(0, 2).join(' ')
-          )
+          if (geometry.length)
+            throw new Error(
+              'The design still differs from the reference layout after its correction pass. ' +
+                geometry.slice(0, 2).join(' ')
+            )
         }
       } else {
         // Only sources actually captured before the inspector are unscored.
         cp.quality = {
           method: 'rendered-geometry-v1',
           state: 'unscored',
-          reason: 'This older reference capture has no section measurements.'
+          reason: 'This older reference capture has no section measurements.',
+          visual: visualQuality
         }
       }
+      // After its one correction, what the inspector still sees is shown
+      // to the owner with the design instead of failing it.
+      if (visual.issues.length)
+        cp.limitations = [
+          ...((cp.limitations as string[] | undefined) ?? []),
+          ...visual.issues
+            .slice(0, 2)
+            .map((issue) =>
+              `Still noticed on the phone: ${issue}`.slice(0, 300)
+            )
+        ]
       if (phone.width > 390)
         throw new Error(
           'The design overflows the phone preview. Try rebuilding this design.'

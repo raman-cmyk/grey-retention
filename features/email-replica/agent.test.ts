@@ -297,7 +297,7 @@ describe('reference design prompt input cost', () => {
     expect(replicaAgent.images!(input)).toBe(input.images)
     expect(task.request).toEqual(input.request)
     expect(task.store).toEqual(input.store)
-    expect(replicaAgent.maxOutputTokens).toBe(10000)
+    expect(replicaAgent.maxOutputTokens).toBe(14000)
     expect(replicaAgent.purpose).toBe('plan')
   })
 
@@ -373,7 +373,7 @@ describe('reference design prompt input cost', () => {
     expect(task.reference.html).toBeNull()
     expect(task.reference.sections).toEqual([{ ordinal: 1, html: '' }])
     expect(task.repair).toEqual(input.repair)
-    expect(replicaRepairAgent.maxOutputTokens).toBe(10000)
+    expect(replicaRepairAgent.maxOutputTokens).toBe(14000)
     expect(replicaRepairAgent.purpose).toBe('copy')
   })
 })

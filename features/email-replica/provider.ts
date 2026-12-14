@@ -1,34 +1,43 @@
 import 'server-only'
-import { aiSetup } from '@/features/ai/setup'
 import type { AiCall } from '@/features/agents/runtime'
 import type { AiPurpose } from '@/lib/providers/gemini-pricing'
+import {
+  resolveDesignChoices,
+  type DesignChoice
+} from '@/features/ai/design-models'
+import { stepProviderEnv } from '@/features/ai/step-env'
 export { replicaRepairNeedsVisuals } from './section-fidelity'
 
-export const replicaVisualModel = 'gemini-3.5-flash-lite' as const
-
-/** Reference structure is already measured and inspected in code. Keep its
- * visual writer on a dedicated priced model instead of the global strategy
- * tier, and do not activate a second provider just because its key exists. */
+/**
+ * The reference designer's model. PHOTO-TAG-001: the admin chooses it on
+ * the AI page (Design models); without a choice, a deployment setting
+ * (`GEMINI_REPLICA_MODEL`, `GEMINI_REPLICA_REPAIR_MODEL`) or the default
+ * (Gemini 4 Neon). Global strategy settings never change, and a second
+ * provider is never activated just because its key exists.
+ */
 export function replicaProviderEnv(
   purpose: AiPurpose,
   correction: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  choice?: Pick<DesignChoice, 'model'>
 ) {
-  const setup = aiSetup(purpose, env)
-  if (!setup.ready || setup.provider !== 'gemini') return env
-  const model =
+  if (choice) return stepProviderEnv(purpose, choice, env)
+  // A deployment setting that is not in the price table fails closed in
+  // aiSetup, as before; without one, the default model runs.
+  const setting =
     (correction ? env.GEMINI_REPLICA_REPAIR_MODEL?.trim() : undefined) ||
-    env.GEMINI_REPLICA_MODEL?.trim() ||
-    replicaVisualModel
-  // Prompt purpose edits cannot accidentally move this workflow back to an
-  // expensive planning model. aiSetup still rejects every unpriced override.
-  return {
-    ...env,
-    GEMINI_LABEL_MODEL: model,
-    GEMINI_COPY_MODEL: model,
-    GEMINI_PLAN_MODEL: model,
-    GEMINI_REVIEW_MODEL: model
-  }
+    env.GEMINI_REPLICA_MODEL?.trim()
+  return stepProviderEnv(
+    purpose,
+    {
+      model:
+        setting ||
+        resolveDesignChoices([], env)[
+          correction ? 'reference_repair' : 'reference_design'
+        ].model
+    },
+    env
+  )
 }
 
 /** Never remove pictures from an initial visual build. On a text-only

@@ -336,6 +336,83 @@ describe('durable campaign design and schedule worker', () => {
       phone_path: `${tenant}/${id}/phone.jpg`
     })
   })
+  it('PHOTO-TAG-001: inspects the phone version and sends what it finds to the one correction', async () => {
+    const candidate = {
+      subject: 'Subject',
+      preview: 'Preview',
+      limitations: [],
+      sections: [{ ordinal: 1, purpose: 'Hero', html: '<h1>Own</h1>' }]
+    }
+    const s = setup('rendering', {
+      replica: {
+        request,
+        attempt: 0,
+        inFlight: false,
+        digest: 'digest',
+        candidate
+      }
+    })
+    const inspect = vi.fn(async () => ({
+      state: 'needs_correction' as const,
+      issues: [
+        'Section 1: Design inspector, rendered phone version (cut off text): Labels are cut off. Fix: Use a cut-out.'
+      ]
+    }))
+    await runReferenceCampaign(s.db, id, { capture: m.capture, inspect })
+    expect(m.capture.mock.calls[1]).toEqual([
+      expect.any(String),
+      375,
+      { tiles: true }
+    ])
+    expect(inspect).toHaveBeenCalledOnce()
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'repairing',
+      checkpoint: {
+        inspection: { attempt: 0, inFlight: false, state: 'needs_correction' },
+        replica: {
+          attempt: 1,
+          issues: [expect.stringContaining('Labels are cut off')]
+        }
+      }
+    })
+  })
+  it('PHOTO-TAG-001: after the correction, what the inspector still sees is shown with the design', async () => {
+    const candidate = {
+      subject: 'Subject',
+      preview: 'Preview',
+      limitations: [],
+      sections: [{ ordinal: 1, purpose: 'Hero', html: '<h1>Own</h1>' }]
+    }
+    const s = setup('rendering', {
+      replica: {
+        request,
+        attempt: 1,
+        inFlight: false,
+        digest: 'digest',
+        candidate
+      }
+    })
+    const inspect = vi.fn(async () => ({
+      state: 'needs_correction' as const,
+      issues: [
+        'Section 1: Design inspector, rendered phone version (layout): A gap. Fix: Tighten it.'
+      ]
+    }))
+    await runReferenceCampaign(s.db, id, { capture: m.capture, inspect })
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'ready',
+      checkpoint: {
+        limitations: [expect.stringContaining('Still noticed on the phone')]
+      }
+    })
+  })
+  it('PHOTO-TAG-001: never repeats an inspection that was interrupted mid-call', async () => {
+    const s = setup('rendering', { inspection: { attempt: 1, inFlight: true } })
+    const inspect = vi.fn()
+    await runReferenceCampaign(s.db, id, { capture: m.capture, inspect })
+    expect(inspect).not.toHaveBeenCalled()
+    expect(s.saves().at(-1)).toMatchObject({ state: 'ready' })
+  })
   it('never declares success from the scheduling POST alone', async () => {
     const s = setup('scheduling', {
       delivery: { campaignId: 'Campaign1', messageId: 'Message1' }

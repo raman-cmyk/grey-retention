@@ -42,7 +42,7 @@ export type AgentDefinition<I, O> = {
   output: z.ZodType<O>
   maxOutputTokens: number
   temperature: number
-  reasoningEffort?: 'none' | 'low' | 'medium'
+  reasoningEffort?: 'none' | 'low' | 'medium' | 'high'
   /** Agents that judge their own industry read industry rules too. */
   usesBrandBook?: boolean
   /** The workflow needs the whole book; its AI preflight still bounds cost. */

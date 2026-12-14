@@ -4,6 +4,8 @@ import { logger } from '@/lib/logger'
 import type { Database } from '@/lib/supabase/database.types'
 import { readOwnImages } from '@/features/assets/read-images'
 import { readCutouts, type CutoutsView } from '@/features/cutouts/store'
+import { readPhotoTags } from '@/features/photo-tags/store'
+import { photoCheck } from '@/features/photo-tags/tags'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import { brandOfferInventory } from './offers'
@@ -112,7 +114,8 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     offers,
     codes,
     cut,
-    history
+    history,
+    tags
   ] = await Promise.all([
     part('logo', emptyKnown.logo, async () => {
       const row = await one(
@@ -229,7 +232,9 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
         }))
     }),
     part('cut-outs', emptyCutouts, () => readCutouts(db, tenantId)),
-    part('offer results', null, () => readKlaviyoHistory(db, tenantId))
+    part('offer results', null, () => readKlaviyoHistory(db, tenantId)),
+    // PHOTO-TAG-001: what GROS saw in each photo, and what is missing.
+    part('photo tags', null, () => readPhotoTags(db, tenantId))
   ])
 
   const own = await ownPromise
@@ -301,6 +306,7 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
       countedRows(findings, rules),
       history && (history.live || rules.synthetic) ? history : null
     ),
+    photoCheck: tags ? photoCheck(tags) : null,
     unread
   }
 }

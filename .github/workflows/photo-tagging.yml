@@ -1,0 +1,75 @@
+name: Photo tagging
+
+# Tags brand photos (PHOTO-TAG-001): every photo of a brand's catalog,
+# product galleries and website is looked at once and labelled (what it
+# shows, whether it has words on it, whether it may be cropped), so the
+# email designer never puts a photo with words into a circle. Runs every 15
+# minutes, so a new brand's photos are tagged during onboarding. Each photo
+# is tagged on its own workspace's AI allowance; the app's leases keep two
+# runs off the same photos. Each run is one small request (no checkout, no
+# install).
+#
+# Off until turned on, exactly like the scheduled jobs
+# (docs/SCHEDULED_JOBS_RUNBOOK.md): the same CRON_SECRET repository secret
+# and the same SCHEDULED_JOBS_ENABLED=true repository variable. It prints
+# counts only, never a photo, a link or the secret.
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: photo-tagging
+  cancel-in-progress: false
+
+jobs:
+  photos:
+    if: vars.SCHEDULED_JOBS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    # Two tries, 2 minutes apart (CI-005).
+    timeout-minutes: 6
+    env:
+      APP_URL: https://grey-retention-app.vercel.app
+    steps:
+      - name: Tag waiting photos
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # CI-005: the secret without stray spaces or line breaks (a pasted
+          # line break stopped every call), sent through stdin (-H @-) so it
+          # never appears in the process list; GitHub also masks it. HTTPS
+          # only. A call with no answer or an error is tried once more after
+          # 2 minutes; the run fails only when both tries fail, and says the
+          # app's own error. call PATH FILE SECONDS
+          secret=$(printf '%s' "$CRON_SECRET" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          if [ -z "$secret" ]; then
+            echo "::error::Add the CRON_SECRET repository secret (see docs/SCHEDULED_JOBS_RUNBOOK.md)."
+            exit 1
+          fi
+          # GitHub masks the stored value; the trimmed one is masked too.
+          echo "::add-mask::$secret"
+          call() {
+            local try status reason
+            for try in 1 2; do
+              rm -f "$2"
+              status=$(printf 'Authorization: Bearer %s\n' "$secret" |
+                curl -H @- --proto '=https' --silent --show-error --max-time "$3" \
+                  --output "$2" --write-out '%{http_code}' "$APP_URL$1") || status=000
+              if [ "$status" = "200" ]; then return 0; fi
+              reason=$(jq -r '.error // .code // .message // empty' "$2" 2>/dev/null | tr '\r\n' '  ' | sed 's/ *$//' | head -c 300)
+              if [ -z "$reason" ] && [ -s "$2" ]; then reason=$(tr '\r\n' '  ' < "$2" | sed 's/ *$//' | head -c 300); fi
+              if [ "$try" = 1 ]; then
+                echo "::warning::The app returned HTTP $status${reason:+ ($reason)}. Trying again in 2 minutes."
+                sleep 120
+              else
+                echo "::error::The app returned HTTP $status${reason:+ ($reason)} on both tries."
+              fi
+            done
+            return 1
+          }
+          ok=0
+          call '/api/internal/photo-tags' run.json 75 || ok=1
+          jq -c '{state, live, queued, tagged, failed, deferred, code}' run.json 2>/dev/null || true
+          exit $ok

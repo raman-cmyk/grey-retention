@@ -444,6 +444,64 @@ describe('BrandScreen', () => {
     )
   })
 
+  it('PHOTO-TAG-001: shows what GROS saw in the photos and which kinds are missing', () => {
+    render(
+      <BrandScreen
+        view={view({
+          known: {
+            ...known,
+            photoCheck: {
+              tagged: 4,
+              waiting: 2,
+              failed: 0,
+              withText: 1,
+              counts: [
+                { kind: 'packshot', count: 3 },
+                { kind: 'infographic', count: 1 }
+              ],
+              missing: [
+                {
+                  need: 'Lifestyle photos with people',
+                  have: 0,
+                  want: 3,
+                  why: 'Many hero sections are built around people.'
+                }
+              ]
+            }
+          }
+        })}
+        tab="images"
+      />
+    )
+    const check = card('Photo check')
+    expect(check).toHaveTextContent('4 checked · 2 waiting')
+    expect(check).toHaveTextContent('3 clean product shot')
+    expect(check).toHaveTextContent('1 photo has words or badges on it')
+    expect(check).toHaveTextContent('Lifestyle photos with people · 0 of 3')
+    cleanup()
+    render(
+      <BrandScreen
+        view={view({
+          known: {
+            ...known,
+            photoCheck: {
+              tagged: 0,
+              waiting: 5,
+              failed: 0,
+              withText: 0,
+              counts: [],
+              missing: []
+            }
+          }
+        })}
+        tab="images"
+      />
+    )
+    expect(card('Photo check')).toHaveTextContent(
+      'GROS is looking at your photos one by one.'
+    )
+  })
+
   it('shows every image by kind, and says cut-outs are not made yet', () => {
     render(<BrandScreen view={view()} tab="images" />)
     expect(

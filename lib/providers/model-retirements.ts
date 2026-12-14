@@ -79,6 +79,27 @@ export const modelRetirements: Record<GeminiModel | RewriteModel, Retirement> =
       shutdownOn: null,
       checkedOn: geminiCheckedOn
     },
+    // PHOTO-TAG-001: the design models, read 2026-12-15. None has a date.
+    'gemini-3.1-pro-preview': {
+      provider: 'gemini',
+      shutdownOn: null,
+      checkedOn: '2026-12-15'
+    },
+    'gemini-4-hydrogen': {
+      provider: 'gemini',
+      shutdownOn: null,
+      checkedOn: '2026-12-15'
+    },
+    'gemini-4-neon': {
+      provider: 'gemini',
+      shutdownOn: null,
+      checkedOn: '2026-12-15'
+    },
+    'gemini-4-carbon': {
+      provider: 'gemini',
+      shutdownOn: null,
+      checkedOn: '2026-12-15'
+    },
     'gpt-6.1-terra': { provider: 'openai', shutdownOn: null, checkedOn: null },
     'gpt-6-luna': { provider: 'openai', shutdownOn: null, checkedOn: null }
   }

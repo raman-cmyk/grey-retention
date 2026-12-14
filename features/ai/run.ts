@@ -385,6 +385,7 @@ const openAiThinkingRoom = {
   none: 0,
   low: 1_024,
   medium: 4_096,
+  high: 16_384,
   unset: 4_096
 } as const
 /** The largest answer a v2 call may ask for (`runInput`). */
