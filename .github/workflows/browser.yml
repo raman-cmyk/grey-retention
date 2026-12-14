@@ -13,6 +13,7 @@ on:
       - 'components/**'
       - 'features/**'
       - 'lib/**'
+      - 'public/**'
       - 'supabase/**'
       - 'scripts/*.mjs'
       - 'tests/e2e/**'
