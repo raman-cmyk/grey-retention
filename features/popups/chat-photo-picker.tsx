@@ -37,11 +37,18 @@ export function ChatPhotoPicker({
       setError('Use a public https image link.')
       return
     }
-    onChange({
+    const next: PopupContent = {
       ...content,
       values: { ...content.values, [slot]: value },
       sources: { ...content.sources, [slot]: 'owner' }
-    })
+    }
+    if (slot === 'image') {
+      // Crop around the subject the photo check found; none for a pasted link.
+      const focus = view.photos.find((p) => p.url === value)?.focus
+      delete next.imageFocus
+      if (value && focus) next.imageFocus = { url: value, ...focus }
+    }
+    onChange(next)
     close()
   }
   const photos = [
@@ -137,10 +144,17 @@ export function ChatPhotoPicker({
               </li>
             ))}
           </ul>
-          {!photos.length ? (
+          {view.photosChecking ? (
             <p className={styles.hint}>
-              No brand images yet. Paste an image link below or add photos in{' '}
-              <a href="/brand">Brand</a>.
+              {view.photos.length ? 'More of your photos' : 'Your photos'} are
+              still being checked for words, badges and watermarks. Clean ones
+              appear here when their check is done.
+            </p>
+          ) : !view.photos.length ? (
+            <p className={styles.hint}>
+              No brand photos without words on them yet. Photos with text,
+              badges or watermarks are left out.{' '}
+              <a href="/brand">Add a photo</a>
             </p>
           ) : null}
           <form

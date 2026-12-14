@@ -11,7 +11,12 @@ import {
 } from './klaviyo-forms'
 import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
-import { asksFirst, generateContent, resetChanges } from './brand-values'
+import {
+  asksFirst,
+  generateContent,
+  keepPhotoWhileChecking,
+  resetChanges
+} from './brand-values'
 import { buildPopup, publishBlockers, publishPayload } from './build'
 import {
   COMPILER_VERSION,
@@ -620,7 +625,13 @@ export async function brandStyleReset(
     return { error: 'This popup could not be read. Reload the page.' }
   const inputs = await readBrandInputs(db, context.tenantId, context)
   const fresh = {
-    ...generateContent(found.version.compiled, inputs).content,
+    // While the brand's photos are still being checked, the current picture
+    // stays (POP-FIX-105).
+    ...keepPhotoWhileChecking(
+      found.popup.content,
+      generateContent(found.version.compiled, inputs).content,
+      inputs
+    ),
     // A brand-style reset keeps the owner's own questions.
     questions: found.popup.content.questions
   }
@@ -633,7 +644,9 @@ export async function brandStyleReset(
     },
     sources: fresh.sources,
     fontFaces: fresh.fontFaces,
-    design: fresh.design
+    design: fresh.design,
+    // The crop belongs to the reset's picture (none for a picture without one).
+    imageFocus: fresh.imageFocus
   }
   return {
     content,
