@@ -25,7 +25,7 @@ import { colorSlots, textSlots, type SlotValues, type TextSlot } from './slots'
  */
 
 /** SHA-256 of `popupRuntime` (base64). `runtime.test.ts` keeps it equal. */
-export const runtimeHash = 'sha256-Kjui/PaFniSZxUt02SFb7EgMUOjDvhZQbHZSX1wa5sg='
+export const runtimeHash = 'sha256-CLwXIL/1LNGWl5SctaPBNdGEftQauBB0vKDrPpNTRM4='
 
 export type FontFace = {
   family: string
@@ -45,7 +45,7 @@ export type RenderOptions = {
   design?: SiteTokens
   /** First-party data: questions asked before the sign-up (none by default). */
   questions?: Question[]
-  /** The approved code appears after sign-up unless explicitly hidden. */
+  /** The approved code appears after sign-up only when shown on screen (unset: sent by email). */
   showCode?: boolean
   /** The success step's close button (default "Close"). */
   doneLabel?: string
@@ -147,7 +147,7 @@ ${q.options.map((o) => `<button class="gros-option" type="button" aria-pressed="
 </section>`
     : ''
   const layoutOnly = prior ? '' : layout
-  return `<div class="gros-root" data-picks="${reveal ? reveal.picks : 0}" data-reward="${escapeAttr(rewardText)}" data-sms="${options.sms ? 'on' : 'off'}" data-show-code="${options.showCode === false ? 'off' : 'on'}" data-mode="${options.mode}" data-step="">
+  return `<div class="gros-root" data-picks="${reveal ? reveal.picks : 0}" data-reward="${escapeAttr(rewardText)}" data-sms="${options.sms ? 'on' : 'off'}" data-show-code="${options.showCode === true ? 'on' : 'off'}" data-mode="${options.mode}" data-step="">
 <div class="gros-backdrop" data-gros-close="backdrop"></div>
 <div class="gros-dialog${image ? ' gros-has-media' : ''}" role="dialog" aria-modal="true" aria-labelledby="gros-title" tabindex="-1">
 <button class="gros-close" type="button" data-gros-close="dismiss" aria-label="Close">${closeIcon}</button>

@@ -81,7 +81,7 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 Global decision POP-FIX-102: the app Content-Security-Policy now allows `font-src https:` (was `'self' data:`). Popup preview frames are `srcdoc` documents that inherit the app policy, so brand font files on the store's own https host could never load in previews or the teaser preview. Fonts cannot run code; scripts, connections and frames are unchanged.
 
-Global decision POP-FIX-106 (14 Dec 2026): the looser `font-src 'self' data: https:` now applies only to the popup screens (`/popups`, `/popups/*`, `/admin/popups`, `/admin/popups/*`) through their own later `headers()` rule; the rest of the app is back to `font-src 'self' data:`. Also: a popup that never saved its code choice now sends the code by email (`showsSuccessCode` is true only for an explicit "Shown on screen").
+Global decision POP-FIX-106 (15 Dec 2026): `font-src 'self' data: https:` stays app-wide (as POP-FIX-102). A popup-screens-only rule was tried and dropped: Next `<Link>` navigation keeps the first page's policy, so an owner arriving at /popups from the sidebar would lose brand fonts in previews and the teaser. Fonts cannot run code. Also: a popup that never saved its code choice now sends the code by email (`showsSuccessCode` is true only for an explicit "Shown on screen"; the frame's `data-show-code` is `on` only then).
 
 Global decision BRAND-OFFERS-001: promotion findings may come from the website and Klaviyo history. Offer discovery is evidence, never authorization to use a discovered code or exceed owner limits. Existing approval and discount checks remain authoritative. History comparisons exclude immature, small, mixed-offer and A/B sends from the leading-offer calculation. No live AI run, provider mutation, merge or deployment is authorized by this implementation request.
 
@@ -1513,7 +1513,7 @@ GROS-SPEED-004 release integration: incorporated main’s admin Stores directory
 - Status: review
 - Branch/worktree: claude/pop-fix-106-review-followups (from main 3f56a6a)
 - Commit(s): see the pull request
-- Changed contracts: `showsSuccessCode` is true only for `success.showCode === true` (unset now means sent by email); `popupFontStyles(faces, prefix?)`; the popup runtime fits every template (new runtime hash). See Global decisions POP-FIX-106.
+- Changed contracts: `showsSuccessCode` is true only for `success.showCode === true` (unset now means sent by email; the frame reads a missing `data-show-code` as email); `popupFontStyles(faces, prefix?)`; the popup runtime fits every template (new runtime hash). The app-wide font policy is unchanged. See Global decisions POP-FIX-106.
 - Migrations: none.
 - Verification run: format, lint, typecheck and unit tests locally; `tests/e2e/popup-fit.spec.ts` run locally with Chrome (all 8 checks pass; the new question-template check failed on the phone size before the fix). Production build and the full browser suite run in CI (Google Fonts cannot be reached here).
 - Known issues: older live popups get the code-by-email words when next published. The tight fit level makes answer buttons 40 px tall on small phones only when needed.

@@ -29,7 +29,7 @@ export const popupRuntime = `(function () {
   var live = root.querySelector('.gros-live');
   var picks = Number(root.getAttribute('data-picks') || 0);
   var reward = root.getAttribute('data-reward') || '';
-  var showCode = root.getAttribute('data-show-code') !== 'off';
+  var showCode = root.getAttribute('data-show-code') === 'on';
   var sms = root.getAttribute('data-sms') === 'on';
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var picked = 0;
