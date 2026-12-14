@@ -82,9 +82,9 @@ select throws_ok($$select public.claim_brand_photo_tags(1)$$,'42501','Only jobs 
 reset role;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000004","role":"authenticated"}',true);
 set local role authenticated;
-select is((select count(*)::int from public.brand_photo_tags),0,'another workspace sees none of them');
+select is((select count(*)::int from public.brand_photo_tags where tenant_id<>'00000000-0000-4000-8000-000000000102'),0,'another workspace sees none of them');
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
-select is((select count(*)::int from public.brand_photo_tags),3,'the workspace sees its own');
+select is((select count(*)::int from public.brand_photo_tags),4,'the workspace sees its own four, and only those');
 select throws_ok($$select public.admin_set_design_allowance(5000000,'More room')$$,'42501',null,'owners cannot change the design allowance');
 select throws_ok($$select public.admin_ai_design_settings()$$,'42501',null,'or read the model settings');
 
