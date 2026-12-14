@@ -224,7 +224,9 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .gros-body > .gros-step { grid-row: 2; grid-column: 1; align-self: center; min-width: 0; }
 .gros-body > .gros-dismiss { grid-row: 3; grid-column: 1; }
 /* Every step keeps its place, so the popup never changes height between steps. */
-.gros-body > .gros-step[hidden] { display: block; visibility: hidden; }
+.gros-body > .gros-step[hidden] { display: block; }
+/* A template rule may make a part visible again (a reveal lock): a hidden step stays invisible and never takes a click. */
+.gros-body > .gros-step[hidden], .gros-body > .gros-step[hidden] * { visibility: hidden !important; pointer-events: none !important; }
 .gros-next[hidden] { display: inline-flex; visibility: hidden; }
 .gros-root.gros-fit-clamp [data-gros-section="game"] .gros-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .gros-root.gros-fit-text [data-gros-section="game"] .gros-text { display: none; }
