@@ -22,6 +22,7 @@ import {
   type TemplateSchema
 } from './compile'
 import { parseContent, type PopupContent } from './content'
+import { photoCheckSchema, type PhotoCheck } from './photo-check'
 import type { Issue } from './issues'
 import { readLists } from './lists'
 import { brandPrivacyUrl } from './privacy'
@@ -469,6 +470,11 @@ export async function readBrandInputs(
     soft('design', () => brandTokens(db, tenantId), null),
     soft('design corrections', () => listCorrections(db, tenantId), [])
   ])
+  const checks = await soft(
+    'photo checks',
+    () => readPhotoChecks(db, tenantId),
+    new Map<string, PhotoCheck>()
+  )
   const site = hostOf(profile?.domain ?? '')
   const privacyUrl = withPrivacy
     ? await soft(
@@ -496,7 +502,8 @@ export async function readBrandInputs(
     })),
     photos: photos.map((p) => ({
       url: p.url,
-      kind: p.kind === 'product' ? 'product' : 'lifestyle'
+      kind: p.kind === 'product' ? 'product' : 'lifestyle',
+      check: checks.get(p.url) ?? null
     })),
     codes: offers.codes,
     maxDiscountPercent: offers.maxDiscountPercent,
@@ -507,4 +514,38 @@ export async function readBrandInputs(
     listsAreSample: lists.sample,
     listsError: lists.error ?? null
   }
+}
+
+/**
+ * POP-FIX-105: the finished one-time checks of this workspace's photos, by
+ * address. Unchecked photos are absent, and a popup never uses them.
+ */
+export async function readPhotoChecks(
+  db: Db,
+  tenantId: string
+): Promise<Map<string, PhotoCheck>> {
+  const { data, error } = await untyped(db)
+    .from('brand_photo_checks')
+    .select(
+      'url,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y'
+    )
+    .eq('tenant_id', tenantId)
+    .eq('status', 'done')
+    .limit(2000)
+  if (error) throw new Error(error.message ?? 'photo checks')
+  const out = new Map<string, PhotoCheck>()
+  for (const row of (data ?? []) as Record<string, unknown>[]) {
+    const check = photoCheckSchema.safeParse({
+      hasText: row.has_text,
+      textCoverage: Number(row.text_coverage),
+      type: row.photo_type,
+      hasBadgesOrArrows: row.has_badges_or_arrows,
+      hasWatermark: row.has_watermark,
+      focalX: Number(row.focal_x),
+      focalY: Number(row.focal_y)
+    })
+    if (check.success && typeof row.url === 'string')
+      out.set(row.url, check.data)
+  }
+  return out
 }

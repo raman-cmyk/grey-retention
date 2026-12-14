@@ -118,6 +118,8 @@ export type PopupContent = {
   success?: { showCode: boolean }
   /** Snapshot of known website/owner design rules, never unknown defaults. */
   design?: SiteTokens
+  /** Where a crop keeps the picture's subject (percent), for this picture only. */
+  imageFocus?: { url: string; x: number; y: number }
 }
 
 const questionSchema = z.object({
@@ -311,6 +313,14 @@ export function parseContent(input: unknown): {
   const asked = parseQuestions(o.questions)
   problems.push(...asked.problems)
   const success = z.object({ showCode: z.boolean() }).safeParse(o.success)
+  const focus = z
+    .object({
+      url: z.string().max(1000),
+      x: z.number().int().min(0).max(100),
+      y: z.number().int().min(0).max(100)
+    })
+    .strict()
+    .safeParse(o.imageFocus)
   if (o.success !== undefined && !success.success)
     problems.push({
       field: 'success',
@@ -328,6 +338,9 @@ export function parseContent(input: unknown): {
       fontFaces,
       questions: asked.questions,
       ...(success.success ? { success: success.data } : {}),
+      ...(focus.success && safeImageUrl(focus.data.url)
+        ? { imageFocus: focus.data }
+        : {}),
       ...(o.design && typeof o.design === 'object' && !Array.isArray(o.design)
         ? { design: clampTokens(o.design as Record<string, unknown>) }
         : {})

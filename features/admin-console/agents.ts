@@ -2,6 +2,7 @@ import 'server-only'
 import { popupOptimizationAgent } from '@/features/popups/optimization-agent'
 import { popupDisplayAgent } from '@/features/popups/display-agent'
 import { popupEditorAgent } from '@/features/popups/edit-agent'
+import { photoCheckAgent } from '@/features/popups/photo-check'
 import type { AiPurpose } from '@/lib/providers/gemini-pricing'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import { contentLockerAgent } from '@/features/email-build/content'
@@ -152,6 +153,12 @@ const entries: AgentEntry[] = [
     'Popup editor',
     'Edits the selected popup step using brand memory; returns an undoable draft, never publishes.',
     'Ask GROS chat'
+  ),
+  from(
+    d(photoCheckAgent),
+    'Photo check',
+    'Checks each brand photo once for words, badges, arrows and watermarks, and where its subject is, so popups only use clean photos.',
+    'Learning the brand'
   ),
   from(
     d(siteReader),

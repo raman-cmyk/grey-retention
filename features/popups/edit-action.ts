@@ -14,7 +14,8 @@ import {
 } from '@/features/agents/supabase-stores'
 import { readPhotoLibrary } from '@/features/onboarding/photo-library'
 import { brandFonts } from '@/features/onboarding/brand-fonts'
-import { readBrandPopup, readBrandInputs } from './data'
+import { readBrandPopup, readBrandInputs, readPhotoChecks } from './data'
+import { cleanPhotos } from './photo-check'
 import { parseContent, type PopupContent } from './content'
 import { applyPopupEdit, popupEditorAgent } from './edit-agent'
 import { popupDisplayAgent, displayOnlyPatch } from './display-agent'
@@ -80,11 +81,21 @@ export async function editPopup(input: {
       error:
         'AI editing is not connected. Use the text, photo and setup tools in chat.'
     }
-  const [brand, photos, fonts] = await Promise.all([
+  const [brand, library, fonts, checks] = await Promise.all([
     readBrandInputs(db, context.tenantId, context),
     readPhotoLibrary(db, context.tenantId).catch(() => []),
-    brandFonts(db, context.tenantId).catch(() => [])
+    brandFonts(db, context.tenantId).catch(() => []),
+    readPhotoChecks(db, context.tenantId).catch(() => new Map())
   ])
+  // The AI may only pick photos with no words on them (POP-FIX-105).
+  const photos = cleanPhotos(
+    library.map((p) => ({
+      url: p.url,
+      kind:
+        p.kind === 'product' ? ('product' as const) : ('lifestyle' as const),
+      check: checks.get(p.url) ?? null
+    }))
+  )
   const assets = {
     photos: [
       ...new Set(

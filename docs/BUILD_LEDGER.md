@@ -154,6 +154,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | POP-FIX-102    | Claude Code | review      | Code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup. |
 | POP-FIX-103    | Claude Code | review      | Library cards and full preview use the same builder as Your popups, filled with the brand's look (sample store for gaps), whole-popup thumbnails.                 |
 | POP-FIX-104    | Claude Code | review      | Game popups fit their box at 1440×900, 960×640 and 375×667 before and after the reveal; one popup height across steps (shared shell + reviewed runtime).          |
+| POP-FIX-105    | Claude Code | review      | One-time photo check (text, type, badges, watermark, focal point) with backfill; popups only use photos with no text and crop around the subject.                 |
 | POP-TEASER-005 | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks.                                   |
 | POP-STUDIO-004 | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.                                           |
 | POP-STUDIO-003 | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.                                              |

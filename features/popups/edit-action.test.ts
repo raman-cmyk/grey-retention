@@ -21,7 +21,11 @@ vi.mock('@/features/ai/setup', () => ({
   cappedAiEnv: vi.fn()
 }))
 vi.mock('@/features/agents/runtime', () => ({ runAgent: m.run }))
-vi.mock('./data', () => ({ readBrandPopup: m.read, readBrandInputs: m.brand }))
+vi.mock('./data', () => ({
+  readBrandPopup: m.read,
+  readBrandInputs: m.brand,
+  readPhotoChecks: async () => new Map()
+}))
 vi.mock('@/features/onboarding/photo-library', () => ({
   readPhotoLibrary: async () => []
 }))

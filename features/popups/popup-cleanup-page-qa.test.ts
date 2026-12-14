@@ -17,6 +17,7 @@ vi.mock('./data', () => ({
   readVersion: mocks.version,
   approvedCodes: vi.fn(),
   readBrandPopup: vi.fn(),
+  readPhotoChecks: vi.fn(async () => new Map()),
   readPopupAnswers: vi.fn()
 }))
 import { compileTemplate } from './compile'

@@ -47,7 +47,21 @@ const brand: BrandInputs = {
       ]
     }
   ],
-  photos: [{ url: 'https://cdn.example.com/walk.jpg', kind: 'lifestyle' }],
+  photos: [
+    {
+      url: 'https://cdn.example.com/walk.jpg',
+      kind: 'lifestyle',
+      check: {
+        hasText: false,
+        textCoverage: 0,
+        type: 'lifestyle',
+        hasBadgesOrArrows: false,
+        hasWatermark: false,
+        focalX: 0.5,
+        focalY: 0.4
+      }
+    }
+  ],
   codes: [
     { id: '00000000-0000-4000-8000-00000000c020', code: 'HELLO20', percent: 20 }
   ],

@@ -51,6 +51,15 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/popups/edit-agent.ts',
     'features/popups/edit-action.ts'
   ),
+  'photo-check': guide(
+    'Once for each new brand photo (catalog pictures and website photos) and once for every existing photo, in the scheduled sweep.',
+    ['One brand photo (the picture only)'],
+    'Text present and coverage, photo type, badges/arrows, watermark and a focal point, stored once per photo.',
+    'The picture is data. The cheapest vision tier (label) runs through the versioned agent runtime and budget ledger; without a vision model the sample rule answers. Code decides which photos a popup may use: only checked photos with no text, lifestyle first, then product, else none.',
+    'features/popups/photo-check.ts',
+    'features/popups/photo-check-worker.ts',
+    'features/popups/brand-values.ts'
+  ),
   'site-reader': guide(
     'During brand setup and a website refresh.',
     ['Website page extracts', 'Store URL and detected products'],

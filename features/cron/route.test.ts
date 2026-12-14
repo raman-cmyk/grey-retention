@@ -33,6 +33,14 @@ const notices = vi.hoisted(() => ({
   sendNoticeEmails: vi.fn(async () => ({ sent: 3 }))
 }))
 vi.mock('@/features/notifications/email', () => notices)
+const photos = vi.hoisted(() => ({
+  runPhotoChecks: vi.fn(async () => ({
+    checked: 2,
+    failed: 0,
+    mode: 'sample'
+  }))
+}))
+vi.mock('@/features/popups/photo-check-worker', () => photos)
 
 import { GET } from '@/app/api/internal/jobs/route'
 
@@ -187,6 +195,7 @@ describe('GET /api/internal/jobs (scheduled sweep)', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       live: false,
+      photos: { checked: 2, failed: 0, mode: 'sample' },
       tenants: 2,
       processed: 3,
       failed: 0,

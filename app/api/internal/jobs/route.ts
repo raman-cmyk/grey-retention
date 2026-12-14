@@ -17,6 +17,7 @@ import { runEmailBuilds } from '@/features/email-build/worker'
 import { draftPusherFor } from '@/features/klaviyo-push/live'
 import { sendNoticeEmails } from '@/features/notifications/email'
 import { notificationMailer } from '@/lib/providers/notification-email'
+import { runPhotoChecks } from '@/features/popups/photo-check-worker'
 
 /** Time the sweep gives to plan steps before the workspace jobs. */
 const planBudgetMs = 5_000
@@ -75,6 +76,12 @@ export async function GET(request: NextRequest) {
   // GROS-INS-002: brands workspaces asked to follow, handed to Grey Observer
   // (at most 8 s; counts only in the answer).
   const requests = await runObserverRequests(db)
+  // POP-FIX-105: the one-time photo checks, a few photos, at most 6 s. The
+  // sample rule without a vision model (the default); never throws.
+  const photos = await runPhotoChecks(db).catch(() => ({
+    state: 'failed' as const,
+    code: 'photo_check_error'
+  }))
   // "Plan next 15 days" steps (STR-003 part 2): the code-only path (no AI
   // call, nothing metered), at most 5 s of this sweep; a failure stays
   // queued for the next run.
@@ -121,6 +128,7 @@ export async function GET(request: NextRequest) {
         error: 'Scheduled jobs run only with sample providers in this build.',
         inbox,
         requests,
+        photos,
         plans,
         emails
       },
@@ -147,6 +155,7 @@ export async function GET(request: NextRequest) {
         skipped: 'out_of_time',
         inbox,
         requests,
+        photos,
         plans,
         emails,
         notices
@@ -165,7 +174,7 @@ export async function GET(request: NextRequest) {
     })
     logger.info('Scheduled job run finished', run)
     return NextResponse.json(
-      { live: false, ...run, inbox, requests, plans, emails, notices },
+      { live: false, ...run, inbox, requests, photos, plans, emails, notices },
       { headers: noStore }
     )
   } catch (error) {

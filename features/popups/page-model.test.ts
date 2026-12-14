@@ -27,6 +27,7 @@ vi.mock('./data', () => ({
   readBrandInputs: reads.inputs,
   approvedCodes: reads.codes,
   readBrandPopup: reads.popup,
+  readPhotoChecks: async () => new Map(),
   readPopupAnswers: reads.answers,
   readVersion: reads.version
 }))

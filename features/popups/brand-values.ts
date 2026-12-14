@@ -1,6 +1,7 @@
 import type { Route } from 'next'
 import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
 import type { CompiledTemplate } from './compile'
+import { photoFocus, pickPopupPhoto, type PhotoCheck } from './photo-check'
 import {
   cleanOrigin,
   defaultDisplay,
@@ -36,7 +37,12 @@ export type BrandInputs = {
   logo: string | null
   colors: string[]
   fonts: { family: string; roles: ('heading' | 'body')[]; faces: FontFace[] }[]
-  photos: { url: string; kind: 'product' | 'lifestyle' }[]
+  /** With its one-time check (POP-FIX-105); unchecked photos are never used. */
+  photos: {
+    url: string
+    kind: 'product' | 'lifestyle'
+    check?: PhotoCheck | null
+  }[]
   /** Approved codes: active, unexpired and within the max discount. */
   codes: { id: string; code: string; percent: number }[]
   maxDiscountPercent: number | null
@@ -206,15 +212,16 @@ export function generateContent(
       label: 'Logo',
       fix: { label: 'Add your logo', href: '/brand/assets' }
     })
-  const photo =
-    brand.photos.find((p) => p.kind === 'lifestyle' && safeImageUrl(p.url)) ??
-    brand.photos.find((p) => safeImageUrl(p.url))
+  // Only a checked photo with no words, badges or watermark: a clean
+  // lifestyle photo, else a clean product photo, else none (never a bad one).
+  const photo = pickPopupPhoto(brand.photos.filter((p) => safeImageUrl(p.url)))
+  const focus = photo ? photoFocus(photo.check) : null
   if (photo) set('image', safeImageUrl(photo.url)!, 'photo_library')
   else
     missing.push({
       field: 'image',
-      label: 'A photo from your website or catalog',
-      fix: { label: 'Open Brand', href: '/brand' }
+      label: 'A photo with no words on it',
+      fix: { label: 'Add a photo', href: '/brand' }
     })
 
   // Offer: the most modest approved code; never a new one.
@@ -345,6 +352,9 @@ export function generateContent(
       origins: origin ? [origin] : [],
       fontFaces,
       questions,
+      ...(photo && focus
+        ? { imageFocus: { url: values.image, x: focus.x, y: focus.y } }
+        : {}),
       // The owner's default: the code reaches the visitor by email.
       ...(code ? { success: { showCode: false } } : {}),
       ...(brand.design ? { design: clampTokens(brand.design) } : {})

@@ -4,6 +4,7 @@ import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
 import { asksFirst, prefillPrivacy, type BrandInputs } from './brand-values'
 import { libraryPreview } from './library-preview'
+import { cleanPhotos, photoFocus, type PhotoCheck } from './photo-check'
 import { readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
 import { buildPopup, publishBlockers } from './build'
@@ -12,6 +13,7 @@ import {
   approvedCodes,
   listBrandPopups,
   readPopupAnswers,
+  readPhotoChecks,
   readBrandInputs,
   readBrandPopup,
   readGallery,
@@ -225,14 +227,18 @@ export async function popupEditorPage(
   const client = await db()
   const found = await readBrandPopup(client, context.tenantId, id)
   if (!found || !found.version) return null
-  const [inputs, codes, photos, fonts, origin, answers] = await Promise.all([
-    readBrandInputs(client, context.tenantId, context),
-    approvedCodes(client, context.tenantId),
-    readPhotoLibrary(client, context.tenantId).catch(() => []),
-    brandFonts(client, context.tenantId).catch(() => []),
-    appOrigin(),
-    readPopupAnswers(client, context.tenantId, id)
-  ])
+  const [inputs, codes, photos, fonts, origin, answers, checks] =
+    await Promise.all([
+      readBrandInputs(client, context.tenantId, context),
+      approvedCodes(client, context.tenantId),
+      readPhotoLibrary(client, context.tenantId).catch(() => []),
+      brandFonts(client, context.tenantId).catch(() => []),
+      appOrigin(),
+      readPopupAnswers(client, context.tenantId, id),
+      readPhotoChecks(client, context.tenantId).catch(
+        () => new Map<string, PhotoCheck>()
+      )
+    ])
   const nextContent =
     found.popup.status !== 'archived' &&
     ['owner', 'admin'].includes(context.tenantRole)
@@ -268,7 +274,18 @@ export async function popupEditorPage(
     lists: inputs.lists,
     listsAreSample: inputs.listsAreSample,
     listsError: inputs.listsError,
-    photos: photos.slice(0, 24).map((p) => ({ url: p.url, alt: p.alt ?? '' })),
+    // Only checked photos with no words on them (POP-FIX-105).
+    photos: cleanPhotos(
+      photos.map((p) => ({
+        url: p.url,
+        alt: p.alt ?? '',
+        kind:
+          p.kind === 'product' ? ('product' as const) : ('lifestyle' as const),
+        check: checks.get(p.url) ?? null
+      }))
+    )
+      .slice(0, 24)
+      .map((p) => ({ url: p.url, alt: p.alt, focus: photoFocus(p.check) })),
     fonts: fonts.map((f) => ({
       family: f.family,
       faces: f.faces.map((x) => ({

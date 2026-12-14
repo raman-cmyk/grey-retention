@@ -49,6 +49,8 @@ export type RenderOptions = {
   showCode?: boolean
   /** The success step's close button (default "Close"). */
   doneLabel?: string
+  /** Keep the picture's subject in view when it is cropped (percent). */
+  imageFocus?: { x: number; y: number } | null
   /** Previews are labelled outside the popup, never inside its design. */
   mode: 'preview' | 'live'
 }
@@ -277,7 +279,11 @@ ${questionProgressStyles}
   .gros-root *, .gros-root *::before, .gros-root *::after { transition-duration: 0.01ms !important; transition-delay: 0s !important; animation: none !important; scroll-behavior: auto !important; }
 }
 ${template.css}
-${brandDesignStyles(values, options.design)}`
+${brandDesignStyles(values, options.design)}${
+    options.imageFocus
+      ? `\n.gros-root .gros-image, .gros-root img[data-gros-image="image"] { object-position: ${Math.round(options.imageFocus.x)}% ${Math.round(options.imageFocus.y)}%; }`
+      : ''
+  }`
 }
 
 /** The whole frame document. */

@@ -36,8 +36,32 @@ const fieldCo: BrandInputs = {
     { family: 'Inter', roles: ['body'], faces: [] }
   ],
   photos: [
-    { url: 'https://cdn.example.com/field/shirt.jpg', kind: 'product' },
-    { url: 'https://cdn.example.com/field/walk.jpg', kind: 'lifestyle' }
+    {
+      url: 'https://cdn.example.com/field/shirt.jpg',
+      kind: 'product',
+      check: {
+        hasText: false,
+        textCoverage: 0,
+        type: 'product',
+        hasBadgesOrArrows: false,
+        hasWatermark: false,
+        focalX: 0.5,
+        focalY: 0.5
+      }
+    },
+    {
+      url: 'https://cdn.example.com/field/walk.jpg',
+      kind: 'lifestyle',
+      check: {
+        hasText: false,
+        textCoverage: 0,
+        type: 'lifestyle',
+        hasBadgesOrArrows: false,
+        hasWatermark: false,
+        focalX: 0.5,
+        focalY: 0.4
+      }
+    }
   ],
   codes: [
     {
