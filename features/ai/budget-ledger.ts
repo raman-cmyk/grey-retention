@@ -97,16 +97,6 @@ export class InMemoryBudgetLedger implements BudgetLedger {
     if (input.budgetGroup) {
       if (!input.tenantId || !validGroup(input.budgetGroup))
         return { ok: false as const, code: 'ledger_unavailable' as const }
-      let groupSpent = 0
-      for (const reservation of this.reservations.values())
-        if (
-          reservation.tenantId === input.tenantId &&
-          reservation.budgetGroup?.id.toLowerCase() ===
-            input.budgetGroup.id.toLowerCase()
-        )
-          groupSpent += reservation.actualMicro ?? reservation.estimateMicro
-      if (groupSpent + input.estimateMicro > 1_000_000)
-        return { ok: false as const, code: 'cap_reached' as const }
     }
     this.reservations.set(id, {
       tenantId: input.tenantId,
