@@ -154,6 +154,9 @@ for (const size of sizes) {
           '*'
         )
       }, step)
+    // Play first, so the reveal lock of the hidden game is switched on.
+    const cards = page.locator('[data-gros-card]')
+    for (const i of [0, 4, 8]) await cards.nth(i).click()
     const game = await height()
     for (const step of ['signup', 'success', 'game']) {
       await go(step)
@@ -162,6 +165,23 @@ for (const size of sizes) {
         step
       )
       expect(Math.abs((await height()) - game), step).toBeLessThanOrEqual(1)
+      if (step === 'signup') {
+        // Nothing from the hidden game step covers the sign-up form.
+        const free = await page.evaluate(() =>
+          ['#gros-email', '.gros-submit'].every((selector) => {
+            const el = document.querySelector<HTMLElement>(selector)!
+            const r = el.getBoundingClientRect()
+            return (
+              document.elementFromPoint(
+                r.left + r.width / 2,
+                r.top + r.height / 2
+              ) === el
+            )
+          })
+        )
+        expect(free, 'the sign-up form takes clicks').toBe(true)
+        await page.getByRole('button', { name: 'Sign me up' }).click()
+      }
     }
   })
 }
