@@ -8,9 +8,12 @@ const worker = vi.hoisted(() => ({
     checked: 7,
     failed: 1,
     mode: 'model'
-  }))
+  })),
+  photoChecker: vi.fn(() => null)
 }))
 vi.mock('@/features/popups/photo-check-worker', () => worker)
+const galleries = vi.hoisted(() => ({ queueGalleries: vi.fn(async () => 2) }))
+vi.mock('@/features/photo-tags/galleries', () => galleries)
 
 import { GET } from '@/app/api/internal/photo-checks/route'
 
@@ -43,12 +46,15 @@ describe('GET /api/internal/photo-checks', () => {
     const response = await call(`Bearer ${secret}`)
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
-      photos: { checked: 7, failed: 1, mode: 'model' }
+      photos: { checked: 7, failed: 1, mode: 'model' },
+      galleries: 2
     })
     const [, options] = worker.runPhotoChecks.mock.calls[0] as unknown as [
       unknown,
-      { deadline: number }
+      { deadline: number; details: boolean }
     ]
+    // PHOTO-TAG-002: older checks get their design details with time left.
+    expect(options.details).toBe(true)
     expect(options.deadline - before).toBeGreaterThanOrEqual(99_000)
     expect(options.deadline - Date.now()).toBeLessThanOrEqual(100_000)
   })

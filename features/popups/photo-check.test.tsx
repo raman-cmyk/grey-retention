@@ -267,6 +267,76 @@ describe('the photo check worker', () => {
   })
   const far = () => Date.now() + 60_000
 
+  it('PHOTO-TAG-002: with time left, gives older checks their design details, and never uses a try on a budget wait', async () => {
+    const calls: Call[] = []
+    const details = [
+      row('https://cdn.example.com/old.jpg'),
+      {
+        ...row('https://cdn.example.com/capped.jpg'),
+        tenant_id: '00000000-0000-4000-8000-000000000102'
+      }
+    ]
+    const db = {
+      rpc: async (fn: string, args?: Record<string, unknown>) => {
+        calls.push({ fn, args })
+        if (fn === 'claim_photo_checks') return { data: [], error: null }
+        if (fn === 'claim_photo_details')
+          return {
+            data: details.splice(0, Number(args?.max_rows ?? 1)),
+            error: null
+          }
+        return { data: null, error: null }
+      }
+    }
+    const look = {
+      ...check(),
+      kind: 'packshot' as const,
+      people: false,
+      plainBackground: true,
+      cropSafe: true,
+      about: 'A jar on white',
+      width: 800,
+      height: 800
+    }
+    const run = await runPhotoChecks(db as never, {
+      deadline: far(),
+      concurrency: 1,
+      details: true,
+      checker: {
+        mode: 'model',
+        check: async ({ url }) =>
+          url.endsWith('old.jpg')
+            ? { ok: true, check: look, by: 'model', model: 'test-model' }
+            : {
+                ok: false,
+                code: 'ai_cap_reached',
+                wait: { scope: 'tenant', delaySeconds: 3600 }
+              }
+      }
+    })
+    expect(run).toEqual({
+      checked: 0,
+      failed: 0,
+      deferred: 1,
+      mode: 'model',
+      detailed: 1
+    })
+    const finish = calls.find((c) => c.fn === 'finish_photo_detail')!
+    expect(finish.args).toMatchObject({
+      address: 'https://cdn.example.com/old.jpg',
+      result: {
+        kind: 'packshot',
+        cropSafe: true,
+        width: 800,
+        checkedBy: 'model'
+      }
+    })
+    expect(calls.find((c) => c.fn === 'end_photo_detail')!.args).toMatchObject({
+      address: 'https://cdn.example.com/capped.jpg',
+      used: false
+    })
+  })
+
   it('stores each claimed check once and gives back a failed try', async () => {
     const { db, calls } = fakeDb([
       row('https://cdn.example.com/walk.jpg'),
@@ -593,7 +663,15 @@ describe('the photo check worker', () => {
     const fetcher: ImageFetcher = {
       fetch: async () => ({ ok: true, bytes: jpeg })
     }
-    const answer = check({ type: 'product', focalX: 0.2 })
+    // PHOTO-TAG-002: one look also answers the email designer's questions.
+    const answer = {
+      ...check({ type: 'product', focalX: 0.2 }),
+      kind: 'packshot',
+      people: false,
+      plainBackground: true,
+      cropSafe: false,
+      about: 'A jar on a white background'
+    }
     const seen: { purpose?: string; images?: number } = {}
     const checker = modelChecker({
       fetcher,
