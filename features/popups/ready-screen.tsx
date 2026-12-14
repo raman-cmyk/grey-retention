@@ -724,7 +724,7 @@ export function FitCheck({
           ref={(n) => {
             frames.current[d] = n
           }}
-          title={`Fit check on a ${d}`}
+          title={`Fit check (${d} size)`}
           sandbox={frameSandbox}
           referrerPolicy="no-referrer"
           srcDoc={view.document}

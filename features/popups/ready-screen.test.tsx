@@ -355,7 +355,7 @@ describe('Fits desktop and phone', () => {
     vi.useFakeTimers()
     const results: unknown[] = []
     render(<FitCheck view={view()} onResult={(r) => results.push(r)} />)
-    const [desktop, phone] = screen.getAllByTitle(/Fit check on a/, {
+    const [desktop, phone] = screen.getAllByTitle(/^Fit check \(/, {
       exact: false
     }) as HTMLIFrameElement[]
     expect(desktop!.style.width).toBe('1440px')
@@ -382,7 +382,7 @@ describe('Fits desktop and phone', () => {
     vi.useFakeTimers()
     const results: unknown[] = []
     render(<FitCheck view={view()} onResult={(r) => results.push(r)} />)
-    const [desktop] = screen.getAllByTitle(/Fit check on a/, {
+    const [desktop] = screen.getAllByTitle(/^Fit check \(/, {
       exact: false
     }) as HTMLIFrameElement[]
     frameEvent(desktop!, { type: 'ready' })
