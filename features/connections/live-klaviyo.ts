@@ -51,6 +51,7 @@ const areaOf: Record<KlaviyoScope, string> = {
   'lists:read': 'Lists',
   'metrics:read': 'Metrics',
   'profiles:read': 'Profiles',
+  'profiles:write': 'Profiles',
   'segments:read': 'Segments',
   'segments:write': 'Segments',
   'templates:read': 'Templates',
@@ -68,12 +69,17 @@ function areas(scopes: readonly KlaviyoScope[]) {
     : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
-/** Areas later steps write to (drafts, the Engaged segment). */
+/**
+ * Areas later steps write to (drafts, the Engaged segment, and the Home
+ * savings segment and its suppression, AUD-HOME-002).
+ */
 const writeLater: KlaviyoScope[] = [
   'campaigns:write',
   'segments:write',
   'templates:write',
-  'images:write'
+  'images:write',
+  'profiles:write',
+  'subscriptions:write'
 ]
 const writeAreas = new Set(writeLater.map((s) => areaOf[s]))
 
@@ -81,7 +87,7 @@ const writeAreas = new Set(writeLater.map((s) => areaOf[s]))
  * How to make a key that works: Klaviyo cannot change an existing key. Each
  * area is named once, with the access it needs now and later.
  */
-const newKeySteps = `Klaviyo cannot change an existing key, so please make a new one. In Klaviyo, open Settings, then API keys, then Create Private API Key. Choose Read Access for ${areas([...requiredScopes.filter((s) => !writeAreas.has(areaOf[s])), 'flows:read'])}. Choose Read/Write Access for ${areas(writeLater)}, so GROS can send emails later. Then paste the new key here.`
+const newKeySteps = `Klaviyo cannot change an existing key, so please make a new one. In Klaviyo, open Settings, then API keys, then Create Private API Key. Choose Read Access for ${areas([...requiredScopes.filter((s) => !writeAreas.has(areaOf[s])), 'flows:read', 'usage:read'])}. Choose Read/Write Access for ${areas(writeLater)}, so GROS can make email drafts and clean up your list later. Then paste the new key here.`
 
 /** What the owner reads when a key cannot be used, in plain words. */
 export function refusalWords(check: KeyCheck): string | null {

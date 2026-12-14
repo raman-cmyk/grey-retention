@@ -8,6 +8,7 @@ import { validTimezone } from '@/lib/brand-time'
 import { getServerEnvironment } from '@/lib/env/server'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
+import type { BillCheck } from './bill-check'
 import { buildInsights } from './insights'
 import { insightsDb } from './insights-db'
 import { sampleCustomerData } from './insights-sample'
@@ -130,8 +131,24 @@ export function sampleView(now: Date): AudiencesView {
   return {
     state: 'ready',
     sample: true,
-    insights: buildInsights(data)!,
+    insights: { ...buildInsights(data)!, bill: sampleBill(now) },
     refreshing: false
+  }
+}
+
+/**
+ * AUD-HOME-002: made-up bill numbers for sample workspaces, said plainly
+ * on Home: 8,240 active profiles on the 10,000 plan, 3,120 never engage.
+ */
+export function sampleBill(now: Date): BillCheck {
+  return {
+    checkedAt: now.toISOString(),
+    active: 8240,
+    planProfiles: 10_000,
+    monthlySends: 41_000,
+    priceable: true,
+    segment: { id: 'SAMPLEseg', people: 3120 },
+    problem: null
   }
 }
 

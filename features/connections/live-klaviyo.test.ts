@@ -78,7 +78,7 @@ describe('refusalWords', () => {
     expect(missing).toMatch(/^This key cannot read Catalogs and Events\. /)
     // A new key needs every area, not only the missing ones.
     expect(missing).toContain(
-      'Choose Read Access for Accounts, Catalogs, Events, Lists, Metrics and Flows. Choose Read/Write Access for Campaigns, Segments, Templates and Images, so GROS can send emails later.'
+      'Choose Read Access for Accounts, Catalogs, Events, Lists, Metrics, Flows and Usage. Choose Read/Write Access for Campaigns, Segments, Templates, Images, Profiles and Subscriptions, so GROS can make email drafts and clean up your list later.'
     )
     expect(missing).toContain('Klaviyo cannot change an existing key')
   })

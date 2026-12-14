@@ -64,31 +64,26 @@ test('AUD-INSIGHTS-001 Audiences asks a new store to connect Klaviyo, then shows
   await expect(page).toHaveURL(/\/settings#klaviyo$/)
   await connectSample(page)
 
-  // The Home card opens the cleanup view directly without presenting sample savings.
+  // AUD-HOME-002: Home works out the saving itself (sample numbers here) and
+  // never suppresses anything in a sample workspace.
   await page.goto('/home')
   const savings = page.getByRole('region', { name: 'Lower your Klaviyo bill' })
+  await expect(savings.getByText('Save $40/month')).toBeVisible()
+  await expect(savings).toContainText('3,120 profiles')
+  await expect(savings).toContainText(
+    'the 5,500-profile plan ($110) instead of 10,000 ($150)'
+  )
+  await expect(savings).toContainText('Sample numbers.')
+  await savings.getByRole('button', { name: 'Review & suppress' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Suppress 3,120 profiles?' })
   await expect(
-    savings.getByText('Preview list cleanup with sample data.')
-  ).toBeVisible()
-  await savings.getByText('Estimate monthly savings', { exact: true }).click()
-  for (const [label, value] of [
-    ['Current active profiles', '8000'],
-    ['Active profiles to suppress', '3000'],
-    ['Expected monthly email sends', '48000'],
-    ['Current email plan / month', '175'],
-    ['Lower email plan / month', '100'],
-    ['Lower plan profile limit', '5000'],
-    ['Lower plan email send limit', '50000']
-  ] as const)
-    await savings.getByLabel(label, { exact: true }).fill(value)
-  await savings.getByRole('button', { name: 'Calculate savings' }).click()
-  await expect(
-    savings.getByRole('status').filter({ hasText: '$75/mo potential savings' })
-  ).toBeVisible()
-  await savings
-    .getByRole('link', { name: 'Preview list cleanup', exact: true })
-    .click()
-  await expect(page).toHaveURL(/\/audiences\?tab=segments&view=cleanup$/)
+    confirm.getByRole('button', { name: 'Suppress 3,120 profiles' })
+  ).toBeDisabled()
+  await confirm.getByRole('button', { name: 'Cancel' }).click()
+  await expect(confirm).toBeHidden()
+
+  // List cleanup on Audiences is still there for the other ideas.
+  await page.goto('/audiences?tab=segments&view=cleanup')
   await expect(
     page.getByRole('button', { name: 'List cleanup', exact: true })
   ).toHaveAttribute('aria-pressed', 'true')

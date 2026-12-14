@@ -10,6 +10,8 @@
  * the page says so; an idea whose data is missing is left out.
  */
 
+import type { BillCheck } from './bill-check'
+
 export type RawOrder = {
   /** Klaviyo's id of the customer (used here only, never stored). */
   profile: string
@@ -48,6 +50,8 @@ export type CustomerData = {
   refunds: RawEvent[] | null
   segments: RawSegment[] | null
   lists: RawList[] | null
+  /** AUD-HOME-002: the Klaviyo bill check, kept as read (not used here). */
+  bill?: BillCheck
 }
 
 export type Bar = { label: string; customers: number }

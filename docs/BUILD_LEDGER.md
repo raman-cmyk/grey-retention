@@ -43,10 +43,11 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 ## Segment campaign workspace
 
-| Task            | Owner | Status | Scope                                                                                              |
-| --------------- | ----- | ------ | -------------------------------------------------------------------------------------------------- |
-| AUD-ACTIONS-002 | Codex | review | Compact segments, audience-aware campaign finding/creation and explicit Klaviyo suppression review |
-| AUD-HOME-001    | Codex | review | Put the Klaviyo list cleanup opportunity on Home and link directly to the review                   |
+| Task            | Owner  | Status | Scope                                                                                                    |
+| --------------- | ------ | ------ | -------------------------------------------------------------------------------------------------------- |
+| AUD-ACTIONS-002 | Codex  | review | Compact segments, audience-aware campaign finding/creation and explicit Klaviyo suppression review       |
+| AUD-HOME-001    | Codex  | review | Put the Klaviyo list cleanup opportunity on Home and link directly to the review                         |
+| AUD-HOME-002    | Claude | review | Home finds never-engaging profiles itself and shows the Klaviyo plan saving; owner-confirmed suppression |
 
 ## Crawled section library
 
@@ -6321,6 +6322,17 @@ AUD-ACTIONS-002 final interaction refinement: removed the extra acknowledgement 
 - Verification: 100 Home and Audiences tests passed, followed by 18 focused tests after adding direct-view coverage. TypeScript, scoped lint, formatting, and whitespace checks passed. Added the Home-to-cleanup journey to the browser suite. The browser suite was not run locally.
 
 AUD-HOME-001 estimate and release follow-up. The owner explicitly asked for a savings calculation and approved pushing and deploying. Home now compares the entered current and lower Klaviyo Profiles & Email prices using integer cents. It checks the lower plan's profile and monthly send caps against projected usage before showing dollar savings. Quotes are based on the owner's plan figures and expected suppressions. The optional fill reads only active profile usage for an owner with a live connected workspace and an existing key that grants `usage:read`. Missing access falls back to manual entry. US/CAD and other supported billing currencies are selected explicitly. No changes to provider write permissions, pricing, profile suppression, or billing.
+
+### 2026-12-15 — AUD-HOME-002 — Automatic Klaviyo bill saving on Home
+
+- Owner request (14 Dec 2026): the Home card must find what to suppress and what it saves by itself ("suppress this segment, it saves X on your invoice"), sit below Ask GROS and the hero, and stay out of the way when there is nothing to save. He approved the spec: GROS builds the segment, shows segment, size, tier change and monthly saving, hides at $0, and suppresses only after his confirmation.
+- The existing insights read (`features/audiences/insights-live.ts`, at most every 12 hours) now also runs `readBillCheck`: Klaviyo's billing meters (`active_profiles` with its plan limit, `email_sends` projected over the period) and GROS's own segment "GROS · Never engages (180 days)", found by exact name or created once. Members: can receive email marketing, got 5+ emails in 180 days, opened 0, clicked 0, ordered 0. Counts only are stored, in `customer_insights.insights.bill`; no migration.
+- `features/home/klaviyo-plan.ts` holds Klaviyo's published US Email plan ladder (250 free to 150,000 profiles, read from klaviyo.com/pricing on 15 Dec 2026) and picks the cheapest tier that fits the remaining profiles and projected sends. Plans that are not on the ladder (contract, Email + SMS, other currency, older price) get no dollar figure. Same tier or nobody to suppress hides the card.
+- Two new Klaviyo writes, owner-approved, each a dedicated client method that builds its own body (`createSavingsSegment`, `suppressSavingsSegment`); both are refused by the write lock like every write (`docs/KLAVIYO_WRITE_LOCK.md` §4–5). Suppression is a server action with no input: owner only, live connection only, the stored segment re-checked in Klaviyo by exact name and finished count right before.
+- Removed the manual savings calculator and the single-meter fill (`savings-calculator.tsx`, `savings-estimate.ts`, `read-billing-count.ts` and tests). Sample workspaces show labelled sample numbers and cannot suppress.
+- Keys need `usage:read`, `segments:write`, `profiles:write` and `subscriptions:write`; GROS's new-key steps now name them, and a missing one shows the owner an "Update Klaviyo key" card instead of a number. No prompt, dependency, schema or AI change.
+- Independent review fixes: the segment is found by name, then sized and its rules checked by id (Klaviyo's segment list cannot return sizes); it is created only from a complete metrics read and excludes every Placed Order source; a segment whose rules were changed in Klaviyo is neither priced nor suppressed; suppression takes the exact count the owner confirmed and refuses if Klaviyo's count differs; the saving starts from the cheaper of the current plan and the tier today's profiles need; another currency, an SMS plan or unknown sends get no dollar figure.
+- Verification: 333 unit tests across Home, Audiences, Connections and the Klaviyo provider, plus the full unit suite and typecheck. Local `next build` cannot fetch Google fonts in this sandbox; the hosted CI build and browser suite decide. Not yet run against a live Klaviyo account; the first live read creates the segment and the card shows "still counting" until Klaviyo finishes.
 
 ### 2026-12-10 — BRAND-FRESH-002 — Weekly brand reads
 
