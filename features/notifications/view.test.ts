@@ -47,6 +47,23 @@ describe('noticeList (PICK-107)', () => {
     expect(unread).toBe(1)
   })
 
+  it('lists a popup that needs attention, linked to its page (POP-AUTO-104)', () => {
+    const { items } = noticeList(
+      [
+        row({
+          kind: 'popup_alert',
+          message: 'Your popup “Spring” isn’t showing on your store.',
+          href: '/popups/00000000-0000-4000-8000-000000000011/ready'
+        })
+      ],
+      'UTC'
+    )
+    expect(items[0]).toMatchObject({
+      kind: 'popup_alert',
+      href: '/popups/00000000-0000-4000-8000-000000000011/ready'
+    })
+  })
+
   it('leaves out other kinds of notice (the old review and budget notices)', () => {
     expect(
       noticeList([row({ kind: 'budget_soft_alert' })], 'UTC').items

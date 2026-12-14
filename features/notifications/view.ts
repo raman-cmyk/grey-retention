@@ -7,7 +7,13 @@ import { formatBrandDateTime } from '@/lib/brand-time'
  * results), one row per person with its own read time; the app only reads
  * them and marks them read.
  */
-export const noticeKinds = ['plan_ready', 'drafts_ready', 'results_in'] as const
+export const noticeKinds = [
+  'plan_ready',
+  'drafts_ready',
+  'results_in',
+  // POP-AUTO-104: a live popup needs attention.
+  'popup_alert'
+] as const
 export type NoticeKind = (typeof noticeKinds)[number]
 
 /** How many notices the list shows (latest change first). */

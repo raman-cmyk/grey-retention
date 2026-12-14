@@ -163,6 +163,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 
 | Task           | Owner       | Status      | Scope                                                                                                                                                             |
 | -------------- | ----------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POP-AUTO-104   | Claude Code | review      | Live monitoring: not showing, views without sign-ups (stop test, put back GROS's change), ended offer (pause), welcome email off; notices.                        |
 | POP-AUTO-103   | Claude Code | review      | Self-optimizing loop: one test at a time, sticky visitor arms, 500 views + 7 days + 95% rule with early stop, promotion as a new revision, owner history.         |
 | POP-AUTO-102   | Claude Code | review      | GROS embed as the only live path, one install line per store with waiting/live states, preflight, draft welcome flow with Turn on, smart display rules.           |
 | POP-AUTO-101   | Claude Code | review      | Auto-setup on "Use this" (best code, main list, name), Ready to go live screen with checklist and fit check, Go live with one live popup per store.               |
@@ -826,6 +827,8 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 ## Global decisions
 
+- POP-AUTO-104 (15 December 2026): new table `popup_alerts` (one open per popup and kind) and service-only RPCs `popup_monitor_signals`, `raise_popup_alert` (posts a notice through `private.post_notice`, event `popup_alert:<alert id>`), `resolve_popup_alerts`, `pause_popup_for_safety`, `revert_popup_revision`. New notice kind `popup_alert` in `noticeKinds` (in-app only; notice emails still cover plans and drafts). `/api/internal/popup-optimizer` runs the monitor before the optimizer and answers `{ popups, monitor }`.
+
 - POP-AUTO-103 (15 December 2026): new tables `popup_tests` and `popup_test_events`; `popup_public_config` and `popup_store_config` also return the running test (`test: {id, challenger}`), and the storefront config answers `test: {id, b: {document, display, teaser}}`; the events and sign-up requests accept `test` and `arm`. New service-only RPCs `start_popup_test`, `record_popup_test_event`, `popup_test_counts`, `finish_popup_test` (promotion is a new published revision with no actor) and member RPC `brand_popup_tests`. New agent `popup-challenger` in the admin prompt library (new stage "Popups"). The scheduled jobs workflow calls `/api/internal/popup-optimizer` after the photo checks.
 
 - POP-AUTO-102 (15 December 2026): the Klaviyo client gains `createWelcomeFlow` (`POST /api/flows`, fixed body) and `setWelcomeFlowLive` (`PATCH /api/flows/{id}`, status live, owner click only), scope `flows:write`; documented in docs/KLAVIYO_WRITE_LOCK.md. New tables `popup_store_embeds` and `popup_welcome_flows` (RLS, members read, writes only through security-definer RPCs). The embed accepts `data-gros-store` and calls `/api/popups/v1/store/<id>/config`; it never shows on cart, checkout or account pages, to a visitor GROS or Klaviyo already knows, and in automatic display waits for exit intent or at least 10 s (desktop) / 8 s (phone). `publishBrandPopup` runs only with `POPUP_KLAVIYO_FORMS=on`. `defaultDisplay.exclude` adds `/account*`. Popup state words no longer mention Klaviyo forms.
@@ -1424,6 +1427,8 @@ Open: `20261215110000_popup_store_embed.sql` (POP-AUTO-102, after POP-AUTO-101's
 
 Open: `20261215120000_popup_tests.sql` (POP-AUTO-103, after POP-AUTO-102's `20261215110000`); renamed at merge to the next number after main's newest (D24).
 
+Open: `20261215130000_popup_monitoring.sql` (POP-AUTO-104, after POP-AUTO-103's `20261215120000`); renamed at merge to the next number after main's newest (D24).
+
 ## Handoff log
 
 ### 2026-12-07 — INS-BRK-001 — Competitor breakdowns on Inspiration
@@ -1600,6 +1605,17 @@ GROS-SPEED-004 release integration: incorporated main’s admin Stores directory
 - Verification run: format, lint, typecheck and unit tests locally (statistics, allowed changes, optimizer decide/promote/stop/start, storefront arms, owner screens); the migration and its functions run on a local Postgres 16 stub schema (start, one at a time, arm counting, promotion as a new revision, finish once, owner read). pgTAP, build and browser journeys in CI.
 - Known issues: nothing runs until the scheduled jobs workflow is enabled and popups are live; headline and button tests need a real AI provider (skipped otherwise). The arm split is 50/50 by the visitor's browser; a visitor who clears storage may see the other arm.
 - Next consumer: POP-AUTO-104 (monitoring pauses a test or reverts when a live popup gets views and no sign-ups).
+
+### 2026-12-15 — POP-AUTO-104 — Live popup monitoring
+
+- Status: review
+- Branch/worktree: claude/pop-auto-104-live-monitoring (stacked on POP-AUTO-103)
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions POP-AUTO-104.
+- Migrations: `20261215130000_popup_monitoring.sql` (+ `supabase/tests/popup_monitoring.test.sql`, 13 assertions).
+- Verification run: format, lint, typecheck and unit tests locally (rules, runner actions, notices list, owner screens); the migration and its functions run on a local Postgres 16 stub schema (signals, raise once, resolve and raise again, revert only GROS's change, pause once). pgTAP, build and browser journeys in CI.
+- Known issues: thresholds (24 hours, 300 views) are safe defaults, not learned per store. The welcome check reads Klaviyo only when it is connected live; otherwise it says nothing. Notice emails do not include popup alerts yet.
+- Next consumer: none.
 
 ## Release checklist
 

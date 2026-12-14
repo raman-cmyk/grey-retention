@@ -57,6 +57,7 @@ const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
     }
   ],
   otherLive: null,
+  alerts: [],
   optimizing: { testing: null, lift: null, history: [] },
   install: {
     snippet:
@@ -337,6 +338,28 @@ describe('how GROS is improving it (POP-AUTO-103)', () => {
     expect(
       screen.queryByRole('region', { name: 'How GROS is improving it' })
     ).toBeNull()
+  })
+})
+
+describe('what needs the owner now (POP-AUTO-104)', () => {
+  it('shows open alerts above the checklist', () => {
+    render(
+      <ReadyScreen
+        view={view({
+          popup: { ...view().popup, status: 'paused', publishedRevision: 2 },
+          alerts: [
+            {
+              kind: 'offer_ended',
+              message:
+                'GROS paused “Spring”: its code WELCOME20 is no longer active or is above your max discount. Add an active code, then go live again.'
+            }
+          ]
+        })}
+      />
+    )
+    const section = screen.getByRole('region', { name: 'Needs your attention' })
+    expect(section).toHaveTextContent('WELCOME20 is no longer active')
+    expect(screen.getByRole('heading', { name: 'Paused' })).toBeVisible()
   })
 })
 

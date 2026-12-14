@@ -204,3 +204,16 @@ Owner goal: "The brand owner should only select the desired popup and it should 
 - **AI**: headline and button words come from the new "Popup test writer" prompt (`popup-challenger`, admin prompt library, stage Popups), through the versioned agent runtime and the metered budget ledger. Photo, timing and teaser tests need no AI.
 - **Runs**: `GET /api/internal/popup-optimizer` from the scheduled jobs workflow (cron secret), up to 40 seconds; every step is one database command that checks the state again, so repeats and overlaps are safe.
 - **Owner sees**: on Popups, "Live · views · sign-ups · sign-up rate · +X% since launch" and "Testing now: <what>, N% done"; on the popup's page, "How GROS is improving it" with the kept, tried and stopped changes.
+
+### POP-AUTO-104 — Live monitoring (in review)
+
+Each scheduled run (`/api/internal/popup-optimizer`, before the optimizer, up to 15 seconds) looks at every live popup. When something is wrong it posts a notice in GROS to the store's team (new notice kind `popup_alert`, linked to the popup's page; also shown there under "Needs your attention" and on the popup's card) and takes the safe action:
+
+| Problem                                                           | Safe action                                                                                        | Notice                                                  |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| No views for 24 hours (live for at least a day)                   | None (only the owner can add the line)                                                             | "isn't showing on your store", with the fix steps       |
+| 300+ views of the live version and no sign-up                     | The running test stops; if the live version is a change GROS made, the version before it goes back | "views but no sign-ups" (and what GROS did)             |
+| Its code is no longer approved (ended, or above the max discount) | The popup is paused (and its test stopped), so it never promises a code that does not work         | "GROS paused …: add an active code, then go live again" |
+| The welcome email that sends the code is not on                   | None (only the owner turns it on, decision 2)                                                      | "the welcome email … is not on"                         |
+
+One open alert per popup and problem: it is not raised again until the problem clears and comes back. Every action is a service-only database command that checks the state again (a revert only for a version a GROS test promoted from, at the revision right after it).

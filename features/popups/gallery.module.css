@@ -203,3 +203,9 @@
   font-size: 13px;
   color: #606b59;
 }
+
+.alert {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--signal-ink);
+}

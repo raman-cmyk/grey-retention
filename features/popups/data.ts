@@ -649,3 +649,32 @@ export async function readPopupTests(
   }
   return out
 }
+
+/** POP-AUTO-104: a live popup's open alert, as the owner reads it. */
+export type PopupAlert = { popupId: string; kind: string; message: string }
+
+/** The store's open popup alerts, newest first (members; never throws). */
+export async function readPopupAlerts(
+  db: Db,
+  tenantId: string,
+  popupId?: string
+): Promise<PopupAlert[]> {
+  let query = untyped(db)
+    .from('popup_alerts')
+    .select('popup_id,kind,message,created_at')
+    .eq('tenant_id', tenantId)
+    .eq('open', true)
+  if (popupId) query = query.eq('popup_id', popupId)
+  const { data, error } = await query
+    .order('created_at', { ascending: false })
+    .limit(50)
+  if (error) {
+    logger.warn('popups.alerts_unavailable', { code: error.code })
+    return []
+  }
+  return (data ?? []).map((r) => ({
+    popupId: String(r.popup_id),
+    kind: String(r.kind),
+    message: String(r.message)
+  }))
+}

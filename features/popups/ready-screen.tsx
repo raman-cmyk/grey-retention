@@ -165,6 +165,19 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
           <FitCheck view={view} onResult={setFit} />
         </section>
         <aside className={styles.side} aria-label="Go live">
+          {view.alerts.length ? (
+            <section aria-labelledby="alerts-title" className={styles.alerts}>
+              <h2 id="alerts-title">Needs your attention</h2>
+              <ul>
+                {view.alerts.map((a) => (
+                  <li key={a.kind}>
+                    <CircleAlert size={16} aria-hidden="true" />
+                    {a.message}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <ul aria-label="What GROS set up" className={styles.checklist}>
             {items.map((item) => (
               <li key={item.id} data-state={item.state}>

@@ -128,4 +128,28 @@ describe('POP-001 the popup rows', () => {
     expect(card).toHaveTextContent('+12% since launch')
     expect(card).toHaveTextContent('Testing now: Headline, 40% done')
   })
+
+  it('shows what needs the owner instead of the test (POP-AUTO-104)', () => {
+    render(
+      <PopupsScreen
+        popups={[
+          {
+            id: 'live-popup',
+            name: 'Live popup',
+            state: 'Off: your website does not show it',
+            style: 'Welcome v1',
+            counts: 'No visits recorded yet',
+            testing: 'Testing now: Headline, 40% done',
+            alert:
+              'GROS paused “Live popup”: its code WELCOME20 is no longer active.'
+          }
+        ]}
+        gallery={[]}
+        canEdit
+      />
+    )
+    const card = screen.getByRole('link', { name: /Live popup/ })
+    expect(card).toHaveTextContent('WELCOME20 is no longer active')
+    expect(card).not.toHaveTextContent('Testing now')
+  })
 })
