@@ -1,5 +1,15 @@
 # Grey Retention MVP — Build Ledger
 
+## Marketing website
+
+| Task     | Owner       | Status | Scope                                                                                                                         |
+| -------- | ----------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| SITE-001 | Claude Code | review | Owner-approved GROS marketing website as static files on the home page; Log in and Get early access open the app's own pages. |
+
+See [handoffs/SITE-001.md](handoffs/SITE-001.md).
+
+Global decisions (SITE-001): `next.config.ts` gains `beforeFiles` rewrites (`/` → `/index.html` and five short addresses) and exports `marketingPages`; `.prettierignore` and `eslint.config.mjs` ignore `public/`. The content security policy is unchanged (the font is self-hosted).
+
 ## Photo tags and design quality
 
 | Task          | Owner       | Status | Scope                                                                                                                                                                               |
