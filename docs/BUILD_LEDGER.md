@@ -1,10 +1,21 @@
 # Grey Retention MVP — Build Ledger
 
+## Marketing website
+
+| Task     | Owner       | Status | Scope                                                                                                                         |
+| -------- | ----------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| SITE-001 | Claude Code | review | Owner-approved GROS marketing website as static files on the home page; Log in and Get early access open the app's own pages. |
+
+See [handoffs/SITE-001.md](handoffs/SITE-001.md).
+
+Global decisions (SITE-001): `next.config.ts` gains `beforeFiles` rewrites (`/` → `/index.html` and five short addresses) and exports `marketingPages`; `.prettierignore` and `eslint.config.mjs` ignore `public/`. The content security policy is unchanged (the font is self-hosted).
+
 ## Photo tags and design quality
 
 | Task          | Owner       | Status | Scope                                                                                                                                                                               |
 | ------------- | ----------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PHOTO-TAG-001 | Claude Code | review | Tag every brand photo at onboarding, Brand page photo check, crop-safe photo picking with cut-outs in the reference clone, phone-only design inspector, admin-chosen design models. |
+| PHOTO-TAG-002 | Claude Code | review | Merge the email photo tags into the popup photo check: one look per photo, design details, product galleries, second look for older checks.                                         |
 
 See [handoffs/PHOTO-TAG-001.md](handoffs/PHOTO-TAG-001.md).
 

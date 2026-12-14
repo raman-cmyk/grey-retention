@@ -1,17 +1,19 @@
 begin;
 select no_plan();
 
--- PHOTO-TAG-001: photo tags, design models and the design allowance.
+-- PHOTO-TAG-001: design models and the design allowance (the photo tags
+-- moved into brand_photo_checks in PHOTO-TAG-002).
 -- Workspace 101: owner ...01; workspace 102: owner ...04; super admin ...02.
 
 select ok(not bool_or(has_function_privilege(r, f, 'execute')),'browser roles cannot queue, claim, record or release photo tags')
   from unnest(array['anon','authenticated']) r,
        unnest(array['public.queue_brand_photo_tags(uuid,jsonb)','public.claim_brand_photo_tags(integer,uuid,uuid[])',
                     'public.record_brand_photo_tags(uuid,jsonb)','public.release_brand_photo_tags(uuid)']) f;
-select ok(bool_and(has_function_privilege('service_role', f, 'execute')),'jobs can')
+-- PHOTO-TAG-002: this pipeline is retired; brand_photo_checks is the one photo check.
+select ok(not bool_or(has_function_privilege('service_role', f, 'execute')),'nobody runs the retired photo tag commands')
   from unnest(array['public.queue_brand_photo_tags(uuid,jsonb)','public.claim_brand_photo_tags(integer,uuid,uuid[])',
                     'public.record_brand_photo_tags(uuid,jsonb)','public.release_brand_photo_tags(uuid)']) f;
-select ok(not bool_or(has_table_privilege(r, 'public.brand_photo_tags', p)),'nobody writes photo tags but the commands')
+select ok(not bool_or(has_table_privilege(r, 'public.brand_photo_tags', p)),'nobody writes the retired photo tags table')
   from unnest(array['anon','authenticated','service_role']) r, unnest(array['insert','update','delete','truncate']) p;
 select ok(not bool_or(has_table_privilege(r, t, 'select')),'members cannot read the model settings directly')
   from unnest(array['anon','authenticated']) r, unnest(array['public.ai_step_models','public.ai_design_settings']) t;
@@ -20,71 +22,9 @@ select ok(not bool_or(has_function_privilege(r, f, 'execute')),'jobs cannot chan
        unnest(array['public.admin_set_ai_step_model(text,text,text,text)','public.admin_set_design_allowance(bigint,text)']) f;
 select is((select design_allowance_micro from public.ai_design_settings where id),3000000::bigint,'a design may spend $3 by default');
 
-select set_config('request.jwt.claims','{"role":"service_role"}',true);
-set local role service_role;
-
-select throws_ok($$select public.queue_brand_photo_tags(gen_random_uuid(),'[]')$$,'22023','Workspace not found','a real workspace');
-select throws_ok($$select public.queue_brand_photo_tags('00000000-0000-4000-8000-000000000101','[{"url":"http://cdn.shop.example/a.jpg","key":"cdn.shop.example/a.jpg"}]')$$,
-  '22023','A photo to tag is an https address','https photos only');
-select is(public.queue_brand_photo_tags('00000000-0000-4000-8000-000000000101',
-  '[{"url":"https://cdn.shop.example/a.jpg","key":"cdn.shop.example/a.jpg","source":"catalog","product":"00000000-0000-4000-8000-000000000301"},
-    {"url":"https://cdn.shop.example/b.jpg","key":"cdn.shop.example/b.jpg","source":"gallery","position":1,"product":"00000000-0000-4000-8000-000000000302"},
-    {"url":"https://cdn.shop.example/c.jpg","key":"cdn.shop.example/c.jpg","source":"site","position":2}]'),3,'three photos are queued');
-select is(public.queue_brand_photo_tags('00000000-0000-4000-8000-000000000101',
-  '[{"url":"https://cdn.shop.example/a_800x.jpg","key":"cdn.shop.example/a.jpg","source":"catalog"}]'),0,'the same photo is queued once');
-select is((select count(*)::int from public.brand_photo_tags where product_id='00000000-0000-4000-8000-000000000302'),0,
-  'another workspace''s product is never linked');
-
--- Claim, record, release.
-select set_config('test.claim',(select claim::text from public.claim_brand_photo_tags(2) limit 1),true);
-select is((select count(*)::int from public.brand_photo_tags where claim=current_setting('test.claim')::uuid and state='tagging'),2,'two photos are claimed together');
-select throws_ok($$select public.claim_brand_photo_tags(9)$$,'22023','Claim 1 to 8 photos','a few at a time');
-select is(public.record_brand_photo_tags(current_setting('test.claim')::uuid,
-  (select jsonb_agg(jsonb_build_object('id',id,'kind','infographic','text','large','people',false,'plain',true,'crop_safe',false,
-     'width',1000,'height',1000,'about','A jar with printed labels','model','gemini-3.5-flash-lite'))
-   from public.brand_photo_tags where claim=current_setting('test.claim')::uuid)),2,'both answers are recorded');
-select is((select string_agg(state || ':' || kind || ':' || text_amount || ':' || crop_safe, ',') from public.brand_photo_tags where state='tagged'),
-  'tagged:infographic:large:false,tagged:infographic:large:false','with their tags');
-select is(public.record_brand_photo_tags(gen_random_uuid(),'[{"id":"00000000-0000-4000-8000-000000000999","kind":"moon"}]'),0,'an unknown claim records nothing');
-select set_config('test.claim2',(select claim::text from public.claim_brand_photo_tags(8) limit 1),true);
-select is(public.release_brand_photo_tags(current_setting('test.claim2')::uuid),1,'a claim can be put back');
-select is((select state || ':' || attempts from public.brand_photo_tags where url_key='cdn.shop.example/c.jpg'),'queued:0','without using a try');
-select set_config('test.claim3',(select claim::text from public.claim_brand_photo_tags(8) limit 1),true);
-select throws_ok(format($$select public.record_brand_photo_tags(%L,'[{"id":"%s","kind":"moon","text":"none","people":false,"plain":true,"crop_safe":true}]')$$,
-  current_setting('test.claim3'),(select id from public.brand_photo_tags where url_key='cdn.shop.example/c.jpg')),'23514',null,'only known kinds are recorded');
-select is(public.record_brand_photo_tags(current_setting('test.claim3')::uuid,
-  jsonb_build_array(jsonb_build_object('id',(select id from public.brand_photo_tags where url_key='cdn.shop.example/c.jpg'),'failure','fetch_failed'))),1,'a failure is recorded');
-select is((select state || ':' || failure from public.brand_photo_tags where url_key='cdn.shop.example/c.jpg'),'failed:fetch_failed','as failed');
-select is((select count(*)::int from public.claim_brand_photo_tags(8)),0,'nothing is left to claim');
-
--- A workspace the run put back is passed over; one claim never mixes workspaces.
-select public.queue_brand_photo_tags('00000000-0000-4000-8000-000000000101','[{"url":"https://cdn.shop.example/d.jpg","key":"cdn.shop.example/d.jpg","source":"site"}]');
-select public.queue_brand_photo_tags('00000000-0000-4000-8000-000000000102','[{"url":"https://cdn.other.example/e.jpg","key":"cdn.other.example/e.jpg","source":"site"},{"url":"https://cdn.other.example/f.jpg","key":"cdn.other.example/f.jpg","source":"site"}]');
-select is((select count(distinct tenant_id)::int from public.claim_brand_photo_tags(8,null,array['00000000-0000-4000-8000-000000000101']::uuid[])),1,'one claim holds one workspace');
-select is((select string_agg(distinct tenant_id::text, ',') from public.brand_photo_tags where state='tagging'),'00000000-0000-4000-8000-000000000102','and the passed-over workspace waits');
-
--- A photo claimed three times without an answer fails, and the next
--- workspace is claimed in the same call.
-reset role;
-update public.brand_photo_tags set claimed_at=now()-interval '11 minutes', attempts=3 where state='tagging';
-select set_config('request.jwt.claims','{"role":"service_role"}',true);
-set local role service_role;
-select is((select string_agg(url, ',') from public.claim_brand_photo_tags(8)),'https://cdn.shop.example/d.jpg','stale photos out of tries are skipped');
-select is((select count(*)::int from public.claim_brand_photo_tags(8)),0,'nothing else is claimable');
-select is((select count(*)::int from public.brand_photo_tags where state='failed' and failure='model_failed'),2,'and the photos out of tries fail');
-
--- Callers with no job role are refused.
-reset role;
-select set_config('request.jwt.claims','{}',true);
-select throws_ok($$select public.claim_brand_photo_tags(1)$$,'42501','Only jobs tag photos','only jobs claim photos');
-
--- Members read their own workspace's tags only.
-reset role;
-select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000004","role":"authenticated"}',true);
-set local role authenticated;
-select is((select count(*)::int from public.brand_photo_tags where tenant_id<>'00000000-0000-4000-8000-000000000102'),0,'another workspace sees none of them');
+-- Members cannot reach the model settings.
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
-select is((select count(*)::int from public.brand_photo_tags),4,'the workspace sees its own four, and only those');
+set local role authenticated;
 select throws_ok($$select public.admin_set_design_allowance(5000000,'More room')$$,'42501',null,'owners cannot change the design allowance');
 select throws_ok($$select public.admin_ai_design_settings()$$,'42501',null,'or read the model settings');
 

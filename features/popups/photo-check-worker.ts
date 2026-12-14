@@ -20,8 +20,11 @@ import {
   photoCheckAgent,
   samplePhotoCheck,
   samplesAllowed,
-  type PhotoCheck
+  type PhotoCheck,
+  type PhotoLook
 } from './photo-check'
+import { imageSize } from '@/features/photo-tags/dimensions'
+import type { DesignReasoning } from '@/features/ai/design-models'
 
 /**
  * POP-FIX-105: drains the one-time photo checks (`brand_photo_checks`).
@@ -69,6 +72,8 @@ export type PhotoCheckRun =
       /** Given back without using a try (out of AI budget, rate limited, down). */
       deferred: number
       mode: 'sample' | 'model'
+      /** PHOTO-TAG-002: older checks given their design details. */
+      detailed?: number
     }
   | { state: 'skipped'; reason: 'no_vision_model' }
   | { state: 'failed'; code: string }
@@ -80,7 +85,13 @@ export type PhotoChecker = (photo: {
   tenantId: string
   url: string
 }) => Promise<
-  | { ok: true; check: PhotoCheck; by: 'model' | 'sample'; model?: string }
+  | {
+      ok: true
+      /** PHOTO-TAG-002: a model look also carries the design details. */
+      check: PhotoCheck | (PhotoLook & { width?: number; height?: number })
+      by: 'model' | 'sample'
+      model?: string
+    }
   | { ok: false; code: string; wait?: PhotoWait }
 >
 
@@ -212,13 +223,22 @@ export function modelChecker(ctx: {
   memory: MemoryStore
   log: RunLog
   fetcher: ImageFetcher
+  /** PHOTO-TAG-002: the admin's thinking level for the photo tagger. */
+  reasoning?: DesignReasoning
 }): PhotoChecker {
   return async ({ tenantId, url }) => {
     const image = await pictureFor(ctx.fetcher, url)
     if ('failure' in image) return { ok: false, code: image.failure }
     let model: string | undefined
     const ai: AiCall = async (request) => {
-      const result = await ctx.ai(request)
+      const result = await ctx.ai(
+        ctx.reasoning
+          ? {
+              ...request,
+              request: { ...request.request, reasoningEffort: ctx.reasoning }
+            }
+          : request
+      )
       if (result.ok) model = result.model
       return result
     }
@@ -243,7 +263,14 @@ export function modelChecker(ctx: {
     }
     if (result.provider === 'fake')
       return { ok: false, code: 'model_unavailable' }
-    return { ok: true, check: result.output, by: 'model', model }
+    // The picture's own size, read from its file, for the email designer.
+    const size = imageSize(Buffer.from(image.base64, 'base64'))
+    return {
+      ok: true,
+      check: { ...result.output, ...(size ?? {}) },
+      by: 'model',
+      model
+    }
   }
 }
 
@@ -258,7 +285,8 @@ export function modelChecker(ctx: {
  */
 export function photoChecker(
   db: Db,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  reasoning?: DesignReasoning
 ): { check: PhotoChecker; mode: CheckerMode } | null {
   const setup = aiSetup('label', env)
   if (
@@ -273,7 +301,8 @@ export function photoChecker(
         ai: (call) => runAi(call, { ledger, env: capped }),
         memory: new SupabaseMemoryStore(db),
         log: new SupabaseRunLog(db),
-        fetcher: liveImageFetcher
+        fetcher: liveImageFetcher,
+        reasoning
       }),
       mode: 'model'
     }
@@ -300,6 +329,11 @@ export async function runPhotoChecks(
     concurrency?: number
     maxPhotos?: number
     worstMs?: number
+    /**
+     * PHOTO-TAG-002: after the due checks, use the time left to give older
+     * checks (popup answers only) their design details. Model mode only.
+     */
+    details?: boolean
   }
 ): Promise<PhotoCheckRun> {
   const now = options.now ?? Date.now
@@ -415,5 +449,116 @@ export async function runPhotoChecks(
   }
   if (claimError && claimedTotal === 0)
     return { state: 'failed', code: 'claim_failed' }
-  return { checked, failed, deferred, mode }
+  if (!options.details || mode !== 'model' || stopped)
+    return { checked, failed, deferred, mode }
+  const more = await drainDetails(db, check, {
+    deadline: options.deadline,
+    now,
+    concurrency,
+    worstMs,
+    skip
+  })
+  return {
+    checked,
+    failed: failed + more.failed,
+    deferred: deferred + more.deferred,
+    mode,
+    detailed: more.detailed
+  }
+}
+
+/**
+ * PHOTO-TAG-002: the second look for photos checked before the design
+ * details existed. Their popup answers stay in use meanwhile; a look that
+ * cannot finish gives its try back (budget, outage) or uses it (three).
+ */
+async function drainDetails(
+  db: Db,
+  check: PhotoChecker,
+  o: {
+    deadline: number
+    now: () => number
+    concurrency: number
+    worstMs: number
+    skip: Set<string>
+  }
+) {
+  let detailed = 0,
+    failed = 0,
+    deferred = 0,
+    drained = false,
+    stopped = false
+  const running = new Set<Promise<void>>()
+  const end = async (row: Claimed, used: boolean) => {
+    const back = await untyped(db).rpc('end_photo_detail', {
+      t: row.tenant_id,
+      address: row.url,
+      lease: row.lease_token,
+      used
+    })
+    if (back.error)
+      logger.warn('photos.detail_not_ended', {
+        code: back.error.code ?? 'end_failed'
+      })
+  }
+  const one = async (row: Claimed) => {
+    try {
+      const answer = await check({ tenantId: row.tenant_id, url: row.url })
+      if (!answer.ok) {
+        if (answer.wait) {
+          deferred++
+          if (answer.wait.scope === 'all') stopped = true
+          else o.skip.add(row.tenant_id)
+          return await end(row, false)
+        }
+        failed++
+        return await end(row, true)
+      }
+      const stored = await untyped(db).rpc('finish_photo_detail', {
+        t: row.tenant_id,
+        address: row.url,
+        lease: row.lease_token,
+        result: {
+          ...answer.check,
+          checkedBy: answer.by,
+          ...(answer.model ? { model: answer.model.slice(0, 80) } : {})
+        }
+      })
+      if (stored.error) {
+        failed++
+        await end(row, true)
+      } else detailed++
+    } catch {
+      failed++
+      await end(row, true).catch(() => undefined)
+    }
+  }
+  for (;;) {
+    const want = o.concurrency - running.size
+    if (!drained && !stopped && want > 0 && o.now() + o.worstMs <= o.deadline) {
+      const claimed = await untyped(db).rpc('claim_photo_details', {
+        max_rows: Math.min(want, 50),
+        skip_tenants: [...o.skip]
+      })
+      if (claimed.error) {
+        logger.warn('photos.details_unavailable', {
+          code: claimed.error.code ?? 'claim_failed'
+        })
+        drained = true
+      } else {
+        const rows = (claimed.data ?? []) as Claimed[]
+        if (rows.length < want) drained = true
+        for (const row of rows) {
+          const task: Promise<void> = one(row).finally(() =>
+            running.delete(task)
+          )
+          running.add(task)
+        }
+        if (rows.length) continue
+      }
+    }
+    if (!running.size) break
+    await Promise.race(running)
+  }
+  return { detailed, failed, deferred }
 }
