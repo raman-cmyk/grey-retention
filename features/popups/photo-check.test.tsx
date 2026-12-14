@@ -11,6 +11,7 @@ import {
   type BrandInputs
 } from './brand-values'
 import { buildPopup } from './build'
+import { readPhotoChecks } from './data'
 import { ChatPhotoPicker } from './chat-photo-picker'
 import { compileTemplate, suggestSchema } from './compile'
 import { parseContent } from './content'
@@ -21,11 +22,13 @@ import {
   photoFocus,
   pickPopupPhoto,
   samplePhotoCheck,
+  samplesAllowed,
   type PhotoCheck
 } from './photo-check'
 import {
   modelChecker,
   photoChecker,
+  photoWaitFor,
   pictureFor,
   runPhotoChecks,
   smallerPictureUrl
@@ -280,7 +283,7 @@ describe('the photo check worker', () => {
             : { ok: false, code: 'fetch_broken' }
       }
     })
-    expect(run).toEqual({ checked: 1, failed: 1, mode: 'model' })
+    expect(run).toEqual({ checked: 1, failed: 1, deferred: 0, mode: 'model' })
     expect(calls.map((c) => c.fn)).toEqual([
       'claim_photo_checks',
       'finish_photo_check',
@@ -324,7 +327,12 @@ describe('the photo check worker', () => {
     // Every claimed photo was started and finished: none waits for its lease.
     const claimed = claims.reduce((n, c) => n + Number(c.args!.max_rows), 0)
     expect(started).toBe(claimed)
-    expect(run).toEqual({ checked: claimed, failed: 0, mode: 'sample' })
+    expect(run).toEqual({
+      checked: claimed,
+      failed: 0,
+      deferred: 0,
+      mode: 'sample'
+    })
     // Nothing is claimed once a whole check no longer fits before the deadline.
     expect(claimed).toBeLessThan(5)
   })
@@ -366,7 +374,7 @@ describe('the photo check worker', () => {
         check: async () => ({ ok: true, check: check(), by: 'model' })
       }
     })
-    expect(run).toEqual({ checked: 4, failed: 0, mode: 'model' })
+    expect(run).toEqual({ checked: 4, failed: 0, deferred: 0, mode: 'model' })
     expect(calls.filter((c) => c.fn === 'claim_photo_checks')).toHaveLength(1)
   })
 
@@ -390,12 +398,27 @@ describe('the photo check worker', () => {
     const noDb = { rpc: vi.fn(), from: vi.fn() } as never
     const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv
     expect(
+      photoChecker(noDb, env({ AI_DEFAULT_PROVIDER: 'fake', NODE_ENV: 'test' }))
+        ?.mode
+    ).toBe('sample')
+    expect(photoChecker(noDb, env({ NODE_ENV: 'test' }))?.mode).toBe('sample')
+    // Production never runs the sample rule, whatever the AI setting.
+    expect(
       photoChecker(
         noDb,
         env({ AI_DEFAULT_PROVIDER: 'fake', NODE_ENV: 'production' })
-      )?.mode
-    ).toBe('sample')
-    expect(photoChecker(noDb, env({ NODE_ENV: 'test' }))?.mode).toBe('sample')
+      )
+    ).toBeNull()
+    expect(
+      photoChecker(
+        noDb,
+        env({
+          AI_DEFAULT_PROVIDER: 'fake',
+          NODE_ENV: 'test',
+          VERCEL_ENV: 'production'
+        })
+      )
+    ).toBeNull()
     expect(
       photoChecker(
         noDb,
@@ -413,6 +436,120 @@ describe('the photo check worker', () => {
         })
       )
     ).toBeNull()
+  })
+
+  it('gives a claim back without a try when the AI budget is spent, and skips that workspace for the run', async () => {
+    const other = '00000000-0000-4000-8000-000000000102'
+    const { db, calls } = fakeDb([
+      row('https://cdn.example.com/a.jpg'),
+      { ...row('https://cdn.example.com/b.jpg'), tenant_id: other },
+      row('https://cdn.example.com/c.jpg')
+    ])
+    const run = await runPhotoChecks(db as never, {
+      deadline: far(),
+      concurrency: 1,
+      checker: {
+        mode: 'model',
+        check: async ({ tenantId }) =>
+          tenantId === other
+            ? { ok: true, check: check(), by: 'model' }
+            : {
+                ok: false,
+                code: 'ai_cap_reached',
+                wait: { scope: 'tenant', delaySeconds: 3600 }
+              }
+      }
+    })
+    expect(run).toEqual({ checked: 1, failed: 0, deferred: 2, mode: 'model' })
+    expect(calls.some((c) => c.fn === 'fail_photo_check')).toBe(false)
+    const releases = calls.filter((c) => c.fn === 'release_photo_check')
+    expect(releases[0]!.args).toMatchObject({
+      address: 'https://cdn.example.com/a.jpg',
+      delay_seconds: 3600,
+      code: 'ai_cap_reached'
+    })
+    // After the first refusal, claims leave that workspace out.
+    const claims = calls.filter((c) => c.fn === 'claim_photo_checks')
+    expect(claims[0]!.args).toMatchObject({
+      skip_tenants: [],
+      recheck_samples: true
+    })
+    expect(claims[1]!.args).toMatchObject({
+      skip_tenants: ['00000000-0000-4000-8000-000000000101']
+    })
+  })
+
+  it('stops claiming for everyone when the model is rate limited or down', async () => {
+    const { db, calls } = fakeDb(
+      ['a', 'b', 'c'].map((x) => row(`https://cdn.example.com/${x}.jpg`))
+    )
+    const run = await runPhotoChecks(db as never, {
+      deadline: far(),
+      concurrency: 1,
+      checker: {
+        mode: 'model',
+        check: async () => ({
+          ok: false,
+          code: 'ai_rate_limited',
+          wait: { scope: 'all', delaySeconds: 600 }
+        })
+      }
+    })
+    expect(run).toEqual({ checked: 0, failed: 0, deferred: 1, mode: 'model' })
+    expect(calls.map((c) => c.fn)).toEqual([
+      'claim_photo_checks',
+      'release_photo_check'
+    ])
+  })
+
+  it("tells outages and spent budgets apart from a photo's own failure", () => {
+    expect(photoWaitFor({ code: 'cap_reached' })).toEqual({
+      scope: 'tenant',
+      delaySeconds: 3600
+    })
+    expect(
+      photoWaitFor({ code: 'rate_limited', retryAfterSeconds: 900 })
+    ).toEqual({ scope: 'all', delaySeconds: 900 })
+    expect(photoWaitFor({ code: 'rate_limited' })).toEqual({
+      scope: 'all',
+      delaySeconds: 300
+    })
+    expect(photoWaitFor({ code: 'unavailable' })).toEqual({
+      scope: 'all',
+      delaySeconds: 300
+    })
+    expect(photoWaitFor({ code: 'ledger_unavailable' })?.scope).toBe('all')
+    for (const code of ['invalid_output', 'timeout', 'rejected_request'])
+      expect(photoWaitFor({ code })).toBeNull()
+  })
+
+  it('passes a spent budget from the model call back as a wait, not a failed photo', async () => {
+    const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0])
+    const checker = modelChecker({
+      fetcher: { fetch: async () => ({ ok: true, bytes: jpeg }) },
+      memory: new InMemoryMemoryStore(),
+      log: new InMemoryRunLog(),
+      ai: async () => ({ ok: false, code: 'cap_reached' })
+    })
+    expect(
+      await checker({
+        tenantId: '00000000-0000-4000-8000-000000000101',
+        url: 'https://cdn.example.com/p.jpg'
+      })
+    ).toEqual({
+      ok: false,
+      code: 'ai_cap_reached',
+      wait: { scope: 'tenant', delaySeconds: 3600 }
+    })
+  })
+
+  it('never counts sample answers in production', () => {
+    const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv
+    expect(samplesAllowed(env({ NODE_ENV: 'test' }))).toBe(true)
+    expect(samplesAllowed(env({ NODE_ENV: 'production' }))).toBe(false)
+    expect(
+      samplesAllowed(env({ NODE_ENV: 'development', VERCEL_ENV: 'production' }))
+    ).toBe(false)
   })
 
   it('asks image CDNs that resize on request for a smaller copy', () => {
@@ -576,6 +713,67 @@ describe('while photos are still being checked', () => {
         photosChecking: 3
       }).values.image
     ).toBeFalsy()
+  })
+})
+
+describe('reading the checks', () => {
+  const done = (url: string, by: 'model' | 'sample') => ({
+    url,
+    status: 'done',
+    attempts: 1,
+    checked_by: by,
+    has_text: false,
+    text_coverage: 0,
+    photo_type: 'lifestyle',
+    has_badges_or_arrows: false,
+    has_watermark: false,
+    focal_x: 0.5,
+    focal_y: 0.5
+  })
+  const rows = [
+    done('https://cdn.example.com/model.jpg', 'model'),
+    done('https://cdn.example.com/sample.jpg', 'sample'),
+    { url: 'https://cdn.example.com/wait.jpg', status: 'pending', attempts: 0 },
+    { url: 'https://cdn.example.com/gone.jpg', status: 'failed', attempts: 4 }
+  ]
+  const asked: string[][] = []
+  const db = {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          in: async (_: string, urls: string[]) => {
+            asked.push(urls)
+            return {
+              data: rows.filter((r) => urls.includes(r.url)),
+              error: null
+            }
+          }
+        })
+      })
+    })
+  }
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('reads only the library addresses and never uses a sample answer in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const urls = rows.map((r) => r.url)
+    const read = await readPhotoChecks(db as never, 'tenant', urls)
+    expect(asked.at(-1)).toEqual(urls)
+    expect([...read.done.keys()]).toEqual(['https://cdn.example.com/model.jpg'])
+    // The sample answer and the pending photo still wait; out of tries does not.
+    expect(read.waiting).toBe(2)
+  })
+
+  it('uses sample answers outside production', async () => {
+    vi.stubEnv('NODE_ENV', 'test')
+    vi.stubEnv('VERCEL_ENV', '')
+    const read = await readPhotoChecks(
+      db as never,
+      'tenant',
+      rows.map((r) => r.url)
+    )
+    expect(read.done.size).toBe(2)
+    expect(read.waiting).toBe(1)
   })
 })
 

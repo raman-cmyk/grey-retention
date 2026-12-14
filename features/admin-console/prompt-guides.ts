@@ -52,10 +52,10 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/popups/edit-action.ts'
   ),
   'photo-check': guide(
-    'Once for each new brand photo (catalog pictures and website photos) and once for every existing photo, in the scheduled sweep.',
+    'Once for each new brand photo (catalog pictures and website photos) and once for every existing photo, by the photo-check route the scheduled jobs call after each sweep.',
     ['One brand photo (the picture only)'],
     'Text present and coverage, photo type, badges/arrows, watermark and a focal point, stored once per photo.',
-    'The picture is data. The cheapest vision tier (label) runs through the versioned agent runtime and budget ledger; without a vision model the sample rule answers. Code decides which photos a popup may use: only checked photos with no text, lifestyle first, then product, else none.',
+    'The picture is data. The cheapest vision tier (label) runs through the versioned agent runtime and budget ledger. Without a vision model, production checks nothing (photos wait unused); only tests and local runs on fake providers use the sample rule, whose answers production never uses and a real model checks again. Code decides which photos a popup may use: only checked photos with no text, lifestyle first, then product, else none.',
     'features/popups/photo-check.ts',
     'features/popups/photo-check-worker.ts',
     'features/popups/brand-values.ts'

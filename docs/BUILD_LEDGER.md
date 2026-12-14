@@ -1517,6 +1517,17 @@ GROS-SPEED-004 release integration: incorporated main’s admin Stores directory
 - Known issues: generated database types not regenerated (no local Supabase; reads go through `untyped`). Pictures are downscaled only where the CDN resizes on request (Shopify `width`); other pictures are sent at their size (≤ 4 MB) because the project has no direct image library. A popup's prefilled photo joins the next save, so a published popup gets it after the owner saves and republishes.
 - Next consumer: none.
 
+### 2026-12-15 — POP-FIX-105 — Photo checks: second review
+
+- Status: review
+- Branch/worktree: claude/pop-fix-105-photo-check (main merged in, no force-push)
+- Commit(s): see pull request #809
+- Changed contracts: `claim_photo_checks(max_rows, recheck_samples default false, skip_tenants default '{}')`; new `release_photo_check(t, address, lease, delay_seconds, code)` gives a claim back without using its try; `brand_photo_checks.priority` (set when queued); members get column grants without `lease_token`. `runPhotoChecks` answers `deferred` too; `PhotoChecker` failures may carry a `wait`. `samplesAllowed` (photo-check.ts): sample answers never run or count when `NODE_ENV` or `VERCEL_ENV` is production. The jobs sweep no longer checks photos (only `/api/internal/photo-checks`). Scheduled jobs workflow timeout 30 minutes.
+- Migrations: `20261214120000_brand_photo_checks.sql` (unmerged, edited in place; still sorts after main's newest).
+- Verification run: format, lint, typecheck, unit tests locally; migration, triggers, priorities, release and claim plans run on a Postgres 16 stub schema. pgTAP (58 assertions) and browser journeys in hosted CI.
+- Known issues: generated database types not regenerated (no local Supabase). A catalog picture's priority is set when it is queued; later best-seller changes do not move it. Resetting all `failed` rows after a later fix would be a one-line update in a new migration.
+- Next consumer: none.
+
 ## Release checklist
 
 - [ ] Database resets from zero with migrations and safe seed.

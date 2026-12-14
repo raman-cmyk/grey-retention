@@ -10,10 +10,13 @@ name: Scheduled jobs
 # - repository variable SCHEDULED_JOBS_ENABLED=true turns the schedule on.
 #   Without it every run is skipped and uses no Actions minutes.
 #
-# Each enabled run uses about one Actions minute (GitHub rounds up per job;
-# a run whose call is tried again, 2 minutes later, uses about four),
-# so every 30 minutes is about 1,500 minutes a month (owner decision, to stay
-# inside the free allowance; every 10 minutes would be about 4,400).
+# Each enabled run uses about one Actions minute, plus up to two for the
+# photo checks (POP-FIX-105, at most 100 s each call) while photos are
+# waiting (GitHub rounds up per job; a call tried again, 2 minutes later,
+# adds about two more). So every 30 minutes is about 1,500 minutes a month
+# with nothing to check and up to about 4,500 while a backlog of photos is
+# checked. Runs on GitHub-hosted runners in a public repository do not use
+# the paid allowance (the owner's earlier choice of every 30 minutes stays).
 on:
   schedule:
     # Minute 3 and 33 of every hour, avoiding the busy top of the hour.
@@ -30,8 +33,10 @@ jobs:
   run:
     if: vars.SCHEDULED_JOBS_ENABLED == 'true'
     runs-on: ubuntu-latest
-    # Two tries, 2 minutes apart (CI-005).
-    timeout-minutes: 18
+    # Two tries, 2 minutes apart, for each call (CI-005): the sweep (90 s),
+    # the photo checks (130 s) and the campaign jobs (290 s) take up to about
+    # 23 minutes when every call is tried twice.
+    timeout-minutes: 30
     steps:
       - name: Run queued jobs
         env:

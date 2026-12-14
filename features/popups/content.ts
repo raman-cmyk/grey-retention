@@ -315,7 +315,8 @@ export function parseContent(input: unknown): {
   const success = z.object({ showCode: z.boolean() }).safeParse(o.success)
   const focus = z
     .object({
-      url: z.string().max(1000),
+      // A popup picture's own limit (`safeImageUrl`, 600 characters).
+      url: z.string().max(600),
       x: z.number().int().min(0).max(100),
       y: z.number().int().min(0).max(100)
     })

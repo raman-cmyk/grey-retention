@@ -17,17 +17,10 @@ import { runEmailBuilds } from '@/features/email-build/worker'
 import { draftPusherFor } from '@/features/klaviyo-push/live'
 import { sendNoticeEmails } from '@/features/notifications/email'
 import { notificationMailer } from '@/lib/providers/notification-email'
-import {
-  photoCheckStep,
-  runPhotoChecks
-} from '@/features/popups/photo-check-worker'
 
 /** Time the sweep gives to plan steps before the workspace jobs. */
 const planBudgetMs = 5_000
 const emailBudgetMs = 5_000
-/** The photo checks' one wave (POP-FIX-105) and the latest it may end. */
-const photoBudgetMs = 20_000
-const photoLatestMs = 40_000
 /** A live push inside this route takes at most this long (PSH-001)... */
 const cronPushBudgetMs = 25_000
 /**
@@ -122,22 +115,12 @@ export async function GET(request: NextRequest) {
     })
     return { ran: 0 }
   })
-  // POP-FIX-105: one wave of one-time photo checks, after the owner's plans,
-  // emails and draft pushes and only when a whole wave fits (each model call
-  // capped at 10 s, the wave at 20 s, none past 40 s into the route). The
-  // photo-check route does the bulk; never throws.
-  const photoStart = Date.now()
-  const photos = await runPhotoChecks(db, {
-    deadline: Math.min(photoStart + photoBudgetMs, started + photoLatestMs),
-    maxPhotos: photoCheckStep.concurrency
-  }).catch(() => ({ state: 'failed' as const, code: 'photo_check_error' }))
   if (!scheduledDispatchAllowed(process.env.ADAPTER_MODE))
     return NextResponse.json(
       {
         error: 'Scheduled jobs run only with sample providers in this build.',
         inbox,
         requests,
-        photos,
         plans,
         emails
       },
@@ -164,7 +147,6 @@ export async function GET(request: NextRequest) {
         skipped: 'out_of_time',
         inbox,
         requests,
-        photos,
         plans,
         emails,
         notices
@@ -183,7 +165,7 @@ export async function GET(request: NextRequest) {
     })
     logger.info('Scheduled job run finished', run)
     return NextResponse.json(
-      { live: false, ...run, inbox, requests, photos, plans, emails, notices },
+      { live: false, ...run, inbox, requests, plans, emails, notices },
       { headers: noStore }
     )
   } catch (error) {

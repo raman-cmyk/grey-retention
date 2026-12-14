@@ -218,8 +218,6 @@ test('STAB-001 scheduled sweep finishes queued work once per job across workspac
         'notices',
         // STR-003 part 2: "Plan next 15 days" steps run in each sweep.
         'plans',
-        // POP-FIX-105: a few one-time photo checks (the sample rule here).
-        'photos',
         'processed',
         // GROS-INS-002: brand requests for Grey Observer, off without its Sheet.
         'requests',
@@ -231,11 +229,6 @@ test('STAB-001 scheduled sweep finishes queued work once per job across workspac
     expect(body.plans).toEqual({ ran: expect.any(Number) })
     expect(body.emails).toEqual({ ran: expect.any(Number) })
     expect(body.notices).toEqual({ sent: expect.any(Number) })
-    expect(body.photos).toEqual({
-      checked: expect.any(Number),
-      failed: 0,
-      mode: 'sample'
-    })
     // INB-001: each sweep reads the sample inbox first; of three at once,
     // the ones that find a poll already running say so.
     expect(body.inbox).toMatchObject({

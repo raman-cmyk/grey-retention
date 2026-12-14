@@ -92,9 +92,10 @@ const wordy =
  * local runs and Claude sessions: `photo-check-worker.ts` `photoChecker`). It
  * cannot see the picture, so a file or description that names words, badges
  * or a logo is treated as having text, and anything else keeps the library's
- * own kind. Stored as `sample` so it is never mistaken for a real check. A
- * production server with no vision model never uses it: its photos stay
- * pending (and unused) until the model is set up.
+ * own kind. Stored as `sample` so it is never mistaken for a real check: a
+ * production server never runs it nor uses its answers, and a real model
+ * checks those photos again. A production server with no vision model leaves
+ * its photos pending (and unused) until the model is set up.
  */
 export function samplePhotoCheck(photo: {
   url: string
@@ -121,6 +122,15 @@ export function samplePhotoCheck(photo: {
     focalX: 0.5,
     focalY: 0.5
   }
+}
+
+/**
+ * Sample answers never count in production (`VERCEL_ENV` or `NODE_ENV`
+ * production), whatever the AI setting: there the sample rule does not run
+ * and stored sample answers are not used (`readPhotoChecks`).
+ */
+export function samplesAllowed(env: NodeJS.ProcessEnv = process.env) {
+  return env.NODE_ENV !== 'production' && env.VERCEL_ENV !== 'production'
 }
 
 /** A picture a popup may show: checked, no text, no drawn marks. */

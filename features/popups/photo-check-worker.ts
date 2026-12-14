@@ -19,6 +19,7 @@ import { untyped } from './data'
 import {
   photoCheckAgent,
   samplePhotoCheck,
+  samplesAllowed,
   type PhotoCheck
 } from './photo-check'
 
@@ -62,7 +63,13 @@ export const photoCheckStep = {
 }
 
 export type PhotoCheckRun =
-  | { checked: number; failed: number; mode: 'sample' | 'model' }
+  | {
+      checked: number
+      failed: number
+      /** Given back without using a try (out of AI budget, rate limited, down). */
+      deferred: number
+      mode: 'sample' | 'model'
+    }
   | { state: 'skipped'; reason: 'no_vision_model' }
   | { state: 'failed'; code: string }
 
@@ -74,8 +81,39 @@ export type PhotoChecker = (photo: {
   url: string
 }) => Promise<
   | { ok: true; check: PhotoCheck; by: 'model' | 'sample'; model?: string }
-  | { ok: false; code: string }
+  | { ok: false; code: string; wait?: PhotoWait }
 >
+
+/**
+ * A failure that is not the photo's fault: the claim goes back without
+ * using its try and waits; this run stops asking for the workspace (out of
+ * AI budget) or for everyone (rate limited, provider or ledger down).
+ */
+export type PhotoWait = { scope: 'tenant' | 'all'; delaySeconds: number }
+
+/** When the platform's or workspace's AI budget is spent. */
+export const budgetWaitSeconds = 3_600
+/** The shortest wait after a rate limit or an outage. */
+export const outageWaitSeconds = 300
+
+export function photoWaitFor(result: {
+  code: string
+  retryAfterSeconds?: number
+}): PhotoWait | null {
+  if (result.code === 'cap_reached')
+    return { scope: 'tenant', delaySeconds: budgetWaitSeconds }
+  if (result.code === 'rate_limited')
+    return {
+      scope: 'all',
+      delaySeconds: Math.min(
+        86_400,
+        Math.max(outageWaitSeconds, Math.ceil(result.retryAfterSeconds ?? 0))
+      )
+    }
+  if (result.code === 'unavailable' || result.code === 'ledger_unavailable')
+    return { scope: 'all', delaySeconds: outageWaitSeconds }
+  return null
+}
 
 type Claimed = { tenant_id: string; url: string; lease_token: string }
 
@@ -196,7 +234,13 @@ export function modelChecker(ctx: {
         ai
       }
     )
-    if (!result.ok) return { ok: false, code: 'model_failed' }
+    if (!result.ok) {
+      const wait = photoWaitFor(result)
+      if (wait)
+        return { ok: false, code: `ai_${result.code}`.slice(0, 40), wait }
+      // The photo's own problem (unreadable answer, refused picture): a try.
+      return { ok: false, code: 'model_failed' }
+    }
     if (result.provider === 'fake')
       return { ok: false, code: 'model_unavailable' }
     return { ok: true, check: result.output, by: 'model', model }
@@ -208,7 +252,8 @@ export function modelChecker(ctx: {
  * - `model` when Gemini is set up and takes pictures;
  * - `sample` only on fake providers outside production
  *   (`AI_DEFAULT_PROVIDER=fake`, or a development or test server with no AI
- *   key, as in CI's browser tests);
+ *   key, as in CI's browser tests), never when `NODE_ENV` or `VERCEL_ENV` is
+ *   production;
  * - otherwise none: photos stay pending and unused until a model is set up.
  */
 export function photoChecker(
@@ -235,8 +280,8 @@ export function photoChecker(
   }
   const fake =
     setup.provider === 'fake' &&
-    (setup.reason === 'fake_selected' ||
-      (setup.reason === 'missing_key' && env.NODE_ENV !== 'production'))
+    (setup.reason === 'fake_selected' || setup.reason === 'missing_key') &&
+    samplesAllowed(env)
   return fake ? { check: sampleChecker(db), mode: 'sample' } : null
 }
 
@@ -270,10 +315,14 @@ export async function runPhotoChecks(
   const worstMs = options.worstMs ?? photoCheckStep.worstMs
   let checked = 0,
     failed = 0,
+    deferred = 0,
     claimedTotal = 0,
     drained = false,
+    stopped = false,
     claimError: string | null = null
   const running = new Set<Promise<void>>()
+  // Workspaces out of AI budget in this run: not claimed again until it ends.
+  const skip = new Set<string>()
 
   const one = async (row: Claimed) => {
     const give = async (code: string) => {
@@ -290,9 +339,28 @@ export async function runPhotoChecks(
           code: back.error.code ?? 'fail_failed'
         })
     }
+    const release = async (code: string, wait: PhotoWait) => {
+      deferred++
+      if (wait.scope === 'all') stopped = true
+      else skip.add(row.tenant_id)
+      const back = await untyped(db).rpc('release_photo_check', {
+        t: row.tenant_id,
+        address: row.url,
+        lease: row.lease_token,
+        delay_seconds: wait.delaySeconds,
+        code
+      })
+      if (back.error)
+        logger.warn('popups.photo_check_not_released', {
+          code: back.error.code ?? 'release_failed'
+        })
+    }
     try {
       const answer = await check({ tenantId: row.tenant_id, url: row.url })
-      if (!answer.ok) return await give(answer.code)
+      if (!answer.ok)
+        return answer.wait
+          ? await release(answer.code, answer.wait)
+          : await give(answer.code)
       const stored = await untyped(db).rpc('finish_photo_check', {
         t: row.tenant_id,
         address: row.url,
@@ -313,9 +381,17 @@ export async function runPhotoChecks(
   for (;;) {
     const free = concurrency - running.size
     const want = Math.min(free, maxPhotos - claimedTotal)
-    if (!drained && want > 0 && now() + worstMs <= options.deadline) {
+    if (
+      !drained &&
+      !stopped &&
+      want > 0 &&
+      now() + worstMs <= options.deadline
+    ) {
       const claimed = await untyped(db).rpc('claim_photo_checks', {
-        max_rows: Math.min(want, 50)
+        max_rows: Math.min(want, 50),
+        // A real model checks again what the sample rule answered.
+        recheck_samples: mode === 'model',
+        skip_tenants: [...skip]
       })
       if (claimed.error) {
         claimError = claimed.error.code ?? 'claim_failed'
@@ -339,5 +415,5 @@ export async function runPhotoChecks(
   }
   if (claimError && claimedTotal === 0)
     return { state: 'failed', code: 'claim_failed' }
-  return { checked, failed, mode }
+  return { checked, failed, deferred, mode }
 }
