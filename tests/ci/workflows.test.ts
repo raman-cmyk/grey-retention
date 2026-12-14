@@ -571,6 +571,7 @@ describe('CI workflows', () => {
         '500 {"error":"Job run failed"}',
         '200 {"live":false,"failed":0}',
         '200 {"photos":{"checked":3,"failed":0,"mode":"model"}}',
+        '200 {"popups":{"decided":1,"promoted":1,"started":0,"skipped":0}}',
         '200 {"processed":1}'
       ])
       expect(flaky.code).toBe(0)
@@ -580,6 +581,10 @@ describe('CI workflows', () => {
       expect(flaky.out).toContain('{"live":false,"failed":0}')
       // POP-FIX-105: the photo checks run right after the sweep.
       expect(flaky.out).toContain('{"checked":3,"failed":0,"mode":"model"}')
+      // POP-AUTO-103: the popup optimizer runs after the photo checks.
+      expect(flaky.out).toContain(
+        '{"decided":1,"promoted":1,"started":0,"skipped":0}'
+      )
       expect(flaky.slept).toBe('120')
       // The trimmed secret is masked, never printed bare.
       expect(flaky.out.replace(`::add-mask::${want}`, '')).not.toContain(want)
@@ -595,6 +600,7 @@ describe('CI workflows', () => {
       const fine = runWith([
         '200 {"live":false,"failed":0}',
         '200 {"photos":{"state":"skipped","reason":"no_vision_model"}}',
+        '200 {"popups":{"decided":0,"promoted":0,"started":0,"skipped":0}}',
         '200 {"processed":0}'
       ])
       expect(fine).toMatchObject({ code: 0, slept: '' })
@@ -603,11 +609,24 @@ describe('CI workflows', () => {
         '200 {"live":false,"failed":0}',
         '500 {"error":"x"}',
         '500 {"error":"x"}',
+        '200 {"popups":{}}',
         '200 {"processed":0}'
       ])
       expect(photosDown.code).toBe(0)
       expect(photosDown.out).toContain(
         '::warning::The photo checks did not run; their photos stay queued.'
+      )
+      // The optimizer failing twice is a warning too.
+      const optimizerDown = runWith([
+        '200 {"live":false,"failed":0}',
+        '200 {"photos":{}}',
+        '500 {"error":"x"}',
+        '500 {"error":"x"}',
+        '200 {"processed":0}'
+      ])
+      expect(optimizerDown.code).toBe(0)
+      expect(optimizerDown.out).toContain(
+        '::warning::The popup optimizer did not run; it tries again next run.'
       )
     } finally {
       rmSync(dir, { recursive: true, force: true })
