@@ -2,11 +2,9 @@ import { z } from 'zod'
 import type { AiBudgetGroup } from '@/features/ai/budget-ledger'
 import type { AiCall } from '@/features/agents/runtime'
 
-/** The SQL reservation enforces the hard micro-USD ceiling. Target is an
- * efficiency goal, never an asserted actual price or a reason to weaken QA. */
+/** Bound response size, without a per-design monetary ceiling or price target.
+ * Reservations still enforce the workspace package and daily allowances. */
 export const referenceDesignBudget = {
-  hardLimitMicro: 1_000_000,
-  targetMicro: 250_000,
   maxAnswerTokens: 10_000
 } as const
 
