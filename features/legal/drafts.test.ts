@@ -68,6 +68,8 @@ describe('the Terms draft (POLICY-DRAFT)', () => {
     expect(legalDraftsOn(env({ LEGAL_DRAFTS: 'on' }))).toBe(true)
   })
 
+  // The published Privacy Policy is linked from sign-in and sign-up (spec §8,
+  // AUD-FIX-002); the Terms draft is linked nowhere until Raman approves it.
   it('is not linked from sign-up or anywhere else in the app', () => {
     const files = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -81,7 +83,7 @@ describe('the Terms draft (POLICY-DRAFT)', () => {
       .flatMap(files)
       .filter((f) => !f.startsWith(join('features', 'legal')))
       .filter((f) =>
-        /href=\{?["'`]\/(privacy|terms)["'`]|["'`]\/(privacy|terms)["'`]/.test(
+        /href=\{?["'`]\/terms["'`]|["'`]\/terms["'`]/.test(
           readFileSync(f, 'utf8')
         )
       )
