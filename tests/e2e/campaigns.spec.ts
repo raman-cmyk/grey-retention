@@ -21,33 +21,32 @@ test('Campaigns offers launch choices, design search and selected-day planning',
   await expect(
     page.getByRole('button', { name: 'Plan a month', exact: true })
   ).toHaveCount(0)
-  for (const purpose of [
-    'Product drop',
-    'Restock',
-    'Collection launch',
-    'Sale or event'
+  const library = page.getByRole('region', { name: 'Launch a sequence' })
+  await library
+    .getByRole('searchbox', { name: 'Search sequences' })
+    .fill('black friday')
+  await expect(
+    library.getByRole('button', { name: /Black Friday and Cyber Monday/ })
+  ).toBeVisible()
+  await library.getByRole('button', { name: 'Popular', exact: true }).click()
+  for (const [purpose, anchor] of [
+    ['Product drop', 'Drop day'],
+    ['Restock', 'Restock day'],
+    ['Collection launch', 'Launch day'],
+    ['Sale or event', 'Sale starts']
   ]) {
-    await page
-      .getByRole('region', { name: 'Launch a sequence' })
-      .getByRole('button', { name: new RegExp(purpose) })
-      .click()
+    await library.getByRole('button', { name: new RegExp(purpose) }).click()
     const dialog = page.getByRole('dialog', {
       name: 'Launch a campaign sequence',
       exact: true
     })
-    await expect(dialog.getByLabel('Launch date')).toBeVisible()
-    await expect(
-      dialog.getByRole('combobox', {
-        name: 'What are you launching?',
-        exact: true
-      })
-    ).toHaveValue(purpose)
-    await dialog
-      .getByRole('combobox', { name: 'Format', exact: true })
-      .selectOption('SMS')
-    await expect(
-      dialog.getByRole('combobox', { name: 'Format', exact: true })
-    ).toHaveValue('SMS')
+    await dialog.getByRole('radio', { name: /Light/ }).click()
+    await expect(dialog.getByRole('radio', { name: /Light/ })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
+    await dialog.getByRole('button', { name: /Continue/ }).click()
+    await expect(dialog.getByLabel(anchor, { exact: true })).not.toHaveValue('')
     await page.keyboard.press('Escape')
     await expect(dialog).not.toBeVisible()
   }

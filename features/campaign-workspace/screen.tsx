@@ -31,8 +31,9 @@ import type { CampaignPageData } from './data'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
 import type { CampaignDesign } from './design-model'
+import { findPlaybook } from './playbooks'
+import { PlaybookPicker, SequencePlanner } from './sequence-planner'
 import {
-  sequences,
   openingContext,
   openingQuery,
   type CampaignOpening as Opening
@@ -156,32 +157,11 @@ export function CampaignScreen({
             </div>
             <Mark size={40} />
           </div>
-          <div className="campaign-sequence-options">
-            {sequences.map((sequence) => (
-              <button
-                type="button"
-                key={sequence.title}
-                onClick={() =>
-                  open('sequence', data.today, undefined, {
-                    purpose: sequence.title
-                  })
-                }
-              >
-                <span className="campaign-sequence-title">
-                  {sequence.title}
-                  <ArrowRight size={20} />
-                </span>
-                <span
-                  className="campaign-sequence-stages"
-                  aria-label="Suggested sequence"
-                >
-                  {sequence.stages.map((stage) => (
-                    <span key={stage}>{stage}</span>
-                  ))}
-                </span>
-              </button>
-            ))}
-          </div>
+          <PlaybookPicker
+            onPick={(p) =>
+              open('sequence', data.today, undefined, { purpose: p.id })
+            }
+          />
         </section>
         {data.error ? (
           <p role="alert" className="campaign-error">
@@ -438,11 +418,22 @@ export function CampaignScreen({
                   context: openingContext(opening),
                   title:
                     opening.mode === 'sequence'
-                      ? `Let’s plan your ${opening.purpose?.toLowerCase() ?? 'launch'}.`
+                      ? `Let’s plan your ${findPlaybook(opening.purpose)?.name.toLowerCase() ?? 'launch'}.`
                       : 'What should we send?'
                 }}
                 intro={
-                  !chat.open ? (
+                  !chat.open && opening.mode === 'sequence' ? (
+                    <SequencePlanner
+                      purpose={opening.purpose}
+                      date={opening.date}
+                      today={data.today}
+                      references={data.references}
+                      audience={opening.audience}
+                      holidays={holidays
+                        .filter((h) => h.date >= data.today)
+                        .map((h) => `${h.date}: ${h.name}`)}
+                    />
+                  ) : !chat.open ? (
                     <PlanningIntro
                       opening={opening}
                       references={
