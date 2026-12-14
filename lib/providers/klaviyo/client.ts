@@ -1,6 +1,13 @@
 import 'server-only'
 import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { klaviyoPrivateKeyPattern } from './key-shape'
+import {
+  savingsSegmentBody,
+  savingsSegmentPath,
+  suppressSegmentBody,
+  suppressionJobPath,
+  type SavingsMetrics
+} from './savings'
 
 /**
  * The live Klaviyo client (KLV-001): JSON:API requests to Klaviyo's one
@@ -39,6 +46,7 @@ export type KlaviyoScope =
   | 'images:write'
   | 'usage:read'
   | 'subscriptions:write'
+  | 'profiles:write'
   | 'forms:write'
 
 export type KlaviyoFailureKind =
@@ -220,9 +228,10 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 export type KlaviyoWriteMethod = 'POST' | 'PATCH' | 'DELETE'
 const kid = '[A-Za-z0-9_-]{1,64}'
 /**
- * Every write this client makes: a draft campaign, its message's test
- * settings, its variations, templates and images. Never a schedule, a send
- * job, a list, a segment, a profile or a campaign deletion.
+ * The draft writes: a draft campaign, its message's test settings, its
+ * variations, templates and images. Never a schedule, a send job, a list,
+ * a segment, a profile or a campaign deletion. (The savings segment and
+ * its suppression, AUD-HOME-002, are their own methods with fixed bodies.)
  */
 const draftWrites: { method: KlaviyoWriteMethod; path: RegExp }[] = [
   { method: 'POST', path: /^\/api\/campaigns\/?$/ },
@@ -330,6 +339,16 @@ export type KlaviyoClient = {
   /** Explicit owner-confirmed future campaign scheduling. Kept separate from
    * generic draft writes so existing callers cannot smuggle in send fields. */
   scheduleMessage?(messageId: string, sendAt: string): Promise<unknown>
+  /**
+   * AUD-HOME-002: creates GROS's "never engages" segment in the store's own
+   * account. The body is built here (`savingsSegmentBody`), never passed in.
+   */
+  createSavingsSegment?(metrics: SavingsMetrics): Promise<unknown>
+  /**
+   * AUD-HOME-002: suppresses the current members of one segment, after the
+   * owner confirms in GROS. Only a segment id goes in; no profiles or emails.
+   */
+  suppressSavingsSegment?(segmentId: string): Promise<unknown>
   /** A GET of `path` (with its query) on Klaviyo's host; the parsed body. */
   get(path: string, scope: KlaviyoScope): Promise<unknown>
   /** Follows a `links.next` URL, only on Klaviyo's own host. */
@@ -480,6 +499,30 @@ export function klaviyoClient(
             }
           }
         })
+      })
+    },
+    createSavingsSegment: async (metrics) => {
+      let body: string
+      try {
+        body = JSON.stringify(savingsSegmentBody(metrics))
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: savingsSegmentPath })
+      }
+      return send(new URL(savingsSegmentPath, klaviyoHost), 'segments:write', {
+        method: 'POST',
+        body
+      })
+    },
+    suppressSavingsSegment: async (segmentId) => {
+      let body: string
+      try {
+        body = JSON.stringify(suppressSegmentBody(segmentId))
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: suppressionJobPath })
+      }
+      return send(new URL(suppressionJobPath, klaviyoHost), 'profiles:write', {
+        method: 'POST',
+        body
       })
     },
     get: (path, scope) => send(new URL(path, klaviyoHost), scope),

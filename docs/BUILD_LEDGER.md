@@ -400,6 +400,8 @@ POP-FIX-104 — review, Claude Code: game popups fit their box at 1440×900, 960
 
 POP-FIX-105 — review, Claude Code: one-time photo check with backfill, fair queue and own route; popups use only photos with no text and crop around the subject. Migration `20261214120000_brand_photo_checks.sql`.
 
+AUD-HOME-002 — review, Claude: Home finds never-engaging profiles itself and shows the Klaviyo plan saving; owner-confirmed suppression.
+
 POP-FIX-106 — review, Claude Code: popup review follow-ups — font policy stays app-wide, question templates fit, teaser font names, leave-guard note, code by email for older popups.
 
 CAMP-SEQ-001 — review, Claude Code: sequence library and launch planner (34 sequences in six categories in `features/campaign-workspace/playbooks.ts`).
@@ -5505,6 +5507,17 @@ GROS-REPLICA-009 production handoff: #787 deployed successfully and hosted verif
 - Deployment remains pending explicit owner authorization, as required by AGENTS.md.
 
 AUD-ACTIONS-002 final interaction refinement: removed the extra acknowledgement checkbox before opening Klaviyo. The handoff itself is read-only; Klaviyo provides the actual suppression confirmation. Sample/non-owner restrictions, impact summary and final-review guidance remain.
+
+### 2026-12-15 — AUD-HOME-002 — Automatic Klaviyo bill saving on Home
+
+- Owner request (14 Dec 2026): the Home card must find what to suppress and what it saves by itself ("suppress this segment, it saves X on your invoice"), sit below Ask GROS and the hero, and stay out of the way when there is nothing to save. He approved the spec: GROS builds the segment, shows segment, size, tier change and monthly saving, hides at $0, and suppresses only after his confirmation.
+- The existing insights read (`features/audiences/insights-live.ts`, at most every 12 hours) now also runs `readBillCheck`: Klaviyo's billing meters (`active_profiles` with its plan limit, `email_sends` projected over the period) and GROS's own segment "GROS · Never engages (180 days)", found by exact name or created once. Members: can receive email marketing, got 5+ emails in 180 days, opened 0, clicked 0, ordered 0. Counts only are stored, in `customer_insights.insights.bill`; no migration.
+- `features/home/klaviyo-plan.ts` holds Klaviyo's published US Email plan ladder (250 free to 150,000 profiles, read from klaviyo.com/pricing on 15 Dec 2026) and picks the cheapest tier that fits the remaining profiles and projected sends. Plans that are not on the ladder (contract, Email + SMS, other currency, older price) get no dollar figure. Same tier or nobody to suppress hides the card.
+- Two new Klaviyo writes, owner-approved, each a dedicated client method that builds its own body (`createSavingsSegment`, `suppressSavingsSegment`); both are refused by the write lock like every write (`docs/KLAVIYO_WRITE_LOCK.md` §4–5). Suppression is a server action with no input: owner only, live connection only, the stored segment re-checked in Klaviyo by exact name and finished count right before.
+- Removed the manual savings calculator and the single-meter fill (`savings-calculator.tsx`, `savings-estimate.ts`, `read-billing-count.ts` and tests). Sample workspaces show labelled sample numbers and cannot suppress.
+- Keys need `usage:read`, `segments:write`, `profiles:write` and `subscriptions:write`; GROS's new-key steps now name them, and a missing one shows the owner an "Update Klaviyo key" card instead of a number. No prompt, dependency, schema or AI change.
+- Independent review fixes: the segment is found by name, then sized and its rules checked by id (Klaviyo's segment list cannot return sizes); it is created only from a complete metrics read and excludes every Placed Order source; a segment whose rules were changed in Klaviyo is neither priced nor suppressed; suppression takes the exact count the owner confirmed and refuses if Klaviyo's count differs; the saving starts from the cheaper of the current plan and the tier today's profiles need; another currency, an SMS plan or unknown sends get no dollar figure.
+- Verification: 333 unit tests across Home, Audiences, Connections and the Klaviyo provider, plus the full unit suite and typecheck. Local `next build` cannot fetch Google fonts in this sandbox; the hosted CI build and browser suite decide. Not yet run against a live Klaviyo account; the first live read creates the segment and the card shows "still counting" until Klaviyo finishes.
 
 ### 2026-12-10 — ADM-STORE-TOOLS — Client control centre
 

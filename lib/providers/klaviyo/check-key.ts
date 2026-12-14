@@ -36,7 +36,9 @@ export const unverifiedScopes = [
   'segments:write',
   'campaigns:write',
   'templates:write',
-  'images:write'
+  'images:write',
+  'profiles:write',
+  'subscriptions:write'
 ] as const satisfies readonly KlaviyoScope[]
 
 /**

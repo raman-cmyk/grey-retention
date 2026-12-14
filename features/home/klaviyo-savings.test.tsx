@@ -1,127 +1,195 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { renderToString } from 'react-dom/server'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BillCheck } from '@/features/audiences/bill-check'
 import { buildInsights } from '@/features/audiences/insights'
 import { sampleCustomerData } from '@/features/audiences/insights-sample'
 import type { AudiencesView } from '@/features/audiences/read-model'
 import { KlaviyoSavings } from './klaviyo-savings'
+import { savingsCard } from './savings-card'
 
-vi.mock('./read-billing-count', () => ({
-  readBillingCount: vi.fn().mockResolvedValue(8000)
-}))
+const suppress = vi.hoisted(() => vi.fn())
+vi.mock('./suppress-unengaged', () => ({ suppressUnengaged: suppress }))
 
 const insights = buildInsights(
   sampleCustomerData(Date.parse('2026-12-09T12:00:00Z'))
 )!
-const live = {
+const bill = (over: Partial<BillCheck> = {}): BillCheck => ({
+  checkedAt: '2026-12-14T12:00:00.000Z',
+  active: 8240,
+  planProfiles: 10_000,
+  monthlySends: 41_000,
+  priceable: true,
+  segment: { id: 'Seg123', people: 3120 },
+  problem: null,
+  ...over
+})
+const view = (
+  b: BillCheck | undefined,
+  sample = false,
+  refreshing = false
+): AudiencesView => ({
   state: 'ready',
-  sample: false,
-  insights,
-  refreshing: false
-} satisfies AudiencesView
+  sample,
+  insights: b ? { ...insights, bill: b } : insights,
+  refreshing
+})
 
-afterEach(cleanup)
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open')
+  }
+})
+afterEach(() => {
+  cleanup()
+  suppress.mockReset()
+})
 
-describe('Home Klaviyo savings', () => {
-  it('shows one real candidate group and opens list cleanup directly', () => {
-    render(<KlaviyoSavings owner view={live} />)
-    expect(screen.getByText('3,480 profiles to review')).toBeVisible()
-    expect(screen.getByText(/in Unengaged 180 days/)).toBeVisible()
-    expect(
-      screen.getByRole('link', { name: 'Review list cleanup' })
-    ).toHaveAttribute('href', '/audiences?tab=segments&view=cleanup')
-  })
-
-  it('keeps the pre-hydration calculator disabled and omits submitted field names', () => {
-    const doc = new DOMParser().parseFromString(
-      renderToString(<KlaviyoSavings owner view={live} />),
-      'text/html'
+describe('Home Klaviyo savings card (AUD-HOME-002)', () => {
+  it('shows the monthly saving, the segment size and the tier drop', () => {
+    render(<KlaviyoSavings owner view={view(bill())} />)
+    const card = screen.getByRole('region', { name: 'Lower your Klaviyo bill' })
+    expect(card).toHaveTextContent('Save $40/month')
+    expect(card).toHaveTextContent('3,120 profiles')
+    expect(card).toHaveTextContent(
+      'you need the 5,500-profile plan ($110) instead of 10,000 ($150)'
     )
-    const controls = [
-      ...doc.querySelectorAll('form input, form select, form button')
-    ]
-    expect(controls.length).toBeGreaterThan(8)
-    for (const control of controls) {
-      expect(control.hasAttribute('disabled')).toBe(true)
-      expect(control.hasAttribute('name')).toBe(false)
-    }
-  })
-
-  it('estimates monthly savings on Home and clears them if inputs change', async () => {
-    const user = userEvent.setup()
-    render(<KlaviyoSavings owner view={live} />)
-    await user.click(screen.getByText('Estimate monthly savings'))
-    await user.click(
-      screen.getByRole('button', { name: 'Fill active profiles from Klaviyo' })
-    )
-    expect(screen.getByLabelText('Current active profiles')).toHaveValue('8000')
-    for (const [label, value] of [
-      ['Active profiles to suppress', '3000'],
-      ['Expected monthly email sends', '48000'],
-      ['Current email plan / month', '175.75'],
-      ['Lower email plan / month', '100.50'],
-      ['Lower plan profile limit', '5000'],
-      ['Lower plan email send limit', '50000']
-    ] as const)
-      await user.type(screen.getByLabelText(label), value)
-    await user.click(screen.getByRole('button', { name: 'Calculate savings' }))
-    expect(screen.getAllByText('$75.25/mo potential savings')).toHaveLength(2)
+    expect(card).toHaveTextContent('Klaviyo Email plan list prices.')
     expect(
-      screen.getByText('5,000 active profiles after cleanup.')
-    ).toBeVisible()
-
-    await user.clear(screen.getByLabelText('Lower plan email send limit'))
-    expect(screen.queryByText('$75.25/mo potential savings')).toBeNull()
-    await user.type(
-      screen.getByLabelText('Lower plan email send limit'),
-      '45000'
-    )
-    await user.click(screen.getByRole('button', { name: 'Calculate savings' }))
-    expect(
-      screen.getByText('3,000 monthly sends over the lower plan limit.')
+      screen.getByRole('button', { name: 'Review & suppress' })
     ).toBeVisible()
   })
 
-  it('omits the opportunity count for sample or stale data', () => {
-    const { rerender } = render(
-      <KlaviyoSavings owner view={{ ...live, sample: true }} />
-    )
-    expect(
-      screen.getByRole('link', { name: 'Preview list cleanup' })
-    ).toBeVisible()
-    expect(screen.queryByText(/profiles to review/)).toBeNull()
-
-    rerender(<KlaviyoSavings owner view={{ ...live, stale: 'Read failed' }} />)
-    expect(
-      screen.getByRole('link', { name: 'Review list cleanup' })
-    ).toBeVisible()
-    expect(screen.queryByText(/profiles to review/)).toBeNull()
-  })
-
-  it('omits counts for campaign exclusions and connects owners without Klaviyo', () => {
-    const { rerender } = render(
+  it('hides the card when suppressing would not change the plan', () => {
+    const { container } = render(
       <KlaviyoSavings
         owner
-        view={{
-          ...live,
-          insights: {
-            ...insights,
-            suppressIdeas: insights.suppressIdeas.filter(
-              (idea) => idea.key === 'just_bought'
-            )
-          }
-        }}
+        view={view(bill({ segment: { id: 'Seg123', people: 40 } }))}
       />
     )
-    expect(screen.queryByText(/profiles to review/)).toBeNull()
-    rerender(<KlaviyoSavings owner view={{ state: 'not_connected' }} />)
+    expect(container).toBeEmptyDOMElement()
     expect(
-      screen.getByRole('link', { name: 'Connect Klaviyo' })
-    ).toHaveAttribute('href', '/settings#klaviyo')
-    rerender(<KlaviyoSavings owner={false} view={{ state: 'not_connected' }} />)
-    expect(
-      screen.queryByRole('region', { name: 'Lower your Klaviyo bill' })
+      savingsCard(view(bill({ segment: { id: 'S', people: 0 } })), true)
     ).toBeNull()
+  })
+
+  it('says Klaviyo is still counting a new segment', () => {
+    render(
+      <KlaviyoSavings
+        owner
+        view={view(bill({ segment: { id: 'Seg123', people: null } }))}
+      />
+    )
+    expect(screen.getByText(/Klaviyo is still counting it/)).toBeVisible()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('names the profiles but no dollars on a plan GROS cannot price', () => {
+    render(<KlaviyoSavings owner view={view(bill({ planProfiles: 9_000 }))} />)
+    const card = screen.getByRole('region', { name: 'Lower your Klaviyo bill' })
+    expect(card).toHaveTextContent('3,120 profiles')
+    expect(card).toHaveTextContent('GROS cannot price your Klaviyo plan')
+    expect(card).not.toHaveTextContent('$')
+  })
+
+  it('does not price an account billed in another currency', () => {
+    render(<KlaviyoSavings owner view={view(bill({ priceable: false }))} />)
+    expect(
+      screen.getByRole('region', { name: 'Lower your Klaviyo bill' })
+    ).not.toHaveTextContent('$')
+  })
+
+  it('tells the owner when someone changed the GROS segment in Klaviyo', () => {
+    render(
+      <KlaviyoSavings
+        owner
+        view={view(bill({ segment: null, problem: 'segment_changed' }))}
+      />
+    )
+    expect(screen.getByText(/Someone changed the rules/)).toBeVisible()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('asks the owner to fix the key when a scope is missing, and hides it from staff', () => {
+    const missing = view(
+      bill({ active: null, planProfiles: null, problem: 'no_usage_access' })
+    )
+    render(<KlaviyoSavings owner view={missing} />)
+    expect(screen.getByText(/read access to Usage/)).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: 'Update Klaviyo key' })
+    ).toHaveAttribute('href', '/settings#klaviyo')
+    expect(savingsCard(missing, false)).toBeNull()
+  })
+
+  it('tells staff to ask the owner instead of offering suppression', () => {
+    render(<KlaviyoSavings owner={false} view={view(bill())} />)
+    expect(screen.getByText('Save $40/month')).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Review & suppress' })
+    ).toBeNull()
+    expect(
+      screen.getByText('Ask the workspace owner to suppress them.')
+    ).toBeVisible()
+  })
+
+  it('labels sample numbers and never suppresses in a sample workspace', async () => {
+    const user = userEvent.setup()
+    render(<KlaviyoSavings owner view={view(bill(), true)} />)
+    expect(screen.getByText(/Sample numbers\./)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Review & suppress' }))
+    expect(
+      screen.getByRole('button', { name: 'Suppress 3,120 profiles' })
+    ).toBeDisabled()
+    expect(suppress).not.toHaveBeenCalled()
+  })
+
+  it('suppresses only after the owner confirms, then says what happens next', async () => {
+    suppress.mockResolvedValue({ ok: true, people: 3120 })
+    const user = userEvent.setup()
+    render(<KlaviyoSavings owner view={view(bill())} />)
+    await user.click(screen.getByRole('button', { name: 'Review & suppress' }))
+    expect(suppress).not.toHaveBeenCalled()
+    expect(screen.getByText(/Expected saving:/)).toHaveTextContent('$40/month')
+    await user.click(
+      screen.getByRole('button', { name: 'Suppress 3,120 profiles' })
+    )
+    expect(suppress).toHaveBeenCalledTimes(1)
+    expect(suppress).toHaveBeenCalledWith({ people: 3120 })
+    expect(
+      await screen.findByText('Klaviyo is suppressing 3,120 profiles.')
+    ).toBeVisible()
+  })
+
+  it('shows why Klaviyo refused and keeps the dialog open', async () => {
+    suppress.mockResolvedValue({
+      ok: false,
+      message: 'Klaviyo is still counting this segment. Try again soon.'
+    })
+    const user = userEvent.setup()
+    render(<KlaviyoSavings owner view={view(bill())} />)
+    await user.click(screen.getByRole('button', { name: 'Review & suppress' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Suppress 3,120 profiles' })
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('still counting')
+  })
+
+  it('offers the connection to owners only, and waits quietly on old reads', () => {
+    expect(savingsCard({ state: 'not_connected' }, true)).toEqual({
+      state: 'connect',
+      reconnect: false
+    })
+    expect(savingsCard({ state: 'reconnect' }, false)).toBeNull()
+    expect(savingsCard({ state: 'reading' }, false)).toEqual({
+      state: 'checking'
+    })
+    expect(savingsCard(view(undefined), true)).toBeNull()
+    expect(savingsCard(view(undefined, false, true), true)).toEqual({
+      state: 'checking'
+    })
   })
 })

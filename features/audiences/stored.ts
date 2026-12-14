@@ -1,3 +1,4 @@
+import type { BillCheck } from './bill-check'
 import type { CustomerInsights, RawList, RawSegment } from './insights'
 
 /** A read that found no orders: the segments and lists alone. */
@@ -9,8 +10,13 @@ export type EmptyInsights = {
   lists: RawList[] | null
 }
 
-/** What `customer_insights.insights` holds (AUD-INSIGHTS-001). */
-export type StoredInsights = CustomerInsights | EmptyInsights
+/**
+ * What `customer_insights.insights` holds (AUD-INSIGHTS-001), with the
+ * Klaviyo bill check when it was read (AUD-HOME-002; older reads have none).
+ */
+export type StoredInsights = (CustomerInsights | EmptyInsights) & {
+  bill?: BillCheck
+}
 
 /** The stored value, when it has the shape this version writes. */
 export function storedInsights(value: unknown): StoredInsights | null {
