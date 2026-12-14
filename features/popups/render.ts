@@ -47,13 +47,14 @@ export type RenderOptions = {
   questions?: Question[]
   /** The approved code appears after sign-up unless explicitly hidden. */
   showCode?: boolean
-  /** Preview frames say so on the popup itself. */
+  /** The success step's close button (default "Close"). */
+  doneLabel?: string
+  /** Previews are labelled outside the popup, never inside its design. */
   mode: 'preview' | 'live'
 }
 
 const fontStack = (family: string, fallback: string) =>
   family ? `"${family}", ${fallback}` : fallback
-
 /** Fills `{{gros:slot}}` markers with escaped text. */
 export function fillSlots(html: string, values: SlotValues) {
   const pictures = html.replace(
@@ -99,10 +100,6 @@ export function popupMarkup(
 <p class="gros-field-error" id="gros-phone-error" hidden></p>
 <label class="gros-check"><input id="gros-sms" type="checkbox"> <span>${v('smsConsentText')}</span></label>`
     : ''
-  const badge =
-    options.mode === 'preview'
-      ? `<p class="gros-preview-note">${options.placeholder ? 'Preview: no approved offer yet, so the reward is a placeholder' : 'Preview: nothing is sent'}</p>`
-      : ''
   const game = reveal
     ? `<section class="gros-step" data-gros-section="game">
 <h2 class="gros-heading" id="gros-title"${template.boundSlots.includes('heading') ? ' hidden' : ''}>${v('heading')}</h2>
@@ -156,7 +153,6 @@ ${q.options.map((o) => `<button class="gros-option" type="button" aria-pressed="
 <button class="gros-close" type="button" data-gros-close="dismiss" aria-label="Close">${closeIcon}</button>
 ${image}
 <div class="gros-body">
-${badge}
 <div class="gros-logo-wrap">${logo}</div>
 ${game}
 ${ask}
@@ -183,7 +179,7 @@ ${smsFields}
 ${options.showCode === false ? '' : '<div class="gros-code" hidden><p class="gros-text">Your code</p><p class="gros-code-text"></p></div>'}
 </section>
 <p class="gros-live" aria-live="polite"></p>
-<button class="gros-dismiss" type="button" data-gros-close="dismiss"><span class="gros-dismiss-text">${v('dismissLabel')}</span><span class="gros-done-text">Close</span></button>
+<button class="gros-dismiss" type="button" data-gros-close="dismiss"><span class="gros-dismiss-text">${v('dismissLabel')}</span><span class="gros-done-text">${escapeText(options.doneLabel || 'Close')}</span></button>
 </div>
 </div>
 </div>`
@@ -250,7 +246,6 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .gros-root[data-step="success"] .gros-dismiss-text { display: none; }
 .gros-root[data-step="success"] .gros-done-text { display: inline; }
 .gros-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
-.gros-preview-note { margin: 0 0 12px; font-size: 12px; color: var(--gp-muted); }
 ${questionProgressStyles}
 .gros-question { margin: 4px 0 10px; font-family: ${heading}; font-size: 19px; line-height: 1.25; color: var(--gp-text); }
 .gros-options { display: flex; flex-direction: column; gap: 8px; max-width: 320px; margin: 0 auto; }

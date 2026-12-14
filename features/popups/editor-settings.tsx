@@ -16,6 +16,32 @@ import type { PopupEditorView } from './page-model'
 import type { ActionAnswer } from './actions'
 import styles from './editor.module.css'
 
+/** The owner's rule: the code is sent by email unless he chooses to show it. */
+export function CodeDelivery({
+  content,
+  change,
+  readOnly
+}: EditorSectionProps) {
+  if (content.offer.mode !== 'code') return null
+  return (
+    <Select
+      label="How visitors get the code"
+      data-popup-field="codeDelivery"
+      value={showsSuccessCode(content) ? 'screen' : 'email'}
+      disabled={readOnly}
+      onChange={(e) =>
+        change({
+          ...content,
+          success: { showCode: e.target.value === 'screen' }
+        })
+      }
+    >
+      <option value="email">Sent by email</option>
+      <option value="screen">Shown on screen after sign-up</option>
+    </Select>
+  )
+}
+
 export function TeaserSettings(props: EditorSectionProps) {
   const { content, change, readOnly } = props
   const d = content.display
@@ -103,22 +129,7 @@ export function StepSettings(
   if (props.step === 'success')
     return (
       <div className={styles.settings}>
-        {props.content.offer.mode === 'code' ? (
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={showsSuccessCode(props.content)}
-              disabled={props.readOnly || props.content.offer.mode !== 'code'}
-              onChange={(e) =>
-                props.change({
-                  ...props.content,
-                  success: { showCode: e.target.checked }
-                })
-              }
-            />
-            Show discount code after sign-up
-          </label>
-        ) : null}
+        <CodeDelivery {...props} />
         <SourcedField
           {...props}
           slot="successHeading"
@@ -158,6 +169,11 @@ export function StepSettings(
       <SourcedField
         {...props}
         slot={props.step === 'signup' && hasPrior ? 'signupBody' : 'body'}
+        displayValue={
+          props.step === 'signup' && hasPrior
+            ? presentation.signupBody
+            : undefined
+        }
       />
       <OfferChooser
         codes={props.view.codes}
@@ -260,6 +276,7 @@ export function DisplaySettings(
         readOnly={readOnly}
       />
       <TeaserSettings {...props} />
+      <CodeDelivery {...props} />
       {(d.mode ?? 'ai') === 'manual' ? (
         <div className={styles.fieldGroup}>
           <h4>Timing & frequency</h4>

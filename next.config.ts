@@ -21,7 +21,9 @@ const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' blob: data: https:${isDevelopment ? ' http://127.0.0.1:54321' : ''}`,
-  "font-src 'self' data:",
+  // Brand popup previews load the store's own font files (srcdoc frames
+  // inherit this policy), so https fonts are allowed; fonts cannot run code.
+  "font-src 'self' data: https:",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
   "object-src 'none'",
   "base-uri 'self'",

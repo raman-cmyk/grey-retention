@@ -332,7 +332,7 @@ describe('the request bodies pass the client’s form check', () => {
   })
   it('brandCss sets only the colours the brand has', () => {
     expect(brandCss({ primary: '#111111', bodyFont: 'Inter' } as never)).toBe(
-      '.gros-popup{--gp-primary:#111111;font-family:"Inter",sans-serif;}'
+      '.gros-popup{--gp-primary:#111111;font-family:"Inter", system-ui, sans-serif;}'
     )
   })
 })

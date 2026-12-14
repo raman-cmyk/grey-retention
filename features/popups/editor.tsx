@@ -36,7 +36,12 @@ import {
   type ActionAnswer
 } from './actions'
 import { buildPopup, publishBlockers } from './build'
-import { showsSuccessCode, sourceWords, type PopupContent } from './content'
+import {
+  sendsCodeByEmail,
+  showsSuccessCode,
+  sourceWords,
+  type PopupContent
+} from './content'
 import { Answer } from './controls'
 import { stateWord } from './gallery'
 import type { PopupEditorView } from './page-model'
@@ -271,14 +276,15 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     exclude
   ])
 
-  const doc = useMemo(
+  const built = useMemo(
     () =>
       buildPopup(template.compiled, previewContent, {
         brandName: view.brandName,
         mode: 'preview'
-      }).document,
+      }),
     [template.compiled, previewContent, view.brandName]
   )
+  const doc = built.document
 
   const change = (next: PopupContent) => {
     // A real setting change wins over a preview-only switch.
@@ -909,6 +915,9 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
               />
             )}
           </div>
+          {step !== 'teaser' && built.note ? (
+            <p className={styles.previewNote}>{built.note}</p>
+          ) : null}
         </section>
       </div>
       {blockLine && !live ? (
@@ -935,6 +944,11 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
         <PublishReview
           blockers={blockers}
           warnings={warnings}
+          emailCode={
+            sendsCodeByEmail(draftContent) && draftContent.offer.mode === 'code'
+              ? draftContent.offer.code
+              : null
+          }
           connected={
             !view.listsAreSample &&
             !view.listsError &&
