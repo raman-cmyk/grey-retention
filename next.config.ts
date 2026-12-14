@@ -16,21 +16,35 @@ const captureRuntimeFiles = [
   ).replaceAll('\\', '/')
 )
 
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ''}`,
-  "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' blob: data: https:${isDevelopment ? ' http://127.0.0.1:54321' : ''}`,
-  // Brand popup previews load the store's own font files (srcdoc frames
-  // inherit this policy), so https fonts are allowed; fonts cannot run code.
-  "font-src 'self' data: https:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  ...(!isDevelopment ? ['upgrade-insecure-requests'] : [])
-].join('; ')
+const policy = (fontSrc: string) =>
+  [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' blob: data: https:${isDevelopment ? ' http://127.0.0.1:54321' : ''}`,
+    `font-src ${fontSrc}`,
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    ...(!isDevelopment ? ['upgrade-insecure-requests'] : [])
+  ].join('; ')
+
+const contentSecurityPolicy = policy("'self' data:")
+/**
+ * POP-FIX-106: only the popup screens load a store's own font files (brand
+ * popup previews are srcdoc frames that inherit the page policy, and the
+ * teaser preview draws on the page), so only they allow https fonts. Fonts
+ * cannot run code; everything else is the app policy.
+ */
+const popupContentSecurityPolicy = policy("'self' data: https:")
+const popupScreens = [
+  '/popups',
+  '/popups/:path*',
+  '/admin/popups',
+  '/admin/popups/:path*'
+]
 
 const securityHeaders = [
   { key: 'Content-Security-Policy', value: contentSecurityPolicy },
@@ -206,6 +220,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/(.*)', headers: securityHeaders },
+      // Later rules win: the popup screens' policy also allows https fonts.
+      ...popupScreens.map((source) => ({
+        source,
+        headers: [
+          { key: 'Content-Security-Policy', value: popupContentSecurityPolicy }
+        ]
+      })),
       // Email downloads are untrusted markup: later rules win, so the
       // attachment keeps an opaque sandbox instead of the app policy.
       ...[

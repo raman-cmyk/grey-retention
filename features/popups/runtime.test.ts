@@ -30,6 +30,8 @@ const content = (extra: Record<string, unknown> = {}) =>
     },
     list: { id: 'LIST1', name: 'Newsletter', optIn: 'double' },
     origins: ['https://shop.example.com'],
+    // The owner chose "Shown on screen" (unset means sent by email).
+    success: { showCode: true },
     ...extra
   }).content
 

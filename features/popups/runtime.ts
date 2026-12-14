@@ -229,32 +229,40 @@ export const popupRuntime = `(function () {
     if (m.type === 'result') result(m);
     else if (m.type === 'open') focusFirst();
   });
-  // Fit a game in its box (POP-FIX-104): never scroll inside the popup.
-  // Longer words go first (clamped, then the side picture on phones and the
-  // body line), then the cards shrink. Every step shares one height (CSS).
+  // Fit the popup in its box (POP-FIX-104, POP-FIX-106): never scroll
+  // inside it. Longer words go first (clamped, then the side picture on
+  // phones and the body line); in a game the cards then shrink. A game's
+  // steps share one height (CSS), so it is fitted once; other templates size
+  // to the step shown and are fitted again on every step and question.
   var gameLayout = root.querySelector('[data-gros-section="game"] .gros-tpl');
-  var fitLevels = ['gros-fit-clamp', 'gros-fit-media', 'gros-fit-text'];
+  // Without a game there are no cards to shrink: the last step tightens the
+  // spacing and answer buttons (still at least 40 px tall) instead.
+  var fitLevels = gameLayout ? ['gros-fit-clamp', 'gros-fit-media', 'gros-fit-text'] : ['gros-fit-clamp', 'gros-fit-media', 'gros-fit-text', 'gros-fit-tight'];
   function overflowing() { return dialog.scrollHeight > dialog.clientHeight + 1; }
   function fit() {
-    if (!gameLayout || !dialog) return;
+    if (!dialog) return;
     fitLevels.forEach(function (c) { root.classList.remove(c); });
-    gameLayout.style.zoom = '';
+    if (gameLayout) gameLayout.style.zoom = '';
     var level = 0;
     var zoom = 1;
     while (overflowing()) {
-      if (level < fitLevels.length && (level < 2 || zoom <= 0.7)) { root.classList.add(fitLevels[level]); level += 1; continue; }
-      if (zoom <= 0.45) break;
+      if (level < fitLevels.length && (!gameLayout || level < 2 || zoom <= 0.7)) { root.classList.add(fitLevels[level]); level += 1; continue; }
+      if (!gameLayout || zoom <= 0.45) break;
       zoom = Math.round((zoom - 0.05) * 100) / 100;
       gameLayout.style.zoom = String(zoom);
     }
   }
-  if (gameLayout) {
-    root.classList.add('gros-game');
-    fit();
-    window.addEventListener('resize', fit);
-    Array.prototype.forEach.call(root.querySelectorAll('img'), function (img) { if (!img.complete) img.addEventListener('load', fit); });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit, function () {});
+  if (gameLayout) root.classList.add('gros-game');
+  else {
+    var shown = show;
+    show = function (name) { shown(name); fit(); };
+    var asked = showQuestion;
+    showQuestion = function (i) { asked(i); fit(); };
   }
+  fit();
+  window.addEventListener('resize', fit);
+  Array.prototype.forEach.call(root.querySelectorAll('img'), function (img) { if (!img.complete) img.addEventListener('load', fit); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit, function () {});
   if (picks > 0) show('game'); else if (qs.length) startAsk(); else show('signup');
   if (next && picks > 0) { next.disabled = true; next.setAttribute('aria-hidden', 'true'); }
   if (!qs.length || picks > 0) focusFirst();
