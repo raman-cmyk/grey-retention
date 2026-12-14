@@ -132,6 +132,9 @@
   font-size: 12px;
   color: #46523f;
 }
+.previewControls > span {
+  color: var(--stone);
+}
 .previewControls label {
   display: inline-flex;
   align-items: center;

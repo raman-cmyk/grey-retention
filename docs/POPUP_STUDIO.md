@@ -93,3 +93,16 @@ QA found and fixes: (1) iframe readiness could precede the passive listener, lea
 Recovery contract: sessionStorage only; popup id, saved revision and template version scope; validated content plus exact raw website/page buffers; 24-hour TTL; unavailable/quota storage fails safely; newer saved revisions and view-only/archived content are never replaced by automatic restoration; confirmed CAS save clears the snapshot. No database schema, new dependency, environment key or provider permission change. Root coordinates combined checks and release.
 
 Local verification: all 407 popup tests passed, including save-revalidation identity, stale action recovery and CAS regressions; integrated scoped TypeScript, lint, formatting and whitespace checks passed. Added a real-browser regression for game → sign-up → success tab synchronization, clean reward feedback, state preservation after Save, and unsaved edit recovery after route navigation; local lint and test discovery pass, with execution delegated to hosted Browser CI. Hosted full CI and post-deployment acceptance follow. Chrome timed out during the final screenshot action; earlier DOM-backed acceptance remains confirmed. The disposable QA draft remains un-published and is scheduled for cleanup after the final check.
+
+## 14 December 2026 — Popup fixes
+
+Owner brief of 14 December 2026: five popup fixes, one pull request each. Each pull request stacks on the previous one and waits for review; nothing is merged or deployed by this work.
+
+### POP-FIX-101 — Preview switches and leaving the editor
+
+- The "Show teaser" and "Show discount code" switches above the preview are now preview-only (labelled "Preview only"). They never mark the popup unsaved, are never saved, and start from the popup's real settings each time a popup opens. When the real setting changes (Display → Teaser, the success code setting or a chat command), the switch follows it.
+- A freshly opened popup always shows "Saved". A privacy link found on the store's site is still added to the draft; it is saved with the next Save, and Publish and Duplicate save it first.
+- With unsaved edits, the back arrow and every same-tab link inside the app open "Save your changes?" with Save, Discard and Keep editing. Save leaves only after a confirmed save; a failed save stays on the editor with its message. Discard also removes this tab's backup copy. Links to other websites and typed addresses keep the browser's own "Leave site?" prompt, which now has a browser test proving the tab really leaves once it is accepted (the tab backup is then restored on the next visit, as before).
+- Browser Back/Forward buttons are not intercepted; the tab backup still keeps the edits.
+- No schema, provider, AI, prompt or dependency change.
+- Verification: editor unit tests (54) cover preview-only switches, popup B opening as Saved after previewing popup A, the real setting taking over, the leave prompt (keep editing / save / discard / failed save) and no prompt when clean. The popup browser journey covers Keep editing, the accepted browser prompt, Discard and preview switches staying Saved.

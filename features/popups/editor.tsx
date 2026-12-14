@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/gros/button'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   ArrowLeft,
   PanelBottom,
@@ -50,6 +51,7 @@ import {
   restorePopupDraft,
   stalePopupAction
 } from './draft-recovery'
+import { LeaveDialog, useLeaveGuard } from './leave-guard'
 
 /** Preview-first popup studio with contextual chat tools and explicit draft publication. */
 
@@ -82,7 +84,15 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   const [name, setName] = useState(popup.name)
   const [content, setContent] = useState<PopupContent>(popup.content)
   const [revision, setRevision] = useState(popup.revision)
-  const [dirty, setDirty] = useState(view.prefilledPrivacy ?? false)
+  // A fresh open is always "Saved". A prefilled privacy link joins the next save.
+  const [dirty, setDirty] = useState(false)
+  const [unsavedPrefill, setUnsavedPrefill] = useState(
+    view.prefilledPrivacy ?? false
+  )
+  // Preview-only switches: never saved, start from the popup's real settings.
+  const [previewTeaser, setPreviewTeaser] = useState<boolean | null>(null)
+  const [previewCode, setPreviewCode] = useState<boolean | null>(null)
+  const router = useRouter()
   const [answer, setAnswer] = useState<ActionAnswer>({})
   const [reset, setReset] = useState<{
     content: PopupContent
@@ -108,8 +118,9 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     : content.questions.length
       ? 'ask'
       : 'signup'
+  const teaserShown = previewTeaser ?? content.display.teaser
   const step =
-    (selectedStep === 'teaser' && !content.display.teaser) ||
+    (selectedStep === 'teaser' && !teaserShown) ||
     (selectedStep === 'ask' && !content.questions.length)
       ? firstStep
       : selectedStep
@@ -159,9 +170,14 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   )
   const showingAlternative =
     panel === 'optimize' && alternative?.base === JSON.stringify(draftContent)
-  const previewContent = showingAlternative
-    ? alternative!.content
-    : draftContent
+  const shownContent = showingAlternative ? alternative!.content : draftContent
+  const previewContent = useMemo(
+    () =>
+      previewCode === null
+        ? shownContent
+        : { ...shownContent, success: { showCode: previewCode } },
+    [shownContent, previewCode]
+  )
   const [review, setReview] = useState(false)
   const readOnly = !view.canEdit || popup.status === 'archived'
   const word = stateWord(view.stateWords)
@@ -210,7 +226,10 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
         setOrigins(popup.content.origins.join('\n'))
         setInclude(popup.content.display.include.join('\n'))
         setExclude(popup.content.display.exclude.join('\n'))
-        setDirty(view.prefilledPrivacy ?? false)
+        setDirty(false)
+        setUnsavedPrefill(view.prefilledPrivacy ?? false)
+        setPreviewTeaser(null)
+        setPreviewCode(null)
         setRecovered(false)
         setReloadReady(false)
       }
@@ -262,6 +281,10 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   )
 
   const change = (next: PopupContent) => {
+    // A real setting change wins over a preview-only switch.
+    if (next.display.teaser !== content.display.teaser) setPreviewTeaser(null)
+    if (showsSuccessCode(next) !== showsSuccessCode(content))
+      setPreviewCode(null)
     setContent(next)
     setDirty(true)
   }
@@ -326,6 +349,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
         })
         setRevision(result.revision)
         setDirty(false)
+        setUnsavedPrefill(false)
         setRecovered(false)
         setReloadReady(false)
       }
@@ -347,10 +371,36 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     start(async () => {
       setAnswer(await saveNow())
     })
+  const leave = useLeaveGuard(dirty)
+  const go = (href: string) => {
+    // Some routes load as a full page; the owner already chose, so skip the browser prompt.
+    reloading.current = true
+    leave.clear()
+    router.push(href as Parameters<typeof router.push>[0])
+  }
+  const saveAndLeave = (href: string) =>
+    start(async () => {
+      const result = await saveNow()
+      if (result.revision) go(href)
+      else {
+        leave.clear()
+        setAnswer(result)
+      }
+    })
+  const discardAndLeave = (href: string) => {
+    clearPopupDraft({
+      popupId: popup.id,
+      revision,
+      templateVersion: template.version
+    })
+    setDirty(false)
+    setRecovered(false)
+    go(href)
+  }
   const goLive = () =>
     start(async () => {
       let expected = revision
-      if (dirty) {
+      if (dirty || unsavedPrefill) {
         const saved = await saveNow()
         if (!saved.revision) {
           setAnswer(saved)
@@ -399,7 +449,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     [name, view.brandName, template.compiled, content]
   )
   const steps = [
-    ...(content.display.teaser
+    ...(teaserShown
       ? [{ id: 'teaser' as const, label: 'Teaser', Icon: PanelBottom }]
       : []),
     ...(reveal
@@ -479,7 +529,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                     label: 'Duplicate',
                     run: () =>
                       start(async () => {
-                        if (dirty) {
+                        if (dirty || unsavedPrefill) {
                           const saved = await saveNow()
                           if (!saved.revision) {
                             setAnswer(saved)
@@ -790,38 +840,28 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
               </button>
             ))}
           </div>
-          <div className={styles.previewControls}>
+          <div
+            className={styles.previewControls}
+            role="group"
+            aria-label="Preview only, not saved"
+          >
+            <span aria-hidden="true">Preview only</span>
             <label>
               <input
                 type="checkbox"
-                checked={content.display.teaser}
-                disabled={readOnly || pending || !!showingAlternative}
-                onChange={(e) =>
-                  change({
-                    ...content,
-                    display: { ...content.display, teaser: e.target.checked }
-                  })
-                }
+                checked={teaserShown}
+                disabled={!!showingAlternative}
+                onChange={(e) => setPreviewTeaser(e.target.checked)}
               />
               Show teaser
             </label>
-            {step === 'success' && content.offer.mode === 'code' ? (
+            {step === 'success' && previewContent.offer.mode === 'code' ? (
               <label>
                 <input
                   type="checkbox"
-                  checked={showsSuccessCode(content)}
-                  disabled={
-                    readOnly ||
-                    pending ||
-                    content.offer.mode !== 'code' ||
-                    !!showingAlternative
-                  }
-                  onChange={(e) =>
-                    change({
-                      ...content,
-                      success: { showCode: e.target.checked }
-                    })
-                  }
+                  checked={showsSuccessCode(previewContent)}
+                  disabled={!!showingAlternative}
+                  onChange={(e) => setPreviewCode(e.target.checked)}
                 />
                 Show discount code
               </label>
@@ -835,7 +875,10 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
           >
             {step === 'teaser' ? (
               <TeaserPreview
-                content={content}
+                content={{
+                  ...content,
+                  display: { ...content.display, teaser: teaserShown }
+                }}
                 onOpen={() =>
                   setStep(
                     reveal
@@ -879,6 +922,14 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
         >
           {blockLine}
         </button>
+      ) : null}
+      {leave.target ? (
+        <LeaveDialog
+          pending={pending}
+          onSave={() => saveAndLeave(leave.target!)}
+          onDiscard={() => discardAndLeave(leave.target!)}
+          onStay={leave.clear}
+        />
       ) : null}
       {review ? (
         <PublishReview

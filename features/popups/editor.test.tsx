@@ -7,11 +7,19 @@ import {
   waitFor
 } from '@testing-library/react'
 vi.mock('server-only', () => ({}))
-const mocks = vi.hoisted(() => ({ edit: vi.fn(), save: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  edit: vi.fn(),
+  save: vi.fn(),
+  push: vi.fn(),
+  duplicate: vi.fn()
+}))
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mocks.push })
+}))
 vi.mock('./edit-action', () => ({ editPopup: mocks.edit }))
 vi.mock('./actions', () => ({
   brandStyleReset: vi.fn(),
-  duplicateBrandPopup: vi.fn(),
+  duplicateBrandPopup: mocks.duplicate,
   publishBrandPopup: vi.fn(),
   saveBrandPopup: mocks.save,
   setBrandPopupStatus: vi.fn()
@@ -414,9 +422,10 @@ describe('popup visibility and draft status', () => {
     expect(
       screen.getByLabelText('Show discount code', { exact: true })
     ).toBeChecked()
-    fireEvent.click(
-      screen.getByLabelText('Show discount code', { exact: true })
-    )
+    fireEvent.change(screen.getByLabelText('Describe a popup change'), {
+      target: { value: "Don't show code at the end" }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
     mocks.save.mockResolvedValueOnce({ revision: 2 })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() =>
@@ -445,12 +454,29 @@ describe('popup visibility and draft status', () => {
     )
   })
 
-  it('requires a discovered privacy link to be saved before publication', () => {
+  it('opens a discovered privacy link as Saved and keeps it with the next save', async () => {
     const data = view()
     data.prefilledPrivacy = true
+    data.popup.content.values.privacyUrl = 'https://store.example/privacy'
+    data.popup.content.sources.privacyUrl = 'site_privacy'
     render(<PopupEditor view={data} />)
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
-    expect(screen.getByText('Draft · Unsaved changes')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    expect(screen.getByText('Draft', { exact: true })).toBeInTheDocument()
+    expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument()
+    mocks.save.mockResolvedValueOnce({ revision: 2 })
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+    await waitFor(() =>
+      expect(mocks.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({
+            values: expect.objectContaining({
+              privacyUrl: 'https://store.example/privacy'
+            })
+          })
+        })
+      )
+    )
   })
 })
 
@@ -817,5 +843,146 @@ describe('popup draft survival across deployments', () => {
     expect(restorePopupDraft(scopeFor(data))?.content.values.privacyUrl).toBe(
       ''
     )
+  })
+})
+
+describe('preview switches and leaving the editor', () => {
+  const codeOffer = {
+    mode: 'code' as const,
+    codeId: '00000000-0000-4000-8000-000000000015',
+    code: 'WELCOME15',
+    percent: 15
+  }
+  const other = () => {
+    const data = view()
+    data.popup.id = '00000000-0000-4000-8000-000000000020'
+    data.popup.name = 'Second popup'
+    data.popup.content.display.teaser = false
+    data.popup.content.offer = codeOffer
+    return data
+  }
+
+  it('changes only the preview and never marks the popup unsaved', () => {
+    const data = view()
+    data.popup.content.display.teaser = false
+    data.popup.content.offer = codeOffer
+    render(<PopupEditor view={data} />)
+    const teaser = screen.getByLabelText('Show teaser', { exact: true })
+    expect(teaser).not.toBeChecked()
+    fireEvent.click(teaser)
+    expect(screen.getByRole('tab', { name: 'Teaser' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
+    const code = screen.getByLabelText('Show discount code', { exact: true })
+    expect(code).toBeChecked()
+    fireEvent.click(code)
+    expect(code).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument()
+    // The real teaser setting in Display is untouched.
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    expect(screen.getByRole('combobox', { name: 'Teaser' })).toHaveValue('none')
+  })
+
+  it('opens popup B as saved with its own settings after previewing popup A', () => {
+    const a = view()
+    a.popup.content.display.teaser = false
+    a.popup.content.offer = codeOffer
+    const rendered = render(<PopupEditor view={a} />)
+    fireEvent.click(screen.getByLabelText('Show teaser', { exact: true }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
+    fireEvent.click(
+      screen.getByLabelText('Show discount code', { exact: true })
+    )
+    rendered.rerender(<PopupEditor view={other()} />)
+    expect(screen.getByLabelText('Popup name')).toHaveValue('Second popup')
+    expect(
+      screen.getByLabelText('Show teaser', { exact: true })
+    ).not.toBeChecked()
+    expect(
+      screen.queryByRole('tab', { name: 'Teaser' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument()
+  })
+
+  it('follows the real teaser setting once it changes in Display', () => {
+    const data = view()
+    data.popup.content.display.teaser = false
+    render(<PopupEditor view={data} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Teaser' }), {
+      target: { value: 'after' }
+    })
+    expect(screen.getByLabelText('Show teaser', { exact: true })).toBeChecked()
+    expect(screen.getByText('Draft · Unsaved changes')).toBeInTheDocument()
+  })
+
+  it('leaves straight away from the back arrow when nothing changed', () => {
+    render(<PopupEditor view={view()} />)
+    const back = screen.getByRole('link', { name: 'Back to popups' })
+    // jsdom cannot load another page; only the editor's reaction matters here.
+    back.addEventListener('click', (event) => event.preventDefault())
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    back.dispatchEvent(click)
+    expect(
+      screen.queryByRole('dialog', { name: 'Save your changes?' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('asks before the back arrow throws away edits: keep editing, discard or save', async () => {
+    const data = view()
+    render(<PopupEditor view={data} />)
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'Edited name' }
+    })
+    fireEvent.click(screen.getByRole('link', { name: 'Back to popups' }))
+    const dialog = screen.getByRole('dialog', { name: 'Save your changes?' })
+    expect(mocks.push).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(dialog).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Popup name')).toHaveValue('Edited name')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Back to popups' }))
+    mocks.save.mockResolvedValueOnce({ revision: 2 })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/popups'))
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Edited name' })
+    )
+  })
+
+  it('discards edits and their tab backup when the owner chooses Discard', async () => {
+    const data = view()
+    render(<PopupEditor view={data} />)
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'Throw me away' }
+    })
+    const scope = {
+      popupId: data.popup.id,
+      revision: data.popup.revision,
+      templateVersion: data.template.version
+    }
+    await waitFor(() =>
+      expect(restorePopupDraft(scope)?.name).toBe('Throw me away')
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'Back to popups' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(mocks.push).toHaveBeenCalledWith('/popups')
+    expect(mocks.save).not.toHaveBeenCalled()
+    expect(restorePopupDraft(scope)).toBeNull()
+  })
+
+  it('stays on the editor when Save fails while leaving', async () => {
+    render(<PopupEditor view={view()} />)
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'Edited name' }
+    })
+    fireEvent.click(screen.getByRole('link', { name: 'Back to popups' }))
+    mocks.save.mockResolvedValueOnce({ error: 'Someone else saved first.' })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Someone else saved first.')
+    expect(mocks.push).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Popup name')).toHaveValue('Edited name')
   })
 })
