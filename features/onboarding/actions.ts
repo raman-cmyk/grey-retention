@@ -74,6 +74,20 @@ export async function onboardingAction(
         error:
           'Klaviyo is checked with Klaviyo itself now, so its sample status cannot be changed. Paste a key on the Klaviyo card instead.'
       }
+    // AUD-FIX-003: with live Klaviyo on, the workspace is a real store, so
+    // the sample tools (sample connections, including the old `shopify`
+    // catalog row, and synthetic jobs) are refused. The screen hides them.
+    if (
+      klaviyoMode() === 'live' &&
+      (v.kind === 'queue' ||
+        v.kind === 'run' ||
+        (v.kind === 'connection' &&
+          !(v.provider === 'klaviyo' && v.status === 'disconnected')))
+    )
+      return {
+        error:
+          'Sample tools are off for a live store. Connect Klaviyo and add your own files instead.'
+      }
     if (v.kind === 'connection')
       result = await db.rpc('set_fixture_connection', {
         t: context.tenantId,

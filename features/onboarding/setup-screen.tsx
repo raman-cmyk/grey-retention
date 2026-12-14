@@ -238,6 +238,12 @@ function BrandStep({ view }: { view: SetupView }) {
   const steps = readerSteps(view)
   const found = view.found
   const running = steps.some((s) => s.state === 'now' || s.state === 'next')
+  const keyRefused = !!view.reading?.steps.some(
+    (step) =>
+      (step.key === 'catalog' || step.key === 'history') &&
+      step.state === 'failed' &&
+      step.failure === 'auth'
+  )
   // Confirm brand only once the website was read (or its read failed):
   // never while it waits or reads.
   const site = view.reading?.steps.find((s) => s.key === 'site')?.state
@@ -285,12 +291,23 @@ function BrandStep({ view }: { view: SetupView }) {
             steps={steps}
             retry={
               view.owner ? (
-                <ActionButton
-                  action={readStoreAgain}
-                  label="Try again"
-                  kind="outline"
-                  size="row"
-                />
+                <>
+                  {/* AUD-FIX-003: a refused Klaviyo key is fixed on the
+                      Klaviyo step; reading again with it cannot help. */}
+                  {keyRefused ? (
+                    <ButtonLink
+                      href={setupPath('klaviyo')}
+                      label="Reconnect Klaviyo"
+                      kind="outline"
+                    />
+                  ) : null}
+                  <ActionButton
+                    action={readStoreAgain}
+                    label="Try again"
+                    kind="outline"
+                    size="row"
+                  />
+                </>
               ) : undefined
             }
           />
