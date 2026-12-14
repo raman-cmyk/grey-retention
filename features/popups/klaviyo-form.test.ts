@@ -66,6 +66,8 @@ function source(
     offer: { mode: 'none' },
     sms: { enabled: false },
     questions: [],
+    // The owner chose "Shown on screen" (unset means sent by email).
+    success: { showCode: true },
     ...extra
   })
   return {

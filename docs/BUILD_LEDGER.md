@@ -81,6 +81,8 @@ This file is the durable cross-task memory. Every implementation task must updat
 
 Global decision POP-FIX-102: the app Content-Security-Policy now allows `font-src https:` (was `'self' data:`). Popup preview frames are `srcdoc` documents that inherit the app policy, so brand font files on the store's own https host could never load in previews or the teaser preview. Fonts cannot run code; scripts, connections and frames are unchanged.
 
+Global decision POP-FIX-106 (15 Dec 2026): `font-src 'self' data: https:` stays app-wide (as POP-FIX-102). A popup-screens-only rule was tried and dropped: Next `<Link>` navigation keeps the first page's policy, so an owner arriving at /popups from the sidebar would lose brand fonts in previews and the teaser. Fonts cannot run code. Also: a popup that never saved its code choice now sends the code by email (`showsSuccessCode` is true only for an explicit "Shown on screen"; the frame's `data-show-code` is `on` only then).
+
 Global decision BRAND-OFFERS-001: promotion findings may come from the website and Klaviyo history. Offer discovery is evidence, never authorization to use a discovered code or exceed owner limits. Existing approval and discount checks remain authoritative. History comparisons exclude immature, small, mixed-offer and A/B sends from the leading-offer calculation. No live AI run, provider mutation, merge or deployment is authorized by this implementation request.
 
 ### 2026-12-10 — BRAND-OFFERS-001 — Store offer discovery and comparison
@@ -155,6 +157,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | POP-FIX-103    | Claude Code | review      | Library cards and full preview use the same builder as Your popups, filled with the brand's look (sample store for gaps), whole-popup thumbnails.                 |
 | POP-FIX-104    | Claude Code | review      | Game popups fit their box at 1440×900, 960×640 and 375×667 before and after the reveal; one popup height across steps (shared shell + reviewed runtime).          |
 | POP-FIX-105    | Claude Code | review      | One-time photo check with backfill, fair queue and own route; popups use only photos with no text and crop around the subject.                                    |
+| POP-FIX-106    | Claude Code | review      | Review follow-ups: popup-only font policy, question templates fit, teaser font names, leave guard note, code by email for older popups.                           |
 | POP-TEASER-005 | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks.                                   |
 | POP-STUDIO-004 | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.                                           |
 | POP-STUDIO-003 | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.                                              |
@@ -1526,6 +1529,17 @@ GROS-SPEED-004 release integration: incorporated main’s admin Stores directory
 - Migrations: `20261214120000_brand_photo_checks.sql` (unmerged, edited in place; still sorts after main's newest).
 - Verification run: format, lint, typecheck, unit tests locally; migration, triggers, priorities, release and claim plans run on a Postgres 16 stub schema. pgTAP (58 assertions) and browser journeys in hosted CI.
 - Known issues: generated database types not regenerated (no local Supabase). A catalog picture's priority is set when it is queued; later best-seller changes do not move it. Resetting all `failed` rows after a later fix would be a one-line update in a new migration.
+- Next consumer: none.
+
+### 2026-12-15 — POP-FIX-106 — Popup review follow-ups
+
+- Status: review
+- Branch/worktree: claude/pop-fix-106-review-followups (from main 3f56a6a)
+- Commit(s): see the pull request
+- Changed contracts: `showsSuccessCode` is true only for `success.showCode === true` (unset now means sent by email; the frame reads a missing `data-show-code` as email); `popupFontStyles(faces, prefix?)`; the popup runtime fits every template (new runtime hash). The app-wide font policy is unchanged. See Global decisions POP-FIX-106.
+- Migrations: none.
+- Verification run: format, lint, typecheck and unit tests locally; `tests/e2e/popup-fit.spec.ts` run locally with Chrome (all 8 checks pass; the new question-template check failed on the phone size before the fix). Production build and the full browser suite run in CI (Google Fonts cannot be reached here).
+- Known issues: older live popups get the code-by-email words when next published. The tight fit level makes answer buttons 40 px tall on small phones only when needed.
 - Next consumer: none.
 
 ## Release checklist
@@ -6372,3 +6386,13 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Verification run: `pnpm format:check`, `pnpm lint`, `pnpm typecheck` and `pnpm test` passed locally (680 files, 6845 tests). New `playbooks.test.ts` checks every sequence at every intensity against `campaignPlanSchema` (max 16 rows), unique ids, day 0, categories, search and the GROS brief. `pnpm build` could not finish locally only because the sandbox cannot reach Google Fonts; hosted CI runs the build. The Playwright journey was updated; it needs Supabase/Docker and runs in hosted CI.
 - Known issues: touchpoint timings and copy are sensible defaults written for this change, not learned from results; the owner should adjust them. Send-time choice is left to GROS.
 - Next consumer: Campaigns lane — learn timings per brand from results, and let GROS save a sequence plan without the chat step.
+
+### 2026-12-15 — CAMP-DL-001 — Download finished email as HTML
+
+- Status: done (owner request in chat: "need a email download button up there once design is done")
+- Branch/worktree: `claude/camp-dl-001-download-email`
+- Changed contracts: `/api/v1/reference-campaigns` accepts a new read-only op `download`. New `downloadReferenceCampaign` in `campaign-actions.ts` and `campaignDownloadName` in `campaign-content.ts`.
+- What changed: the "Make this design yours" dialog shows a "Download email" button in its header, next to close, once the design is finished (`ready` and not active). It saves an `.html` file named from the subject line. The file is the HTML Klaviyo would receive (real links, Klaviyo tags such as `{% unsubscribe %}` kept), not the sandboxed preview, which has its links removed. It uses the owner's current edits when they are valid, else the saved edits, else the checked design. Owner-only, same tenant check as the other ops. Nothing is saved, scheduled, sent or charged.
+- Migrations: none. No prompt, model call, dependency or provider change.
+- Verification run: format check, lint and typecheck passed; `features/email-replica`, `app/api` and `features/campaign-workspace` tests passed (35 files, 286 tests) including new `campaign-download.test.ts` and `campaign-modal-download.test.tsx`. Full unit suite and `pnpm build` could not finish in the sandbox (2-core timeout, Google Fonts blocked); hosted CI runs both.
+- Known issues: images in the file still load from their hosted addresses, so the file needs internet to show images.
