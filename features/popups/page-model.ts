@@ -22,10 +22,13 @@ import {
   readBrandInputs,
   readBrandPopup,
   readGallery,
+  readPopupTests,
   readVersion,
   type BrandPopup,
-  type PopupStats
+  type PopupStats,
+  type PopupTests
 } from './data'
+import { liftWords, testingWords } from './experiment'
 import type { GalleryItem, PopupRow } from './gallery'
 import { brandFonts } from '@/features/onboarding/brand-fonts'
 
@@ -83,11 +86,13 @@ export async function popupsPage(context: ClientRequestContext) {
   )
   // Library cards are filled with this brand's look: no Klaviyo lists or
   // privacy lookup are needed for a picture.
-  const [gallery, popups, brand, fromKlaviyo] = await Promise.all([
+  const [gallery, popups, brand, fromKlaviyo, tests] = await Promise.all([
     readGallery(client),
     popupsRead,
     libraryBrand(client, context),
-    numbersRead
+    numbersRead,
+    // POP-AUTO-103: what GROS is testing and has won, per popup.
+    readPopupTests(client, context.tenantId)
   ])
   const brandName = brand?.brandName ?? context.tenantName
   const titles = new Map(gallery.map((g) => [g.template.id, g.template.title]))
@@ -115,6 +120,7 @@ export async function popupsPage(context: ClientRequestContext) {
         state: stateWords(popup),
         style: `${titles.get(popup.templateId) ?? 'Style'} v${popup.templateVersion}`,
         counts: countWords(fromKlaviyo.get(popup.id) ?? stats),
+        ...optimizingWords(popup.status, tests.get(popup.id)),
         ...(own ? { preview: own } : {})
       }
     })
@@ -152,6 +158,20 @@ export async function popupsPage(context: ClientRequestContext) {
     gallery: items,
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
     missing: []
+  }
+}
+
+/** "Testing now: Headline, 40% done" and "+12% since launch" (live popups). */
+export function optimizingWords(
+  status: BrandPopup['status'],
+  tests: PopupTests | undefined,
+  now = new Date()
+): { testing?: string; lift?: string } {
+  if (status !== 'published' || !tests) return {}
+  const lift = liftWords(tests.lifts)
+  return {
+    ...(tests.running ? { testing: testingWords(tests.running, now) } : {}),
+    ...(lift ? { lift } : {})
   }
 }
 

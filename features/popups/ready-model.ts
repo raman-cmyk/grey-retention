@@ -7,10 +7,12 @@ import {
   approvedCodes,
   readBrandInputs,
   readBrandPopup,
+  readPopupTests,
   untyped,
   type PopupStatus
 } from './data'
 import { appOrigin } from './page-model'
+import { liftWords, testingWords } from './experiment'
 import { preflight } from './preflight-server'
 import { autoFill, readyChecklist, type ReadyItem } from './ready'
 import {
@@ -53,6 +55,18 @@ export type ReadyView = {
   items: ReadyItem[]
   /** The other popup live on this store now, by name. */
   otherLive: string | null
+  /** POP-AUTO-103: what GROS is testing now and what it learned. */
+  optimizing: {
+    testing: string | null
+    lift: string | null
+    history: {
+      status: 'won' | 'lost' | 'stopped'
+      summary: string
+      lift: number | null
+      reason: string
+      endedAt: string
+    }[]
+  }
   /** The store's one embed line and whether its website has loaded it. */
   install: {
     snippet: string | null
@@ -102,7 +116,7 @@ export async function readyPage(
   // The automatic checks and the welcome email (POP-AUTO-102), read now.
   const canEdit =
     context.tenantRole === 'owner' || context.tenantRole === 'admin'
-  const [checks, welcome, embed, origin] = await Promise.all([
+  const [checks, welcome, embed, origin, tests] = await Promise.all([
     preflight(content),
     sendsCodeByEmail(content) && content.list && !inputs.listsAreSample
       ? readWelcome(client, context.tenantId, content.list.id)
@@ -112,8 +126,10 @@ export async function readyPage(
       ? ensureStoreEmbed(client, context.tenantId)
       : readStoreEmbed(client, context.tenantId)
     ).catch(() => null),
-    appOrigin()
+    appOrigin(),
+    readPopupTests(client, context.tenantId)
   ])
+  const own = tests.get(popup.id)
   const snippet = embed ? embedSnippet(origin, embed.publicId) : null
   const guide = snippet ? installSteps(snippet, inputs.domain) : null
   const seenAt = embed?.installedSeenAt ?? popup.installedSeenAt
@@ -157,6 +173,20 @@ export async function readyPage(
         : null,
     items: readyChecklist({ ...input, preflight: checks, welcome }, fill),
     otherLive: other ? String(other.name) : null,
+    optimizing: {
+      testing:
+        popup.status === 'published' && own?.running
+          ? testingWords(own.running)
+          : null,
+      lift: own ? liftWords(own.lifts) : null,
+      history: (own?.history ?? []).slice(0, 5).map((h) => ({
+        status: h.status,
+        summary: h.summary,
+        lift: h.lift,
+        reason: h.reason,
+        endedAt: h.endedAt
+      }))
+    },
     install: {
       snippet,
       steps: guide?.steps ?? [],

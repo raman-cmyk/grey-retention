@@ -57,6 +57,7 @@ const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
     }
   ],
   otherLive: null,
+  optimizing: { testing: null, lift: null, history: [] },
   install: {
     snippet:
       '<script async src="https://app.example.com/api/popups/v1/embed" data-gros-store="gs_0123456789abcdef0123456789abcdef"></script>',
@@ -289,6 +290,53 @@ describe('install and the welcome email (POP-AUTO-102)', () => {
     )
     expect(await screen.findByText('Your welcome email is on.')).toBeVisible()
     expect(mocks.turnOn).toHaveBeenCalledWith(view().popup.id)
+  })
+})
+
+describe('how GROS is improving it (POP-AUTO-103)', () => {
+  it('shows the test now, the lift since launch and the history', () => {
+    render(
+      <ReadyScreen
+        view={view({
+          popup: { ...view().popup, status: 'published', publishedRevision: 2 },
+          optimizing: {
+            testing: 'Testing now: Photo, 40% done',
+            lift: '+18% since launch',
+            history: [
+              {
+                status: 'won',
+                summary: 'Headline: “Flip 3 cards” instead of “Pick 3 cards”',
+                lift: 0.18,
+                reason: '',
+                endedAt: '2026-12-14T00:00:00Z'
+              },
+              {
+                status: 'lost',
+                summary: 'Button: “Send it” instead of “Claim my reward”',
+                lift: -0.05,
+                reason: '',
+                endedAt: '2026-12-10T00:00:00Z'
+              }
+            ]
+          }
+        })}
+      />
+    )
+    const section = screen.getByRole('region', {
+      name: 'How GROS is improving it'
+    })
+    expect(section).toHaveTextContent('+18% since launch')
+    expect(section).toHaveTextContent('Testing now: Photo, 40% done')
+    expect(section).toHaveTextContent(
+      'Kept · Headline: “Flip 3 cards” instead of “Pick 3 cards” (+18% sign-ups)'
+    )
+    expect(section).toHaveTextContent('Your version did better.')
+  })
+  it('says nothing before the first test', () => {
+    render(<ReadyScreen view={view()} />)
+    expect(
+      screen.queryByRole('region', { name: 'How GROS is improving it' })
+    ).toBeNull()
   })
 })
 

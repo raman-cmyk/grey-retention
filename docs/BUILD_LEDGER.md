@@ -163,6 +163,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 
 | Task           | Owner       | Status      | Scope                                                                                                                                                             |
 | -------------- | ----------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POP-AUTO-103   | Claude Code | review      | Self-optimizing loop: one test at a time, sticky visitor arms, 500 views + 7 days + 95% rule with early stop, promotion as a new revision, owner history.         |
 | POP-AUTO-102   | Claude Code | review      | GROS embed as the only live path, one install line per store with waiting/live states, preflight, draft welcome flow with Turn on, smart display rules.           |
 | POP-AUTO-101   | Claude Code | review      | Auto-setup on "Use this" (best code, main list, name), Ready to go live screen with checklist and fit check, Go live with one live popup per store.               |
 | POP-FIX-101    | Claude Code | review      | Preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.                                       |
@@ -825,6 +826,8 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 ## Global decisions
 
+- POP-AUTO-103 (15 December 2026): new tables `popup_tests` and `popup_test_events`; `popup_public_config` and `popup_store_config` also return the running test (`test: {id, challenger}`), and the storefront config answers `test: {id, b: {document, display, teaser}}`; the events and sign-up requests accept `test` and `arm`. New service-only RPCs `start_popup_test`, `record_popup_test_event`, `popup_test_counts`, `finish_popup_test` (promotion is a new published revision with no actor) and member RPC `brand_popup_tests`. New agent `popup-challenger` in the admin prompt library (new stage "Popups"). The scheduled jobs workflow calls `/api/internal/popup-optimizer` after the photo checks.
+
 - POP-AUTO-102 (15 December 2026): the Klaviyo client gains `createWelcomeFlow` (`POST /api/flows`, fixed body) and `setWelcomeFlowLive` (`PATCH /api/flows/{id}`, status live, owner click only), scope `flows:write`; documented in docs/KLAVIYO_WRITE_LOCK.md. New tables `popup_store_embeds` and `popup_welcome_flows` (RLS, members read, writes only through security-definer RPCs). The embed accepts `data-gros-store` and calls `/api/popups/v1/store/<id>/config`; it never shows on cart, checkout or account pages, to a visitor GROS or Klaviyo already knows, and in automatic display waits for exit intent or at least 10 s (desktop) / 8 s (phone). `publishBrandPopup` runs only with `POPUP_KLAVIYO_FORMS=on`. `defaultDisplay.exclude` adds `/account*`. Popup state words no longer mention Klaviyo forms.
 
 - POP-AUTO-101 (15 December 2026): the Klaviyo client gains `createPopupList()` (fixed body "Popup sign-ups", `POST /api/lists`, scope `lists:write`; refused while the write lock is on; recorded in docs/KLAVIYO_WRITE_LOCK.md). The popup runtime sends a preview-only `fit` message (`step`, `ok`) after it fits a step (new `runtimeHash`). New authenticated RPC `go_live_brand_popup(t, popup, expected, payload, replace_live)` publishes and, only with `replace_live`, pauses the store's other live popups in the same transaction; `set_brand_popup_status` refuses `resume` while another popup of the store is live. `generateContent` takes `codeChoice: 'best'` for "Use this"; `likelyList` now follows `mainList`.
@@ -1419,6 +1422,8 @@ Open: `20261215100000_popup_go_live.sql` (POP-AUTO-101, after main's newest `202
 
 Open: `20261215110000_popup_store_embed.sql` (POP-AUTO-102, after POP-AUTO-101's `20261215100000`); renamed at merge to the next number after main's newest (D24).
 
+Open: `20261215120000_popup_tests.sql` (POP-AUTO-103, after POP-AUTO-102's `20261215110000`); renamed at merge to the next number after main's newest (D24).
+
 ## Handoff log
 
 ### 2026-12-07 — INS-BRK-001 — Competitor breakdowns on Inspiration
@@ -1584,6 +1589,17 @@ GROS-SPEED-004 release integration: incorporated main’s admin Stores directory
 - Verification run: format, lint, typecheck and unit tests locally; the migration and its functions run on a local Postgres 16 stub schema (store id, config for allowed and other websites, seen recording, claim once). pgTAP, build and browser journeys in CI.
 - Known issues: the welcome flow body follows Klaviyo's Create Flow reference (revision 2026-10-15) but is not yet tried against a real account (no live calls in this work); the email action is created ready and the flow as a draft, so Turn on is one flow-status change. Klaviyo's `__kla_id` cookie is read only for an identity field; its format is Klaviyo's and may change.
 - Next consumer: POP-AUTO-103 (self-optimizing loop), POP-AUTO-104 (live monitoring reads `popup_store_embeds.last_seen_at`).
+
+### 2026-12-15 — POP-AUTO-103 — Self-optimizing popups
+
+- Status: review
+- Branch/worktree: claude/pop-auto-103-self-optimizing (stacked on POP-AUTO-102)
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions POP-AUTO-103.
+- Migrations: `20261215120000_popup_tests.sql` (+ `supabase/tests/popup_tests.test.sql`, 17 assertions).
+- Verification run: format, lint, typecheck and unit tests locally (statistics, allowed changes, optimizer decide/promote/stop/start, storefront arms, owner screens); the migration and its functions run on a local Postgres 16 stub schema (start, one at a time, arm counting, promotion as a new revision, finish once, owner read). pgTAP, build and browser journeys in CI.
+- Known issues: nothing runs until the scheduled jobs workflow is enabled and popups are live; headline and button tests need a real AI provider (skipped otherwise). The arm split is 50/50 by the visitor's browser; a visitor who clears storage may see the other arm.
+- Next consumer: POP-AUTO-104 (monitoring pauses a test or reverts when a live popup gets views and no sign-ups).
 
 ## Release checklist
 

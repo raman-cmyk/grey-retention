@@ -444,3 +444,130 @@ describe('a store’s config, one line per store (POP-AUTO-102)', () => {
     ).toBe(503)
   })
 })
+
+describe('a running test on the storefront (POP-AUTO-103)', () => {
+  const testId = '00000000-0000-4000-8000-0000000000aa'
+  const challenger = {
+    markup: '<div class="gros-root">B</div>',
+    styles: '.gros-root{color:blue}',
+    display: { delaySeconds: 20 },
+    teaserLabel: 'Open B'
+  }
+  it('gives arm b’s document, rules and teaser, and nothing else of the test', async () => {
+    const db = fakeDb({
+      config: { ...live(), test: { id: testId, challenger } }
+    })
+    const answer = await popupConfig(db, id, shop)
+    const body = answer.body as {
+      test: {
+        id: string
+        b: { document: string; display: unknown; teaser: { label: string } }
+      }
+    }
+    expect(body.test.id).toBe(testId)
+    expect(body.test.b.document).toContain('color:blue')
+    expect(body.test.b.display).toEqual({ delaySeconds: 20 })
+    expect(body.test.b.teaser.label).toBe('Open B')
+    expect(JSON.stringify(body.test)).not.toMatch(/WELCOME10|LIST1|change/)
+  })
+  it('gives no test without one, or with a malformed one', async () => {
+    expect(
+      (
+        (await popupConfig(fakeDb({ config: live() }), id, shop)).body as {
+          test: unknown
+        }
+      ).test
+    ).toBeNull()
+    expect(
+      (
+        (
+          await popupConfig(
+            fakeDb({ config: { ...live(), test: { id: 'x', challenger } } }),
+            id,
+            shop
+          )
+        ).body as { test: unknown }
+      ).test
+    ).toBeNull()
+  })
+  it('counts a view in its arm too, and never an arm without a test', async () => {
+    const db = fakeDb({})
+    const visitor = 'a'.repeat(32)
+    await popupEvent(
+      db,
+      id,
+      shop,
+      { kind: 'view', visitor, test: testId, arm: 'b' },
+      new Date('2026-12-15T10:00:00Z')
+    )
+    expect(db.calls.map((c) => c.fn)).toEqual([
+      'record_popup_event',
+      'record_popup_test_event'
+    ])
+    expect(db.calls[1]!.args).toEqual({
+      public_id: id,
+      test: testId,
+      arm: 'b',
+      kind: 'view',
+      dedupe: `view:${visitor}:2026-12-15`,
+      origin: shop
+    })
+    const plain = fakeDb({})
+    await popupEvent(plain, id, shop, { kind: 'view', visitor, arm: 'b' })
+    expect(plain.calls.map((c) => c.fn)).toEqual(['record_popup_event'])
+    expect(
+      (
+        await popupEvent(fakeDb({}), id, shop, {
+          kind: 'view',
+          visitor,
+          test: testId,
+          arm: 'c'
+        })
+      ).status
+    ).toBe(400)
+  })
+})
+
+describe('a sign-up in a test arm (POP-AUTO-103)', () => {
+  const testId = '00000000-0000-4000-8000-0000000000aa'
+  it('counts a new sign-up once in its arm, never a repeated one', async () => {
+    const db = fakeDb({
+      config: live(),
+      signup: { data: { id: 's1', new: true, state: 'received' } }
+    })
+    await popupSignup(
+      db,
+      id,
+      shop,
+      '1.1.1.1',
+      form({ test: testId, arm: 'b' }),
+      fakeSubscriber
+    )
+    expect(db.calls.at(-1)).toEqual({
+      fn: 'record_popup_test_event',
+      args: {
+        public_id: id,
+        test: testId,
+        arm: 'b',
+        kind: 'signup',
+        dedupe: 'signup:s1',
+        origin: shop
+      }
+    })
+    const again = fakeDb({
+      config: live(),
+      signup: { data: { id: 's1', new: false, state: 'received' } }
+    })
+    await popupSignup(
+      again,
+      id,
+      shop,
+      '1.1.1.1',
+      form({ test: testId, arm: 'b' }),
+      fakeSubscriber
+    )
+    expect(again.calls.some((c) => c.fn === 'record_popup_test_event')).toBe(
+      false
+    )
+  })
+})

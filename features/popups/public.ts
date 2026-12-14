@@ -47,6 +47,17 @@ type Payload = {
   questions?: Question[]
 }
 
+/** A running test's challenger (POP-AUTO-103): what arm b sees. */
+type Challenger = {
+  markup: string
+  styles: string
+  display: Record<string, unknown>
+  teaserLabel?: string
+  primary?: string
+  onPrimary?: string
+}
+type RunningTest = { id: string; challenger: Challenger } | null
+
 async function published(db: Rpc, id: string) {
   const { data, error } = await db.rpc('popup_public_config', { public_id: id })
   if (error) throw new Error(error.code ?? 'config')
@@ -56,8 +67,35 @@ async function published(db: Rpc, id: string) {
       popup: string
       revision: number
       payload: Payload
+      test?: RunningTest
     } | null) ?? null
   )
+}
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The storefront's view of a running test: its id and arm b's document,
+ * display rules and teaser. Nothing else of the test (no counts, no change).
+ */
+export function testForStorefront(p: Payload, test: RunningTest | undefined) {
+  if (!test || !uuidPattern.test(test.id)) return null
+  const c = test.challenger
+  if (!c || typeof c.markup !== 'string' || typeof c.styles !== 'string')
+    return null
+  return {
+    id: test.id,
+    b: {
+      document: popupDocument(c.markup, c.styles),
+      display: c.display ?? p.display,
+      teaser: {
+        label: c.teaserLabel ?? p.teaserLabel,
+        primary: c.primary ?? p.primary,
+        onPrimary: c.onPrimary ?? p.onPrimary
+      }
+    }
+  }
 }
 
 const allowed = (payload: Payload, origin: string | null): origin is string =>
@@ -92,7 +130,8 @@ export async function popupConfig(
           label: p.teaserLabel,
           primary: p.primary,
           onPrimary: p.onPrimary
-        }
+        },
+        test: testForStorefront(p, found.test)
       }
     }
   } catch (e) {
@@ -127,6 +166,7 @@ export async function popupStoreConfig(
       publicId: string
       revision: number
       payload: Payload
+      test?: RunningTest
     } | null
     if (
       !found ||
@@ -148,7 +188,8 @@ export async function popupStoreConfig(
           label: p.teaserLabel,
           primary: p.primary,
           onPrimary: p.onPrimary
-        }
+        },
+        test: testForStorefront(p, found.test)
       }
     }
   } catch (e) {
@@ -159,9 +200,16 @@ export async function popupStoreConfig(
   }
 }
 
+/** The visitor's arm of a running test (POP-AUTO-103), when there is one. */
+const testArm = {
+  test: z.uuid().optional(),
+  arm: z.enum(['a', 'b']).optional()
+}
+
 const eventBody = z.object({
   kind: z.literal('view'),
-  visitor: z.string().regex(/^[a-f0-9]{32}$/)
+  visitor: z.string().regex(/^[a-f0-9]{32}$/),
+  ...testArm
 })
 
 /** POST events: one view per visitor per day. */
@@ -176,13 +224,24 @@ export async function popupEvent(
   const parsed = eventBody.safeParse(body)
   if (!parsed.success)
     return { status: 400, body: { error: 'Bad request' }, origin }
+  const dedupe = `view:${parsed.data.visitor}:${now.toISOString().slice(0, 10)}`
   const { data, error } = await db.rpc('record_popup_event', {
     public_id: id,
     kind: 'view',
-    dedupe: `view:${parsed.data.visitor}:${now.toISOString().slice(0, 10)}`,
+    dedupe,
     origin
   })
   if (error) return { status: 503, body: { error: 'Unavailable' }, origin }
+  // The same view in its test arm (checked again in the database).
+  if (parsed.data.test && parsed.data.arm)
+    await db.rpc('record_popup_test_event', {
+      public_id: id,
+      test: parsed.data.test,
+      arm: parsed.data.arm,
+      kind: 'view',
+      dedupe,
+      origin
+    })
   return data === false
     ? { status: 202, body: { ok: true, counted: false }, origin }
     : { status: 202, body: { ok: true, counted: true }, origin }
@@ -208,7 +267,8 @@ const signupBody = z.object({
       })
     )
     .max(4)
-    .default([])
+    .default([]),
+  ...testArm
 })
 
 /**
@@ -359,6 +419,16 @@ export async function popupSignup(
       state: outcome.state,
       detail: outcome.detail
     })
+    // A new sign-up counts once in its test arm (POP-AUTO-103).
+    if (s.test && s.arm)
+      await db.rpc('record_popup_test_event', {
+        public_id: id,
+        test: s.test,
+        arm: s.arm,
+        kind: 'signup',
+        dedupe: `signup:${saved.id}`,
+        origin
+      })
     if (outcome.state === 'requested') state = 'requested'
   } else if (saved.state === 'requested') state = 'duplicate'
   return {

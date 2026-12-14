@@ -254,6 +254,7 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
             </p>
           ) : null}
           <p className={styles.optimizing}>{optimizingWords}</p>
+          <Improvements view={view} />
         </aside>
       </div>
       {replace !== null ? (
@@ -265,6 +266,36 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
         />
       ) : null}
     </div>
+  )
+}
+
+/**
+ * POP-AUTO-103: what GROS is testing now and what it learned, newest
+ * first: a kept change with its lift, a tried one that did not beat the
+ * live version, or one stopped early.
+ */
+function Improvements({ view }: { view: ReadyView }) {
+  const { testing, lift, history } = view.optimizing
+  if (!testing && !lift && !history.length) return null
+  return (
+    <section aria-labelledby="improvements-title" className={styles.history}>
+      <h2 id="improvements-title">How GROS is improving it</h2>
+      {lift ? <p className={styles.lift}>{lift}</p> : null}
+      {testing ? <p>{testing}</p> : null}
+      {history.length ? (
+        <ul>
+          {history.map((h) => (
+            <li key={`${h.endedAt}-${h.summary}`}>
+              {h.status === 'won'
+                ? `Kept · ${h.summary}${h.lift != null && h.lift > 0 ? ` (+${Math.round(h.lift * 100)}% sign-ups)` : ''}`
+                : h.status === 'lost'
+                  ? `Tried · ${h.summary}. Your version did better.`
+                  : `Stopped · ${h.summary}. ${h.reason}`}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   )
 }
 

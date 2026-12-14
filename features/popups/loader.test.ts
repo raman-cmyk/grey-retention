@@ -273,3 +273,80 @@ describe('one line per store and the built-in rules (POP-AUTO-102)', () => {
     expect(document.cookie).toContain('gros_subscribed=1')
   })
 })
+
+describe('a running test (POP-AUTO-103)', () => {
+  const testId = '00000000-0000-4000-8000-0000000000aa'
+  const withTest = () => ({
+    ok: true,
+    json: async () => ({
+      document: '<p>A</p>',
+      display: {
+        ...defaultDisplay,
+        delaySeconds: 0,
+        mode: 'manual',
+        teaser: false
+      },
+      teaser: { label: 'Open', primary: '#123456', onPrimary: '#ffffff' },
+      test: {
+        id: testId,
+        b: {
+          document: '<p>B</p>',
+          display: {
+            ...defaultDisplay,
+            delaySeconds: 0,
+            mode: 'manual',
+            teaser: false
+          },
+          teaser: { label: 'Open B', primary: '#123456', onPrimary: '#ffffff' }
+        }
+      }
+    })
+  })
+  const run = async (arm: 'a' | 'b') => {
+    localStorage.setItem(
+      `gros-popup:${id}`,
+      JSON.stringify({ test: { id: testId, arm } })
+    )
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(withTest())
+      .mockResolvedValue({ ok: true, json: async () => ({}) })
+    vi.stubGlobal('fetch', fetch)
+    new Function(popupLoader)()
+    await vi.advanceTimersByTimeAsync(10)
+    const frame = document.querySelector('iframe')!
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: frame.contentWindow,
+        data: { gros: 'popup', v: 1, type: 'ready' }
+      })
+    )
+    return { frame, fetch }
+  }
+  it('keeps each visitor in one arm and shows arm b its document', async () => {
+    const { frame, fetch } = await run('b')
+    expect(frame.srcdoc).toBe('<p>B</p>')
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toMatchObject({
+      kind: 'view',
+      test: testId,
+      arm: 'b'
+    })
+    expect(JSON.parse(localStorage.getItem(`gros-popup:${id}`)!).test).toEqual({
+      id: testId,
+      arm: 'b'
+    })
+  })
+  it('shows arm a the live popup', async () => {
+    const { frame, fetch } = await run('a')
+    expect(frame.srcdoc).toBe('<p>A</p>')
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toMatchObject({ arm: 'a' })
+  })
+  it('puts a new visitor in an arm and remembers it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(withTest()))
+    new Function(popupLoader)()
+    await vi.advanceTimersByTimeAsync(10)
+    const kept = JSON.parse(localStorage.getItem(`gros-popup:${id}`)!).test
+    expect(kept.id).toBe(testId)
+    expect(['a', 'b']).toContain(kept.arm)
+  })
+})

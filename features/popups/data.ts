@@ -584,3 +584,68 @@ export async function readPhotoChecks(
   }
   return { done, waiting }
 }
+
+/** POP-AUTO-103: a popup's tests, as the owner sees them. */
+export type PopupTests = {
+  running: {
+    area: string
+    summary: string
+    startedAt: string
+    viewsA: number
+    viewsB: number
+  } | null
+  history: {
+    area: string
+    status: 'won' | 'lost' | 'stopped'
+    summary: string
+    lift: number | null
+    reason: string
+    endedAt: string
+  }[]
+  lifts: number[]
+}
+
+/** Every popup's running test and finished tests (members; never throws). */
+export async function readPopupTests(
+  db: Db,
+  tenantId: string
+): Promise<Map<string, PopupTests>> {
+  const { data, error } = await untyped(db).rpc('brand_popup_tests', {
+    t: tenantId
+  })
+  const out = new Map<string, PopupTests>()
+  if (error || !data || typeof data !== 'object') {
+    if (error) logger.warn('popups.tests_unavailable', { code: error.code })
+    return out
+  }
+  for (const [id, raw] of Object.entries(data as Record<string, unknown>)) {
+    const r = (raw ?? {}) as Record<string, unknown>
+    const running = r.running as Record<string, unknown> | null
+    out.set(id, {
+      running: running
+        ? {
+            area: String(running.area),
+            summary: String(running.summary ?? ''),
+            startedAt: String(running.startedAt),
+            viewsA: Number(running.viewsA ?? 0),
+            viewsB: Number(running.viewsB ?? 0)
+          }
+        : null,
+      history: (Array.isArray(r.history) ? r.history : []).map((h) => {
+        const x = h as Record<string, unknown>
+        return {
+          area: String(x.area),
+          status: x.status as 'won' | 'lost' | 'stopped',
+          summary: String(x.summary ?? ''),
+          lift: x.lift == null ? null : Number(x.lift),
+          reason: String(x.reason ?? ''),
+          endedAt: String(x.endedAt ?? '')
+        }
+      }),
+      lifts: (Array.isArray(r.lifts) ? r.lifts : [])
+        .map(Number)
+        .filter(Number.isFinite)
+    })
+  }
+  return out
+}
