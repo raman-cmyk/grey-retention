@@ -2,8 +2,8 @@ import 'server-only'
 import { headers } from 'next/headers'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
-import { asksFirst, prefillPrivacy } from './brand-values'
-import { templateReference } from './reference'
+import { asksFirst, prefillPrivacy, type BrandInputs } from './brand-values'
+import { libraryPreview } from './library-preview'
 import { readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
 import { buildPopup, publishBlockers } from './build'
@@ -76,12 +76,15 @@ export async function popupsPage(context: ClientRequestContext) {
   const numbersRead = popupsRead.then((popups) =>
     klaviyoNumbers(client, context.tenantId, popups)
   )
-  const [gallery, popups, brandName, fromKlaviyo] = await Promise.all([
+  // Library cards are filled with this brand's look: no Klaviyo lists or
+  // privacy lookup are needed for a picture.
+  const [gallery, popups, brand, fromKlaviyo] = await Promise.all([
     readGallery(client),
     popupsRead,
-    popupBrandName(client, context),
+    libraryBrand(client, context),
     numbersRead
   ])
+  const brandName = brand?.brandName ?? context.tenantName
   const titles = new Map(gallery.map((g) => [g.template.id, g.template.title]))
   const versions = new Map(gallery.map((g) => [g.template.id, g.version]))
   const ordered = popups
@@ -119,8 +122,8 @@ export async function popupsPage(context: ClientRequestContext) {
     category: template.category,
     tags: template.tags,
     coverUrl: template.coverUrl,
-    preview: templateReference(version.sourceHtml, version.sourceCss, {
-      questions: asksFirst(template)
+    preview: libraryPreview(version.compiled, brand, {
+      askFirst: asksFirst(template)
     }),
     code: null,
     missing: []
@@ -133,22 +136,18 @@ export async function popupsPage(context: ClientRequestContext) {
   }
 }
 
-/** Browsing needs the saved brand name, not the generator's provider inputs. */
-async function popupBrandName(
+/** The brand's look for library cards, or null for the sample store. */
+async function libraryBrand(
   client: Parameters<typeof listBrandPopups>[0],
-  context: Pick<ClientRequestContext, 'tenantId' | 'tenantName'>
-): Promise<string> {
+  context: ClientRequestContext
+): Promise<BrandInputs | null> {
   try {
-    const profile = await client
-      .from('brand_profiles')
-      .select('brand_name')
-      .eq('tenant_id', context.tenantId)
-      .maybeSingle()
-    return (
-      (!profile.error && profile.data?.brand_name?.trim()) || context.tenantName
-    )
+    return await readBrandInputs(client, context.tenantId, context, {
+      lists: false,
+      privacy: false
+    })
   } catch {
-    return context.tenantName
+    return null
   }
 }
 

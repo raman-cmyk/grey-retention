@@ -116,3 +116,12 @@ Owner brief of 14 December 2026: five popup fixes, one pull request each. Each p
 - Fonts: the teaser preview now loads the same `@font-face` files as the popup frame. Every brand font family now falls back to `system-ui, sans-serif` (teaser preview, popup brand rules, Klaviyo export; the shell already had a fallback). The storefront loader's teaser uses `system-ui, sans-serif` and sets no brand font, so it needed no change. App CSP `font-src` now allows https (Global decision POP-FIX-102): `srcdoc` preview frames inherit the app policy, which had blocked brand font files.
 - "Preview: nothing is sent" (and the no-offer placeholder note) is no longer drawn inside the popup design. `buildPopup` returns it as `note` and the editor shows it under the preview.
 - No schema, provider, AI, prompt or dependency change. Depends on POP-FIX-101.
+
+### POP-FIX-103 — Library shows real-looking templates
+
+- Cause: library cards used `templateReference(...)`, the raw upload with no content and `script-src 'none'`, so the nine-card style showed an empty grid and "Ask first" never drew its question.
+- Library cards and the library's full preview now use `libraryPreview()` (`features/popups/library-preview.ts`): `generateContent()` + `buildPopup(..., { mode: 'preview' })`, the same builder as "Your popups". Values come from the current brand (logo, photo, approved offer, fonts, colours, design rules). Anything missing comes from a neutral sample store ("Sample Store", a 10% sample offer, plain colours and a plain wordless sample picture). Question styles start with their first question; reveal styles show all cards.
+- Thumbnails keep a full 900px-high desktop viewport, like the own-popup cards, so the whole popup is visible.
+- The gallery now reads the brand look with `readBrandInputs(..., { lists: false, privacy: false })`: no Klaviyo list call and no privacy lookup, so browsing stays fast. This replaces the brand-name-only read (GROS-SPEED-004); the brand name comes from the same read.
+- This supersedes the earlier "original upload before branding" library preview (POP-002/POP-STUDIO-004) at the owner's request. The admin's own template check still shows the original upload.
+- No schema, provider, AI, prompt or dependency change. Depends on POP-FIX-102.
