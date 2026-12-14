@@ -27,10 +27,18 @@ export function HomeScreen({
   )
 }
 
-export function HomeOverview({ view }: { view: HomeDashboardView }) {
+export function HomeOverview({
+  view,
+  savings
+}: {
+  view: HomeDashboardView
+  /** Shown between the GROS hero and campaign results. */
+  savings?: ReactNode
+}) {
   return (
     <>
       <BrandSetup owner={view.owner} brands={view.brands} />
+      {savings}
       <PerformanceBreakdown view={view} />
     </>
   )
