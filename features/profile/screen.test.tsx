@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./actions', () => ({
   updateAccount: vi.fn(async () => ({})),
-  changePassword: vi.fn(async () => ({}))
+  changePassword: vi.fn(async () => ({})),
+  changeEmail: vi.fn(async () => ({}))
 }))
 
 import AccountLoading from '@/app/(gros)/settings/account/loading'
@@ -37,6 +38,12 @@ describe('Account (UI-AUTH)', () => {
       name: 'Account information'
     })
     expect(within(account).getByLabelText('Name')).toHaveValue('Sam Cedar')
+    // AUD-FIX-002: the email can be changed, confirmed by a link.
+    const email = screen.getByRole('region', { name: 'Change email' })
+    expect(
+      within(email).getByText('Now: owner@cedarlane.example')
+    ).toBeVisible()
+    expect(within(email).getByLabelText('New email')).toBeRequired()
     const password = screen.getByRole('region', { name: 'Change password' })
     expect(
       within(password).getByRole('button', { name: 'Update password' })

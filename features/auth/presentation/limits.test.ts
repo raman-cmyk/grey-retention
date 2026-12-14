@@ -90,7 +90,7 @@ describe('Supabase Auth’s own limits, said plainly', () => {
       'Reset request failed. Try again.'
     )
     expect((await tries['setting the new password']()).message).toBe(
-      'Password could not be updated.'
+      'Password could not be updated. If the reset link expired, ask for a new one.'
     )
   })
 })
