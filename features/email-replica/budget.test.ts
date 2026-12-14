@@ -57,8 +57,8 @@ describe('whole-design AI budget policy', () => {
       id + '\n:1'
     ])
       expect(referenceDesignBudgetGroup(input)).toBeNull()
-    expect(referenceDesignBudget.hardLimitMicro).toBe(1_000_000)
-    expect(referenceDesignBudget.targetMicro).toBe(250_000)
+    expect(referenceDesignBudget).not.toHaveProperty('hardLimitMicro')
+    expect(referenceDesignBudget).not.toHaveProperty('targetMicro')
   })
   it('retains full answer room, caps prompt inflation and bounds additional thinking', () => {
     expect(referenceDesignCall(call, group, false)).toMatchObject({
@@ -78,19 +78,14 @@ describe('whole-design AI budget policy', () => {
     ).toBe(1500)
     expect(call.request.maxOutputTokens).toBe(40000)
   })
-  it('counts unknown provider intent at its full reservation and includes repairs in the same ceiling', async () => {
+  it('allows initial calls, repairs and explicit retries beyond one dollar while tracking unknown holds', async () => {
     const ledger = new InMemoryBudgetLedger(10_000_000)
     expect((await reserve(ledger, 'ai:initial', 600000)).ok).toBe(true)
-    expect(await reserve(ledger, 'ai:repair', 400001)).toEqual({
-      ok: false,
-      code: 'cap_reached'
-    })
-    expect((await reserve(ledger, 'ai:repair-fit', 400000)).ok).toBe(true)
-    expect(await reserve(ledger, 'ai:manual-retry:revision2', 1)).toEqual({
-      ok: false,
-      code: 'cap_reached'
-    })
-    expect(ledger.spentMicro(tenant)).toBe(1_000_000)
+    expect((await reserve(ledger, 'ai:repair', 1_400_001)).ok).toBe(true)
+    expect(
+      (await reserve(ledger, 'ai:manual-retry:revision2', 2_000_000)).ok
+    ).toBe(true)
+    expect(ledger.spentMicro(tenant)).toBe(4_000_001)
   })
   it('releases only proven unused cost and keeps separate design budgets independent', async () => {
     const ledger = new InMemoryBudgetLedger(10_000_000)
@@ -112,7 +107,7 @@ describe('whole-design AI budget policy', () => {
       ).ok
     ).toBe(true)
   })
-  it('retains stricter tenant caps and records reported overruns without hiding future spend', async () => {
+  it('retains tenant caps and records overruns without imposing a design ceiling', async () => {
     const small = new InMemoryBudgetLedger(1000)
     expect(await reserve(small, 'ai:too-large-for-tenant', 1001)).toEqual({
       ok: false,
@@ -128,7 +123,8 @@ describe('whole-design AI budget policy', () => {
       budgetGroup: group
     })
     expect(ledger.spentMicro(tenant)).toBe(1100000)
-    expect(await reserve(ledger, 'ai:blocked-after-overrun', 1)).toEqual({
+    expect((await reserve(ledger, 'ai:after-overrun', 1_000_001)).ok).toBe(true)
+    expect(await reserve(ledger, 'ai:tenant-exhausted', 8_000_000)).toEqual({
       ok: false,
       code: 'cap_reached'
     })
@@ -166,12 +162,12 @@ describe('whole-design AI budget policy', () => {
       actual: 123456
     })
   })
-  it('fails closed when durable cap is exhausted or identity is invalid', async () => {
+  it('fails closed when the workspace allowance is exhausted or identity is invalid', async () => {
     const rpc = vi.fn(async () => ({
       data: null,
       error: {
         code: '23514',
-        message: 'Design AI budget exhausted; no AI request was sent'
+        message: 'AI allowance reached; no AI request was sent'
       }
     }))
     const ledger = new SupabaseBudgetLedger({
