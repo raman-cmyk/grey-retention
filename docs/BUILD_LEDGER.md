@@ -15,6 +15,7 @@ Global decisions (SITE-001): `next.config.ts` gains `beforeFiles` rewrites (`/` 
 | Task          | Owner       | Status | Scope                                                                                                                                                                               |
 | ------------- | ----------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PHOTO-TAG-001 | Claude Code | review | Tag every brand photo at onboarding, Brand page photo check, crop-safe photo picking with cut-outs in the reference clone, phone-only design inspector, admin-chosen design models. |
+| PHOTO-TAG-002 | Claude Code | review | Merge the email photo tags into the popup photo check: one look per photo, design details, product galleries, second look for older checks.                                         |
 
 See [handoffs/PHOTO-TAG-001.md](handoffs/PHOTO-TAG-001.md).
 
