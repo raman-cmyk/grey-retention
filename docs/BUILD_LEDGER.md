@@ -163,6 +163,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 
 | Task           | Owner       | Status      | Scope                                                                                                                                                             |
 | -------------- | ----------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POP-AUTO-101   | Claude Code | review      | Auto-setup on "Use this" (best code, main list, name), Ready to go live screen with checklist and fit check, Go live with one live popup per store.               |
 | POP-FIX-101    | Claude Code | review      | Preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.                                       |
 | POP-FIX-102    | Claude Code | review      | Code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup. |
 | POP-FIX-103    | Claude Code | review      | Library cards and full preview use the same builder as Your popups, filled with the brand's look (sample store for gaps), whole-popup thumbnails.                 |
@@ -823,6 +824,8 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 ## Global decisions
 
+- POP-AUTO-101 (15 December 2026): the Klaviyo client gains `createPopupList()` (fixed body "Popup sign-ups", `POST /api/lists`, scope `lists:write`; refused while the write lock is on; recorded in docs/KLAVIYO_WRITE_LOCK.md). The popup runtime sends a preview-only `fit` message (`step`, `ok`) after it fits a step (new `runtimeHash`). New authenticated RPC `go_live_brand_popup(t, popup, expected, payload, replace_live)` publishes and, only with `replace_live`, pauses the store's other live popups in the same transaction; `set_brand_popup_status` refuses `resume` while another popup of the store is live. `generateContent` takes `codeChoice: 'best'` for "Use this"; `likelyList` now follows `mainList`.
+
 - GROS-AI-COST-001 (10 December 2026): `BudgetLedger.settle` accepts optional versioned `AiUsageReport` evidence (prompt/model, billing certainty, tokens and price basis). New service-only settle/report and legacy rewrite finish/fail wrappers persist that evidence atomically against one exact reservation; existing RPC signatures remain available to old callers. Admin usage is derived from metered reservations, never the sum of reservations and agent logs. Token-priced known usage, uncertain exposure and unclassified historical budget are separate amounts, and provider invoice reconciliation is not claimed.
 
 - ADM-STORE-TOOLS (10 December 2026): additive admin-only `admin_store_controls(store)` and `admin_add_store_note(store,note)` RPCs, plus super-admin-only `admin_set_store_limits` in migration `20261209190348_admin_store_controls.sql`. Reads return only selected-store brand approval, current-cycle counters, last 20 sanitized jobs and last 10 internal notes. Overrides require the shown cycle/limits and an audit reason, lock tenant before cycle, reject expired/stale cycles and limits below usage/reservations or emails already started, and preserve usage, plan and renewal date. Limits are current-cycle only; plan changes retain the existing path. Workspace shortcuts resolve an existing active membership/support grant before switching the active tenant cookie; they never grant access. No new provider calls or table grants.
@@ -1409,6 +1412,8 @@ Merged: `090136` (INS-BRK-001, `20260914090136_competitor_breakdowns.sql`, #728)
 Merged: `090142` (META-ADS-001, `20260914090142_meta_ad_account.sql`), renamed at merge from `090141` to follow POP-002's `090141` (D24).
 Merged: `090140` (BRAND-FRESH-001, `20260914090140_brand_refresh.sql`, #738), renamed at merge from `090137` to follow #719's `090139` (D24).
 
+Open: `20261215100000_popup_go_live.sql` (POP-AUTO-101, after main's newest `20261215010000`); renamed at merge to the next number after main's newest (D24).
+
 ## Handoff log
 
 ### 2026-12-07 — INS-BRK-001 — Competitor breakdowns on Inspiration
@@ -1552,6 +1557,17 @@ GROS-SPEED-004 release integration: incorporated main’s admin Stores directory
 - Verification run: format, lint, typecheck and unit tests locally; `tests/e2e/popup-fit.spec.ts` run locally with Chrome (all 8 checks pass; the new question-template check failed on the phone size before the fix). Production build and the full browser suite run in CI (Google Fonts cannot be reached here).
 - Known issues: older live popups get the code-by-email words when next published. The tight fit level makes answer buttons 40 px tall on small phones only when needed.
 - Next consumer: none.
+
+### 2026-12-15 — POP-AUTO-101 — Popup auto-setup and Ready to go live
+
+- Status: review
+- Branch/worktree: claude/pop-auto-101-ready-to-go-live (from main e5c72e1)
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions POP-AUTO-101 (`createPopupList`, runtime `fit` message and hash, `go_live_brand_popup`, `set_brand_popup_status` resume rule, `generateContent` `codeChoice`). New server action `goLivePopup`; `chooseStyle` redirects to `/popups/<id>/ready`.
+- Migrations: `20261215100000_popup_go_live.sql` (+ `supabase/tests/popup_go_live.test.sql`, 13 assertions).
+- Verification run: format, lint, typecheck and unit tests locally; the migration and both functions run on a local Postgres 16 stub schema (go live, refusal without Replace, Replace pausing, resume refusal); `tests/e2e/popup-fit.spec.ts` run locally with Chrome (12 checks, including the new fit reports). Production build, pgTAP and the app browser journeys run in CI (Google Fonts and Docker cannot be reached here).
+- Known issues: until POP-AUTO-102, Go live also pushes the popup as a Klaviyo form like publishing did; the welcome email line is a note until POP-AUTO-102 checks Klaviyo. A store that already has two live popups keeps both until the owner next goes live. No AI, prompt or dependency change.
+- Next consumer: POP-AUTO-102 (embed-only live path, install, preflight, welcome flow).
 
 ## Release checklist
 

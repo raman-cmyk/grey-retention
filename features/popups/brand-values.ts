@@ -16,6 +16,7 @@ import {
   type ValueSource
 } from './content'
 import type { FontFace } from './render'
+import { bestCode, mainList } from './autosetup'
 import {
   normalHex,
   safeImageUrl,
@@ -53,7 +54,12 @@ export type BrandInputs = {
   /** Library photos still waiting for their one-time check (POP-FIX-105). */
   photosChecking?: number
   /** Approved codes: active, unexpired and within the max discount. */
-  codes: { id: string; code: string; percent: number }[]
+  codes: {
+    id: string
+    code: string
+    percent: number
+    expiresAt?: string | null
+  }[]
   maxDiscountPercent: number | null
   lists: PopupList[]
   design?: SiteTokens
@@ -172,12 +178,9 @@ export function pickColors(kit: readonly string[]) {
   return { main, dark, light }
 }
 
-/** The popup's lists, a likely signup list first. */
+/** The store's main sign-up list (POP-AUTO-101: one clear rule, `mainList`). */
 export function likelyList(lists: readonly PopupList[]): PopupList | null {
-  const named = lists.find((l) =>
-    /newsletter|subscri|email list|sign ?up|master|main/i.test(l.name)
-  )
-  return named ?? null
+  return mainList(lists)
 }
 
 /**
@@ -217,6 +220,12 @@ export function generateContent(
   options: {
     /** A first-party data style: start with the suggested questions. */
     askFirst?: boolean
+    /**
+     * Which approved code: the most modest (library pictures, previews) or
+     * the best one within the max discount (POP-AUTO-101, "Use this").
+     */
+    codeChoice?: 'modest' | 'best'
+    now?: Date
   } = {}
 ): {
   content: PopupContent
@@ -297,10 +306,14 @@ export function generateContent(
           }
     )
 
-  // Offer: the most modest approved code; never a new one.
-  const code = [...brand.codes].sort(
-    (a, b) => a.percent - b.percent || a.code.localeCompare(b.code)
-  )[0]
+  // Offer: an approved code, never a new one. "Use this" offers the best
+  // one within the max discount; other pictures the most modest.
+  const code =
+    options.codeChoice === 'best'
+      ? (bestCode(brand.codes, options.now) ?? undefined)
+      : [...brand.codes].sort(
+          (a, b) => a.percent - b.percent || a.code.localeCompare(b.code)
+        )[0]
   const offer: PopupContent['offer'] = code
     ? { mode: 'code', codeId: code.id, code: code.code, percent: code.percent }
     : { mode: 'none' }

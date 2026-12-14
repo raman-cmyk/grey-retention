@@ -125,10 +125,10 @@ describe('admin adds a popup to the library', () => {
   })
 })
 
-describe('Use for my brand', () => {
+describe('Use this', () => {
   it('reads just the selected published template and pins generation to that version and session workspace', async () => {
     await expect(chooseStyle(templateId)).rejects.toThrow(
-      `redirect:/popups/${popupId}?made=1`
+      `redirect:/popups/${popupId}/ready?made=1`
     )
     expect(mocks.chosen).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
@@ -150,6 +150,60 @@ describe('Use for my brand', () => {
         })
       })
     )
+  })
+  it('sets everything up by itself: the best approved code, the main list and a plain name (POP-AUTO-101)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-15T10:00:00Z'))
+    mocks.brand.mockResolvedValue({
+      brandName: 'Sample Store',
+      domain: 'shop.example.com',
+      logo: null,
+      colors: ['#345621'],
+      fonts: [],
+      photos: [],
+      codes: [
+        {
+          id: '00000000-0000-4000-8000-00000000c010',
+          code: 'WELCOME10',
+          percent: 10,
+          expiresAt: null
+        },
+        {
+          id: '00000000-0000-4000-8000-00000000c020',
+          code: 'WELCOME20',
+          percent: 20,
+          expiresAt: null
+        }
+      ],
+      maxDiscountPercent: 20,
+      lists: [
+        { id: 'LstVip', name: 'VIP early access', optIn: 'single' },
+        { id: 'LstNews', name: 'Newsletter', optIn: 'double' }
+      ],
+      privacyUrl: 'https://shop.example.com/policies/privacy-policy'
+    })
+    try {
+      await expect(chooseStyle(templateId)).rejects.toThrow('redirect:')
+    } finally {
+      vi.useRealTimers()
+    }
+    const args = mocks.rpc.mock.calls[0]![1] as {
+      name: string
+      content: {
+        offer: { code: string; percent: number }
+        list: { id: string }
+        origins: string[]
+        values: { privacyUrl: string; consentText: string }
+      }
+    }
+    expect(args.name).toBe('Sample Store · Sign-up · Dec 2026')
+    expect(args.content.offer).toMatchObject({ code: 'WELCOME20', percent: 20 })
+    expect(args.content.list.id).toBe('LstNews')
+    expect(args.content.origins).toEqual(['https://shop.example.com'])
+    expect(args.content.values.privacyUrl).toBe(
+      'https://shop.example.com/policies/privacy-policy'
+    )
+    expect(args.content.values.consentText).toContain('Sample Store')
   })
   it('rejects staff before looking at templates or brand data', async () => {
     mocks.context.mockResolvedValue({ tenantId, tenantRole: 'staff' })

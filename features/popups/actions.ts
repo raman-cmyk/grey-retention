@@ -35,6 +35,9 @@ import {
   untyped
 } from './data'
 import { templateReference } from './reference'
+import { autoName, popupKind } from './autosetup'
+import { ensureSignupList } from './go-live-server'
+import { autoFill } from './ready'
 import { hasErrors, type Issue } from './issues'
 import { slotLabels, type SlotKey } from './slots'
 
@@ -345,15 +348,24 @@ export async function chooseStyle(
         'This popup design changed. Reload the library and choose it again.'
     }
   const inputs = await readBrandInputs(db, context.tenantId, context)
+  // POP-AUTO-101: GROS sets everything up: the best approved code within
+  // the max discount, the main sign-up list, the website, the privacy link
+  // and consent, and a name the owner recognises.
   const { content } = generateContent(chosen.version.compiled, inputs, {
-    askFirst: asksFirst(chosen.template)
+    askFirst: asksFirst(chosen.template),
+    codeChoice: 'best'
   })
   const { data, error } = await untyped(db).rpc(
     'create_brand_popup_from_version',
     {
       t: context.tenantId,
       template: templateId,
-      name: chosen.template.title,
+      name: autoName(
+        inputs.brandName,
+        popupKind(chosen.template, chosen.version.compiled),
+        new Date(),
+        context.timezone
+      ),
       expected_version: chosen.version.version,
       content
     }
@@ -366,7 +378,7 @@ export async function chooseStyle(
       )
     }
   revalidatePath('/popups')
-  redirect(`/popups/${String(data)}?made=1`)
+  redirect(`/popups/${String(data)}/ready?made=1`)
 }
 
 /** Checks an owner's content against what they may use: approved codes only. */
@@ -521,6 +533,170 @@ export async function publishBrandPopup(input: {
         : `Published in GROS. ${sync.note}`,
       ...sync.warnings
     ].join(' ')
+  }
+}
+
+export type GoLiveAnswer = ActionAnswer & {
+  /** Another popup is live on the store: ask "Replace your current popup?". */
+  replace?: { name: string }
+  /** It is live now. */
+  live?: boolean
+}
+
+/**
+ * POP-AUTO-101 "Go live": GROS fills what it can by itself (the best
+ * approved code, the main sign-up list or a new "Popup sign-ups" list, the
+ * website, the privacy link), checks the rest on the server, and publishes.
+ * One live popup per store: when another is live it asks first, and with
+ * `replace` it pauses that one in the same database transaction.
+ */
+export async function goLivePopup(input: {
+  id: string
+  expected: number
+  replace?: boolean
+}): Promise<GoLiveAnswer> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  const { context, db } = session
+  if (
+    !uuid.safeParse(input.id).success ||
+    !Number.isInteger(input.expected) ||
+    (input.replace !== undefined && typeof input.replace !== 'boolean')
+  )
+    return { error: 'Reload the page and try again.' }
+  const found = await readBrandPopup(db, context.tenantId, input.id)
+  if (!found?.version)
+    return { error: 'This popup could not be read. Reload the page.' }
+  const { popup, version } = found
+  if (popup.status === 'archived')
+    return { error: 'Restore this popup before it goes live.' }
+  if (popup.revision !== input.expected)
+    return { error: 'This popup changed since you opened it. Reload the page.' }
+  const inputs = await readBrandInputs(db, context.tenantId, context)
+  if (inputs.listsAreSample || inputs.listsError)
+    return {
+      error:
+        'Connect your Klaviyo account first, so sign-ups have a list to join.'
+    }
+  const { codes, maxDiscountPercent } = await approvedCodes(
+    db,
+    context.tenantId
+  )
+  const fill = autoFill({
+    popupId: popup.id,
+    template: version.compiled,
+    content: popup.content,
+    codes,
+    maxDiscountPercent,
+    lists: inputs.lists,
+    listsAreSample: inputs.listsAreSample,
+    listsError: inputs.listsError,
+    domain: inputs.domain,
+    privacyUrl: inputs.privacyUrl,
+    photos: inputs.photos
+  })
+  let content = fill.content
+  // A missing list is GROS's to make (below), never the owner's to choose.
+  const blockers = publishBlockers(
+    version.compiled,
+    content,
+    new Set(codes.map((c) => c.id))
+  ).filter((b) => !(fill.createList && b.field === 'list'))
+  if (blockers.length)
+    return { error: blockers.map((b) => b.message).join(' ') }
+  if (!input.replace) {
+    const others = await untyped(db)
+      .from('brand_popups')
+      .select('id,name')
+      .eq('tenant_id', context.tenantId)
+      .eq('status', 'published')
+      .neq('id', popup.id)
+      .limit(1)
+    if (others.error)
+      return { error: 'Your popups could not be read. Try again.' }
+    const current = others.data?.[0]
+    if (current) return { replace: { name: String(current.name) } }
+  }
+  // Only now (the owner has confirmed any replacement): make the list.
+  if (fill.createList) {
+    const made = await ensureSignupList(db, context.tenantId)
+    if ('error' in made) return { error: made.error }
+    content = { ...content, list: made.list }
+  }
+  let expected = input.expected
+  if (JSON.stringify(content) !== JSON.stringify(popup.content)) {
+    const saved = await untyped(db).rpc('save_brand_popup', {
+      t: context.tenantId,
+      popup: popup.id,
+      expected,
+      name: popup.name,
+      content,
+      version: null
+    })
+    if (saved.error)
+      return {
+        error: explain(
+          saved.error,
+          'Your popup could not be set up. Nothing was changed.'
+        )
+      }
+    expected = Number(saved.data)
+  }
+  const payload = publishPayload(version.compiled, content, inputs.brandName)
+  const { data, error } = await untyped(db).rpc('go_live_brand_popup', {
+    t: context.tenantId,
+    popup: popup.id,
+    expected,
+    payload,
+    replace_live: input.replace === true
+  })
+  if (error) {
+    logger.warn('popups.go_live_refused', { code: error.code })
+    if (
+      error.code === 'PT409' &&
+      /another popup is live/i.test(error.message ?? '')
+    )
+      return { replace: { name: 'your current popup' } }
+    return {
+      error: explain(error, 'The popup could not go live. Nothing was changed.')
+    }
+  }
+  const paused = ((data as { paused?: { id: string }[] } | null)?.paused ??
+    []) as { id: string }[]
+  // The popup as a Klaviyo sign-up form (until the GROS embed is the only
+  // live path), and the replaced popup's form taken off.
+  const sync = await pushPopupForm(
+    db,
+    context.tenantId,
+    {
+      name: popup.name,
+      brandName: inputs.brandName,
+      template: version.compiled,
+      content,
+      reward: payload.reward
+        ? { code: payload.reward.code, label: payload.reward.label ?? '' }
+        : null
+    },
+    popup.klaviyo.formId
+  )
+  await recordFormSync(db, context.tenantId, popup.id, sync)
+  for (const old of paused) {
+    const was = await readBrandPopup(db, context.tenantId, old.id)
+    if (was?.popup.klaviyo.formId && was.popup.klaviyo.state === 'live') {
+      const off = await takePopupFormOffline(
+        db,
+        context.tenantId,
+        was.popup.klaviyo.formId
+      )
+      await recordFormSync(db, context.tenantId, old.id, off)
+    }
+  }
+  revalidatePath('/popups')
+  revalidatePath(`/popups/${popup.id}`)
+  revalidatePath(`/popups/${popup.id}/ready`)
+  return {
+    live: true,
+    message: paused.length ? 'Live. Your previous popup is paused.' : 'Live.'
   }
 }
 

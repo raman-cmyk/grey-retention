@@ -49,6 +49,7 @@ const areaOf: Record<KlaviyoScope, string> = {
   'forms:read': 'Forms',
   'forms:write': 'Forms',
   'lists:read': 'Lists',
+  'lists:write': 'Lists',
   'metrics:read': 'Metrics',
   'profiles:read': 'Profiles',
   'profiles:write': 'Profiles',

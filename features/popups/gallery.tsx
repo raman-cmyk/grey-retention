@@ -28,6 +28,10 @@ export type PopupRow = {
 export type GalleryItem = {
   id: string
   version?: number
+  /** "Card game — most sign-ups for discount offers" (POP-AUTO-101). */
+  bestFor?: string
+  /** GROS's one recommendation for this store. */
+  recommended?: boolean
   title: string
   description: string
   category: string
@@ -151,7 +155,7 @@ export function PopupsScreen({
               return (
                 <li key={p.id}>
                   <Link
-                    href={`/popups/${p.id}` as Route}
+                    href={`/popups/${p.id}/ready` as Route}
                     className={styles.ownCard}
                   >
                     {p.preview ? (
@@ -242,15 +246,20 @@ export function PopupsScreen({
                 <div className={styles.templateInfo}>
                   <div>
                     <h3>{g.title}</h3>
-                    {g.category ? <p>{g.category}</p> : null}
+                    {g.recommended ? (
+                      <p className={styles.recommended}>Recommended for you</p>
+                    ) : null}
+                    {g.bestFor ? (
+                      <p>{g.bestFor}</p>
+                    ) : g.category ? (
+                      <p>{g.category}</p>
+                    ) : null}
                   </div>
                   {canEdit ? (
                     <Button
                       size="row"
-                      label={
-                        choosing === g.id ? 'Generating…' : 'Use for my brand'
-                      }
-                      aria-label={`Use for my brand: ${g.title}`}
+                      label={choosing === g.id ? 'Setting up…' : 'Use this'}
+                      aria-label={`Use this: ${g.title}`}
                       disabled={pending}
                       onClick={() => use(g.id, g.version)}
                     />
@@ -307,7 +316,7 @@ function TemplatePreview({
           {canEdit ? (
             <Button
               size="row"
-              label={pending ? 'Generating…' : 'Use for my brand'}
+              label={pending ? 'Setting up…' : 'Use this'}
               disabled={pending}
               onClick={onUse}
             />

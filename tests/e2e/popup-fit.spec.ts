@@ -318,3 +318,87 @@ for (const size of sizes.filter((s) => s.name !== 'editor desktop preview')) {
     await expectStepFits(page, `${size.name}, success`)
   })
 }
+
+// POP-AUTO-101: "Fits desktop and phone" on the Ready to go live screen is
+// the runtime's own report. A preview says `fit` with `ok` for the step it
+// fitted; both styles fit every step at 1440×900 and 375×667.
+for (const size of sizes.filter((s) => s.name !== 'editor desktop preview')) {
+  for (const style of [
+    { name: 'nine-card game', template, content },
+    {
+      name: 'question template',
+      template: askFirstTemplate,
+      content: askFirstContent
+    }
+  ])
+    test(`POP-AUTO-101 the ${style.name} reports that it fits at ${size.name} (${size.width}×${size.height})`, async ({
+      page
+    }) => {
+      await page.setViewportSize(size)
+      await page.route('https://cdn.example.com/**', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'image/svg+xml',
+          body: route.request().url().endsWith('logo.png')
+            ? picture(320, 80)
+            : picture(600, 800)
+        })
+      )
+      const built = buildPopup(style.template, style.content, {
+        brandName: 'Sample Store',
+        mode: 'preview'
+      })
+      await page.setContent(built.document)
+      await page.evaluate(() => document.fonts.ready)
+      // The frame posts to its parent; on its own page that is itself.
+      await page.evaluate(() => {
+        const w = window as unknown as { fits: { step: string; ok: boolean }[] }
+        w.fits = []
+        window.addEventListener('message', (e) => {
+          if (e.data?.type === 'fit') w.fits.push(e.data)
+        })
+      })
+      for (const step of ['ask', 'game', 'signup', 'success'])
+        await page.evaluate((s) => {
+          window.postMessage(
+            { gros: 'popup', v: 1, type: 'preview_step', step: s },
+            '*'
+          )
+        }, step)
+      // A game keeps one height for all steps and is fitted on resize.
+      await page.evaluate(() => window.dispatchEvent(new Event('resize')))
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => (window as unknown as { fits: unknown[] }).fits.length
+          )
+        )
+        .toBeGreaterThan(0)
+      const fits = await page.evaluate(
+        () =>
+          (window as unknown as { fits: { step: string; ok: boolean }[] }).fits
+      )
+      expect(
+        fits.filter((f) => !f.ok),
+        JSON.stringify(fits)
+      ).toEqual([])
+      // A live popup never reports.
+      const live = buildPopup(style.template, style.content, {
+        brandName: 'Sample Store',
+        mode: 'live'
+      })
+      await page.setContent(live.document)
+      const heard = await page.evaluate(
+        () =>
+          new Promise<number>((done) => {
+            let n = 0
+            window.addEventListener('message', (e) => {
+              if (e.data?.type === 'fit') n++
+            })
+            window.dispatchEvent(new Event('resize'))
+            setTimeout(() => done(n), 300)
+          })
+      )
+      expect(heard).toBe(0)
+    })
+}
