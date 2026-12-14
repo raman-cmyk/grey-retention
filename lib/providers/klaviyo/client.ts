@@ -8,7 +8,15 @@ import {
   suppressionJobPath,
   type SavingsMetrics
 } from './savings'
-import { popupListBody, popupListPath } from './popup-setup'
+import {
+  flowPath,
+  popupListBody,
+  popupListPath,
+  welcomeFlowBody,
+  welcomeFlowLiveBody,
+  welcomeFlowPath,
+  type WelcomeFlowInput
+} from './popup-setup'
 
 /**
  * The live Klaviyo client (KLV-001): JSON:API requests to Klaviyo's one
@@ -50,6 +58,7 @@ export type KlaviyoScope =
   | 'profiles:write'
   | 'forms:write'
   | 'lists:write'
+  | 'flows:write'
 
 export type KlaviyoFailureKind =
   /** 401: a wrong, expired or revoked key. */
@@ -357,6 +366,16 @@ export type KlaviyoClient = {
    * (`popupListBody`), never passed in.
    */
   createPopupList?(): Promise<unknown>
+  /**
+   * POP-AUTO-102: makes the popup's welcome flow as a draft (list trigger,
+   * one email with the code). The body is built here (`welcomeFlowBody`).
+   */
+  createWelcomeFlow?(input: WelcomeFlowInput): Promise<unknown>
+  /**
+   * POP-AUTO-102: turns one flow on, only when the owner clicks Turn on in
+   * GROS for a flow GROS made. The body is built here.
+   */
+  setWelcomeFlowLive?(flowId: string): Promise<unknown>
   /** A GET of `path` (with its query) on Klaviyo's host; the parsed body. */
   get(path: string, scope: KlaviyoScope): Promise<unknown>
   /** Follows a `links.next` URL, only on Klaviyo's own host. */
@@ -538,6 +557,32 @@ export function klaviyoClient(
         method: 'POST',
         body: JSON.stringify(popupListBody())
       }),
+    createWelcomeFlow: async (input) => {
+      let body: string
+      try {
+        body = JSON.stringify(welcomeFlowBody(input))
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: welcomeFlowPath })
+      }
+      return send(new URL(welcomeFlowPath, klaviyoHost), 'flows:write', {
+        method: 'POST',
+        body
+      })
+    },
+    setWelcomeFlowLive: async (flowId) => {
+      let body: string
+      let path: string
+      try {
+        body = JSON.stringify(welcomeFlowLiveBody(flowId))
+        path = flowPath(flowId)
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: '/api/flows' })
+      }
+      return send(new URL(path, klaviyoHost), 'flows:write', {
+        method: 'PATCH',
+        body
+      })
+    },
     get: (path, scope) => send(new URL(path, klaviyoHost), scope),
     next: async (url, scope) => {
       let parsed: URL

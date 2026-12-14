@@ -7,6 +7,7 @@ import {
   canGoLive,
   readyChecklist,
   showsOnWords,
+  welcomeItem,
   type ReadyInputs
 } from './ready'
 import { nineCardCss, nineCardHtml } from './samples/nine-card'
@@ -97,7 +98,7 @@ describe('Ready to go live: what GROS set up (POP-AUTO-101)', () => {
       state: 'ok'
     })
     expect(items.shows).toMatchObject({
-      value: 'shop.example.com, not on cart or checkout',
+      value: 'shop.example.com, not on cart, checkout or account pages',
       state: 'ok'
     })
     expect(items.photo).toMatchObject({
@@ -267,5 +268,62 @@ describe('Shows on', () => {
     expect(showsOnWords(content)).toBe(
       'a.example.com, b.example.com, not on cart, checkout or account pages'
     )
+  })
+})
+
+describe('preflight and welcome email lines (POP-AUTO-102)', () => {
+  it('flags a photo, logo or privacy link that does not load, and notes a font fallback', () => {
+    const items = byId(
+      readyChecklist(
+        input({
+          preflight: {
+            image: 'broken',
+            logo: 'broken',
+            fonts: 'fallback',
+            privacy: 'broken'
+          }
+        })
+      )
+    )
+    expect(items.photo).toMatchObject({
+      state: 'fix',
+      value: 'This photo does not load'
+    })
+    expect(items.logo).toMatchObject({
+      state: 'fix',
+      fix: { label: 'Add your logo', href: '/brand/assets' }
+    })
+    expect(items.privacy).toMatchObject({ state: 'fix' })
+    expect(items.privacy!.value).toMatch(/does not open/)
+    expect(items.fonts).toMatchObject({ state: 'note' })
+  })
+
+  it('says where the welcome email stands, with Turn on only for GROS’s draft', () => {
+    const edit = '/popups/x' as never
+    expect(
+      welcomeItem({ state: 'live', name: 'Welcome', ours: false }, edit)
+    ).toMatchObject({ state: 'ok', value: 'On: “Welcome”' })
+    expect(
+      welcomeItem(
+        { state: 'draft', name: 'GROS · Popup welcome (A)', flowId: 'F' },
+        edit
+      )
+    ).toMatchObject({ state: 'note', action: 'turn_on_welcome' })
+    expect(welcomeItem({ state: 'off', name: 'Welcome' }, edit)).toMatchObject({
+      state: 'note'
+    })
+    expect(
+      welcomeItem({ state: 'off', name: 'Welcome' }, edit).action
+    ).toBeUndefined()
+    expect(welcomeItem({ state: 'missing' }, edit)).toMatchObject({
+      state: 'ok'
+    })
+    expect(
+      welcomeItem({ state: 'failed', note: 'Locked.' }, edit)
+    ).toMatchObject({
+      state: 'fix',
+      value: 'Locked.',
+      fix: { label: 'Show the code on screen instead' }
+    })
   })
 })

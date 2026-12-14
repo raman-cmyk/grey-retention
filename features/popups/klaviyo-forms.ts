@@ -27,6 +27,16 @@ import {
 } from './klaviyo-form'
 import { untyped } from './data'
 
+/**
+ * POP-AUTO-102 (owner decision 1): native Klaviyo form publishing is not
+ * offered to owners. It runs only while the server sets exactly
+ * `POPUP_KLAVIYO_FORMS=on` (for the Grey team); taking an older popup's
+ * live form off still works without it.
+ */
+export function klaviyoFormsOn(env: NodeJS.ProcessEnv = process.env) {
+  return env.POPUP_KLAVIYO_FORMS === 'on'
+}
+
 export type KlaviyoFormState = 'none' | 'live' | 'off' | 'held' | 'failed'
 export type FormSync = {
   state: KlaviyoFormState

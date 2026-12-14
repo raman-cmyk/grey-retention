@@ -43,3 +43,137 @@ export function popupListIdOf(body: unknown): string | null {
     ? id
     : null
 }
+
+/*
+ * POP-AUTO-102 (owner decision 2, 15 Dec 2026): the welcome email. When a
+ * popup sends its code by email and no Klaviyo flow is triggered by the
+ * popup's list, GROS makes one flow in the store's account: triggered by
+ * that list, one email that sends the code. Klaviyo makes every new flow as
+ * a draft, so nothing is sent until the owner turns it on with one click
+ * (`welcomeFlowLiveBody`, only for a flow GROS made). GROS never switches a
+ * flow live by itself.
+ */
+
+const kid = /^[A-Za-z0-9_-]{1,64}$/
+
+/** The flows a list triggers (`flows:read`, `lists:read`). */
+export const flowsTriggeredPath = (listId: string) => {
+  if (!kid.test(listId)) throw new Error('Not a Klaviyo list id')
+  return `/api/lists/${listId}/flow-triggers?fields[flow]=name,status,archived,trigger_type`
+}
+
+export type TriggeredFlow = {
+  id: string
+  name: string
+  status: 'live' | 'manual' | 'draft' | 'other'
+  archived: boolean
+}
+
+/** The flows in a flow-triggers answer; records of another shape are skipped. */
+export function triggeredFlowsOf(body: unknown): TriggeredFlow[] {
+  const data = (body as { data?: unknown } | null)?.data
+  if (!Array.isArray(data)) return []
+  return data.flatMap((raw) => {
+    const r = raw as {
+      type?: unknown
+      id?: unknown
+      attributes?: { name?: unknown; status?: unknown; archived?: unknown }
+    }
+    if (r?.type !== 'flow' || typeof r.id !== 'string' || !kid.test(r.id))
+      return []
+    const status = String(r.attributes?.status ?? '').toLowerCase()
+    return [
+      {
+        id: r.id,
+        name: String(r.attributes?.name ?? '').slice(0, 120),
+        status:
+          status === 'live' || status === 'manual' || status === 'draft'
+            ? status
+            : 'other',
+        archived: r.attributes?.archived === true
+      }
+    ]
+  })
+}
+
+export const welcomeFlowPath = '/api/flows'
+export const flowPath = (flowId: string) => {
+  if (!kid.test(flowId)) throw new Error('Not a Klaviyo flow id')
+  return `/api/flows/${flowId}`
+}
+
+export type WelcomeFlowInput = {
+  listId: string
+  templateId: string
+  /** The approved code the email sends, e.g. WELCOME20. */
+  code: string
+  percent: number
+}
+
+/** The flow's fixed name: GROS's, the code, so the owner recognises it. */
+export const welcomeFlowName = (code: string) =>
+  `GROS · Popup welcome (${code})`
+
+/**
+ * The create-flow request: the list trigger and one email. The flow itself
+ * is a draft (Klaviyo makes every new flow a draft and the request has no
+ * flow status); the email inside it is ready, so the owner's one click on
+ * the flow is all it takes.
+ */
+export function welcomeFlowBody(input: WelcomeFlowInput) {
+  if (
+    !kid.test(input.listId) ||
+    !kid.test(input.templateId) ||
+    !/^[A-Za-z0-9_-]{3,40}$/.test(input.code) ||
+    !Number.isInteger(input.percent) ||
+    input.percent < 1 ||
+    input.percent > 100
+  )
+    throw new Error('Not a welcome flow')
+  return {
+    data: {
+      type: 'flow',
+      attributes: {
+        name: welcomeFlowName(input.code),
+        definition: {
+          triggers: [{ type: 'list', id: input.listId }],
+          actions: [
+            {
+              temporary_id: 'gros-send-code',
+              type: 'send-email',
+              data: {
+                message: {
+                  name: 'Your code',
+                  subject_line: `Your ${input.percent}% off code is here`,
+                  preview_text: `Use ${input.code} at checkout`,
+                  template_id: input.templateId,
+                  smart_sending_enabled: false,
+                  transactional: false
+                },
+                status: 'live'
+              }
+            }
+          ],
+          entry_action_id: 'gros-send-code'
+        }
+      }
+    }
+  }
+}
+
+/** The owner's one click: this flow (one GROS made) on. */
+export function welcomeFlowLiveBody(flowId: string) {
+  if (!kid.test(flowId)) throw new Error('Not a Klaviyo flow id')
+  return { data: { type: 'flow', id: flowId, attributes: { status: 'live' } } }
+}
+
+/** The new flow's id from Klaviyo's answer, or null. */
+export function flowIdOf(body: unknown): string | null {
+  const data = (body as { data?: { type?: unknown; id?: unknown } } | null)
+    ?.data
+  return data?.type === 'flow' &&
+    typeof data.id === 'string' &&
+    kid.test(data.id)
+    ? data.id
+    : null
+}

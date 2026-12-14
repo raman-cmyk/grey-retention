@@ -12,14 +12,18 @@ vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
   goLive: vi.fn(),
   status: vi.fn(),
-  refresh: vi.fn()
+  refresh: vi.fn(),
+  install: vi.fn(),
+  turnOn: vi.fn()
 }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() })
 }))
 vi.mock('./actions', () => ({
   goLivePopup: mocks.goLive,
-  setBrandPopupStatus: mocks.status
+  setBrandPopupStatus: mocks.status,
+  checkInstall: mocks.install,
+  turnOnWelcomeEmail: mocks.turnOn
 }))
 import { FitCheck, ReadyScreen, optimizingWords } from './ready-screen'
 import type { ReadyView } from './ready-model'
@@ -53,6 +57,14 @@ const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
     }
   ],
   otherLive: null,
+  install: {
+    snippet:
+      '<script async src="https://app.example.com/api/popups/v1/embed" data-gros-store="gs_0123456789abcdef0123456789abcdef"></script>',
+    steps: ['In Shopify, open Online Store → Themes.'],
+    message: 'Hi, please add this one line…',
+    seenAt: null,
+    origin: null
+  },
   canEdit: true,
   ...extra
 })
@@ -162,7 +174,7 @@ describe('Ready to go live (POP-AUTO-101)', () => {
       />
     )
     expect(
-      screen.getByRole('heading', { name: 'Live on your store' })
+      screen.getByRole('heading', { name: 'Live · add one line to your store' })
     ).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Go live' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled()
@@ -200,6 +212,83 @@ describe('Ready to go live (POP-AUTO-101)', () => {
     expect(
       screen.getByRole('button', { name: 'Play the preview' })
     ).toBeVisible()
+  })
+})
+
+describe('install and the welcome email (POP-AUTO-102)', () => {
+  const liveView = (seenAt: string | null = null) =>
+    view({
+      popup: { ...view().popup, status: 'published', publishedRevision: 2 },
+      install: {
+        ...view().install,
+        seenAt,
+        origin: seenAt ? 'https://shop.example.com' : null
+      }
+    })
+
+  it('asks for one line, with copy buttons and steps, then waits for the store', async () => {
+    vi.useFakeTimers()
+    mocks.install
+      .mockResolvedValueOnce({ seen: false })
+      .mockResolvedValueOnce({ seen: true, origin: 'https://shop.example.com' })
+    render(<ReadyScreen view={liveView()} />)
+    const install = screen.getByRole('region', {
+      name: 'Add this one line to your store'
+    })
+    expect(install).toHaveTextContent('data-gros-store="gs_')
+    expect(
+      within(install).getByRole('button', { name: 'Copy the line' })
+    ).toBeVisible()
+    expect(
+      within(install).getByRole('button', { name: 'Send these instructions' })
+    ).toBeVisible()
+    expect(install).toHaveTextContent('In Shopify, open Online Store')
+    expect(screen.getByText('Waiting for your store…')).toBeVisible()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(screen.getByText('Waiting for your store…')).toBeVisible()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(mocks.install).toHaveBeenCalledWith(view().popup.id)
+    expect(screen.getByText(/Live on shop\.example\.com/)).toBeVisible()
+    expect(mocks.refresh).toHaveBeenCalled()
+  })
+
+  it('shows Live ✓ and no line once the store has loaded it', () => {
+    render(<ReadyScreen view={liveView('2026-12-15T10:00:00Z')} />)
+    expect(
+      screen.getByRole('heading', { name: 'Live on your store' })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('region', { name: 'Add this one line to your store' })
+    ).toBeNull()
+  })
+
+  it('turns the draft welcome email on with the owner’s one click', async () => {
+    mocks.turnOn.mockResolvedValue({ message: 'Your welcome email is on.' })
+    render(
+      <ReadyScreen
+        view={view({
+          items: [
+            {
+              id: 'welcome',
+              label: 'Welcome email sends the code',
+              value:
+                'Created as a draft in Klaviyo. Visitors get their code once it is on.',
+              state: 'note',
+              action: 'turn_on_welcome'
+            }
+          ]
+        })}
+      />
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Turn on the welcome email' })
+    )
+    expect(await screen.findByText('Your welcome email is on.')).toBeVisible()
+    expect(mocks.turnOn).toHaveBeenCalledWith(view().popup.id)
   })
 })
 

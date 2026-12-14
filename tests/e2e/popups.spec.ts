@@ -483,4 +483,11 @@ test('POP-001 the storefront API serves the loader and hides unknown popups', as
     { headers: { origin: 'https://shop.example' } }
   )
   expect(config.status()).toBe(404)
+  // POP-AUTO-102: one line per store; an unknown store gets nothing.
+  const store = await page.request.get(
+    `/api/popups/v1/store/gs_${'0'.repeat(32)}/config`,
+    { headers: { origin: 'https://shop.example' } }
+  )
+  expect(store.status()).toBe(404)
+  expect(await embed.text()).toContain('data-gros-store')
 })

@@ -163,6 +163,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 
 | Task           | Owner       | Status      | Scope                                                                                                                                                             |
 | -------------- | ----------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POP-AUTO-102   | Claude Code | review      | GROS embed as the only live path, one install line per store with waiting/live states, preflight, draft welcome flow with Turn on, smart display rules.           |
 | POP-AUTO-101   | Claude Code | review      | Auto-setup on "Use this" (best code, main list, name), Ready to go live screen with checklist and fit check, Go live with one live popup per store.               |
 | POP-FIX-101    | Claude Code | review      | Preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.                                       |
 | POP-FIX-102    | Claude Code | review      | Code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup. |
@@ -824,6 +825,8 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 ## Global decisions
 
+- POP-AUTO-102 (15 December 2026): the Klaviyo client gains `createWelcomeFlow` (`POST /api/flows`, fixed body) and `setWelcomeFlowLive` (`PATCH /api/flows/{id}`, status live, owner click only), scope `flows:write`; documented in docs/KLAVIYO_WRITE_LOCK.md. New tables `popup_store_embeds` and `popup_welcome_flows` (RLS, members read, writes only through security-definer RPCs). The embed accepts `data-gros-store` and calls `/api/popups/v1/store/<id>/config`; it never shows on cart, checkout or account pages, to a visitor GROS or Klaviyo already knows, and in automatic display waits for exit intent or at least 10 s (desktop) / 8 s (phone). `publishBrandPopup` runs only with `POPUP_KLAVIYO_FORMS=on`. `defaultDisplay.exclude` adds `/account*`. Popup state words no longer mention Klaviyo forms.
+
 - POP-AUTO-101 (15 December 2026): the Klaviyo client gains `createPopupList()` (fixed body "Popup sign-ups", `POST /api/lists`, scope `lists:write`; refused while the write lock is on; recorded in docs/KLAVIYO_WRITE_LOCK.md). The popup runtime sends a preview-only `fit` message (`step`, `ok`) after it fits a step (new `runtimeHash`). New authenticated RPC `go_live_brand_popup(t, popup, expected, payload, replace_live)` publishes and, only with `replace_live`, pauses the store's other live popups in the same transaction; `set_brand_popup_status` refuses `resume` while another popup of the store is live. `generateContent` takes `codeChoice: 'best'` for "Use this"; `likelyList` now follows `mainList`.
 
 - GROS-AI-COST-001 (10 December 2026): `BudgetLedger.settle` accepts optional versioned `AiUsageReport` evidence (prompt/model, billing certainty, tokens and price basis). New service-only settle/report and legacy rewrite finish/fail wrappers persist that evidence atomically against one exact reservation; existing RPC signatures remain available to old callers. Admin usage is derived from metered reservations, never the sum of reservations and agent logs. Token-priced known usage, uncertain exposure and unclassified historical budget are separate amounts, and provider invoice reconciliation is not claimed.
@@ -1414,6 +1417,8 @@ Merged: `090140` (BRAND-FRESH-001, `20260914090140_brand_refresh.sql`, #738), re
 
 Open: `20261215100000_popup_go_live.sql` (POP-AUTO-101, after main's newest `20261215010000`); renamed at merge to the next number after main's newest (D24).
 
+Open: `20261215110000_popup_store_embed.sql` (POP-AUTO-102, after POP-AUTO-101's `20261215100000`); renamed at merge to the next number after main's newest (D24).
+
 ## Handoff log
 
 ### 2026-12-07 — INS-BRK-001 — Competitor breakdowns on Inspiration
@@ -1568,6 +1573,17 @@ GROS-SPEED-004 release integration: incorporated main’s admin Stores directory
 - Verification run: format, lint, typecheck and unit tests locally; the migration and both functions run on a local Postgres 16 stub schema (go live, refusal without Replace, Replace pausing, resume refusal); `tests/e2e/popup-fit.spec.ts` run locally with Chrome (12 checks, including the new fit reports). Production build, pgTAP and the app browser journeys run in CI (Google Fonts and Docker cannot be reached here).
 - Known issues: until POP-AUTO-102, Go live also pushes the popup as a Klaviyo form like publishing did; the welcome email line is a note until POP-AUTO-102 checks Klaviyo. A store that already has two live popups keeps both until the owner next goes live. No AI, prompt or dependency change.
 - Next consumer: POP-AUTO-102 (embed-only live path, install, preflight, welcome flow).
+
+### 2026-12-15 — POP-AUTO-102 — Embed-only live path, install and preflight
+
+- Status: review
+- Branch/worktree: claude/pop-auto-102-embed-install-preflight (stacked on POP-AUTO-101)
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions POP-AUTO-102. New server action `turnOnWelcomeEmail`; `goLivePopup` runs the preflight and the welcome-flow check, publishes to the embed only and answers `installed`; `checkInstall` reads the store's line first.
+- Migrations: `20261215110000_popup_store_embed.sql` (+ `supabase/tests/popup_store_embed.test.sql`, 16 assertions).
+- Verification run: format, lint, typecheck and unit tests locally; the migration and its functions run on a local Postgres 16 stub schema (store id, config for allowed and other websites, seen recording, claim once). pgTAP, build and browser journeys in CI.
+- Known issues: the welcome flow body follows Klaviyo's Create Flow reference (revision 2026-10-15) but is not yet tried against a real account (no live calls in this work); the email action is created ready and the flow as a draft, so Turn on is one flow-status change. Klaviyo's `__kla_id` cookie is read only for an identity field; its format is Klaviyo's and may change.
+- Next consumer: POP-AUTO-103 (self-optimizing loop), POP-AUTO-104 (live monitoring reads `popup_store_embeds.last_seen_at`).
 
 ## Release checklist
 

@@ -3,8 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn(), info: vi.fn() } }))
 
-const { corsHeaders, keptAnswers, popupConfig, popupEvent, popupSignup } =
-  await import('./public')
+const {
+  corsHeaders,
+  keptAnswers,
+  popupConfig,
+  popupEvent,
+  popupSignup,
+  popupStoreConfig
+} = await import('./public')
 const { fakeSubscriber, klaviyoSubscriber } = await import('./subscribe')
 
 const id = 'gp_0123456789abcdef0123456789abcdef'
@@ -382,5 +388,59 @@ describe('first-party answers', () => {
     )
     expect(answer.status).toBe(400)
     expect(db.calls.map((c) => c.fn)).not.toContain('record_popup_signup')
+  })
+})
+
+describe('a store’s config, one line per store (POP-AUTO-102)', () => {
+  const store = 'gs_0123456789abcdef0123456789abcdef'
+  const storeDb = (data: unknown, error: { code: string } | null = null) => {
+    const calls: Call[] = []
+    return {
+      calls,
+      rpc(fn: string, args: Record<string, unknown>) {
+        calls.push({ fn, args })
+        return Promise.resolve({ data, error })
+      }
+    }
+  }
+  it('answers with the live popup’s own id, document and rules, never the code or list', async () => {
+    const db = storeDb({ publicId: id, revision: 4, payload: payload() })
+    const answer = await popupStoreConfig(db, store, shop)
+    expect(db.calls).toEqual([
+      { fn: 'popup_store_config', args: { store_id: store, origin: shop } }
+    ])
+    expect(answer.status).toBe(200)
+    expect(answer.origin).toBe(shop)
+    const body = answer.body as Record<string, unknown>
+    expect(body.popup).toBe(id)
+    expect(body.revision).toBe(4)
+    expect(JSON.stringify(body)).not.toMatch(/WELCOME10|LIST1/)
+  })
+  it('answers nothing for a wrong id, no website, another website or no live popup', async () => {
+    const db = storeDb({ publicId: id, revision: 4, payload: payload() })
+    expect((await popupStoreConfig(db, 'gs_bad', shop)).status).toBe(404)
+    expect((await popupStoreConfig(db, store, null)).status).toBe(404)
+    expect(db.calls).toHaveLength(0)
+    expect(
+      (await popupStoreConfig(db, store, 'https://other.example.com')).status
+    ).toBe(404)
+    expect((await popupStoreConfig(storeDb(null), store, shop)).status).toBe(
+      404
+    )
+    expect(
+      (
+        await popupStoreConfig(
+          storeDb({ publicId: 'not-a-popup', revision: 1, payload: payload() }),
+          store,
+          shop
+        )
+      ).status
+    ).toBe(404)
+  })
+  it('says unavailable when the database fails', async () => {
+    expect(
+      (await popupStoreConfig(storeDb(null, { code: 'XX000' }), store, shop))
+        .status
+    ).toBe(503)
   })
 })

@@ -2,7 +2,7 @@ import 'server-only'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
 import { buildPopup } from './build'
-import { showsSuccessCode } from './content'
+import { sendsCodeByEmail, showsSuccessCode } from './content'
 import {
   approvedCodes,
   readBrandInputs,
@@ -10,7 +10,16 @@ import {
   untyped,
   type PopupStatus
 } from './data'
+import { appOrigin } from './page-model'
+import { preflight } from './preflight-server'
 import { autoFill, readyChecklist, type ReadyItem } from './ready'
+import {
+  embedSnippet,
+  ensureStoreEmbed,
+  installSteps,
+  readStoreEmbed
+} from './store-embed'
+import { readWelcome } from './welcome-server'
 
 /**
  * POP-AUTO-101: what the "Ready to go live" screen shows, read with the
@@ -44,6 +53,14 @@ export type ReadyView = {
   items: ReadyItem[]
   /** The other popup live on this store now, by name. */
   otherLive: string | null
+  /** The store's one embed line and whether its website has loaded it. */
+  install: {
+    snippet: string | null
+    steps: string[]
+    message: string | null
+    seenAt: string | null
+    origin: string | null
+  }
   canEdit: boolean
 }
 
@@ -82,6 +99,24 @@ export async function readyPage(
   }
   const fill = autoFill(input)
   const content = fill.content
+  // The automatic checks and the welcome email (POP-AUTO-102), read now.
+  const canEdit =
+    context.tenantRole === 'owner' || context.tenantRole === 'admin'
+  const [checks, welcome, embed, origin] = await Promise.all([
+    preflight(content),
+    sendsCodeByEmail(content) && content.list && !inputs.listsAreSample
+      ? readWelcome(client, context.tenantId, content.list.id)
+      : null,
+    // Only an owner or admin makes the store's line; staff read it.
+    (canEdit
+      ? ensureStoreEmbed(client, context.tenantId)
+      : readStoreEmbed(client, context.tenantId)
+    ).catch(() => null),
+    appOrigin()
+  ])
+  const snippet = embed ? embedSnippet(origin, embed.publicId) : null
+  const guide = snippet ? installSteps(snippet, inputs.domain) : null
+  const seenAt = embed?.installedSeenAt ?? popup.installedSeenAt
   const document = buildPopup(version.compiled, content, {
     brandName: inputs.brandName,
     mode: 'preview'
@@ -120,8 +155,19 @@ export async function readyPage(
       showsSuccessCode(content) && content.offer.mode === 'code'
         ? content.offer.code
         : null,
-    items: readyChecklist(input, fill),
+    items: readyChecklist({ ...input, preflight: checks, welcome }, fill),
     otherLive: other ? String(other.name) : null,
-    canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin'
+    install: {
+      snippet,
+      steps: guide?.steps ?? [],
+      message: guide?.message ?? null,
+      seenAt,
+      origin: embed?.installedSeenAt
+        ? embed.installedOrigin
+        : popup.installedSeenAt
+          ? popup.installedOrigin
+          : null
+    },
+    canEdit
   }
 }

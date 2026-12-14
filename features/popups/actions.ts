@@ -37,6 +37,12 @@ import {
 import { templateReference } from './reference'
 import { autoName, popupKind } from './autosetup'
 import { ensureSignupList } from './go-live-server'
+import { klaviyoFormsOn } from './klaviyo-forms'
+import { preflight } from './preflight-server'
+import { preflightStops } from './ready'
+import { ensureStoreEmbed, readStoreEmbed } from './store-embed'
+import { ensureWelcomeFlow, turnOnWelcome } from './welcome-server'
+import { sendsCodeByEmail } from './content'
 import { autoFill } from './ready'
 import { hasErrors, type Issue } from './issues'
 import { slotLabels, type SlotKey } from './slots'
@@ -467,6 +473,14 @@ export async function publishBrandPopup(input: {
   const found = await readBrandPopup(db, context.tenantId, input.id)
   if (!found?.version)
     return { error: 'This popup could not be read. Reload the page.' }
+  // POP-AUTO-102 (owner decision 1): popups go live only through the GROS
+  // embed (Go live). Native Klaviyo form publishing stays in the code for
+  // the Grey team, only while the server sets POPUP_KLAVIYO_FORMS=on.
+  if (!klaviyoFormsOn())
+    return {
+      error:
+        'Popups go live from their Ready to go live page. Open the popup and choose Go live.'
+    }
   const { popup, version } = found
   if (popup.revision !== input.expected)
     return { error: 'Save your changes before publishing.' }
@@ -541,6 +555,8 @@ export type GoLiveAnswer = ActionAnswer & {
   replace?: { name: string }
   /** It is live now. */
   live?: boolean
+  /** The store's website has already loaded its popup (one line added). */
+  installed?: boolean
 }
 
 /**
@@ -623,6 +639,36 @@ export async function goLivePopup(input: {
     if ('error' in made) return { error: made.error }
     content = { ...content, list: made.list }
   }
+  // The automatic checks (POP-AUTO-102): the photo, logo and privacy link
+  // answer; the brand fonts load or the popup falls back to a standard one.
+  const checks = await preflight(content)
+  const stop = preflightStops(checks)
+  if (stop) return { error: stop }
+  // The welcome email (owner decision 2): when the code is sent by email
+  // and no flow on this list can send it, GROS makes one, as a draft.
+  if (
+    sendsCodeByEmail(content) &&
+    content.list &&
+    content.offer.mode === 'code'
+  ) {
+    const welcome = await ensureWelcomeFlow(
+      db,
+      context.tenantId,
+      content.list.id,
+      {
+        brandName: inputs.brandName,
+        code: content.offer.code,
+        percent: content.offer.percent,
+        primary: content.values.primary,
+        onPrimary: content.values.onPrimary,
+        shopUrl: content.origins[0] ?? null
+      }
+    )
+    if (welcome.state === 'failed' || welcome.state === 'unknown')
+      return {
+        error: `${welcome.note} Your popup sends the code by email, so it needs a welcome email first. You can also show the code on screen instead (Change something).`
+      }
+  }
   let expected = input.expected
   if (JSON.stringify(content) !== JSON.stringify(popup.content)) {
     const saved = await untyped(db).rpc('save_brand_popup', {
@@ -663,41 +709,55 @@ export async function goLivePopup(input: {
   }
   const paused = ((data as { paused?: { id: string }[] } | null)?.paused ??
     []) as { id: string }[]
-  // The popup as a Klaviyo sign-up form (until the GROS embed is the only
-  // live path), and the replaced popup's form taken off.
-  const sync = await pushPopupForm(
-    db,
-    context.tenantId,
-    {
-      name: popup.name,
-      brandName: inputs.brandName,
-      template: version.compiled,
-      content,
-      reward: payload.reward
-        ? { code: payload.reward.code, label: payload.reward.label ?? '' }
-        : null
-    },
-    popup.klaviyo.formId
-  )
-  await recordFormSync(db, context.tenantId, popup.id, sync)
-  for (const old of paused) {
-    const was = await readBrandPopup(db, context.tenantId, old.id)
+  // The GROS embed is the only live path (owner decision 1). A Klaviyo form
+  // an older popup left live is taken off, so the store never shows both.
+  const legacy = [popup.id, ...paused.map((p) => p.id)]
+  for (const id of legacy) {
+    const was =
+      id === popup.id ? found : await readBrandPopup(db, context.tenantId, id)
     if (was?.popup.klaviyo.formId && was.popup.klaviyo.state === 'live') {
       const off = await takePopupFormOffline(
         db,
         context.tenantId,
         was.popup.klaviyo.formId
       )
-      await recordFormSync(db, context.tenantId, old.id, off)
+      await recordFormSync(db, context.tenantId, id, off)
     }
   }
+  // The store's one embed line (made the first time).
+  const embed = await ensureStoreEmbed(db, context.tenantId)
   revalidatePath('/popups')
   revalidatePath(`/popups/${popup.id}`)
   revalidatePath(`/popups/${popup.id}/ready`)
+  const installed = !!embed?.installedSeenAt || !!popup.installedSeenAt
   return {
     live: true,
-    message: paused.length ? 'Live. Your previous popup is paused.' : 'Live.'
+    installed,
+    message: paused.length
+      ? 'Live. Your previous popup is paused.'
+      : installed
+        ? 'Live.'
+        : 'Live. Add the line below to your store so visitors see it.'
   }
+}
+
+/**
+ * POP-AUTO-102 (owner decision 2): the owner's one click that turns on the
+ * welcome email GROS made as a draft for this popup's list.
+ */
+export async function turnOnWelcomeEmail(id: string): Promise<ActionAnswer> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  if (!uuid.safeParse(id).success)
+    return { error: 'Reload the page and try again.' }
+  const { context, db } = session
+  const found = await readBrandPopup(db, context.tenantId, id)
+  const list = found?.popup.content.list
+  if (!list) return { error: 'This popup has no sign-up list yet.' }
+  const done = await turnOnWelcome(db, context.tenantId, list.id)
+  if ('error' in done) return { error: done.error }
+  revalidatePath(`/popups/${id}/ready`)
+  return { message: 'Your welcome email is on.' }
 }
 
 const popupActions = z.enum(['pause', 'resume', 'archive', 'restore'])
@@ -719,7 +779,8 @@ export async function setBrandPopupStatus(
   })
   if (error)
     return { error: explain(error, 'The status could not be changed.') }
-  // Klaviyo follows: off when paused or archived, live again on resume.
+  // A Klaviyo form an older popup left live goes off with it (the GROS
+  // embed shows the popup now, POP-AUTO-102; resuming pushes no form).
   let note = ''
   const found = await readBrandPopup(db, context.tenantId, id)
   if (found) {
@@ -733,33 +794,11 @@ export async function setBrandPopupStatus(
         await recordFormSync(db, context.tenantId, id, sync)
         note = sync.state === 'off' ? '' : ` ${sync.note}`
       }
-    } else if (a.data === 'resume' && found.version) {
-      const inputs = await readBrandInputs(db, context.tenantId, context)
-      const payload = publishPayload(
-        found.version.compiled,
-        found.popup.content,
-        inputs.brandName
-      )
-      const sync = await pushPopupForm(
-        db,
-        context.tenantId,
-        {
-          name: found.popup.name,
-          brandName: inputs.brandName,
-          template: found.version.compiled,
-          content: found.popup.content,
-          reward: payload.reward
-            ? { code: payload.reward.code, label: payload.reward.label ?? '' }
-            : null
-        },
-        found.popup.klaviyo.formId
-      )
-      await recordFormSync(db, context.tenantId, id, sync)
-      note = sync.state === 'live' ? '' : ` ${sync.note}`
     }
   }
   revalidatePath('/popups')
   revalidatePath(`/popups/${id}`)
+  revalidatePath(`/popups/${id}/ready`)
   const words = {
     pause: 'Off.',
     resume: 'Live again.',
@@ -853,11 +892,20 @@ export async function checkInstall(id: string): Promise<InstallCheck> {
     return { error: 'Reload the page and try again.' }
   const found = await readBrandPopup(session.db, session.context.tenantId, id)
   if (!found) return { error: 'This popup could not be read. Reload the page.' }
-  const { installedSeenAt, installedOrigin } = found.popup
+  // The store's one line (POP-AUTO-102), or an older tag naming this popup.
+  const store = await readStoreEmbed(
+    session.db,
+    session.context.tenantId
+  ).catch(() => null)
+  const seenAt = store?.installedSeenAt ?? found.popup.installedSeenAt
   return {
-    seen: installedSeenAt !== null,
-    origin: installedSeenAt ? installedOrigin : null,
-    at: installedSeenAt
+    seen: seenAt !== null,
+    origin: store?.installedSeenAt
+      ? store.installedOrigin
+      : found.popup.installedSeenAt
+        ? found.popup.installedOrigin
+        : null,
+    at: seenAt
   }
 }
 

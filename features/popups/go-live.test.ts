@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => ({
   record: vi.fn(),
   offline: vi.fn(),
   ensureList: vi.fn(),
+  preflight: vi.fn(),
+  welcome: vi.fn(),
+  turnOn: vi.fn(),
+  embed: vi.fn(),
   revalidate: vi.fn()
 }))
 vi.mock('@/features/auth/application/request-context', () => ({
@@ -38,12 +42,22 @@ vi.mock('./data', async (original) => ({
   approvedCodes: mocks.codes
 }))
 vi.mock('./klaviyo-forms', () => ({
+  klaviyoFormsOn: () => process.env.POPUP_KLAVIYO_FORMS === 'on',
   pushPopupForm: mocks.push,
   recordFormSync: mocks.record,
   takePopupFormOffline: mocks.offline
 }))
 vi.mock('./go-live-server', () => ({ ensureSignupList: mocks.ensureList }))
-import { goLivePopup } from './actions'
+vi.mock('./preflight-server', () => ({ preflight: mocks.preflight }))
+vi.mock('./welcome-server', () => ({
+  ensureWelcomeFlow: mocks.welcome,
+  turnOnWelcome: mocks.turnOn
+}))
+vi.mock('./store-embed', () => ({
+  ensureStoreEmbed: mocks.embed,
+  readStoreEmbed: vi.fn(async () => null)
+}))
+import { goLivePopup, publishBrandPopup } from './actions'
 import { generateContent } from './brand-values'
 import { compileTemplate, suggestSchema } from './compile'
 import { nineCardCss, nineCardHtml } from './samples/nine-card'
@@ -109,6 +123,23 @@ beforeEach(() => {
   mocks.codes.mockResolvedValue({ codes, maxDiscountPercent: 20 })
   mocks.others.mockReturnValue([])
   mocks.rpc.mockResolvedValue({ data: { paused: [] }, error: null })
+  mocks.preflight.mockResolvedValue({
+    image: 'ok',
+    logo: 'none',
+    fonts: 'none',
+    privacy: 'ok'
+  })
+  mocks.welcome.mockResolvedValue({
+    state: 'draft',
+    name: 'GROS · Popup welcome (WELCOME20)',
+    flowId: 'Flw1'
+  })
+  mocks.embed.mockResolvedValue({
+    publicId: 'gs_' + '0'.repeat(32),
+    installedSeenAt: null,
+    installedOrigin: null,
+    lastSeenAt: null
+  })
   mocks.push.mockResolvedValue({
     state: 'held',
     formId: null,
@@ -120,12 +151,23 @@ beforeEach(() => {
 const goLiveCall = () =>
   mocks.rpc.mock.calls.find((c) => c[0] === 'go_live_brand_popup')
 
-describe('Go live (POP-AUTO-101)', () => {
+describe('Go live (POP-AUTO-101, POP-AUTO-102)', () => {
   it('publishes the popup GROS set up, with nothing left for the owner to fill', async () => {
     expect(await goLivePopup({ id: popupId, expected: 3 })).toEqual({
       live: true,
-      message: 'Live.'
+      installed: false,
+      message: 'Live. Add the line below to your store so visitors see it.'
     })
+    // The GROS embed is the only live path: no Klaviyo form is pushed.
+    expect(mocks.push).not.toHaveBeenCalled()
+    // The code goes by email: the welcome flow is made (as a draft) first.
+    expect(mocks.welcome).toHaveBeenCalledWith(
+      expect.anything(),
+      tenantId,
+      'LstNews',
+      expect.objectContaining({ code: 'WELCOME20', percent: 20 })
+    )
+    expect(mocks.embed).toHaveBeenCalledWith(expect.anything(), tenantId)
     const [, args] = goLiveCall()!
     expect(args).toMatchObject({
       t: tenantId,
@@ -261,6 +303,77 @@ describe('Go live (POP-AUTO-101)', () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
+  it('stops for a photo, logo or privacy link that does not load, and says which', async () => {
+    mocks.preflight.mockResolvedValue({
+      image: 'broken',
+      logo: 'ok',
+      fonts: 'ok',
+      privacy: 'ok'
+    })
+    expect((await goLivePopup({ id: popupId, expected: 3 })).error).toMatch(
+      /photo does not load/
+    )
+    mocks.preflight.mockResolvedValue({
+      image: 'ok',
+      logo: 'ok',
+      fonts: 'fallback',
+      privacy: 'broken'
+    })
+    expect((await goLivePopup({ id: popupId, expected: 3 })).error).toMatch(
+      /privacy policy link does not open/
+    )
+    expect(goLiveCall()).toBeUndefined()
+  })
+
+  it('goes live with a brand font that falls back, and reports an existing install', async () => {
+    mocks.preflight.mockResolvedValue({
+      image: 'ok',
+      logo: 'ok',
+      fonts: 'fallback',
+      privacy: 'ok'
+    })
+    mocks.embed.mockResolvedValue({
+      publicId: 'gs_' + '0'.repeat(32),
+      installedSeenAt: '2026-12-15T10:00:00Z',
+      installedOrigin: 'https://shop.example.com',
+      lastSeenAt: '2026-12-15T10:00:00Z'
+    })
+    expect(await goLivePopup({ id: popupId, expected: 3 })).toEqual({
+      live: true,
+      installed: true,
+      message: 'Live.'
+    })
+  })
+
+  it('does not go live when the welcome email cannot be made, and offers the on-screen code', async () => {
+    mocks.welcome.mockResolvedValue({
+      state: 'failed',
+      note: 'GROS cannot make your welcome email yet: Klaviyo changes are switched off for this account.'
+    })
+    const result = await goLivePopup({ id: popupId, expected: 3 })
+    expect(result.error).toMatch(/switched off/)
+    expect(result.error).toMatch(/show the code on screen/)
+    expect(goLiveCall()).toBeUndefined()
+  })
+
+  it('makes no welcome email when the popup shows the code on screen', async () => {
+    mocks.popup.mockResolvedValue({
+      popup: {
+        id: popupId,
+        name: 'P',
+        status: 'draft',
+        content: { ...content, success: { showCode: true } },
+        revision: 3,
+        klaviyo: { formId: null, state: 'none' }
+      },
+      version: { compiled: game }
+    })
+    expect(await goLivePopup({ id: popupId, expected: 3 })).toMatchObject({
+      live: true
+    })
+    expect(mocks.welcome).not.toHaveBeenCalled()
+  })
+
   it('refuses without a code when the style shows a discount', async () => {
     mocks.codes.mockResolvedValue({ codes: [], maxDiscountPercent: 20 })
     const result = await goLivePopup({ id: popupId, expected: 3 })
@@ -307,5 +420,17 @@ describe('Go live (POP-AUTO-101)', () => {
       replace: { name: 'your current popup' }
     })
     expect(mocks.push).not.toHaveBeenCalled()
+  })
+})
+
+describe('native Klaviyo forms leave the owner flow (owner decision 1)', () => {
+  it('refuses the old publish path unless the server sets POPUP_KLAVIYO_FORMS=on', async () => {
+    vi.stubEnv('POPUP_KLAVIYO_FORMS', '')
+    expect(
+      (await publishBrandPopup({ id: popupId, expected: 3 })).error
+    ).toMatch(/Go live/)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+    expect(mocks.push).not.toHaveBeenCalled()
+    vi.unstubAllEnvs()
   })
 })
