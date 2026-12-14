@@ -139,7 +139,14 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
     .getByRole('list', { name: 'Popup styles' })
     .getByRole('listitem')
     .filter({ hasText: `Library ${run}` })
+  // The library card is the uploaded layout filled with the brand's look,
+  // drawn by the same builder as the owner's own popups.
   await expect(card.locator('iframe')).toHaveAttribute(
+    'srcdoc',
+    /grid-template-columns: 1fr 1fr/
+  )
+  await expect(card.locator('iframe')).toHaveAttribute('srcdoc', /<script>/)
+  await expect(card.locator('iframe')).not.toHaveAttribute(
     'srcdoc',
     /Original offer/
   )
@@ -179,6 +186,8 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
 test('POP-001 the owner previews a style, makes it theirs and edits it', async ({
   page
 }) => {
+  // This journey includes two viewports, the visitor flow and recovery navigation.
+  test.setTimeout(90_000)
   await login(page, 'owner')
   await page.goto('/popups')
   const styles = page.getByRole('list', { name: 'Popup styles' })
@@ -292,6 +301,89 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   expect(previewBox!.y + previewBox!.height).toBeLessThanOrEqual(
     workspaceBox!.y + workspaceBox!.height + 1
   )
+
+  // Natural runtime navigation must update the editor without rebuilding
+  // the frame or sending an instruction that restarts the visitor flow.
+  await page.getByRole('tab', { name: 'Design', exact: true }).click()
+  const visitor = page.frameLocator(`iframe[title="${popupName} preview"]`)
+  for (const card of [1, 2, 3])
+    await visitor
+      .getByRole('button', {
+        name: `Card ${card} of 9, face down`,
+        exact: true
+      })
+      .click()
+  await expect(visitor.locator('.gros-live')).toContainText(
+    'All 3 cards turned over.'
+  )
+  await expect(visitor.locator('.gros-live')).not.toContainText(
+    'Your reward: Your reward:'
+  )
+  await visitor.getByRole('button', { name: 'Claim my reward' }).click()
+  await expect(
+    page.getByRole('tab', { name: 'Sign-up', exact: true })
+  ).toHaveAttribute('aria-selected', 'true')
+  await visitor
+    .getByRole('textbox', { name: 'Email address' })
+    .fill('preview@example.com')
+  await visitor.getByRole('button', { name: 'Sign me up' }).click()
+  await expect(
+    page.getByRole('tab', { name: 'Success', exact: true })
+  ).toHaveAttribute('aria-selected', 'true')
+  await expect(visitor.locator('.gros-live')).toHaveText('')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Saved', exact: true })
+  ).toBeDisabled()
+  await expect(
+    page.getByRole('tab', { name: 'Success', exact: true })
+  ).toHaveAttribute('aria-selected', 'true')
+
+  // Leaving with unsaved edits asks first: Keep editing stays put.
+  const yourPopup = page
+    .getByRole('list', { name: 'Your popups' })
+    .getByRole('link', { name: popupName })
+  const leave = page.getByRole('dialog', { name: 'Save your changes?' })
+  await page.getByLabel('Popup name').fill(`${popupName} unsaved`)
+  await page.getByRole('link', { name: 'Back to popups' }).click()
+  await expect(leave).toBeVisible()
+  await leave.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(leave).toHaveCount(0)
+  await expect(page.getByLabel('Popup name')).toHaveValue(
+    `${popupName} unsaved`
+  )
+
+  // The browser's own "Leave site?" really leaves once accepted, and the tab
+  // keeps a backup of the unsaved work for the next visit.
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.goto('/popups')
+  await expect(page).toHaveURL(/\/popups$/)
+  await yourPopup.click()
+  await expect(page.getByLabel('Popup name')).toHaveValue(
+    `${popupName} unsaved`
+  )
+  await expect(
+    page.getByText(/Restored your unsaved changes from this tab/)
+  ).toBeVisible()
+
+  // Discard leaves and throws the edits and their backup away.
+  await page.getByRole('link', { name: 'Back to popups' }).click()
+  await leave.getByRole('button', { name: 'Discard' }).click()
+  await expect(page).toHaveURL(/\/popups$/)
+  await yourPopup.click()
+  await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
+  await expect(
+    page.getByRole('button', { name: 'Saved', exact: true })
+  ).toBeDisabled()
+
+  // Preview switches never change what is saved.
+  await page.getByLabel('Show teaser', { exact: true }).click()
+  await expect(
+    page.getByRole('button', { name: 'Saved', exact: true })
+  ).toBeDisabled()
+  await page.getByRole('link', { name: 'Back to popups' }).click()
+  await expect(page).toHaveURL(/\/popups$/)
+  await expect(leave).toHaveCount(0)
 })
 
 test('POP-001 staff see the popup but cannot make or change one', async ({

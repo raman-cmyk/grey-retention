@@ -132,6 +132,16 @@
   font-size: 12px;
   color: #46523f;
 }
+.previewNote {
+  margin: 0;
+  padding: 0 18px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--stone);
+}
+.previewControls > span {
+  color: var(--stone);
+}
 .previewControls label {
   display: inline-flex;
   align-items: center;

@@ -10,7 +10,7 @@ import { chooseStyle } from './actions'
 import { Answer } from './controls'
 import { PreviewFrame, PreviewThumb } from './preview-frame'
 
-/** Brand drafts and original, unbranded template references are separate collections. */
+/** The brand's popups, and library styles previewed with the brand's look. */
 
 export type PopupRow = {
   id: string
@@ -33,7 +33,7 @@ export type GalleryItem = {
   category: string
   tags: string[]
   coverUrl: string | null
-  /** The admin's original design, before brand generation. */
+  /** The style filled with this brand's look (or a sample store). */
   preview: string
   code: string | null
   /** What this style still needs from the brand, in the owner's words. */
@@ -145,6 +145,9 @@ export function PopupsScreen({
           <ul aria-label="Your popups" className={styles.ownGrid}>
             {popups.map((p) => {
               const n = rowNumbers(p.counts)
+              const hasPerformance = [n.views, n.signups].some(
+                (value) => Number(value.replace(/,/g, '')) > 0
+              )
               return (
                 <li key={p.id}>
                   <Link
@@ -169,17 +172,19 @@ export function PopupsScreen({
                           {stateWord(p.state)}
                         </span>
                       </div>
-                      <div className={styles.stats}>
-                        <span>
-                          <b>{n.views}</b> views
-                        </span>
-                        <span>
-                          <b>{n.signups}</b> sign-ups
-                        </span>
-                        <span>
-                          <b>{n.rate}</b> rate
-                        </span>
-                      </div>
+                      {hasPerformance ? (
+                        <div className={styles.stats}>
+                          <span>
+                            <b>{n.views}</b> views
+                          </span>
+                          <span>
+                            <b>{n.signups}</b> sign-ups
+                          </span>
+                          <span>
+                            <b>{n.rate}</b> rate
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
                   </Link>
                 </li>
@@ -227,7 +232,7 @@ export function PopupsScreen({
                     document={g.preview}
                     title={`${g.title} preview`}
                     height={300}
-                    viewportWidth={700}
+                    viewportHeight={900}
                   />
                   <span>
                     <Expand size={14} />
@@ -321,7 +326,7 @@ function TemplatePreview({
       <div className={styles.previewBody}>
         <PreviewFrame
           document={item.preview}
-          title={`${item.title} original template`}
+          title={`${item.title} preview`}
           fit
         />
       </div>

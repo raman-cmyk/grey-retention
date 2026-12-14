@@ -10,6 +10,8 @@
  *   `submit` (`email`, `phone`, `smsConsent`)
  * page → frame `{ gros: 'popup', v: 1, type: 'result', ok, state, code,
  *   doubleOptIn, message }` or `{ …, type: 'open' }`.
+ * Editor previews also accept `preview_ready` (replies with `ready`) and
+ * `preview_step`; live popups ignore both editor-only messages.
  *
  * The frame has no origin of its own (sandbox without same-origin), so it
  * answers only messages from its own parent window, and the page answers
@@ -34,12 +36,13 @@ export const popupRuntime = `(function () {
   var busy = false;
   var step = '';
   var timer = 0;
+  var announcementTimer = 0;
   function send(type, extra) {
     var m = { gros: 'popup', v: 1, type: type };
     if (extra) for (var k in extra) m[k] = extra[k];
     try { window.parent.postMessage(m, '*'); } catch (e) {}
   }
-  function say(text) { if (live) { live.textContent = ''; setTimeout(function () { live.textContent = text; }, 30); } }
+  function say(text) { if (live) { clearTimeout(announcementTimer); live.textContent = ''; announcementTimer = setTimeout(function () { live.textContent = text; }, 30); } }
   function visible(el) { return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== 'hidden'; }
   function focusables() {
     return Array.prototype.filter.call(dialog.querySelectorAll('button, input, a[href], [tabindex="0"]'), function (el) {
@@ -47,6 +50,7 @@ export const popupRuntime = `(function () {
     });
   }
   function show(name) {
+    if (name !== step) { clearTimeout(timer); clearTimeout(announcementTimer); if (live) live.textContent = ''; }
     step = name;
     root.setAttribute('data-step', name);
     Array.prototype.forEach.call(root.querySelectorAll('[data-gros-section]'), function (s) {
@@ -84,7 +88,7 @@ export const popupRuntime = `(function () {
       root.classList.add('gros-revealed');
       cards.forEach(function (c) { c.setAttribute('tabindex', '-1'); });
       if (next) { next.disabled = false; next.removeAttribute('aria-hidden'); next.hidden = false; }
-      say('All ' + picks + ' cards turned over.' + (reward ? ' Your reward: ' + reward + '.' : ''));
+      say('All ' + picks + ' cards turned over.' + (reward ? ' ' + reward + '.' : ''));
       clearTimeout(timer);
       timer = setTimeout(function () { focusFirst('.gros-next'); }, reduce ? 80 : 1000);
     }
@@ -213,6 +217,7 @@ export const popupRuntime = `(function () {
     if (ev.source !== window.parent) return;
     var m = ev.data;
     if (!m || m.gros !== 'popup' || m.v !== 1) return;
+    if (m.type === 'preview_ready' && root.getAttribute('data-mode') === 'preview') { send('ready'); return; }
     if (m.type === 'preview_step' && root.getAttribute('data-mode') === 'preview') {
       clearTimeout(timer);
       if (m.step === 'ask' && qs.length) startAsk();
@@ -224,6 +229,32 @@ export const popupRuntime = `(function () {
     if (m.type === 'result') result(m);
     else if (m.type === 'open') focusFirst();
   });
+  // Fit a game in its box (POP-FIX-104): never scroll inside the popup.
+  // Longer words go first (clamped, then the side picture on phones and the
+  // body line), then the cards shrink. Every step shares one height (CSS).
+  var gameLayout = root.querySelector('[data-gros-section="game"] .gros-tpl');
+  var fitLevels = ['gros-fit-clamp', 'gros-fit-media', 'gros-fit-text'];
+  function overflowing() { return dialog.scrollHeight > dialog.clientHeight + 1; }
+  function fit() {
+    if (!gameLayout || !dialog) return;
+    fitLevels.forEach(function (c) { root.classList.remove(c); });
+    gameLayout.style.zoom = '';
+    var level = 0;
+    var zoom = 1;
+    while (overflowing()) {
+      if (level < fitLevels.length && (level < 2 || zoom <= 0.7)) { root.classList.add(fitLevels[level]); level += 1; continue; }
+      if (zoom <= 0.45) break;
+      zoom = Math.round((zoom - 0.05) * 100) / 100;
+      gameLayout.style.zoom = String(zoom);
+    }
+  }
+  if (gameLayout) {
+    root.classList.add('gros-game');
+    fit();
+    window.addEventListener('resize', fit);
+    Array.prototype.forEach.call(root.querySelectorAll('img'), function (img) { if (!img.complete) img.addEventListener('load', fit); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit, function () {});
+  }
   if (picks > 0) show('game'); else if (qs.length) startAsk(); else show('signup');
   if (next && picks > 0) { next.disabled = true; next.setAttribute('aria-hidden', 'true'); }
   if (!qs.length || picks > 0) focusFirst();

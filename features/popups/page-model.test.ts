@@ -13,7 +13,7 @@ const reads = vi.hoisted(() => ({
   live: vi.fn(),
   stats: vi.fn(),
   build: vi.fn(),
-  reference: vi.fn(),
+  library: vi.fn(),
   version: vi.fn(),
   popup: vi.fn(),
   answers: vi.fn(),
@@ -42,7 +42,7 @@ vi.mock('./build', () => ({
   buildPopup: reads.build,
   publishBlockers: reads.blockers
 }))
-vi.mock('./reference', () => ({ templateReference: reads.reference }))
+vi.mock('./library-preview', () => ({ libraryPreview: reads.library }))
 vi.mock('./brand-values', () => ({
   asksFirst: () => false,
   prefillPrivacy: reads.prefill
@@ -98,18 +98,6 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function profileDb(
-  answer: Promise<{ data: { brand_name: string } | null; error: unknown }>
-) {
-  const maybeSingle = vi.fn(() => answer)
-  const eq = vi.fn(() => ({ maybeSingle }))
-  const select = vi.fn(() => ({ eq }))
-  const from = vi.fn(() => ({ select }))
-  const db = { from }
-  reads.client.mockResolvedValue(db)
-  return { db, from, select, eq }
-}
-
 beforeEach(() => {
   vi.resetAllMocks()
   reads.gallery.mockResolvedValue(gallery)
@@ -117,7 +105,7 @@ beforeEach(() => {
   reads.build.mockReturnValue({
     document: '<section>Saved brand popup</section>'
   })
-  reads.reference.mockReturnValue('<section>Original template</section>')
+  reads.library.mockReturnValue('<section>Library popup</section>')
   reads.live.mockResolvedValue({ client: { id: 'live-client' } })
   reads.stats.mockResolvedValue(new Map())
   reads.prefill.mockImplementation((content) => content)
@@ -125,23 +113,35 @@ beforeEach(() => {
 })
 
 describe('popup gallery read performance', () => {
-  it('reads only the scoped saved brand name instead of loading generation inputs', async () => {
-    const { db, from, select, eq } = profileDb(
-      Promise.resolve({ data: { brand_name: '  Meadow  ' }, error: null })
-    )
+  const brand = {
+    brandName: 'Meadow',
+    domain: 'meadow.example',
+    logo: 'https://meadow.example/logo.png',
+    colors: ['#123456'],
+    fonts: [],
+    photos: [],
+    codes: [],
+    maxDiscountPercent: 10,
+    lists: [],
+    listsAreSample: false,
+    listsError: null
+  }
+
+  it('fills library cards with the brand look without reading Klaviyo lists or the privacy link', async () => {
+    const db = {}
+    reads.client.mockResolvedValue(db)
+    reads.inputs.mockResolvedValue(brand)
     const view = await popupsPage(context)
 
-    expect(from).toHaveBeenCalledExactlyOnceWith('brand_profiles')
-    expect(select).toHaveBeenCalledExactlyOnceWith('brand_name')
-    expect(eq).toHaveBeenCalledExactlyOnceWith('tenant_id', context.tenantId)
+    expect(reads.inputs).toHaveBeenCalledExactlyOnceWith(
+      db,
+      context.tenantId,
+      context,
+      { lists: false, privacy: false }
+    )
     expect(reads.popups).toHaveBeenCalledExactlyOnceWith(db, context.tenantId)
     expect(reads.gallery).toHaveBeenCalledExactlyOnceWith(db)
-    for (const unnecessary of [
-      reads.inputs,
-      reads.photos,
-      reads.fonts,
-      reads.codes
-    ])
+    for (const unnecessary of [reads.photos, reads.fonts, reads.codes])
       expect(unnecessary).not.toHaveBeenCalled()
     expect(reads.live).not.toHaveBeenCalled()
     expect(reads.stats).not.toHaveBeenCalled()
@@ -150,55 +150,43 @@ describe('popup gallery read performance', () => {
       popup().popup.content,
       { brandName: 'Meadow', mode: 'preview' }
     )
+    expect(reads.library).toHaveBeenCalledExactlyOnceWith(
+      gallery[0]!.version.compiled,
+      brand,
+      { askFirst: false }
+    )
     expect(view.rows[0]).toMatchObject({
       counts: '10 views · 2 sign-ups · 20% converted',
       preview: '<section>Saved brand popup</section>'
     })
-    expect(view.gallery[0]!.preview).toBe(
-      '<section>Original template</section>'
-    )
+    expect(view.gallery[0]!.preview).toBe('<section>Library popup</section>')
     expect(view.canEdit).toBe(true)
   })
 
-  it.each([
-    { data: null, error: null },
-    { data: { brand_name: '   ' }, error: null },
-    { data: { brand_name: 'Unread' }, error: { message: 'Unavailable' } }
-  ])(
-    'uses the workspace name when the profile is missing or unreadable',
-    async (answer) => {
-      profileDb(Promise.resolve(answer))
-      await popupsPage(context)
-      expect(reads.build).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.anything(),
-        { brandName: context.tenantName, mode: 'preview' }
-      )
-    }
-  )
-
-  it('keeps the gallery available when the brand name read throws', async () => {
-    const rejected = deferred<{ data: { brand_name: string }; error: null }>()
-    profileDb(
-      rejected.promise.then(() => {
-        throw new Error('Unavailable')
-      })
-    )
-    const reading = popupsPage({ ...context, tenantRole: 'staff' })
-    rejected.resolve({ data: { brand_name: 'Unused' }, error: null })
-    const view = await reading
+  it('keeps the gallery available with the sample store when the brand read throws', async () => {
+    reads.client.mockResolvedValue({})
+    reads.inputs.mockRejectedValue(new Error('Unavailable'))
+    const view = await popupsPage({ ...context, tenantRole: 'staff' })
     expect(reads.build).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
       { brandName: context.tenantName, mode: 'preview' }
     )
+    expect(reads.library).toHaveBeenCalledWith(
+      gallery[0]!.version.compiled,
+      null,
+      { askFirst: false }
+    )
+    expect(view.gallery[0]!.preview).toBe('<section>Library popup</section>')
     expect(view.canEdit).toBe(false)
   })
 
-  it('starts form reports before the gallery and brand profile finish', async () => {
-    const profile = deferred<{ data: { brand_name: string }; error: null }>()
+  it('starts form reports before the gallery and brand read finish', async () => {
+    const inputs = deferred<typeof brand>()
     const templates = deferred<typeof gallery>()
-    const { db } = profileDb(profile.promise)
+    const db = {}
+    reads.client.mockResolvedValue(db)
+    reads.inputs.mockReturnValue(inputs.promise)
     reads.gallery.mockReturnValue(templates.promise)
     reads.popups.mockResolvedValue([popup('Form1')])
     reads.stats.mockResolvedValue(
@@ -211,14 +199,14 @@ describe('popup gallery read performance', () => {
     expect(reads.stats).toHaveBeenCalledWith({ id: 'live-client' }, ['Form1'])
     expect(reads.build).not.toHaveBeenCalled()
 
-    profile.resolve({ data: { brand_name: 'Meadow' }, error: null })
+    inputs.resolve(brand)
     templates.resolve(gallery)
     const view = await reading
     expect(view.rows[0]!.counts).toBe('200 views · 10 sign-ups · 5% converted')
   })
-
   it('preserves saved counts when live reporting is unavailable', async () => {
-    profileDb(Promise.resolve({ data: null, error: null }))
+    reads.client.mockResolvedValue({})
+    reads.inputs.mockResolvedValue(null)
     reads.popups.mockResolvedValue([popup('Form1')])
     reads.live.mockResolvedValue({ error: 'Not connected' })
     const view = await popupsPage(context)
@@ -227,7 +215,8 @@ describe('popup gallery read performance', () => {
   })
 
   it('keeps the pinned template preview when a newer template is published', async () => {
-    profileDb(Promise.resolve({ data: null, error: null }))
+    reads.client.mockResolvedValue({})
+    reads.inputs.mockResolvedValue(null)
     const latest = { ...gallery[0]!.version, version: 2 }
     reads.gallery.mockResolvedValue([{ ...gallery[0], version: latest }])
     reads.version.mockResolvedValue(gallery[0]!.version)

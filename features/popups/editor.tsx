@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/gros/button'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   ArrowLeft,
   PanelBottom,
@@ -35,15 +36,27 @@ import {
   type ActionAnswer
 } from './actions'
 import { buildPopup, publishBlockers } from './build'
-import { showsSuccessCode, sourceWords, type PopupContent } from './content'
+import {
+  sendsCodeByEmail,
+  showsSuccessCode,
+  sourceWords,
+  type PopupContent
+} from './content'
 import { Answer } from './controls'
 import { stateWord } from './gallery'
 import type { PopupEditorView } from './page-model'
 import { PreviewFrame } from './preview-frame'
 import type { SlotKey } from './slots'
 import type { EditorSectionProps } from './ui-field'
-import { applyBrandStyle, resetChanges } from './brand-values'
+import { applyBrandStyle, prefillPrivacy, resetChanges } from './brand-values'
 import { slotLabels } from './slots'
+import {
+  clearPopupDraft,
+  keepPopupDraft,
+  restorePopupDraft,
+  stalePopupAction
+} from './draft-recovery'
+import { LeaveDialog, useLeaveGuard } from './leave-guard'
 
 /** Preview-first popup studio with contextual chat tools and explicit draft publication. */
 
@@ -63,11 +76,28 @@ const blockWords: Record<string, string> = {
   smsConsentText: 'add the SMS consent wording'
 }
 export function PopupEditor({ view }: { view: PopupEditorView }) {
+  return (
+    <PopupDraftEditor
+      key={`${view.popup.id}:${view.template.version}`}
+      view={view}
+    />
+  )
+}
+
+function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   const { popup, template } = view
   const [name, setName] = useState(popup.name)
   const [content, setContent] = useState<PopupContent>(popup.content)
   const [revision, setRevision] = useState(popup.revision)
-  const [dirty, setDirty] = useState(view.prefilledPrivacy ?? false)
+  // A fresh open is always "Saved". A prefilled privacy link joins the next save.
+  const [dirty, setDirty] = useState(false)
+  const [unsavedPrefill, setUnsavedPrefill] = useState(
+    view.prefilledPrivacy ?? false
+  )
+  // Preview-only switches: never saved, start from the popup's real settings.
+  const [previewTeaser, setPreviewTeaser] = useState<boolean | null>(null)
+  const [previewCode, setPreviewCode] = useState<boolean | null>(null)
+  const router = useRouter()
   const [answer, setAnswer] = useState<ActionAnswer>({})
   const [reset, setReset] = useState<{
     content: PopupContent
@@ -78,6 +108,11 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
   const [include, setInclude] = useState(content.display.include.join('\n'))
   const [exclude, setExclude] = useState(content.display.exclude.join('\n'))
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [recoveryReady, setRecoveryReady] = useState(false)
+  const [recovered, setRecovered] = useState(false)
+  const [reloadReady, setReloadReady] = useState(false)
+  const reloading = useRef(false)
+  const handledServerRevision = useRef<number | null>(null)
   const [styleOpen, setStyleOpen] = useState(true)
   const reveal = template.compiled.interaction.kind === 'reveal'
   const [selectedStep, setStep] = useState<
@@ -88,8 +123,9 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
     : content.questions.length
       ? 'ask'
       : 'signup'
+  const teaserShown = previewTeaser ?? content.display.teaser
   const step =
-    (selectedStep === 'teaser' && !content.display.teaser) ||
+    (selectedStep === 'teaser' && !teaserShown) ||
     (selectedStep === 'ask' && !content.questions.length)
       ? firstStep
       : selectedStep
@@ -114,6 +150,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
   useEffect(() => {
     if (!dirty) return
     const leaving = (event: BeforeUnloadEvent) => {
+      if (reloading.current) return
       event.preventDefault()
       event.returnValue = ''
     }
@@ -138,24 +175,122 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
   )
   const showingAlternative =
     panel === 'optimize' && alternative?.base === JSON.stringify(draftContent)
-  const previewContent = showingAlternative
-    ? alternative!.content
-    : draftContent
+  const shownContent = showingAlternative ? alternative!.content : draftContent
+  const previewContent = useMemo(
+    () =>
+      previewCode === null
+        ? shownContent
+        : { ...shownContent, success: { showCode: previewCode } },
+    [shownContent, previewCode]
+  )
   const [review, setReview] = useState(false)
   const readOnly = !view.canEdit || popup.status === 'archived'
   const word = stateWord(view.stateWords)
   const live = popup.status === 'published'
+  const newerSavedVersion = popup.revision > revision
 
-  const doc = useMemo(
+  useEffect(() => {
+    if (handledServerRevision.current === popup.revision) return
+    if (handledServerRevision.current !== null) {
+      // A confirmed Save already advanced our CAS revision. Revalidation
+      // must preserve chat, panel, selected visitor step and iframe state.
+      if (popup.revision <= revision) {
+        handledServerRevision.current = popup.revision
+        return
+      }
+      // Keep unsaved local work and its original CAS boundary if another
+      // editor saved a newer version. Never replace it during a refresh.
+      if (dirty) return
+    }
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      const initial = handledServerRevision.current === null
+      handledServerRevision.current = popup.revision
+      let restored: ReturnType<typeof restorePopupDraft> = null
+      if (!readOnly) {
+        restored = restorePopupDraft({
+          popupId: popup.id,
+          revision: popup.revision,
+          templateVersion: template.version
+        })
+      }
+      if (restored) {
+        setName(restored.name)
+        setContent(
+          prefillPrivacy(restored.content, popup.content.values.privacyUrl)
+        )
+        setOrigins(restored.origins)
+        setInclude(restored.include)
+        setExclude(restored.exclude)
+        setDirty(true)
+        setRecovered(true)
+      } else if (!initial) {
+        setName(popup.name)
+        setContent(popup.content)
+        setOrigins(popup.content.origins.join('\n'))
+        setInclude(popup.content.display.include.join('\n'))
+        setExclude(popup.content.display.exclude.join('\n'))
+        setDirty(false)
+        setUnsavedPrefill(view.prefilledPrivacy ?? false)
+        setPreviewTeaser(null)
+        setPreviewCode(null)
+        setRecovered(false)
+        setReloadReady(false)
+      }
+      setRevision(popup.revision)
+      setRecoveryReady(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [
+    popup.id,
+    popup.revision,
+    popup.name,
+    popup.content,
+    template.version,
+    view.prefilledPrivacy,
+    readOnly,
+    revision,
+    dirty
+  ])
+
+  useEffect(() => {
+    if (!recoveryReady || !dirty || readOnly) return
+    keepPopupDraft(
+      { popupId: popup.id, revision, templateVersion: template.version },
+      { name, content, origins, include, exclude }
+    )
+  }, [
+    recoveryReady,
+    dirty,
+    readOnly,
+    popup.id,
+    revision,
+    template.version,
+    name,
+    content,
+    origins,
+    include,
+    exclude
+  ])
+
+  const built = useMemo(
     () =>
       buildPopup(template.compiled, previewContent, {
         brandName: view.brandName,
         mode: 'preview'
-      }).document,
+      }),
     [template.compiled, previewContent, view.brandName]
   )
+  const doc = built.document
 
   const change = (next: PopupContent) => {
+    // A real setting change wins over a preview-only switch.
+    if (next.display.teaser !== content.display.teaser) setPreviewTeaser(null)
+    if (showsSuccessCode(next) !== showsSuccessCode(content))
+      setPreviewCode(null)
     setContent(next)
     setDirty(true)
   }
@@ -198,27 +333,80 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
       }.`
     : ''
 
-  const saveNow = async () => {
-    const result = await saveBrandPopup({
-      id: popup.id,
-      expected: revision,
-      name,
-      content: withLists()
-    })
-    if (result.revision) {
-      setRevision(result.revision)
-      setDirty(false)
+  const keepCurrentDraft = () =>
+    keepPopupDraft(
+      { popupId: popup.id, revision, templateVersion: template.version },
+      { name, content, origins, include, exclude }
+    )
+  const saveNow = async (): Promise<ActionAnswer & { revision?: number }> => {
+    keepCurrentDraft()
+    try {
+      const result = await saveBrandPopup({
+        id: popup.id,
+        expected: revision,
+        name,
+        content: withLists()
+      })
+      if (result.revision) {
+        clearPopupDraft({
+          popupId: popup.id,
+          revision,
+          templateVersion: template.version
+        })
+        setRevision(result.revision)
+        setDirty(false)
+        setUnsavedPrefill(false)
+        setRecovered(false)
+        setReloadReady(false)
+      }
+      return result
+    } catch (error) {
+      const backedUp = keepCurrentDraft()
+      const stale = stalePopupAction(error)
+      setReloadReady(stale && backedUp)
+      return {
+        error: stale
+          ? backedUp
+            ? 'The editor was updated. Your unsaved changes are backed up in this tab. Reload to continue.'
+            : 'The editor was updated, but this browser could not back up your edits. Keep this tab open and try saving again.'
+          : 'Your changes could not be saved. Your edits are still here. Try again.'
+      }
     }
-    return result
   }
   const save = () =>
     start(async () => {
       setAnswer(await saveNow())
     })
+  const leave = useLeaveGuard(dirty)
+  const go = (href: string) => {
+    // Some routes load as a full page; the owner already chose, so skip the browser prompt.
+    reloading.current = true
+    leave.clear()
+    router.push(href as Parameters<typeof router.push>[0])
+  }
+  const saveAndLeave = (href: string) =>
+    start(async () => {
+      const result = await saveNow()
+      if (result.revision) go(href)
+      else {
+        leave.clear()
+        setAnswer(result)
+      }
+    })
+  const discardAndLeave = (href: string) => {
+    clearPopupDraft({
+      popupId: popup.id,
+      revision,
+      templateVersion: template.version
+    })
+    setDirty(false)
+    setRecovered(false)
+    go(href)
+  }
   const goLive = () =>
     start(async () => {
       let expected = revision
-      if (dirty) {
+      if (dirty || unsavedPrefill) {
         const saved = await saveNow()
         if (!saved.revision) {
           setAnswer(saved)
@@ -267,7 +455,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
     [name, view.brandName, template.compiled, content]
   )
   const steps = [
-    ...(content.display.teaser
+    ...(teaserShown
       ? [{ id: 'teaser' as const, label: 'Teaser', Icon: PanelBottom }]
       : []),
     ...(reveal
@@ -347,7 +535,7 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
                     label: 'Duplicate',
                     run: () =>
                       start(async () => {
-                        if (dirty) {
+                        if (dirty || unsavedPrefill) {
                           const saved = await saveNow()
                           if (!saved.revision) {
                             setAnswer(saved)
@@ -374,6 +562,38 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
         </div>
       </div>
       <Answer error={answer.error} message={answer.message} />
+      {newerSavedVersion && dirty ? (
+        <p className={styles.hint} role="status">
+          This popup has a newer saved version. Your unsaved edits are still
+          here; they will not overwrite it.
+        </p>
+      ) : null}
+      {recovered ? (
+        <p className={styles.hint} role="status">
+          Restored your unsaved changes from this tab. Save to keep them.
+        </p>
+      ) : null}
+      {reloadReady ? (
+        <div>
+          <Button
+            kind="outline"
+            size="row"
+            label="Reload editor"
+            onClick={() => {
+              if (keepCurrentDraft()) {
+                reloading.current = true
+                window.location.reload()
+              } else {
+                setReloadReady(false)
+                setAnswer({
+                  error:
+                    'This browser could not back up your latest edits. Keep this tab open and try saving again.'
+                })
+              }
+            }}
+          />
+        </div>
+      ) : null}
       {reset ? (
         <div
           className={styles.notice}
@@ -626,38 +846,28 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
               </button>
             ))}
           </div>
-          <div className={styles.previewControls}>
+          <div
+            className={styles.previewControls}
+            role="group"
+            aria-label="Preview only, not saved"
+          >
+            <span aria-hidden="true">Preview only</span>
             <label>
               <input
                 type="checkbox"
-                checked={content.display.teaser}
-                disabled={readOnly || pending || !!showingAlternative}
-                onChange={(e) =>
-                  change({
-                    ...content,
-                    display: { ...content.display, teaser: e.target.checked }
-                  })
-                }
+                checked={teaserShown}
+                disabled={!!showingAlternative}
+                onChange={(e) => setPreviewTeaser(e.target.checked)}
               />
               Show teaser
             </label>
-            {step === 'success' && content.offer.mode === 'code' ? (
+            {step === 'success' && previewContent.offer.mode === 'code' ? (
               <label>
                 <input
                   type="checkbox"
-                  checked={showsSuccessCode(content)}
-                  disabled={
-                    readOnly ||
-                    pending ||
-                    content.offer.mode !== 'code' ||
-                    !!showingAlternative
-                  }
-                  onChange={(e) =>
-                    change({
-                      ...content,
-                      success: { showCode: e.target.checked }
-                    })
-                  }
+                  checked={showsSuccessCode(previewContent)}
+                  disabled={!!showingAlternative}
+                  onChange={(e) => setPreviewCode(e.target.checked)}
                 />
                 Show discount code
               </label>
@@ -671,7 +881,10 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
           >
             {step === 'teaser' ? (
               <TeaserPreview
-                content={content}
+                content={{
+                  ...content,
+                  display: { ...content.display, teaser: teaserShown }
+                }}
                 onOpen={() =>
                   setStep(
                     reveal
@@ -702,6 +915,9 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
               />
             )}
           </div>
+          {step !== 'teaser' && built.note ? (
+            <p className={styles.previewNote}>{built.note}</p>
+          ) : null}
         </section>
       </div>
       {blockLine && !live ? (
@@ -716,10 +932,23 @@ export function PopupEditor({ view }: { view: PopupEditorView }) {
           {blockLine}
         </button>
       ) : null}
+      {leave.target ? (
+        <LeaveDialog
+          pending={pending}
+          onSave={() => saveAndLeave(leave.target!)}
+          onDiscard={() => discardAndLeave(leave.target!)}
+          onStay={leave.clear}
+        />
+      ) : null}
       {review ? (
         <PublishReview
           blockers={blockers}
           warnings={warnings}
+          emailCode={
+            sendsCodeByEmail(draftContent) && draftContent.offer.mode === 'code'
+              ? draftContent.offer.code
+              : null
+          }
           connected={
             !view.listsAreSample &&
             !view.listsError &&

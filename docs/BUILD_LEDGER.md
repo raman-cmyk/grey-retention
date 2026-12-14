@@ -390,6 +390,14 @@ GROS-AI-COST-001 — review, Codex: reconcile every metered AI call in the admin
 
 GROS-REPLICA-013 — review, Codex orchestrator: unknown provider billing keeps its reservation instead of counting as actual usage, only confirmed unbilled failures retry automatically, and the reference writer uses the lower-cost priced visual model. Scope and checks: `docs/handoffs/GROS-REPLICA-013.md`. No migration.
 
+POP-FIX-101 — review, Claude Code: preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.
+
+POP-FIX-102 — review, Claude Code: code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup.
+
+POP-FIX-103 — review, Claude Code: library cards and full preview use the same builder as Your popups, filled with the brand's look (sample store for gaps), whole-popup thumbnails.
+
+POP-FIX-104 — review, Claude Code: game popups fit their box at 1440×900, 960×640 and 375×667 before and after the reveal; one popup height across steps.
+
 AUD-ACTIONS-002 — review, Codex: segments page with Find campaign / Create campaign actions and a Klaviyo list-cleanup review.
 
 INS-COPY-005 — review, Codex: remove redundant page text and combine search, brand and format filters into one compact toolbar.
@@ -454,6 +462,7 @@ PLN-040b — review, Claude Code (offer ladder memory, after PICK-WIRE-PLAN): a 
 
 ## Rules still in force
 
+- Global decision POP-FIX-102: the app Content-Security-Policy now allows `font-src https:` (was `'self' data:`). Popup preview frames are `srcdoc` documents that inherit the app policy, so brand font files on the store's own https host could never load in previews or the teaser preview. Fonts cannot run code; scripts, connections and frames are unchanged.
 - GROS-AI-COST-001 (10 December 2026): `BudgetLedger.settle` accepts optional versioned `AiUsageReport` evidence (prompt/model, billing certainty, tokens and price basis). New service-only settle/report and legacy rewrite finish/fail wrappers persist that evidence atomically against one exact reservation; existing RPC signatures remain available to old callers. Admin usage is derived from metered reservations, never the sum of reservations and agent logs. Token-priced known usage, uncertain exposure and unclassified historical budget are separate amounts, and provider invoice reconciliation is not claimed.
 - GROS-SPEED-004 / GROS-ONBOARD-004 (10 December 2026): the owner requested parallel performance, implementation and QA work across GROS and a polished onboarding experience with Claude-style activity wording. Subtle purposeful motion is authorized within onboarding, with reduced-motion support and no artificial delays or completion claims. Authenticated SDK reuse must be request-scoped; full page prefetch is limited to deliberate intent for audited read-only destinations. No new AI task, paid-model call, provider write, migration or dependency is required. On 10 December 2026 the owner approved publishing this prepared branch and deploying it after hosted checks pass.
 - Global decision BRAND-OFFERS-001: promotion findings may come from the website and Klaviyo history. Offer discovery is evidence, never authorization to use a discovered code or exceed owner limits. Existing approval and discount checks remain authoritative. History comparisons exclude immature, small, mixed-offer and A/B sends from the leading-offer calculation. No live AI run, provider mutation, merge or deployment is authorized by this implementation request.

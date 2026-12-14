@@ -9,7 +9,6 @@ import { compileTemplate } from './compile'
 import { parseContent, type PopupContent } from './content'
 import { StepSettings } from './editor-settings'
 import type { PopupEditorView } from './page-model'
-import { slotDefaults } from './slots'
 
 afterEach(cleanup)
 
@@ -142,25 +141,27 @@ describe('popup cleanup regression review', () => {
     expect(applyBrandStyle(current, fresh).sources.privacyUrl).toBeUndefined()
   })
 
-  it('edits the displayed neutral success text and restores generated copy when showing the code again', () => {
+  it('shows the by-email success words, lets the owner edit them and restores the generated words when the code is shown', () => {
     const content = initial()
     render(<Settings content={content} />)
+    const delivery = screen.getByLabelText('How visitors get the code')
+    expect(delivery).toHaveValue('email')
     expect(screen.getByLabelText('Success headline')).toHaveValue(
-      slotDefaults.successHeading
+      'Check your inbox'
     )
     expect(screen.getByLabelText('Success text')).toHaveValue(
-      slotDefaults.successBody
+      'Your 10% off code is on its way. It can take a minute to arrive.'
     )
-    expect(
-      screen.getByLabelText('Show discount code after sign-up')
-    ).not.toBeChecked()
     fireEvent.change(screen.getByLabelText('Success text'), {
       target: { value: 'Thanks for joining Meadow.' }
     })
     expect(screen.getByLabelText('Success text')).toHaveValue(
       'Thanks for joining Meadow.'
     )
-    fireEvent.click(screen.getByLabelText('Show discount code after sign-up'))
+    fireEvent.change(delivery, { target: { value: 'screen' } })
+    expect(screen.getByLabelText('How visitors get the code')).toHaveValue(
+      'screen'
+    )
     expect(screen.getByLabelText('Success headline')).toHaveValue(
       'Your reward is ready'
     )
@@ -172,10 +173,13 @@ describe('popup cleanup regression review', () => {
     )
   })
 
-  it('shows the effective signup headline when a generated code is hidden', () => {
+  it('asks where to send the code on the sign-up step when it goes by email', () => {
     render(<Settings content={initial()} step="signup" />)
     expect(screen.getByLabelText('Signup headline')).toHaveValue(
-      'Join our email list'
+      'Where should we send your code?'
+    )
+    expect(screen.getByLabelText('Signup text')).toHaveValue(
+      "Enter your email and we'll send your 10% off code."
     )
     fireEvent.change(screen.getByLabelText('Signup headline'), {
       target: { value: 'Join the Meadow club' }
@@ -195,7 +199,7 @@ describe('popup cleanup regression review', () => {
       'Welcome to the Meadow club.'
     )
     expect(
-      screen.queryByLabelText('Show discount code after sign-up')
+      screen.queryByLabelText('How visitors get the code')
     ).not.toBeInTheDocument()
   })
 })

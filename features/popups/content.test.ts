@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   parseContent,
   popupPresentationCopy,
+  sendsCodeByEmail,
   showsSuccessCode,
   sourceWords
 } from './content'
@@ -33,40 +34,83 @@ describe('success code preferences', () => {
     }
   )
 
-  it('uses neutral generated success words when the code is hidden', () => {
+  const code = {
+    mode: 'code',
+    codeId: '00000000-0000-4000-8000-000000000001',
+    code: 'WELCOME15',
+    percent: 15
+  }
+  const generated = {
+    signupHeading: 'Where should we send it?',
+    signupBody: 'Enter your email to join the list.',
+    successHeading: 'Your reward is ready',
+    successBody: 'Use your code at checkout on Field & Co.'
+  }
+
+  it('says the code is on its way by email when a code offer hides the code', () => {
     const { content } = parseContent({
+      offer: code,
       success: { showCode: false },
-      values: {
-        signupHeading: 'Where should we send your code?',
-        successHeading: 'Your reward is ready',
-        successBody: 'Use your code at checkout on Field & Co.'
-      },
+      values: generated,
       sources: { successBody: 'brand_name' }
     })
+    expect(sendsCodeByEmail(content)).toBe(true)
     expect(popupPresentationCopy(content)).toEqual({
-      signupHeading: 'Join our email list',
-      successHeading: 'Thanks for signing up',
-      successBody: 'We have received your sign-up.'
+      signupHeading: 'Where should we send your code?',
+      signupBody: "Enter your email and we'll send your 15% off code.",
+      successHeading: 'Check your inbox',
+      successBody:
+        'Your 15% off code is on its way. It can take a minute to arrive.'
     })
+    // Stored words are untouched; only what the visitor sees changes.
     expect(content.values.successBody).toContain('Use your code')
   })
 
-  it('keeps explicitly authored success words', () => {
+  it('keeps the generated words when the code is shown on screen', () => {
     const { content } = parseContent({
+      offer: code,
+      success: { showCode: true },
+      values: generated
+    })
+    expect(sendsCodeByEmail(content)).toBe(false)
+    expect(popupPresentationCopy(content)).toEqual(generated)
+  })
+
+  it('keeps the plain list words for a popup with no offer', () => {
+    const { content } = parseContent({
+      success: { showCode: false },
+      values: generated,
+      sources: { successBody: 'brand_name' }
+    })
+    expect(sendsCodeByEmail(content)).toBe(false)
+    expect(popupPresentationCopy(content)).toEqual({
+      signupHeading: 'Join our email list',
+      signupBody: 'Enter your email to join the list.',
+      successHeading: 'Thanks for signing up',
+      successBody: 'We have received your sign-up.'
+    })
+  })
+
+  it('keeps owner-written words when the code is sent by email', () => {
+    const { content } = parseContent({
+      offer: code,
       success: { showCode: false },
       values: {
         signupHeading: 'Join the Field & Co club',
+        signupBody: 'Your welcome gift arrives by email.',
         successHeading: 'Welcome to the club',
         successBody: 'Thanks for joining Field & Co.'
       },
       sources: {
         signupHeading: 'owner',
+        signupBody: 'owner',
         successHeading: 'owner',
         successBody: 'owner'
       }
     })
     expect(popupPresentationCopy(content)).toEqual({
       signupHeading: 'Join the Field & Co club',
+      signupBody: 'Your welcome gift arrives by email.',
       successHeading: 'Welcome to the club',
       successBody: 'Thanks for joining Field & Co.'
     })

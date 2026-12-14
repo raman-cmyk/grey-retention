@@ -25,7 +25,7 @@ import { colorSlots, textSlots, type SlotValues, type TextSlot } from './slots'
  */
 
 /** SHA-256 of `popupRuntime` (base64). `runtime.test.ts` keeps it equal. */
-export const runtimeHash = 'sha256-5dSd0Y8ZhospOhv7uE8Y0pIvBPCnB3Ejw8ijaG544i8='
+export const runtimeHash = 'sha256-oG8RoqrrWbVWCFH4vzNoccSPVOD3Y/njV7OH1c0V7sc='
 
 export type FontFace = {
   family: string
@@ -47,13 +47,14 @@ export type RenderOptions = {
   questions?: Question[]
   /** The approved code appears after sign-up unless explicitly hidden. */
   showCode?: boolean
-  /** Preview frames say so on the popup itself. */
+  /** The success step's close button (default "Close"). */
+  doneLabel?: string
+  /** Previews are labelled outside the popup, never inside its design. */
   mode: 'preview' | 'live'
 }
 
 const fontStack = (family: string, fallback: string) =>
   family ? `"${family}", ${fallback}` : fallback
-
 /** Fills `{{gros:slot}}` markers with escaped text. */
 export function fillSlots(html: string, values: SlotValues) {
   const pictures = html.replace(
@@ -99,10 +100,6 @@ export function popupMarkup(
 <p class="gros-field-error" id="gros-phone-error" hidden></p>
 <label class="gros-check"><input id="gros-sms" type="checkbox"> <span>${v('smsConsentText')}</span></label>`
     : ''
-  const badge =
-    options.mode === 'preview'
-      ? `<p class="gros-preview-note">${options.placeholder ? 'Preview: no approved offer yet, so the reward is a placeholder' : 'Preview: nothing is sent'}</p>`
-      : ''
   const game = reveal
     ? `<section class="gros-step" data-gros-section="game">
 <h2 class="gros-heading" id="gros-title"${template.boundSlots.includes('heading') ? ' hidden' : ''}>${v('heading')}</h2>
@@ -156,7 +153,6 @@ ${q.options.map((o) => `<button class="gros-option" type="button" aria-pressed="
 <button class="gros-close" type="button" data-gros-close="dismiss" aria-label="Close">${closeIcon}</button>
 ${image}
 <div class="gros-body">
-${badge}
 <div class="gros-logo-wrap">${logo}</div>
 ${game}
 ${ask}
@@ -183,7 +179,7 @@ ${smsFields}
 ${options.showCode === false ? '' : '<div class="gros-code" hidden><p class="gros-text">Your code</p><p class="gros-code-text"></p></div>'}
 </section>
 <p class="gros-live" aria-live="polite"></p>
-<button class="gros-dismiss" type="button" data-gros-close="dismiss"><span class="gros-dismiss-text">${v('dismissLabel')}</span><span class="gros-done-text">Close</span></button>
+<button class="gros-dismiss" type="button" data-gros-close="dismiss"><span class="gros-dismiss-text">${v('dismissLabel')}</span><span class="gros-done-text">${escapeText(options.doneLabel || 'Close')}</span></button>
 </div>
 </div>
 </div>`
@@ -221,7 +217,17 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .gros-dialog.gros-has-media { max-width: 760px; }
 .gros-media { flex: 0 0 42%; min-height: 100%; }
 .gros-image { display: block; width: 100%; height: 100%; object-fit: cover; }
-.gros-body { flex: 1; padding: 32px 28px 20px; text-align: center; min-width: 0; }
+.gros-body { flex: 1; padding: 32px 28px 20px; text-align: center; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; }
+.gros-body > .gros-logo-wrap { grid-row: 1; grid-column: 1; }
+.gros-body > .gros-step { grid-row: 2; grid-column: 1; align-self: center; min-width: 0; }
+.gros-body > .gros-dismiss { grid-row: 3; grid-column: 1; }
+/* Every step keeps its place, so the popup never changes height between steps. */
+.gros-body > .gros-step[hidden] { display: block; }
+/* A template rule may make a part visible again (a reveal lock): a hidden step stays invisible and never takes a click. */
+.gros-body > .gros-step[hidden], .gros-body > .gros-step[hidden] * { visibility: hidden !important; pointer-events: none !important; }
+.gros-next[hidden] { display: inline-flex; visibility: hidden; }
+.gros-root.gros-fit-clamp [data-gros-section="game"] .gros-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.gros-root.gros-fit-text [data-gros-section="game"] .gros-text { display: none; }
 .gros-close { position: absolute; top: 8px; right: 8px; z-index: 10; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--gp-text); cursor: pointer; }
 .gros-logo-wrap { margin: 0 0 12px; }
 .gros-logo { max-height: 44px; max-width: 160px; object-fit: contain; }
@@ -250,7 +256,6 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .gros-root[data-step="success"] .gros-dismiss-text { display: none; }
 .gros-root[data-step="success"] .gros-done-text { display: inline; }
 .gros-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
-.gros-preview-note { margin: 0 0 12px; font-size: 12px; color: var(--gp-muted); }
 ${questionProgressStyles}
 .gros-question { margin: 4px 0 10px; font-family: ${heading}; font-size: 19px; line-height: 1.25; color: var(--gp-text); }
 .gros-options { display: flex; flex-direction: column; gap: 8px; max-width: 320px; margin: 0 auto; }
@@ -268,6 +273,7 @@ ${questionProgressStyles}
   .gros-media { flex: 0 0 auto; max-height: 140px; overflow: hidden; }
   .gros-body { padding: 28px 16px 16px; }
   .gros-heading { font-size: 21px; }
+  .gros-root.gros-fit-media .gros-media { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gros-root *, .gros-root *::before, .gros-root *::after { transition-duration: 0.01ms !important; transition-delay: 0s !important; animation: none !important; scroll-behavior: auto !important; }

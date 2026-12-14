@@ -2,6 +2,8 @@
 import { useState } from 'react'
 import { X, RotateCcw } from 'lucide-react'
 import type { PopupContent } from './content'
+import { popupFontStyles } from './render'
+import { brandFontFamily } from './slots'
 import styles from './editor.module.css'
 
 export function TeaserPreview({
@@ -13,8 +15,11 @@ export function TeaserPreview({
 }) {
   const [device, setDevice] = useState('desktop')
   const [dismissed, setDismissed] = useState(false)
+  // The brand's font files, the same faces the popup frame loads.
+  const faces = popupFontStyles(content.fontFaces)
   return (
     <div>
+      {faces ? <style>{faces}</style> : null}
       <div
         className={styles.teaserToolbar}
         role="group"
@@ -62,7 +67,7 @@ export function TeaserPreview({
               color: content.values.onPrimary,
               borderRadius:
                 content.display.teaserShape === 'rectangle' ? 4 : 999,
-              fontFamily: content.values.bodyFont || 'inherit'
+              fontFamily: brandFontFamily(content.values.bodyFont) || 'inherit'
             }}
           >
             <button type="button" onClick={onOpen}>

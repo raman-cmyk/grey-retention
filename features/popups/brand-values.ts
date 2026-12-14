@@ -348,6 +348,8 @@ export function generateContent(
       origins: origin ? [origin] : [],
       fontFaces,
       questions,
+      // The owner's default: the code reaches the visitor by email.
+      ...(code ? { success: { showCode: false } } : {}),
       ...(brand.design ? { design: clampTokens(brand.design) } : {})
     },
     missing

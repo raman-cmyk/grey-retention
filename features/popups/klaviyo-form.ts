@@ -29,6 +29,7 @@ import type { CompiledTemplate } from './compile'
 import {
   offerSlotValues,
   popupPresentationCopy,
+  sendsCodeByEmail,
   showsSuccessCode,
   type PopupContent
 } from './content'
@@ -36,7 +37,7 @@ import {
   clampTokens,
   type SiteTokens
 } from '@/features/email/design-engine/tokens'
-import type { ColorSlot } from './slots'
+import { brandFontFamily, type ColorSlot } from './slots'
 
 export type FormSource = {
   name: string
@@ -224,7 +225,7 @@ export function brandCss(values: PopupContent['values']) {
     .map((c) => `${colorVar(c)}:${values[c]}`)
     .join(';')
   const font = values.bodyFont
-    ? `font-family:"${values.bodyFont}",sans-serif;`
+    ? `font-family:${brandFontFamily(values.bodyFont)};`
     : ''
   return `.gros-popup{${vars};${font}}`
 }
@@ -347,7 +348,11 @@ export function klaviyoFormDefinition(source: FormSource): FormDefinition {
       }
     })
   success.push(
-    button(v.dismissLabel || 'Close', { type: 'close', submit: false }, false)
+    button(
+      sendsCodeByEmail(content) ? 'Keep shopping' : v.dismissLabel || 'Close',
+      { type: 'close', submit: false },
+      false
+    )
   )
   steps.push(step('Success', 'gros-success', success))
 
