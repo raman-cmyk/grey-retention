@@ -6,6 +6,8 @@ import { aiSetup } from '@/features/ai/setup'
 import type { AiCall } from '@/features/agents/runtime'
 import { geminiEstimateMicro } from '@/lib/providers/gemini-pricing'
 import { geminiOutputTokens } from '@/lib/providers/gemini'
+import { referenceDesignBudget } from './budget'
+import { designStepDefaults } from '@/features/ai/design-models'
 
 const env = (values: Record<string, string>) => values as NodeJS.ProcessEnv
 const connected = env({
@@ -27,14 +29,14 @@ const call: Parameters<AiCall>[0] = {
 }
 
 describe('dedicated replica provider selection', () => {
-  it('uses the priced visual writer without changing global strategy settings', () => {
+  it('uses the default design model without changing global strategy settings', () => {
     const settings = { ...connected, GEMINI_PLAN_MODEL: 'gemini-3.8-flash' }
     const selected = replicaProviderEnv('plan', false, settings)
     for (const purpose of ['label', 'copy', 'plan', 'review'] as const)
       expect(aiSetup(purpose, selected)).toMatchObject({
         ready: true,
         provider: 'gemini',
-        model: 'gemini-3.5-flash-lite'
+        model: 'gemini-4-neon'
       })
     expect(settings.GEMINI_PLAN_MODEL).toBe('gemini-3.8-flash')
   })
@@ -43,7 +45,7 @@ describe('dedicated replica provider selection', () => {
     expect(aiSetup('copy', selected)).toMatchObject({
       ready: true,
       provider: 'gemini',
-      model: 'gemini-3.5-flash-lite'
+      model: 'gemini-4-neon'
     })
     expect(connected.AI_V2_PROVIDER).toBeUndefined()
   })
@@ -80,22 +82,56 @@ describe('dedicated replica provider selection', () => {
       )
     ).toEqual({ ready: false, provider: 'gemini', reason: 'unsupported_model' })
   })
-  it('reserves below ten cents for a complete representative visual request without dropping answer room', () => {
-    const setup = aiSetup('plan', replicaProviderEnv('plan', false, connected))
-    if (!setup.ready || setup.provider !== 'gemini')
-      throw new Error('Expected priced visual writer')
-    const output = geminiOutputTokens({
-      model: setup.model,
-      maxOutputTokens: 10000,
-      reasoningEffort: 'low'
+  it('fits a build, its correction and a phone inspection inside the default design allowance', () => {
+    const build = aiSetup('plan', replicaProviderEnv('plan', false, connected))
+    const repair = aiSetup('copy', replicaProviderEnv('copy', true, connected))
+    if (
+      !build.ready ||
+      build.provider !== 'gemini' ||
+      !repair.ready ||
+      repair.provider !== 'gemini'
+    )
+      throw new Error('Expected the Gemini design models')
+    const buildOutput = geminiOutputTokens({
+      model: build.model,
+      maxOutputTokens: referenceDesignBudget.maxAnswerTokens,
+      reasoningEffort: 'high'
     })
-    expect(output).toBeGreaterThanOrEqual(10000)
+    const repairOutput = geminiOutputTokens({
+      model: repair.model,
+      maxOutputTokens: referenceDesignBudget.maxAnswerTokens,
+      reasoningEffort: 'medium'
+    })
+    expect(buildOutput).toBeGreaterThanOrEqual(14000)
+    const inspection = geminiEstimateMicro(
+      designStepDefaults.design_inspector.model,
+      'x'.repeat(10000),
+      geminiOutputTokens({
+        model: designStepDefaults.design_inspector.model,
+        maxOutputTokens: 2500,
+        reasoningEffort: 'medium'
+      }),
+      7
+    )
+    const total =
+      geminiEstimateMicro(build.model, 'x'.repeat(100000), buildOutput, 1) +
+      geminiEstimateMicro(repair.model, 'x'.repeat(100000), repairOutput, 1) +
+      inspection
+    expect(total).toBeLessThan(referenceDesignBudget.defaultAllowanceMicro)
     expect(
-      geminiEstimateMicro(setup.model, 'x'.repeat(100000), output, 1)
-    ).toBeLessThan(100000)
-    expect(
-      replicaProviderCall(call, false, setup.provider).request.images
+      replicaProviderCall(call, false, build.provider).request.images
     ).toHaveLength(1)
+  })
+  it('uses the admin choice over the deployment setting', () => {
+    const settings = { ...connected, GEMINI_REPLICA_MODEL: 'gemini-3.8-flash' }
+    expect(
+      aiSetup(
+        'plan',
+        replicaProviderEnv('plan', false, settings, {
+          model: 'gemini-4-carbon'
+        })
+      )
+    ).toMatchObject({ model: 'gemini-4-carbon' })
   })
   it('sends the complete saved text and unchanged token cap through the text adapter', () => {
     const selected = replicaProviderCall(call, true, 'openai')

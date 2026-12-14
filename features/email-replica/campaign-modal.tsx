@@ -824,6 +824,16 @@ export function ReferenceCampaignModal({
                 ) : null}
               </div>
             ) : null}
+            {data?.notes?.length ? (
+              <ul
+                className="reference-save-note"
+                aria-label="Phone check notes"
+              >
+                {data.notes.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            ) : null}
             <p className="reference-save-note">
               Your design is saved. Save draft to keep your campaign edits.
             </p>

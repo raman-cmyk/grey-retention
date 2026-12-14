@@ -57,18 +57,21 @@ describe('whole-design AI budget policy', () => {
       id + '\n:1'
     ])
       expect(referenceDesignBudgetGroup(input)).toBeNull()
-    expect(referenceDesignBudget.hardLimitMicro).toBe(1_000_000)
-    expect(referenceDesignBudget.targetMicro).toBe(250_000)
+    expect(referenceDesignBudget.defaultAllowanceMicro).toBe(3_000_000)
+    expect(referenceDesignBudget.targetMicro).toBe(500_000)
   })
   it('retains full answer room, caps prompt inflation and bounds additional thinking', () => {
     expect(referenceDesignCall(call, group, false)).toMatchObject({
       budgetGroup: group,
       purpose: 'plan',
-      request: { maxOutputTokens: 10000, reasoningEffort: 'low' }
+      request: { maxOutputTokens: 14000, reasoningEffort: 'high' }
     })
     expect(referenceDesignCall(call, group, true).request.reasoningEffort).toBe(
-      'none'
+      'medium'
     )
+    expect(
+      referenceDesignCall(call, group, false, 'low').request.reasoningEffort
+    ).toBe('low')
     expect(
       referenceDesignCall(
         { ...call, request: { ...call.request, maxOutputTokens: 1500 } },

@@ -1,5 +1,15 @@
 # Grey Retention MVP — Build Ledger
 
+## Photo tags and design quality
+
+| Task          | Owner       | Status | Scope                                                                                                                                                                               |
+| ------------- | ----------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PHOTO-TAG-001 | Claude Code | review | Tag every brand photo at onboarding, Brand page photo check, crop-safe photo picking with cut-outs in the reference clone, phone-only design inspector, admin-chosen design models. |
+
+See [handoffs/PHOTO-TAG-001.md](handoffs/PHOTO-TAG-001.md).
+
+Global decisions (PHOTO-TAG-001): `AiProviderRequest.reasoningEffort` and `AgentDefinition.reasoningEffort` gain `high` (Gemini `HIGH` level with 32k thinking room; OpenAI `high`). `CaptureDesign` takes an optional third argument `{ tiles }`. `ReplicaInput.store.photos` carries tagged photos. The reference design's default model moves from Gemini 3.5 Flash-Lite to Gemini 4 Neon (admin-chosen on Admin → AI cost → Design models), and its hard ceiling from a fixed $1 to the admin's design allowance ($3 default) read by `reserve_reference_design_usage`. Migration `20261215010000_photo_tags_design_models.sql`.
+
 ## AI cost accuracy and design efficiency
 
 | Task             | Owner | Status | Scope                                                                                                                               |

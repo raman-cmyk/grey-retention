@@ -35,6 +35,8 @@ import {
   replicaRepairAgent
 } from '@/features/email-replica/agent'
 import { promptGuides, type PromptGuide } from './prompt-guides'
+import { photoTaggerAgent } from '@/features/photo-tags/agent'
+import { designInspectorAgent } from '@/features/email-replica/inspector'
 import { grosAgent } from '@/features/gros/agent'
 import { emailClassifier } from '@/features/intelligence/classifier'
 import { variantMaker } from '@/features/intelligence/maker'
@@ -167,6 +169,12 @@ const entries: AgentEntry[] = [
     'Learning the brand'
   ),
   from(
+    d(photoTaggerAgent),
+    'Photo tagger',
+    'Looks at every brand photo once: what it shows, whether it has words on it, whether it may be cropped.',
+    'Learning the brand'
+  ),
+  from(
     d(catalogAnalyst),
     'Catalog analyst',
     'Finds the hero products and price bands.',
@@ -242,6 +250,12 @@ const entries: AgentEntry[] = [
     d(replicaRepairAgent),
     'Reference email correction',
     'Corrects the saved replica while preserving its layout.',
+    'Building an email'
+  ),
+  from(
+    d(designInspectorAgent),
+    'Design inspector',
+    'Looks at the finished phone version for cut-off words, cropped photos and wrong photos.',
     'Building an email'
   ),
   {

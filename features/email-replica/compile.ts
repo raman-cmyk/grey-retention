@@ -9,11 +9,26 @@ import type { ReplicaOutput } from './contracts'
 import type { ReplicaSource } from './source'
 import { studioFonts } from '@/features/studio/design-step'
 import { replicaLinkIssues } from './link-issues'
+import { photoCropIssues } from './photo-crop'
+import type { DesignPhoto } from '@/features/photo-tags/tags'
 
 type ReplicaStore = Pick<
   Store,
   'brand' | 'products' | 'facts' | 'fonts' | 'confirmed'
->
+> & {
+  /** PHOTO-TAG-001: every brand photo the designer may use, with its tags. */
+  photos?: readonly DesignPhoto[]
+  /** Cut-out placeholder address → its real (signed) link. */
+  cutoutLinks?: Readonly<Record<string, string>>
+}
+
+/**
+ * A product cut-out's stable address while the email is designed and
+ * checked. Its real link is signed (it changes on every read), so the
+ * compiled email swaps this for it (`compileReplica`).
+ */
+export const cutoutPlaceholder = (productId: string) =>
+  `https://cutouts.gros.invalid/${encodeURIComponent(productId)}.png`
 type Offers = {
   maxDiscountPercent: number
   codes: { code: string; percent: number; expiresAt: string | null }[]
@@ -96,7 +111,8 @@ export function replicaAssets(store: ReplicaStore) {
       ...store.products.map((p) => p.image),
       store.confirmed?.lifestylePhoto?.image,
       store.confirmed?.founder?.photo?.image,
-      ...(store.confirmed?.customerPhotos ?? []).map((photo) => photo.image)
+      ...(store.confirmed?.customerPhotos ?? []).map((photo) => photo.image),
+      ...(store.photos ?? []).map((photo) => photo.url)
     ].filter((v): v is string => !!v && https(v))
   )
 }
@@ -242,11 +258,14 @@ export function compileReplica(output: ReplicaOutput, store: ReplicaStore) {
         `@font-face{font-family:"${f.family}";src:url("${new URL(f.url).href}");font-weight:${f.weight ?? 400};font-style:${f.italic ? 'italic' : 'normal'};font-display:swap}`
     )
     .join('')
+  const links = Object.entries(store.cutoutLinks ?? {})
   const sections = output.sections
-    .map(
-      (s) =>
-        `<tr data-replica-section="${s.ordinal}"><td style="padding:0">${s.html}</td></tr>`
-    )
+    .map((s) => {
+      let html = s.html
+      for (const [placeholder, real] of links)
+        html = html.replaceAll(placeholder, escape(real))
+      return `<tr data-replica-section="${s.ordinal}"><td style="padding:0">${html}</td></tr>`
+    })
     .join('')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(output.subject)}</title><style>${faces}@media(max-width:480px){.replica-column{display:block!important;width:100%!important;box-sizing:border-box!important}img{max-width:100%!important;height:auto!important}}</style></head><body style="margin:0;padding:0;background-color:${safeColor(b.background, '#ffffff')};color:${safeColor(b.ink, '#111111')};font-family:${escape(fontStack(b.font))};font-size:16px;line-height:1.5"><div data-replica-preview style="display:none;max-height:0;overflow:hidden">${escape(output.preview)}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px">${sections}<tr><td style="padding:24px;font-size:14px;line-height:21px;text-align:center">${footerHtml('klaviyo', b.name)}</td></tr></table></td></tr></table></body></html>`
 }
@@ -264,7 +283,8 @@ export function replicaIssues(
     ...fragmentIssues(s.html, store),
     ...replicaLinkIssues(s.html, store).map(
       (issue) => `Section ${s.ordinal}: ${issue}`
-    )
+    ),
+    ...photoCropIssues(s.html, store.photos ?? [], s.ordinal)
   ])
   const expected = source.sections.map((s) => s.ordinal)
   const ordinals = output.sections.map((s) => s.ordinal)

@@ -217,7 +217,7 @@ describe('reference replication agent orchestration', () => {
       promptKey: 'reference-email-repair',
       purpose: 'copy',
       usesBrandBook: true,
-      maxOutputTokens: 10000
+      maxOutputTokens: 14000
     })
     const task = JSON.parse(definition.task(data))
     expect(task.reference.html).toBeNull()

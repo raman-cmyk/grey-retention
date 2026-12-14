@@ -1,7 +1,15 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-const state = vi.hoisted(() => ({ store: vi.fn() }))
+const state = vi.hoisted(() => ({
+  store: vi.fn(),
+  tags: vi.fn(async () => [] as unknown[]),
+  cutouts: vi.fn(async () => [] as unknown[])
+}))
+vi.mock('@/features/photo-tags/store', () => ({ readPhotoTags: state.tags }))
+vi.mock('@/features/cutouts/store', () => ({
+  readEmailCutouts: state.cutouts
+}))
 vi.mock('@/features/onboarding/store-source', () => ({
   ownStoreSource: () => ({ read: state.store })
 }))
@@ -64,6 +72,8 @@ function row(destination = product.url) {
 beforeEach(() => {
   vi.clearAllMocks()
   state.store.mockResolvedValue(store)
+  state.tags.mockResolvedValue([])
+  state.cutouts.mockResolvedValue([])
 })
 
 describe('saved campaign link revalidation', () => {
@@ -91,6 +101,48 @@ describe('saved campaign link revalidation', () => {
     })
     await expect(checkCampaignContent(db, row())).rejects.toThrow(
       /featurable product URL|no longer available/
+    )
+  })
+  it('PHOTO-TAG-001: accepts a tagged gallery photo and a cut-out (by its stored path, whatever its token)', async () => {
+    state.tags.mockResolvedValue([
+      {
+        id: 't1',
+        url: 'https://sample.example/shirt-back.jpg',
+        url_key: 'sample.example/shirt-back.jpg',
+        product_id: 'shirt',
+        source: 'gallery',
+        position: 1,
+        state: 'tagged',
+        kind: 'packshot',
+        text_amount: 'none',
+        people: false,
+        plain_background: true,
+        crop_safe: true,
+        width: 800,
+        height: 800,
+        about: 'The shirt from the back'
+      }
+    ])
+    state.cutouts.mockResolvedValue([
+      {
+        productId: 'shirt',
+        sourceKey: 'k',
+        image:
+          'https://db.example/storage/v1/object/sign/product-cutouts/cut/1.png?token=new',
+        width: 400,
+        height: 500
+      }
+    ])
+    const r = row()
+    r.draft!.html = r.draft!.html.replace(
+      '<p>Meet the Everyday Shirt.</p>',
+      `<p>Meet the Everyday Shirt.</p><a href="${product.url}"><img src="https://sample.example/shirt-back.jpg" alt="Everyday Shirt back"></a><a href="${product.url}"><img src="https://db.example/storage/v1/object/sign/product-cutouts/cut/1.png?token=old" alt="Everyday Shirt cut out"></a>`
+    )
+    await expect(checkCampaignContent(db, r)).resolves.toBeTruthy()
+    state.tags.mockResolvedValue([])
+    state.cutouts.mockResolvedValue([])
+    await expect(checkCampaignContent(db, r)).rejects.toThrow(
+      /no longer available/
     )
   })
 })
