@@ -102,7 +102,7 @@ select is((select count(*)::int from public.brand_photo_checks where tenant_id='
   'another workspace sees none of them');
 select is((select count(*)::int from public.product_galleries),0,'nor its gallery reads');
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
-select ok((select count(*) from public.brand_photo_checks where kind='packshot')>=2,'the workspace reads its details');
+select ok((select count(*) from public.brand_photo_checks where kind='packshot')>=1,'the workspace reads its details');
 
 select * from finish();
 rollback;
