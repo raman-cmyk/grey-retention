@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Suspense } from 'react'
+import { Suspense, type ReactNode } from 'react'
 import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { readCustomerInsightsSoon } from '@/features/audiences/insights-live'
@@ -24,9 +24,6 @@ export default function HomePage({
   return (
     <HomePromptProvider>
       <AppPage current="home" title="Home">
-        <Suspense fallback={null}>
-          <Savings />
-        </Suspense>
         <Suspense
           fallback={
             <div
@@ -46,7 +43,13 @@ export default function HomePage({
             </p>
           }
         >
-          <Overview />
+          <Overview
+            savings={
+              <Suspense fallback={null}>
+                <Savings />
+              </Suspense>
+            }
+          />
         </Suspense>
       </AppPage>
     </HomePromptProvider>
@@ -63,10 +66,10 @@ async function HomeChat({ searchParams }: { searchParams: Promise<Params> }) {
   })
   return <AskContent view={view} home />
 }
-async function Overview() {
+async function Overview({ savings }: { savings: ReactNode }) {
   const context = await requireRequestContext('client')
   const view = await homeDashboardRead(context)
-  return <HomeOverview view={view} />
+  return <HomeOverview view={view} savings={savings} />
 }
 
 async function Savings() {
