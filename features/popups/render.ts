@@ -25,7 +25,7 @@ import { colorSlots, textSlots, type SlotValues, type TextSlot } from './slots'
  */
 
 /** SHA-256 of `popupRuntime` (base64). `runtime.test.ts` keeps it equal. */
-export const runtimeHash = 'sha256-uoAgFqb8gHTD1EfcAYdzRBkq+TLTWZbkpD7BXU4RY30='
+export const runtimeHash = 'sha256-oG8RoqrrWbVWCFH4vzNoccSPVOD3Y/njV7OH1c0V7sc='
 
 export type FontFace = {
   family: string
@@ -217,7 +217,17 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .gros-dialog.gros-has-media { max-width: 760px; }
 .gros-media { flex: 0 0 42%; min-height: 100%; }
 .gros-image { display: block; width: 100%; height: 100%; object-fit: cover; }
-.gros-body { flex: 1; padding: 32px 28px 20px; text-align: center; min-width: 0; }
+.gros-body { flex: 1; padding: 32px 28px 20px; text-align: center; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; }
+.gros-body > .gros-logo-wrap { grid-row: 1; grid-column: 1; }
+.gros-body > .gros-step { grid-row: 2; grid-column: 1; align-self: center; min-width: 0; }
+.gros-body > .gros-dismiss { grid-row: 3; grid-column: 1; }
+/* Every step keeps its place, so the popup never changes height between steps. */
+.gros-body > .gros-step[hidden] { display: block; }
+/* A template rule may make a part visible again (a reveal lock): a hidden step stays invisible and never takes a click. */
+.gros-body > .gros-step[hidden], .gros-body > .gros-step[hidden] * { visibility: hidden !important; pointer-events: none !important; }
+.gros-next[hidden] { display: inline-flex; visibility: hidden; }
+.gros-root.gros-fit-clamp [data-gros-section="game"] .gros-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.gros-root.gros-fit-text [data-gros-section="game"] .gros-text { display: none; }
 .gros-close { position: absolute; top: 8px; right: 8px; z-index: 10; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--gp-text); cursor: pointer; }
 .gros-logo-wrap { margin: 0 0 12px; }
 .gros-logo { max-height: 44px; max-width: 160px; object-fit: contain; }
@@ -263,6 +273,7 @@ ${questionProgressStyles}
   .gros-media { flex: 0 0 auto; max-height: 140px; overflow: hidden; }
   .gros-body { padding: 28px 16px 16px; }
   .gros-heading { font-size: 21px; }
+  .gros-root.gros-fit-media .gros-media { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gros-root *, .gros-root *::before, .gros-root *::after { transition-duration: 0.01ms !important; transition-delay: 0s !important; animation: none !important; scroll-behavior: auto !important; }

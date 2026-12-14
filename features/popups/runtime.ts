@@ -229,6 +229,32 @@ export const popupRuntime = `(function () {
     if (m.type === 'result') result(m);
     else if (m.type === 'open') focusFirst();
   });
+  // Fit a game in its box (POP-FIX-104): never scroll inside the popup.
+  // Longer words go first (clamped, then the side picture on phones and the
+  // body line), then the cards shrink. Every step shares one height (CSS).
+  var gameLayout = root.querySelector('[data-gros-section="game"] .gros-tpl');
+  var fitLevels = ['gros-fit-clamp', 'gros-fit-media', 'gros-fit-text'];
+  function overflowing() { return dialog.scrollHeight > dialog.clientHeight + 1; }
+  function fit() {
+    if (!gameLayout || !dialog) return;
+    fitLevels.forEach(function (c) { root.classList.remove(c); });
+    gameLayout.style.zoom = '';
+    var level = 0;
+    var zoom = 1;
+    while (overflowing()) {
+      if (level < fitLevels.length && (level < 2 || zoom <= 0.7)) { root.classList.add(fitLevels[level]); level += 1; continue; }
+      if (zoom <= 0.45) break;
+      zoom = Math.round((zoom - 0.05) * 100) / 100;
+      gameLayout.style.zoom = String(zoom);
+    }
+  }
+  if (gameLayout) {
+    root.classList.add('gros-game');
+    fit();
+    window.addEventListener('resize', fit);
+    Array.prototype.forEach.call(root.querySelectorAll('img'), function (img) { if (!img.complete) img.addEventListener('load', fit); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit, function () {});
+  }
   if (picks > 0) show('game'); else if (qs.length) startAsk(); else show('signup');
   if (next && picks > 0) { next.disabled = true; next.setAttribute('aria-hidden', 'true'); }
   if (!qs.length || picks > 0) focusFirst();
