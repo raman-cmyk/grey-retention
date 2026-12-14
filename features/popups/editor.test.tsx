@@ -405,6 +405,7 @@ describe('popup visibility and draft status', () => {
       code: 'WELCOME15',
       percent: 15
     }
+    data.popup.content.success = { showCode: true }
     render(<PopupEditor view={data} />)
     fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
     expect(
@@ -866,6 +867,7 @@ describe('preview switches and leaving the editor', () => {
     const data = view()
     data.popup.content.display.teaser = false
     data.popup.content.offer = codeOffer
+    data.popup.content.success = { showCode: true }
     render(<PopupEditor view={data} />)
     const teaser = screen.getByLabelText('Show teaser', { exact: true })
     expect(teaser).not.toBeChecked()
@@ -924,6 +926,23 @@ describe('preview switches and leaving the editor', () => {
     back.addEventListener('click', (event) => event.preventDefault())
     const click = new MouseEvent('click', { bubbles: true, cancelable: true })
     back.dispatchEvent(click)
+    expect(
+      screen.queryByRole('dialog', { name: 'Save your changes?' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('leaves without asking when only a discovered privacy link was filled in (POP-FIX-106)', () => {
+    const data = view()
+    data.prefilledPrivacy = true
+    data.popup.content.values.privacyUrl = 'https://store.example/privacy'
+    data.popup.content.sources.privacyUrl = 'site_privacy'
+    render(<PopupEditor view={data} />)
+    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    const back = screen.getByRole('link', { name: 'Back to popups' })
+    back.addEventListener('click', (event) => event.preventDefault())
+    back.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true })
+    )
     expect(
       screen.queryByRole('dialog', { name: 'Save your changes?' })
     ).not.toBeInTheDocument()

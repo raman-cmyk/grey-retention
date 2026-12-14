@@ -23,6 +23,7 @@ import {
   type CampaignDb
 } from './campaign-store'
 import { runReferenceCampaign } from './campaign-worker'
+import { campaignDownloadName, editedCampaign } from './campaign-content'
 import { campaignAudiences, checkCampaignContent } from './campaign-checks'
 import {
   campaignHtmlPreview,
@@ -165,6 +166,56 @@ const failure = (e: unknown) => ({
       ? e.message
       : 'The campaign could not be loaded. Try again.'
 })
+/** The finished email as the HTML that Klaviyo would receive: real links,
+ * Klaviyo tags kept. Uses the owner's current (maybe unsaved) edits when
+ * they are valid, else the saved edits, else the checked design as is.
+ * Read-only: nothing is saved, scheduled or sent. */
+export async function downloadReferenceCampaign(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const x = z
+      .object({ id: z.uuid(), edits: campaignEditSchema.optional() })
+      .strict()
+      .parse(input)
+    const row = await ownReferenceCampaign(
+      db,
+      context.tenantId,
+      context.userId,
+      x.id
+    )
+    if (!row.draft || campaignIsActive(row.state))
+      throw new Error('Wait for the design to finish before downloading.')
+    const brand = await db
+      .from('brand_profiles')
+      .select('domain')
+      .eq('tenant_id', context.tenantId)
+      .maybeSingle()
+    const domain = brand.data?.domain
+    const site = domain
+      ? domain.startsWith('https://')
+        ? domain
+        : `https://${domain}`
+      : null
+    let content: { html: string; subject: string } = row.draft
+    for (const edits of [x.edits, row.edits]) {
+      if (!edits || !site) continue
+      try {
+        content = editedCampaign(row.draft, edits, site)
+        break
+      } catch {
+        // Unfinished link edits fall back to the last valid version.
+      }
+    }
+    return {
+      download: {
+        html: content.html,
+        filename: campaignDownloadName(content.subject)
+      }
+    }
+  } catch (e) {
+    return failure(e)
+  }
+}
 export async function startReferenceCampaign(input: unknown) {
   try {
     const { context, db } = await session()

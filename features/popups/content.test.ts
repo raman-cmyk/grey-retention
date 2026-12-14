@@ -8,11 +8,11 @@ import {
 } from './content'
 
 describe('success code preferences', () => {
-  it('keeps existing content unchanged and shows the code by default', () => {
+  it('keeps existing content unchanged and sends the code by email by default (owner rule)', () => {
     const { content, problems } = parseContent({})
     expect(content).not.toHaveProperty('success')
     expect(problems).toEqual([])
-    expect(showsSuccessCode(content)).toBe(true)
+    expect(showsSuccessCode(content)).toBe(false)
   })
 
   it.each([true, false])('preserves an explicit showCode=%s', (showCode) => {
@@ -66,12 +66,58 @@ describe('success code preferences', () => {
     expect(content.values.successBody).toContain('Use your code')
   })
 
-  it('keeps the generated words when the code is shown on screen', () => {
+  it('keeps the generated words when the code is shown on screen, with the offer in the sign-up line', () => {
     const { content } = parseContent({
       offer: code,
       success: { showCode: true },
       values: generated
     })
+    expect(sendsCodeByEmail(content)).toBe(false)
+    expect(popupPresentationCopy(content)).toEqual({
+      ...generated,
+      signupBody: 'Enter your email to get your 15% off code.'
+    })
+  })
+
+  it('sends the code by email for an older popup that never saved the choice', () => {
+    // Saved before the choice existed: heading written for a code, body the
+    // generic list line, no success preference.
+    const { content } = parseContent({
+      offer: code,
+      values: {
+        ...generated,
+        signupHeading: 'Where should we send your code?'
+      },
+      sources: { signupHeading: 'offer', successBody: 'brand_name' }
+    })
+    expect(content).not.toHaveProperty('success')
+    expect(showsSuccessCode(content)).toBe(false)
+    expect(sendsCodeByEmail(content)).toBe(true)
+    expect(popupPresentationCopy(content)).toEqual({
+      signupHeading: 'Where should we send your code?',
+      signupBody: "Enter your email and we'll send your 15% off code.",
+      successHeading: 'Check your inbox',
+      successBody:
+        'Your 15% off code is on its way. It can take a minute to arrive.'
+    })
+  })
+
+  it('keeps an owner-written sign-up line whether the code is emailed or shown', () => {
+    for (const success of [undefined, { showCode: true }])
+      expect(
+        popupPresentationCopy(
+          parseContent({
+            offer: code,
+            ...(success ? { success } : {}),
+            values: { ...generated, signupBody: 'Our own words.' },
+            sources: { signupBody: 'owner' }
+          }).content
+        ).signupBody
+      ).toBe('Our own words.')
+  })
+
+  it('keeps the plain list words for a popup with no offer and no saved choice', () => {
+    const { content } = parseContent({ values: generated })
     expect(sendsCodeByEmail(content)).toBe(false)
     expect(popupPresentationCopy(content)).toEqual(generated)
   })
