@@ -1,16 +1,18 @@
 'use client'
-import { useContext, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Search } from 'lucide-react'
 import type { AudienceIntent } from '@/features/audiences/campaign-intent'
 import { campaignIcon } from './chat-ui'
 import { formatLabel } from './contracts'
-import type { CampaignPageData } from './data'
 import { CampaignPreview } from './preview'
 import { CampaignReplyContext } from './reply-context'
 import {
   addDays,
+  brandStyles,
   datePlan,
+  emailTypeOf,
   findPlaybook,
+  hasVariant,
   intensities,
   leadDays,
   mix,
@@ -18,11 +20,19 @@ import {
   playbooks,
   searchPlaybooks,
   touchpointsFor,
+  type BrandStyle,
   type Intensity,
   type Playbook,
   type PlaybookCategory
 } from './playbooks'
 import { sequenceBrief } from './sequence-brief'
+import {
+  designPicks,
+  type SequenceDesign,
+  type SequenceDesignResult
+} from './sequence-design-match'
+import { sequenceDesigns } from './sequence-designs'
+import type { StoreKind } from './store-kind'
 
 type Filter = PlaybookCategory | 'popular' | 'all'
 const filters: { id: Filter; name: string }[] = [
@@ -40,9 +50,9 @@ const shortDate = (day: string) =>
   dayLabel(day, { weekday: 'short', day: 'numeric' })
 const relative = (d: number) =>
   d === 0 ? 'Day 0' : d < 0 ? `Day −${-d}` : `Day +${d}`
-const touchRange = (p: Playbook) => {
-  const low = touchpointsFor(p, 'light').length
-  const high = touchpointsFor(p, 'aggressive').length
+const touchRange = (p: Playbook, style: BrandStyle) => {
+  const low = touchpointsFor(p, 'light', style).length
+  const high = touchpointsFor(p, 'aggressive', style).length
   return low === high ? `${low} touchpoints` : `${low} to ${high} touchpoints`
 }
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -51,10 +61,12 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 export function PlaybookPicker({
   onPick,
   selected,
+  style = 'general',
   label = 'Sequences'
 }: {
   onPick: (playbook: Playbook) => void
   selected?: string
+  style?: BrandStyle
   label?: string
 }) {
   const [query, setQuery] = useState('')
@@ -103,7 +115,9 @@ export function PlaybookPicker({
                   <ArrowRight size={18} aria-hidden="true" />
                 </span>
                 <span className="sequence-card-summary">{p.summary}</span>
-                <span className="sequence-card-meta">{touchRange(p)}</span>
+                <span className="sequence-card-meta">
+                  {touchRange(p, style)}
+                </span>
               </button>
             </li>
           ))}
@@ -131,14 +145,14 @@ export function SequencePlanner({
   purpose,
   date,
   today,
-  references,
+  store,
   holidays,
   audience
 }: {
   purpose?: string
   date: string
   today: string
-  references: CampaignPageData['references']
+  store: StoreKind
   holidays: string[]
   audience?: AudienceIntent
 }) {
@@ -147,16 +161,21 @@ export function SequencePlanner({
   const [playbook, setPlaybook] = useState<Playbook>(initial ?? playbooks[0])
   const [step, setStep] = useState<Step>(initial ? 'intensity' : 'sequence')
   const [intensity, setIntensity] = useState<Intensity>('balanced')
-  const firstDate = (p: Playbook) => {
-    const ready = addDays(today, leadDays(p))
+  const [style, setStyle] = useState<BrandStyle>(store.style)
+  const firstDate = (p: Playbook, s: BrandStyle = style) => {
+    const ready = addDays(today, leadDays(p, s))
     return date > ready ? date : ready
   }
-  const [anchor, setAnchor] = useState(() => firstDate(initial ?? playbooks[0]))
+  const [anchor, setAnchor] = useState(() =>
+    firstDate(initial ?? playbooks[0], store.style)
+  )
   const [dateTouched, setDateTouched] = useState(false)
-  const [picks, setPicks] = useState<Record<number, string | undefined>>({})
-  const [active, setActive] = useState<number | null>(null)
+  const [picks, setPicks] = useState<Record<string, string | undefined>>({})
+  const [results, setResults] = useState<Record<string, SequenceDesignResult>>(
+    {}
+  )
 
-  const touchpoints = touchpointsFor(playbook, intensity)
+  const touchpoints = touchpointsFor(playbook, intensity, style)
   const plan = datePlan(touchpoints, anchor, today)
   const live = plan.filter((tp) => !tp.past)
   const counts = mix(live)
@@ -172,18 +191,53 @@ export function SequencePlanner({
     'review'
   ]
   const at = order.indexOf(step)
-  const go = (s: Step) => {
-    setStep(s)
-    if (s === 'designs' && active === null && designed[0])
-      setActive(designed[0].i)
-  }
+  const go = (s: Step) => setStep(s)
   const choosePlaybook = (p: Playbook) => {
     setPlaybook(p)
     setPicks({})
-    setActive(null)
     if (!dateTouched) setAnchor(firstDate(p))
     setStep('intensity')
   }
+  const chooseStyle = (s: BrandStyle) => {
+    setStyle(s)
+    setPicks({})
+    if (!dateTouched) setAnchor(firstDate(playbook, s))
+  }
+  // The library's designs for this sequence, read once it reaches Designs.
+  const wanted = step === 'designs' ? playbook.id : null
+  useEffect(() => {
+    if (!wanted || results[wanted]) return
+    let live = true
+    sequenceDesigns(wanted)
+      .catch(() => ({
+        items: [],
+        error: 'Could not read your library designs. GROS will pick them.'
+      }))
+      .then((r) => {
+        if (live) setResults((all) => ({ ...all, [wanted]: r }))
+      })
+    return () => {
+      live = false
+    }
+  }, [wanted, results])
+  const designs = results[playbook.id]
+  const library: SequenceDesign[] = designs?.items ?? []
+  // Each designed email gets its own best matches where the library allows.
+  const used = new Set<string>()
+  const choices = designed.map(({ tp, i }) => {
+    const options = designPicks(
+      library,
+      playbook,
+      emailTypeOf(tp, playbook),
+      store.industry,
+      used
+    )
+    options.forEach((o) => used.add(o.id))
+    return { tp, i, key: `${tp.day}:${tp.title}`, options }
+  })
+  const chosen: Record<number, string | undefined> = Object.fromEntries(
+    choices.map((c) => [c.i, picks[c.key]])
+  )
   const first = plan[0]?.day ?? 0
   const last = plan.at(-1)?.day ?? 0
   const strip = Array.from({ length: last - first + 1 }, (_, n) => {
@@ -196,8 +250,8 @@ export function SequencePlanner({
       sends: plan.filter((tp) => tp.day === day)
     }
   })
-  const referenceName = (id?: string) =>
-    references.find((r) => r.id === id)?.subject
+  const styleName = brandStyles.find((b) => b.id === style)?.name ?? ''
+  const seasonal = Boolean(playbook.match.seasons?.length)
 
   function submit() {
     reply?.(
@@ -206,7 +260,8 @@ export function SequencePlanner({
         intensity,
         anchorDate: anchor,
         touchpoints: plan,
-        references: picks,
+        references: chosen,
+        style: styleName,
         holidays,
         audience
       })
@@ -238,6 +293,7 @@ export function SequencePlanner({
               <h3 className="sequence-title">What are you launching?</h3>
               <PlaybookPicker
                 selected={playbook.id}
+                style={style}
                 onPick={choosePlaybook}
                 label="Choose a sequence"
               />
@@ -250,13 +306,32 @@ export function SequencePlanner({
               <p className="sequence-note">
                 More touchpoints sell more and cost more unsubscribes.
               </p>
+              <label className="sequence-style">
+                <span>Store type</span>
+                <select
+                  className="campaign-input"
+                  value={style}
+                  onChange={(e) => chooseStyle(e.target.value as BrandStyle)}
+                >
+                  {brandStyles.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+                <small>
+                  {hasVariant(playbook, style)
+                    ? `Built the way ${styleName.toLowerCase()} brands run a ${playbook.name.toLowerCase()}.`
+                    : 'The standard version. It works for any store.'}
+                </small>
+              </label>
               <div
                 className="sequence-levels"
                 role="radiogroup"
                 aria-label="Intensity"
               >
                 {intensities.map((level) => {
-                  const list = touchpointsFor(playbook, level.id)
+                  const list = touchpointsFor(playbook, level.id, style)
                   const c = mix(list)
                   return (
                     <button
@@ -343,93 +418,75 @@ export function SequencePlanner({
             <>
               <h3 className="sequence-title">Pick a look for each email</h3>
               <p className="sequence-note">
-                Choose an email, then a design from your library. Leave it on
+                {seasonal
+                  ? `Only ${playbook.name} emails`
+                  : `Only ${playbook.name.toLowerCase()} emails`}{' '}
+                from brands you follow and brands in your niche. Leave it on
                 GROS picks and GROS chooses.
               </p>
+              {!designs ? (
+                <p className="sequence-note" role="status">
+                  Finding matching designs…
+                </p>
+              ) : designs.error ? (
+                <p className="sequence-warning" role="status">
+                  {designs.error}
+                </p>
+              ) : !library.length ? (
+                <p className="sequence-note" role="status">
+                  No {playbook.name} designs in your library or niche yet. GROS
+                  will design these from your brand.
+                </p>
+              ) : null}
               <ul className="sequence-design-rows">
-                {designed.map(({ tp, i }) => (
-                  <li key={i}>
-                    <button
-                      type="button"
-                      aria-pressed={active === i}
-                      onClick={() => setActive(i)}
-                    >
+                {choices.map(({ tp, key, options }) => (
+                  <li key={key}>
+                    <div className="sequence-design-head">
+                      <strong>{tp.title}</strong>
                       <span>
-                        <strong>{tp.title}</strong>
-                        <span>
-                          {shortDate(tp.date)} · {relative(tp.day)}
-                        </span>
+                        {shortDate(tp.date)} · {relative(tp.day)}
                       </span>
-                      <span className="sequence-design-choice">
-                        {referenceName(picks[i]) ?? 'GROS picks'}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {active !== null ? (
-                references.length ? (
-                  <>
-                    <div className="sequence-design-actions">
-                      <button
-                        type="button"
-                        className="campaign-text-button"
-                        onClick={() =>
-                          setPicks((p) => ({ ...p, [active]: undefined }))
-                        }
-                      >
-                        Let GROS pick
-                      </button>
-                      {picks[active] && designed.length > 1 ? (
-                        <button
-                          type="button"
-                          className="campaign-text-button"
-                          onClick={() =>
-                            setPicks(
-                              Object.fromEntries(
-                                designed.map(({ i }) => [i, picks[active]])
-                              )
-                            )
-                          }
-                        >
-                          Use for every designed email
-                        </button>
-                      ) : null}
                     </div>
                     <div
-                      className="campaign-reference-grid"
-                      aria-label={`Design for ${plan[active]?.title ?? 'email'}`}
+                      className="sequence-design-options"
+                      role="radiogroup"
+                      aria-label={`Design for ${tp.title}`}
                     >
-                      {references.map((r) => (
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={!picks[key]}
+                        className="sequence-design-auto"
+                        onClick={() =>
+                          setPicks((p) => ({ ...p, [key]: undefined }))
+                        }
+                      >
+                        GROS picks
+                      </button>
+                      {options.map((o) => (
                         <button
                           type="button"
-                          key={r.id}
-                          className={
-                            picks[active] === r.id ? 'is-selected' : ''
-                          }
-                          aria-pressed={picks[active] === r.id}
+                          role="radio"
+                          key={o.id}
+                          aria-checked={picks[key] === o.id}
+                          aria-label={`${o.subject} from ${o.brand}`}
                           onClick={() =>
-                            setPicks((p) => ({ ...p, [active]: r.id }))
+                            setPicks((p) => ({ ...p, [key]: o.id }))
                           }
                         >
                           <CampaignPreview
-                            title={r.subject}
+                            title={o.subject}
                             channel="email_design"
-                            html={r.html}
+                            html={o.html}
                             text={null}
                           />
-                          <span>{r.subject}</span>
+                          <span>{o.brand}</span>
                         </button>
                       ))}
                     </div>
-                  </>
-                ) : (
-                  <p className="sequence-note">
-                    No followed-brand designs yet. GROS will design these from
-                    your brand.
-                  </p>
-                )
-              ) : null}
+                  </li>
+                ))}
+              </ul>
             </>
           ) : null}
 
@@ -506,6 +563,7 @@ export function SequencePlanner({
           <p>
             {plural(live.length, 'touchpoint')} ·{' '}
             {intensities.find((l) => l.id === intensity)?.name}
+            {hasVariant(playbook, style) ? ` · ${styleName}` : ''}
           </p>
           <ol>
             {plan.map((tp, i) => {

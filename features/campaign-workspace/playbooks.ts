@@ -1,4 +1,10 @@
 import type { CampaignFormat } from './contracts'
+import type {
+  EmailType,
+  Industry,
+  OfferType,
+  Season
+} from '@/features/intelligence/taxonomy'
 
 /**
  * The sequence library. Every launch on the Campaigns page comes from this
@@ -9,6 +15,12 @@ import type { CampaignFormat } from './contracts'
  * level 1 touchpoints, "Balanced" adds level 2 and "Aggressive" sends all
  * three levels. Day 0 is the anchor date the owner picks (launch day, sale
  * start, restock day …); other days are counted from it.
+ *
+ * A sequence can have its own version for a kind of store (`variants`): a
+ * streetwear drop is a countdown and a sell-out, not a "how to use it"
+ * email and a launch discount. Stores of other kinds get the default list.
+ * `match` names the labels of library emails that suit the sequence, so
+ * the owner only sees Black Friday emails for Black Friday.
  */
 
 export const intensities = [
@@ -51,6 +63,50 @@ export type Touchpoint = {
   level: 1 | 2 | 3
   title: string
   goal: string
+  /** The kind of library email that suits it, when not the sequence's own. */
+  type?: EmailType
+}
+
+/** Kinds of store whose sequences can differ. */
+export const brandStyles = [
+  { id: 'streetwear', name: 'Streetwear and hype drops' },
+  { id: 'fashion', name: 'Fashion and accessories' },
+  { id: 'beauty', name: 'Beauty and skincare' },
+  { id: 'wellness', name: 'Health and wellness' },
+  { id: 'food', name: 'Food and drink' },
+  { id: 'general', name: 'Other stores' }
+] as const
+export type BrandStyle = (typeof brandStyles)[number]['id']
+
+const styleOfIndustry: Partial<Record<Industry, BrandStyle>> = {
+  apparel: 'fashion',
+  accessories: 'fashion',
+  jewelry: 'fashion',
+  skincare: 'beauty',
+  beauty: 'beauty',
+  beauty_tools: 'beauty',
+  haircare: 'beauty',
+  supplements: 'wellness',
+  wellness: 'wellness',
+  fitness: 'wellness',
+  food_drink: 'food',
+  kitchen: 'food'
+}
+const streetwearWords =
+  /\b(streetwear|street wear|hypebeast|skatewear|skate brand|hype drops?)\b/i
+
+/** The store's kind from its industry and its own words about what it sells. */
+export function brandStyleOf(
+  industry: Industry | null | undefined,
+  words: string | null | undefined
+): BrandStyle {
+  const style = industry ? (styleOfIndustry[industry] ?? 'general') : 'general'
+  if (
+    (style === 'fashion' || style === 'general') &&
+    streetwearWords.test(words ?? '')
+  )
+    return 'streetwear'
+  return style
 }
 export type Playbook = {
   id: string
@@ -61,6 +117,8 @@ export type Playbook = {
   anchor: string
   popular?: boolean
   keywords?: string[]
+  /** Labels of library emails that suit it. */
+  match: { types: EmailType[]; seasons?: Season[]; offers?: OfferType[] }
   touchpoints: Touchpoint[]
 }
 
@@ -72,8 +130,12 @@ const t = (
   channel: CampaignFormat,
   level: 1 | 2 | 3,
   title: string,
-  goal: string
-): Touchpoint => ({ day, channel, level, title, goal })
+  goal: string,
+  type?: EmailType
+): Touchpoint =>
+  type
+    ? { day, channel, level, title, goal, type }
+    : { day, channel, level, title, goal }
 
 export const playbooks: Playbook[] = [
   // Launches
@@ -85,6 +147,7 @@ export const playbooks: Playbook[] = [
     anchor: 'Drop day',
     popular: true,
     keywords: ['new product', 'launch', 'release'],
+    match: { types: ['launch', 'new_arrivals'] },
     touchpoints: [
       t(
         -7,
@@ -150,6 +213,7 @@ export const playbooks: Playbook[] = [
     anchor: 'Launch day',
     popular: true,
     keywords: ['collection', 'range', 'line', 'season'],
+    match: { types: ['collection', 'launch', 'new_arrivals'] },
     touchpoints: [
       t(-7, T, 3, 'A first hint', 'Plain note that a new collection is close.'),
       t(
@@ -201,6 +265,7 @@ export const playbooks: Playbook[] = [
     anchor: 'Pre-order opens',
     popular: true,
     keywords: ['preorder', 'pre-sale', 'presale', 'waitlist'],
+    match: { types: ['launch', 'announcement'] },
     touchpoints: [
       t(
         -3,
@@ -249,6 +314,7 @@ export const playbooks: Playbook[] = [
     summary: 'A small run that will not come back. Scarcity does the work.',
     anchor: 'Release day',
     keywords: ['limited', 'small batch', 'exclusive'],
+    match: { types: ['launch', 'new_arrivals'] },
     touchpoints: [
       t(
         -4,
@@ -291,6 +357,7 @@ export const playbooks: Playbook[] = [
     summary: 'A product made with another brand or creator.',
     anchor: 'Launch day',
     keywords: ['collab', 'partner', 'creator', 'influencer'],
+    match: { types: ['launch', 'collection'] },
     touchpoints: [
       t(
         -5,
@@ -334,6 +401,7 @@ export const playbooks: Playbook[] = [
       'color',
       'shade'
     ],
+    match: { types: ['new_arrivals', 'launch'] },
     touchpoints: [
       t(
         -2,
@@ -361,6 +429,7 @@ export const playbooks: Playbook[] = [
     summary: 'Products sold together for a better price.',
     anchor: 'Launch day',
     keywords: ['bundle', 'set', 'kit', 'routine'],
+    match: { types: ['bundle', 'launch'], offers: ['bundle_price'] },
     touchpoints: [
       t(
         -2,
@@ -391,6 +460,7 @@ export const playbooks: Playbook[] = [
     anchor: 'Restock day',
     popular: true,
     keywords: ['back in stock', 'waitlist', 'sold out'],
+    match: { types: ['restock'] },
     touchpoints: [
       t(-5, D, 3, 'Coming back', 'Announce the restock date.'),
       t(-3, T, 3, 'Why it sold out', 'Honest note on demand and what changed.'),
@@ -428,6 +498,7 @@ export const playbooks: Playbook[] = [
     summary: 'Real low stock on a popular product. Short and urgent.',
     anchor: 'Send day',
     keywords: ['low stock', 'scarcity', 'running out'],
+    match: { types: ['restock', 'bestsellers'] },
     touchpoints: [
       t(0, D, 1, 'Almost gone', 'What is left, with a buy link.'),
       t(0, S, 2, 'Low stock', 'Short text to engaged subscribers.'),
@@ -448,6 +519,7 @@ export const playbooks: Playbook[] = [
     summary: 'A product got cheaper. Tell the people who looked at it.',
     anchor: 'Price drop day',
     keywords: ['price', 'cheaper', 'lower price'],
+    match: { types: ['sale', 'bestsellers'] },
     touchpoints: [
       t(0, D, 1, 'New lower price', 'The product and its new price.'),
       t(0, S, 2, 'Price dropped', 'Short text with the link.'),
@@ -474,6 +546,7 @@ export const playbooks: Playbook[] = [
     summary: 'A product is leaving for good. Let fans stock up.',
     anchor: 'Announcement day',
     keywords: ['discontinued', 'retired', 'last chance', 'final'],
+    match: { types: ['announcement', 'sale'] },
     touchpoints: [
       t(
         0,
@@ -498,6 +571,7 @@ export const playbooks: Playbook[] = [
     anchor: 'Sale starts',
     popular: true,
     keywords: ['sale', 'discount', 'promotion', 'event'],
+    match: { types: ['sale'] },
     touchpoints: [
       t(-3, D, 3, 'Save the date', 'The sale dates and what will be included.'),
       t(-2, T, 2, 'It’s coming', 'Plain reminder that the sale starts soon.'),
@@ -531,6 +605,7 @@ export const playbooks: Playbook[] = [
     anchor: 'Sale starts',
     popular: true,
     keywords: ['flash', '24 hours', '48 hours', 'one day'],
+    match: { types: ['sale'] },
     touchpoints: [
       t(-1, S, 3, 'Tomorrow only', 'Heads up for engaged text subscribers.'),
       t(0, D, 1, 'Flash sale', 'The offer, the end time and the link.'),
@@ -553,6 +628,10 @@ export const playbooks: Playbook[] = [
     summary: 'Bigger orders get bigger savings.',
     anchor: 'Offer starts',
     keywords: ['bogo', 'tiered', 'bundle discount', 'buy one get one'],
+    match: {
+      types: ['sale', 'bundle'],
+      offers: ['tiered', 'bogo', 'bundle_price']
+    },
     touchpoints: [
       t(-1, T, 3, 'Tomorrow', 'Short heads up about the offer.'),
       t(0, D, 1, 'Buy more, save more', 'The savings tiers, shown simply.'),
@@ -581,6 +660,7 @@ export const playbooks: Playbook[] = [
     summary: 'Free shipping for a short time. No discount needed.',
     anchor: 'Event starts',
     keywords: ['shipping', 'delivery', 'free shipping day'],
+    match: { types: ['sale'], offers: ['free_shipping'] },
     touchpoints: [
       t(
         -1,
@@ -607,6 +687,7 @@ export const playbooks: Playbook[] = [
     summary: 'A free gift instead of a discount. Protects your margin.',
     anchor: 'Offer starts',
     keywords: ['gwp', 'free gift', 'freebie'],
+    match: { types: ['sale'], offers: ['gift_with_purchase'] },
     touchpoints: [
       t(
         -2,
@@ -640,6 +721,7 @@ export const playbooks: Playbook[] = [
     summary: 'People click to reveal their own discount.',
     anchor: 'Sale starts',
     keywords: ['mystery', 'reveal', 'scratch'],
+    match: { types: ['sale'] },
     touchpoints: [
       t(-1, S, 3, 'Something tomorrow', 'Short teaser.'),
       t(
@@ -667,6 +749,10 @@ export const playbooks: Playbook[] = [
     summary: 'Best customers shop first. Everyone else waits.',
     anchor: 'VIP access opens',
     keywords: ['vip', 'loyal', 'best customers', 'early access'],
+    match: {
+      types: ['sale', 'announcement'],
+      offers: ['early_access', 'loyalty']
+    },
     touchpoints: [
       t(
         -2,
@@ -700,6 +786,7 @@ export const playbooks: Playbook[] = [
     summary: 'Clear old stock. Deeper cuts as the days go on.',
     anchor: 'Clearance starts',
     keywords: ['clearance', 'warehouse', 'end of season', 'markdown'],
+    match: { types: ['sale'] },
     touchpoints: [
       t(
         0,
@@ -725,6 +812,10 @@ export const playbooks: Playbook[] = [
     anchor: 'Black Friday',
     popular: true,
     keywords: ['black friday', 'cyber monday', 'bfcm', 'november'],
+    match: {
+      types: ['sale', 'holiday'],
+      seasons: ['black_friday', 'cyber_monday']
+    },
     touchpoints: [
       t(
         -7,
@@ -770,6 +861,7 @@ export const playbooks: Playbook[] = [
       'gift guide',
       'shipping cutoff'
     ],
+    match: { types: ['gift_guide', 'holiday'], seasons: ['holiday', 'winter'] },
     touchpoints: [
       t(-14, D, 1, 'Gift guide', 'Gifts grouped by person or price.'),
       t(
@@ -800,6 +892,7 @@ export const playbooks: Playbook[] = [
     summary: 'Gifts for them, and a treat for yourself.',
     anchor: 'Valentine’s Day',
     keywords: ['valentine', 'february', 'love', 'gift'],
+    match: { types: ['gift_guide', 'holiday'], seasons: ['valentines'] },
     touchpoints: [
       t(-10, D, 1, 'Gifts for them', 'Gift ideas with prices.'),
       t(-6, T, 3, 'Treat yourself', 'For people buying for themselves.'),
@@ -816,6 +909,7 @@ export const playbooks: Playbook[] = [
     summary: 'Gifts for mum, timed to the shipping cutoff.',
     anchor: 'Mother’s Day',
     keywords: ['mother', 'mom', 'mum', 'may'],
+    match: { types: ['gift_guide', 'holiday'], seasons: ['mothers_day'] },
     touchpoints: [
       t(-12, D, 1, 'Gifts for mum', 'Gift ideas with prices.'),
       t(-7, T, 3, 'What mums told us', 'Real reviews from mothers.'),
@@ -832,6 +926,7 @@ export const playbooks: Playbook[] = [
     summary: 'Gifts for dad, timed to the shipping cutoff.',
     anchor: 'Father’s Day',
     keywords: ['father', 'dad', 'june'],
+    match: { types: ['gift_guide', 'holiday'], seasons: ['fathers_day'] },
     touchpoints: [
       t(-12, D, 1, 'Gifts for dad', 'Gift ideas with prices.'),
       t(-7, T, 3, 'Easy gifts', 'Simple picks for people who left it late.'),
@@ -848,6 +943,7 @@ export const playbooks: Playbook[] = [
     summary: 'Fresh start. Goals, routines and a reason to restart.',
     anchor: 'New Year’s Day',
     keywords: ['january', 'new year', 'resolution', 'goals'],
+    match: { types: ['holiday', 'education'], seasons: ['new_year'] },
     touchpoints: [
       t(-2, T, 3, 'Before the year ends', 'Short thank-you note for the year.'),
       t(
@@ -875,6 +971,7 @@ export const playbooks: Playbook[] = [
     summary: 'Celebrate the brand’s anniversary with your customers.',
     anchor: 'Birthday',
     keywords: ['anniversary', 'birthday', 'celebration'],
+    match: { types: ['announcement', 'sale'] },
     touchpoints: [
       t(-2, T, 2, 'It’s almost our birthday', 'Short teaser.'),
       t(0, D, 1, 'Celebrate with us', 'The birthday offer or gift.'),
@@ -892,6 +989,7 @@ export const playbooks: Playbook[] = [
     summary: 'A short series that builds trust. No discount.',
     anchor: 'First email',
     keywords: ['founder', 'story', 'about us', 'trust'],
+    match: { types: ['story'] },
     touchpoints: [
       t(
         0,
@@ -918,6 +1016,7 @@ export const playbooks: Playbook[] = [
     summary: 'Teach people to get more from what they bought.',
     anchor: 'First email',
     keywords: ['education', 'tips', 'how to', 'guide', 'tutorial'],
+    match: { types: ['education'] },
     touchpoints: [
       t(0, D, 1, 'Getting started', 'The basics of using the product well.'),
       t(3, T, 1, 'Common mistakes', 'What people get wrong and how to fix it.'),
@@ -939,6 +1038,7 @@ export const playbooks: Playbook[] = [
     summary: 'Let customers sell for you.',
     anchor: 'First email',
     keywords: ['reviews', 'ugc', 'testimonials', 'social proof'],
+    match: { types: ['social_proof'] },
     touchpoints: [
       t(0, D, 1, 'In their words', 'The best real reviews.'),
       t(
@@ -959,6 +1059,7 @@ export const playbooks: Playbook[] = [
     summary: 'Grow the list and get people talking.',
     anchor: 'Giveaway opens',
     keywords: ['contest', 'giveaway', 'competition', 'win'],
+    match: { types: ['announcement'] },
     touchpoints: [
       t(-1, S, 3, 'Something tomorrow', 'Short teaser.'),
       t(0, D, 1, 'Giveaway is open', 'The prize and how to enter.'),
@@ -981,6 +1082,7 @@ export const playbooks: Playbook[] = [
     summary: 'Every order supports a cause. No discount needed.',
     anchor: 'Week starts',
     keywords: ['charity', 'donation', 'cause', 'giving tuesday'],
+    match: { types: ['announcement', 'story'] },
     touchpoints: [
       t(
         0,
@@ -1005,6 +1107,7 @@ export const playbooks: Playbook[] = [
     anchor: 'First email',
     popular: true,
     keywords: ['winback', 'win-back', 'lapsed', 'inactive', 'reactivation'],
+    match: { types: ['bestsellers', 'new_arrivals', 'sale'] },
     touchpoints: [
       t(0, T, 1, 'It has been a while', 'Short personal note. No hard sell.'),
       t(3, D, 1, 'Here is what is new', 'New products since their last order.'),
@@ -1032,6 +1135,7 @@ export const playbooks: Playbook[] = [
     summary: 'A thank-you and a gift for the people who buy most.',
     anchor: 'First email',
     keywords: ['vip', 'thank you', 'loyalty', 'best customers'],
+    match: { types: ['announcement', 'sale'], offers: ['loyalty'] },
     touchpoints: [
       t(0, T, 1, 'Thank you', 'Personal thank-you note.'),
       t(0, S, 3, 'A thank-you text', 'Short text version of the note.'),
@@ -1046,6 +1150,7 @@ export const playbooks: Playbook[] = [
     summary: 'Push your referral offer to happy customers.',
     anchor: 'First email',
     keywords: ['referral', 'refer', 'friends', 'share'],
+    match: { types: ['announcement'] },
     touchpoints: [
       t(0, D, 1, 'Share and you both save', 'How the referral works.'),
       t(3, T, 1, 'Your link', 'Plain email with their personal link.'),
@@ -1061,6 +1166,424 @@ export const playbooks: Playbook[] = [
   }
 ]
 
+/**
+ * Versions of a sequence for one kind of store. Streetwear sells on hype and
+ * scarcity: exact drop times, lookbooks, sell-outs and fit pictures, and
+ * rarely a discount on the current season. Fashion sells on styling and fit.
+ */
+const variants: Record<string, Partial<Record<BrandStyle, Touchpoint[]>>> = {
+  'product-drop': {
+    streetwear: [
+      t(
+        -5,
+        D,
+        2,
+        'Coming soon',
+        'One image and the drop date. No price, no details yet.'
+      ),
+      t(
+        -3,
+        S,
+        2,
+        'Get on the drop list',
+        'Text subscribers reply or click to get the link first.'
+      ),
+      t(
+        -2,
+        D,
+        3,
+        'Detail shots',
+        'Close-ups of fabric, graphics and finishing.'
+      ),
+      t(-1, S, 1, 'Drops tomorrow', 'The exact drop time in their time zone.'),
+      t(
+        -1,
+        T,
+        3,
+        'Why we made it',
+        'Short note from the designer on the idea behind it.'
+      ),
+      t(0, S, 1, 'It’s live', 'The link the second it drops.'),
+      t(
+        0,
+        D,
+        1,
+        'Shop the drop',
+        'Every colourway with buy links and the sizes in stock.'
+      ),
+      t(
+        1,
+        D,
+        2,
+        'Sizes selling out',
+        'Real stock: which sizes sold out and which are left.',
+        'restock'
+      ),
+      t(2, S, 1, 'Last sizes', 'Final sizes left. No discount.'),
+      t(
+        3,
+        D,
+        3,
+        'Fit pics',
+        'How people are wearing it, from tagged posts.',
+        'social_proof'
+      )
+    ]
+  },
+  'collection-launch': {
+    streetwear: [
+      t(
+        -7,
+        D,
+        2,
+        'Season teaser',
+        'One cropped image and the drop date. No product names yet.'
+      ),
+      t(
+        -5,
+        S,
+        3,
+        'Join the drop list',
+        'Text subscribers reply or click to get the link first.'
+      ),
+      t(
+        -3,
+        D,
+        1,
+        'Lookbook',
+        'The full lookbook, no buy links yet. Build the want.'
+      ),
+      t(
+        -2,
+        T,
+        3,
+        'The story of the season',
+        'Short creative-direction note from the designer.',
+        'story'
+      ),
+      t(
+        -1,
+        D,
+        2,
+        'Full drop list',
+        'Every piece, price and size range, and the exact drop time.'
+      ),
+      t(-1, S, 1, 'Drops tomorrow', 'The exact drop time in their time zone.'),
+      t(0, S, 1, 'Drop is live', 'The link the second it goes live.'),
+      t(
+        0,
+        D,
+        1,
+        'Shop the drop',
+        'Every piece with buy links and sizes in stock.'
+      ),
+      t(0, S, 3, 'First hour', 'What sold out already and what is still in.'),
+      t(
+        1,
+        D,
+        2,
+        'What’s left',
+        'Real stock: sold-out pieces and remaining sizes.',
+        'restock'
+      ),
+      t(
+        3,
+        D,
+        3,
+        'How it’s being worn',
+        'Fit pictures and posts from people who bought.',
+        'social_proof'
+      ),
+      t(4, S, 3, 'Last sizes', 'Final sizes left. No discount.')
+    ],
+    fashion: [
+      t(
+        -7,
+        T,
+        3,
+        'Something new for the season',
+        'Plain note that a new collection is close.'
+      ),
+      t(
+        -5,
+        D,
+        1,
+        'The inspiration',
+        'The mood, colours and places behind the collection.',
+        'story'
+      ),
+      t(
+        -2,
+        S,
+        2,
+        'Early access list',
+        'Invite text subscribers to shop first.'
+      ),
+      t(-1, D, 3, 'First look', 'Two or three key pieces before launch.'),
+      t(
+        0,
+        D,
+        1,
+        'The new collection',
+        'The lookbook with a link to every piece.'
+      ),
+      t(0, S, 2, 'Live now', 'Short launch text with the collection link.'),
+      t(
+        2,
+        D,
+        2,
+        'How to style it',
+        'Full outfits built from the collection.',
+        'education'
+      ),
+      t(
+        4,
+        T,
+        1,
+        'Fit and sizing',
+        'Help people choose the right size and fit, so fewer returns.',
+        'education'
+      ),
+      t(5, S, 3, 'Most loved so far', 'The early best sellers.'),
+      t(
+        6,
+        D,
+        3,
+        'Last sizes in the favourites',
+        'Sizes running low in the best sellers.',
+        'bestsellers'
+      )
+    ]
+  },
+  restock: {
+    streetwear: [
+      t(
+        -2,
+        D,
+        2,
+        'It’s coming back',
+        'The restock date and time. Waitlist gets the link first.'
+      ),
+      t(-1, S, 1, 'Restock tomorrow', 'Exact time. Tell them to set an alarm.'),
+      t(0, S, 1, 'Restocked', 'The link the second it is back.'),
+      t(0, D, 1, 'Back in stock', 'Every colourway and size that is back.'),
+      t(
+        1,
+        S,
+        2,
+        'Sizes going fast',
+        'Real stock update for clickers who did not buy.'
+      ),
+      t(
+        2,
+        D,
+        3,
+        'How people wear it',
+        'Fit pictures from customers.',
+        'social_proof'
+      ),
+      t(3, S, 3, 'Last sizes', 'Final sizes left in this restock.')
+    ]
+  },
+  'limited-edition': {
+    streetwear: [
+      t(
+        -4,
+        D,
+        1,
+        'Raffle is open',
+        'Enter for the chance to buy. Say when the raffle closes.',
+        'announcement'
+      ),
+      t(-3, S, 2, 'Enter the raffle', 'Short text with the raffle link.'),
+      t(-2, S, 1, 'Raffle closes tonight', 'Last call to enter.'),
+      t(
+        -1,
+        T,
+        1,
+        'Winners are chosen',
+        'Winners check their inbox; everyone else gets the public time for any pieces left.'
+      ),
+      t(
+        0,
+        D,
+        2,
+        'Leftover pieces drop',
+        'Any unclaimed pieces go live for everyone.'
+      ),
+      t(0, S, 2, 'Live now', 'Short text the moment leftovers go live.'),
+      t(
+        1,
+        D,
+        3,
+        'Sold out',
+        'Thank people, show the piece and hint at what is next.'
+      )
+    ]
+  },
+  'collab-launch': {
+    streetwear: [
+      t(
+        -5,
+        D,
+        1,
+        'Collab announced',
+        'Who you teamed up with and the drop date.'
+      ),
+      t(
+        -3,
+        D,
+        3,
+        'Behind the collab',
+        'Process pictures and how it came together.',
+        'story'
+      ),
+      t(
+        -2,
+        S,
+        2,
+        'Get the link first',
+        'Text subscribers join the early list.'
+      ),
+      t(-1, S, 1, 'Drops tomorrow', 'Exact drop time.'),
+      t(
+        0,
+        D,
+        1,
+        'The collab is live',
+        'Every piece with buy links and sizes in stock.'
+      ),
+      t(0, S, 1, 'Live now', 'The link the second it drops.'),
+      t(1, S, 2, 'Selling out', 'Real stock update.'),
+      t(2, D, 3, 'Fit pics', 'How people are wearing it.', 'social_proof')
+    ]
+  },
+  preorder: {
+    streetwear: [
+      t(
+        -1,
+        S,
+        2,
+        'Pre-order window opens tomorrow',
+        'Exact time the window opens.'
+      ),
+      t(
+        0,
+        D,
+        1,
+        'Pre-order window is open',
+        'Made to order. Say when the window closes and when it ships.'
+      ),
+      t(0, S, 1, 'Pre-order now', 'Short text with the link.'),
+      t(
+        2,
+        D,
+        3,
+        'How it’s made',
+        'Production pictures and materials.',
+        'story'
+      ),
+      t(
+        4,
+        S,
+        2,
+        '48 hours left',
+        'The window closes soon. It will not be made again.'
+      ),
+      t(5, D, 1, 'Window closes tonight', 'Last chance to order.'),
+      t(5, S, 3, 'Last call', 'Final text before the window closes.')
+    ]
+  },
+  'new-variant': {
+    streetwear: [
+      t(-1, S, 2, 'New colourway tomorrow', 'Exact drop time.'),
+      t(0, D, 1, 'New colourway', 'The new colourway with sizes in stock.'),
+      t(0, S, 1, 'Live now', 'The link the second it drops.'),
+      t(
+        2,
+        D,
+        3,
+        'Side by side',
+        'Every colourway together, so people pick theirs.'
+      )
+    ],
+    fashion: [
+      t(
+        -2,
+        T,
+        2,
+        'New colours are coming',
+        'Short teaser to past buyers of the style.'
+      ),
+      t(0, D, 1, 'New colours', 'The new colours with a link to each.'),
+      t(0, S, 2, 'Out now', 'Short launch text.'),
+      t(
+        2,
+        D,
+        3,
+        'How to wear them',
+        'Outfits built around the new colours.',
+        'education'
+      ),
+      t(3, T, 1, 'Which one is yours?', 'Help people choose a colour.')
+    ]
+  },
+  'sale-event': {
+    streetwear: [
+      t(
+        -2,
+        D,
+        2,
+        'Archive sale coming',
+        'Past-season pieces only. The date and what is included.'
+      ),
+      t(-1, S, 1, 'Early access tonight', 'Early link for the list.'),
+      t(
+        0,
+        D,
+        1,
+        'Archive sale is open',
+        'Past-season pieces only. Current season stays full price.'
+      ),
+      t(0, S, 2, 'Archive sale is live', 'Short text with the link.'),
+      t(1, S, 3, 'Sizes going', 'Real stock update.'),
+      t(2, D, 3, 'Final day', 'Last day of the archive sale.'),
+      t(2, S, 1, 'Ends tonight', 'Hours left.')
+    ]
+  },
+  bfcm: {
+    streetwear: [
+      t(
+        -3,
+        D,
+        2,
+        'Black Friday drop coming',
+        'An exclusive piece or capsule, not a discount. The drop time.'
+      ),
+      t(-1, S, 1, 'Drops Friday', 'Exact drop time.'),
+      t(
+        0,
+        D,
+        1,
+        'The Black Friday drop',
+        'The exclusive pieces with buy links.'
+      ),
+      t(0, S, 1, 'Live now', 'The link the second it drops.'),
+      t(
+        1,
+        D,
+        3,
+        'Archive picks',
+        'A small archive sale for past-season pieces.',
+        'sale'
+      ),
+      t(2, S, 2, 'Last sizes', 'Real stock update.'),
+      t(3, D, 1, 'Cyber Monday', 'A restock of what sold out, or a last call.'),
+      t(4, S, 3, 'Final hours', 'Last text of the weekend.')
+    ]
+  }
+}
+
 const byId = new Map(playbooks.map((p) => [p.id, p]))
 const normal = (s: string) => s.toLowerCase().replace(/[’']/g, '').trim()
 
@@ -1074,16 +1597,69 @@ export function findPlaybook(value: string | null | undefined) {
   )
 }
 
-export function touchpointsFor(playbook: Playbook, intensity: Intensity) {
+/** The sequence's touchpoints for a kind of store (its own version, if any). */
+export function touchpointsOf(playbook: Playbook, style: BrandStyle) {
+  return variants[playbook.id]?.[style] ?? playbook.touchpoints
+}
+
+/** Whether a kind of store gets its own version of the sequence. */
+export function hasVariant(playbook: Playbook, style: BrandStyle) {
+  return Boolean(variants[playbook.id]?.[style])
+}
+
+/** Every store kind that has its own version, for tests. */
+export function variantStyles(playbook: Playbook) {
+  return Object.keys(variants[playbook.id] ?? {}) as BrandStyle[]
+}
+
+export function touchpointsFor(
+  playbook: Playbook,
+  intensity: Intensity,
+  style: BrandStyle = 'general'
+) {
   const max = levelOf[intensity]
-  return playbook.touchpoints
+  return touchpointsOf(playbook, style)
     .filter((tp) => tp.level <= max)
     .sort((a, b) => a.day - b.day)
 }
 
 /** Days before the anchor date that the most intense version starts. */
-export function leadDays(playbook: Playbook) {
-  return Math.max(0, -Math.min(...playbook.touchpoints.map((tp) => tp.day)))
+export function leadDays(playbook: Playbook, style: BrandStyle = 'general') {
+  return Math.max(
+    0,
+    -Math.min(...touchpointsOf(playbook, style).map((tp) => tp.day))
+  )
+}
+
+const typeWords: [RegExp, EmailType][] = [
+  [
+    /review|reactions|what people say|in their words|customer|fit pics|being worn/i,
+    'social_proof'
+  ],
+  [
+    /how to|tips|routine|mistakes|questions|getting started|sizing|style it/i,
+    'education'
+  ],
+  [
+    /story|behind|why i|why we|founder|inspiration|how it came|how it.s made|how it is made/i,
+    'story'
+  ],
+  [
+    /best sellers|most popular|most loved|top gifts|most reviewed|picks/i,
+    'bestsellers'
+  ],
+  [/gift guide|gifts for|gifts by|gift ideas/i, 'gift_guide']
+]
+
+/** The kind of library email a touchpoint should look like. */
+export function emailTypeOf(tp: Touchpoint, playbook: Playbook): EmailType {
+  if (tp.type) return tp.type
+  const words = `${tp.title} ${tp.goal}`
+  return (
+    typeWords.find(([re]) => re.test(words))?.[1] ??
+    playbook.match.types[0] ??
+    'other'
+  )
 }
 
 export function mix(touchpoints: Touchpoint[]) {

@@ -1,4 +1,5 @@
 import 'server-only'
+import { readStoreKind, type StoreKind } from './store-kind'
 import { z } from 'zod'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
@@ -38,6 +39,7 @@ export async function campaignPageData(
       cards: [] as CampaignCard[],
       holidays: null,
       references: [],
+      store: { industry: null, style: 'general' } as StoreKind,
       error: 'Sign in to read your saved campaigns.'
     }
   const t = context.tenantId
@@ -112,7 +114,7 @@ export async function campaignPageData(
   const ids = (builds.data ?? []).map((b) => b.id)
   const cids = (campaigns.data ?? []).map((c) => c.id)
   const captures = (subscriptions.data ?? []).map((s) => s.capture_id)
-  const [synced, content, holidays, refs] = await Promise.all([
+  const [synced, content, holidays, refs, store] = await Promise.all([
     ids.length
       ? db
           .from('klaviyo_email_results')
@@ -145,7 +147,8 @@ export async function campaignPageData(
           .eq('synthetic', false)
           .order('received_at', { ascending: false })
           .limit(9)
-      : null
+      : null,
+    readStoreKind(db, t, brand.data?.positioning)
   ])
   const cards: CampaignCard[] = []
   const plans = new Map((runs.data ?? []).map((r) => [r.id, r.plan]))
@@ -385,6 +388,7 @@ export async function campaignPageData(
     ...base,
     cards,
     holidays,
+    store,
     references: allowedReferences.map((r) => ({
       id: r.id,
       subject: r.subject,

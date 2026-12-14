@@ -10,9 +10,11 @@ import { CampaignReplyContext } from './reply-context'
 const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   reply: vi.fn(),
-  search: vi.fn()
+  search: vi.fn(),
+  designs: vi.fn()
 }))
 vi.mock('./design-search', () => ({ searchCampaignDesigns: mocks.search }))
+vi.mock('./sequence-designs', () => ({ sequenceDesigns: mocks.designs }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mocks.replace })
 }))
@@ -64,6 +66,7 @@ const data: CampaignPageData = {
     ]
   },
   references: [],
+  store: { industry: null, style: 'general' },
   cards: [
     {
       id: 'scheduled',
@@ -115,6 +118,7 @@ const chat: AskView = {
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.designs.mockResolvedValue({ items: [], error: null })
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '')
   }
@@ -203,6 +207,79 @@ describe('Campaigns workspace', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     }
   )
+  it('tunes a launch to a streetwear store and picks Black Friday designs inline', async () => {
+    const id = '22222222-2222-4222-8222-222222222222'
+    mocks.designs.mockResolvedValue({
+      items: [
+        {
+          id,
+          subject: 'Black Friday capsule',
+          brand: 'Niche label',
+          followed: false,
+          industry: 'apparel',
+          emailType: 'sale',
+          season: 'black_friday',
+          offerType: 'none',
+          html: '<h1>BF</h1>'
+        }
+      ],
+      error: null
+    })
+    render(
+      <CampaignScreen
+        data={{ ...data, store: { industry: 'apparel', style: 'streetwear' } }}
+        chat={chat}
+        initial={null}
+      />
+    )
+    const section = screen.getByRole('region', { name: 'Launch a sequence' })
+    fireEvent.change(
+      within(section).getByRole('searchbox', { name: 'Search sequences' }),
+      { target: { value: 'black friday' } }
+    )
+    fireEvent.click(
+      within(section).getByRole('button', { name: /Black Friday/ })
+    )
+    const dialog = screen.getByRole('dialog', {
+      name: 'Launch a campaign sequence'
+    })
+    expect(
+      within(dialog).getByRole('combobox', { name: /Store type/ })
+    ).toHaveValue('streetwear')
+    const summary = within(dialog).getByRole('complementary', {
+      name: 'Your sequence'
+    })
+    expect(
+      within(summary).getByText('The Black Friday drop')
+    ).toBeInTheDocument()
+    fireEvent.change(
+      within(dialog).getByRole('combobox', { name: /Store type/ }),
+      { target: { value: 'general' } }
+    )
+    expect(within(summary).queryByText('The Black Friday drop')).toBeNull()
+    fireEvent.change(
+      within(dialog).getByRole('combobox', { name: /Store type/ }),
+      { target: { value: 'streetwear' } }
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: /Continue/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /Continue/ }))
+    expect(mocks.designs).toHaveBeenCalledWith('bfcm')
+    const options = await within(dialog).findAllByRole('radio', {
+      name: 'Black Friday capsule from Niche label'
+    })
+    fireEvent.click(options[0]!)
+    expect(options[0]).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('button', { name: /Continue/ }))
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /Set up with GROS/ })
+    )
+    expect(mocks.reply).toHaveBeenCalledWith(
+      expect.stringContaining(`Reference: ${id}.`)
+    )
+    expect(mocks.reply).toHaveBeenCalledWith(
+      expect.stringContaining('Store type: Streetwear and hype drops')
+    )
+  })
   it('finds any sequence in the library by search or category', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     const section = screen.getByRole('region', { name: 'Launch a sequence' })

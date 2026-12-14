@@ -106,8 +106,7 @@
 .sequence-grid button:focus-visible,
 .sequence-tabs button:focus-visible,
 .sequence-steps button:focus-visible,
-.sequence-levels button:focus-visible,
-.sequence-design-rows button:focus-visible {
+.sequence-levels button:focus-visible {
   outline: 2px solid var(--forest);
   outline-offset: 3px;
 }
@@ -365,50 +364,86 @@
   color: var(--signal-ink);
   font-size: 15px;
 }
+.sequence-style {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 360px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.sequence-style small {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--stone);
+}
 .sequence-design-rows {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 18px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.sequence-design-rows button {
-  width: 100%;
+.sequence-design-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 16px;
-  border-radius: 16px;
-  background: var(--white);
-  text-align: left;
-  cursor: pointer;
-}
-.sequence-design-rows button[aria-pressed='true'] {
-  outline: 2px solid var(--forest);
-  outline-offset: -2px;
-}
-.sequence-design-rows button > span:first-child {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
   font-size: 15px;
 }
-.sequence-design-rows button > span:first-child > span {
+.sequence-design-head > span {
   font-size: 14px;
   color: var(--stone);
 }
-.sequence-design-choice {
-  font-size: 14px;
+.sequence-design-options {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.sequence-design-options > button {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--white);
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+}
+.sequence-design-options > button[aria-checked='true'] {
+  border-color: var(--forest);
+}
+.sequence-design-options > button:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+.sequence-design-options .campaign-preview {
+  height: 120px;
+  margin: 0;
+}
+.sequence-design-options > button > span {
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--stone);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sequence-design-options > button.sequence-design-auto {
+  align-items: center;
+  justify-content: center;
+  min-height: 150px;
+  padding: 12px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--forest);
-  text-align: right;
+  text-align: center;
 }
-.sequence-design-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.sequence-design-options > button.sequence-design-auto[aria-checked='true'] {
+  background: var(--lime-soft);
 }
 .sequence-totals {
   display: grid;
@@ -551,7 +586,8 @@
   .sequence-levels {
     grid-template-columns: 1fr;
   }
-  .sequence-totals {
+  .sequence-totals,
+  .sequence-design-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sequence-search {
