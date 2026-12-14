@@ -38,7 +38,7 @@ export const retireAfter = 2 * minSends
 /** One sent email, as the analyst reads it. */
 export type SentEmail = {
   buildId: string
-  /** The planned email type (`emailTypes` in features/strategy/plan.ts). */
+  /** The planned email type (`emailTypes` in features/plan/strategy/plan.ts). */
   emailType: string | null
   sentAt: string
   recipients: number

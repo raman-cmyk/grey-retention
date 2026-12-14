@@ -10,17 +10,20 @@ import { signOut } from '@/features/auth/presentation/actions'
 import {
   connectKlaviyo,
   disconnectKlaviyo
-} from '@/features/connections/actions'
-import { clearRevenueGoal, saveRevenueGoal } from '@/features/goals/actions'
-import { goalMoney } from '@/features/goals/settings'
+} from '@/features/klaviyo/connections/actions'
+import {
+  clearRevenueGoal,
+  saveRevenueGoal
+} from '@/features/plan/goals/actions'
+import { goalMoney } from '@/features/plan/goals/settings'
 import {
   addDiscountCode,
   retireDiscountCode,
   saveMarginFloor,
   saveMaxDiscount
-} from '@/features/offers/actions'
-import { discountCap, marginCap } from '@/features/offers/cap'
-import type { ManagedCode, ManagedOffers } from '@/features/offers/source'
+} from '@/features/plan/offers/actions'
+import { discountCap, marginCap } from '@/features/plan/offers/cap'
+import type { ManagedCode, ManagedOffers } from '@/features/plan/offers/source'
 import { formatBrandDate } from '@/lib/brand-time'
 import type { SettingsPart, SettingsView } from './page-model'
 import { ChangesCard } from './changes-card'

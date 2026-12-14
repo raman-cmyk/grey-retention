@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const allowed = vi.hoisted(() => vi.fn())
-vi.mock('@/features/inbox/observer-access', () => ({
+vi.mock('@/features/competitors/inbox/observer-access', () => ({
   observerAllowed: allowed
 }))
 import { blockExamples } from './block-examples'

@@ -3,7 +3,10 @@ import { after } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import { logger } from '@/lib/logger'
-import { klaviyoMode, revisionOk } from '@/features/connections/live-klaviyo'
+import {
+  klaviyoMode,
+  revisionOk
+} from '@/features/klaviyo/connections/live-klaviyo'
 import { findStoreMetrics } from '@/lib/providers/klaviyo/catalog'
 import {
   KlaviyoError,

@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   env: { ADAPTER_MODE: 'fake' as 'fake' | 'real' },
   db: null as unknown
 }))
-vi.mock('@/features/klaviyo-data/reader', () => ({
+vi.mock('@/features/klaviyo/data/reader', () => ({
   klaviyoData: mocks.klaviyoData
 }))
 vi.mock('@/lib/env/server', () => ({

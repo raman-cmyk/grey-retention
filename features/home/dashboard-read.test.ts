@@ -11,10 +11,10 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.db }))
 vi.mock('@/lib/env/server', () => ({
   getServerEnvironment: () => ({ AUTH_MODE: 'supabase' })
 }))
-vi.mock('@/features/inbox/observer-access', () => ({
+vi.mock('@/features/competitors/inbox/observer-access', () => ({
   observerAllowed: mocks.allowed
 }))
-vi.mock('@/features/results/read', () => ({
+vi.mock('@/features/klaviyo/results/read', () => ({
   listSentEmailResults: mocks.results
 }))
 vi.mock('./read-model', () => ({ accountCurrency: mocks.currency }))

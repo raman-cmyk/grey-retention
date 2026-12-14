@@ -1,5 +1,5 @@
 /*
- * Grey Retention design tokens. Specification: docs/DESIGN.md.
+ * Grey Retention design tokens. Specification: docs/archive/DESIGN.md.
  * Mirror of lib/design/tokens.ts; lib/design/tokens.test.ts fails if they differ.
  * Imported by app/globals.css; the default white-label theme reads the same values.
  * Dark values apply under [data-theme="dark"].

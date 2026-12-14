@@ -1,8 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isRetiredApprovalPath } from '@/features/approval/retired-paths'
-import { isRetiredDesignerPath } from '@/features/designers/retired-paths'
 
 /** Every page.tsx under app/, with the address it serves. */
 function pages(dir = 'app'): { file: string; route: string }[] {
@@ -34,10 +32,6 @@ const titled = (file: string) =>
 describe('page titles (BAS-008)', () => {
   it('gives every live page a title of its own', () => {
     const untitled = pages()
-      .filter(
-        ({ route }) =>
-          !isRetiredDesignerPath(route) && !isRetiredApprovalPath(route)
-      )
       // Pages that only send people on elsewhere show no title.
       .filter(({ route }) => !['/'].includes(route))
       .filter(({ file }) => {

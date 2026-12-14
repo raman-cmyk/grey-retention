@@ -1,7 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
-import { createImageFetcher } from '@/features/inbox/image-fetch'
-import { emailPhotoUrl } from '@/features/onboarding/site/photos'
+import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
+import { emailPhotoUrl } from '@/features/brand/onboarding/site/photos'
 import type { ImageFetcher } from '@/lib/providers/image-fetch'
 
 /**

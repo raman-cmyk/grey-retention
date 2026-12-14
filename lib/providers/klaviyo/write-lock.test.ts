@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-import { liveDraftPusher, type PushStore } from '@/features/klaviyo-push/pusher'
+import { liveDraftPusher, type PushStore } from '@/features/klaviyo/push/pusher'
 import {
   KlaviyoError,
   fetchTransport,

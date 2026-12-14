@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 import type { Database } from '@/lib/supabase/database.types'
-import { storedRefusal } from '@/features/results/never-overwrite'
+import { storedRefusal } from '@/features/klaviyo/results/never-overwrite'
 import { newOwner } from './new-owner'
 
 test('the retired Results page opens Campaigns without a Results menu item', async ({

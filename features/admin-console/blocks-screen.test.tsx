@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/features/block-library/crawl-controls', () => ({
+vi.mock('@/features/email/block-library/crawl-controls', () => ({
   CrawlControls: ({ canChange }: { canChange: boolean }) =>
     canChange ? <button>Crawl emails</button> : null
 }))

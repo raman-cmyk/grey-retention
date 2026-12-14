@@ -1,15 +1,15 @@
 import 'server-only'
 import { unstable_rethrow } from 'next/navigation'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import { klaviyoMode } from '@/features/connections/live-klaviyo'
+import { klaviyoMode } from '@/features/klaviyo/connections/live-klaviyo'
 import {
   feedbackPage,
   requestLimit,
   type FeedbackPage
 } from '@/features/feedback/data'
 import type { FeatureRequest } from '@/features/feedback/rules'
-import type { GoalSettings } from '@/features/goals/settings'
-import type { ManagedOffers } from '@/features/offers/source'
+import type { GoalSettings } from '@/features/plan/goals/settings'
+import type { ManagedOffers } from '@/features/plan/offers/source'
 import { timezoneWithOffset } from '@/lib/brand-time'
 import { localTime } from './defaults'
 import {

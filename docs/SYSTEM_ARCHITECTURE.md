@@ -4,7 +4,7 @@ Status: Proposed v1 for stakeholder review
 
 Last updated: 2026-09-14
 
-Product amendment, October 4, 2026: the new v2 plan is `docs/OVERNIGHT_BUILD_PLAN.md`, with owner-led design approval and version-bound revisions in `docs/UML_DIAGRAMS.md`. Admin handles assignment and escalation. Delivery/scheduling/cancellation implementation is included through fake/fixture adapters; real external execution remains separately authorization-gated. Existing infrastructure choices and quality/security boundaries remain in force.
+Product amendment, October 4, 2026: the new v2 plan is `docs/OVERNIGHT_BUILD_PLAN.md`, with owner-led design approval and version-bound revisions in `docs/archive/UML_DIAGRAMS.md`. Admin handles assignment and escalation. Delivery/scheduling/cancellation implementation is included through fake/fixture adapters; real external execution remains separately authorization-gated. Existing infrastructure choices and quality/security boundaries remain in force.
 
 This document explains the system shape, quality targets, component boundaries, failure handling, and growth path. `docs/ARCHITECTURE_BLUEPRINT.md` remains the implementation contract. Decisions are recorded in `docs/adr/`.
 

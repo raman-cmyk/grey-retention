@@ -10,7 +10,6 @@ import type {
   AdminRequestContext,
   AuthSurface,
   ClientRequestContext,
-  DesignerRequestContext,
   RequestContext
 } from '../domain/types'
 
@@ -18,8 +17,7 @@ export const activeTenantCookieName = 'gr-active-tenant'
 
 const loginBySurface: Record<AuthSurface, Route> = {
   client: '/login',
-  admin: '/admin/login',
-  designer: '/designer/login'
+  admin: '/admin/login'
 }
 
 const uuidSchema = z.uuid()
@@ -38,11 +36,6 @@ const demoContexts: Record<AuthSurface, RequestContext> = {
     kind: 'admin',
     userId: '00000000-0000-4000-8000-000000000002',
     adminRole: 'super_admin'
-  },
-  designer: {
-    kind: 'designer',
-    userId: '00000000-0000-4000-8000-000000000003',
-    designerId: '00000000-0000-4000-8000-000000000201'
   }
 }
 
@@ -96,25 +89,14 @@ export const resolveRequestContext = cache(
       } satisfies ClientRequestContext
     }
 
-    if (surface === 'admin') {
-      const { data, error } = await supabase.rpc('resolve_admin_context')
-      const row = data?.[0]
-      if (error || !row) return null
-      return {
-        kind: 'admin',
-        userId,
-        adminRole: row.admin_role
-      } satisfies AdminRequestContext
-    }
-
-    const { data, error } = await supabase.rpc('resolve_designer_context')
+    const { data, error } = await supabase.rpc('resolve_admin_context')
     const row = data?.[0]
     if (error || !row) return null
     return {
-      kind: 'designer',
+      kind: 'admin',
       userId,
-      designerId: row.designer_id
-    } satisfies DesignerRequestContext
+      adminRole: row.admin_role
+    } satisfies AdminRequestContext
   }
 )
 

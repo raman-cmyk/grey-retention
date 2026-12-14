@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const negotiation = vi.hoisted(() => ({ accepts: [] as string[] }))
-vi.mock('@/features/inbox/image-fetch', () => {
+vi.mock('@/features/competitors/inbox/image-fetch', () => {
   const createImageFetcher = (options: { accept?: string } = {}) => ({
     fetch: async () => {
       const accept = options.accept ?? 'image/avif,image/webp,image/*'

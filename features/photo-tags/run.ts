@@ -15,11 +15,14 @@ import {
   type DesignChoice
 } from '@/features/ai/design-models'
 import { stepProviderEnv } from '@/features/ai/step-env'
-import { createImageFetcher } from '@/features/inbox/image-fetch'
-import { sniffImage } from '@/features/inbox/images'
-import { listCatalog } from '@/features/onboarding/catalog/read'
-import { readPhotoLibrary } from '@/features/onboarding/photo-library'
-import { emailPhotoUrl, photoKey } from '@/features/onboarding/site/photos'
+import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
+import { sniffImage } from '@/features/competitors/inbox/images'
+import { listCatalog } from '@/features/brand/onboarding/catalog/read'
+import { readPhotoLibrary } from '@/features/brand/onboarding/photo-library'
+import {
+  emailPhotoUrl,
+  photoKey
+} from '@/features/brand/onboarding/site/photos'
 import type { AiImage } from '@/lib/providers/contracts'
 import type { ImageFetcher } from '@/lib/providers/image-fetch'
 import { photoTaggerAgent } from './agent'

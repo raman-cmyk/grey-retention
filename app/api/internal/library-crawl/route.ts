@@ -1,8 +1,8 @@
 import { after, NextResponse } from 'next/server'
 import { cronAuthorized } from '@/features/cron/gate'
 import { createServiceClient } from '@/lib/supabase/service'
-import { continueLibraryCrawl } from '@/features/block-library/crawl-continuation'
-import { runLibraryCrawl } from '@/features/block-library/crawl-worker'
+import { continueLibraryCrawl } from '@/features/email/block-library/crawl-continuation'
+import { runLibraryCrawl } from '@/features/email/block-library/crawl-worker'
 export const runtime = 'nodejs'
 export const maxDuration = 240
 export async function GET(request: Request) {

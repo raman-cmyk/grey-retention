@@ -1,11 +1,11 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
-import { observerAllowed } from '@/features/inbox/observer-access'
-import { originalPreviews } from '@/features/inbox/original-previews'
-import { sectionEmail } from '@/features/inbox/sections'
-import { readCompetitorSuggestions } from '@/features/onboarding/suggested-competitors'
-import { maxAgeDays } from '@/features/studio/reference'
+import { observerAllowed } from '@/features/competitors/inbox/observer-access'
+import { originalPreviews } from '@/features/competitors/inbox/original-previews'
+import { sectionEmail } from '@/features/competitors/inbox/sections'
+import { readCompetitorSuggestions } from '@/features/brand/onboarding/suggested-competitors'
+import { maxAgeDays } from '@/features/email/build/reference'
 
 /** A selected original can be read before the background labeler finishes.
  * The privileged reader repeats workspace, followed-or-niche, hide and curation gates.

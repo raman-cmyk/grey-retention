@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { photoKey } from '@/features/onboarding/site/photos'
+import { photoKey } from '@/features/brand/onboarding/site/photos'
 
 /**
  * PHOTO-TAG-001 (owner request, 15 Dec 2026): what GROS knows about each

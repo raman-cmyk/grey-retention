@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ResultLine } from '@/features/results/read-model'
+import type { ResultLine } from '@/features/klaviyo/results/read-model'
 import { automationBrief, campaignPerformance } from './dashboard-model'
 const now = new Date('2026-12-08T12:00:00Z')
 const row = (over: Partial<ResultLine> = {}): ResultLine => ({

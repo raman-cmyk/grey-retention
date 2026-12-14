@@ -1,5 +1,5 @@
 import type { RichAnswer } from './answer'
-import type { ResultLine } from '@/features/results/read-model'
+import type { ResultLine } from '@/features/klaviyo/results/read-model'
 
 export type WorkspaceCampaign = {
   id: string

@@ -10,15 +10,15 @@ vi.mock('@/features/photo-tags/store', () => ({ readPhotoTags: state.tags }))
 vi.mock('@/features/cutouts/store', () => ({
   readEmailCutouts: state.cutouts
 }))
-vi.mock('@/features/onboarding/store-source', () => ({
+vi.mock('@/features/brand/onboarding/store-source', () => ({
   ownStoreSource: () => ({ read: state.store })
 }))
-vi.mock('@/features/email-build/ports', async (original) => ({
-  ...(await original<typeof import('@/features/email-build/ports')>()),
+vi.mock('@/features/email/build/ports', async (original) => ({
+  ...(await original<typeof import('@/features/email/build/ports')>()),
   offersAt: async () => ({ maxDiscountPercent: 0, codes: [] })
 }))
-import { unknownFacts } from '@/features/assembly/inputs'
-import { footerHtml } from '@/features/blocks/klaviyo-tags'
+import { unknownFacts } from '@/features/email/assembly/inputs'
+import { footerHtml } from '@/features/email/blocks/klaviyo-tags'
 import { checkCampaignContent } from './campaign-checks'
 import type { CampaignDb } from './campaign-store'
 import type { ReferenceCampaign } from './campaign-contract'

@@ -3,11 +3,11 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import {
   prepareInspiration,
   selectionOf
-} from '@/features/inspiration/read-model'
-import { uploadCopyOn } from '@/features/email-uploads/switch'
-import { libraryScratchOn } from '@/features/email-build/scratch-switch'
-import { InspirationScreen } from '@/features/inspiration/screen'
-import { readCompetitorOffers } from '@/features/inspiration/offers-read'
+} from '@/features/competitors/inspiration/read-model'
+import { uploadCopyOn } from '@/features/competitors/email-uploads/switch'
+import { libraryScratchOn } from '@/features/email/build/scratch-switch'
+import { InspirationScreen } from '@/features/competitors/inspiration/screen'
+import { readCompetitorOffers } from '@/features/competitors/inspiration/offers-read'
 
 export const metadata: Metadata = { title: 'Competitors' }
 // Report generation bounds original reads and AI work; logos refresh separately.

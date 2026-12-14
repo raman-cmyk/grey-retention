@@ -2,7 +2,7 @@
 
 White-label retention campaign operating system. Clean-room MVP built from documented product behavior.
 
-**Plan and work order:** see [`docs/ROADMAP.md`](docs/ROADMAP.md).
+**Start here:** [`docs/BUILD_BRIEF.md`](docs/BUILD_BRIEF.md).
 
 ## Start
 
@@ -36,14 +36,12 @@ pnpm supabase:types
 
 ## Project contracts
 
-- `PRODUCT.md` — durable product truth
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — milestones M0–M6, work order, and how one issue goes from branch to live
-- [`docs/DESIGN.md`](docs/DESIGN.md) — the Grey Retention design language and tokens (applied in milestone M1)
-- `DESIGN.md` — the current (older) theme, replaced by `docs/DESIGN.md` during M1
-- `docs/SYSTEM_ARCHITECTURE.md` — architecture, NFRs, failure modes, and growth path
-- `docs/ARCHITECTURE_BLUEPRINT.md` — technical source of truth
-- `docs/adr/` — architecture decision records
-- `docs/BUILD_BRIEF.md` — start here (v2 plan, decisions, lanes) and `docs/VISION.md` — the owner's v2 product brief
-- `docs/feature-register.json` — all 620 requirements with status
-- `docs/archive/` — earlier plans (history only)
-- `docs/BUILD_LEDGER.md` — durable cross-task state
+Read in this order:
+
+1. `docs/BUILD_BRIEF.md` — start here: what we build now, which document wins, owner decisions
+2. `docs/AGENT_MAP.md` — the AI agents and how an email is built
+3. `docs/PROJECT_TODOS.md` — the owner's open to-dos
+4. `docs/ARCHITECTURE_BLUEPRINT.md` and `docs/SYSTEM_ARCHITECTURE.md` — how the code is structured
+5. `docs/BUILD_LEDGER.md` — current tasks, blockers and decisions in force
+
+Also: `docs/VISION.md` (the owner's original v2 brief), `docs/DESIGN_RULES.md` and `docs/DESIGN_RESET.md` (for screens), `docs/adr/` (architecture decisions) and `docs/archive/` (history only, don't follow).

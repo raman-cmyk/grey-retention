@@ -11,7 +11,7 @@ import {
 } from '@/features/auth/application/request-context'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
-import { blockTypes } from '@/features/blocks/catalog'
+import { blockTypes } from '@/features/email/blocks/catalog'
 import { editableAgent } from './agents'
 import { tierModels } from './tiers'
 import { adminRoleLabel, refusal, storeRoleLabel } from './words'

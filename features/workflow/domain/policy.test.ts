@@ -23,7 +23,7 @@ const chat = {
   visibility: 'private' as const
 }
 describe('V2 owner and visibility contracts', () => {
-  it('denies staff and platform creative approval, cross-tenant reads, and designers', () => {
+  it('denies staff and platform creative approval, and cross-tenant reads', () => {
     expect(can(owner, 'approve', 'a')).toBe(true)
     expect(can({ ...owner, tenantRole: 'staff' }, 'approve', 'a')).toBe(false)
     expect(
@@ -34,9 +34,6 @@ describe('V2 owner and visibility contracts', () => {
       )
     ).toBe(false)
     expect(can(owner, 'read', 'b')).toBe(false)
-    expect(
-      can({ kind: 'designer', userId: 'd', designerId: 'd' }, 'chat', 'a')
-    ).toBe(false)
   })
   it('keeps private creator scope and shared proposal actor/version/expiry scope', () => {
     const teammate = { ...owner, userId: 'staff', tenantRole: 'staff' as const }

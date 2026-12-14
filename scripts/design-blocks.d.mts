@@ -1,6 +1,6 @@
 import type { Browser } from '@playwright/test'
-import type { Blueprint } from '../features/design-engine/blueprint'
-import type { BlockCheck } from '../features/design-engine/blocks'
+import type { Blueprint } from '../features/email/design-engine/blueprint'
+import type { BlockCheck } from '../features/email/design-engine/blocks'
 
 export const perRun: number
 export const runBudgetMs: number

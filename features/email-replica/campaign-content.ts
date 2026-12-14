@@ -1,5 +1,5 @@
 import { parse, serialize, type DefaultTreeAdapterTypes as T } from 'parse5'
-import { emailLinks } from '@/features/release-qa/checks'
+import { emailLinks } from '@/features/email/release-qa/checks'
 import type { WorkProposal } from '@/features/gros/work-contract'
 import type { CampaignEdits, ReferenceCampaign } from './campaign-contract'
 

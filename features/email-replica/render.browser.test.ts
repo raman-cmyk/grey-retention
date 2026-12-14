@@ -2,9 +2,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { chromium, type Browser } from '@playwright/test'
 import { compileReplica } from './compile'
-import { unknownFacts } from '@/features/assembly/inputs'
-import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { unknownFacts } from '@/features/email/assembly/inputs'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 
 describe.skipIf(process.env.REPLICA_BROWSER !== 'on')(
   'replica rendered email',

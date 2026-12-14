@@ -1,32 +1,20 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { refreshAuthSession } from '@/lib/supabase/proxy'
-import { isRetiredDesignerPath } from '@/features/designers/retired-paths'
-import { isRetiredApprovalPath } from '@/features/approval/retired-paths'
 
 const publicAuthRoutes = new Set([
   '/login',
   '/signup',
   '/forgot-password',
   '/reset-password',
-  '/admin/login',
-  '/designer/login'
+  '/admin/login'
 ])
 
 function loginPath(pathname: string) {
   if (pathname.startsWith('/admin')) return '/admin/login'
-  if (pathname.startsWith('/designer')) return '/designer/login'
   return '/login'
 }
 
 export async function proxy(request: NextRequest) {
-  // Decisions D3 and D17: the designer workflow and the weekly copy review
-  // are retired. Rewriting to a path no route serves renders the app's Not
-  // found page with a 404 status.
-  if (
-    isRetiredDesignerPath(request.nextUrl.pathname) ||
-    isRetiredApprovalPath(request.nextUrl.pathname)
-  )
-    return NextResponse.rewrite(new URL('/retired-route', request.url))
   if (
     process.env.AUTH_MODE === 'demo' &&
     process.env.NODE_ENV !== 'production'
@@ -66,8 +54,6 @@ export const config = {
     '/plan/:path*',
     // UI-RES-b: Results, a read with no server actions.
     '/results/:path*',
-    // Retired by D17 (RET-002): answered with a 404 above.
-    '/copy-review/:path*',
     '/library/:path*',
     '/inspiration/:path*',
     '/gros/:path*',
@@ -81,7 +67,6 @@ export const config = {
     // POP-001: the brand's popups (the storefront API under /api stays public).
     '/popups/:path*',
     '/setup/:path*',
-    '/admin/:path*',
-    '/designer/:path*'
+    '/admin/:path*'
   ]
 }

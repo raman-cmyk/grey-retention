@@ -6,7 +6,7 @@ import {
   replicaAssets,
   replicaIssues
 } from './compile'
-import { unknownFacts } from '@/features/assembly/inputs'
+import { unknownFacts } from '@/features/email/assembly/inputs'
 import type { ReplicaSource } from './source'
 import type { ReplicaOutput } from './contracts'
 

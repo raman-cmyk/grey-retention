@@ -5,7 +5,7 @@ import {
   screenshotJobs,
   screenshotsWaiting,
   screenshotResult
-} from '@/features/inbox/screenshots'
+} from '@/features/competitors/inbox/screenshots'
 import { logger } from '@/lib/logger'
 import { createServiceClient } from '@/lib/supabase/service'
 export const runtime = 'nodejs'

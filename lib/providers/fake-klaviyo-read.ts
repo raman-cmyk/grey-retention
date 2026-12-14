@@ -13,7 +13,7 @@ import type {
  * Deterministic SAMPLE Klaviyo data for the fake provider. Every name is
  * fictional, and dates are relative to `now`, so the dashboard always looks
  * current. Totals are derived from the rows, so the KPI strip, the revenue
- * chart and the tabs always agree (docs/OWNER_JOURNEYS.md §3 friction).
+ * chart and the tabs always agree (docs/archive/OWNER_JOURNEYS.md §3 friction).
  */
 
 const DAY = 24 * 3600 * 1000

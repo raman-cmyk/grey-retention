@@ -1,17 +1,20 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
-import { brandTokens } from '@/features/onboarding/brand-tokens'
+import { brandTokens } from '@/features/brand/onboarding/brand-tokens'
 import {
   listCorrections,
   ownerTokens
-} from '@/features/onboarding/brand-book-corrections'
-import { givenTokens, resolveTokens } from '@/features/design-engine/tokens'
-import { brandFonts } from '@/features/onboarding/brand-fonts'
-import { readPhotoLibrary } from '@/features/onboarding/photo-library'
-import { hostOf } from '@/features/onboarding/suggested-competitors'
-import { discountCap } from '@/features/offers/cap'
-import { SupabaseOfferSource } from '@/features/offers/source'
+} from '@/features/brand/onboarding/brand-book-corrections'
+import {
+  givenTokens,
+  resolveTokens
+} from '@/features/email/design-engine/tokens'
+import { brandFonts } from '@/features/brand/onboarding/brand-fonts'
+import { readPhotoLibrary } from '@/features/brand/onboarding/photo-library'
+import { hostOf } from '@/features/brand/onboarding/suggested-competitors'
+import { discountCap } from '@/features/plan/offers/cap'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
 import { logger } from '@/lib/logger'
 import type { BrandInputs } from './brand-values'
 import {

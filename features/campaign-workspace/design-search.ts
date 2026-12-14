@@ -2,11 +2,11 @@
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
-import { observerAllowed } from '@/features/inbox/observer-access'
-import { originalPreviews } from '@/features/inbox/original-previews'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
-import { emailFormat } from '@/features/library/reference-library/model'
-import { maxAgeDays } from '@/features/studio/reference'
+import { observerAllowed } from '@/features/competitors/inbox/observer-access'
+import { originalPreviews } from '@/features/competitors/inbox/original-previews'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import { emailFormat } from '@/features/competitors/library/reference-library/model'
+import { maxAgeDays } from '@/features/email/build/reference'
 import { designScore, type DesignSearchResult } from './design-model'
 
 /** Real originals are searchable immediately, before background section tagging. */

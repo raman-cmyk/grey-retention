@@ -11,24 +11,24 @@ vi.mock('@/features/cron/scheduler', () => scheduler)
 vi.mock('@/lib/supabase/service', () => service)
 vi.mock('@/features/integrations/worker', () => ({ runFixtureJobs: vi.fn() }))
 const inbox = vi.hoisted(() => ({ runInboxStep: vi.fn() }))
-vi.mock('@/features/inbox/step', () => inbox)
+vi.mock('@/features/competitors/inbox/step', () => inbox)
 const strategy = vi.hoisted(() => ({
   runStrategyRuns: vi.fn(async () => ({ ran: 1 }))
 }))
-vi.mock('@/features/strategy/worker', () => strategy)
+vi.mock('@/features/plan/strategy/worker', () => strategy)
 const stores = vi.hoisted(() => ({
   ownStore: { load: async () => ({}) },
   onboardedStrategyData: vi.fn()
 }))
-vi.mock('@/features/onboarding/strategy-data', () => ({
+vi.mock('@/features/brand/onboarding/strategy-data', () => ({
   onboardedStrategyData: stores.onboardedStrategyData
 }))
 const emails = vi.hoisted(() => ({
   runEmailBuilds: vi.fn(async () => ({ ran: 2 }))
 }))
-vi.mock('@/features/email-build/worker', () => emails)
+vi.mock('@/features/email/build/worker', () => emails)
 const push = vi.hoisted(() => ({ draftPusherFor: vi.fn(() => ({})) }))
-vi.mock('@/features/klaviyo-push/live', () => push)
+vi.mock('@/features/klaviyo/push/live', () => push)
 const notices = vi.hoisted(() => ({
   sendNoticeEmails: vi.fn(async () => ({ sent: 3 }))
 }))

@@ -29,10 +29,10 @@ vi.mock('@/features/agents/supabase-stores', () => ({
 vi.mock('@/features/ai/budget-ledger', () => ({
   SupabaseBudgetLedger: class {}
 }))
-vi.mock('@/features/klaviyo-push/live', () => ({
+vi.mock('@/features/klaviyo/push/live', () => ({
   liveSource: () => ({ client: m.client })
 }))
-vi.mock('@/features/klaviyo-push/pusher', () => ({ liveDraftPusher: vi.fn() }))
+vi.mock('@/features/klaviyo/push/pusher', () => ({ liveDraftPusher: vi.fn() }))
 vi.mock('@/lib/providers/klaviyo/drafts', () => ({ readDraft: m.remote }))
 vi.mock('@/features/gros/work-worker', () => ({
   draftCreationEnabled: () => true

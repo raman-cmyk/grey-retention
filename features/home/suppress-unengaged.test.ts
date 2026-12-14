@@ -23,7 +23,7 @@ vi.mock('@/lib/env/server', async (original) => ({
   ...(await original<typeof import('@/lib/env/server')>()),
   getServerEnvironment: () => ({ ADAPTER_MODE: env.adapter })
 }))
-vi.mock('@/features/connections/live-klaviyo', () => ({
+vi.mock('@/features/klaviyo/connections/live-klaviyo', () => ({
   klaviyoMode: () => env.klaviyo,
   revisionOk: () => true
 }))

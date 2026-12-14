@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/gros/button'
 import { FocusShell } from '@/components/gros/steps'
-import { SetupError } from '@/features/onboarding/setup-error'
+import { SetupError } from '@/features/brand/onboarding/setup-error'
 
 /** A sign-in or account screen could not open: what happened, one button. */
 export default function AuthError({ retry }: { retry: () => void }) {

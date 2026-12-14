@@ -12,13 +12,13 @@ import {
   deleteHoliday,
   saveHoliday,
   setHolidayCountry
-} from '@/features/holidays/actions'
-import type { HolidaysPage } from '@/features/holidays/data'
-import { shortDate, type OwnEntry } from '@/features/holidays/entries'
+} from '@/features/plan/holidays/actions'
+import type { HolidaysPage } from '@/features/plan/holidays/data'
+import { shortDate, type OwnEntry } from '@/features/plan/holidays/entries'
 import {
   holidayCountries,
   type HolidayCategory
-} from '@/features/holidays/platform'
+} from '@/features/plan/holidays/platform'
 
 /**
  * Holidays and events (UI-SETd), a GROS page under Settings: the brand's

@@ -1,9 +1,9 @@
 import { workProposalSchema } from '@/features/gros/work-contract'
 import { z } from 'zod'
-import { htmlToText } from '@/features/email-generation/html'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { htmlToText } from '@/features/email/generation/html'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 import type { CampaignFormat } from './contracts'
-import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 
 /** Only known HTML fields; never execute a model's arbitrary JSON or Markdown. */
 function htmlField(value: unknown, depth = 0): string | null {

@@ -6,7 +6,7 @@
  * Semantic variables used by every component. The white-label
  * `BrandPresentation` (lib/branding/presentation.ts) sets the same names on
  * <body>, so a customer theme replaces them; these :root values are the
- * Grey Retention defaults from app/styles/tokens.css (docs/DESIGN.md).
+ * Grey Retention defaults from app/styles/tokens.css (docs/archive/DESIGN.md).
  * Legacy name → design token: surface = canvas, surface-raised = surface,
  * surface-hover = canvas-sunken, text = ink, line = hairline,
  * brand-primary = ink, brand-secondary = accent, brand-soft = accent-faint,

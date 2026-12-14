@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
+import {
+  clampTokens,
+  type SiteTokens
+} from '@/features/email/design-engine/tokens'
 import type { FontFace } from './render'
 import {
   cleanSlotValues,

@@ -11,17 +11,19 @@ const mocks = vi.hoisted(() => ({
   failed: ''
 }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }))
-vi.mock('@/features/strategy/load', () => ({ storeToday: () => '2026-12-08' }))
-vi.mock('@/features/onboarding/history/read', () => ({
+vi.mock('@/features/plan/strategy/load', () => ({
+  storeToday: () => '2026-12-08'
+}))
+vi.mock('@/features/brand/onboarding/history/read', () => ({
   readKlaviyoHistory: mocks.history
 }))
-vi.mock('@/features/inbox/observer-access', () => ({
+vi.mock('@/features/competitors/inbox/observer-access', () => ({
   observerAllowed: mocks.allowed
 }))
-vi.mock('@/features/inbox/original-previews', () => ({
+vi.mock('@/features/competitors/inbox/original-previews', () => ({
   originalPreviews: mocks.originals
 }))
-vi.mock('@/features/holidays/key-dates', () => ({
+vi.mock('@/features/plan/holidays/key-dates', () => ({
   planningKeyDates: async () => ({
     country: 'US',
     countrySource: 'saved',

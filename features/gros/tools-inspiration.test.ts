@@ -8,7 +8,7 @@ const m = vi.hoisted(() => ({
   references: vi.fn(),
   original: vi.fn()
 }))
-vi.mock('@/features/studio/reference-source', () => ({
+vi.mock('@/features/email/build/reference-source', () => ({
   readReferenceRows: m.rows,
   toReferences: m.references
 }))

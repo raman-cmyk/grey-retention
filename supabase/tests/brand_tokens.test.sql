@@ -24,7 +24,7 @@ create function pg_temp.newest() returns integer language sql as $$
   select coalesce(max(version),0) from public.brand_books where tenant_id='00000000-0000-4000-8000-000000000101'
 $$;
 grant execute on function pg_temp.newest() to authenticated;
--- The calm sample site's tokens (`features/onboarding/site/sample.ts`).
+-- The calm sample site's tokens (`features/brand/onboarding/site/sample.ts`).
 create function pg_temp.calm() returns jsonb language sql as $$
   select '{"spacing.base":8,"spacing.steps":[8,16,24,32,48],"type.body":16,"type.h1":36,"type.h2":26,"type.h3":20,
     "type.lineHeight":1.6,"type.headingCase":"uppercase","radius.button":4,"radius.card":6,"radius.image":6,

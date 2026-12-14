@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
 import { callbackNext } from '@/features/auth/domain/next'
-import { setupLanding } from '@/features/onboarding/landing'
+import { setupLanding } from '@/features/brand/onboarding/landing'
 import { createClient } from '@/lib/supabase/server'
 
 export async function GET(request: NextRequest) {

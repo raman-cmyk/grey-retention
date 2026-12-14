@@ -1,4 +1,4 @@
-export type AuthSurface = 'client' | 'admin' | 'designer'
+export type AuthSurface = 'client' | 'admin'
 
 export type TenantRole = 'owner' | 'admin' | 'staff'
 export type AdminRole = 'super_admin' | 'admin'
@@ -19,14 +19,7 @@ export type AdminRequestContext = {
   adminRole: AdminRole
 }
 
-export type DesignerRequestContext = {
-  kind: 'designer'
-  userId: string
-  designerId: string
-}
-
-export type RequestContext =
-  ClientRequestContext | AdminRequestContext | DesignerRequestContext
+export type RequestContext = ClientRequestContext | AdminRequestContext
 
 export type AuthActionState = {
   status: 'idle' | 'error' | 'success'

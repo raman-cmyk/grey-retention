@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from '@playwright/test'
 import { run } from './design-uploads.mjs'
-import { blueprint } from '@/features/design-engine/fixtures'
+import { blueprint } from '@/features/email/design-engine/fixtures'
 
 const job = (n: number, design: 'own' | 'other' = 'own') => ({
   job: `j${n}`,

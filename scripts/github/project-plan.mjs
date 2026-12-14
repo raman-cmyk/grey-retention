@@ -179,7 +179,7 @@ function epicBody(prefix, features, category, milestone) {
   } else lines.push('This category has no P1/P2 items.')
   lines.push(
     '',
-    `Source: [feature register](${REPOSITORY_URL}/blob/main/docs/feature-register.json) · [Roadmap](${REPOSITORY_URL}/blob/main/docs/ROADMAP.md)`
+    `Source: [feature register](${REPOSITORY_URL}/blob/main/docs/feature-register.json) · [Roadmap](${REPOSITORY_URL}/blob/main/docs/archive/ROADMAP.md)`
   )
   return lines.join('\n')
 }

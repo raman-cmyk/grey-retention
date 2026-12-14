@@ -1,5 +1,5 @@
 import type { Browser } from '@playwright/test'
-import type { StoredMeasure } from '../features/design-engine/stored'
+import type { StoredMeasure } from '../features/email/design-engine/stored'
 
 export type BlueprintJob = {
   job: string

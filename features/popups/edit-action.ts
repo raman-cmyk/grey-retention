@@ -12,7 +12,7 @@ import {
   SupabaseMemoryStore,
   SupabaseRunLog
 } from '@/features/agents/supabase-stores'
-import { brandFonts } from '@/features/onboarding/brand-fonts'
+import { brandFonts } from '@/features/brand/onboarding/brand-fonts'
 import { readBrandPopup, readBrandInputs } from './data'
 import { cleanPhotos } from './photo-check'
 import { parseContent, type PopupContent } from './content'

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Check, Eye, Send } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
-import { FollowForm } from '@/features/inspiration/follow-form'
+import { FollowForm } from '@/features/competitors/inspiration/follow-form'
 import { buttonClasses } from '@/components/gros/button'
 import { useHomePrompt } from './prompt-context'
 import { CampaignTransformation } from './campaign-transformation'

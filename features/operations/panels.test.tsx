@@ -16,7 +16,7 @@ vi.mock('./actions', () => ({
 }))
 vi.mock('./live-switches', () => live)
 vi.mock('@/features/ai/retirement-watch', () => watch)
-vi.mock('@/features/email-generation/config', () => ({
+vi.mock('@/features/email/generation/config', () => ({
   rewriteAvailability: () => ({
     ready: false,
     sample: false,

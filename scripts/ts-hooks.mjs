@@ -1,6 +1,6 @@
 /**
  * DES-ENGINE-002: lets a browser job's plain Node script use the design
- * engine's TypeScript (`features/design-engine`), as the app and the
+ * engine's TypeScript (`features/email/design-engine`), as the app and the
  * tests do, without a build step or a new dependency. Node 22 strips the
  * types itself; this hook only finds the files the way the app's
  * TypeScript settings do: `@/…` from the repository root, and an import

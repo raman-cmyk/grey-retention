@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { campaignDetail } from '@/features/klaviyo-detail/detail'
-import { CampaignScreen } from '@/features/klaviyo-detail/detail-screen'
-import { klaviyoCampaignHref } from '@/features/klaviyo-detail/hrefs'
+import { campaignDetail } from '@/features/klaviyo/detail/detail'
+import { CampaignScreen } from '@/features/klaviyo/detail/detail-screen'
+import { klaviyoCampaignHref } from '@/features/klaviyo/detail/hrefs'
 
 export const metadata: Metadata = { title: 'Campaign' }
 

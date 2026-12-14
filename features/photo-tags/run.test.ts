@@ -6,10 +6,10 @@ const m = vi.hoisted(() => ({
   catalog: vi.fn(),
   tags: vi.fn()
 }))
-vi.mock('@/features/onboarding/photo-library', () => ({
+vi.mock('@/features/brand/onboarding/photo-library', () => ({
   readPhotoLibrary: m.library
 }))
-vi.mock('@/features/onboarding/catalog/read', () => ({
+vi.mock('@/features/brand/onboarding/catalog/read', () => ({
   listCatalog: m.catalog
 }))
 vi.mock('./store', async (original) => ({
