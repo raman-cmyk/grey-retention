@@ -75,7 +75,7 @@ describe('durable design budget dispatch metadata', () => {
     expect(ledger.reservations.size).toBe(0)
     expect(fetch).not.toHaveBeenCalled()
   })
-  it('counts an uncertain reservation against the same whole-design cap without recording actual usage', async () => {
+  it('counts an uncertain reservation against the workspace allowance without recording actual usage', async () => {
     const ledger = new InMemoryBudgetLedger(5_000_000)
     const settle = vi.spyOn(ledger, 'settle')
     const fetch = vi.fn(
@@ -108,7 +108,7 @@ describe('durable design budget dispatch metadata', () => {
         tenantId,
         operationId: 'other-saved-work',
         feature: 'copy',
-        estimateMicro: 1_000_000 - held.estimateMicro,
+        estimateMicro: 5_000_000 - held.estimateMicro,
         budgetGroup
       })
     ).toMatchObject({ ok: true })
@@ -146,7 +146,7 @@ describe('durable design budget dispatch metadata', () => {
     expect(fetch).not.toHaveBeenCalled()
     expect(ledger.reservations.size).toBe(0)
   })
-  it('never clips unexpected actual usage and blocks later calls when the durable group is exhausted', async () => {
+  it('never clips unexpected actual usage and allows later calls while workspace allowance remains', async () => {
     const ledger = new InMemoryBudgetLedger(5_000_000)
     const settle = vi.spyOn(ledger, 'settle')
     const fetch = vi.fn(async () => response(20_000_000))
@@ -174,7 +174,7 @@ describe('durable design budget dispatch metadata', () => {
       },
       { ledger, env, fetch }
     )
-    expect(second).toEqual({ ok: false, code: 'cap_reached' })
-    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(second).toMatchObject({ ok: true, costMicro: 2_000_008 })
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
