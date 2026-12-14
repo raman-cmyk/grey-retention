@@ -42,7 +42,7 @@ export const designStepDefaults: Record<
   reference_design: { model: 'gemini-4-neon', reasoning: 'high' },
   reference_repair: { model: 'gemini-4-neon', reasoning: 'medium' },
   design_inspector: { model: 'gemini-4-hydrogen', reasoning: 'medium' },
-  photo_tagger: { model: 'gemini-3.5-flash-lite', reasoning: 'low' }
+  photo_tagger: { model: 'gemini-3.5-flash-lite', reasoning: 'none' }
 }
 
 /** What each step does, in the owner's words, for the admin page. */

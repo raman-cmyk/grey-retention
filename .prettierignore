@@ -11,3 +11,6 @@ pnpm-lock.yaml
 # Generated local code-graph cache
 graphify-out
 design-golden
+
+# SITE-001: static marketing website files, published as written
+public/
