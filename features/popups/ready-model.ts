@@ -21,11 +21,17 @@ import { autoFill, readyChecklist, type ReadyItem } from './ready'
 import { embedSnippet, installSteps, readStoreEmbed } from './store-embed'
 import { welcomeSendsCode, withDelivery } from './welcome-email'
 import { readWelcome } from './welcome-server'
-import { freshPhotos, nowLimits } from './photo-now'
+import {
+  freshPhotos,
+  nowLimits,
+  practiceVision,
+  visionReady
+} from './photo-now'
 import {
   imageSlotOf,
   photoAlternatives,
   photosToCheckNow,
+  photosToMeasure,
   uncheckedImage
 } from './photo-pick'
 
@@ -122,6 +128,12 @@ export type ReadyView = {
     current: string | null
     checked: boolean
     alternatives: { url: string; checked: boolean }[]
+    /** POP-IMG-102: a vision model checks photos for words. */
+    visionReady: boolean
+    /** POP-IMG-102: only the practice check runs (fake AI provider). */
+    visionPractice?: boolean
+    /** Pictures whose shape the browser should measure (owner or admin). */
+    probe: string[]
   }
 }
 
@@ -153,7 +165,15 @@ export async function readyPage(
   // never checked again), so the picture and its alternatives are checked
   // ones. No ranking call here (that runs once, when the style is chosen).
   const slot = imageSlotOf(version.compiled)
-  const due = canEdit ? photosToCheckNow(brand.photos, slot) : []
+  const vision = visionReady()
+  const practice = !vision && practiceVision()
+  // POP-IMG-102: also when a candidate's shape (photo or icon) is unknown.
+  const due = canEdit
+    ? [
+        ...photosToCheckNow(brand.photos, slot),
+        ...photosToMeasure(brand.photos, slot, 'server')
+      ]
+    : []
   const inputs = due.length
     ? {
         ...brand,
@@ -182,7 +202,9 @@ export async function readyPage(
     domain: inputs.domain,
     privacyUrl: inputs.privacyUrl,
     photos: inputs.photos,
-    usedImages: [...used]
+    usedImages: [...used],
+    visionReady: vision,
+    visionPractice: practice
   }
   const fill = autoFill(input)
   const content = fill.content
@@ -289,7 +311,10 @@ export async function readyPage(
         slot,
         content.values.image,
         { used }
-      )
+      ),
+      visionReady: vision,
+      visionPractice: practice,
+      probe: canEdit ? photosToMeasure(inputs.photos, slot, 'browser') : []
     }
   }
 }

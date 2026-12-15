@@ -16,6 +16,14 @@ import { logger } from '@/lib/logger'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { PhotoCheck } from './photo-check'
 import {
+  isSvg,
+  shapeCopy,
+  type PhotoShape,
+  type ShapeAnswer
+} from './photo-shape'
+import { shapeFromBytes } from './photo-shape-server'
+import { getServerEnvironment } from '@/lib/env/server'
+import {
   checkClaimedPhoto,
   photoChecker,
   pictureFor,
@@ -27,6 +35,7 @@ import { applyPhotoRank, popupPhotoRankAgent } from './photo-rank'
 import {
   imageSlotOf,
   photosToCheckNow,
+  photosToMeasure,
   rankPopupPhotos,
   type PhotoCandidate
 } from './photo-pick'
@@ -217,6 +226,123 @@ export async function checkPhotosNow(
 }
 
 /**
+ * POP-IMG-102: without real adapters (tests, local runs, CI) nothing is
+ * fetched: a picture named like an SVG, icon, logo or badge is an icon,
+ * anything else a photo.
+ */
+export function sampleShape(url: string): ShapeAnswer {
+  if (isSvg(url)) return { shape: 'icon', reason: 'svg' }
+  let file = url
+  try {
+    file = decodeURIComponent(new URL(url).pathname)
+  } catch {
+    // Keep the raw address.
+  }
+  return /icon|logo|badge|sticker|shipping[-_ ]?protection|gift[-_ ]?card/i.test(
+    file
+  )
+    ? { shape: 'icon', reason: 'sample_icon' }
+    : { shape: 'photo', reason: 'sample_photo' }
+}
+
+/** The width asked of image CDNs for the shape look. */
+export const shapeWidth = 512
+
+/**
+ * POP-IMG-102: measures these pictures' shapes now (a real photo or an
+ * icon), without AI, from the 512-pixel copy (`shapeFromBytes`), side by
+ * side within the budget, and stores the answers (`record_photo_shapes`).
+ * A picture that cannot be fetched is left for later (tried again on the
+ * spot after five minutes). Returns what it learned. Never throws.
+ */
+export async function measureShapesNow(
+  tenantId: string,
+  urls: readonly string[],
+  options: {
+    budgetMs?: number
+    fetcher?: ImageFetcher | null
+    db?: { rpc: (fn: string, args: object) => PromiseLike<{ error: unknown }> }
+    now?: () => number
+  } = {}
+): Promise<Map<string, PhotoShape | null>> {
+  const found = new Map<string, PhotoShape | null>()
+  const now = options.now ?? Date.now
+  const started = now()
+  const wanted = [...new Set(urls)]
+    .filter(
+      (u) =>
+        (tried.get(`shape:${tenantId}:${u}`) ?? 0) < started - nowThrottleMs
+    )
+    .slice(0, nowLimits.photos)
+  if (!wanted.length) return found
+  try {
+    const db = options.db ?? createServiceClient()
+    if (!db) return found
+    const real = getServerEnvironment().ADAPTER_MODE === 'real'
+    const fetcher =
+      options.fetcher !== undefined
+        ? options.fetcher
+        : real
+          ? liveImageFetcher
+          : null
+    for (const u of wanted) tried.set(`shape:${tenantId}:${u}`, started)
+    const answers: (ShapeAnswer & { url: string })[] = []
+    const all = Promise.allSettled(
+      wanted.map(async (url) => {
+        if (!fetcher) {
+          answers.push({ url, ...sampleShape(url) })
+          return
+        }
+        // The original (never a copy the store shrank), 512 pixels wide.
+        const copy = shapeCopy(url, shapeWidth)
+        const got = await fetcher.fetch(copy.url, {
+          maxBytes: 4_000_000,
+          timeoutMs: nowLimits.fetchMs
+        })
+        if (!got.ok) return
+        answers.push({
+          url,
+          ...shapeFromBytes(copy.url, got.bytes, copy.resizedTo)
+        })
+      })
+    )
+    const left = Math.max(0, (options.budgetMs ?? 3_000) - (now() - started))
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      all,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, left)
+      })
+    ])
+    clearTimeout(timer)
+    const ready = answers.splice(0)
+    if (ready.length) {
+      const { error } = await untyped(db).rpc('record_photo_shapes', {
+        t: tenantId,
+        shapes: ready.map((a) => ({
+          url: a.url,
+          shape: a.shape,
+          reason: a.reason,
+          ...(a.width ? { width: a.width } : {}),
+          ...(a.height ? { height: a.height } : {})
+        }))
+      })
+      if (error)
+        logger.warn('popups.photo_shapes_not_recorded', {
+          code: (error as { code?: string }).code ?? 'record_failed'
+        })
+      for (const a of ready) found.set(a.url, a.shape)
+    }
+    return found
+  } catch (error) {
+    logger.warn('popups.photo_shapes_failed', {
+      error: error instanceof Error ? error.message : 'unknown'
+    })
+    return found
+  }
+}
+
+/**
  * One cheap vision call that orders the clean candidates (thumbnails, at
  * most 5) for this popup's picture. Null without a real vision model, on
  * any failure, or with fewer than two photos: the deterministic order
@@ -321,6 +447,12 @@ export async function freshPhotos<P extends PhotoCandidate>(
   const now = options.now ?? Date.now
   const deadline = now() + (options.budgetMs ?? nowLimits.chooseMs)
   const slot = imageSlotOf(template)
+  // POP-IMG-102: real photo or icon, measured (no AI) beside the checks.
+  const measuring = measureShapesNow(
+    tenantId,
+    photosToMeasure(photos, slot, 'server'),
+    { budgetMs: Math.min(nowLimits.fetchMs + 500, deadline - now()) }
+  )
   // The checks leave time for the ranking call when it may run.
   const answers = await checkPhotosNow(
     tenantId,
@@ -330,9 +462,15 @@ export async function freshPhotos<P extends PhotoCandidate>(
         deadline - now() - (options.rank === false ? 0 : nowLimits.minRankMs)
     }
   )
-  const merged = photos.map((p) =>
-    answers.has(p.url) ? { ...p, check: answers.get(p.url)! } : p
-  )
+  const shapes = await measuring
+  const merged = photos.map((p) => {
+    const withCheck = answers.has(p.url)
+      ? { ...p, check: answers.get(p.url)! }
+      : p
+    return shapes.has(p.url)
+      ? { ...withCheck, shape: shapes.get(p.url)! }
+      : withCheck
+  })
   if (options.rank === false) return { photos: merged, preferred: null }
   const clean = rankPopupPhotos(merged, slot, { used: ctx.used })
     .filter((p) => !!p.check && cleanPhoto(p.check))
@@ -355,4 +493,21 @@ export async function freshPhotos<P extends PhotoCandidate>(
     { budgetMs: left }
   )
   return { photos: merged, preferred }
+}
+
+/**
+ * POP-IMG-102: photos get only the practice check (the fake AI provider,
+ * local and test runs): no real model looks at them.
+ */
+export function practiceVision(env: NodeJS.ProcessEnv = process.env): boolean {
+  const setup = aiSetup('label', env)
+  return setup.ready && setup.provider === 'fake'
+}
+
+/** POP-IMG-102: a vision model is set up to check photos for words. */
+export function visionReady(env: NodeJS.ProcessEnv = process.env): boolean {
+  const setup = aiSetup('label', env)
+  return (
+    setup.ready && setup.provider !== 'fake' && aiTakesPictures('label', env)
+  )
 }
