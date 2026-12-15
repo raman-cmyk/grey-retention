@@ -241,6 +241,60 @@ describe('pollInbox', () => {
     expect(result).toMatchObject({ state: 'done', recorded: 1 })
     expect(updates).toEqual([{ subscription_status: 'subscribed' }])
   })
+  it('tells the source which Observer emails are already stored, so it can skip them (INB-OBS-SKIP)', async () => {
+    const db = database()
+    const tables: string[] = []
+    const from = vi.fn((table: string) => {
+      tables.push(table)
+      if (table === 'inbox_mailboxes')
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: { id: 'box-1' }, error: null })
+            })
+          })
+        }
+      return {
+        select: () => ({
+          eq: () => ({
+            like: () => ({
+              order: () => ({
+                range: async () => ({
+                  data: [
+                    { transport_id: 'observer:email-1' },
+                    { transport_id: 'observer:email-2' }
+                  ],
+                  error: null
+                })
+              })
+            })
+          })
+        })
+      }
+    })
+    let seen: ReadonlySet<string> | undefined
+    const transport: InboundCaptureTransport = {
+      kind: 'gmail_imap',
+      mailbox: 'gmail',
+      synthetic: false,
+      base: { local: 'capture', domain: 'gmail.com' },
+      open: async () => ({
+        list: async (cursor) => {
+          seen = cursor.known
+          return { uidValidity: 11, messages: [], scannedThrough: 3 }
+        },
+        fetchRaw: async () => new Uint8Array(),
+        markProcessed: async () => {},
+        close: async () => {}
+      })
+    }
+    expect(
+      await pollInbox({ ...db, from } as unknown as Db, transport)
+    ).toMatchObject({ state: 'done' })
+    expect([...(seen ?? [])]).toEqual(['observer:email-1', 'observer:email-2'])
+    expect(tables).toEqual(['inbox_mailboxes', 'inbox_messages'])
+  })
+
   it('advances selected-source gaps without downloading missing originals', async () => {
     const db = database(),
       raw = vi.fn()
