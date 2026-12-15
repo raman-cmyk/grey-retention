@@ -1,23 +1,21 @@
-import { BrandMark } from '@/components/brand/brand-mark'
+import { SitePage } from '@/components/site/site-chrome'
 
+/**
+ * The public Privacy and Terms pages (PRIVACY-PUBLISH), in the website's
+ * look (SITE-002): the top bar, the policy on one white card, the footer.
+ */
 export default function AuthLayout({
   children
 }: {
   children: React.ReactNode
 }) {
   return (
-    <main className="flex min-h-screen flex-col bg-[var(--surface)] text-[var(--text)]">
-      <header className="px-6 py-6 sm:px-10">
-        <BrandMark />
-      </header>
-      <section className="mx-auto my-auto w-full max-w-xl px-6 py-10 sm:py-16">
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] p-6 sm:p-10">
+    <SitePage>
+      <main className="mx-auto w-full max-w-[820px] flex-1 px-[var(--space-4)] pt-[var(--space-10)]">
+        <div className="rounded-[var(--radius-xl)] bg-[var(--white)] p-[var(--space-10)] max-sm:p-[var(--space-6)]">
           {children}
         </div>
-      </section>
-      <p className="px-6 pb-6 text-center text-xs text-[var(--text-faint)]">
-        Your brand. Your next email. One step at a time.
-      </p>
-    </main>
+      </main>
+    </SitePage>
   )
 }

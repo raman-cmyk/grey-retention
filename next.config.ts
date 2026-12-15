@@ -111,7 +111,12 @@ export const marketingPages: [source: string, destination: string][] = [
   ['/about', '/about.html'],
   ['/contact', '/contact.html'],
   ['/demo', '/demo.html'],
-  ['/changelog', '/changelog.html']
+  ['/changelog', '/changelog.html'],
+  // SITE-002: the planned-maintenance page, email settings and the
+  // previews of the account emails.
+  ['/maintenance', '/maintenance.html'],
+  ['/preferences', '/preferences.html'],
+  ['/email-previews', '/email-previews.html']
 ]
 
 const nextConfig: NextConfig = {

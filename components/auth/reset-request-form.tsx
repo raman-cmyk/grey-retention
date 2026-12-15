@@ -5,6 +5,7 @@ import { Button } from '@/components/gros/button'
 import { Field } from '@/components/gros/input'
 import { initialAuthActionState } from '@/features/auth/domain/types'
 import { requestPasswordReset } from '@/features/auth/presentation/actions'
+import { SentNotice } from '@/components/site/sent-notice'
 import { AuthFeedback } from './auth-feedback'
 
 /** Ask for a reset link (UI-AUTH): the account email and one button. */
@@ -13,6 +14,9 @@ export function ResetRequestForm() {
     requestPasswordReset,
     initialAuthActionState
   )
+  // SITE-002: once the email is on its way, say so in place of the form.
+  if (state.status === 'success' && state.message)
+    return <SentNotice title="Check your inbox" message={state.message} />
   return (
     <form
       action={action}

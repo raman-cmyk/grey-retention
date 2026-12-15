@@ -1,16 +1,26 @@
-import { accountSteps, AuthTitle } from '@/components/auth/auth-feedback'
+import { AuthTitle } from '@/components/auth/auth-feedback'
 import { SignupForm } from '@/components/auth/signup-form'
-import { FocusShell, StepCards } from '@/components/gros/steps'
+import {
+  SiteAuthSplit,
+  SiteLead,
+  SiteSwitch
+} from '@/components/site/site-auth'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = { title: 'Create your account' }
 
-/** Create an account (UI-AUTH): the first of the two steps in. */
+/** Create an account (UI-AUTH), in the website's look (SITE-002). */
 export default function SignupPage() {
   return (
-    <FocusShell panel={<StepCards steps={accountSteps} current={0} />}>
-      <AuthTitle text="Create account" />
+    <SiteAuthSplit>
+      <AuthTitle text="Create account" highlightLast />
+      <SiteLead>Three fields. Then you connect Klaviyo</SiteLead>
       <SignupForm />
-    </FocusShell>
+      <SiteSwitch
+        question="Already have an account?"
+        href="/login"
+        label="Log in"
+      />
+    </SiteAuthSplit>
   )
 }

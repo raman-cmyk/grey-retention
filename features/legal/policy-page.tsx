@@ -7,19 +7,17 @@ export function PolicyPage({ draft }: { draft: PolicyDraft }) {
       {draft.draftNotice && (
         <p
           role="note"
-          className="mb-6 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 text-sm leading-6 text-[var(--text)]"
+          className="type-body mb-6 rounded-[var(--radius-md)] bg-[var(--lime-soft)] p-4 text-[var(--ink)]"
         >
           {draft.draftNotice}
         </p>
       )}
-      <h1 className="tracking-display font-[family-name:var(--font-display)] text-3xl leading-tight font-normal">
-        {draft.title}
-      </h1>
+      <h1 className="type-title">{draft.title}</h1>
       {draft.sections.map((s) => (
         <section key={s.heading} className="mt-8">
-          <h2 className="text-lg font-semibold">{s.heading}</h2>
+          <h2 className="type-heading">{s.heading}</h2>
           {s.paragraphs.map((p, i) => (
-            <p key={i} className="mt-3 text-sm leading-6 text-[var(--text)]">
+            <p key={i} className="type-body mt-3 text-[var(--ink-soft)]">
               {p}
             </p>
           ))}

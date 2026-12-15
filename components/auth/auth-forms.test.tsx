@@ -105,6 +105,10 @@ describe('Account forms (UI-AUTH)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Check your email to confirm access.'
     )
+    // SITE-002: the form gives way to the notice, and focus moves to it.
+    const heading = screen.getByRole('heading', { name: 'Check your email' })
+    expect(heading).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull()
     const form = actions.signUp.mock.calls[0][1] as FormData
     expect(form.get('email')).toBe('sam@cedarlane.example')
   })
@@ -121,6 +125,10 @@ describe('Account forms (UI-AUTH)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'a reset link is on its way'
     )
+    expect(
+      screen.getByRole('heading', { name: 'Check your inbox' })
+    ).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Send reset link' })).toBeNull()
   })
 
   it('sets a new password with its confirmation', async () => {
