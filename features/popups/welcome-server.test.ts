@@ -15,6 +15,7 @@ vi.mock('@/lib/supabase/service', () => ({
 }))
 import { KlaviyoError } from '@/lib/providers/klaviyo/client'
 import {
+  checkWelcomeFlow,
   ensureWelcomeFlow,
   forgetWelcomeReads,
   readWelcome,
@@ -296,5 +297,91 @@ describe('the welcome flow in Klaviyo (POP-AUTO-102)', () => {
       error:
         'Klaviyo has not confirmed the welcome email is on. Check it in Klaviyo.'
     })
+  })
+})
+
+describe('the monitor’s check of GROS’s welcome email (POP-AUTO-104)', () => {
+  it('reads only GROS’s own live flow, and records it off when Klaviyo says so', async () => {
+    const c = client({
+      get: vi.fn(async () => ({ data: { attributes: { status: 'draft' } } }))
+    })
+    mocks.live.mockResolvedValue({ client: c })
+    const { db, rpc } = database([
+      { code: 'WELCOME20', flow_id: 'Flw1', state: 'live' }
+    ])
+    expect(await checkWelcomeFlow(db, tenantId, 'LstNews', 'WELCOME20')).toBe(
+      'off'
+    )
+    expect(c.get).toHaveBeenCalledWith(
+      '/api/flows/Flw1?fields[flow]=status,archived',
+      'flows:read'
+    )
+    expect(rpc).toHaveBeenCalledWith('mark_popup_welcome_flow', {
+      t: tenantId,
+      list: 'LstNews',
+      code: 'WELCOME20',
+      flow: 'Flw1',
+      state: 'off'
+    })
+    // Nothing of GROS's live: no Klaviyo call.
+    c.get.mockClear()
+    expect(
+      await checkWelcomeFlow(
+        database([{ code: 'WELCOME20', flow_id: 'Flw1', state: 'draft' }]).db,
+        tenantId,
+        'LstNews',
+        'WELCOME20'
+      )
+    ).toBe('none')
+    expect(c.get).not.toHaveBeenCalled()
+  })
+
+  it('a deleted flow is off; Klaviyo not answering is unknown (nothing changes)', async () => {
+    const deleted = client({
+      get: vi.fn(async () => {
+        throw new KlaviyoError('rejected', {
+          endpoint: '/api/flows',
+          status: 404
+        })
+      })
+    })
+    mocks.live.mockResolvedValue({ client: deleted })
+    const row = { code: 'WELCOME20', flow_id: 'Flw1', state: 'live' }
+    expect(
+      await checkWelcomeFlow(
+        database([row]).db,
+        tenantId,
+        'LstNews',
+        'WELCOME20'
+      )
+    ).toBe('off')
+    const down = client({
+      get: vi.fn(async () => {
+        throw new KlaviyoError('unavailable', { endpoint: '/api/flows' })
+      })
+    })
+    mocks.live.mockResolvedValue({ client: down })
+    const quiet = database([row])
+    expect(
+      await checkWelcomeFlow(quiet.db, tenantId, 'LstNews', 'WELCOME20')
+    ).toBe('unknown')
+    expect(quiet.rpc).not.toHaveBeenCalled()
+  })
+
+  it('a flow the owner turned on again in Klaviyo is live again', async () => {
+    const c = client({
+      get: vi.fn(async () => ({ data: { attributes: { status: 'live' } } }))
+    })
+    mocks.live.mockResolvedValue({ client: c })
+    const { db, rpc } = database([
+      { code: 'WELCOME20', flow_id: 'Flw1', state: 'off' }
+    ])
+    expect(await checkWelcomeFlow(db, tenantId, 'LstNews', 'WELCOME20')).toBe(
+      'live'
+    )
+    expect(rpc).toHaveBeenCalledWith(
+      'mark_popup_welcome_flow',
+      expect.objectContaining({ state: 'live' })
+    )
   })
 })

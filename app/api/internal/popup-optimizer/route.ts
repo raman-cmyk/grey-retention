@@ -4,7 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { runPopupOptimizer } from '@/features/popups/optimizer'
 import { challengerWriter } from '@/features/popups/optimizer-ai'
 import { runPopupMonitor } from '@/features/popups/monitor'
-import { readWelcome } from '@/features/popups/welcome-server'
+import { checkWelcomeFlow } from '@/features/popups/welcome-server'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   const started = Date.now()
   const monitor = await runPopupMonitor(client, {
     deadline: started + monitorMs,
-    welcome: readWelcome
+    welcome: checkWelcomeFlow
   })
   const popups = await runPopupOptimizer(client, {
     deadline: started + budgetMs,

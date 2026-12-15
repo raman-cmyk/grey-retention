@@ -361,8 +361,27 @@ export async function approvedCodes(
   db: Db,
   tenantId: string
 ): Promise<{ codes: ApprovedCode[]; maxDiscountPercent: number | null }> {
+  return (
+    (await approvedCodesOrNull(db, tenantId)) ?? {
+      codes: [],
+      maxDiscountPercent: null
+    }
+  )
+}
+
+/**
+ * The approved codes, or null when they could not be read (POP-AUTO-104:
+ * the monitor never takes "could not read" for "no longer approved").
+ */
+export async function approvedCodesOrNull(
+  db: Db,
+  tenantId: string
+): Promise<{
+  codes: ApprovedCode[]
+  maxDiscountPercent: number | null
+} | null> {
   const managed = await new SupabaseOfferSource(db).managed(tenantId)
-  if (!managed) return { codes: [], maxDiscountPercent: null }
+  if (!managed) return null
   const { maxDiscountPercent } = discountCap(managed)
   return {
     maxDiscountPercent,

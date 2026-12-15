@@ -1,4 +1,5 @@
 import 'server-only'
+import { createServiceClient } from '@/lib/supabase/service'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { klaviyoMode, revisionOk } from '@/features/connections/live-klaviyo'
@@ -131,7 +132,11 @@ export async function liveKlaviyoClient(
     connection.data.mode !== 'live'
   )
     return { error: 'Klaviyo is not connected live.' }
-  const key = await db.rpc('klaviyo_api_key', { t: tenantId })
+  // The key is readable only by the server's own role (it is never sent to
+  // a browser); the member's own client checked the connection above.
+  const key = await (createServiceClient() ?? db).rpc('klaviyo_api_key', {
+    t: tenantId
+  })
   if (key.error) return { error: 'Your Klaviyo key could not be read.' }
   if (!key.data) return { error: 'No Klaviyo key is stored.' }
   return {
