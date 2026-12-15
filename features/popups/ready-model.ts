@@ -9,6 +9,7 @@ import {
   readBrandPopup,
   readPopupAlerts,
   readPopupTests,
+  storeImages,
   untyped,
   type PopupStatus
 } from './data'
@@ -20,6 +21,13 @@ import { autoFill, readyChecklist, type ReadyItem } from './ready'
 import { embedSnippet, installSteps, readStoreEmbed } from './store-embed'
 import { welcomeSendsCode, withDelivery } from './welcome-email'
 import { readWelcome } from './welcome-server'
+import { freshPhotos } from './photo-now'
+import {
+  imageSlotOf,
+  photoAlternatives,
+  photosToCheckNow,
+  uncheckedImage
+} from './photo-pick'
 
 /**
  * The automatic checks fetch the popup's photo, logo, fonts and privacy
@@ -106,6 +114,15 @@ export type ReadyView = {
   canEdit: boolean
   /** Only the owner turns on the welcome email. */
   isOwner: boolean
+  /**
+   * POP-IMG-101: the popup's picture and the best other ones the owner can
+   * switch to with one tap (clean ones; unchecked only while none is).
+   */
+  photo: {
+    current: string | null
+    checked: boolean
+    alternatives: { url: string; checked: boolean }[]
+  }
 }
 
 export async function readyPage(
@@ -117,7 +134,7 @@ export async function readyPage(
   const found = await readBrandPopup(client, context.tenantId, id)
   if (!found?.version) return null
   const { popup, version } = found
-  const [inputs, offers, others] = await Promise.all([
+  const [brand, offers, others, used] = await Promise.all([
     readBrandInputs(client, context.tenantId, context),
     approvedCodes(client, context.tenantId),
     untyped(client)
@@ -126,8 +143,31 @@ export async function readyPage(
       .eq('tenant_id', context.tenantId)
       .eq('status', 'published')
       .neq('id', popup.id)
-      .limit(1)
+      .limit(1),
+    storeImages(client, context.tenantId, popup.id)
   ])
+  const canEdit =
+    context.tenantRole === 'owner' || context.tenantRole === 'admin'
+  // POP-IMG-101: for an owner or admin, the popup's top unchecked candidate
+  // photos are checked now (only while some are due: a checked photo is
+  // never checked again), so the picture and its alternatives are checked
+  // ones. No ranking call here (that runs once, when the style is chosen).
+  const slot = imageSlotOf(version.compiled)
+  const due = canEdit ? photosToCheckNow(brand.photos, slot) : []
+  const inputs = due.length
+    ? {
+        ...brand,
+        photos: (
+          await freshPhotos(
+            context.tenantId,
+            brand.photos,
+            version.compiled,
+            { brandName: brand.brandName, colors: brand.colors, used },
+            { rank: false }
+          )
+        ).photos
+      }
+    : brand
   const input = {
     popupId: popup.id,
     template: version.compiled,
@@ -139,15 +179,14 @@ export async function readyPage(
     listsError: inputs.listsError,
     domain: inputs.domain,
     privacyUrl: inputs.privacyUrl,
-    photos: inputs.photos
+    photos: inputs.photos,
+    usedImages: [...used]
   }
   const fill = autoFill(input)
   const content = fill.content
   // The automatic checks (remembered briefly) and the welcome email
   // (POP-AUTO-102), read now. Opening the page writes nothing: the store's
   // embed line is made at Go live (or by Install), and only read here.
-  const canEdit =
-    context.tenantRole === 'owner' || context.tenantRole === 'admin'
   const [checks, welcome, embed, origin, tests, alerts] = await Promise.all([
     cachedPreflight(popup.id, content),
     sendsCodeByEmail(content) &&
@@ -239,6 +278,16 @@ export async function readyPage(
           : null
     },
     canEdit,
-    isOwner: context.tenantRole === 'owner'
+    isOwner: context.tenantRole === 'owner',
+    photo: {
+      current: content.values.image || null,
+      checked: !!content.values.image && !uncheckedImage(content),
+      alternatives: photoAlternatives(
+        inputs.photos,
+        slot,
+        content.values.image,
+        { used }
+      )
+    }
   }
 }

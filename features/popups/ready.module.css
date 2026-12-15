@@ -322,3 +322,69 @@
   border-radius: 10px;
   background: var(--white);
 }
+
+.photo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.photo h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.photoNow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.photoNow img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.photoChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.photoChoices button {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--white);
+  cursor: pointer;
+}
+.photoChoices button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.photoChoices img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+}
+.photoLink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.photoLink label {
+  flex-basis: 100%;
+}
+.photoLink input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}

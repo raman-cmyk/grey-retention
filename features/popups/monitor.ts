@@ -5,11 +5,13 @@ import { parseContent, sendsCodeByEmail, type PopupContent } from './content'
 import {
   approvedCodesOrNull,
   listLivePopups,
+  readPhotoCandidates,
   readWorkerPopup,
   untyped,
   type WorkerPopup
 } from './data'
 import type { Db } from './lists'
+import { imageSlotOf, refreshPhoto, uncheckedImage } from './photo-pick'
 import type { WelcomeCheck } from './welcome-server'
 
 /**
@@ -270,6 +272,63 @@ export async function runPopupMonitor(
 }
 
 /** One live popup: read, plan, act, then tell (only what was done). */
+/**
+ * POP-IMG-101: a live popup shows GROS's unchecked fallback photo and a
+ * check has since found words on it: the next usable photo goes live in
+ * its place (`swap_popup_photo`: only the picture changes, only while the
+ * popup is live as saved, never the owner's own photo). True when swapped.
+ */
+async function swapBadPhoto(
+  db: Db,
+  found: WorkerPopup,
+  result: MonitorResult
+): Promise<boolean> {
+  const { popup, version } = found
+  if (!version || popup.revision !== popup.published_revision) return false
+  const raw = (popup.content ?? {}) as Record<string, unknown>
+  const content = parseContent(raw).content
+  if (!uncheckedImage(content) || content.sources.image !== 'photo_library')
+    return false
+  let photos
+  try {
+    photos = await readPhotoCandidates(db, popup.tenant_id)
+  } catch {
+    return false
+  }
+  const next = refreshPhoto(content, photos, imageSlotOf(version.compiled))
+  if (next.values.image === content.values.image) return false
+  // Only the picture's own keys change in the stored content.
+  const values = { ...(raw.values as Record<string, unknown>) }
+  values.image = next.values.image
+  const sources = { ...(raw.sources as Record<string, unknown>) }
+  sources.image = 'photo_library'
+  const changed: Record<string, unknown> = { ...raw, values, sources }
+  delete changed.imageFocus
+  delete changed.imageUnchecked
+  if (next.imageFocus) changed.imageFocus = next.imageFocus
+  if (next.imageUnchecked) changed.imageUnchecked = next.imageUnchecked
+  const shown = (popup.published_payload as Payload | null)?.success?.showCode
+  const payload = publishPayload(
+    version.compiled,
+    typeof shown === 'boolean'
+      ? { ...next, success: { showCode: shown } }
+      : next,
+    await brandName(db, popup.tenant_id)
+  )
+  const swapped = await untyped(db).rpc('swap_popup_photo', {
+    t: popup.tenant_id,
+    popup: popup.id,
+    expected: popup.published_revision,
+    content: changed,
+    payload
+  })
+  if (swapped.error)
+    logger.warn('popups.photo_swap_refused', { code: swapped.error.code })
+  if (swapped.data !== true) return false
+  result.actions++
+  return true
+}
+
 async function checkOne(
   db: Db,
   entry: { id: string; tenant: string },
@@ -287,6 +346,9 @@ async function checkOne(
   const version = found?.version
   if (!popup || popup.status !== 'published' || !version) return
   result.checked++
+  // POP-IMG-101: GROS's unchecked fallback photo that a check found words
+  // on is swapped for the next one (a new live version, same terms).
+  if (await swapBadPhoto(db, found!, result)) return
   const signals = await untyped(db).rpc('popup_monitor_signals', {
     t: popup.tenant_id,
     popup: popup.id

@@ -31,6 +31,7 @@ import {
   approvedCodes,
   readBrandInputs,
   readBrandPopup,
+  storeImages,
   readPublishedTemplate,
   readTemplate,
   untyped
@@ -38,6 +39,7 @@ import {
 import { templateReference } from './reference'
 import { autoName, popupKind } from './autosetup'
 import { ensureSignupList } from './go-live-server'
+import { freshPhotos } from './photo-now'
 import { preflight } from './preflight-server'
 import { preflightStops } from './ready'
 import { ensureStoreEmbed, readStoreEmbed } from './store-embed'
@@ -51,7 +53,9 @@ import {
 import { sendsCodeByEmail } from './content'
 import { autoFill } from './ready'
 import { hasErrors, type Issue } from './issues'
-import { slotLabels, type SlotKey } from './slots'
+import { safeImageUrl, slotLabels, type SlotKey } from './slots'
+import { cleanPhoto, photoFocus } from './photo-check'
+import { knownBadPhoto, withPhoto } from './photo-pick'
 
 /**
  * POP-001: every change to the popup library. Admin actions require a
@@ -359,13 +363,28 @@ export async function chooseStyle(
       error:
         'This popup design changed. Reload the library and choose it again.'
     }
-  const inputs = await readBrandInputs(db, context.tenantId, context)
+  const [brand, usedImages] = await Promise.all([
+    readBrandInputs(db, context.tenantId, context),
+    storeImages(db, context.tenantId)
+  ])
+  // POP-IMG-101: the popup's top candidate photos are checked now (and
+  // ranked for this style's picture when a vision model is set up), so it
+  // gets a checked clean photo at once; otherwise a safe fallback.
+  const fresh = await freshPhotos(
+    context.tenantId,
+    brand.photos,
+    chosen.version.compiled,
+    { brandName: brand.brandName, colors: brand.colors, used: usedImages }
+  )
+  const inputs = { ...brand, photos: fresh.photos }
   // POP-AUTO-101: GROS sets everything up: the best approved code within
   // the max discount, the main sign-up list, the website, the privacy link
   // and consent, and a name the owner recognises.
   const { content } = generateContent(chosen.version.compiled, inputs, {
     askFirst: asksFirst(chosen.template),
-    codeChoice: 'best'
+    codeChoice: 'best',
+    usedImages: [...usedImages],
+    ...(fresh.preferred ? { preferredImages: fresh.preferred } : {})
   })
   const { data, error } = await untyped(db).rpc(
     'create_brand_popup_from_version',
@@ -839,6 +858,84 @@ export async function goLivePopup(input: {
           ? 'Live.'
           : 'Live. Add the line below to your store so visitors see it.') +
       oldEmail
+  }
+}
+
+const photoInput = z.object({
+  id: z.uuid(),
+  expected: z.number().int().min(1),
+  url: z.string().trim().min(1).max(600)
+})
+
+/**
+ * POP-IMG-101: "Change photo" on the Ready screen: one tap on another
+ * library photo, or a pasted public image link. Never a library photo
+ * whose check found words. The owner's pick is his own (GROS never swaps
+ * it); a library photo not checked yet is shown whole until it is.
+ */
+export async function choosePopupPhoto(input: {
+  id: string
+  expected: number
+  url: string
+}): Promise<ActionAnswer> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  const valid = photoInput.safeParse(input)
+  if (!valid.success) return { error: 'Reload the page and try again.' }
+  const { context, db } = session
+  const { id, expected, url } = valid.data
+  const found = await readBrandPopup(db, context.tenantId, id)
+  if (!found?.version)
+    return { error: 'This popup could not be read. Reload the page.' }
+  const { popup } = found
+  if (popup.status === 'archived')
+    return { error: 'Restore this popup before changing it.' }
+  if (popup.revision !== expected)
+    return { error: 'This popup changed since you opened it. Reload the page.' }
+  const safe = safeImageUrl(url)
+  if (!safe) return { error: 'Use a public https image link.' }
+  const brand = await readBrandInputs(db, context.tenantId, context, {
+    lists: false,
+    privacy: false
+  })
+  const own = brand.photos.find((p) => p.url === safe)
+  if (own && knownBadPhoto(own))
+    return { error: 'This photo has words or badges on it. Choose another.' }
+  const checked = !!own?.check && cleanPhoto(own.check)
+  const content = own
+    ? withPhoto(
+        popup.content,
+        {
+          url: safe,
+          checked,
+          focus: checked ? photoFocus(own.check) : null
+        },
+        'owner'
+      )
+    : withPhoto(
+        popup.content,
+        { url: safe, checked: true, focus: null },
+        'owner'
+      )
+  const saved = await untyped(db).rpc('save_brand_popup', {
+    t: context.tenantId,
+    popup: popup.id,
+    expected,
+    name: popup.name,
+    content,
+    version: null
+  })
+  if (saved.error)
+    return {
+      error: explain(saved.error, 'The photo could not be changed. Try again.')
+    }
+  revalidatePath(`/popups/${popup.id}`)
+  revalidatePath(`/popups/${popup.id}/ready`)
+  return {
+    message:
+      popup.status === 'published'
+        ? 'Photo changed. Choose “Update live popup” to show it on your store.'
+        : 'Photo changed.'
   }
 }
 
