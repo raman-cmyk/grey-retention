@@ -41,7 +41,7 @@ const escape = (s: string) =>
         c
       ]!
   )
-const tags = new Set([
+export const replicaTags = new Set([
   'table',
   'thead',
   'tbody',
@@ -73,7 +73,7 @@ const tags = new Set([
   'ol',
   'li'
 ])
-const attrs = new Set([
+export const replicaAttrs = new Set([
   'style',
   'href',
   'src',
@@ -92,7 +92,7 @@ const attrs = new Set([
   'bgcolor',
   'title'
 ])
-const properties =
+export const replicaCssProperty =
   /^(?:color|background-color|font-(?:family|size|weight|style)|line-height|letter-spacing|text-(?:align|decoration|transform)|(?:padding|margin)(?:-(?:top|right|bottom|left))?|(?:(?:max|min)-)?(?:width|height)|border(?:-(?:top|right|bottom|left))?(?:-(?:width|style|color))?|border-radius|border-collapse|border-spacing|vertical-align|display|overflow|box-sizing|object-fit|object-position|white-space|word-break)$/
 
 const https = (value: string) => {
@@ -116,7 +116,34 @@ export function replicaAssets(store: ReplicaStore) {
     ].filter((v): v is string => !!v && https(v))
   )
 }
-function fragmentIssues(html: string, store: ReplicaStore) {
+/** The brand palette's colours, white and black (lower-case #rrggbb). */
+export function replicaPalette(brand: ReplicaStore['brand']) {
+  return [
+    ...new Set(
+      [
+        brand.ink,
+        brand.background,
+        brand.accent,
+        brand.dark,
+        '#ffffff',
+        '#000000'
+      ].map((v) => safeColor(v, '#000000'))
+    )
+  ]
+}
+
+/** A colour a section may use: the palette or a neutral grey. */
+export function replicaColourCheck(brand: ReplicaStore['brand']) {
+  const palette = new Set(replicaPalette(brand))
+  return (value: string) => {
+    const hex =
+      value.length === 4 ? safeColor(value, '#000000') : value.toLowerCase()
+    return palette.has(hex) || /^#([0-9a-f]{2})\1\1$/i.test(hex)
+  }
+}
+
+/** Every check one section's HTML must pass (exported for Designer v2). */
+export function fragmentIssues(html: string, store: ReplicaStore) {
   const issues: string[] = []
   const add = (message: string) => {
     if (!issues.includes(message)) issues.push(message)
@@ -125,21 +152,7 @@ function fragmentIssues(html: string, store: ReplicaStore) {
   const ownLinks = new Set(
     [store.brand.site, ...store.products.map((p) => p.url)].filter(https)
   )
-  const palette = new Set(
-    [
-      store.brand.ink,
-      store.brand.background,
-      store.brand.accent,
-      store.brand.dark,
-      '#ffffff',
-      '#000000'
-    ].map((v) => safeColor(v, '#000000'))
-  )
-  const colourOk = (value: string) => {
-    const hex =
-      value.length === 4 ? safeColor(value, '#000000') : value.toLowerCase()
-    return palette.has(hex) || /^#([0-9a-f]{2})\1\1$/i.test(hex)
-  }
+  const colourOk = replicaColourCheck(store.brand)
   const walk = (node: T.ParentNode | T.ChildNode, depth = 0) => {
     if (depth > 60) {
       add('Simplify markup nested more than 60 levels.')
@@ -149,14 +162,14 @@ function fragmentIssues(html: string, store: ReplicaStore) {
       add('Remove HTML comments and conditional markup.')
     if ('tagName' in node) {
       if (
-        !tags.has(node.tagName) ||
+        !replicaTags.has(node.tagName) ||
         node.namespaceURI !== 'http://www.w3.org/1999/xhtml'
       )
         add(
           'Use only email-safe HTML fragments; remove active or document-level elements.'
         )
       for (const a of node.attrs) {
-        if (a.namespace || !attrs.has(a.name))
+        if (a.namespace || !replicaAttrs.has(a.name))
           add('Remove unsupported HTML attributes and event handlers.')
         if (
           a.name === 'src' &&
@@ -186,7 +199,7 @@ function fragmentIssues(html: string, store: ReplicaStore) {
             const split = declaration.indexOf(':')
             const key = declaration.slice(0, split).trim().toLowerCase()
             const value = declaration.slice(split + 1).trim()
-            if (split < 1 || !properties.test(key))
+            if (split < 1 || !replicaCssProperty.test(key))
               add(
                 'Remove unsupported CSS properties; keep email-safe layout styles.'
               )
@@ -214,7 +227,8 @@ function fragmentIssues(html: string, store: ReplicaStore) {
                   'Georgia',
                   'Verdana',
                   'Tahoma',
-                  'Times New Roman'
+                  'Times New Roman',
+                  'Times'
                 ].map((s) => s.toLowerCase())
               )
               if (families.some((f) => !allowed.has(f)))

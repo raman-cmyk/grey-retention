@@ -401,6 +401,17 @@ export function isBlockType(value: unknown): value is BlockType {
   return typeof value === 'string' && Object.hasOwn(definitions, value)
 }
 
+/**
+ * DES-V2-001: one block type's content as JSON Schema, so a designer that
+ * picks a tested block knows exactly which fields to fill.
+ */
+export function blockContentJsonSchema(type: BlockType) {
+  return z.toJSONSchema(definitions[type].content.strict(), {
+    io: 'input',
+    unrepresentable: 'any'
+  })
+}
+
 /** Validates one block's content; the assembly step must pass this. */
 export function parseBlock(
   type: BlockType,

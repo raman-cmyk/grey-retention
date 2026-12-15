@@ -48,4 +48,36 @@ describe('design inspector', () => {
       })
     ).toEqual(tiles)
   })
+
+  it('compares side by side when the reference is given (DES-V2-001)', () => {
+    const tiles = [{ mediaType: 'image/jpeg' as const, base64: 'dGlsZQ==' }]
+    const reference = { mediaType: 'image/jpeg' as const, base64: 'cmVm' }
+    const input = {
+      tiles,
+      reference,
+      slices: [],
+      sections: [],
+      photos: [],
+      brand: 'b'
+    }
+    expect(designInspectorAgent.images!(input)).toEqual([reference, ...tiles])
+    expect(
+      JSON.parse(designInspectorAgent.task(input) as string)
+    ).toMatchObject({
+      reference: true
+    })
+    const issues = inspectionIssues({
+      verdict: 'fix',
+      problems: [
+        {
+          section: 3,
+          area: 'reference_mismatch',
+          problem: 'The three-column comparison became one plain block.',
+          fix: 'Rebuild the three columns.'
+        }
+      ]
+    })
+    expect(issues[0]).toContain('(reference mismatch)')
+    expect(replicaRepairNeedsVisuals(issues)).toBe(true)
+  })
 })

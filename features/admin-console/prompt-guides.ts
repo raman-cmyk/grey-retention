@@ -179,13 +179,40 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/email-replica/agent.ts',
     'features/email-replica/run.ts'
   ),
+  'reference-design-planner': guide(
+    'Designer v2 (DES-V2-001), the first step of every Use this design campaign build from a library reference with measured sections (unless REFERENCE_DESIGNER=v1).',
+    [
+      'The full reference screenshot and a contact sheet of up to 15 of the brand’s own photos labelled with their ids',
+      'Each reference section’s structural blueprint and measured box',
+      'Own-brand identity, catalog, every tagged photo, facts, fonts, tokens, owner examples, approved offers and the 19 tested blocks (no footer)'
+    ],
+    'Subject, preview, one shared look (heading and body size, button style, corners) and one plan entry per section: purpose, block or custom, the block type, what it says, what replaces something the brand lacks (swap), photo ids, product ids and background colour. Code fits the plan to the reference (one entry per section, in order), drops unknown photos and products and maps colours to the palette.',
+    'Uses the Reference design model and thinking level from the AI page (Design models) and the design’s own allowance ($3 by default). The contact sheet is drawn by the browser from the brand’s photos; if it cannot be drawn the planner chooses from the tags. A plan interrupted mid-call is never repeated.',
+    'features/email-replica/designer/agents.ts',
+    'features/email-replica/designer/run.ts',
+    'features/email-replica/designer/sheet.ts'
+  ),
+  'reference-section-builder': guide(
+    'Designer v2 (DES-V2-001), after the plan: once per section, up to four sections at the same time per worker step.',
+    [
+      'The section’s plan entry, the shared look and the sections above and below',
+      'Only this section’s part of the reference screenshot, its blueprint and measured box',
+      'The section’s chosen photos and products (with their cut-outs), brand identity, facts, offers, and the tested block’s content schema when the plan picked a block'
+    ],
+    'Either the tested block’s content as JSON (drawn by the block’s own code and adapted to the designer’s email rules) or the section’s HTML fragment, plus one honest limitation.',
+    'Uses the Reference design model from the AI page at no more than medium thinking (the plan did the hard thinking), on the design’s allowance. Each section gets its share of the email’s HTML. An unusable answer (empty, wrong shape, too long, or block content that does not fit the block) is rebuilt once with the reason; a second refusal stops the design and keeps the finished sections for the owner’s retry. An email that comes out too long sends its longest sections back once to be shorter. When every section is built, the email gets exactly the same code checks, one correction and phone inspection as before. A section call whose result is unknown is never repeated.',
+    'features/email-replica/designer/agents.ts',
+    'features/email-replica/designer/run.ts',
+    'features/email-replica/designer/block-section.ts',
+    'features/email-replica/campaign-worker.ts'
+  ),
   'reference-design-inspector': guide(
     'After a reference design is rendered, once per attempt: the finished phone version (375 px) is looked at like a customer would.',
     [
       'The phone render cut into up to seven slices, with where each slice and section is on the page',
       'Each section’s purpose and the photos placed, with their tags'
     ],
-    'Pass, or up to eight problems (cut-off text, cropped photo, wrong photo, stretched photo, legibility, layout, brand), each with its section and a fix. Problems on the first attempt go to the one correction pass; problems left after it are shown with the design.',
+    'Pass, or up to eight problems (cut-off text, cropped photo, wrong photo, stretched photo, legibility, layout, brand, and, compared side by side with the reference screenshot, a section that lost its design), each with its section and a fix. Problems on the first attempt go to the one correction pass; problems left after it are shown with the design.',
     'Uses the design’s own AI allowance (the admin’s design allowance, $3 by default) and the model chosen for the design inspector on the AI page (Gemini 4 Hydrogen at medium thinking by default). Only the phone version is inspected, at the owner’s request. An inspection interrupted mid-call is never repeated. Geometry checks in code still run on desktop and phone.',
     'features/email-replica/inspector.ts',
     'features/email-replica/inspect-run.ts',
