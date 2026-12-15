@@ -58,7 +58,8 @@ describe('POP-001 the popup rows', () => {
       />
     )
     const card = screen.getByRole('link', { name: /Welcome popup/ })
-    expect(card).toHaveAttribute('href', '/popups/saved-popup')
+    // A popup opens on its Ready to go live page (POP-AUTO-101).
+    expect(card).toHaveAttribute('href', '/popups/saved-popup/ready')
     expect(card).not.toHaveTextContent(/views|sign-ups|rate/)
   })
 

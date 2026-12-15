@@ -9,6 +9,7 @@ import {
   type BrandInputs
 } from './brand-values'
 import { libraryPreview } from './library-preview'
+import { bestFor, popupKind, recommendedStyle } from './autosetup'
 import { cleanPhotos, photoFocus } from './photo-check'
 import { readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
@@ -119,8 +120,22 @@ export async function popupsPage(context: ClientRequestContext) {
       }
     })
   )
+  // POP-AUTO-101: one line each on what a style is best for, and one
+  // style recommended by a simple rule (a discount code → the card game).
+  const kinds = new Map(
+    gallery.map(({ template, version }) => [
+      template.id,
+      popupKind(template, version.compiled)
+    ])
+  )
+  const recommended = recommendedStyle(
+    [...kinds].map(([id, kind]) => ({ id, kind })),
+    (brand?.codes.length ?? 0) > 0
+  )
   const items: GalleryItem[] = gallery.map(({ template, version }) => ({
     id: template.id,
+    bestFor: bestFor[kinds.get(template.id)!],
+    recommended: template.id === recommended,
     version: version.version,
     title: template.title,
     description: template.description,

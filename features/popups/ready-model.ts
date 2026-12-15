@@ -1,0 +1,127 @@
+import 'server-only'
+import type { ClientRequestContext } from '@/features/auth/domain/types'
+import { createClient } from '@/lib/supabase/server'
+import { buildPopup } from './build'
+import { showsSuccessCode } from './content'
+import {
+  approvedCodes,
+  readBrandInputs,
+  readBrandPopup,
+  untyped,
+  type PopupStatus
+} from './data'
+import { autoFill, readyChecklist, type ReadyItem } from './ready'
+
+/**
+ * POP-AUTO-101: what the "Ready to go live" screen shows, read with the
+ * member's own client (the row rules decide what they see). The preview is
+ * the popup as it will go live, with what GROS fills by itself already in.
+ */
+
+export type ReadyStep = 'teaser' | 'game' | 'ask' | 'signup' | 'success'
+
+export type ReadyView = {
+  popup: {
+    id: string
+    name: string
+    status: PopupStatus
+    revision: number
+    publishedRevision: number | null
+  }
+  /** The popup's frame document, as it will go live. */
+  document: string
+  /** The steps a visitor sees, in order. */
+  steps: ReadyStep[]
+  teaser: {
+    label: string
+    primary: string
+    onPrimary: string
+    position: 'bottom_left' | 'bottom_right'
+    shape: 'pill' | 'rectangle'
+  } | null
+  /** The code a preview sign-up shows on screen (only when shown there). */
+  code: string | null
+  items: ReadyItem[]
+  /** The other popup live on this store now, by name. */
+  otherLive: string | null
+  canEdit: boolean
+}
+
+export async function readyPage(
+  context: ClientRequestContext,
+  id: string
+): Promise<ReadyView | null> {
+  const client = await createClient()
+  if (!client) throw new Error('No database client')
+  const found = await readBrandPopup(client, context.tenantId, id)
+  if (!found?.version) return null
+  const { popup, version } = found
+  const [inputs, offers, others] = await Promise.all([
+    readBrandInputs(client, context.tenantId, context),
+    approvedCodes(client, context.tenantId),
+    untyped(client)
+      .from('brand_popups')
+      .select('id,name')
+      .eq('tenant_id', context.tenantId)
+      .eq('status', 'published')
+      .neq('id', popup.id)
+      .limit(1)
+  ])
+  const input = {
+    popupId: popup.id,
+    template: version.compiled,
+    content: popup.content,
+    codes: offers.codes,
+    maxDiscountPercent: offers.maxDiscountPercent,
+    lists: inputs.lists,
+    listsAreSample: inputs.listsAreSample,
+    listsError: inputs.listsError,
+    domain: inputs.domain,
+    privacyUrl: inputs.privacyUrl,
+    photos: inputs.photos
+  }
+  const fill = autoFill(input)
+  const content = fill.content
+  const document = buildPopup(version.compiled, content, {
+    brandName: inputs.brandName,
+    mode: 'preview'
+  }).document
+  const reveal = version.compiled.interaction.kind === 'reveal'
+  const teaser =
+    content.display.teaser && content.values.teaserLabel
+      ? {
+          label: content.values.teaserLabel,
+          primary: content.values.primary,
+          onPrimary: content.values.onPrimary,
+          position: content.display.teaserPosition ?? 'bottom_left',
+          shape: content.display.teaserShape ?? 'pill'
+        }
+      : null
+  const steps: ReadyStep[] = [
+    ...(teaser ? (['teaser'] as const) : []),
+    ...(reveal ? (['game'] as const) : []),
+    ...(content.questions.length ? (['ask'] as const) : []),
+    'signup',
+    'success'
+  ]
+  const other = others.error ? null : others.data?.[0]
+  return {
+    popup: {
+      id: popup.id,
+      name: popup.name,
+      status: popup.status,
+      revision: popup.revision,
+      publishedRevision: popup.publishedRevision
+    },
+    document,
+    steps,
+    teaser,
+    code:
+      showsSuccessCode(content) && content.offer.mode === 'code'
+        ? content.offer.code
+        : null,
+    items: readyChecklist(input, fill),
+    otherLive: other ? String(other.name) : null,
+    canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin'
+  }
+}

@@ -1,0 +1,319 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react'
+vi.mock('server-only', () => ({}))
+const mocks = vi.hoisted(() => ({
+  goLive: vi.fn(),
+  status: vi.fn(),
+  refresh: vi.fn()
+}))
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() })
+}))
+vi.mock('./actions', () => ({
+  goLivePopup: mocks.goLive,
+  setBrandPopupStatus: mocks.status
+}))
+import { FitCheck, ReadyScreen, optimizingWords } from './ready-screen'
+import type { ReadyView } from './ready-model'
+
+const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
+  popup: {
+    id: '00000000-0000-4000-8000-000000000010',
+    name: 'Sample Store · Card game · Dec 2026',
+    status: 'draft',
+    revision: 2,
+    publishedRevision: null
+  },
+  document: '<!doctype html><p>popup</p>',
+  steps: ['teaser', 'game', 'signup', 'success'],
+  teaser: {
+    label: 'Get 20% off',
+    primary: '#2f5d46',
+    onPrimary: '#ffffff',
+    position: 'bottom_left',
+    shape: 'pill'
+  },
+  code: null,
+  items: [
+    { id: 'offer', label: 'Offer', value: '20% off (WELCOME20)', state: 'ok' },
+    { id: 'list', label: 'Sign-ups go to', value: 'Newsletter', state: 'ok' },
+    {
+      id: 'fits',
+      label: 'Fits desktop and phone',
+      value: 'Checking…',
+      state: 'checking'
+    }
+  ],
+  otherLive: null,
+  canEdit: true,
+  ...extra
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  )
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '')
+  }
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+/** Both hidden fit frames report that every step fits (the runtime's own check). */
+async function passFit() {
+  vi.useFakeTimers()
+  for (const frame of screen.getAllByTitle(
+    /^Fit check \(/
+  ) as HTMLIFrameElement[])
+    for (const data of [
+      { type: 'ready' },
+      { type: 'fit', step: 'game', ok: true }
+    ])
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { gros: 'popup', v: 1, ...data },
+            source: frame.contentWindow
+          })
+        )
+      })
+  act(() => {
+    vi.advanceTimersByTime(1600)
+  })
+  vi.useRealTimers()
+}
+
+describe('Ready to go live (POP-AUTO-101)', () => {
+  it('lists what GROS set up, one Go live button and the self-optimizing promise', async () => {
+    render(<ReadyScreen view={view()} />)
+    // Go live waits for the measured fit.
+    expect(screen.getByRole('button', { name: 'Go live' })).toBeDisabled()
+    expect(screen.getByText(/Checking that it fits/)).toBeVisible()
+    await passFit()
+    expect(
+      screen.getByRole('heading', { name: 'Ready to go live' })
+    ).toBeVisible()
+    const list = screen.getByRole('list', { name: 'What GROS set up' })
+    expect(within(list).getByText('20% off (WELCOME20)')).toBeVisible()
+    expect(within(list).getByText('Newsletter')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Go live' })).toBeEnabled()
+    expect(screen.getByText(optimizingWords)).toBeVisible()
+    expect(optimizingWords).toMatch(/never change without you/)
+    expect(
+      screen.getByRole('link', { name: 'Change something' })
+    ).toHaveAttribute('href', '/popups/00000000-0000-4000-8000-000000000010')
+    // No technical words for owners.
+    expect(document.body.textContent).not.toMatch(
+      /form blocks|onsite script|storefront embed/i
+    )
+  })
+
+  it('shows one clear fix beside anything not ready, and waits for it', () => {
+    render(
+      <ReadyScreen
+        view={view({
+          items: [
+            {
+              id: 'offer',
+              label: 'Offer',
+              value:
+                'This popup shows a discount. Add a discount code within your max discount.',
+              state: 'fix',
+              fix: { label: 'Add a discount code', href: '/settings' }
+            }
+          ]
+        })}
+      />
+    )
+    expect(
+      screen.getByRole('link', { name: 'Add a discount code' })
+    ).toHaveAttribute('href', '/settings')
+    expect(screen.getByRole('button', { name: 'Go live' })).toBeDisabled()
+  })
+
+  it('goes live, and asks "Replace your current popup?" when another one is live', async () => {
+    mocks.goLive
+      .mockResolvedValueOnce({
+        replace: {
+          ids: ['00000000-0000-4000-8000-0000000000aa'],
+          names: ['Spring popup']
+        }
+      })
+      .mockResolvedValueOnce({
+        live: true,
+        message: 'Live. Your previous popup is paused.'
+      })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Replace your current popup?'
+    })
+    expect(dialog).toHaveTextContent('“Spring popup” is live on your store now')
+    expect(mocks.goLive).toHaveBeenLastCalledWith({
+      id: '00000000-0000-4000-8000-000000000010',
+      expected: 2,
+      fit: 'ok'
+    })
+    fireEvent.click(
+      await within(dialog).findByRole('button', { name: 'Replace and go live' })
+    )
+    await waitFor(() =>
+      expect(mocks.goLive).toHaveBeenLastCalledWith({
+        id: '00000000-0000-4000-8000-000000000010',
+        expected: 2,
+        fit: 'ok',
+        replace: ['00000000-0000-4000-8000-0000000000aa']
+      })
+    )
+    expect(
+      await screen.findByText('Live. Your previous popup is paused.')
+    ).toBeVisible()
+    expect(mocks.refresh).toHaveBeenCalled()
+  })
+
+  it('asks the owner to pick a list when GROS cannot make one, then goes live with it', async () => {
+    mocks.goLive
+      .mockResolvedValueOnce({
+        error:
+          'Klaviyo changes are switched off. Choose one of your Klaviyo lists for the sign-ups instead.',
+        pickList: [
+          { id: 'LstVip', name: 'VIP early access', optIn: 'single' },
+          { id: 'LstAll', name: 'Everyone', optIn: 'single' }
+        ]
+      })
+      .mockResolvedValueOnce({ live: true, message: 'Live.' })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
+    const pick = await screen.findByRole('combobox', { name: 'Sign-ups go to' })
+    fireEvent.change(pick, { target: { value: 'LstAll' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
+    await waitFor(() =>
+      expect(mocks.goLive).toHaveBeenLastCalledWith(
+        expect.objectContaining({ listId: 'LstAll' })
+      )
+    )
+  })
+
+  it('a live popup offers Pause, and Update only when there are changes', async () => {
+    render(
+      <ReadyScreen
+        view={view({
+          popup: { ...view().popup, status: 'published', publishedRevision: 2 }
+        })}
+      />
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Live on your store' })
+    ).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Go live' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled()
+    cleanup()
+    render(
+      <ReadyScreen
+        view={view({
+          popup: {
+            ...view().popup,
+            status: 'published',
+            revision: 3,
+            publishedRevision: 2
+          }
+        })}
+      />
+    )
+    await passFit()
+    expect(
+      screen.getByRole('button', { name: 'Update live popup' })
+    ).toBeEnabled()
+  })
+
+  it('staff see the screen but no actions', () => {
+    render(<ReadyScreen view={view({ canEdit: false })} />)
+    expect(screen.queryByRole('button', { name: 'Go live' })).toBeNull()
+    expect(screen.getByText('View only')).toBeVisible()
+  })
+
+  it('lets the owner pause the preview and pick a step', () => {
+    render(<ReadyScreen view={view()} />)
+    const steps = screen.getByRole('group', { name: 'Visitor steps' })
+    fireEvent.click(within(steps).getByRole('button', { name: 'Sign-up' }))
+    expect(
+      within(steps).getByRole('button', { name: 'Sign-up' })
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      screen.getByRole('button', { name: 'Play the preview' })
+    ).toBeVisible()
+  })
+})
+
+describe('Fits desktop and phone', () => {
+  const frameEvent = (frame: HTMLIFrameElement, data: object) =>
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { gros: 'popup', v: 1, ...data },
+          source: frame.contentWindow
+        })
+      )
+    })
+
+  it('walks every step at 1440×900 and 375×667 and reports ok only when all fit', () => {
+    vi.useFakeTimers()
+    const results: unknown[] = []
+    render(<FitCheck view={view()} onResult={(r) => results.push(r)} />)
+    const [desktop, phone] = screen.getAllByTitle(/^Fit check \(/, {
+      exact: false
+    }) as HTMLIFrameElement[]
+    expect(desktop!.style.width).toBe('1440px')
+    expect(phone!.style.height).toBe('667px')
+    const posted = vi.spyOn(desktop!.contentWindow!, 'postMessage')
+    frameEvent(desktop!, { type: 'ready' })
+    expect(
+      posted.mock.calls.map((c) => (c[0] as { step: string }).step)
+    ).toEqual(['game', 'signup', 'success'])
+    frameEvent(phone!, { type: 'ready' })
+    frameEvent(desktop!, { type: 'fit', step: 'game', ok: true })
+    frameEvent(phone!, { type: 'fit', step: 'game', ok: true })
+    frameEvent(phone!, { type: 'fit', step: 'signup', ok: false })
+    expect(results).toEqual([])
+    act(() => {
+      vi.advanceTimersByTime(1600)
+    })
+    expect(results.at(-1)).toEqual({ failed: ['phone'] })
+    frameEvent(phone!, { type: 'fit', step: 'signup', ok: true })
+    expect(results.at(-1)).toBe('ok')
+  })
+
+  it('stays "checking" (never blocking) when a size never reports', () => {
+    vi.useFakeTimers()
+    const results: unknown[] = []
+    render(<FitCheck view={view()} onResult={(r) => results.push(r)} />)
+    const [desktop] = screen.getAllByTitle(/^Fit check \(/, {
+      exact: false
+    }) as HTMLIFrameElement[]
+    frameEvent(desktop!, { type: 'ready' })
+    frameEvent(desktop!, { type: 'fit', step: 'game', ok: true })
+    act(() => {
+      vi.advanceTimersByTime(5000)
+    })
+    expect(results).toEqual([])
+  })
+})

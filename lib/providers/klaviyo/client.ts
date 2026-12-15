@@ -8,6 +8,7 @@ import {
   suppressionJobPath,
   type SavingsMetrics
 } from './savings'
+import { popupListBody, popupListPath } from './popup-setup'
 
 /**
  * The live Klaviyo client (KLV-001): JSON:API requests to Klaviyo's one
@@ -48,6 +49,7 @@ export type KlaviyoScope =
   | 'subscriptions:write'
   | 'profiles:write'
   | 'forms:write'
+  | 'lists:write'
 
 export type KlaviyoFailureKind =
   /** 401: a wrong, expired or revoked key. */
@@ -349,6 +351,12 @@ export type KlaviyoClient = {
    * owner confirms in GROS. Only a segment id goes in; no profiles or emails.
    */
   suppressSavingsSegment?(segmentId: string): Promise<unknown>
+  /**
+   * POP-AUTO-101: makes GROS's "Popup sign-ups" list in the store's own
+   * account, for a store with no sign-up list. The body is built here
+   * (`popupListBody`), never passed in.
+   */
+  createPopupList?(): Promise<unknown>
   /** A GET of `path` (with its query) on Klaviyo's host; the parsed body. */
   get(path: string, scope: KlaviyoScope): Promise<unknown>
   /** Follows a `links.next` URL, only on Klaviyo's own host. */
@@ -525,6 +533,11 @@ export function klaviyoClient(
         body
       })
     },
+    createPopupList: async () =>
+      send(new URL(popupListPath, klaviyoHost), 'lists:write', {
+        method: 'POST',
+        body: JSON.stringify(popupListBody())
+      }),
     get: (path, scope) => send(new URL(path, klaviyoHost), scope),
     next: async (url, scope) => {
       let parsed: URL

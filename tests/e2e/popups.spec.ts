@@ -19,6 +19,12 @@ const badHtml =
 const css = '.hello{color:#0b7a3b}'
 
 /** The live preview's frame: the one next to the Preview size toggle. */
+/** Display settings live under Advanced (POP-AUTO-101). */
+async function openDisplay(page: Page) {
+  await page.getByRole('tab', { name: 'Advanced', exact: true }).click()
+  await page.getByRole('button', { name: 'Display', exact: true }).click()
+}
+
 const previewFrame = (page: Page) =>
   page
     .getByRole('group', { name: 'Preview size' })
@@ -150,8 +156,24 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
     'srcdoc',
     /Original offer/
   )
-  await card.getByRole('button', { name: /^Use for my brand/ }).click()
-  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\?made=1$/)
+  await card.getByRole('button', { name: /^Use this/ }).click()
+  // POP-AUTO-101: "Use this" lands on Ready to go live, not the editor.
+  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\/ready\?made=1$/)
+  await expect(
+    page.getByRole('heading', { name: 'Ready to go live', exact: true })
+  ).toBeVisible()
+  // Sample Klaviyo data: the one fix is connecting Klaviyo, and Go live waits.
+  const checklist = page.getByRole('list', { name: 'What GROS set up' })
+  await expect(checklist).toContainText('Connect your Klaviyo account first')
+  await expect(
+    checklist.getByRole('link', { name: 'Connect Klaviyo' })
+  ).toHaveAttribute('href', '/connections')
+  await expect(
+    page.getByRole('button', { name: 'Go live', exact: true })
+  ).toBeDisabled()
+  await expect(page.getByText(/GROS keeps improving this popup/)).toBeVisible()
+  await page.getByRole('link', { name: 'Change something' }).click()
+  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}$/)
   const frame = previewFrame(page)
   await expect(frame).toHaveAttribute(
     'srcdoc',
@@ -159,18 +181,9 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
   )
   await expect(frame).not.toHaveAttribute('srcdoc', /Original offer/)
   await expect(frame).not.toHaveAttribute('srcdoc', /reference.example/)
-  await page
-    .getByRole('button', { name: 'Review & publish', exact: true })
-    .click()
   await expect(
-    page.getByRole('dialog', { name: 'Publish to Klaviyo' })
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Publish now', exact: true })
-  ).toBeDisabled()
-  await page
-    .getByRole('button', { name: 'Back to editing', exact: true })
-    .click()
+    page.getByRole('button', { name: 'Review & publish', exact: true })
+  ).toHaveCount(0)
   await page.getByRole('tab', { name: 'Success', exact: true }).click()
   await expect(
     page.frameLocator('iframe[title$=" preview"]').locator('.gros-root')
@@ -206,18 +219,41 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
     'allow-scripts'
   )
 
-  await nine.getByRole('button', { name: /^Use for my brand/ }).click()
-  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\?made=1$/, {
+  // The game is recommended when the store has a discount code.
+  await expect(nine).toContainText(
+    'Card game — most sign-ups for discount offers'
+  )
+  await nine.getByRole('button', { name: /^Use this/ }).click()
+  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\/ready\?made=1$/, {
     timeout: 20_000
   })
-  popupUrl = new URL(page.url()).pathname
+  popupUrl = new URL(page.url()).pathname.replace(/\/ready$/, '')
+  // GROS named it and set it up; the preview plays on a desktop and a phone.
+  await expect(
+    page
+      .getByRole('paragraph')
+      .filter({ hasText: / · Card game · [A-Z][a-z]{2} \d{4}$/ })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('list', { name: 'What GROS set up' })
+  ).toContainText('Offer')
+  await expect(page.locator('iframe[title$=" on a desktop"]')).toHaveAttribute(
+    'sandbox',
+    'allow-scripts'
+  )
+  await expect(page.locator('iframe[title$=" on a phone"]')).toBeVisible()
+  await expect(
+    page.getByRole('list', { name: 'What GROS set up' })
+  ).toContainText('Checked at 1440×900 and 375×667', { timeout: 15_000 })
+  await page.getByRole('link', { name: 'Change something' }).click()
+  await expect(page).toHaveURL(new RegExp(`${popupUrl}$`))
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Make changes' })).toHaveAttribute(
     'aria-selected',
     'true'
   )
   await expect(
-    page.getByRole('button', { name: 'Review & publish' })
+    page.getByRole('button', { name: 'Ready to go live' })
   ).toBeVisible()
   await page.getByRole('button', { name: 'Edit text', exact: true }).click()
   await expect(page.getByText(/^To go live, /)).toBeVisible()
@@ -229,7 +265,7 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   await page.getByLabel('Popup name').fill(popupName)
   const headlineField = page.getByLabel('Headline', { exact: true })
   await headlineField.fill(headline)
-  await page.getByRole('tab', { name: 'Display', exact: true }).click()
+  await openDisplay(page)
   await page.getByRole('radio', { name: 'Automatic', exact: true }).check()
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(
@@ -244,7 +280,7 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   await expect(headlineField).toBeVisible()
   await expect(headlineField).toHaveValue(headline)
   await expect(headlineField).toHaveAccessibleDescription('Edited by you')
-  await page.getByRole('tab', { name: 'Display', exact: true }).click()
+  await openDisplay(page)
   await expect(
     page.getByRole('radio', { name: 'Automatic', exact: true })
   ).toBeChecked()
@@ -264,7 +300,7 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
     page.getByRole('button', { name: 'Saved', exact: true })
   ).toBeDisabled()
   await page.reload()
-  await page.getByRole('tab', { name: 'Display', exact: true }).click()
+  await openDisplay(page)
   await expect(
     page.getByRole('combobox', { name: 'Teaser', exact: true })
   ).toHaveValue('none')
@@ -359,6 +395,8 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   await page.goto('/popups')
   await expect(page).toHaveURL(/\/popups$/)
   await yourPopup.click()
+  await expect(page).toHaveURL(new RegExp(`${popupUrl}/ready$`))
+  await page.getByRole('link', { name: 'Change something' }).click()
   await expect(page.getByLabel('Popup name')).toHaveValue(
     `${popupName} unsaved`
   )
@@ -370,7 +408,7 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   await page.getByRole('link', { name: 'Back to popups' }).click()
   await leave.getByRole('button', { name: 'Discard' }).click()
   await expect(page).toHaveURL(/\/popups$/)
-  await yourPopup.click()
+  await page.goto(popupUrl)
   await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
   await expect(
     page.getByRole('button', { name: 'Saved', exact: true })
@@ -397,9 +435,7 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
     .filter({ hasText: popupName })
   await expect(row).toBeVisible()
   await expect(row.getByRole('link', { name: popupName })).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: /^Use for my brand/ })
-  ).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Use this/ })).toHaveCount(0)
   await expect(
     page.getByRole('list', { name: 'Popup styles' }).getByRole('listitem')
   ).not.toHaveCount(0)
@@ -413,7 +449,7 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
   await expect(page.getByRole('switch', { name: 'Live' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Edit text', exact: true }).click()
   await expect(page.getByLabel('Headline', { exact: true })).toBeDisabled()
-  await page.getByRole('tab', { name: 'Display', exact: true }).click()
+  await openDisplay(page)
   await page.getByRole('button', { name: 'Publishing setup' }).click()
   await expect(
     page.getByLabel('Websites allowed to show it (one per line)')

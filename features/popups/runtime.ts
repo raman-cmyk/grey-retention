@@ -11,7 +11,8 @@
  * page → frame `{ gros: 'popup', v: 1, type: 'result', ok, state, code,
  *   doubleOptIn, message }` or `{ …, type: 'open' }`.
  * Editor previews also accept `preview_ready` (replies with `ready`) and
- * `preview_step`; live popups ignore both editor-only messages.
+ * `preview_step`; live popups ignore both editor-only messages. Previews
+ * also say `fit` (`step`, `ok`) each time a step is fitted to its box.
  *
  * The frame has no origin of its own (sandbox without same-origin), so it
  * answers only messages from its own parent window, and the page answers
@@ -251,6 +252,13 @@ export const popupRuntime = `(function () {
       zoom = Math.round((zoom - 0.05) * 100) / 100;
       gameLayout.style.zoom = String(zoom);
     }
+    fitReport();
+  }
+  // Previews hear whether the step shown fits its box (POP-AUTO-101, "Fits
+  // desktop and phone"), once the first step is up; a live popup says nothing.
+  var started = false;
+  function fitReport() {
+    if (started && dialog && root.getAttribute('data-mode') === 'preview') send('fit', { step: step, ok: !overflowing() });
   }
   if (gameLayout) root.classList.add('gros-game');
   else {
@@ -266,5 +274,7 @@ export const popupRuntime = `(function () {
   if (picks > 0) show('game'); else if (qs.length) startAsk(); else show('signup');
   if (next && picks > 0) { next.disabled = true; next.setAttribute('aria-hidden', 'true'); }
   if (!qs.length || picks > 0) focusFirst();
+  started = true;
+  fitReport();
   send('ready');
 })();`
