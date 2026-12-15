@@ -1,3 +1,4 @@
+import { smsTable } from './sms-drafts'
 import { deliveryDb } from './delivery-store'
 import { deliveryStatus } from './delivery-status'
 import { setupTable } from './setup-store'
@@ -56,7 +57,8 @@ export async function campaignPageData(
     subscriptions,
     savedPlans,
     history,
-    setups
+    setups,
+    submittedSms
   ] = await Promise.all([
     db
       .from('email_builds')
@@ -120,7 +122,13 @@ export async function campaignPageData(
       .eq('actor_id', context.userId)
       .eq('state', 'submitted')
       .order('updated_at', { ascending: false })
-      .limit(60)
+      .limit(60),
+    smsTable(db)
+      .select('*')
+      .eq('tenant_id', t)
+      .eq('actor_id', context.userId)
+      .order('send_at')
+      .limit(300)
   ])
   const ids = (builds.data ?? []).map((b) => b.id)
   const cids = (campaigns.data ?? []).map((c) => c.id)
@@ -333,6 +341,23 @@ export async function campaignPageData(
       referenceCampaign: c.id
     })
   }
+  for (const sms of submittedSms.data ?? []) {
+    const local = localDateTime(sms.send_at, context.timezone)
+    cards.push({
+      id: sms.id,
+      title: sms.title,
+      channel: 'sms',
+      state: 'draft',
+      statusLabel: 'Planned SMS',
+      date: local.slice(0, 10),
+      time: local.slice(11, 16),
+      subject: null,
+      html: null,
+      text: sms.body || 'Add SMS copy in the saved setup.',
+      href: '/plan',
+      setupId: sms.setup_id
+    })
+  }
   for (const row of setups.data ?? []) {
     const parsed = setupInputSchema.safeParse(row.input)
     if (!parsed.success) continue
@@ -342,7 +367,14 @@ export async function campaignPageData(
         row.timezone,
         -Infinity
       )) {
-        if (message.skipped || message.channel !== 'sms') continue
+        if (
+          message.skipped ||
+          message.channel !== 'sms' ||
+          submittedSms.data?.some(
+            (s) => s.setup_id === row.id && s.position === message.index
+          )
+        )
+          continue
         cards.push({
           id: `setup-${row.id}-${message.index}`,
           title: message.title,
@@ -440,6 +472,7 @@ export async function campaignPageData(
       refs,
       savedPlans,
       setups,
+      submittedSms,
       deliveries
     ].some((r) => r?.error)
   return {

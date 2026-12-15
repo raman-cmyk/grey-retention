@@ -1,3 +1,6 @@
+import { readSmsDrafts, saveSmsDraft, SmsDraftFailure } from './sms-drafts'
+import { liveSource } from '@/features/klaviyo-push/live'
+import { readSmsReadiness } from '@/lib/providers/klaviyo/sms-readiness'
 import 'server-only'
 import { z } from 'zod'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
@@ -14,6 +17,23 @@ import { prepareSetup, setupOptions } from './setup-prepare'
 
 export const setupRequestSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('options') }).strict(),
+  z.object({ op: z.literal('smsReadiness') }).strict(),
+  z.object({ op: z.literal('smsDrafts'), id: z.uuid() }).strict(),
+  z
+    .object({
+      op: z.literal('saveSms'),
+      id: z.uuid(),
+      revision: z.number().int().positive(),
+      body: z
+        .string()
+        .max(1000)
+        .regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/u),
+      segment: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{1,64}$/)
+        .nullable()
+    })
+    .strict(),
   z.object({ op: z.literal('list') }).strict(),
   z.object({ op: z.literal('read'), id: z.uuid() }).strict(),
   z
@@ -132,6 +152,28 @@ export async function campaignSetupRequest(
     )
   const t = context.tenantId,
     actor = context.userId
+  if (x.op === 'saveSms') {
+    try {
+      return { draft: await saveSmsDraft(db, t, actor, x) }
+    } catch (e) {
+      if (e instanceof SmsDraftFailure)
+        throw new SetupFailure(e.message, e.status)
+      throw e
+    }
+  }
+  if (x.op === 'smsReadiness') {
+    const client = await liveSource(db).client(t)
+    if (!client)
+      return {
+        sms: {
+          configured: false,
+          complete: false,
+          countries: [],
+          reason: 'Connect Klaviyo to check SMS readiness.'
+        }
+      }
+    return { sms: await readSmsReadiness(client) }
+  }
   if (x.op === 'options') return { options: await setupOptions(db, t) }
   if (x.op === 'list') {
     const r = await setupTable(db)
@@ -165,6 +207,8 @@ export async function campaignSetupRequest(
   }
   const row = await ownSetup(db, t, actor, x.id)
   if (x.op === 'read') return { setup: row }
+  if (x.op === 'smsDrafts')
+    return { drafts: await readSmsDrafts(db, t, actor, row.id) }
   if (row.revision !== x.revision)
     throw new SetupFailure('This setup changed. Reopen the saved version.', 409)
   if (x.op === 'archive') {

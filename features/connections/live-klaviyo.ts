@@ -41,6 +41,7 @@ export function revisionOk(
 /** The areas of Klaviyo's key settings, as the owner sees them there. */
 const areaOf: Record<KlaviyoScope, string> = {
   'accounts:read': 'Accounts',
+  'sender-config:read': 'Text messaging',
   'campaigns:read': 'Campaigns',
   'campaigns:write': 'Campaigns',
   'catalogs:read': 'Catalogs',

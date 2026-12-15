@@ -124,6 +124,10 @@ type Job = {
   send_at: string
 }
 export function BuildDeliveryControl({ build }: { build: string }) {
+  return <BuildDeliveryContent key={build} build={build} />
+}
+function BuildDeliveryContent({ build }: { build: string }) {
+  const [loadedBuild, setLoadedBuild] = useState<string | null>(null)
   const [date, setDate] = useState(''),
     [time, setTime] = useState(''),
     [timezone, setTimezone] = useState('')
@@ -147,6 +151,7 @@ export function BuildDeliveryControl({ build }: { build: string }) {
           build
         })
         if (!live) return
+        setLoadedBuild(build)
         setJob(r.job)
         setReady(r.ready)
         setDate((old) => old || r.date)
@@ -187,6 +192,16 @@ export function BuildDeliveryControl({ build }: { build: string }) {
       setBusy(false)
     }
   }
+  if (loadedBuild !== build)
+    return (
+      <section aria-label="Campaign delivery">
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : (
+          <p role="status">Reading campaign delivery…</p>
+        )}
+      </section>
+    )
   return (
     <section aria-label="Campaign delivery">
       {job ? <p role="status">{job.progress}</p> : null}

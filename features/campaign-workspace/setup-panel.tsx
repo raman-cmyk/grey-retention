@@ -1,4 +1,6 @@
 'use client'
+import { SmsDraftEditor } from './sms-draft-editor'
+import { SmsReadinessCheck } from './sms-readiness-check'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CampaignOpening } from './creation'
 import { formatLabel } from './contracts'
@@ -81,21 +83,31 @@ export function CampaignSetupPanel({
     async function load() {
       try {
         const [config, draft] = await Promise.all([
-          setupCall<{ options: Options }>({ op: 'options' }),
+          setupCall<{ options: Options }>({ op: 'options' })
+            .then((r) => ({ ...r, error: '' }))
+            .catch(() => ({
+              options: null,
+              error:
+                'Your brand sources could not be read. Saved campaign progress is still available.'
+            })),
           resume
             ? setupCall<{ setup: SetupRow }>({ op: 'read', id: resume })
             : Promise.resolve(null)
         ])
         if (!live) return
-        setOptions(config.options)
+        if (config.options) setOptions(config.options)
+        if (config.error) setError(config.error)
         if (draft) {
           setRow(draft.setup)
           setInput(draft.setup.input)
           setSaved(true)
           if (draft.setup.state === 'submitted')
             setResult(draft.setup.result as SetupResult)
-        } else if (!opening.audience && config.options.audiences.length === 1)
-          setInput((i) => ({ ...i, audience: config.options.audiences[0]!.id }))
+        } else if (!opening.audience && config.options?.audiences.length === 1)
+          setInput((i) => ({
+            ...i,
+            audience: config.options!.audiences[0]!.id
+          }))
       } catch (e) {
         if (live)
           setError(e instanceof Error ? e.message : 'Setup unavailable.')
@@ -208,16 +220,21 @@ export function CampaignSetupPanel({
         className="campaign-setup-body"
         aria-label="Campaign setup complete"
       >
+        {error ? <p role="alert">{error}</p> : null}
         <h3>
           {result.jobs.length
             ? `${result.jobs.length} email ${result.jobs.length === 1 ? 'draft' : 'drafts'} queued`
             : 'Plan saved'}
         </h3>
         {result.plannedSms ? (
-          <p>
-            {result.plannedSms} SMS messages remain planned until consent and
-            delivery are verified.
-          </p>
+          <div>
+            <p>
+              {result.plannedSms} SMS messages remain planned until consent and
+              delivery are verified.
+            </p>
+            {row ? <SmsDraftEditor key={row.id} setup={row.id} /> : null}
+            <SmsReadinessCheck />
+          </div>
         ) : null}
         <p>
           Open a campaign in the calendar to follow its progress and review it

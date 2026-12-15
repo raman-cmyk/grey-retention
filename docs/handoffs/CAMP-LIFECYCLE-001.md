@@ -20,3 +20,13 @@ The PostgreSQL smoke uses actual prerequisite table DDL in PGlite with a narrow 
 ## Remaining
 
 SMS is still planned-only: it needs its own consent, sender, quiet-hour and delivery implementation. Email engagement is never treated as SMS consent. Authenticated full-graph database/browser checks and workspace acceptance precede release. Existing UI/edit/download/results workflows are reused; this does not claim all 24 reference artboards are rebuilt pixel-for-pixel.
+
+## Follow-up verification and contracts
+
+Fresh recipient binding now checks the exact provider campaign/message/audience before a schedule; remote recipient expansion cannot hide behind unchanged subject/HTML fingerprints. Build jobs store their timezone and refuse a changed workspace timezone. Sweeps rotate across workspaces, select eligible builds in SQL and back off failed checks. Selected-campaign controls remount before exposing actions, preventing stale pullback ids or dates.
+
+SMS slots now persist atomically in `campaign_sms_drafts` through migration `20261215190000_campaign_sms_drafts.sql`. Retried submissions cannot create extra slots, and malformed later rows roll the SMS inserts back with the whole batch. `smsDrafts` and `saveSms` setup operations are owner/session bound; copy edits use revisions and remain unscheduled. The calendar uses these canonical stored slots instead of recomputing an existing plan from a future playbook version. Submitted progress can reopen even if brand reads temporarily fail.
+
+The optional SMS readiness check reads the stable 2026-10-15 text messaging API. It verifies active configuration, brand/opt-out fields, active senders and their matching approved carrier registrations with bounded, same-origin pagination. It does not provision numbers or change subscriptions. It is explicitly separate from recipient consent, exclusions and quiet hours. SMS scheduling remains unimplemented while the first-release country scope is pending.
+
+The earlier full local suite passed 7,419 tests with 43 gated skips; isolated PostgreSQL smoke now passes 58 assertions. The earlier lifecycle commit passed the complete hosted migration reset and pgTAP. Final source, migration and authenticated browser checks must be assessed on the latest pushed head. Production build passed before the final SMS preparation changes and is rerunning. The remaining release statements above still apply.

@@ -1,3 +1,4 @@
+import { assertDraftAudience } from '@/lib/providers/klaviyo/draft-audience'
 import 'server-only'
 import { builtEmail, codeWorksNow } from '@/features/email-build/build'
 import { ownStoreSource } from '@/features/onboarding/store-source'
@@ -44,6 +45,10 @@ export async function buildDeliveryPreflight(
     throw new Error('The saved draft changed. Review the current version.')
   if (store.sample)
     throw new Error('Your real brand and catalog must be available.')
+  if (store.timezone !== job.timezone)
+    throw new Error(
+      'Your store timezone changed. Review the campaign send date again.'
+    )
   const products = store.products.filter((p) => p.featurable)
   if (email.productIds.some((id) => !products.some((p) => p.id === id)))
     throw new Error('A selected product is no longer available to feature.')
@@ -120,6 +125,12 @@ export async function buildDeliveryPreflight(
     throw new Error(
       'The saved provider draft has no complete passing delivery checks.'
     )
+  await assertDraftAudience(
+    client,
+    job.campaign_id,
+    job.message_id,
+    email.audienceId
+  )
   await checkSendWindow(
     db,
     job.tenant_id,

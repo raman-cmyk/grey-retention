@@ -38,6 +38,7 @@ export const klaviyoRevision = '2026-10-15'
 
 export type KlaviyoScope =
   | 'accounts:read'
+  | 'sender-config:read'
   | 'campaigns:read'
   | 'catalogs:read'
   | 'events:read'

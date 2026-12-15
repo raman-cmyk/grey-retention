@@ -58,6 +58,12 @@ await db.exec(
     'utf8'
   )
 )
+await db.exec(
+  await fs.readFile(
+    root + '/supabase/migrations/20261215190000_campaign_sms_drafts.sql',
+    'utf8'
+  )
+)
 const owner = '00000000-0000-4000-8000-000000000001',
   staff = '00000000-0000-4000-8000-000000000005',
   other = '00000000-0000-4000-8000-000000000004',
@@ -325,6 +331,85 @@ const [referenceRow] = await q(
   'select * from reference_campaigns where id=$1',
   [referenceResult.jobs[0].id]
 )
+const [smsDraft] = await q(
+  'select * from campaign_sms_drafts where setup_id=$1',
+  [id3]
+)
+ok(
+  smsDraft.position === 1 &&
+    smsDraft.body === '' &&
+    smsDraft.segment_id === null
+)
+await as('authenticated')
+await q('select public.save_campaign_sms_draft($1,$2,1,$3,null)', [
+  tenant,
+  smsDraft.id,
+  'Discover our collection.\nReply STOP to opt out.'
+])
+await fail(
+  'select public.save_campaign_sms_draft($1,$2,1,$3,null)',
+  [tenant, smsDraft.id, 'Stale replacement'],
+  'PT409'
+)
+await as('authenticated', staff)
+ok((await q('select * from campaign_sms_drafts')).length === 0)
+await fail(
+  'select public.save_campaign_sms_draft($1,$2,2,$3,null)',
+  [tenant, smsDraft.id, 'Staff replacement'],
+  '42501'
+)
+await as('authenticated', other)
+ok((await q('select * from campaign_sms_drafts')).length === 0)
+await fail(
+  'select public.save_campaign_sms_draft($1,$2,2,$3,null)',
+  [tenant, smsDraft.id, 'Foreign replacement'],
+  '42501'
+)
+await as('service_role')
+await q('select public.submit_campaign_setup($1,$2,$3,1,$4)', [
+  tenant,
+  owner,
+  id3,
+  {}
+])
+ok(
+  (
+    await q(
+      'select count(*)::int as n from campaign_sms_drafts where setup_id=$1',
+      [id3]
+    )
+  )[0].n === 1
+)
+await db.exec('reset role')
+await as('service_role')
+await fail(
+  'select public.submit_campaign_setup($1,$2,$3,1,$4)',
+  [
+    tenant,
+    owner,
+    id2,
+    {
+      preview: {
+        ...preview,
+        messages: [
+          { ...preview.messages[0], channel: 'sms' },
+          { ...preview.messages[0], index: 1, channel: 'invalid' }
+        ]
+      },
+      plan: { batches: [] }
+    }
+  ],
+  '22023'
+)
+ok(
+  (
+    await q(
+      'select count(*)::int as n from campaign_sms_drafts where setup_id=$1',
+      [id2]
+    )
+  )[0].n === 0
+)
+await db.exec('reset role')
 ok(referenceRow.checkpoint.setup.products[0].id === 'product-one')
 ok(referenceRow.checkpoint.setup.audience.id === 'Engaged90')
 ok(
@@ -607,6 +692,53 @@ await fail(
   '23514'
 )
 ok((await q('select count(*)::int as n from build_delivery_jobs'))[0].n === 1)
+await as('authenticated')
+await q("select public.set_campaign_mode($1,7,'autopilot',true)", [tenant])
+await as('service_role')
+await q('select public.queue_build_delivery($1,$2,$3,$4,8)', [
+  tenant,
+  owner,
+  existingBuild.id,
+  freshBuild.updated_at
+])
+const [{ candidates }] = await q(
+  'select public.auto_build_candidates($1,$2,8) as candidates',
+  [tenant, owner]
+)
+ok(!candidates.some((b) => b.id === existingBuild.id)) // Existing authorized schedule intent is excluded.
+await db.exec('reset role')
+await q(
+  "update build_delivery_jobs set state='ready',started=true,mode_revision=7 where id=$1",
+  [deliveryId]
+)
+await as('service_role')
+const [{ candidates: resumed }] = await q(
+  'select public.auto_build_candidates($1,$2,8) as candidates',
+  [tenant, owner]
+)
+ok(resumed.some((b) => b.id === existingBuild.id))
+await q('select public.defer_auto_build($1,$2,$3)', [
+  tenant,
+  existingBuild.id,
+  freshBuild.updated_at
+])
+ok(
+  (
+    await q('select public.auto_build_candidates($1,$2,8) as candidates', [
+      tenant,
+      owner
+    ])
+  )[0].candidates.length === 0
+)
+await q('select public.touch_campaign_automation($1,8)', [tenant])
+ok(
+  (
+    await q(
+      "select swept_at>'-infinity'::timestamptz as yes from campaign_controls where tenant_id=$1",
+      [tenant]
+    )
+  )[0].yes
+)
 console.log(
   `${checks} PostgreSQL setup/lifecycle assertions passed (PGlite, real prerequisite table DDL; Supabase hosted pgTAP still required).`
 )

@@ -1,0 +1,16 @@
+begin;
+select no_plan();
+select ok((select relrowsecurity from pg_class where oid='public.campaign_sms_drafts'::regclass),'SMS drafts enforce RLS');
+select ok(not has_table_privilege('authenticated','public.campaign_sms_drafts','INSERT'),'browser cannot fabricate a submitted SMS slot');
+select ok(not has_table_privilege('authenticated','public.campaign_sms_drafts','UPDATE'),'SMS edits require an owner revision checked command');
+select ok(not has_function_privilege('anon','public.save_campaign_sms_draft(uuid,uuid,integer,text,text)','execute'),'anonymous cannot change SMS copy');
+select ok(has_function_privilege('authenticated','public.save_campaign_sms_draft(uuid,uuid,integer,text,text)','execute'),'owner command is exposed to authenticated sessions');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000005',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select throws_ok($$select public.save_campaign_sms_draft('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000009001',1,'SMS copy',null)$$,'42501',null,'staff cannot edit owner SMS drafts');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',true);
+select throws_ok($$select public.save_campaign_sms_draft('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000009001',1,'SMS copy',null)$$,'42501',null,'foreign owner cannot edit SMS drafts');
+reset role;
+select * from finish();
+rollback;

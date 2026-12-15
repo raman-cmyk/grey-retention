@@ -18,6 +18,7 @@ export const deliveryJobSchema = z.object({
     'unknown'
   ]),
   send_at: z.string(),
+  timezone: z.string(),
   campaign_id: z.string(),
   message_id: z.string(),
   snapshot_email: z.unknown(),
@@ -75,7 +76,11 @@ export const deliveryRpc = (db: DeliveryDb) =>
       | 'claim_build_delivery'
       | 'save_build_delivery'
       | 'queue_auto_reference'
-      | 'reconcile_campaign_pause',
+      | 'reconcile_campaign_pause'
+      | 'touch_campaign_automation'
+      | 'defer_auto_reference'
+      | 'defer_auto_build'
+      | 'auto_build_candidates',
     args: Record<string, Json | undefined>
   ) => PromiseLike<{ data: Json | null; error: { code?: string } | null }>
 export async function campaignMode(db: DeliveryDb, tenant: string) {

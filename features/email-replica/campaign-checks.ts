@@ -1,3 +1,4 @@
+import { assertDraftAudience } from '@/lib/providers/klaviyo/draft-audience'
 import 'server-only'
 import { checkCopy } from '@/features/copy-qa/check'
 import { hardProblems } from '@/features/email-build/hard-checks'
@@ -134,6 +135,18 @@ export async function schedulePreflight(
     row.edits!.audience,
     (row.checkpoint.delivery as { messageId?: string } | undefined)?.messageId
   )
+  const delivery = row.checkpoint.delivery as
+    { campaignId?: string; messageId?: string } | undefined
+  if (delivery?.messageId) {
+    if (!delivery.campaignId)
+      throw new Error('The saved provider campaign identity is incomplete.')
+    await assertDraftAudience(
+      client,
+      delivery.campaignId,
+      delivery.messageId,
+      row.edits!.audience
+    )
+  }
   await checkCampaignLinks(content.html, store.brand.site)
   return { ...checked, client }
 }

@@ -1,0 +1,112 @@
+import { test, expect } from '@playwright/test'
+import { newOwner } from './new-owner'
+
+test('campaign setup survives reload and owner modes use revision checks', async ({
+  page,
+  baseURL
+}) => {
+  await newOwner(page, {
+    prefix: 'campaign-backend',
+    name: 'Campaign backend studio'
+  })
+  await page.goto('/plan')
+  const origin = new URL(baseURL!).origin
+  const call = async (path: string, data: unknown) =>
+    page.request.post(path, { headers: { origin }, data })
+  const input = {
+    mode: 'single',
+    title: 'Saved product launch',
+    brief: 'Introduce our selected products.',
+    date: '2099-04-03',
+    time: '10:00',
+    channel: 'email_design',
+    playbook: null,
+    intensity: 'balanced',
+    productIds: [],
+    audience: '',
+    offerCode: null,
+    reference: null,
+    references: {},
+    skipped: []
+  }
+  const request = crypto.randomUUID()
+  const saved = await call('/api/v1/campaign-setups', {
+    op: 'save',
+    request,
+    id: null,
+    revision: 0,
+    input
+  })
+  expect(saved.ok()).toBe(true)
+  const { setup } = await saved.json()
+  expect(setup).toMatchObject({ revision: 1, state: 'draft', input })
+  const retry = await call('/api/v1/campaign-setups', {
+    op: 'save',
+    request,
+    id: null,
+    revision: 0,
+    input
+  })
+  expect((await retry.json()).setup.id).toBe(setup.id)
+  await page.reload()
+  await expect(
+    page.getByRole('button', { name: 'Saved product launch · Resume' })
+  ).toBeVisible()
+  const updated = await call('/api/v1/campaign-setups', {
+    op: 'save',
+    request,
+    id: setup.id,
+    revision: 1,
+    input: { ...input, title: 'Reviewed product launch' }
+  })
+  expect((await updated.json()).setup.revision).toBe(2)
+  const stale = await call('/api/v1/campaign-setups', {
+    op: 'archive',
+    id: setup.id,
+    revision: 1
+  })
+  expect(stale.status()).toBe(409)
+  const forged = await call('/api/v1/campaign-setups', {
+    op: 'read',
+    id: setup.id,
+    tenant: '00000000-0000-4000-8000-000000000101'
+  })
+  expect(forged.status()).toBe(400)
+  const csrf = await page.request.post('/api/v1/campaign-delivery', {
+    headers: { origin: 'https://other.test' },
+    data: { op: 'mode' }
+  })
+  expect(csrf.status()).toBe(403)
+  await page.getByRole('button', { name: 'Autopilot', exact: true }).click()
+  await expect(
+    page.getByRole('group', { name: 'Confirm autopilot' })
+  ).toBeVisible()
+  const manual = await call('/api/v1/campaign-delivery', { op: 'mode' })
+  expect((await manual.json()).mode).toMatchObject({
+    mode: 'manual',
+    revision: 0
+  })
+  await page.getByRole('button', { name: 'Keep current mode' }).click()
+  const pause = await call('/api/v1/campaign-delivery', {
+    op: 'setMode',
+    mode: 'paused',
+    revision: 0,
+    confirmed: true
+  })
+  expect(pause.ok()).toBe(true)
+  expect((await pause.json()).mode).toMatchObject({
+    mode: 'paused',
+    revision: 1
+  })
+  const staleMode = await call('/api/v1/campaign-delivery', {
+    op: 'setMode',
+    mode: 'autopilot',
+    revision: 0,
+    confirmed: true
+  })
+  expect(staleMode.status()).toBe(400)
+  await page.reload()
+  await expect(
+    page.getByRole('button', { name: 'Pause campaigns' })
+  ).toHaveAttribute('aria-pressed', 'true')
+})

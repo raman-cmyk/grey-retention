@@ -16,6 +16,7 @@ function setup(extra: Record<string, unknown> = {}) {
     intent: 'schedule',
     state: 'queued',
     send_at: '2099-04-03T14:00:00Z',
+    timezone: 'UTC',
     campaign_id: 'C01',
     message_id: 'M01',
     snapshot_email: {},

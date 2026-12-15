@@ -16,7 +16,7 @@ create table public.build_delivery_jobs (
  actor_id uuid not null references public.profiles(id),build_id uuid not null,automation_hold boolean not null default false,mode_revision integer,revision integer not null default 1,
  intent text not null default 'schedule' check(intent in ('schedule','pullback')),
  state text not null default 'queued' check(state in ('queued','checking','scheduled','ready','blocked','unknown')),
- send_at timestamptz not null,campaign_id text not null,message_id text not null,
+ send_at timestamptz not null,timezone text not null,campaign_id text not null,message_id text not null,
  snapshot_email jsonb not null,snapshot_push jsonb not null,
  started boolean not null default false,checks integer not null default 0,
  progress text not null default 'Checking your saved campaign',error text,
@@ -61,10 +61,10 @@ end $$;
 -- recipients or provider ids can replace its immutable snapshot.
 create function public.queue_build_delivery(t uuid,actor uuid,build uuid,source_updated timestamptz,auto_revision integer default null,override_at timestamptz default null) returns uuid
 language plpgsql security definer set search_path='' as $$
-declare b public.email_builds;p public.klaviyo_draft_pushes;j public.build_delivery_jobs;instant timestamptz;
+declare b public.email_builds;p public.klaviyo_draft_pushes;j public.build_delivery_jobs;instant timestamptz;workspace_tz text;
 begin
  if coalesce(auth.role(),'')<>'service_role' then raise exception 'Only application queues delivery' using errcode='42501';end if;
- perform 1 from public.tenants where id=t and status='active' for update;
+ select timezone into workspace_tz from public.tenants where id=t and status='active' for update;
  if not found or not exists(select 1 from public.tenant_memberships where tenant_id=t and profile_id=actor and role='owner' and status='active') then raise exception 'Owner unavailable' using errcode='42501';end if;
  if auto_revision is not null and not exists(select 1 from public.campaign_controls where tenant_id=t and actor_id=actor and mode='autopilot' and revision=auto_revision) then raise exception 'Autopilot changed' using errcode='PT409';end if;
  select * into b from public.email_builds where id=build and tenant_id=t and created_by=actor for update;
@@ -87,10 +87,10 @@ begin
  if exists(select 1 from public.build_delivery_jobs other where other.tenant_id=t and other.build_id<>build and other.intent='schedule' and other.state in ('queued','checking','scheduled','unknown') and (other.send_at at time zone (select timezone from public.tenants where id=t))::date=(instant at time zone (select timezone from public.tenants where id=t))::date)
  or exists(select 1 from public.reference_campaigns r where r.tenant_id=t and r.state in ('pushing','scheduling','scheduled','unknown') and (r.send_at at time zone r.timezone)::date=(instant at time zone r.timezone)::date) then raise exception 'Date occupied' using errcode='23514';end if;
 
- insert into public.build_delivery_jobs(tenant_id,actor_id,build_id,mode_revision,send_at,campaign_id,message_id,snapshot_email,snapshot_push)
- values(t,actor,build,auto_revision,instant,p.campaign_id,p.message_id,b.email,to_jsonb(p))
+ insert into public.build_delivery_jobs(tenant_id,actor_id,build_id,mode_revision,send_at,timezone,campaign_id,message_id,snapshot_email,snapshot_push)
+ values(t,actor,build,auto_revision,instant,workspace_tz,p.campaign_id,p.message_id,b.email,to_jsonb(p))
  on conflict(tenant_id,build_id) do update set automation_hold=false,mode_revision=excluded.mode_revision,intent='schedule',state='queued',started=false,checks=0,revision=build_delivery_jobs.revision+1,
- send_at=excluded.send_at,campaign_id=excluded.campaign_id,message_id=excluded.message_id,snapshot_email=excluded.snapshot_email,snapshot_push=excluded.snapshot_push,
+ send_at=excluded.send_at,timezone=excluded.timezone,campaign_id=excluded.campaign_id,message_id=excluded.message_id,snapshot_email=excluded.snapshot_email,snapshot_push=excluded.snapshot_push,
  available_at=now(),lease_token=null,lease_until=null,progress='Checking your saved campaign',error=null,updated_at=now() returning id into build;
  return build;
 end $$;
@@ -239,7 +239,7 @@ begin
  if not exists(select 1 from public.campaign_setups s where s.id=(c.checkpoint->'setup'->>'id')::uuid and s.tenant_id=t and s.actor_id=actor and s.state='submitted') then raise exception 'Not an authorized campaign setup' using errcode='42501';end if;
  if instant is null or instant<now()+interval '15 minutes' or coalesce(input->>'audience','')='' then raise exception 'Review future send and audience' using errcode='23514';end if;
  if exists(select 1 from public.reference_campaigns other where other.tenant_id=t and other.id<>campaign and other.state in ('pushing','scheduling','scheduled','unknown') and (other.send_at at time zone c.timezone)::date=(instant at time zone c.timezone)::date) then raise exception 'Date occupied' using errcode='23514';end if;
- update public.reference_campaigns set state='pushing',edits=input,send_at=instant,checkpoint=checkpoint||jsonb_build_object('autoModeRevision',mode_revision),progress='Autopilot is preparing this checked campaign',lease_token=null,lease_until=null,available_at=now(),updated_at=now() where id=c.id;
+ update public.reference_campaigns set state='pushing',error=null,edits=input,send_at=instant,checkpoint=checkpoint||jsonb_build_object('autoModeRevision',mode_revision),progress='Autopilot is preparing this checked campaign',lease_token=null,lease_until=null,available_at=now(),updated_at=now() where id=c.id;
  insert into public.reference_campaign_events(tenant_id,campaign_id,actor_id,revision,detail)
  values(t,c.id,actor,c.revision,jsonb_build_object('action','autopilot_queued','modeRevision',mode_revision,'sendAt',instant));
 end $$;
@@ -316,3 +316,44 @@ begin
 end $$;
 revoke all on function public.reconcile_campaign_pause(uuid) from public,anon,authenticated;
 grant execute on function public.reconcile_campaign_pause(uuid) to service_role;
+
+-- Rotate workspace sweeps and defer failed reference checks so an old,
+-- blocked item cannot indefinitely starve another workspace or campaign.
+alter table public.campaign_controls add column swept_at timestamptz not null default '-infinity';
+create function public.touch_campaign_automation(t uuid,expected integer) returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ if coalesce(auth.role(),'')<>'service_role' then raise exception 'Only jobs rotate automation' using errcode='42501';end if;
+ update public.campaign_controls set swept_at=now() where tenant_id=t and revision=expected;
+end $$;
+create function public.defer_auto_reference(t uuid,campaign uuid,expected integer) returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ if coalesce(auth.role(),'')<>'service_role' then raise exception 'Only jobs defer automation' using errcode='42501';end if;
+ update public.reference_campaigns set available_at=now()+interval '15 minutes',error='Autopilot checks did not pass. Review this draft, its audience, offer and send date.',updated_at=now()
+ where tenant_id=t and id=campaign and revision=expected and state='ready' and (lease_until is null or lease_until<now());
+end $$;
+create function public.auto_build_candidates(t uuid,actor uuid,mode_revision integer) returns jsonb
+language plpgsql security definer set search_path='' as $$
+begin
+ if coalesce(auth.role(),'')<>'service_role' then raise exception 'Only jobs read automation candidates' using errcode='42501';end if;
+ if not exists(select 1 from public.campaign_controls c join public.tenant_memberships m on m.tenant_id=c.tenant_id and m.profile_id=c.actor_id and m.role='owner' and m.status='active' join public.tenants w on w.id=c.tenant_id and w.status='active' where c.tenant_id=t and c.actor_id=actor and c.mode='autopilot' and c.revision=mode_revision) then return '[]'::jsonb;end if;
+ return coalesce((select jsonb_agg(to_jsonb(candidate)) from (
+ select b.id,b.updated_at from public.email_builds b where b.tenant_id=t and b.created_by=actor and b.state='drafted' and not b.sample_draft
+ and (b.not_before is null or b.not_before<=now())
+ and b.email->>'plannedSendAt' is not null and (b.email->>'plannedSendAt')::timestamptz>now()+interval '15 minutes'
+ and not exists(select 1 from public.build_delivery_jobs j where j.tenant_id=t and j.build_id=b.id and (j.automation_hold or j.state in ('scheduled','unknown') or (j.started and j.state not in ('ready','blocked')) or (j.mode_revision=auto_build_candidates.mode_revision and j.state<>'ready')))
+ order by b.created_at,b.id limit 10
+ ) candidate),'[]'::jsonb);
+end $$;
+revoke all on function public.touch_campaign_automation(uuid,integer),public.defer_auto_reference(uuid,uuid,integer),public.auto_build_candidates(uuid,uuid,integer) from public,anon,authenticated;
+grant execute on function public.touch_campaign_automation(uuid,integer),public.defer_auto_reference(uuid,uuid,integer),public.auto_build_candidates(uuid,uuid,integer) to service_role;
+
+create function public.defer_auto_build(t uuid,build uuid,expected timestamptz) returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ if coalesce(auth.role(),'')<>'service_role' then raise exception 'Only jobs defer automation' using errcode='42501';end if;
+ update public.email_builds set not_before=now()+interval '15 minutes' where tenant_id=t and id=build and updated_at=expected and state='drafted';
+end $$;
+revoke all on function public.defer_auto_build(uuid,uuid,timestamptz) from public,anon,authenticated;
+grant execute on function public.defer_auto_build(uuid,uuid,timestamptz) to service_role;

@@ -1,4 +1,5 @@
 import 'server-only'
+import { z } from 'zod'
 import {
   referenceCampaignSchema,
   sendInstant
@@ -18,7 +19,7 @@ export async function runCampaignAutomation(db: DeliveryDb, tenant?: string) {
     .from('campaign_controls')
     .select('*')
     .in('mode', ['autopilot', 'paused'])
-    .order('updated_at')
+    .order('swept_at')
     .limit(100)
   if (tenant) controls = controls.eq('tenant_id', tenant)
   const modes = await controls
@@ -29,6 +30,14 @@ export async function runCampaignAutomation(db: DeliveryDb, tenant?: string) {
     blocked = 0
   for (const mode of modes.data ?? []) {
     if (Date.now() > deadline) break
+    const rotated = await deliveryRpc(db)('touch_campaign_automation', {
+      t: mode.tenant_id,
+      expected: mode.revision
+    })
+    if (rotated.error) {
+      blocked++
+      continue
+    }
     if (mode.mode === 'paused') {
       const r = await deliveryRpc(db)('reconcile_campaign_pause', {
         t: mode.tenant_id
@@ -43,18 +52,19 @@ export async function runCampaignAutomation(db: DeliveryDb, tenant?: string) {
         .eq('tenant_id', mode.tenant_id)
         .eq('actor_id', mode.actor_id)
         .eq('state', 'ready')
+        .not('checkpoint->setup', 'is', null)
+        .not('draft', 'is', null)
+        .or(
+          'checkpoint->>autopilotHold.is.null,checkpoint->>autopilotHold.neq.true'
+        )
         .lte('available_at', new Date().toISOString())
         .order('updated_at')
         .limit(5),
-      db
-        .from('email_builds')
-        .select('id,updated_at')
-        .eq('tenant_id', mode.tenant_id)
-        .eq('created_by', mode.actor_id)
-        .eq('state', 'drafted')
-        .eq('sample_draft', false)
-        .order('created_at', { ascending: false })
-        .limit(10)
+      deliveryRpc(db)('auto_build_candidates', {
+        t: mode.tenant_id,
+        actor: mode.actor_id,
+        mode_revision: mode.revision
+      })
     ])
     if (refs.error || builds.error) {
       blocked++
@@ -98,32 +108,24 @@ export async function runCampaignAutomation(db: DeliveryDb, tenant?: string) {
         queued++
       } catch {
         blocked++
+        await deliveryRpc(db)('defer_auto_reference', {
+          t: mode.tenant_id,
+          campaign: row.id,
+          expected: row.revision
+        })
       }
     }
     // The database snapshots the existing checked draft; its delivery worker
     // repeats current brand, offer, audience, overlap and remote-edit checks.
-    const existing = await deliveryDb(db)
-      .from('build_delivery_jobs')
-      .select('build_id,state,started,mode_revision,automation_hold')
-      .eq('tenant_id', mode.tenant_id)
-    if (existing.error) {
+    const candidates = z
+      .array(z.object({ id: z.uuid(), updated_at: z.string() }))
+      .safeParse(builds.data)
+    if (!candidates.success) {
       blocked++
       continue
     }
-    const known = new Set(
-      (existing.data ?? [])
-        .filter(
-          (j) =>
-            j.automation_hold ||
-            (j.started && !['ready', 'blocked'].includes(j.state)) ||
-            ['scheduled', 'unknown'].includes(j.state) ||
-            (j.mode_revision === mode.revision && j.state !== 'ready')
-        )
-        .map((j) => j.build_id)
-    )
-    for (const b of builds.data ?? []) {
+    for (const b of candidates.data) {
       if (Date.now() > deadline) break
-      if (known.has(b.id)) continue
       const current = await campaignMode(db, mode.tenant_id)
       if (current.mode !== 'autopilot' || current.revision !== mode.revision)
         break
@@ -134,8 +136,14 @@ export async function runCampaignAutomation(db: DeliveryDb, tenant?: string) {
         source_updated: b.updated_at,
         auto_revision: mode.revision
       })
-      if (r.error) blocked++
-      else queued++
+      if (r.error) {
+        blocked++
+        await deliveryRpc(db)('defer_auto_build', {
+          t: mode.tenant_id,
+          build: b.id,
+          expected: b.updated_at
+        })
+      } else queued++
     }
   }
   return { queued, blocked }
