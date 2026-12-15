@@ -223,3 +223,18 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.pickList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pickList select {
+  font-weight: 400;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+}

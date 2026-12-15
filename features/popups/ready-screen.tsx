@@ -74,7 +74,13 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [answer, setAnswer] = useState<GoLiveAnswer>({})
-  const [replace, setReplace] = useState<string | null>(null)
+  const [replace, setReplace] = useState<{
+    ids: string[]
+    names: string[]
+  } | null>(null)
+  // GROS could not make a sign-up list: the owner picks one of his own.
+  const [pickList, setPickList] = useState<{ id: string; name: string }[]>([])
+  const [listId, setListId] = useState('')
   const [fit, setFit] = useState<FitResult>('checking')
   const items: ReadyItem[] = view.items.map((item) =>
     item.id !== 'fits'
@@ -99,22 +105,32 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
     live &&
     view.popup.publishedRevision != null &&
     view.popup.revision > view.popup.publishedRevision
-  const ready = canGoLive(items)
-  const goLive = (replacing: boolean) =>
+  // Go live waits for every fix and for the measured fit at both sizes.
+  const ready = canGoLive(items) && fit === 'ok'
+  const goLive = (replacing: string[] | null, list?: string) =>
     start(async () => {
       setAnswer({})
       const result = await goLivePopup({
         id: view.popup.id,
         expected: view.popup.revision,
-        ...(replacing ? { replace: true } : {})
+        fit: 'ok',
+        ...(replacing ? { replace: replacing } : {}),
+        ...(list ? { listId: list } : {})
       })
       if (result.replace) {
-        setReplace(result.replace.name)
+        setReplace(result.replace)
         return
       }
       setReplace(null)
       setAnswer(result)
-      if (result.live) router.refresh()
+      if (result.pickList?.length) {
+        setPickList(result.pickList)
+        setListId(result.pickList[0]!.id)
+      }
+      if (result.live) {
+        setPickList([])
+        router.refresh()
+      }
     })
   const pause = () =>
     start(async () => {
@@ -186,6 +202,22 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
             ))}
           </ul>
           <Answer error={answer.error} message={answer.message} />
+          {pickList.length && view.canEdit ? (
+            <label className={styles.pickList}>
+              <span>Sign-ups go to</span>
+              <select
+                value={listId}
+                disabled={pending}
+                onChange={(e) => setListId(e.target.value)}
+              >
+                {pickList.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           {view.canEdit ? (
             <div className={styles.actions}>
               {!live || changed ? (
@@ -199,7 +231,7 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
                         : 'Go live'
                   }
                   disabled={pending || !ready || status === 'archived'}
-                  onClick={() => goLive(false)}
+                  onClick={() => goLive(null, listId || undefined)}
                 />
               ) : null}
               {live ? (
@@ -221,9 +253,13 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
           ) : (
             <p className={styles.note}>View only</p>
           )}
-          {!ready && view.canEdit ? (
+          {!canGoLive(items) && view.canEdit ? (
             <p className={styles.note}>
               Fix the items marked above to go live.
+            </p>
+          ) : canGoLive(items) && fit === 'checking' && view.canEdit ? (
+            <p className={styles.note}>
+              Checking that it fits desktop and phone…
             </p>
           ) : null}
           <p className={styles.optimizing}>{optimizingWords}</p>
@@ -231,9 +267,9 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
       </div>
       {replace !== null ? (
         <ReplaceDialog
-          name={replace}
+          names={replace.names}
           pending={pending}
-          onReplace={() => goLive(true)}
+          onReplace={() => goLive(replace.ids, listId || undefined)}
           onCancel={() => setReplace(null)}
         />
       ) : null}
@@ -242,12 +278,12 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
 }
 
 function ReplaceDialog({
-  name,
+  names,
   pending,
   onReplace,
   onCancel
 }: {
-  name: string
+  names: string[]
   pending: boolean
   onReplace: () => void
   onCancel: () => void
@@ -268,8 +304,10 @@ function ReplaceDialog({
     >
       <h2 id="replace-popup-title">Replace your current popup?</h2>
       <p>
-        “{name}” is live on your store now. Your store shows one popup at a
-        time, so going live with this one pauses it.
+        {names.map((n) => `“${n}”`).join(', ')}{' '}
+        {names.length > 1 ? 'are' : 'is'} live on your store now. Your store
+        shows one popup at a time, so going live with this one pauses{' '}
+        {names.length > 1 ? 'them' : 'it'}.
       </p>
       <div className={styles.dialogActions}>
         <Button
