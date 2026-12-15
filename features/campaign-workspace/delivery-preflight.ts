@@ -1,3 +1,4 @@
+import { assertUnchangedDraft } from '@/lib/providers/klaviyo/unchanged-draft'
 import { assertDraftAudience } from '@/lib/providers/klaviyo/draft-audience'
 import 'server-only'
 import { builtEmail, codeWorksNow } from '@/features/email-build/build'
@@ -9,9 +10,6 @@ import {
   checkCampaignLinks,
   checkSendWindow
 } from '@/features/email-replica/campaign-checks'
-import { fingerprints } from '@/features/klaviyo-push/fingerprints'
-import { designEdited } from '@/features/klaviyo-push/shown'
-import { readDraft } from '@/lib/providers/klaviyo/drafts'
 import type { KlaviyoClient } from '@/lib/providers/klaviyo/client'
 import type { DeliveryDb, DeliveryJob } from './delivery-store'
 /** Both owner clicks and autopilot pass exactly the same fresh checks. */
@@ -68,52 +66,53 @@ export async function buildDeliveryPreflight(
     )
   const rules = await offers.offers(job.tenant_id, job.send_at)
   if (!rules) throw new Error('Current offer rules could not be read.')
-  const qa = checkCopy({
-    draft: {
-      subject: email.subject,
-      preview: email.preheader,
-      blocks: [{ id: 'email', text: email.html }]
-    },
-    facts: {
-      ...store.facts,
-      bannedPhrases: [...store.facts.bannedPhrases, ...(store.neverWords ?? [])]
-    },
-    maxDiscountPercent: rules.maxDiscountPercent ?? 0,
-    codes: rules.codes,
-    productNames: products.map((p) => p.title),
-    sendAt: job.send_at
-  })
-  if (
-    !qa.pass ||
-    hardProblems(email.html, {
-      maxDiscountPercent: rules.maxDiscountPercent ?? 0,
-      known: products.map((p) => p.title),
-      brandName: store.brand.name,
-      letter: email.format === 'text',
-      subject: email.subject,
-      preheader: email.preheader
-    }).length
+  const layouts = [
+    ...new Set([email.html, ...(email.designA ? [email.designA] : [])])
+  ]
+  const subjects = [
+    ...new Set([email.subject, ...(email.subjectB ? [email.subjectB] : [])])
+  ]
+  for (const html of layouts)
+    for (const subject of subjects) {
+      const qa = checkCopy({
+        draft: {
+          subject,
+          preview: email.preheader,
+          blocks: [{ id: 'email', text: html }]
+        },
+        facts: {
+          ...store.facts,
+          bannedPhrases: [
+            ...store.facts.bannedPhrases,
+            ...(store.neverWords ?? [])
+          ]
+        },
+        maxDiscountPercent: rules.maxDiscountPercent ?? 0,
+        codes: rules.codes,
+        productNames: products.map((p) => p.title),
+        sendAt: job.send_at
+      })
+      if (
+        !qa.pass ||
+        hardProblems(html, {
+          maxDiscountPercent: rules.maxDiscountPercent ?? 0,
+          known: products.map((p) => p.title),
+          brandName: store.brand.name,
+          letter: email.format === 'text',
+          subject,
+          preheader: email.preheader
+        }).length
+      )
+        throw new Error(
+          'The draft no longer passes the current brand and content checks.'
+        )
+    }
+  await assertUnchangedDraft(
+    client,
+    job.campaign_id,
+    job.message_id,
+    job.snapshot_push
   )
-    throw new Error(
-      'The draft no longer passes the current brand and content checks.'
-    )
-  const remote = await readDraft(client, job.message_id)
-  if (
-    !remote ||
-    remote.status !== 'draft' ||
-    remote.campaignId !== job.campaign_id ||
-    fingerprints(remote.variations) !== job.snapshot_push.written ||
-    (await designEdited(
-      client,
-      remote,
-      typeof job.snapshot_push.shown === 'string'
-        ? job.snapshot_push.shown
-        : null
-    )) !== false
-  )
-    throw new Error(
-      'The campaign was changed in Klaviyo. Review it there before scheduling.'
-    )
   const checks = job.snapshot_push.checks
   if (
     !Array.isArray(checks) ||
@@ -139,6 +138,6 @@ export async function buildDeliveryPreflight(
     email.audienceId,
     job.message_id
   )
-  await checkCampaignLinks(email.html, store.brand.site)
+  for (const html of layouts) await checkCampaignLinks(html, store.brand.site)
   return email
 }

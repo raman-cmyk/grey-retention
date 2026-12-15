@@ -1,3 +1,4 @@
+import { assertUnchangedDraft } from '@/lib/providers/klaviyo/unchanged-draft'
 import { assertDraftAudience } from '@/lib/providers/klaviyo/draft-audience'
 import 'server-only'
 import { checkCopy } from '@/features/copy-qa/check'
@@ -140,6 +141,13 @@ export async function schedulePreflight(
   if (delivery?.messageId) {
     if (!delivery.campaignId)
       throw new Error('The saved provider campaign identity is incomplete.')
+    if (row.state === 'scheduling')
+      await assertUnchangedDraft(
+        client,
+        delivery.campaignId,
+        delivery.messageId,
+        row.checkpoint.delivery as Record<string, unknown>
+      )
     await assertDraftAudience(
       client,
       delivery.campaignId,

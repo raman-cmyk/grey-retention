@@ -121,7 +121,7 @@ begin
  and (d.mode_revision is null or d.intent='pullback' or d.started or exists(select 1 from public.campaign_controls c where c.tenant_id=d.tenant_id and c.mode='autopilot' and c.revision=d.mode_revision))
  and (d.intent='pullback' or d.started or not exists(select 1 from public.campaign_controls c where c.tenant_id=d.tenant_id and c.mode='paused'))
  and exists(select 1 from public.tenant_memberships m where m.tenant_id=d.tenant_id and m.profile_id=d.actor_id and m.role='owner' and m.status='active')
- order by d.updated_at limit 1 for update of d skip locked;
+ order by case d.intent when 'pullback' then 0 else 1 end,d.send_at,d.updated_at limit 1 for update of d skip locked;
  if not found then return null;end if;
  update public.build_delivery_jobs set lease_token=gen_random_uuid(),lease_until=now()+interval '2 minutes',updated_at=now() where id=j.id returning * into j;
  return to_jsonb(j);
@@ -156,7 +156,7 @@ begin
  and (r.state='pulling_back' or (r.state='scheduling' and r.checkpoint->'scheduleStarted'='true'::jsonb) or not exists(select 1 from public.campaign_controls control where control.tenant_id=r.tenant_id and control.mode='paused'))
  and r.available_at<=now() and (r.lease_until is null or r.lease_until<now())
  and exists(select 1 from public.tenant_memberships m where m.tenant_id=r.tenant_id and m.profile_id=r.actor_id and m.role='owner' and m.status='active')
- order by r.updated_at limit 1 for update of r skip locked;
+ order by case r.state when 'pulling_back' then 0 when 'scheduling' then 1 when 'pushing' then 2 else 3 end,r.send_at nulls last,r.updated_at limit 1 for update of r skip locked;
  if not found then return null;end if;
  if c.attempts>=16 then update public.reference_campaigns set state='unknown',progress='This job needs a status check',error='The retry limit was reached. Review this campaign before creating another copy.' where id=c.id;return null;end if;
  update public.reference_campaigns set lease_token=gen_random_uuid(),lease_until=now()+case when c.state in ('generating','repairing') then interval '5 minutes' else interval '3 minutes' end,attempts=attempts+1,updated_at=now() where id=c.id returning * into c;

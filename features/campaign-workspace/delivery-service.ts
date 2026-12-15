@@ -118,6 +118,12 @@ export async function deliveryRequestService(
     .eq('build_id', x.build)
     .maybeSingle()
   if (r.error) throw new Error('The delivery status could not be read.')
+  if (
+    x.op === 'read' &&
+    r.data &&
+    ['queued', 'checking'].includes(r.data.state)
+  )
+    deps.kick(r.data.id)
   const original = source.data.email as { plannedSendAt?: string } | null
   const instant = r.data?.send_at ?? original?.plannedSendAt
   const local = instant ? localDateTime(instant, ctx.timezone) : ''

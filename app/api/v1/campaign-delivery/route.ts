@@ -1,3 +1,4 @@
+import { continueBuildDelivery } from '@/features/campaign-workspace/delivery-runner'
 import { after, NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
@@ -40,7 +41,10 @@ export async function POST(request: NextRequest) {
       kick: (id) =>
         after(async () => {
           const s = createServiceClient()
-          if (s) await runBuildDelivery(s, id)
+          if (s) {
+            if (id) await continueBuildDelivery(s, id)
+            else await runBuildDelivery(s, null)
+          }
         }),
       automate: () =>
         after(async () => {

@@ -35,7 +35,10 @@ vi.mock('@/lib/providers/klaviyo/draft-audience', () => ({
   assertDraftAudience: m.audience
 }))
 vi.mock('@/lib/providers/klaviyo/drafts', () => ({ readDraft: m.remote }))
-vi.mock('@/features/klaviyo-push/shown', () => ({ designEdited: m.edited }))
+vi.mock('@/features/klaviyo-push/shown', async () => ({
+  ...(await vi.importActual('@/features/klaviyo-push/shown')),
+  designEdited: m.edited
+}))
 import { buildDeliveryPreflight } from './delivery-preflight'
 import { fingerprints } from '@/features/klaviyo-push/fingerprints'
 import type { DeliveryDb, DeliveryJob } from './delivery-store'
@@ -56,7 +59,14 @@ const email = {
   code: null as string | null,
   changes: []
 }
-const variations = [{ subject: email.subject, preview: email.preheader }]
+const variations = [
+  {
+    id: 'V01',
+    templateId: 'T01',
+    subject: email.subject,
+    preview: email.preheader
+  }
+]
 const client = {} as KlaviyoClient
 function fixture() {
   const source = {
@@ -80,7 +90,7 @@ function fixture() {
     snapshot_email: { ...email },
     snapshot_push: {
       written: fingerprints(variations),
-      shown: 'checked',
+      shown: 'V01:T01:checked',
       checks: [{ pass: true }]
     }
   } as unknown as DeliveryJob
@@ -186,5 +196,17 @@ describe('fresh generated-email delivery checks', () => {
       'Recipients changed'
     )
     expect(m.window).not.toHaveBeenCalled()
+  })
+  it('rechecks every stored design against current content rules', async () => {
+    const s = fixture()
+    s.job.snapshot_email = { ...email, designA: '<p>Unsupported claim</p>' }
+    Object.assign(s.source.email, { designA: '<p>Unsupported claim</p>' })
+    m.hard.mockImplementation((html: string) =>
+      html.includes('Unsupported') ? [{ problem: 'Unsupported claim' }] : []
+    )
+    await expect(buildDeliveryPreflight(s.db, s.job, client)).rejects.toThrow(
+      'current brand and content checks'
+    )
+    expect(m.remote).not.toHaveBeenCalled()
   })
 })

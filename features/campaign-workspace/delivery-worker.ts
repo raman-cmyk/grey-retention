@@ -22,7 +22,7 @@ export async function runBuildDelivery(
   const claim = await deliveryRpc(db)('claim_build_delivery', {
     target: id ?? undefined
   })
-  if (claim.error || !claim.data) return
+  if (claim.error || !claim.data) return false
   const job = deliveryJobSchema.parse(claim.data)
   let started = job.started
   const save = async (patch: Record<string, unknown>) => {
@@ -53,7 +53,7 @@ export async function runBuildDelivery(
             : 'Returned to draft in Klaviyo',
         release: true
       })
-      return
+      return true
     }
     if (started) {
       const checks = job.checks + 1
@@ -68,7 +68,7 @@ export async function runBuildDelivery(
         available_at: new Date(Date.now() + 5000).toISOString(),
         release: true
       })
-      return
+      return true
     }
     if (!(deps.enabled ?? draftCreationEnabled)())
       throw new Error(
@@ -111,4 +111,5 @@ export async function runBuildDelivery(
       release: true
     }).catch(() => undefined)
   }
+  return true
 }

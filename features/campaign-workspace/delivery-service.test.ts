@@ -172,4 +172,23 @@ describe('campaign delivery authorization', () => {
     })
     expect(deps.kick).toHaveBeenCalledWith(id)
   })
+  it('continues only an existing owned queued intent during status polling', async () => {
+    m.table.mockReturnValue(
+      chain({
+        data: {
+          id: other,
+          revision: 1,
+          intent: 'schedule',
+          state: 'checking',
+          send_at: '2099-04-03T04:15:00Z',
+          progress: 'Checking',
+          error: null
+        },
+        error: null
+      })
+    )
+    await deliveryRequestService({ op: 'read', build: id }, ctx, db, deps)
+    expect(deps.kick).toHaveBeenCalledWith(other)
+    expect(m.rpc).not.toHaveBeenCalled()
+  })
 })

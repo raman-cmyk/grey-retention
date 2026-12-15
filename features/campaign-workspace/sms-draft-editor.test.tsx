@@ -32,11 +32,9 @@ afterEach(() => {
 })
 describe('durable SMS copy editing', () => {
   it('opens the stored slot and saves owner copy without inventing consent or scheduling', async () => {
-    call
-      .mockResolvedValueOnce({ drafts: [draft] })
-      .mockResolvedValueOnce({
-        draft: { ...draft, body: 'Meet our new collection.', revision: 2 }
-      })
+    call.mockResolvedValueOnce({ drafts: [draft] }).mockResolvedValueOnce({
+      draft: { ...draft, body: 'Meet our new collection.', revision: 2 }
+    })
     render(<SmsDraftEditor setup={id} />)
     await screen.findByLabelText('SMS copy')
     fireEvent.change(screen.getByLabelText('SMS copy'), {
