@@ -1,10 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-const mocks = vi.hoisted(() => ({ brand: vi.fn(), version: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  brand: vi.fn(),
+  compiled: null as unknown,
+  tables: {} as Record<string, Record<string, unknown>[]>,
+  resting: {} as Record<string, string>,
+  readFails: false
+}))
+// The workers' reads (service-only database functions), from the fake tables.
 vi.mock('./data', async (original) => ({
   ...(await original<typeof import('./data')>()),
   readBrandInputs: mocks.brand,
-  readVersion: mocks.version
+  listLivePopups: async (_db: unknown, after: string | null) =>
+    after
+      ? []
+      : (mocks.tables.brand_popups ?? [])
+          .filter((r) => r.status === 'published')
+          .map((r) => ({ id: r.id, tenant: r.tenant_id })),
+  readWorkerPopup: async (_db: unknown, t: string, id: string) => {
+    if (mocks.readFails) throw new Error('permission denied')
+    const row = (mocks.tables.brand_popups ?? []).find(
+      (r) => r.id === id && r.tenant_id === t
+    )
+    return row
+      ? {
+          popup: row,
+          version: { compiled: mocks.compiled },
+          resting: mocks.resting
+        }
+      : null
+  }
 }))
 import { generateContent } from './brand-values'
 import { compileTemplate, suggestSchema } from './compile'
@@ -66,6 +91,7 @@ const now = new Date('2026-12-20T00:00:00Z')
 
 type Row = Record<string, unknown>
 function fakeDb(tables: Record<string, Row[]>, counts: Row = {}) {
+  mocks.tables = tables
   const rpc = vi.fn(async (fn: string, args: Row) => {
     if (fn === 'popup_test_counts') return { data: counts, error: null }
     if (fn === 'finish_popup_test') return { data: true, error: null }
@@ -105,6 +131,8 @@ const popupRow = (extra: Row = {}) => ({
   revision: 4,
   published_revision: 4,
   content,
+  // Live with the code on screen (no welcome email on yet).
+  published_payload: { success: { showCode: true } },
   template_id: 't1',
   template_version: 1,
   ...extra
@@ -124,7 +152,9 @@ const runningTest = (extra: Row = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.brand.mockResolvedValue(brand)
-  mocks.version.mockResolvedValue({ compiled: game })
+  mocks.compiled = game
+  mocks.resting = {}
+  mocks.readFails = false
 })
 
 describe('the self-optimizing loop (POP-AUTO-103)', () => {
@@ -158,6 +188,28 @@ describe('the self-optimizing loop (POP-AUTO-103)', () => {
     expect(args.content.values.consentText).toBe(content.values.consentText)
     expect(args.payload.reward.code).toBe('WELCOME20')
     expect(args.payload.list.id).toBe('LstNews')
+    // The database counts the arms itself: no counts are sent.
+    expect(args).not.toHaveProperty('counts')
+    // The live delivery (code on screen) is kept; the saved choice too.
+    expect((args.payload as unknown as { success: unknown }).success).toEqual({
+      showCode: true
+    })
+    expect(args.content.success).toEqual(content.success)
+  })
+
+  it('changes nothing when a popup cannot be read this run (never “you changed it”)', async () => {
+    mocks.readFails = true
+    const { db, rpc } = fakeDb(
+      {
+        popup_tests: [runningTest()],
+        brand_popups: [popupRow()],
+        tenants: [{ id: tenant }]
+      },
+      { viewsA: 700, signupsA: 30, viewsB: 700, signupsB: 60 }
+    )
+    await runPopupOptimizer(db, { deadline: Date.now() + 10_000, now })
+    expect(rpc.mock.calls.some((c) => c[0] === 'finish_popup_test')).toBe(false)
+    expect(rpc.mock.calls.some((c) => c[0] === 'start_popup_test')).toBe(false)
   })
 
   it('keeps going while the test needs more data', async () => {
@@ -249,7 +301,7 @@ describe('the self-optimizing loop (POP-AUTO-103)', () => {
     expect(start.challenger.markup).toContain('Flip 3 cards, get 20% off')
   })
 
-  it('skips the AI’s words when they change the offer, and tries the next area (a photo)', async () => {
+  it('skips the AI’s words when they change the offer, rests that area, and tries the next (a photo)', async () => {
     const write = vi.fn(async () => ({ heading: 'Get 50% off now' }))
     const { db, rpc } = fakeDb({
       popup_tests: [],
@@ -257,6 +309,32 @@ describe('the self-optimizing loop (POP-AUTO-103)', () => {
       tenants: [{ id: tenant }]
     })
     await runPopupOptimizer(db, { deadline: Date.now() + 10_000, now, write })
+    expect(rpc).toHaveBeenCalledWith('rest_popup_test_area', {
+      t: tenant,
+      popup: popupId,
+      area: 'headline'
+    })
+    expect(rpc).toHaveBeenCalledWith(
+      'start_popup_test',
+      expect.objectContaining({ area: 'photo' })
+    )
+    // The challenger keeps the live delivery: the code on screen.
+    const start = rpc.mock.calls.find((c) => c[0] === 'start_popup_test')!
+    expect(
+      (start[1] as { challenger: { markup: string } }).challenger.markup
+    ).not.toMatch(/Check your inbox/)
+  })
+
+  it('does not ask the AI again for a resting area', async () => {
+    mocks.resting = { headline: '2026-12-21T00:00:00Z' }
+    const write = vi.fn(async () => ({ heading: 'Flip 3 cards, get 20% off' }))
+    const { db, rpc } = fakeDb({
+      popup_tests: [],
+      brand_popups: [popupRow()],
+      tenants: [{ id: tenant }]
+    })
+    await runPopupOptimizer(db, { deadline: Date.now() + 10_000, now, write })
+    expect(write).not.toHaveBeenCalled()
     expect(rpc).toHaveBeenCalledWith(
       'start_popup_test',
       expect.objectContaining({ area: 'photo' })

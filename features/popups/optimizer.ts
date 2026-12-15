@@ -13,7 +13,13 @@ import {
   type ChallengerInput
 } from './challenger'
 import { parseContent, type PopupContent } from './content'
-import { readBrandInputs, readVersion, untyped } from './data'
+import {
+  listLivePopups,
+  readBrandInputs,
+  readWorkerPopup,
+  untyped,
+  type WorkerPopup
+} from './data'
 import { decide, nextAreas, type Counts, type TestArea } from './experiment'
 import { cleanPhotos } from './photo-check'
 import { popupKind } from './autosetup'
@@ -29,7 +35,11 @@ import type { Db } from './lists'
  *    headline → photo → button → timing → teaser, with a change GROS may
  *    make by itself (checked in code by `changeAllowed`).
  * Every step is one database command that checks the state again, so a
- * run that is repeated or overlaps another changes nothing twice.
+ * run that is repeated or overlaps another changes nothing twice. Popups
+ * are read through the service-only worker reads; a read that fails skips
+ * the popup this run (it never ends a test). A test never changes how the
+ * code is delivered (on screen or by email): the live popup's delivery is
+ * kept in every challenger and winner.
  */
 
 /** Writes the words for a headline or button test (the metered AI agent). */
@@ -50,19 +60,38 @@ export const restHours = 24
 /** New tests started per run, so one run stays short. */
 export const startsPerRun = 5
 
-type PopupRow = {
-  id: string
-  tenant_id: string
-  status: string
-  revision: number
-  published_revision: number | null
-  content: unknown
-  template_id: string
-  template_version: number
+/** New popups considered per page of the live list. */
+const pageSize = 50
+
+/**
+ * The content as visitors get it: the live popup's code delivery (shown on
+ * screen until GROS's welcome email is on), whatever the saved content says.
+ */
+export function asDelivered(
+  content: PopupContent,
+  published: Record<string, unknown> | null
+): PopupContent {
+  const success = published?.success as { showCode?: unknown } | undefined
+  return typeof success?.showCode === 'boolean'
+    ? { ...content, success: { showCode: success.showCode } }
+    : content
 }
 
-const popupColumns =
-  'id,tenant_id,status,revision,published_revision,content,template_id,template_version'
+/** The popup, or `undefined` when it could not be read this run. */
+async function readPopup(
+  db: Db,
+  tenantId: string,
+  popupId: string
+): Promise<WorkerPopup | null | undefined> {
+  try {
+    return await readWorkerPopup(db, tenantId, popupId)
+  } catch (error) {
+    logger.warn('popups.optimizer_read_failed', {
+      error: error instanceof Error ? error.message : 'unknown'
+    })
+    return undefined
+  }
+}
 
 async function tenantContext(db: Db, tenantId: string) {
   const { data } = await untyped(db)
@@ -94,16 +123,15 @@ async function finish(
   db: Db,
   testId: string,
   status: 'won' | 'lost' | 'stopped',
-  c: Counts | null,
   probability: number | null,
   lift: number | null,
   reason: string,
   promoted?: { content: PopupContent; payload: unknown }
 ) {
+  // The database counts the arms itself and keeps the final numbers.
   const { data, error } = await untyped(db).rpc('finish_popup_test', {
     test: testId,
     status,
-    counts: c ?? {},
     probability,
     lift,
     reason,
@@ -128,17 +156,15 @@ async function decideRunning(
     .from('popup_tests')
     .select('id,tenant_id,popup_id,area,base_revision,change,started_at')
     .eq('status', 'running')
+    .order('started_at', { ascending: true })
     .limit(100)
   if (error) throw new Error(error.message ?? 'popup tests')
   for (const t of data ?? []) {
     if (Date.now() > deadline) break
-    const found = await untyped(db)
-      .from('brand_popups')
-      .select(popupColumns)
-      .eq('tenant_id', t.tenant_id)
-      .eq('id', t.popup_id)
-      .maybeSingle()
-    const popup = found.data as PopupRow | null
+    const found = await readPopup(db, String(t.tenant_id), String(t.popup_id))
+    // Could not read it this run: try again next run, change nothing.
+    if (found === undefined) continue
+    const popup = found?.popup
     if (
       !popup ||
       popup.status !== 'published' ||
@@ -150,7 +176,6 @@ async function decideRunning(
         db,
         String(t.id),
         'stopped',
-        await counts(db, String(t.id)),
         null,
         null,
         'You changed this popup, so GROS stopped the test and kept your version.'
@@ -168,7 +193,6 @@ async function decideRunning(
         db,
         String(t.id),
         d.action === 'stop' ? 'stopped' : 'lost',
-        c,
         d.probability,
         d.lift,
         d.reason
@@ -191,35 +215,25 @@ async function decideRunning(
         db,
         String(t.id),
         'stopped',
-        c,
         d.probability,
         d.lift,
         'The new version could no longer be used, so GROS kept your version.'
       )
       continue
     }
-    const version = await readVersion(
-      db,
-      popup.template_id,
-      popup.template_version
-    )
-    if (!version) continue
+    if (!found.version) continue
     const next = applyChange(content, change, brand.photos)
-    const payload = publishPayload(version.compiled, next, brand.brandName)
+    // Saved as the owner chose it; published with the live delivery.
+    const payload = publishPayload(
+      found.version.compiled,
+      asDelivered(next, popup.published_payload),
+      brand.brandName
+    )
     if (
-      await finish(
-        db,
-        String(t.id),
-        'won',
-        c,
-        d.probability,
-        d.lift,
-        d.reason,
-        {
-          content: next,
-          payload
-        }
-      )
+      await finish(db, String(t.id), 'won', d.probability, d.lift, d.reason, {
+        content: next,
+        payload
+      })
     )
       result.promoted++
   }
@@ -233,110 +247,146 @@ async function startNext(
   now: Date,
   write: CopyWriter | null
 ) {
-  const live = await untyped(db)
-    .from('brand_popups')
-    .select(popupColumns)
-    .eq('status', 'published')
-    .limit(200)
-  if (live.error) throw new Error(live.error.message ?? 'live popups')
   let starts = 0
-  for (const popup of (live.data ?? []) as unknown as PopupRow[]) {
-    if (Date.now() > deadline || starts >= startsPerRun) break
-    if (popup.revision !== popup.published_revision) continue
-    const history = await untyped(db)
-      .from('popup_tests')
-      .select('area,status,change,ended_at')
-      .eq('popup_id', popup.id)
-      .order('started_at', { ascending: false })
-      .limit(20)
-    if (history.error) continue
-    const tests = history.data ?? []
-    if (tests.some((h) => h.status === 'running')) continue
-    const last = tests[0]
-    if (
-      last?.ended_at &&
-      now.getTime() - new Date(String(last.ended_at)).getTime() <
-        restHours * 3_600_000
-    )
-      continue
-    const content = parseContent(popup.content).content
-    const brand = await readBrandInputs(
-      db,
-      popup.tenant_id,
-      await tenantContext(db, popup.tenant_id),
-      { lists: false, privacy: false }
-    )
-    const clean = cleanPhotos(brand.photos)
-    const cleanUrls = new Set(clean.map((p) => p.url))
-    const version = await readVersion(
-      db,
-      popup.template_id,
-      popup.template_version
-    )
-    if (!version) continue
-    const tried = tests.flatMap((h) =>
-      Object.values(((h.change ?? {}) as Change).values ?? {}).filter(
-        (v): v is string => typeof v === 'string'
-      )
-    )
-    let started = false
-    for (const area of nextAreas((last?.area as TestArea) ?? null)) {
-      if (Date.now() > deadline) break
-      let change: Change | null = null
-      if (area === 'photo') change = photoChange(content, clean)
-      else if (area === 'timing') change = timingChange(content)
-      else if (area === 'teaser') change = teaserChange(content)
-      else if (write) {
-        const values = await write(
-          challengerInput(
-            area,
-            content,
-            brand.brandName,
-            popupKind({ category: '', tags: [] }, version.compiled),
-            tried
-          ),
-          { tenantId: popup.tenant_id, popupId: popup.id }
-        ).catch(() => null)
-        change = values ? { values } : null
-      }
-      if (!change || !changeAllowed(area, change, content, cleanUrls)) continue
-      const challenger = applyChange(content, change, brand.photos)
-      const built = buildPopup(version.compiled, challenger, {
-        brandName: brand.brandName,
-        mode: 'live'
-      })
-      const payload = publishPayload(
-        version.compiled,
-        challenger,
-        brand.brandName
-      )
-      const { error } = await untyped(db).rpc('start_popup_test', {
-        t: popup.tenant_id,
-        popup: popup.id,
-        area,
-        base_revision: popup.published_revision,
-        change,
-        summary: summaryOf(area, content, change),
-        challenger: {
-          markup: built.markup,
-          styles: built.styles,
-          display: payload.display,
-          teaserLabel: payload.teaserLabel,
-          primary: payload.primary,
-          onPrimary: payload.onPrimary
-        }
-      })
-      if (error)
-        logger.warn('popups.optimizer_start_failed', { code: error.code })
-      else {
+  let after: string | null = null
+  // Every live popup, in id order, page by page (an ordered cursor).
+  for (;;) {
+    if (Date.now() > deadline || starts >= startsPerRun) return
+    const page = await listLivePopups(db, after, pageSize)
+    if (!page.length) return
+    after = page[page.length - 1]!.id
+    for (const entry of page) {
+      if (Date.now() > deadline || starts >= startsPerRun) return
+      const outcome = await startOne(db, entry, deadline, now, write)
+      if (outcome === 'started') {
         result.started++
         starts++
-      }
-      started = true
-      break
+      } else if (outcome === 'skipped') result.skipped++
     }
-    if (!started) result.skipped++
+    if (page.length < pageSize) return
   }
+}
+
+/** The next test for one live popup: started, skipped, or not its turn. */
+async function startOne(
+  db: Db,
+  entry: { id: string; tenant: string },
+  deadline: number,
+  now: Date,
+  write: CopyWriter | null
+): Promise<'started' | 'skipped' | 'waiting'> {
+  const history = await untyped(db)
+    .from('popup_tests')
+    .select('area,status,change,ended_at')
+    .eq('popup_id', entry.id)
+    .order('started_at', { ascending: false })
+    .limit(20)
+  if (history.error) return 'waiting'
+  const tests = history.data ?? []
+  if (tests.some((h) => h.status === 'running')) return 'waiting'
+  const last = tests[0]
+  if (
+    last?.ended_at &&
+    now.getTime() - new Date(String(last.ended_at)).getTime() <
+      restHours * 3_600_000
+  )
+    return 'waiting'
+  const found = await readPopup(db, entry.tenant, entry.id)
+  if (!found?.version) return 'waiting'
+  const { popup, version, resting } = found
+  if (
+    popup.status !== 'published' ||
+    popup.revision !== popup.published_revision
+  )
+    return 'waiting'
+  const content = parseContent(popup.content).content
+  const brand = await readBrandInputs(
+    db,
+    popup.tenant_id,
+    await tenantContext(db, popup.tenant_id),
+    { lists: false, privacy: false }
+  )
+  const clean = cleanPhotos(brand.photos)
+  const cleanUrls = new Set(clean.map((p) => p.url))
+  const tried = tests.flatMap((h) =>
+    Object.values(((h.change ?? {}) as Change).values ?? {}).filter(
+      (v): v is string => typeof v === 'string'
+    )
+  )
+  for (const area of nextAreas((last?.area as TestArea) ?? null)) {
+    if (Date.now() > deadline) break
+    // An area GROS could not make a usable change for rests a while.
+    if (resting[area]) continue
+    let change: Change | null = null
+    let fromAi = false
+    if (area === 'photo') change = photoChange(content, clean)
+    else if (area === 'timing') change = timingChange(content)
+    else if (area === 'teaser') change = teaserChange(content)
+    else if (write) {
+      fromAi = true
+      const values = await write(
+        challengerInput(
+          area,
+          content,
+          brand.brandName,
+          popupKind({ category: '', tags: [] }, version.compiled),
+          tried
+        ),
+        { tenantId: popup.tenant_id, popupId: popup.id }
+      ).catch(() => null)
+      change = values ? { values } : null
+    }
+    if (!change || !changeAllowed(area, change, content, cleanUrls)) {
+      // The writer gave nothing usable: this area rests (a day, then
+      // longer), so GROS does not pay for the same refusal every run.
+      if (fromAi) {
+        const { error } = await untyped(db).rpc('rest_popup_test_area', {
+          t: popup.tenant_id,
+          popup: popup.id,
+          area
+        })
+        if (error)
+          logger.warn('popups.optimizer_rest_failed', { code: error.code })
+      }
+      continue
+    }
+    // The challenger keeps the live popup's code delivery.
+    const challenger = asDelivered(
+      applyChange(content, change, brand.photos),
+      popup.published_payload
+    )
+    const built = buildPopup(version.compiled, challenger, {
+      brandName: brand.brandName,
+      mode: 'live'
+    })
+    const payload = publishPayload(
+      version.compiled,
+      challenger,
+      brand.brandName
+    )
+    const { error } = await untyped(db).rpc('start_popup_test', {
+      t: popup.tenant_id,
+      popup: popup.id,
+      area,
+      base_revision: popup.published_revision,
+      change,
+      summary: summaryOf(area, content, change),
+      challenger: {
+        markup: built.markup,
+        styles: built.styles,
+        display: payload.display,
+        teaserLabel: payload.teaserLabel,
+        primary: payload.primary,
+        onPrimary: payload.onPrimary
+      }
+    })
+    if (error) {
+      logger.warn('popups.optimizer_start_failed', { code: error.code })
+      return 'waiting'
+    }
+    return 'started'
+  }
+  return 'skipped'
 }
 
 /** One run of the optimizer. Never throws: problems are logged. */

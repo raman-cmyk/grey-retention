@@ -8,8 +8,9 @@ import {
   popupListLookup,
   popupSignupListName,
   triggeredFlowsOf,
+  accountSenderOf,
   welcomeFlowBody,
-  welcomeFlowLiveBody
+  welcomeFlowStatusBody
 } from './popup-setup'
 
 vi.mock('server-only', () => ({}))
@@ -125,16 +126,64 @@ describe('GROS popup welcome flow (POP-AUTO-102)', () => {
     const def = body.data.attributes.definition
     expect(def.triggers).toEqual([{ type: 'list', id: 'LstNews' }])
     expect(def.actions).toHaveLength(1)
+    // Klaviyo's Create Flow (2026-10-15): the email action is a draft too.
     expect(def.actions[0]).toMatchObject({
       type: 'send-email',
-      data: { message: { template_id: 'Tpl1' } }
+      links: { next: null },
+      data: {
+        status: 'draft',
+        message: {
+          template_id: 'Tpl1',
+          subject_line: 'Your 20% off code is here',
+          smart_sending_enabled: false
+        }
+      }
     })
+    expect(def.actions[0]!.data.message).not.toHaveProperty('from_email')
     expect(def.entry_action_id).toBe(def.actions[0]!.temporary_id)
+    expect(
+      welcomeFlowBody({
+        ...input,
+        fromEmail: 'hello@shop.example.com',
+        fromLabel: 'Sample Store'
+      }).data.attributes.definition.actions[0]!.data.message
+    ).toMatchObject({
+      from_email: 'hello@shop.example.com',
+      from_label: 'Sample Store'
+    })
+    expect(() =>
+      welcomeFlowBody({ ...input, fromEmail: 'not an email' })
+    ).toThrow()
     expect(() => welcomeFlowBody({ ...input, code: 'no spaces' })).toThrow()
     expect(() => welcomeFlowBody({ ...input, listId: '../x' })).toThrow()
     expect(() => welcomeFlowBody({ ...input, percent: 0 })).toThrow()
-    expect(welcomeFlowLiveBody('Flw1')).toEqual({
+    expect(welcomeFlowStatusBody('Flw1', 'live')).toEqual({
       data: { type: 'flow', id: 'Flw1', attributes: { status: 'live' } }
+    })
+    expect(welcomeFlowStatusBody('Flw1', 'draft')).toEqual({
+      data: { type: 'flow', id: 'Flw1', attributes: { status: 'draft' } }
+    })
+    expect(() => welcomeFlowStatusBody('Flw1', 'manual' as never)).toThrow()
+    expect(
+      accountSenderOf({
+        data: [
+          {
+            attributes: {
+              contact_information: {
+                default_sender_email: 'hello@shop.example.com',
+                default_sender_name: 'Sample Store'
+              }
+            }
+          }
+        ]
+      })
+    ).toEqual({
+      fromEmail: 'hello@shop.example.com',
+      fromLabel: 'Sample Store'
+    })
+    expect(accountSenderOf({ data: [] })).toEqual({
+      fromEmail: null,
+      fromLabel: null
     })
     expect(flowIdOf({ data: { type: 'flow', id: 'Flw1' } })).toBe('Flw1')
     expect(flowIdOf({ data: { type: 'list', id: 'Flw1' } })).toBeNull()
@@ -147,13 +196,15 @@ describe('GROS popup welcome flow (POP-AUTO-102)', () => {
     )
     const c = klaviyoClient(key, { transport })
     await c.createWelcomeFlow!(input)
-    await c.setWelcomeFlowLive!('Flw1')
+    await c.setWelcomeFlowStatus!('Flw1', 'live')
     expect(sent.map((s) => `${s.method} ${s.url}`)).toEqual([
       'POST https://a.klaviyo.com/api/flows',
       'PATCH https://a.klaviyo.com/api/flows/Flw1'
     ])
     expect(JSON.parse(sent[0]!.body!)).toEqual(welcomeFlowBody(input))
-    expect(JSON.parse(sent[1]!.body!)).toEqual(welcomeFlowLiveBody('Flw1'))
+    expect(JSON.parse(sent[1]!.body!)).toEqual(
+      welcomeFlowStatusBody('Flw1', 'live')
+    )
   })
 
   it('makes and turns on nothing while locked, and nothing with a bad id or through write()', async () => {
@@ -163,11 +214,15 @@ describe('GROS popup welcome flow (POP-AUTO-102)', () => {
     await expect(c.createWelcomeFlow!(input)).rejects.toMatchObject({
       kind: 'write_locked'
     })
-    await expect(c.setWelcomeFlowLive!('Flw1')).rejects.toMatchObject({
-      kind: 'write_locked'
-    })
+    await expect(c.setWelcomeFlowStatus!('Flw1', 'live')).rejects.toMatchObject(
+      {
+        kind: 'write_locked'
+      }
+    )
     vi.stubEnv('KLAVIYO_WRITE_LOCK', 'unlocked')
-    await expect(c.setWelcomeFlowLive!('../lists')).rejects.toMatchObject({
+    await expect(
+      c.setWelcomeFlowStatus!('../lists', 'live')
+    ).rejects.toMatchObject({
       kind: 'rejected'
     })
     await expect(
@@ -177,7 +232,7 @@ describe('GROS popup welcome flow (POP-AUTO-102)', () => {
       c.write(
         'PATCH',
         '/api/flows/Flw1',
-        welcomeFlowLiveBody('Flw1'),
+        welcomeFlowStatusBody('Flw1', 'live'),
         'flows:write'
       )
     ).rejects.toMatchObject({ kind: 'rejected' })

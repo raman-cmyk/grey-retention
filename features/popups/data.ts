@@ -601,6 +601,11 @@ export type PopupTests = {
     lift: number | null
     reason: string
     endedAt: string
+    /** The final counts the database kept (visitors and sign-ups per arm). */
+    viewsA: number
+    signupsA: number
+    viewsB: number
+    signupsB: number
   }[]
   lifts: number[]
 }
@@ -639,7 +644,11 @@ export async function readPopupTests(
           summary: String(x.summary ?? ''),
           lift: x.lift == null ? null : Number(x.lift),
           reason: String(x.reason ?? ''),
-          endedAt: String(x.endedAt ?? '')
+          endedAt: String(x.endedAt ?? ''),
+          viewsA: Number(x.viewsA ?? 0),
+          signupsA: Number(x.signupsA ?? 0),
+          viewsB: Number(x.viewsB ?? 0),
+          signupsB: Number(x.signupsB ?? 0)
         }
       }),
       lifts: (Array.isArray(r.lifts) ? r.lifts : [])
@@ -677,4 +686,74 @@ export async function readPopupAlerts(
     kind: String(r.kind),
     message: String(r.message)
   }))
+}
+
+/**
+ * POP-AUTO-103/104: the scheduled workers' reads. The popup tables are
+ * closed to the service role (20260914090137), so the optimizer and the
+ * monitor read through service-only database functions.
+ */
+export type WorkerPopupRow = {
+  id: string
+  tenant_id: string
+  name: string
+  status: string
+  revision: number
+  published_revision: number | null
+  published_at: string | null
+  content: unknown
+  published_payload: Record<string, unknown> | null
+  template_id: string
+  template_version: number
+}
+
+export type WorkerPopup = {
+  popup: WorkerPopupRow
+  version: TemplateVersion | null
+  /** Test areas resting after GROS could not make a usable change. */
+  resting: Record<string, string>
+}
+
+/** Live popups of active stores, by id after `after` (a cursor). Throws. */
+export async function listLivePopups(
+  db: Db,
+  after: string | null,
+  max = 50
+): Promise<{ id: string; tenant: string }[]> {
+  const { data, error } = await untyped(db).rpc('popup_worker_live', {
+    after,
+    max
+  })
+  if (error) throw new Error(error.message ?? 'live popups')
+  return (Array.isArray(data) ? data : []).map((r) => ({
+    id: String((r as { id: unknown }).id),
+    tenant: String((r as { tenant: unknown }).tenant)
+  }))
+}
+
+/** One popup with its template version; null when it does not exist. Throws. */
+export async function readWorkerPopup(
+  db: Db,
+  tenantId: string,
+  popupId: string
+): Promise<WorkerPopup | null> {
+  const { data, error } = await untyped(db).rpc('popup_worker_read', {
+    t: tenantId,
+    popup: popupId
+  })
+  if (error) throw new Error(error.message ?? 'popup')
+  if (!data || typeof data !== 'object') return null
+  const r = data as { popup?: unknown; version?: unknown; resting?: unknown }
+  if (!r.popup || typeof r.popup !== 'object') return null
+  return {
+    popup: r.popup as WorkerPopupRow,
+    version:
+      r.version && typeof r.version === 'object'
+        ? toVersion(r.version as Row)
+        : null,
+    resting:
+      r.resting && typeof r.resting === 'object'
+        ? (r.resting as Record<string, string>)
+        : {}
+  }
 }

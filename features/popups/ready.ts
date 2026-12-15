@@ -136,8 +136,11 @@ export type ReadyItem = {
   value: string
   state: CheckState
   fix?: { label: string; href: Route }
-  /** A one-click action beside the item (the owner's Turn on). */
-  action?: 'turn_on_welcome'
+  /**
+   * A one-click action beside the item: the owner's Turn on, or Make the
+   * welcome email (owner or admin).
+   */
+  action?: 'turn_on_welcome' | 'make_welcome'
 }
 
 const hostOf = (origin: string) => origin.replace(/^https?:\/\//, '')
@@ -243,7 +246,7 @@ export function readyChecklist(
   )
 
   // How the code reaches the visitor (owner decision 2).
-  if (sendsCodeByEmail(content)) items.push(welcomeItem(input.welcome, edit))
+  if (sendsCodeByEmail(content)) items.push(welcomeItem(input.welcome))
 
   items.push({
     id: 'fits',
@@ -341,49 +344,81 @@ export function readyChecklist(
   return items
 }
 
-/** The welcome email line, from where it stands in Klaviyo. */
+/**
+ * The welcome email line, from where it stands in Klaviyo. Never a stop:
+ * until GROS's welcome email for this code is on, the popup shows the code
+ * on screen, and the line says so.
+ */
 export function welcomeItem(
-  welcome: WelcomeState | null | undefined,
-  edit: Route
+  welcome: WelcomeState | null | undefined
 ): ReadyItem {
-  const base = { id: 'welcome' as const, label: 'Welcome email sends the code' }
+  const base = { id: 'welcome' as const, label: 'Welcome email' }
+  const onScreen = 'Until then, the popup shows the code on screen.'
   switch (welcome?.state) {
     case 'live':
-      return { ...base, value: `On: “${welcome.name}”`, state: 'ok' }
+      return {
+        ...base,
+        value: `On: “${welcome.name}” sends the code. Visitors see “Check your inbox”.`,
+        state: 'ok'
+      }
     case 'draft':
       return {
         ...base,
-        value:
-          'Created as a draft in Klaviyo. Visitors get their code once it is on.',
+        value: `Made as a draft in Klaviyo. Turn it on and the popup says “Check your inbox”. ${onScreen}`,
         state: 'note',
         action: 'turn_on_welcome'
       }
     case 'off':
       return {
         ...base,
-        value: `Your flow “${welcome.name}” is off in Klaviyo. Turn it on there so visitors get their code.`,
-        state: 'note'
+        value: `Your welcome email “${welcome.name}” is off in Klaviyo. ${onScreen}`,
+        state: 'note',
+        action: 'turn_on_welcome'
+      }
+    case 'needs_update':
+      return {
+        ...base,
+        value: `Your welcome email sends ${welcome.oldCode}, not this popup’s code. GROS can make one for the new code. ${onScreen}`,
+        state: 'note',
+        action: 'make_welcome'
+      }
+    case 'other':
+      return {
+        ...base,
+        value: `Your list’s own email (“${welcome.name}”) may not send this code, so the popup shows the code on screen.`,
+        state: 'note',
+        ...(welcome.live ? {} : { action: 'make_welcome' as const })
       }
     case 'missing':
       return {
         ...base,
-        value:
-          'GROS makes it in Klaviyo as a draft when you go live; you turn it on here',
-        state: 'ok'
+        value: `No welcome email yet. GROS can make one as a draft in Klaviyo. ${onScreen}`,
+        state: 'note',
+        action: 'make_welcome'
+      }
+    case 'creating':
+      return {
+        ...base,
+        value: `GROS is making your welcome email. ${onScreen}`,
+        state: 'note'
       }
     case 'failed':
       return {
         ...base,
-        value: welcome.note,
-        state: 'fix',
-        fix: { label: 'Show the code on screen instead', href: edit }
+        value: `${welcome.note} The popup shows the code on screen.`,
+        state: 'note',
+        action: 'make_welcome'
       }
     case 'unknown':
-      return { ...base, value: welcome.note, state: 'note' }
+      return {
+        ...base,
+        value: `${welcome.note} The popup shows the code on screen.`,
+        state: 'note'
+      }
     default:
       return {
         ...base,
-        value: 'GROS checks your Klaviyo welcome email when you go live',
+        value: 'The popup shows the code on screen.',
         state: 'note'
       }
   }

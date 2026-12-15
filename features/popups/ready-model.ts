@@ -14,15 +14,40 @@ import {
 } from './data'
 import { appOrigin } from './page-model'
 import { liftWords, testingWords } from './experiment'
+import type { Preflight } from './preflight'
 import { preflight } from './preflight-server'
 import { autoFill, readyChecklist, type ReadyItem } from './ready'
-import {
-  embedSnippet,
-  ensureStoreEmbed,
-  installSteps,
-  readStoreEmbed
-} from './store-embed'
+import { embedSnippet, installSteps, readStoreEmbed } from './store-embed'
+import { welcomeSendsCode, withDelivery } from './welcome-email'
 import { readWelcome } from './welcome-server'
+
+/**
+ * The automatic checks fetch the popup's photo, logo, fonts and privacy
+ * link: the Ready screen remembers an answer for ten minutes (per popup
+ * and exactly those addresses), so opening the page again fetches nothing.
+ * Go live always runs them again.
+ */
+const checkCache = new Map<string, { at: number; checks: Preflight }>()
+const checkCacheMs = 10 * 60_000
+
+async function cachedPreflight(
+  popupId: string,
+  content: Parameters<typeof preflight>[0]
+) {
+  const key = JSON.stringify([
+    popupId,
+    content.values.image,
+    content.values.logo,
+    content.values.privacyUrl,
+    content.fontFaces
+  ])
+  const hit = checkCache.get(key)
+  if (hit && Date.now() - hit.at < checkCacheMs) return hit.checks
+  const checks = await preflight(content)
+  if (checkCache.size > 500) checkCache.clear()
+  checkCache.set(key, { at: Date.now(), checks })
+  return checks
+}
 
 /**
  * POP-AUTO-101: what the "Ready to go live" screen shows, read with the
@@ -40,7 +65,7 @@ export type ReadyView = {
     revision: number
     publishedRevision: number | null
   }
-  /** The popup's frame document, as it will go live. */
+  /** The popup's frame document, as it will go live (code delivery too). */
   document: string
   /** The steps a visitor sees, in order. */
   steps: ReadyStep[]
@@ -79,6 +104,8 @@ export type ReadyView = {
     origin: string | null
   }
   canEdit: boolean
+  /** Only the owner turns on the welcome email. */
+  isOwner: boolean
 }
 
 export async function readyPage(
@@ -116,19 +143,25 @@ export async function readyPage(
   }
   const fill = autoFill(input)
   const content = fill.content
-  // The automatic checks and the welcome email (POP-AUTO-102), read now.
+  // The automatic checks (remembered briefly) and the welcome email
+  // (POP-AUTO-102), read now. Opening the page writes nothing: the store's
+  // embed line is made at Go live (or by Install), and only read here.
   const canEdit =
     context.tenantRole === 'owner' || context.tenantRole === 'admin'
   const [checks, welcome, embed, origin, tests, alerts] = await Promise.all([
-    preflight(content),
-    sendsCodeByEmail(content) && content.list && !inputs.listsAreSample
-      ? readWelcome(client, context.tenantId, content.list.id)
+    cachedPreflight(popup.id, content),
+    sendsCodeByEmail(content) &&
+    content.list &&
+    content.offer.mode === 'code' &&
+    !inputs.listsAreSample
+      ? readWelcome(
+          client,
+          context.tenantId,
+          content.list.id,
+          content.offer.code
+        )
       : null,
-    // Only an owner or admin makes the store's line; staff read it.
-    (canEdit
-      ? ensureStoreEmbed(client, context.tenantId)
-      : readStoreEmbed(client, context.tenantId)
-    ).catch(() => null),
+    readStoreEmbed(client, context.tenantId).catch(() => null),
     appOrigin(),
     readPopupTests(client, context.tenantId),
     readPopupAlerts(client, context.tenantId, popup.id)
@@ -137,7 +170,9 @@ export async function readyPage(
   const snippet = embed ? embedSnippet(origin, embed.publicId) : null
   const guide = snippet ? installSteps(snippet, inputs.domain) : null
   const seenAt = embed?.installedSeenAt ?? popup.installedSeenAt
-  const document = buildPopup(version.compiled, content, {
+  // What visitors get: the code on screen until GROS's welcome email is on.
+  const delivered = withDelivery(content, welcomeSendsCode(welcome))
+  const document = buildPopup(version.compiled, delivered, {
     brandName: inputs.brandName,
     mode: 'preview'
   }).document
@@ -172,8 +207,8 @@ export async function readyPage(
     steps,
     teaser,
     code:
-      showsSuccessCode(content) && content.offer.mode === 'code'
-        ? content.offer.code
+      showsSuccessCode(delivered) && delivered.offer.mode === 'code'
+        ? delivered.offer.code
         : null,
     items: readyChecklist({ ...input, preflight: checks, welcome }, fill),
     otherLive: other ? String(other.name) : null,
@@ -203,6 +238,7 @@ export async function readyPage(
           ? popup.installedOrigin
           : null
     },
-    canEdit
+    canEdit,
+    isOwner: context.tenantRole === 'owner'
   }
 }

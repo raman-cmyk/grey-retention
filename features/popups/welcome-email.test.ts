@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { parseContent, sendsCodeByEmail } from './content'
 import {
   welcomeEmailHtml,
   welcomeEmailText,
-  welcomeFromFlows
+  welcomeFromFlows,
+  welcomeSendsCode,
+  withDelivery
 } from './welcome-email'
 
 const email = {
@@ -15,24 +18,60 @@ const email = {
 }
 
 describe('the popup welcome email (POP-AUTO-102)', () => {
-  it('reads what the list’s flows mean', () => {
-    const flow = (status: 'live' | 'draft' | 'manual', archived = false) => ({
-      id: 'F1',
+  it('reads the store’s own flows on the list: never as GROS’s welcome email', () => {
+    const flow = (
+      status: 'live' | 'draft' | 'manual',
+      archived = false,
+      name = 'Welcome series'
+    ) => ({ id: 'F1', name, status, archived })
+    const ours = 'GROS · Popup welcome (WELCOME20)'
+    expect(welcomeFromFlows([flow('draft'), flow('live')], ours)).toEqual({
+      state: 'other',
       name: 'Welcome series',
-      status,
-      archived
+      live: true
     })
-    expect(welcomeFromFlows([flow('draft'), flow('live')])).toEqual({
-      state: 'live',
+    expect(welcomeFromFlows([flow('manual')], ours)).toEqual({
+      state: 'other',
       name: 'Welcome series',
-      ours: false
+      live: false
     })
-    expect(welcomeFromFlows([flow('manual')])).toEqual({
-      state: 'off',
-      name: 'Welcome series'
+    // GROS’s own flow (not yet recorded) is not "the store’s own".
+    expect(welcomeFromFlows([flow('live', false, ours)], ours)).toEqual({
+      state: 'missing'
     })
-    expect(welcomeFromFlows([flow('live', true)])).toEqual({ state: 'missing' })
-    expect(welcomeFromFlows([])).toEqual({ state: 'missing' })
+    expect(welcomeFromFlows([flow('live', true)], ours)).toEqual({
+      state: 'missing'
+    })
+    expect(welcomeFromFlows([], ours)).toEqual({ state: 'missing' })
+  })
+
+  it('shows the code on screen until GROS’s welcome email for this code is on', () => {
+    const content = parseContent({
+      offer: {
+        mode: 'code',
+        codeId: '00000000-0000-4000-8000-000000000001',
+        code: 'WELCOME20',
+        percent: 20
+      },
+      success: { showCode: false }
+    }).content
+    expect(sendsCodeByEmail(content)).toBe(true)
+    expect(withDelivery(content, false).success).toEqual({ showCode: true })
+    expect(withDelivery(content, true)).toBe(content)
+    expect(welcomeSendsCode({ state: 'live', name: 'x', flowId: 'F' })).toBe(
+      true
+    )
+    for (const w of [
+      { state: 'draft', name: 'x', flowId: 'F' },
+      { state: 'other', name: 'Welcome series', live: true },
+      { state: 'needs_update', oldCode: 'OLD10' },
+      { state: 'missing' },
+      null
+    ] as const)
+      expect(welcomeSendsCode(w)).toBe(false)
+    // The owner's own "Shown on screen" stays as it is.
+    const shown = { ...content, success: { showCode: true } }
+    expect(withDelivery(shown, false)).toBe(shown)
   })
 
   it('sends the code, a button to the store and Klaviyo’s unsubscribe and address', () => {

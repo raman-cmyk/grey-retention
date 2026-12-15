@@ -2,10 +2,14 @@
 -- One test at a time per popup: the live version (arm a) against one
 -- challenger (arm b) that changes only what GROS may change by itself
 -- (headline, button text, a checked photo, timing, teaser). Each visitor
--- stays in one arm. Views and sign-ups per arm are counted here; the
--- scheduled optimizer decides, promotes a winner (a new published
--- revision, recorded like any other) and starts the next test. The offer,
--- list, consent and template are never part of a test.
+-- stays in one arm. A visitor counts in an arm when the embed assigns them
+-- and they may see the popup on that page ("exposure", once per visitor
+-- and test), before timing or the teaser decide when it opens, so every
+-- kind of test compares sign-ups per exposed visitor. A sign-up counts only
+-- for a real new sign-up of that popup by an exposed visitor. The scheduled
+-- optimizer decides, promotes a winner (a new published revision, recorded
+-- like any other) and starts the next test. The offer, list, consent and
+-- template are never part of a test (checked here too).
 
 create table public.popup_tests (
   id uuid primary key default gen_random_uuid(),
@@ -38,18 +42,43 @@ create index popup_tests_tenant on public.popup_tests(tenant_id, popup_id, start
 create table public.popup_test_events (
   id bigint generated always as identity primary key,
   tenant_id uuid not null,
-  test_id uuid not null references public.popup_tests(id),
+  test_id uuid not null references public.popup_tests(id) on delete cascade,
   arm text not null check (arm in ('a', 'b')),
-  kind text not null check (kind in ('view', 'signup')),
-  dedupe_key text not null check (length(dedupe_key) between 8 and 120),
+  kind text not null check (kind in ('exposure', 'signup')),
+  -- The embed's random visitor id (no personal data).
+  visitor text not null check (visitor ~ '^[a-f0-9]{32}$'),
+  -- A day-salted hash of the connection, only to slow down floods.
+  ip_hash text check (ip_hash is null or ip_hash ~ '^[a-f0-9]{64}$'),
+  -- The popup's sign-up a signup event stands for.
+  signup_id uuid,
   created_at timestamptz not null default now(),
-  unique (test_id, kind, dedupe_key)
+  unique (test_id, kind, visitor),
+  check ((kind = 'signup') = (signup_id is not null))
 );
 create index popup_test_events_test on public.popup_test_events(test_id, arm, kind);
+create index popup_test_events_ip on public.popup_test_events(test_id, ip_hash, created_at) where ip_hash is not null;
+create unique index popup_test_events_signup on public.popup_test_events(test_id, signup_id) where signup_id is not null;
+
+-- Views from one connection are limited too (POP-AUTO-103 review).
+alter table public.popup_events add column ip_hash text check (ip_hash is null or ip_hash ~ '^[a-f0-9]{64}$');
+create index popup_events_ip on public.popup_events(popup_id, ip_hash, created_at) where ip_hash is not null;
+
+-- A popup area GROS could not make a usable change for rests (the
+-- optimizer tries another area meanwhile), longer each time.
+create table public.popup_test_backoffs (
+  tenant_id uuid not null,
+  popup_id uuid not null,
+  area text not null check (area in ('headline', 'photo', 'button', 'timing', 'teaser')),
+  tries integer not null default 1 check (tries >= 1),
+  until timestamptz not null,
+  primary key (popup_id, area),
+  foreign key (tenant_id, popup_id) references public.brand_popups(tenant_id, id)
+);
 
 alter table public.popup_tests enable row level security;
 alter table public.popup_test_events enable row level security;
-revoke all on public.popup_tests, public.popup_test_events from anon, authenticated;
+alter table public.popup_test_backoffs enable row level security;
+revoke all on public.popup_tests, public.popup_test_events, public.popup_test_backoffs from anon, authenticated;
 grant select on public.popup_tests, public.popup_test_events to authenticated;
 create policy member_reads on public.popup_tests for select to authenticated using (private.is_active_member(tenant_id));
 create policy member_reads on public.popup_test_events for select to authenticated using (private.is_active_member(tenant_id));
@@ -103,23 +132,159 @@ begin
     'test', private.popup_running_test(p.id, p.published_revision));
 end $$;
 
--- A view or sign-up in one arm of the popup's running test (service only).
-create function public.record_popup_test_event(public_id text, test uuid, arm text, kind text, dedupe text, origin text)
+-- A view of the popup (service only), as 20260914090137 with a limit per
+-- connection: at most 30 counted views from one connection in 10 minutes.
+create function public.record_popup_event(public_id text, kind text, dedupe text, origin text, ip_hash text)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare p public.brand_popups; n integer;
+begin
+  perform private.require_service();
+  if ip_hash is null or ip_hash !~ '^[a-f0-9]{64}$' then return false; end if;
+  select * into p from public.brand_popups b where b.public_id = record_popup_event.public_id;
+  if not found or p.status <> 'published' then return false; end if;
+  if kind not in ('view', 'submit') or not exists (select 1 from jsonb_array_elements_text(p.published_payload->'origins') o where o = origin) then
+    return false;
+  end if;
+  if (select count(*) from public.popup_events e where e.popup_id = p.id and e.ip_hash = record_popup_event.ip_hash
+      and e.created_at > now() - interval '10 minutes') >= 30 then
+    return false;
+  end if;
+  insert into public.popup_events(tenant_id, popup_id, kind, dedupe_key, origin, revision, ip_hash)
+  values (p.tenant_id, p.id, kind, dedupe, origin, p.published_revision, record_popup_event.ip_hash) on conflict do nothing;
+  get diagnostics n = row_count;
+  if kind = 'view' and p.installed_seen_at is null then
+    update public.brand_popups set installed_seen_at = now(), installed_origin = origin where id = p.id and installed_seen_at is null;
+  end if;
+  return n > 0;
+end $$;
+
+-- An exposure or a sign-up in one arm of the popup's running test
+-- (service only). Only that popup's own running test; at most 20 counted
+-- events from one connection in 10 minutes; a sign-up only for a new
+-- sign-up of this popup (in the last hour) by a visitor exposed in that arm.
+create function public.record_popup_test_event(public_id text, test uuid, arm text, kind text, visitor text, origin text,
+  ip_hash text, signup uuid default null)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare p public.brand_popups; t public.popup_tests; n integer;
 begin
   perform private.require_service();
-  if arm not in ('a', 'b') or kind not in ('view', 'signup') then return false; end if;
+  if arm not in ('a', 'b') or kind not in ('exposure', 'signup') or visitor is null or visitor !~ '^[a-f0-9]{32}$'
+    or ip_hash is null or ip_hash !~ '^[a-f0-9]{64}$' then
+    return false;
+  end if;
   select * into p from public.brand_popups b where b.public_id = record_popup_test_event.public_id;
   if not found or p.status <> 'published' then return false; end if;
   if not exists (select 1 from jsonb_array_elements_text(p.published_payload->'origins') o where o = origin) then return false; end if;
   select * into t from public.popup_tests x where x.id = test and x.popup_id = p.id and x.status = 'running'
     and x.base_revision = p.published_revision;
   if not found then return false; end if;
-  insert into public.popup_test_events(tenant_id, test_id, arm, kind, dedupe_key)
-  values (p.tenant_id, t.id, arm, kind, dedupe) on conflict do nothing;
+  if (select count(*) from public.popup_test_events e where e.test_id = t.id and e.ip_hash = record_popup_test_event.ip_hash
+      and e.created_at > now() - interval '10 minutes') >= 20 then
+    return false;
+  end if;
+  if kind = 'signup' then
+    if signup is null or not exists (select 1 from public.popup_signups s where s.id = signup and s.popup_id = p.id
+        and s.tenant_id = p.tenant_id and s.created_at > now() - interval '1 hour') then
+      return false;
+    end if;
+    if not exists (select 1 from public.popup_test_events e where e.test_id = t.id and e.kind = 'exposure'
+        and e.visitor = record_popup_test_event.visitor and e.arm = record_popup_test_event.arm) then
+      return false;
+    end if;
+  elsif signup is not null then
+    return false;
+  end if;
+  insert into public.popup_test_events(tenant_id, test_id, arm, kind, visitor, ip_hash, signup_id)
+  values (p.tenant_id, t.id, arm, kind, visitor, record_popup_test_event.ip_hash, signup) on conflict do nothing;
   get diagnostics n = row_count;
   return n > 0;
+end $$;
+
+-- The arms' counts so far (exposed visitors and their sign-ups).
+create function private.popup_test_tally(test uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'viewsA', count(*) filter (where e.arm = 'a' and e.kind = 'exposure'),
+    'signupsA', count(*) filter (where e.arm = 'a' and e.kind = 'signup'),
+    'viewsB', count(*) filter (where e.arm = 'b' and e.kind = 'exposure'),
+    'signupsB', count(*) filter (where e.arm = 'b' and e.kind = 'signup'))
+  from public.popup_test_events e where e.test_id = test;
+$$;
+revoke all on function private.popup_test_tally(uuid) from public, anon, authenticated;
+
+-- The same terms: a test may change only what GROS may change by itself,
+-- never the offer, list, text messages, websites, consent, privacy link or
+-- how the code is delivered.
+create function private.popup_same_terms(a jsonb, b jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(a->'reward', 'null') = coalesce(b->'reward', 'null')
+    and coalesce(a->'list', 'null') = coalesce(b->'list', 'null')
+    and coalesce(a->'sms', 'null') = coalesce(b->'sms', 'null')
+    and coalesce(a->'origins', 'null') = coalesce(b->'origins', 'null')
+    and coalesce(a->'consentText', 'null') = coalesce(b->'consentText', 'null')
+    and coalesce(a->'smsConsentText', 'null') = coalesce(b->'smsConsentText', 'null')
+    and coalesce(a->'privacyUrl', 'null') = coalesce(b->'privacyUrl', 'null')
+    and coalesce(a->'claimsDiscount', 'null') = coalesce(b->'claimsDiscount', 'null')
+    and coalesce(a->'success', 'null') = coalesce(b->'success', 'null');
+$$;
+revoke all on function private.popup_same_terms(jsonb, jsonb) from public, anon, authenticated;
+
+-- The same terms in the popup's saved content (what the owner chose).
+create function private.popup_same_content_terms(a jsonb, b jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(a->'offer', 'null') = coalesce(b->'offer', 'null')
+    and coalesce(a->'list', 'null') = coalesce(b->'list', 'null')
+    and coalesce(a->'sms', 'null') = coalesce(b->'sms', 'null')
+    and coalesce(a->'origins', 'null') = coalesce(b->'origins', 'null')
+    and coalesce(a->'success', 'null') = coalesce(b->'success', 'null')
+    and coalesce(a->'values'->'consentText', 'null') = coalesce(b->'values'->'consentText', 'null')
+    and coalesce(a->'values'->'smsConsentText', 'null') = coalesce(b->'values'->'smsConsentText', 'null')
+    and coalesce(a->'values'->'privacyUrl', 'null') = coalesce(b->'values'->'privacyUrl', 'null');
+$$;
+revoke all on function private.popup_same_content_terms(jsonb, jsonb) from public, anon, authenticated;
+
+-- The worker's reads (service only): the popup tables are closed to the
+-- service role (20260914090137), so the optimizer and the monitor read
+-- through these. Live popups of active stores, by id after a cursor.
+create function public.popup_worker_live(after uuid, max integer) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.require_service();
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'tenant', x.tenant_id) order by x.id), '[]'::jsonb)
+    from (select b.id, b.tenant_id from public.brand_popups b
+          join public.tenants n on n.id = b.tenant_id and n.status = 'active'
+          where b.status = 'published' and (after is null or b.id > after)
+          order by b.id limit least(greatest(coalesce(max, 50), 1), 200)) x);
+end $$;
+
+-- One popup with its template version and the areas resting (service only).
+create function public.popup_worker_read(t uuid, popup uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare p public.brand_popups; v public.popup_template_versions;
+begin
+  perform private.require_service();
+  select * into p from public.brand_popups b where b.tenant_id = t and b.id = popup;
+  if not found then return null; end if;
+  select * into v from public.popup_template_versions x where x.template_id = p.template_id and x.version = p.template_version;
+  return jsonb_build_object('popup', to_jsonb(p), 'version', case when v.template_id is null then null else to_jsonb(v) end,
+    'resting', (select coalesce(jsonb_object_agg(k.area, k.until), '{}'::jsonb) from public.popup_test_backoffs k
+      where k.popup_id = p.id and k.until > now()));
+end $$;
+
+-- An area GROS could not make a usable change for rests a day, then two,
+-- four, up to two weeks (service only).
+create function public.rest_popup_test_area(t uuid, popup uuid, area text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_service();
+  if area not in ('headline', 'photo', 'button', 'timing', 'teaser') then raise exception 'Invalid area' using errcode = '22023'; end if;
+  if not exists (select 1 from public.brand_popups b where b.tenant_id = t and b.id = popup) then
+    raise exception 'Popup not found' using errcode = 'P0002';
+  end if;
+  insert into public.popup_test_backoffs(tenant_id, popup_id, area, tries, until)
+  values (t, popup, area, 1, now() + interval '1 day')
+  on conflict on constraint popup_test_backoffs_pkey do update set tries = public.popup_test_backoffs.tries + 1,
+    until = now() + least(interval '14 days', interval '1 day' * power(2, public.popup_test_backoffs.tries));
 end $$;
 
 -- Starts a test (service only, the optimizer): the popup must be live at
@@ -147,32 +312,32 @@ exception when unique_violation then
   raise exception 'A test is already running' using errcode = 'PT409';
 end $$;
 
--- The arms' counts and days for the running tests (service only).
+-- The arms' counts for a running test (service only).
 create function public.popup_test_counts(test uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform private.require_service();
-  return (select jsonb_build_object(
-    'viewsA', count(*) filter (where e.arm = 'a' and e.kind = 'view'),
-    'signupsA', count(*) filter (where e.arm = 'a' and e.kind = 'signup'),
-    'viewsB', count(*) filter (where e.arm = 'b' and e.kind = 'view'),
-    'signupsB', count(*) filter (where e.arm = 'b' and e.kind = 'signup'))
-  from public.popup_test_events e where e.test_id = test);
+  return private.popup_test_tally(test);
 end $$;
 
--- Ends a test (service only). `won` promotes the challenger: a new
--- revision of the popup with `content`, published with `payload`, only
--- while the popup is still live at the test's revision with no edits since.
-create function public.finish_popup_test(test uuid, status text, counts jsonb, probability numeric, lift numeric, reason text,
+-- Ends a test (service only), tenant first, then the test (checked again),
+-- then the popup. The final counts are the database's own, kept on the
+-- test, and the test's visitor events are deleted. `won` promotes the
+-- challenger: a new revision of the popup with `content`, published with
+-- `payload`, only while the popup is still live at the test's revision
+-- with no edits since, and only on the same terms as the live popup.
+create function public.finish_popup_test(test uuid, status text, probability numeric, lift numeric, reason text,
   content jsonb default null, payload jsonb default null)
 returns boolean language plpgsql security definer set search_path = '' as $$
-declare x public.popup_tests; p public.brand_popups;
+declare x public.popup_tests; p public.brand_popups; tenant uuid; c jsonb;
 begin
   perform private.require_service();
   if status not in ('won', 'lost', 'stopped') then raise exception 'Invalid status' using errcode = '22023'; end if;
+  select tenant_id into tenant from public.popup_tests where id = test;
+  if not found then return false; end if;
+  perform 1 from public.tenants where id = tenant for update;
   select * into x from public.popup_tests where id = test for update;
-  if not found or x.status <> 'running' then return false; end if;
-  perform 1 from public.tenants where id = x.tenant_id for update;
+  if x.status <> 'running' then return false; end if;
   select * into p from public.brand_popups b where b.tenant_id = x.tenant_id and b.id = x.popup_id for update;
   if status = 'won' then
     if p.status <> 'published' or p.published_revision is distinct from x.base_revision or p.revision <> p.published_revision then
@@ -182,16 +347,21 @@ begin
       or not private.popup_payload_ok(x.tenant_id, payload) then
       raise exception 'Invalid promotion' using errcode = '23514';
     end if;
+    if not private.popup_same_terms(payload, p.published_payload) or not private.popup_same_content_terms(content, p.content) then
+      raise exception 'A test never changes the offer, list, websites or consent' using errcode = '23514';
+    end if;
     update public.brand_popups set content = finish_popup_test.content, revision = revision + 1,
       published_revision = revision + 1, published_payload = finish_popup_test.payload, published_at = now(), updated_at = now()
     where id = p.id returning * into p;
     insert into public.brand_popup_revisions values (x.tenant_id, p.id, p.revision, p.template_version, p.content, null, now());
   end if;
+  c := private.popup_test_tally(x.id);
   update public.popup_tests set status = finish_popup_test.status, ended_at = now(),
-    views_a = coalesce((counts->>'viewsA')::integer, 0), signups_a = coalesce((counts->>'signupsA')::integer, 0),
-    views_b = coalesce((counts->>'viewsB')::integer, 0), signups_b = coalesce((counts->>'signupsB')::integer, 0),
+    views_a = (c->>'viewsA')::integer, signups_a = (c->>'signupsA')::integer,
+    views_b = (c->>'viewsB')::integer, signups_b = (c->>'signupsB')::integer,
     probability = finish_popup_test.probability, lift = finish_popup_test.lift, reason = left(coalesce(finish_popup_test.reason, ''), 300)
   where id = x.id;
+  delete from public.popup_test_events e where e.test_id = x.id;
   return true;
 end $$;
 
@@ -203,11 +373,12 @@ begin
   if not private.is_active_member(t) then raise exception 'Access denied' using errcode = '42501'; end if;
   return (select coalesce(jsonb_object_agg(p.id, jsonb_build_object(
     'running', (select jsonb_build_object('area', r.area, 'summary', r.summary, 'startedAt', r.started_at,
-        'viewsA', (select count(*) from public.popup_test_events e where e.test_id = r.id and e.arm = 'a' and e.kind = 'view'),
-        'viewsB', (select count(*) from public.popup_test_events e where e.test_id = r.id and e.arm = 'b' and e.kind = 'view'))
+        'viewsA', (select count(*) from public.popup_test_events e where e.test_id = r.id and e.arm = 'a' and e.kind = 'exposure'),
+        'viewsB', (select count(*) from public.popup_test_events e where e.test_id = r.id and e.arm = 'b' and e.kind = 'exposure'))
       from public.popup_tests r where r.popup_id = p.id and r.status = 'running' limit 1),
     'history', (select coalesce(jsonb_agg(jsonb_build_object('area', h.area, 'status', h.status, 'summary', h.summary,
-        'lift', h.lift, 'reason', h.reason, 'endedAt', h.ended_at) order by h.ended_at desc), '[]'::jsonb)
+        'lift', h.lift, 'reason', h.reason, 'endedAt', h.ended_at, 'viewsA', h.views_a, 'signupsA', h.signups_a,
+        'viewsB', h.views_b, 'signupsB', h.signups_b) order by h.ended_at desc), '[]'::jsonb)
       from (select * from public.popup_tests h2 where h2.popup_id = p.id and h2.status <> 'running'
             order by h2.ended_at desc limit 10) h),
     'lifts', (select coalesce(jsonb_agg(w.lift), '[]'::jsonb) from public.popup_tests w
@@ -215,11 +386,16 @@ begin
   )), '{}'::jsonb) from public.brand_popups p where p.tenant_id = t and p.status <> 'archived');
 end $$;
 
-revoke all on function public.record_popup_test_event(text, uuid, text, text, text, text),
+revoke all on function public.record_popup_test_event(text, uuid, text, text, text, text, text, uuid),
+  public.record_popup_event(text, text, text, text, text),
   public.start_popup_test(uuid, uuid, text, integer, jsonb, text, jsonb), public.popup_test_counts(uuid),
-  public.finish_popup_test(uuid, text, jsonb, numeric, numeric, text, jsonb, jsonb), public.brand_popup_tests(uuid)
+  public.finish_popup_test(uuid, text, numeric, numeric, text, jsonb, jsonb), public.brand_popup_tests(uuid),
+  public.popup_worker_live(uuid, integer), public.popup_worker_read(uuid, uuid), public.rest_popup_test_area(uuid, uuid, text)
   from public, anon, authenticated;
 grant execute on function public.brand_popup_tests(uuid) to authenticated;
-grant execute on function public.record_popup_test_event(text, uuid, text, text, text, text),
+grant execute on function public.record_popup_test_event(text, uuid, text, text, text, text, text, uuid),
+  public.record_popup_event(text, text, text, text, text),
   public.start_popup_test(uuid, uuid, text, integer, jsonb, text, jsonb), public.popup_test_counts(uuid),
-  public.finish_popup_test(uuid, text, jsonb, numeric, numeric, text, jsonb, jsonb) to service_role;
+  public.finish_popup_test(uuid, text, numeric, numeric, text, jsonb, jsonb),
+  public.popup_worker_live(uuid, integer), public.popup_worker_read(uuid, uuid), public.rest_popup_test_area(uuid, uuid, text)
+  to service_role;

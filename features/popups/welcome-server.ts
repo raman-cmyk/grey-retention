@@ -2,12 +2,16 @@ import 'server-only'
 import { logger } from '@/lib/logger'
 import { KlaviyoError } from '@/lib/providers/klaviyo/client'
 import {
+  accountSenderOf,
+  accountSenderPath,
   flowIdOf,
   flowPath,
   flowsTriggeredPath,
   triggeredFlowsOf,
-  welcomeFlowName
+  welcomeFlowName,
+  type TriggeredFlow
 } from '@/lib/providers/klaviyo/popup-setup'
+import { createServiceClient } from '@/lib/supabase/service'
 import { untyped } from './data'
 import { liveKlaviyoClient, type Db } from './lists'
 import {
@@ -19,35 +23,37 @@ import {
 } from './welcome-email'
 
 /**
- * POP-AUTO-102 (owner decision 2): reading, making and turning on the
- * popup's welcome flow in the store's Klaviyo, through the typed client
- * only. Making happens only inside the owner's Go live; turning on only on
- * the owner's Turn on click, and only for a flow GROS made.
+ * POP-AUTO-102 (owner decision 2, review follow-up): reading, making and
+ * turning on the popup's welcome flow in the store's Klaviyo, through the
+ * typed client only. GROS makes it (as a draft) only on the owner's "Make
+ * the welcome email" click, one flow per list and code, and turns it on
+ * only on the owner's own Turn on, only for a flow GROS made.
  */
 
-type Ours = {
+type Row = {
+  code: string
   flowId: string | null
-  state: 'creating' | 'draft' | 'live' | 'failed'
+  templateId: string | null
+  state: 'creating' | 'draft' | 'live' | 'off' | 'retired' | 'failed'
   note: string
-  code: string | null
 }
 
-async function ours(db: Db, tenantId: string, listId: string) {
+async function rows(db: Db, tenantId: string, listId: string) {
   const { data, error } = await untyped(db)
     .from('popup_welcome_flows')
-    .select('flow_id,state,note,code')
+    .select('code,flow_id,template_id,state,note,updated_at')
     .eq('tenant_id', tenantId)
     .eq('list_id', listId)
-    .maybeSingle()
+    .order('updated_at', { ascending: false })
+    .limit(50)
   if (error) throw new Error(error.message ?? 'welcome flows')
-  return data
-    ? ({
-        flowId: (data.flow_id as string | null) ?? null,
-        state: data.state as Ours['state'],
-        note: String(data.note ?? ''),
-        code: (data.code as string | null) ?? null
-      } satisfies Ours)
-    : null
+  return ((data ?? []) as Record<string, unknown>[]).map((r): Row => ({
+    code: String(r.code),
+    flowId: (r.flow_id as string | null) ?? null,
+    templateId: (r.template_id as string | null) ?? null,
+    state: r.state as Row['state'],
+    note: String(r.note ?? '')
+  }))
 }
 
 /** A Klaviyo failure in the owner's words. */
@@ -55,7 +61,7 @@ export function welcomeFailureWords(error: unknown): string {
   const e = error instanceof KlaviyoError ? error : null
   switch (e?.kind) {
     case 'write_locked':
-      return 'GROS cannot make your welcome email yet: Klaviyo changes are switched off for this account.'
+      return 'Klaviyo changes are switched off for this account, so GROS cannot make your welcome email yet. Your popup shows the code on screen.'
     case 'bad_key':
       return 'Your Klaviyo key no longer works. Connect Klaviyo again.'
     case 'missing_scope':
@@ -68,33 +74,67 @@ export function welcomeFailureWords(error: unknown): string {
   }
 }
 
-/** Where the popup's welcome email stands. Never throws. */
+/** The flows a list triggers (Klaviyo, read only), briefly remembered. */
+const flowCache = new Map<string, { at: number; flows: TriggeredFlow[] }>()
+const flowCacheMs = 60_000
+
+async function listFlows(
+  db: Db,
+  tenantId: string,
+  listId: string,
+  fresh: boolean
+): Promise<TriggeredFlow[] | { error: string }> {
+  const key = `${tenantId}:${listId}`
+  const hit = flowCache.get(key)
+  if (!fresh && hit && Date.now() - hit.at < flowCacheMs) return hit.flows
+  const live = await liveKlaviyoClient(db, tenantId)
+  if ('error' in live) return { error: live.error }
+  const flows = triggeredFlowsOf(
+    await live.client.get(flowsTriggeredPath(listId), 'flows:read')
+  )
+  if (flowCache.size > 500) flowCache.clear()
+  flowCache.set(key, { at: Date.now(), flows })
+  return flows
+}
+
+/** For tests: forget what Klaviyo said. */
+export function forgetWelcomeReads() {
+  flowCache.clear()
+}
+
+/**
+ * Where the popup's welcome email stands for this list and code. Only
+ * GROS's own flow for exactly this code counts as on. Never throws.
+ * `fresh` skips the one-minute memory of Klaviyo's answer.
+ */
 export async function readWelcome(
   db: Db,
   tenantId: string,
-  listId: string
+  listId: string,
+  code: string,
+  options: { fresh?: boolean } = {}
 ): Promise<WelcomeState> {
   try {
-    const own = await ours(db, tenantId, listId)
-    if (own?.flowId && own.state === 'live')
-      return {
-        state: 'live',
-        name: welcomeFlowName(own.code ?? ''),
-        ours: true
-      }
-    if (own?.flowId && own.state === 'draft')
-      return {
-        state: 'draft',
-        name: welcomeFlowName(own.code ?? ''),
-        flowId: own.flowId
-      }
-    if (own?.state === 'failed') return { state: 'failed', note: own.note }
-    const live = await liveKlaviyoClient(db, tenantId)
-    if ('error' in live) return { state: 'unknown', note: live.error }
-    const flows = triggeredFlowsOf(
-      await live.client.get(flowsTriggeredPath(listId), 'flows:read')
+    const own = await rows(db, tenantId, listId)
+    const mine = own.find((r) => r.code === code)
+    const name = welcomeFlowName(code)
+    if (mine?.flowId) {
+      if (mine.state === 'live')
+        return { state: 'live', name, flowId: mine.flowId }
+      if (mine.state === 'off')
+        return { state: 'off', name, flowId: mine.flowId }
+      if (mine.state === 'draft' || mine.state === 'retired')
+        return { state: 'draft', name, flowId: mine.flowId }
+    }
+    if (mine?.state === 'creating') return { state: 'creating' }
+    if (mine?.state === 'failed') return { state: 'failed', note: mine.note }
+    const older = own.find(
+      (r) => r.code !== code && ['live', 'draft', 'off'].includes(r.state)
     )
-    return welcomeFromFlows(flows)
+    if (older) return { state: 'needs_update', oldCode: older.code }
+    const flows = await listFlows(db, tenantId, listId, !!options.fresh)
+    if ('error' in flows) return { state: 'unknown', note: flows.error }
+    return welcomeFromFlows(flows, name)
   } catch (error) {
     logger.warn('popups.welcome_read_failed', {
       kind: error instanceof KlaviyoError ? error.kind : 'unknown'
@@ -103,10 +143,46 @@ export async function readWelcome(
   }
 }
 
+const idOf = (body: unknown) => {
+  const id = (body as { data?: { id?: unknown } } | null)?.data?.id
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : null
+}
+
+/** A template GROS made before under this exact name, if Klaviyo has one. */
+async function findTemplate(
+  get: (path: string) => Promise<unknown>,
+  name: string
+) {
+  try {
+    const filter = encodeURIComponent(
+      `equals(name,"${name.replace(/"/g, '')}")`
+    )
+    const body = (await get(
+      `/api/templates?filter=${filter}&fields[template]=name`
+    )) as { data?: unknown[] } | null
+    const first = Array.isArray(body?.data) ? body.data[0] : null
+    return idOf({ data: first })
+  } catch {
+    return null
+  }
+}
+
+/** Which states the owner's "Make the welcome email" acts on. */
+export function canMakeWelcome(w: WelcomeState) {
+  return (
+    w.state === 'missing' ||
+    w.state === 'failed' ||
+    w.state === 'needs_update' ||
+    (w.state === 'other' && !w.live)
+  )
+}
+
 /**
- * At Go live: when the popup sends its code by email and the list has no
- * flow, make the draft flow (template, then flow). Once per list. Returns
- * the state after, or the reason it could not be made.
+ * The owner's "Make the welcome email": for this list and the popup's
+ * current code, a draft flow (template, then flow) in his Klaviyo. One
+ * click makes it once (a claim row with a token); a retry after a failure
+ * first looks in Klaviyo for the flow and template GROS may already have
+ * made under their exact names, so nothing is made twice.
  */
 export async function ensureWelcomeFlow(
   db: Db,
@@ -114,8 +190,13 @@ export async function ensureWelcomeFlow(
   listId: string,
   email: WelcomeEmail
 ): Promise<WelcomeState> {
-  const now = await readWelcome(db, tenantId, listId)
-  if (now.state !== 'missing' && now.state !== 'failed') return now
+  const now = await readWelcome(db, tenantId, listId, email.code, {
+    fresh: true
+  })
+  if (!canMakeWelcome(now)) return now
+  const service = createServiceClient()
+  if (!service)
+    return { state: 'unknown', note: 'Your welcome email could not be set up.' }
   const live = await liveKlaviyoClient(db, tenantId, process.env, 15_000)
   if ('error' in live) return { state: 'unknown', note: live.error }
   const claim = await untyped(db).rpc('claim_popup_welcome_flow', {
@@ -125,88 +206,135 @@ export async function ensureWelcomeFlow(
   })
   if (claim.error)
     return { state: 'unknown', note: 'Your welcome email could not be set up.' }
-  // Another Go live is making it right now.
-  if (claim.data !== true) return readWelcome(db, tenantId, listId)
-  const record = (
+  // Another click is making it right now.
+  const token = typeof claim.data === 'string' ? claim.data : null
+  if (!token) return { state: 'creating' }
+  const name = welcomeFlowName(email.code)
+  const before = (await rows(db, tenantId, listId).catch(() => [])).find(
+    (r) => r.code === email.code
+  )
+  const finish = (
     state: 'draft' | 'failed',
     flow: string | null,
     template: string | null,
     note: string
   ) =>
-    untyped(db).rpc('set_popup_welcome_flow', {
+    untyped(service).rpc('finish_popup_welcome_flow', {
       t: tenantId,
       list: listId,
+      code: email.code,
+      token,
       flow,
       template,
       state,
       note
     })
-  let templateId: string | null = null
+  let template: string | null = before?.templateId ?? null
   try {
-    const made = (await live.client.write(
-      'POST',
-      '/api/templates',
-      {
-        data: {
-          type: 'template',
-          attributes: {
-            name: `${welcomeFlowName(email.code)} email`.slice(0, 120),
-            editor_type: 'CODE',
-            html: welcomeEmailHtml(email),
-            text: welcomeEmailText(email)
-          }
-        }
-      },
-      'templates:write'
-    )) as { data?: { id?: unknown } } | null
-    templateId =
-      typeof made?.data?.id === 'string' &&
-      /^[A-Za-z0-9_-]{1,64}$/.test(made.data.id)
-        ? made.data.id
-        : null
-    if (!templateId || !live.client.createWelcomeFlow)
+    // A flow GROS made before (an answer lost on the way back) is adopted.
+    const existing = triggeredFlowsOf(
+      await live.client.get(flowsTriggeredPath(listId), 'flows:read')
+    ).find((f) => f.name === name && !f.archived)
+    if (existing) {
+      const done = await finish('draft', existing.id, template, '')
+      if (done.error || done.data !== true)
+        return { state: 'unknown', note: 'Reload the page.' }
+      flowCache.delete(`${tenantId}:${listId}`)
+      return { state: 'draft', name, flowId: existing.id }
+    }
+    template ??= await findTemplate(
+      (path) => live.client.get(path, 'templates:read'),
+      `${name} email`.slice(0, 120)
+    )
+    if (!template) {
+      template = idOf(
+        await live.client.write(
+          'POST',
+          '/api/templates',
+          {
+            data: {
+              type: 'template',
+              attributes: {
+                name: `${name} email`.slice(0, 120),
+                editor_type: 'CODE',
+                html: welcomeEmailHtml(email),
+                text: welcomeEmailText(email)
+              }
+            }
+          },
+          'templates:write'
+        )
+      )
+    }
+    if (!template || !live.client.createWelcomeFlow)
       throw new KlaviyoError('invalid_response', { endpoint: '/api/templates' })
+    // The account's own default sender, when Klaviyo gives one.
+    const sender = await live.client
+      .get(accountSenderPath, 'accounts:read')
+      .then(accountSenderOf)
+      .catch(() => ({ fromEmail: null, fromLabel: null }))
     const flowId = flowIdOf(
       await live.client.createWelcomeFlow({
         listId,
-        templateId,
+        templateId: template,
         code: email.code,
-        percent: email.percent
+        percent: email.percent,
+        ...sender
       })
     )
     if (!flowId)
       throw new KlaviyoError('invalid_response', { endpoint: '/api/flows' })
-    await record('draft', flowId, templateId, '')
-    return { state: 'draft', name: welcomeFlowName(email.code), flowId }
+    const done = await finish('draft', flowId, template, '')
+    if (done.error || done.data !== true)
+      logger.warn('popups.welcome_not_recorded', { code: done.error?.code })
+    flowCache.delete(`${tenantId}:${listId}`)
+    return { state: 'draft', name, flowId }
   } catch (error) {
     logger.warn('popups.welcome_create_failed', {
       kind: error instanceof KlaviyoError ? error.kind : 'unknown'
     })
     const note = welcomeFailureWords(error)
-    await record('failed', null, templateId, note)
+    await finish('failed', null, template, note)
     return { state: 'failed', note }
   }
 }
 
-/** The owner's Turn on: only GROS's own draft flow for this list. */
+/**
+ * The owner's Turn on: GROS's own flow for this list and code goes live
+ * in Klaviyo (checked by reading it back), and GROS's older welcome flows
+ * on the same list (for earlier codes) are set back to draft, so a visitor
+ * never gets two codes.
+ */
 export async function turnOnWelcome(
   db: Db,
   tenantId: string,
-  listId: string
+  listId: string,
+  code: string
 ): Promise<{ ok: true } | { error: string }> {
-  const own = await ours(db, tenantId, listId).catch(() => null)
-  if (!own?.flowId || own.state !== 'draft')
+  const own = await rows(db, tenantId, listId).catch(() => null)
+  const mine = own?.find((r) => r.code === code)
+  if (!mine?.flowId || !['draft', 'off', 'retired'].includes(mine.state))
     return {
       error: 'There is no welcome email from GROS to turn on. Reload the page.'
     }
+  const service = createServiceClient()
+  if (!service) return { error: 'Your welcome email could not be turned on.' }
   const live = await liveKlaviyoClient(db, tenantId, process.env, 15_000)
   if ('error' in live) return { error: live.error }
+  const mark = (row: Row, state: 'live' | 'retired') =>
+    untyped(service).rpc('mark_popup_welcome_flow', {
+      t: tenantId,
+      list: listId,
+      code: row.code,
+      flow: row.flowId,
+      state
+    })
   try {
-    if (!live.client.setWelcomeFlowLive)
+    if (!live.client.setWelcomeFlowStatus)
       throw new KlaviyoError('invalid_response', { endpoint: '/api/flows' })
-    await live.client.setWelcomeFlowLive(own.flowId)
+    await live.client.setWelcomeFlowStatus(mine.flowId, 'live')
     const read = (await live.client.get(
-      `${flowPath(own.flowId)}?fields[flow]=status`,
+      `${flowPath(mine.flowId)}?fields[flow]=status`,
       'flows:read'
     )) as { data?: { attributes?: { status?: string } } } | null
     if (read?.data?.attributes?.status !== 'live')
@@ -214,15 +342,17 @@ export async function turnOnWelcome(
         error:
           'Klaviyo has not confirmed the welcome email is on. Check it in Klaviyo.'
       }
-    const { error } = await untyped(db).rpc('set_popup_welcome_flow', {
-      t: tenantId,
-      list: listId,
-      flow: own.flowId,
-      template: null,
-      state: 'live',
-      note: ''
-    })
-    if (error) logger.warn('popups.welcome_not_recorded', { code: error.code })
+    const marked = await mark(mine, 'live')
+    if (marked.error)
+      logger.warn('popups.welcome_not_recorded', { code: marked.error.code })
+    for (const old of own ?? []) {
+      if (old.code === code || !old.flowId) continue
+      if (!['draft', 'live', 'off'].includes(old.state)) continue
+      if (old.state === 'live')
+        await live.client.setWelcomeFlowStatus(old.flowId, 'draft')
+      await mark(old, 'retired')
+    }
+    flowCache.delete(`${tenantId}:${listId}`)
     return { ok: true }
   } catch (error) {
     logger.warn('popups.welcome_turn_on_failed', {
@@ -232,8 +362,8 @@ export async function turnOnWelcome(
     return {
       error:
         e?.kind === 'write_locked'
-          ? 'GROS cannot turn it on yet: Klaviyo changes are switched off for this account.'
-          : welcomeFailureWords(error).replace('make', 'turn on')
+          ? 'Klaviyo changes are switched off for this account, so GROS cannot turn it on yet. Your popup keeps showing the code on screen.'
+          : welcomeFailureWords(error).replace(' make ', ' turn on ')
     }
   }
 }

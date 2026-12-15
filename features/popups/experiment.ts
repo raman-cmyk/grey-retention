@@ -1,8 +1,11 @@
 /**
  * POP-AUTO-103 (owner decision 3): how GROS decides a popup test. Pure.
  *
- * Arm a is the live popup, arm b one challenger. Each arm's sign-up rate
- * gets a Beta(1 + sign-ups, 1 + views − sign-ups) belief, and the
+ * Arm a is the live popup, arm b one challenger. "Views" here are exposed
+ * visitors: counted once per visitor when the embed puts them in an arm on
+ * a page where the popup may show, before timing or the teaser decide when
+ * it opens, so every kind of test compares sign-ups per exposed visitor.
+ * Each arm's sign-up rate gets a Beta(1 + sign-ups, 1 + views − sign-ups) belief, and the
  * probability that b is better is read from the two (normal approximation,
  * accurate at these sample sizes). Rules:
  * - a winner needs at least `minViews` views in each arm, at least
@@ -10,7 +13,11 @@
  * - guardrail: from `guardViews` views per arm, a challenger that is
  *   clearly worse (probability at most 1%) is stopped at once, and the
  *   visitors who saw it go back to the live popup;
- * - after `maxDays` with no clear answer the live popup is kept.
+ * - after `maxDays` with no clear answer the live popup is kept;
+ * - sample-ratio check: visitors are split half and half; from
+ *   `2 × guardViews` visitors, a split that far from even (|z| > `srmZ`)
+ *   means the counting went wrong, so the test stops and the live popup
+ *   stays.
  */
 
 export const minViews = 500
@@ -19,6 +26,14 @@ export const guardViews = 200
 export const maxDays = 28
 export const winProbability = 0.95
 export const guardProbability = 0.01
+/** About one chance in 10,000 for a fair half-and-half split. */
+export const srmZ = 3.89
+
+/** How far the arms' visitor counts are from a half-and-half split (z). */
+export function splitZ(viewsA: number, viewsB: number) {
+  const n = viewsA + viewsB
+  return n > 0 ? Math.abs(viewsA - n / 2) / Math.sqrt(n / 4) : 0
+}
 
 export type Arm = { views: number; signups: number }
 export type Counts = {
@@ -88,6 +103,14 @@ export function decide(
   const fewest = Math.min(a.views, b.views)
   const probability = probabilityBetter(a, b)
   const lift = liftOf(a, b)
+  if (a.views + b.views >= 2 * guardViews && splitZ(a.views, b.views) > srmZ)
+    return {
+      action: 'stop',
+      probability,
+      lift,
+      reason:
+        'Visitors were not split evenly between the two versions, so GROS stopped the test and kept your version.'
+    }
   if (fewest >= guardViews && probability <= guardProbability)
     return {
       action: 'stop',

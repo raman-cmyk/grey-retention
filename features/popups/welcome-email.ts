@@ -1,38 +1,67 @@
 import type { TriggeredFlow } from '@/lib/providers/klaviyo/popup-setup'
+import { sendsCodeByEmail, type PopupContent } from './content'
 import { escapeAttr as escapeHtml } from './escape'
 
 /**
- * POP-AUTO-102 (owner decision 2): the popup's welcome email. When the
- * popup sends its code by email, a Klaviyo flow triggered by the popup's
- * list must send it. GROS reads the flows the list triggers; when there is
- * none it makes a draft one (this email, plain and on-brand), and the owner
- * turns it on with one click. GROS never turns a flow on by itself.
+ * POP-AUTO-102 (owner decisions 2 and the review follow-up): the popup's
+ * welcome email. GROS makes it in the store's Klaviyo as a draft flow on
+ * the popup's list, for the popup's current code, when the owner clicks
+ * "Make the welcome email" on the Ready screen. Only the owner turns it on.
+ * Until GROS's flow for the current code is on, a popup that would send
+ * its code by email shows the code on screen instead; when he turns it on,
+ * the live popup switches to "Check your inbox". A flow of the store's own
+ * on the list never counts: GROS cannot know it sends this code.
  */
 
 export type WelcomeState =
-  /** A live flow on this list sends the welcome email. */
-  | { state: 'live'; name: string; ours: boolean }
-  /** GROS made it as a draft: the owner turns it on. */
+  /** GROS's flow for this list and code is on in Klaviyo. */
+  | { state: 'live'; name: string; flowId: string }
+  /** GROS made it as a draft (or it was turned off): the owner turns it on. */
   | { state: 'draft'; name: string; flowId: string }
-  /** The store's own flow on this list is not on. */
-  | { state: 'off'; name: string }
-  /** No flow yet: GROS makes the draft when the owner goes live. */
+  /** GROS's flow for this list was found off in Klaviyo. */
+  | { state: 'off'; name: string; flowId: string }
+  /** GROS's welcome email sends an earlier code: it needs a new one. */
+  | { state: 'needs_update'; oldCode: string }
+  /** Only the store's own flows are on this list. */
+  | { state: 'other'; name: string; live: boolean }
+  /** No welcome email yet: GROS can make one. */
   | { state: 'missing' }
+  /** GROS is making it right now. */
+  | { state: 'creating' }
   /** GROS tried to make it and Klaviyo did not (plain words). */
   | { state: 'failed'; note: string }
   /** Klaviyo could not be read (plain words). */
   | { state: 'unknown'; note: string }
 
-/** What a list's flows mean for the welcome email. */
+/** The store's own flows on the list (not GROS's), for the welcome line. */
 export function welcomeFromFlows(
-  flows: readonly TriggeredFlow[]
+  flows: readonly TriggeredFlow[],
+  ourName: string
 ): WelcomeState {
-  const usable = flows.filter((f) => !f.archived)
+  const usable = flows.filter((f) => !f.archived && f.name !== ourName)
   const live = usable.find((f) => f.status === 'live')
-  if (live) return { state: 'live', name: live.name, ours: false }
+  if (live) return { state: 'other', name: live.name, live: true }
   const off = usable[0]
-  if (off) return { state: 'off', name: off.name }
+  if (off) return { state: 'other', name: off.name, live: false }
   return { state: 'missing' }
+}
+
+/** Does the welcome email send this popup's current code now? */
+export const welcomeSendsCode = (w: WelcomeState | null | undefined) =>
+  w?.state === 'live'
+
+/**
+ * The popup as visitors get it: a popup that sends its code by email does
+ * so only while GROS's welcome email for its list and code is on; until
+ * then it shows the code on screen. The owner's own choice is kept in the
+ * popup (this is only what goes live).
+ */
+export function withDelivery(
+  content: PopupContent,
+  emailOn: boolean
+): PopupContent {
+  if (!sendsCodeByEmail(content) || emailOn) return content
+  return { ...content, success: { showCode: true } }
 }
 
 export type WelcomeEmail = {
