@@ -1,3 +1,7 @@
+import {
+  setupReference,
+  setupReferenceBrief
+} from '@/features/campaign-workspace/setup-reference'
 import 'server-only'
 import {
   SupabaseMemoryStore,
@@ -66,13 +70,23 @@ export async function runReferenceCampaign(
   const cp = { ...row.checkpoint }
   const save = (patch: Record<string, unknown>, release = false) =>
     saveCampaignProgress(db, row, { ...patch, checkpoint: cp }, release)
+  const setup = setupReference(cp)
   const request = {
     source: 'library' as const,
     id: row.reference_id,
-    title: 'Your campaign',
+    title: setup?.title ?? 'Your campaign',
     brief:
+      setupReferenceBrief(cp) ??
       'Rebuild the full selected reference composition for our brand using real products and brand DNA. Choose a suitable catalog product and truthful non-discount angle unless an approved offer is suitable.',
-    plannedDate: row.edits?.date || null
+    plannedDate: row.edits?.date || setup?.date || null,
+    ...(setup
+      ? {
+          selection: {
+            productIds: setup.products.map((p) => p.id),
+            offerCode: setup.offer?.code ?? null
+          }
+        }
+      : {})
   }
   try {
     if (row.state === 'capturing') {

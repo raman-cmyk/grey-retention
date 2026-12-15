@@ -1,4 +1,6 @@
 'use client'
+import { CampaignOpportunitiesPanel } from './opportunities-panel'
+import { CampaignSetupPanel, SavedCampaignSetups } from './setup-panel'
 import { audienceContext } from '@/features/audiences/campaign-intent'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { CampaignReplyContext } from './reply-context'
@@ -74,13 +76,20 @@ export function CampaignScreen({
 }) {
   const router = useRouter()
   const [opening, setOpening] = useState<Opening | null>(initial)
+  const [direct, setDirect] = useState(false)
+  const [resumeSetup, setResumeSetup] = useState<string | undefined>()
+  const [setupKey, setSetupKey] = useState(0)
   const [filter, setFilter] = useState('all')
   const [selected, setSelected] = useState<CampaignCard | null>(null)
   const [referenceCampaign, setReferenceCampaign] = useState<string | null>(
     null
   )
   function selectCampaign(c: CampaignCard) {
-    if (c.referenceCampaign) setReferenceCampaign(c.referenceCampaign)
+    if (c.setupId) {
+      setResumeSetup(c.setupId)
+      setDirect(true)
+      open('single')
+    } else if (c.referenceCampaign) setReferenceCampaign(c.referenceCampaign)
     else setSelected(c)
   }
   const [chosenDesign, setChosenDesign] = useState<CampaignDesign | null>(null)
@@ -131,6 +140,9 @@ export function CampaignScreen({
     )
   }
   function close() {
+    if (direct) setSetupKey((k) => k + 1)
+    setDirect(false)
+    setResumeSetup(undefined)
     setOpening(null)
     router.replace(base as Route, { scroll: false })
     origin.current?.focus()
@@ -149,6 +161,32 @@ export function CampaignScreen({
   return (
     <AppPage current="plan" title="Campaigns" hideHeading>
       <div className="campaign-workspace">
+        {data.owner ? (
+          <div className="campaign-setup-actions">
+            <button
+              type="button"
+              className="campaign-button"
+              onClick={() => {
+                setResumeSetup(undefined)
+                setDirect(true)
+                open('single')
+              }}
+            >
+              New campaign setup
+            </button>
+          </div>
+        ) : null}
+        {data.owner ? (
+          <SavedCampaignSetups
+            key={setupKey}
+            onResume={(id) => {
+              setResumeSetup(id)
+              setDirect(true)
+              open('single')
+            }}
+          />
+        ) : null}
+        <CampaignOpportunitiesPanel owner={data.owner} />
         <section className="campaign-sequences" aria-label="Launch a sequence">
           <div className="campaign-section-heading">
             <div>
@@ -387,6 +425,15 @@ export function CampaignScreen({
                 <X size={22} />
               </button>
             </header>
+            {data.owner && !direct ? (
+              <button
+                type="button"
+                className="campaign-text-button"
+                onClick={() => setDirect(true)}
+              >
+                Set up from your choices
+              </button>
+            ) : null}
             {opening.audience ? (
               <div className="campaign-audience-selection">
                 <strong>{opening.audience.name}</strong>
@@ -404,6 +451,18 @@ export function CampaignScreen({
                 {audienceProblem}{' '}
                 <Link href="/audiences?tab=segments">Back to Audiences</Link>
               </p>
+            ) : direct ? (
+              <CampaignSetupPanel
+                key={resumeSetup ?? openingQuery(opening)}
+                opening={opening}
+                today={data.today}
+                references={data.references}
+                resume={resumeSetup}
+                onDone={() => {
+                  close()
+                  router.refresh()
+                }}
+              />
             ) : chat?.kind === 'unread' ? (
               <p role="alert" className="campaign-modal-error">
                 {chat.reason}

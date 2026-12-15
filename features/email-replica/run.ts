@@ -191,7 +191,14 @@ export async function prepareDesign(
       ]
     },
     products: savedStore.products
-      .filter((v) => v.featurable && v.image && v.url)
+      .filter(
+        (v) =>
+          v.featurable &&
+          v.image &&
+          v.url &&
+          (!p.request.selection ||
+            p.request.selection.productIds.includes(v.id))
+      )
       .slice(0, 40)
       // IMG-CUT-002: a cut-out's signed link never goes to the model; a
       // replica places the product's photo, as before.
@@ -201,6 +208,17 @@ export async function prepareDesign(
         return plain
       })
   }
+  if (
+    p.request.selection &&
+    p.request.selection.productIds.some(
+      (id) => !store.products.some((v) => v.id === id)
+    )
+  )
+    return {
+      kind: 'blocked',
+      message:
+        'A selected product is no longer available. Rebuild the setup with current products.'
+    }
   if (!store.products.length)
     return {
       kind: 'blocked',
@@ -224,7 +242,36 @@ export async function prepareDesign(
     ? endOfLocalDay(p.request.plannedDate, store.timezone)
     : null
   const at = plannedEnd && plannedEnd > today ? plannedEnd : today
-  const offers = await offersAt(new SupabaseOfferSource(db), input.tenant, at)
+  const currentOffers = await offersAt(
+    new SupabaseOfferSource(db),
+    input.tenant,
+    at
+  )
+  const selection = p.request.selection
+  const offers = selection
+    ? {
+        ...currentOffers,
+        maxDiscountPercent:
+          selection.offerCode === null
+            ? 0
+            : Math.min(
+                currentOffers.maxDiscountPercent,
+                currentOffers.codes.find((c) => c.code === selection.offerCode)
+                  ?.percent ?? 0
+              ),
+        codes: currentOffers.codes.filter(
+          (c) =>
+            c.code === selection.offerCode &&
+            c.percent <= currentOffers.maxDiscountPercent
+        )
+      }
+    : currentOffers
+  if (selection?.offerCode && !offers.codes.length)
+    return {
+      kind: 'blocked',
+      message:
+        'The selected offer is no longer approved for this send date. Review the campaign setup.'
+    }
   // A resumed correction must not mix the candidate with changed brand DNA.
   const book =
     typeof ctx.memory.brandBook === 'function'

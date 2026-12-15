@@ -1,0 +1,147 @@
+import { localTimeCandidates } from '@/lib/local-time'
+import 'server-only'
+import { ownStoreSource } from '@/features/onboarding/store-source'
+import { SupabaseOfferSource } from '@/features/offers/source'
+import { campaignAudiences } from '@/features/email-replica/campaign-checks'
+import { readReferenceOriginal } from './reference-layout'
+import {
+  setupMessages,
+  type SetupInput,
+  type SetupPreview
+} from './setup-contract'
+import type { SetupDb } from './setup-store'
+
+export async function setupOptions(db: SetupDb, tenant: string) {
+  const [store, offers, audiences] = await Promise.all([
+    ownStoreSource(db).read(tenant),
+    new SupabaseOfferSource(db).managed(tenant),
+    campaignAudiences(db, tenant)
+  ]).catch(() => {
+    throw new Error(
+      'Your brand sources could not be read. Refresh and try again.'
+    )
+  })
+  if (store.sample)
+    throw new Error(
+      'Connect your real brand and Klaviyo catalog before creating campaigns.'
+    )
+  return {
+    timezone: store.timezone,
+    products: store.products
+      .filter((p) => p.featurable)
+      .map((p) => ({ id: p.id, title: p.title })),
+    offers: (offers?.codes ?? [])
+      .filter(
+        (c) =>
+          !c.ended &&
+          offers?.maxDiscountPercent != null &&
+          c.percent <= offers.maxDiscountPercent
+      )
+      .map((c) => ({
+        id: c.id,
+        code: c.code,
+        percent: c.percent,
+        expiresAt: c.expiresAt
+      })),
+    audiences
+  }
+}
+/** Reads current sources again for both preview and submission. Nothing here calls AI or writes to Klaviyo. */
+export async function prepareSetup(
+  db: SetupDb,
+  tenant: string,
+  timezone: string,
+  input: SetupInput,
+  now = Date.now()
+): Promise<SetupPreview> {
+  if (input.brief.length < 2 || !input.productIds.length || !input.audience)
+    throw new Error(
+      'Add a brief, at least one product and an audience before reviewing.'
+    )
+  if (input.mode === 'steal' && !input.reference)
+    throw new Error('Choose a reference design before reviewing.')
+  const options = await setupOptions(db, tenant)
+  if (options.timezone !== timezone)
+    throw new Error(
+      'Your brand timezone changed. Reopen the setup and review its dates.'
+    )
+  const messages = setupMessages(input, timezone, now)
+  if (!messages.some((m) => !m.skipped))
+    throw new Error('Keep at least one message.')
+  if (
+    messages.some(
+      (m) =>
+        !m.skipped &&
+        m.channel !== 'sms' &&
+        !m.reference &&
+        localTimeCandidates(`${m.date}T${m.time}`, timezone).length > 1
+    )
+  )
+    throw new Error(
+      'Choose an unambiguous send time for this email. Its draft builder cannot retain a repeated clock hour.'
+    )
+  const products = input.productIds.map((id) => {
+    const product = options.products.find((p) => p.id === id)
+    if (!product)
+      throw new Error(
+        'A selected product is no longer available to feature. Choose another product.'
+      )
+    return product
+  })
+  const audience = options.audiences.find((a) => a.id === input.audience)
+  if (!audience)
+    throw new Error(
+      'Choose a verified engaged audience. Other segments need eligibility and exposure checks before delivery.'
+    )
+  const offer =
+    input.offerCode === null
+      ? null
+      : options.offers.find((o) => o.code === input.offerCode)
+  if (offer === undefined)
+    throw new Error(
+      'This offer is no longer approved or exceeds your discount limit.'
+    )
+  for (const message of messages.filter((m) => !m.skipped)) {
+    if (
+      offer?.expiresAt &&
+      Date.parse(offer.expiresAt) <= Date.parse(message.instant)
+    )
+      throw new Error(
+        `The selected offer expires before ${message.title}. Choose a different offer or date.`
+      )
+  }
+  const references = [
+    ...new Set(
+      messages
+        .filter((m) => !m.skipped)
+        .map((m) => m.reference)
+        .filter((r): r is string => !!r)
+    )
+  ]
+  const reads = await Promise.all(
+    references.map((id) => readReferenceOriginal(db, tenant, id))
+  ).catch(() => {
+    throw new Error(
+      'Reference designs could not be read. Refresh and try again.'
+    )
+  })
+  if (reads.some((r) => !r))
+    throw new Error(
+      'A selected reference is no longer available. Pick a design from a followed brand.'
+    )
+  return {
+    timezone,
+    messages,
+    products,
+    audience,
+    offer: offer
+      ? { id: offer.id, code: offer.code, percent: offer.percent }
+      : null,
+    warnings: [
+      ...(messages.some((m) => !m.skipped && m.channel === 'sms')
+        ? ['SMS messages stay planned until consent and delivery are verified.']
+        : []),
+      'Emails are created as drafts. Scheduling requires the finished content, current audience and calendar checks.'
+    ]
+  }
+}

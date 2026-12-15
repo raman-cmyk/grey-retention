@@ -1,3 +1,6 @@
+import { setupTable } from './setup-store'
+import { setupInputSchema, setupMessages } from './setup-contract'
+import { setupReference } from './setup-reference'
 import 'server-only'
 import { z } from 'zod'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
@@ -50,7 +53,8 @@ export async function campaignPageData(
     brand,
     subscriptions,
     savedPlans,
-    history
+    history,
+    setups
   ] = await Promise.all([
     db
       .from('email_builds')
@@ -107,7 +111,14 @@ export async function campaignPageData(
       .like('body', '%"campaignUi"%')
       .order('created_at', { ascending: false })
       .limit(100),
-    readKlaviyoHistory(db, t).catch(() => null)
+    readKlaviyoHistory(db, t).catch(() => null),
+    setupTable(db)
+      .select('id,input,timezone')
+      .eq('tenant_id', t)
+      .eq('actor_id', context.userId)
+      .eq('state', 'submitted')
+      .order('updated_at', { ascending: false })
+      .limit(60)
   ])
   const ids = (builds.data ?? []).map((b) => b.id)
   const cids = (campaigns.data ?? []).map((c) => c.id)
@@ -274,12 +285,17 @@ export async function campaignPageData(
     const parsed = referenceCampaignSchema.safeParse(raw)
     if (!parsed.success) continue
     const c = parsed.data
+    const setup = setupReference(c.checkpoint)
     const date = c.send_at
       ? localDateTime(c.send_at, c.timezone).slice(0, 10)
-      : c.edits?.date || null
+      : c.edits?.date || setup?.date || null
     cards.push({
       id: c.id,
-      title: c.edits?.subject || c.draft?.subject || 'Your reference design',
+      title:
+        c.edits?.subject ||
+        c.draft?.subject ||
+        setup?.title ||
+        'Your reference design',
       channel: 'email_design',
       state:
         c.state === 'scheduled'
@@ -292,7 +308,7 @@ export async function campaignPageData(
       date,
       time: c.send_at
         ? localDateTime(c.send_at, c.timezone).slice(11)
-        : (c.edits?.time ?? null),
+        : (c.edits?.time ?? setup?.time ?? null),
       subject: c.edits?.subject ?? c.draft?.subject ?? null,
       html: c.draft
         ? originalPreviewHtml(previewFooterTags(c.draft.html, null))
@@ -301,6 +317,34 @@ export async function campaignPageData(
       href: `/campaign-design/${c.id}`,
       referenceCampaign: c.id
     })
+  }
+  for (const row of setups.data ?? []) {
+    const parsed = setupInputSchema.safeParse(row.input)
+    if (!parsed.success) continue
+    try {
+      for (const message of setupMessages(
+        parsed.data,
+        row.timezone,
+        -Infinity
+      )) {
+        if (message.skipped || message.channel !== 'sms') continue
+        cards.push({
+          id: `setup-${row.id}-${message.index}`,
+          title: message.title,
+          channel: 'sms',
+          state: 'draft',
+          date: message.date,
+          time: message.time,
+          subject: null,
+          html: null,
+          text: message.reason,
+          href: '/plan',
+          setupId: row.id
+        })
+      }
+    } catch {
+      /* An older unsupported setup remains available from Your setups. */
+    }
   }
   const plannedChats = new Set<string>()
   for (const message of savedPlans.data ?? []) {
@@ -379,7 +423,8 @@ export async function campaignPageData(
       synced,
       content,
       refs,
-      savedPlans
+      savedPlans,
+      setups
     ].some((r) => r?.error)
   return {
     ...base,

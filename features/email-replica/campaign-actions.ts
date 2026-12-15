@@ -1,4 +1,5 @@
 'use server'
+import { setupReference } from '@/features/campaign-workspace/setup-reference'
 import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
@@ -100,13 +101,16 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     sign(row.image_path),
     sign(row.phone_path)
   ])
+  const setup = setupReference(row.checkpoint)
   const edits: CampaignEdits = row.edits ?? {
     subject: row.draft?.subject ?? '',
     preview: row.draft?.preview ?? '',
     links: (row.draft?.links ?? []).map((url) => ({ from: url, to: url })),
-    date: '',
-    time: '10:00',
-    audience: audiences.length === 1 ? audiences[0]!.id : ''
+    date: setup?.date ?? '',
+    time: setup?.time ?? '10:00',
+    audience:
+      setup?.audience.id ?? (audiences.length === 1 ? audiences[0]!.id : ''),
+    ...(setup?.occurrence ? { occurrence: setup.occurrence } : {})
   }
   const preview: { html?: string; linkContexts?: CampaignLinkContexts } = {}
   if (row.draft) {

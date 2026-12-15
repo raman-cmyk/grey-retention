@@ -89,6 +89,51 @@ beforeEach(async () => {
   m.issues.mockReturnValue([])
 })
 describe('reference replication agent orchestration', () => {
+  it('restricts a setup to its selected products and no discount without widening the request', async () => {
+    const store = { ...(await sampleStoreSource.read(id)), sample: false }
+    m.store.mockResolvedValue(store)
+    const product = store.products.find((p) => p.featurable)!
+    const result = await runCampaignReplica(
+      db,
+      {
+        ...input,
+        progress: {
+          ...input.progress,
+          request: {
+            ...input.progress.request,
+            selection: { productIds: [product.id], offerCode: null }
+          }
+        }
+      },
+      ctx
+    )
+    expect(result.kind).toBe('ready')
+    expect(
+      m.agent.mock.calls[0]![1].store.products.map((p: { id: string }) => p.id)
+    ).toEqual([product.id])
+  })
+  it('blocks unavailable selected products before spending instead of choosing another', async () => {
+    const result = await runCampaignReplica(
+      db,
+      {
+        ...input,
+        progress: {
+          ...input.progress,
+          request: {
+            ...input.progress.request,
+            selection: { productIds: ['foreign-product'], offerCode: null }
+          }
+        }
+      },
+      ctx
+    )
+    expect(result).toMatchObject({
+      kind: 'blocked',
+      message: expect.stringContaining('selected product')
+    })
+    expect(m.agent).not.toHaveBeenCalled()
+  })
+
   it('bounds all repair findings after adding storage errors so its durable checkpoint remains valid', async () => {
     m.issues.mockReturnValue(
       Array.from(

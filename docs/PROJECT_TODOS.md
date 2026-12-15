@@ -386,3 +386,7 @@ Approved owner requirement: support a popup without a teaser and account for the
 ## AI cost accuracy and design efficiency
 
 - 10 Dec 2026 (approved, GROS-AI-COST-001, in review): orchestrate independent reporting, runtime accounting, design-efficiency and QA work. Include every metered AI call and background job without double counting; distinguish token-derived costs, unknown billing estimates and unclassified historical records. Investigate high design costs and reduce avoidable AI work while preserving quality. Provider invoice accuracy requires reconciliation and is not inferred from budget reservations. Local implementation and focused checks are complete; hosted full-suite/database/browser checks and release verification remain pending. See [BUILD_LEDGER.md](BUILD_LEDGER.md) for evidence and limits.
+
+### 15 December 2026 — Campaigns attachment
+
+- Approved: build the attached campaign calendar, sequence, single-message and adapted-reference workflows, including durable backend behavior and quality checks (CAMP-SETUP-001). Implementation and release evidence belong in its handoff; a design screen is not proof of live delivery.

@@ -16,7 +16,14 @@ export const replicaRequestSchema = z.object({
   id: z.uuid(),
   title: z.string().trim().min(2).max(120),
   brief: z.string().trim().min(1).max(2000),
-  plannedDate: z.iso.date().nullable()
+  plannedDate: z.iso.date().nullable(),
+  selection: z
+    .object({
+      productIds: z.array(z.string().min(1).max(120)).min(1).max(3),
+      offerCode: z.string().max(40).nullable()
+    })
+    .strict()
+    .optional()
 })
 export type ReplicaRequest = z.infer<typeof replicaRequestSchema>
 
