@@ -115,9 +115,11 @@ revoke all on public.popup_signup_lists from anon, authenticated;
 grant select on public.popup_signup_lists to authenticated;
 create policy member_reads on public.popup_signup_lists for select to authenticated using (private.is_active_member(tenant_id));
 
--- A token when this caller should make the list now: no list yet, or a try
--- that stopped two minutes ago. Null while another click is making it, or
--- once it is made (the caller then finds it by its exact name).
+-- A token when this caller should make the list now: no list yet, a try
+-- that stopped two minutes ago, or a list made earlier that the caller's
+-- name lookup no longer finds in Klaviyo (deleted there; made at least two
+-- minutes ago, so a click racing the one that just made it never makes a
+-- second). Null while another click is making it.
 create function public.claim_popup_signup_list(t uuid) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare r public.popup_signup_lists; k uuid := gen_random_uuid();
@@ -128,8 +130,8 @@ begin
     insert into public.popup_signup_lists(tenant_id, state, token) values (t, 'creating', k);
     return k;
   end if;
-  if r.state = 'creating' and r.updated_at < now() - interval '2 minutes' then
-    update public.popup_signup_lists set token = k, updated_at = now() where tenant_id = t;
+  if r.updated_at < now() - interval '2 minutes' then
+    update public.popup_signup_lists set state = 'creating', list_id = null, token = k, updated_at = now() where tenant_id = t;
     return k;
   end if;
   return null;

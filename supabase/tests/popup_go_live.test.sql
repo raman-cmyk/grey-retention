@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(25);
 
 -- POP-AUTO-101: one live popup per store. Workspace 101: owner ...01,
 -- staff ...05. Workspace 102: owner ...04. The seed publishes the
@@ -81,6 +81,33 @@ select is(public.finish_popup_signup_list('00000000-0000-4000-8000-000000000101'
   'only the claim''s own token records the list');
 select is(public.finish_popup_signup_list('00000000-0000-4000-8000-000000000101',current_setting('test.claim')::uuid,'LstNew'),true,
   'the made list is recorded once');
+select is(public.claim_popup_signup_list('00000000-0000-4000-8000-000000000101'),null,
+  'a click racing the one that just made the list makes nothing');
+-- Two minutes later the list is gone from Klaviyo (the caller's lookup
+-- found nothing): GROS may make it again.
+reset role;
+update public.popup_signup_lists set updated_at = now() - interval '3 minutes'
+  where tenant_id = '00000000-0000-4000-8000-000000000101';
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
+select isnt(public.claim_popup_signup_list('00000000-0000-4000-8000-000000000101'),null,
+  'a list deleted in Klaviyo can be made again');
+select is((select state||' '||coalesce(list_id,'-') from public.popup_signup_lists
+  where tenant_id = '00000000-0000-4000-8000-000000000101'),'creating -','it starts over without the old list');
+
+-- A paused popup whose code ended cannot be resumed.
+select lives_ok(format('select public.set_brand_popup_status(%L,%L,%L)','00000000-0000-4000-8000-000000000101',
+  current_setting('test.first'),'pause'),'the owner pauses the live popup');
+reset role;
+update public.brand_popups set published_payload = published_payload || jsonb_build_object('claimsDiscount',true,
+  'reward',jsonb_build_object('codeId',gen_random_uuid(),'code','GONE10','percent',10))
+  where id = current_setting('test.second')::uuid;
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
+select throws_ok(format('select public.set_brand_popup_status(%L,%L,%L)','00000000-0000-4000-8000-000000000101',
+  current_setting('test.second'),'resume'),'PT409',
+  'This popup''s offer is no longer available. Open it and choose Go live to set it up again.',
+  'a popup whose saved offer is no longer valid is not resumed');
 
 select * from finish();
 rollback;
