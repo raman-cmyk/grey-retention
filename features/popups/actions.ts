@@ -54,6 +54,7 @@ import { sendsCodeByEmail } from './content'
 import { autoFill } from './ready'
 import { hasErrors, type Issue } from './issues'
 import { safeImageUrl, slotLabels, type SlotKey } from './slots'
+import { checkPopupConflicts } from './conflicts-server'
 import { cleanPhoto, photoFocus } from './photo-check'
 import { knownBadPhoto, withPhoto } from './photo-pick'
 
@@ -593,6 +594,10 @@ export type GoLiveAnswer = ActionAnswer & {
 const goLiveInput = z.object({
   id: z.uuid(),
   expected: z.number().int().min(1),
+  conflictReview: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   /** The live popups the owner agreed to replace (ids from `replace`). */
   replace: z.array(z.uuid()).max(20).optional(),
   /** A list the owner picked when GROS could not make one. */
@@ -636,6 +641,7 @@ const sameSet = (a: readonly string[], b: readonly string[]) =>
 export async function goLivePopup(input: {
   id: string
   expected: number
+  conflictReview?: string
   replace?: string[]
   listId?: string
   fit?: 'ok'
@@ -706,6 +712,22 @@ export async function goLivePopup(input: {
   if (others.length && !sameSet(othersIds, replace ?? []))
     return {
       replace: { ids: othersIds, names: others.map((o) => o.name) }
+    }
+  // Fresh, read-only checks before any list creation or publication. Review
+  // covers the exact findings and website, never permission to disable forms.
+  const conflicts = await checkPopupConflicts(
+    db,
+    context.tenantId,
+    inputs.domain ?? '',
+    popup.klaviyo.formId
+  )
+  if (
+    conflicts.needsReview &&
+    conflicts.reviewKey !== valid.data.conflictReview
+  )
+    return {
+      error:
+        'Other popups need a review. Check again under Other popups, review the results, then confirm you checked the store.'
     }
   // Only now (the owner has confirmed any replacement): make the list.
   if (createList) {

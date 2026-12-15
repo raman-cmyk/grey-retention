@@ -27,6 +27,7 @@ import { canGoLive, type ReadyItem } from './ready'
 import type { ReadyStep, ReadyView } from './ready-model'
 import { frameSandbox } from './render'
 import styles from './ready.module.css'
+import { ConflictCheck } from './conflict-check'
 
 /**
  * POP-AUTO-101: "Ready to go live". The popup GROS set up, playing through
@@ -90,6 +91,7 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
   const [pickList, setPickList] = useState<{ id: string; name: string }[]>([])
   const [listId, setListId] = useState('')
   const [fit, setFit] = useState<FitResult>('checking')
+  const [conflictReview, setConflictReview] = useState<string | null>(null)
   const items: ReadyItem[] = view.items.map((item) =>
     item.id !== 'fits'
       ? item
@@ -114,7 +116,7 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
     view.popup.publishedRevision != null &&
     view.popup.revision > view.popup.publishedRevision
   // Go live waits for every fix and for the measured fit at both sizes.
-  const ready = canGoLive(items) && fit === 'ok'
+  const ready = canGoLive(items) && fit === 'ok' && !!conflictReview
   const goLive = (replacing: string[] | null, list?: string) =>
     start(async () => {
       setAnswer({})
@@ -122,6 +124,7 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
         id: view.popup.id,
         expected: view.popup.revision,
         fit: 'ok',
+        ...(conflictReview ? { conflictReview } : {}),
         ...(replacing ? { replace: replacing } : {}),
         ...(list ? { listId: list } : {})
       })
@@ -268,6 +271,9 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
               </li>
             ))}
           </ul>
+          {view.canEdit ? (
+            <ConflictCheck id={view.popup.id} onReview={setConflictReview} />
+          ) : null}
           <Answer error={answer.error} message={answer.message} />
           {pickList.length && view.canEdit ? (
             <label className={styles.pickList}>

@@ -15,8 +15,9 @@ import type { PopupList } from './content'
 
 /**
  * POP-001: the Klaviyo lists an owner can pick for a popup's sign-ups.
- * Sample lists while Klaviyo is in sample mode (`ADAPTER_MODE=fake`);
- * otherwise the workspace's real lists, read with its own stored key by
+ * Sample lists only while Klaviyo is in sample mode; live Klaviyo takes
+ * precedence over the general `ADAPTER_MODE` sample reader.
+ * Otherwise the workspace's real lists are read with its own stored key by
  * one GET (the write lock lets reads through; nothing is written). Any
  * failure comes back as plain words, never a throw: the editor then asks
  * the owner to type the list ID instead.
@@ -171,6 +172,14 @@ export async function readLists(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<ListsRead> {
   try {
+    // Live provider selection is independent of the general fixture adapter.
+    // Never let a sample snapshot hide an already-connected live account.
+    if (klaviyoMode(env) === 'live') {
+      const live = await liveKlaviyoClient(db, tenantId, env)
+      if ('error' in live)
+        return { lists: [], sample: false, error: live.error }
+      return await readKlaviyoLists(live.client)
+    }
     const data = await klaviyoData(tenantId, timezone, Date.now())
     if (data.state === 'sample')
       return {

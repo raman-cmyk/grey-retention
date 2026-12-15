@@ -94,12 +94,55 @@ beforeEach(() => {
 describe('readLists', () => {
   it('gives the sample lists in sample mode and never calls Klaviyo', async () => {
     mocks.data.mockResolvedValue(sample)
-    const read = await readLists(connected, tenant, 'Europe/London', live)
+    const read = await readLists(connected, tenant, 'Europe/London', {
+      ...live,
+      KLAVIYO_MODE: 'sample'
+    })
     expect(read).toEqual({
       sample: true,
       lists: [{ id: 'SAMPLE1', name: 'Newsletter', optIn: 'double' }]
     })
     expect(mocks.client).not.toHaveBeenCalled()
+  })
+
+  it.each([sample, { state: 'not_connected', reason: 'missing' }])(
+    'uses the live connection even when the general adapter would return $state',
+    async (data) => {
+      mocks.data.mockResolvedValue(data)
+      mocks.client.mockReturnValue(
+        client({
+          data: [
+            {
+              type: 'list',
+              id: 'Real1',
+              attributes: { name: 'Real list', opt_in_process: 'single_opt_in' }
+            }
+          ]
+        })
+      )
+      expect(await readLists(connected, tenant, 'Europe/London', live)).toEqual(
+        {
+          sample: false,
+          lists: [{ id: 'Real1', name: 'Real list', optIn: 'single' }]
+        }
+      )
+      expect(mocks.data).not.toHaveBeenCalled()
+    }
+  )
+
+  it('preserves a live configuration error instead of showing sample lists', async () => {
+    mocks.data.mockResolvedValue(sample)
+    const read = await readLists(connected, tenant, 'Europe/London', {
+      ...live,
+      KLAVIYO_API_REVISION: 'unsupported'
+    })
+    expect(read).toEqual({
+      lists: [],
+      sample: false,
+      error: 'Klaviyo is not switched on for live reading.'
+    })
+    expect(mocks.client).not.toHaveBeenCalled()
+    expect(mocks.data).not.toHaveBeenCalled()
   })
 
   it('reads the real lists with one GET and maps both opt-in kinds', async () => {
