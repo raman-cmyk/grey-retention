@@ -542,7 +542,8 @@ describe('Designer v2 review fixes', () => {
     ok({ ordinal, purpose: 'x', mode: 'custom', blockJson: '', html, note: '' })
 
   it('builds sections at no more than medium thinking, the plan at the admin choice', async () => {
-    const ai = vi.fn(async () => ({}) as never)
+    const ai =
+      vi.fn<(call: { request: { reasoningEffort?: string } }) => never>()
     const c = {
       ...ctx,
       ai: ai as unknown as AiCall,

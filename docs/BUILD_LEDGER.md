@@ -25,7 +25,7 @@ See [handoffs/PHOTO-TAG-001.md](handoffs/PHOTO-TAG-001.md) and [handoffs/DES-V2-
 
 Global decisions (PHOTO-TAG-001): `AiProviderRequest.reasoningEffort` and `AgentDefinition.reasoningEffort` gain `high` (Gemini `HIGH` level with 32k thinking room; OpenAI `high`). `CaptureDesign` takes an optional third argument `{ tiles }`. `ReplicaInput.store.photos` carries tagged photos. The reference design's default model moves from Gemini 3.5 Flash-Lite to Gemini 4 Neon (admin-chosen on Admin → AI cost → Design models), and its hard ceiling from a fixed $1 to the admin's design allowance ($3 default) read by `reserve_reference_design_usage`. Migration `20261215010000_photo_tags_design_models.sql`.
 
-Global decisions (DES-V2-001): `replicaCheckpointSchema` gains optional `designer` (plan, built sections, retries, failed, planned photo addresses). `compile.ts` exports `fragmentIssues`, `replicaTags`, `replicaAttrs`, `replicaCssProperty`, `replicaPalette` and `replicaColourCheck` (no behaviour change except `Times` is now an allowed font fallback). `blocks/catalog.ts` exports `blockContentJsonSchema`. `run.ts` exports `prepareDesign`, `checkCandidate` and `blockedFromAgent` (split out of `buildReplica`, same behaviour). `capture.ts` adds `captureCrops`. `InspectorInput` gains optional `reference`; the inspector has a new area `reference_mismatch`. `REFERENCE_DESIGNER=v1` switches Designer v2 off for new builds (a build already planned finishes in v2). Migration `20261215140000_reference_design_progress.sql` replaces `save_reference_campaign_progress`: a patch with `progressMade: true` in the generating stage resets `attempts`. `checkCandidate` progress always clears `designer`.
+Global decisions (DES-V2-001): `replicaCheckpointSchema` gains optional `designer` (plan, built sections, retries, failed, planned photo addresses). `compile.ts` exports `fragmentIssues`, `replicaTags`, `replicaAttrs`, `replicaCssProperty`, `replicaPalette` and `replicaColourCheck` (no behaviour change except `Times` is now an allowed font fallback). `blocks/catalog.ts` exports `blockContentJsonSchema`. `run.ts` exports `prepareDesign`, `checkCandidate` and `blockedFromAgent` (split out of `buildReplica`, same behaviour). `capture.ts` adds `captureCrops`. `InspectorInput` gains optional `reference`; the inspector has a new area `reference_mismatch`. `REFERENCE_DESIGNER=v1` switches Designer v2 off for new builds (a build already planned finishes in v2). Migration `20261215140000_reference_design_progress.sql` replaces `save_reference_campaign_progress`: a patch with `progressMade: true` in the generating stage resets `attempts` only when the saved list of built sections really grew (checked in SQL). `checkCandidate` progress always clears `designer`.
 
 ## AI cost accuracy and design efficiency
 
@@ -1449,6 +1449,8 @@ Open: `20261215110000_popup_store_embed.sql` (POP-AUTO-102, after POP-AUTO-101's
 Open: `20261215120000_popup_tests.sql` (POP-AUTO-103, after POP-AUTO-102's `20261215110000`); renamed at merge to the next number after main's newest (D24).
 
 Open: `20261215130000_popup_monitoring.sql` (POP-AUTO-104, after POP-AUTO-103's `20261215120000`); renamed at merge to the next number after main's newest (D24).
+
+Open: `20261215140000_reference_design_progress.sql` (DES-V2-001, after main's newest `20261215130000`); rename at merge to the next number after main's newest if main moves past it (D24).
 
 ## Handoff log
 

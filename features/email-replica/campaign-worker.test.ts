@@ -593,7 +593,12 @@ describe('Designer v2 steps in the campaign worker (DES-V2-001)', () => {
 
   it('keeps the built sections when a step stops, so a retry continues from them', async () => {
     const s = withMeasured(setup('generating', { replica: planProgress }))
-    const kept = { ...planProgress, digest: 'digest', storeDigest: 'store' }
+    const kept = {
+      ...planProgress,
+      request: { ...request, source: 'library' as const },
+      digest: 'digest',
+      storeDigest: 'store'
+    }
     const design = vi.fn(async () => ({
       kind: 'blocked' as const,
       message: 'Section 2 could not be built after two tries.',
@@ -609,7 +614,11 @@ describe('Designer v2 steps in the campaign worker (DES-V2-001)', () => {
 
   it('keeps the built sections in flight when a step result is unknown', async () => {
     const s = withMeasured(setup('generating', { replica: planProgress }))
-    const kept = { ...planProgress, storeDigest: 'store' }
+    const kept = {
+      ...planProgress,
+      request: { ...request, source: 'library' as const },
+      storeDigest: 'store'
+    }
     const design = vi.fn(async () => ({
       kind: 'blocked' as const,
       uncertain: true,
