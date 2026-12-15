@@ -1,5 +1,5 @@
 begin;
-select plan(36);
+select plan(44);
 
 -- POP-AUTO-103: the self-optimizing loop's tests. Workspace 101: owner
 -- ...01. Workspace 102: owner ...04. The seed publishes the nine-card style.
@@ -126,9 +126,46 @@ select lives_ok(format('select public.rest_popup_test_area(%L,%L,%L)','00000000-
 select ok(public.popup_worker_read('00000000-0000-4000-8000-000000000101',current_setting('test.pop')::uuid)->'resting' ? 'button',
   'and the optimizer sees it resting');
 
+select ok(has_table_privilege('service_role','public.popup_tests','select')
+  and has_table_privilege('service_role','public.tenants','select'),
+  'the optimizer reads its tests and the store''s name directly');
+select ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.proname = 'record_popup_event' and p.pronargs = 4),
+  'the old view command without the connection limit is gone');
+
+-- A change in how visitors get the code stops the running test.
+select null from (select set_config('test.t2',public.start_popup_test('00000000-0000-4000-8000-000000000101',
+  current_setting('test.pop')::uuid,'photo',2,'{"photo":"x"}','Photo',
+  '{"markup":"<div class=\"gros-root\">C</div>","styles":"","display":{}}')::text,true)) x;
+select is(pg_temp.event(current_setting('test.t2')::uuid,'a','exposure',pg_temp.hex(77),pg_temp.ip('5')),true,
+  'the next test counts its visitors');
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
-select is((public.brand_popup_tests('00000000-0000-4000-8000-000000000101')->current_setting('test.pop')->'history'->0->>'viewsB'),'1',
+select lives_ok(format('select public.go_live_brand_popup(%L,%L,2,%L,%L)','00000000-0000-4000-8000-000000000101',
+  current_setting('test.pop'),(pg_temp.payload()||'{"success":{"showCode":true}}')::text,
+  pg_temp.live_others('00000000-0000-4000-8000-000000000101',current_setting('test.pop')::uuid)::text),
+  'the owner publishes the same version with the code on screen');
+set local role service_role;
+select pg_temp.as_worker();
+select is((select status||' '||views_a from public.popup_tests where id=current_setting('test.t2')::uuid),'stopped 1',
+  'the running test stops, with its counts kept');
+select is((select count(*)::integer from public.popup_test_events where test_id=current_setting('test.t2')::uuid),0,
+  'and its visitor events are deleted');
+
+-- Connection hashes are cleared after a day.
+reset role;
+update public.popup_events set created_at = now() - interval '2 days' where popup_id = current_setting('test.pop')::uuid;
+set local role service_role;
+select pg_temp.as_worker();
+select ok(public.clear_popup_ip_hashes() > 0,'old connection hashes are cleared');
+reset role;
+select is((select count(*)::integer from public.popup_events where popup_id = current_setting('test.pop')::uuid
+  and ip_hash is not null),0,'none is kept after a day');
+
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
+select is((select h->>'viewsB' from jsonb_array_elements(public.brand_popup_tests('00000000-0000-4000-8000-000000000101')
+  ->current_setting('test.pop')->'history') h where h->>'status' = 'won'),'1',
   'the owner sees the test with its real counts');
 select pg_temp.as_user('00000000-0000-4000-8000-000000000004');
 select throws_ok($$select public.brand_popup_tests('00000000-0000-4000-8000-000000000101')$$,'42501',null,'another workspace cannot read it');

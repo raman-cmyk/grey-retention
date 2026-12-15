@@ -134,6 +134,8 @@ end $$;
 
 -- A view of the popup (service only), as 20260914090137 with a limit per
 -- connection: at most 30 counted views from one connection in 10 minutes.
+-- The old four-argument command goes, so nothing can skip the limit.
+drop function public.record_popup_event(text, text, text, text);
 create function public.record_popup_event(public_id text, kind text, dedupe text, origin text, ip_hash text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare p public.brand_popups; n integer;
@@ -312,6 +314,53 @@ exception when unique_violation then
   raise exception 'A test is already running' using errcode = 'PT409';
 end $$;
 
+-- Stops a popup's running test (no winner): the database counts the arms,
+-- keeps the numbers on the test and deletes its visitor events.
+create function private.stop_running_popup_test(popup uuid, why text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare x public.popup_tests; c jsonb;
+begin
+  select * into x from public.popup_tests t where t.popup_id = popup and t.status = 'running' for update;
+  if not found then return; end if;
+  c := private.popup_test_tally(x.id);
+  update public.popup_tests set status = 'stopped', ended_at = now(),
+    views_a = (c->>'viewsA')::integer, signups_a = (c->>'signupsA')::integer,
+    views_b = (c->>'viewsB')::integer, signups_b = (c->>'signupsB')::integer, reason = left(why, 300)
+  where id = x.id;
+  delete from public.popup_test_events e where e.test_id = x.id;
+end $$;
+revoke all on function private.stop_running_popup_test(uuid, text) from public, anon, authenticated;
+
+-- When how visitors get the code changes on the live popup (on screen or
+-- by email: the owner's Turn on, or GROS's switch back to the code on
+-- screen), a running test stops: its challenger was built for the old way.
+create function private.popup_tests_follow_delivery() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.published_payload->'success' is distinct from old.published_payload->'success' then
+    perform private.stop_running_popup_test(new.id,
+      'How visitors get the code changed, so GROS stopped the test and kept your version.');
+  end if;
+  return null;
+end $$;
+revoke all on function private.popup_tests_follow_delivery() from public, anon, authenticated;
+create trigger popup_tests_follow_delivery after update of published_payload on public.brand_popups
+  for each row execute function private.popup_tests_follow_delivery();
+
+-- Connection hashes are kept one day (only to slow down floods), then
+-- cleared (service only; the scheduled optimizer run calls it).
+create function public.clear_popup_ip_hashes() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare a integer; b integer;
+begin
+  perform private.require_service();
+  update public.popup_events set ip_hash = null where ip_hash is not null and created_at < now() - interval '24 hours';
+  get diagnostics a = row_count;
+  update public.popup_test_events set ip_hash = null where ip_hash is not null and created_at < now() - interval '24 hours';
+  get diagnostics b = row_count;
+  return a + b;
+end $$;
+
 -- The arms' counts for a running test (service only).
 create function public.popup_test_counts(test uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -390,12 +439,14 @@ revoke all on function public.record_popup_test_event(text, uuid, text, text, te
   public.record_popup_event(text, text, text, text, text),
   public.start_popup_test(uuid, uuid, text, integer, jsonb, text, jsonb), public.popup_test_counts(uuid),
   public.finish_popup_test(uuid, text, numeric, numeric, text, jsonb, jsonb), public.brand_popup_tests(uuid),
-  public.popup_worker_live(uuid, integer), public.popup_worker_read(uuid, uuid), public.rest_popup_test_area(uuid, uuid, text)
+  public.popup_worker_live(uuid, integer), public.popup_worker_read(uuid, uuid), public.rest_popup_test_area(uuid, uuid, text),
+  public.clear_popup_ip_hashes()
   from public, anon, authenticated;
 grant execute on function public.brand_popup_tests(uuid) to authenticated;
 grant execute on function public.record_popup_test_event(text, uuid, text, text, text, text, text, uuid),
   public.record_popup_event(text, text, text, text, text),
   public.start_popup_test(uuid, uuid, text, integer, jsonb, text, jsonb), public.popup_test_counts(uuid),
   public.finish_popup_test(uuid, text, numeric, numeric, text, jsonb, jsonb),
-  public.popup_worker_live(uuid, integer), public.popup_worker_read(uuid, uuid), public.rest_popup_test_area(uuid, uuid, text)
+  public.popup_worker_live(uuid, integer), public.popup_worker_read(uuid, uuid), public.rest_popup_test_area(uuid, uuid, text),
+  public.clear_popup_ip_hashes()
   to service_role;
