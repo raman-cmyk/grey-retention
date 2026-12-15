@@ -2,14 +2,14 @@
 
 import { useEffect } from 'react'
 import { Button } from '@/components/gros/button'
-import { grosRoot } from '@/components/gros/font'
 import { ErrorState } from '@/components/gros/states'
+import { SitePage } from '@/components/site/site-chrome'
 
 /**
  * The app's last error page (UI-AUTH), for a page with no error state of
- * its own: the GROS error card on the mist page. What happened, that what
- * was saved is safe, and Try again, which reads the page again and never
- * repeats a save.
+ * its own: the GROS error card, in the website's look (SITE-002). What
+ * happened, that what was saved is safe, and Try again, which reads the
+ * page again and never repeats a save.
  */
 export default function ErrorPage({
   error,
@@ -23,12 +23,8 @@ export default function ErrorPage({
   }, [error])
 
   return (
-    <div
-      className={grosRoot(
-        'flex min-h-dvh items-center justify-center px-[var(--space-6)] py-[var(--space-12)]'
-      )}
-    >
-      <main className="w-full max-w-[640px]">
+    <SitePage plain>
+      <main className="mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-center px-[var(--space-4)] py-[var(--space-12)]">
         <ErrorState
           title="Page did not open"
           reason="We could not open this page just now. What you saved is safe."
@@ -40,6 +36,6 @@ export default function ErrorPage({
           </p>
         ) : null}
       </main>
-    </div>
+    </SitePage>
   )
 }

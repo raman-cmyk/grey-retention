@@ -1,7 +1,7 @@
 'use client'
 
 import type { Route } from 'next'
-import { useActionState } from 'react'
+import { useActionState, type ReactNode } from 'react'
 import { Button, ButtonLink } from '@/components/gros/button'
 import { Field } from '@/components/gros/input'
 import {
@@ -21,9 +21,18 @@ export function SignInPanel({
   title,
   surface,
   resetHref = '/forgot-password',
-  next
+  next,
+  lead,
+  after,
+  highlightLast = false
 }: {
   title: string
+  /** A short line under the title (the website-look screen, SITE-002). */
+  lead?: ReactNode
+  /** What follows the form, under Reset password (a way to sign up). */
+  after?: ReactNode
+  /** Puts the title's last word on a lime mark, as on the website. */
+  highlightLast?: boolean
   surface: AuthSurface
   resetHref?: Route
   /** The page to go back to after signing in (checked again on the server). */
@@ -35,7 +44,8 @@ export function SignInPanel({
   )
   return (
     <>
-      <AuthTitle text={title} />
+      <AuthTitle text={title} highlightLast={highlightLast} />
+      {lead}
       <form
         action={formAction}
         aria-busy={pending}
@@ -66,6 +76,7 @@ export function SignInPanel({
       <div>
         <ButtonLink href={resetHref} label="Reset password" kind="quiet" />
       </div>
+      {after}
     </>
   )
 }

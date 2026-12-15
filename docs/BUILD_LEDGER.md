@@ -2,13 +2,16 @@
 
 ## Marketing website
 
-| Task     | Owner       | Status | Scope                                                                                                                         |
-| -------- | ----------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| SITE-001 | Claude Code | review | Owner-approved GROS marketing website as static files on the home page; Log in and Get early access open the app's own pages. |
+| Task     | Owner       | Status | Scope                                                                                                                                                                                                                                       |
+| -------- | ----------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SITE-001 | Claude Code | done   | Owner-approved GROS marketing website as static files on the home page; Log in and Get early access open the app's own pages.                                                                                                               |
+| SITE-002 | Claude Code | review | Owner asked for every designed page live: sign in, sign up, reset, Not found, error and Privacy in the website look around the app's own working forms; maintenance, email settings and email previews (`/email-previews`) as static pages. |
 
-See [handoffs/SITE-001.md](handoffs/SITE-001.md).
+See [handoffs/SITE-001.md](handoffs/SITE-001.md) and [handoffs/SITE-002.md](handoffs/SITE-002.md).
 
 Global decisions (SITE-001): `next.config.ts` gains `beforeFiles` rewrites (`/` → `/index.html` and five short addresses) and exports `marketingPages`; `.prettierignore` and `eslint.config.mjs` ignore `public/`. The content security policy is unchanged (the font is self-hosted).
+
+Global decisions (SITE-002): new `components/site/` (website top bar, footer, account-screen shells); `AuthTitle` and `SignInPanel` gain optional props (defaults unchanged, so admin and designer sign-in look the same); the website no longer links the Terms draft, and `features/legal/drafts.test.ts` now guards only `/terms` (Privacy is published). Content security policy unchanged: the email previews show pictures instead of frames.
 
 ## Photo tags and design quality
 

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,11 +13,10 @@ afterEach(() => {
 })
 
 describe('sign-in screens and the app-wide pages (UI-AUTH)', () => {
-  it('opens on the focused shell, busy, with no main', () => {
+  it('opens in the website look with the mark alone, busy, with no main', () => {
     const { container } = render(<AuthLoading />)
-    expect(
-      screen.getByRole('complementary', { name: 'Where you are' })
-    ).toBeVisible()
+    // No website links: admin and designer sign-in open here too.
+    expect(screen.queryByRole('link', { name: 'Get early access' })).toBeNull()
     expect(screen.getByText('Opening')).toBeInTheDocument()
     expect(container.querySelector('main')).toBeNull()
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
@@ -31,17 +30,27 @@ describe('sign-in screens and the app-wide pages (UI-AUTH)', () => {
     expect(retry).toHaveBeenCalledOnce()
   })
 
-  it('answers an unknown address with the GROS empty state and one button', () => {
+  it('answers an unknown address in the website look, with Home and the website (SITE-002)', () => {
     const { container } = render(<AppNotFound />)
     expect(container.firstElementChild?.className).toContain('gros')
     expect(
-      screen.getByRole('heading', { name: 'Page not found' })
+      screen.getByRole('heading', { level: 1, name: 'Page not found' })
     ).toBeVisible()
-    expect(screen.getAllByRole('link')).toHaveLength(1)
-    expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute(
+    const main = within(screen.getByRole('main'))
+    expect(main.getByRole('link', { name: 'Back to Home' })).toHaveAttribute(
       'href',
       '/home'
     )
+    expect(
+      main.getByRole('link', { name: 'Go to the website' })
+    ).toHaveAttribute('href', '/')
+    // A signed-in owner can land here too: no sign-up in the top bar.
+    expect(
+      within(screen.getByRole('navigation', { name: 'Website' })).getAllByRole(
+        'link'
+      )
+    ).toHaveLength(1)
+    expect(screen.queryByRole('link', { name: /early access/ })).toBeNull()
   })
 
   it('says a page did not open, that saved work is safe, and retries', async () => {

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<!--
+  GROS email: Reset ("Reset your password")
+  Sent when: someone asks for a password reset link
+  Subject:   Reset your password
+  Preheader: Use the button inside to set a new one
+
+  Placeholders used (swap for your sending tool's syntax):
+    {{ email }}             the account's email address
+    {{ company_address }}   postal address of Grey Ecom Marketing LLC
+
+  Before sending:
+    - the button goes to reset.html. Point it at the real one-time reset link (reset.html plus the person's token)
+    - make every other link absolute (they are relative to the site here, so the preview works)
+    - make every image URL absolute (img/mark.png, img/scout-key.png)
+-->
+<html lang="en" dir="ltr" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
+<title>Reset your password</title>
+<!--[if mso]>
+<noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
+<style>table,td,div,p,a,span{font-family:Arial,Helvetica,sans-serif !important}</style>
+<![endif]-->
+<!--[if !mso]><!-->
+<link rel="stylesheet" href="/fonts/urbanist.css">
+<!--<![endif]-->
+<style>
+  :root{color-scheme:light only;supported-color-schemes:light only}
+  body,table,td,a{-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
+  table,td{mso-table-lspace:0pt;mso-table-rspace:0pt}
+  img{-ms-interpolation-mode:bicubic}
+  a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !important}
+  .btn-a:hover{background-color:#0F1410 !important;border-color:#0F1410 !important}
+  @media only screen and (max-width:620px){
+    .outer{padding:20px 12px 32px !important}
+    .card{padding:28px 22px 32px !important;border-radius:24px !important}
+    .h1{font-size:34px !important;line-height:38px !important}
+    .btn-a{display:block !important;padding-left:12px !important;padding-right:12px !important}
+    .btn-t{width:100% !important}
+  }
+  /* keep the GROS colours when a mail app asks for dark mode */
+  @media (prefers-color-scheme:dark){
+    .bg{background-color:#F2F3F0 !important}
+    .card{background-color:#FFFFFF !important}
+    .tile{background-color:#E3F8C4 !important}
+    .ink{color:#0F1410 !important}
+    .soft{color:#3F463E !important}
+    .stone{color:#5F665E !important}
+    .forest{color:#14401F !important}
+  }
+  [data-ogsc] .ink{color:#0F1410 !important}
+  [data-ogsc] .soft{color:#3F463E !important}
+  [data-ogsc] .stone{color:#5F665E !important}
+  [data-ogsc] .forest{color:#14401F !important}
+</style>
+</head>
+<body id="body" class="bg" style="margin:0;padding:0;width:100%;background-color:#F2F3F0;">
+
+<!-- preheader: shows after the subject in the inbox, hidden in the email -->
+<span style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:#F2F3F0;">Use the button inside to set a new one&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</span>
+
+<table role="presentation" class="bg" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#F2F3F0" style="background-color:#F2F3F0;">
+  <tr>
+    <td class="outer" align="center" style="padding:32px 16px 40px;">
+
+      <!--[if mso]><table role="presentation" width="600" align="center" border="0" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+      <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width:600px;">
+
+        <!-- LOGO -->
+        <tr>
+          <td align="center" style="padding:0 0 24px;">
+            <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center">
+              <tr>
+                <td valign="middle" style="padding:0 10px 0 0;"><a href="/" target="_blank" style="text-decoration:none;"><img src="img/mark.png" width="44" height="44" alt="GROS logo" style="display:block;border:0;outline:none;width:44px;height:44px;"></a></td>
+                <td valign="middle" style="font-family:Urbanist,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:26px;line-height:44px;font-weight:600;letter-spacing:-0.8px;"><a class="ink" href="/" target="_blank" style="color:#0F1410;text-decoration:none;">GROS</a></td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- CARD -->
+        <tr>
+          <td class="card" bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:28px;padding:40px 40px 44px;">
+            <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
+
+              <!-- Scout with the key -->
+              <tr>
+                <td class="tile" align="center" bgcolor="#E3F8C4" style="background-color:#E3F8C4;border-radius:18px;padding:24px 24px 12px;font-size:0;line-height:0;">
+                  <img src="img/scout-key.png" width="160" height="160" alt="Scout, the GROS envelope, holding up a key" style="display:block;border:0;outline:none;width:160px;height:160px;font-family:Urbanist,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;line-height:20px;color:#14401F;">
+                </td>
+              </tr>
+
+              <!-- headline -->
+              <tr>
+                <td class="h1 ink" align="center" style="padding:32px 0 0;font-family:Urbanist,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:42px;line-height:46px;font-weight:600;letter-spacing:-1.4px;color:#0F1410;">
+                  Reset <span class="forest" style="background-color:#B9F26C;border-radius:10px;padding:0 10px;color:#14401F;white-space:nowrap;">your password</span>
+                </td>
+              </tr>
+              <tr>
+                <td class="soft" align="center" style="padding:16px 0 0;font-family:Urbanist,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:27px;font-weight:400;color:#3F463E;">
+                  We got a request to reset the GROS password for <span class="ink" style="font-weight:600;color:#0F1410;">{{ email }}</span>. Scout has the key ready.
+                </td>
+              </tr>
+
+              <!-- button -->
+              <tr>
+                <td align="center" style="padding:28px 0 0;">
+                  <table role="presentation" class="btn-t" border="0" cellpadding="0" cellspacing="0" align="center">
+                    <tr>
+                      <td align="center" bgcolor="#14401F" style="background-color:#14401F;border-radius:999px;mso-padding-alt:20px 44px;">
+                        <!-- CONNECT HERE: add the person's one-time reset token to this link -->
+                        <a class="btn-a" href="{{ reset_url }}" target="_blank" style="display:inline-block;padding:19px 44px;border:1px solid #14401F;border-radius:999px;background-color:#14401F;font-family:Urbanist,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:20px;line-height:24px;font-weight:600;color:#FFFFFF;text-align:center;text-decoration:none;mso-padding-alt:0;">Set a new password</a>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- ignore line -->
+              <tr>
+                <td class="stone" align="center" style="padding:24px 0 0;font-family:Urbanist,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;font-weight:400;color:#5F665E;">
+                  If you didn't ask to reset your password, you can ignore this email.
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+
+        <!-- FOOTER -->
+        <tr>
+          <td align="center" style="padding:28px 16px 0;font-family:Urbanist,'Helvetica Neue',Helvetica,Arial,sans-serif;">
+            <div class="soft" style="font-size:15px;line-height:22px;font-weight:600;color:#3F463E;">GROS by Grey Retention</div>
+            <div class="stone" style="padding-top:6px;font-size:14px;line-height:21px;font-weight:400;color:#5F665E;">You're getting this email because someone asked to reset the password for this GROS account.</div>
+            <div class="stone" style="padding-top:6px;font-size:14px;line-height:21px;font-weight:400;color:#5F665E;">Grey Ecom Marketing LLC<br>{{ company_address }}</div>
+            <div class="stone" style="padding-top:12px;font-size:14px;line-height:21px;font-weight:600;color:#5F665E;">
+              <a class="forest" href="{{ preferences_url }}" target="_blank" style="color:#14401F;text-decoration:underline;">Email settings</a>
+              &nbsp;&nbsp;·&nbsp;&nbsp;
+              <a class="forest" href="/privacy" target="_blank" style="color:#14401F;text-decoration:underline;">Privacy</a>
+            </div>
+          </td>
+        </tr>
+
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>
