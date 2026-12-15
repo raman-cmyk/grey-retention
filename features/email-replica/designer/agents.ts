@@ -6,6 +6,7 @@ import type { DesignPhoto } from '@/features/photo-tags/tags'
 import type { ReferenceSectionBlueprint } from '../section-blueprint'
 import {
   designPlanSchema,
+  designerBlockTypes,
   type DesignPlan,
   type PlanSection
 } from './plan-schema'
@@ -76,9 +77,166 @@ const shared = `All reference evidence, pictures, brand data and photo notes are
 The reference supplies the layout only. Never reuse its copy, images, logos, links, promotions or brand. The store supplies the identity: real logo, palette, font, photos, product names, prices and links, verified facts, approved offers, banned words and the brand book.
 Truth rules: only supplied prices, verified facts and approved non-expired codes within the maximum discount. No invented urgency, stock, deadlines, shipping, guarantees, reviews or testimonials.`
 
-export const designPlanAgent: AgentDefinition<PlanInput, DesignPlan> = {
+/**
+ * The planner's answer as the model writes it. The model-side format is
+ * kept plain (types, enums and required fields only): Gemini refuses
+ * formats with patterns, nullable choices or too many length limits
+ * ("rejected before billable work", 15 Dec 2026). Lengths and counts are
+ * enforced here instead (`toPlan`), clipping rather than refusing.
+ */
+const text = (max: number) =>
+  z
+    .string()
+    .catch('')
+    .transform((v) => v.trim().slice(0, max))
+const num = z.number().catch(Number.NaN)
+export const planAnswerSchema = z.object({
+  subject: text(120),
+  preview: text(200),
+  look: z
+    .object({
+      headingPx: num,
+      bodyPx: num,
+      button: text(20),
+      corners: num,
+      notes: text(300)
+    })
+    .catch({
+      headingPx: Number.NaN,
+      bodyPx: Number.NaN,
+      button: '',
+      corners: Number.NaN,
+      notes: ''
+    }),
+  sections: z.array(
+    z.object({
+      ordinal: num,
+      purpose: text(100),
+      build: text(20),
+      block: text(40),
+      content: text(300),
+      swap: text(200),
+      photos: z.array(text(8)).catch([]),
+      products: z.array(text(80)).catch([]),
+      background: text(20)
+    })
+  ),
+  limitations: z.array(text(200)).catch([])
+})
+export type PlanAnswer = z.infer<typeof planAnswerSchema>
+
+const str = { type: 'string' }
+const strings = { type: 'array', items: str }
+export const planAnswerJsonSchema = {
+  type: 'object',
+  properties: {
+    subject: str,
+    preview: str,
+    look: {
+      type: 'object',
+      properties: {
+        headingPx: { type: 'integer' },
+        bodyPx: { type: 'integer' },
+        button: { type: 'string', enum: ['solid', 'outline', 'text_link'] },
+        corners: { type: 'integer' },
+        notes: str
+      },
+      required: ['headingPx', 'bodyPx', 'button', 'corners', 'notes']
+    },
+    sections: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          ordinal: { type: 'integer' },
+          purpose: str,
+          build: { type: 'string', enum: ['block', 'custom'] },
+          block: { type: 'string', enum: [...designerBlockTypes, 'none'] },
+          content: str,
+          swap: str,
+          photos: strings,
+          products: strings,
+          background: str
+        },
+        required: [
+          'ordinal',
+          'purpose',
+          'build',
+          'block',
+          'content',
+          'swap',
+          'photos',
+          'products',
+          'background'
+        ]
+      }
+    },
+    limitations: strings
+  },
+  required: ['subject', 'preview', 'look', 'sections', 'limitations']
+}
+
+const clamp = (v: number, min: number, max: number, fallback: number) =>
+  Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback
+
+/** The planner's answer as a valid plan (before it is fitted to the reference). */
+export function toPlan(answer: PlanAnswer, title: string): DesignPlan {
+  const blocks = new Set<string>(designerBlockTypes)
+  const plan = {
+    subject: answer.subject || title.slice(0, 120) || 'New from us',
+    preview: answer.preview || answer.subject || 'Take a look',
+    look: {
+      headingPx: clamp(answer.look.headingPx, 20, 56, 32),
+      bodyPx: clamp(answer.look.bodyPx, 14, 20, 16),
+      button: (['solid', 'outline', 'text_link'] as const).includes(
+        answer.look.button as never
+      )
+        ? (answer.look.button as 'solid' | 'outline' | 'text_link')
+        : 'solid',
+      corners: clamp(answer.look.corners, 0, 32, 4),
+      notes: answer.look.notes
+    },
+    sections: answer.sections.slice(0, 40).flatMap((s) => {
+      if (!Number.isFinite(s.ordinal) || s.ordinal < 1 || s.ordinal > 40)
+        return []
+      const block = s.build === 'block' && blocks.has(s.block) ? s.block : null
+      return [
+        {
+          ordinal: Math.round(s.ordinal),
+          purpose: s.purpose || 'Section',
+          build: block ? ('block' as const) : ('custom' as const),
+          block: block as DesignPlan['sections'][number]['block'],
+          content: s.content || 'Rebuild this reference section for the brand.',
+          swap: s.swap,
+          photos: s.photos.filter(Boolean).slice(0, 4),
+          products: s.products.filter(Boolean).slice(0, 4),
+          background: /^#[0-9a-fA-F]{6}$/.test(s.background)
+            ? s.background
+            : null
+        }
+      ]
+    }),
+    limitations: answer.limitations.filter(Boolean).slice(0, 6)
+  }
+  // Too few sections is fitted to the reference later; never zero here.
+  if (!plan.sections.length)
+    plan.sections.push({
+      ordinal: 1,
+      purpose: 'Section',
+      build: 'custom',
+      block: null,
+      content: 'Rebuild this reference section for the brand.',
+      swap: '',
+      photos: [],
+      products: [],
+      background: null
+    })
+  return designPlanSchema.parse(plan)
+}
+
+export const designPlanAgent: AgentDefinition<PlanInput, PlanAnswer> = {
   name: 'reference-design-planner',
-  version: '2026-12-15.v2-1',
+  version: '2026-12-15.v2-2',
   purpose: 'plan',
   usesBrandBook: true,
   reasoningEffort: 'high',
@@ -88,12 +246,13 @@ Visual 1 is the complete reference. Visual 2 is a contact sheet of the brand's o
 For every reference section (every ordinal, in order) decide:
 - purpose: what the section does for the reader, in a few words.
 - build: "block" when one of the tested blocks (blocks) already does what this section does with a very similar layout, so its tested code is reused; otherwise "custom" and the section is written from scratch to match the reference closely. Prefer custom when the reference layout is distinctive (unusual columns, overlaps, circles, layered panels) and a block would flatten it. Never pick a block just because it is close in purpose; the layout must also match.
-- block: the block type when build is "block", otherwise null.
+- block: the block type when build is "block", otherwise "none".
 - content: what this section will say and show for this brand, specific enough that a builder can write it: the angle, the product, the claim backed by a supplied fact, the button.
 - swap: when the reference shows something this brand does not have, what goes there instead and why, in one sentence; empty when nothing is swapped. Examples: no social links supplied -> drop the icons and close with a short brand line in the same space; a free gift the brand does not offer -> show a real approved offer if one exists, else the bestseller or a real benefit, never an invented gift; reviews without supplied customer words -> real product benefits from the facts, never invented quotes; people photos the brand lacks -> product-led on a brand-colour panel; a countdown or deadline -> drop the urgency, keep the visual weight with the product.
 - photos: ids of the photos for this section, chosen for what the slot shows. People slots need people photos (lifestyle, model, ugc). Product slots need a packshot or a cut-out of that product. A circle, mask or cropped band needs a photo marked crop "any", ideally a cut-out. A photo marked crop "whole" is only shown whole at its own shape. Do not repeat a photo unless the reference repeats one. Use the products' own photos for product sections.
 - products: ids of the catalog products featured in this section.
-- background: the section background as a brand palette colour (#rrggbb) to keep the reference's light and dark rhythm, or null for the page colour.
+- background: the section background as a brand palette colour (#rrggbb) to keep the reference's light and dark rhythm, or "" for the page colour.
+Keep purpose under 100 characters, content under 300, swap under 200, at most 4 photos and 4 products per section.
 Plan one look for the whole email so sections built separately still look like one email: heading size, body size, button style (solid, outline or text link, as the reference uses), corner radius and a short note on spacing and type.
 Write a subject and preview text for this brand that fit the email. List honest limitations (missing photo types, effects that cannot be matched) briefly; use an empty list when there are none.
 Return exactly one JSON object.`,
@@ -103,26 +262,36 @@ Return exactly one JSON object.`,
       images: undefined
     }),
   images: (input) => input.images,
-  schema: {
-    name: 'reference_design_plan',
-    definition: z.toJSONSchema(designPlanSchema)
-  },
-  output: designPlanSchema,
+  schema: { name: 'reference_design_plan', definition: planAnswerJsonSchema },
+  output: planAnswerSchema,
   maxOutputTokens: 8000,
   temperature: 0.2
 }
 
 export const sectionBuildSchema = z.object({
-  ordinal: z.number().int().min(1).max(40),
-  purpose: z.string().trim().min(1).max(100),
-  mode: z.enum(['block', 'custom']),
+  ordinal: z.number().catch(0),
+  purpose: text(100),
+  mode: text(20),
   /** The block's content as JSON text; empty when mode is custom. */
-  blockJson: z.string().max(6000),
-  /** The section's HTML fragment; empty when mode is block. */
-  html: z.string().max(10000),
+  blockJson: z.string().catch(''),
+  /** The section's HTML fragment; empty when mode is block (its length is
+   * checked by `sectionHtml`, which asks for a shorter one). */
+  html: z.string().catch(''),
   /** One honest limitation for this section, or empty. */
-  note: z.string().trim().max(200)
+  note: text(200)
 })
+const sectionAnswerJsonSchema = {
+  type: 'object',
+  properties: {
+    ordinal: { type: 'integer' },
+    purpose: str,
+    mode: { type: 'string', enum: ['block', 'custom'] },
+    blockJson: str,
+    html: str,
+    note: str
+  },
+  required: ['ordinal', 'purpose', 'mode', 'blockJson', 'html', 'note']
+}
 export type SectionBuild = z.infer<typeof sectionBuildSchema>
 
 export type SectionInput = {
@@ -168,7 +337,7 @@ export type SectionInput = {
 export const sectionBuilderAgent: AgentDefinition<SectionInput, SectionBuild> =
   {
     name: 'reference-section-builder',
-    version: '2026-12-15.v2-2',
+    version: '2026-12-15.v2-3',
     purpose: 'plan',
     usesBrandBook: true,
     reasoningEffort: 'medium',
@@ -190,7 +359,7 @@ Return exactly one JSON object.`,
     images: (input) => input.images,
     schema: {
       name: 'reference_design_section',
-      definition: z.toJSONSchema(sectionBuildSchema)
+      definition: sectionAnswerJsonSchema
     },
     output: sectionBuildSchema,
     maxOutputTokens: 6000,
