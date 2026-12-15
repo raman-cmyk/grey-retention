@@ -13,8 +13,8 @@ import {
   popupListBody,
   popupListPath,
   welcomeFlowBody,
-  welcomeFlowLiveBody,
   welcomeFlowPath,
+  welcomeFlowStatusBody,
   type WelcomeFlowInput
 } from './popup-setup'
 
@@ -372,10 +372,14 @@ export type KlaviyoClient = {
    */
   createWelcomeFlow?(input: WelcomeFlowInput): Promise<unknown>
   /**
-   * POP-AUTO-102: turns one flow on, only when the owner clicks Turn on in
-   * GROS for a flow GROS made. The body is built here.
+   * POP-AUTO-102: one GROS welcome flow's status (Klaviyo sets the flow and
+   * all its actions): `live` only on the owner's Turn on, `draft` for an
+   * older GROS welcome flow in the same click. The body is built here.
    */
-  setWelcomeFlowLive?(flowId: string): Promise<unknown>
+  setWelcomeFlowStatus?(
+    flowId: string,
+    status: 'live' | 'draft'
+  ): Promise<unknown>
   /** A GET of `path` (with its query) on Klaviyo's host; the parsed body. */
   get(path: string, scope: KlaviyoScope): Promise<unknown>
   /** Follows a `links.next` URL, only on Klaviyo's own host. */
@@ -569,11 +573,11 @@ export function klaviyoClient(
         body
       })
     },
-    setWelcomeFlowLive: async (flowId) => {
+    setWelcomeFlowStatus: async (flowId, status) => {
       let body: string
       let path: string
       try {
-        body = JSON.stringify(welcomeFlowLiveBody(flowId))
+        body = JSON.stringify(welcomeFlowStatusBody(flowId, status))
         path = flowPath(flowId)
       } catch {
         throw new KlaviyoError('rejected', { endpoint: '/api/flows' })

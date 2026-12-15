@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
   status: vi.fn(),
   refresh: vi.fn(),
   install: vi.fn(),
-  turnOn: vi.fn()
+  turnOn: vi.fn(),
+  make: vi.fn()
 }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() })
@@ -23,7 +24,8 @@ vi.mock('./actions', () => ({
   goLivePopup: mocks.goLive,
   setBrandPopupStatus: mocks.status,
   checkInstall: mocks.install,
-  turnOnWelcomeEmail: mocks.turnOn
+  turnOnWelcomeEmail: mocks.turnOn,
+  makeWelcomeEmail: mocks.make
 }))
 import { FitCheck, ReadyScreen, optimizingWords } from './ready-screen'
 import type { ReadyView } from './ready-model'
@@ -67,6 +69,7 @@ const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
     origin: null
   },
   canEdit: true,
+  isOwner: true,
   ...extra
 })
 
@@ -89,9 +92,37 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** Both hidden fit frames report that every step fits (the runtime's own check). */
+async function passFit() {
+  vi.useFakeTimers()
+  for (const frame of screen.getAllByTitle(
+    /^Fit check \(/
+  ) as HTMLIFrameElement[])
+    for (const data of [
+      { type: 'ready' },
+      { type: 'fit', step: 'game', ok: true }
+    ])
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { gros: 'popup', v: 1, ...data },
+            source: frame.contentWindow
+          })
+        )
+      })
+  act(() => {
+    vi.advanceTimersByTime(1600)
+  })
+  vi.useRealTimers()
+}
+
 describe('Ready to go live (POP-AUTO-101)', () => {
-  it('lists what GROS set up, one Go live button and the self-optimizing promise', () => {
+  it('lists what GROS set up, one Go live button and the self-optimizing promise', async () => {
     render(<ReadyScreen view={view()} />)
+    // Go live waits for the measured fit.
+    expect(screen.getByRole('button', { name: 'Go live' })).toBeDisabled()
+    expect(screen.getByText(/Checking that it fits/)).toBeVisible()
+    await passFit()
     expect(
       screen.getByRole('heading', { name: 'Ready to go live' })
     ).toBeVisible()
@@ -135,12 +166,18 @@ describe('Ready to go live (POP-AUTO-101)', () => {
 
   it('goes live, and asks "Replace your current popup?" when another one is live', async () => {
     mocks.goLive
-      .mockResolvedValueOnce({ replace: { name: 'Spring popup' } })
+      .mockResolvedValueOnce({
+        replace: {
+          ids: ['00000000-0000-4000-8000-0000000000aa'],
+          names: ['Spring popup']
+        }
+      })
       .mockResolvedValueOnce({
         live: true,
         message: 'Live. Your previous popup is paused.'
       })
     render(<ReadyScreen view={view()} />)
+    await passFit()
     fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
     const dialog = await screen.findByRole('dialog', {
       name: 'Replace your current popup?'
@@ -148,7 +185,8 @@ describe('Ready to go live (POP-AUTO-101)', () => {
     expect(dialog).toHaveTextContent('“Spring popup” is live on your store now')
     expect(mocks.goLive).toHaveBeenLastCalledWith({
       id: '00000000-0000-4000-8000-000000000010',
-      expected: 2
+      expected: 2,
+      fit: 'ok'
     })
     fireEvent.click(
       await within(dialog).findByRole('button', { name: 'Replace and go live' })
@@ -157,7 +195,8 @@ describe('Ready to go live (POP-AUTO-101)', () => {
       expect(mocks.goLive).toHaveBeenLastCalledWith({
         id: '00000000-0000-4000-8000-000000000010',
         expected: 2,
-        replace: true
+        fit: 'ok',
+        replace: ['00000000-0000-4000-8000-0000000000aa']
       })
     )
     expect(
@@ -166,7 +205,31 @@ describe('Ready to go live (POP-AUTO-101)', () => {
     expect(mocks.refresh).toHaveBeenCalled()
   })
 
-  it('a live popup offers Pause, and Update only when there are changes', () => {
+  it('asks the owner to pick a list when GROS cannot make one, then goes live with it', async () => {
+    mocks.goLive
+      .mockResolvedValueOnce({
+        error:
+          'Klaviyo changes are switched off. Choose one of your Klaviyo lists for the sign-ups instead.',
+        pickList: [
+          { id: 'LstVip', name: 'VIP early access', optIn: 'single' },
+          { id: 'LstAll', name: 'Everyone', optIn: 'single' }
+        ]
+      })
+      .mockResolvedValueOnce({ live: true, message: 'Live.' })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
+    const pick = await screen.findByRole('combobox', { name: 'Sign-ups go to' })
+    fireEvent.change(pick, { target: { value: 'LstAll' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
+    await waitFor(() =>
+      expect(mocks.goLive).toHaveBeenLastCalledWith(
+        expect.objectContaining({ listId: 'LstAll' })
+      )
+    )
+  })
+
+  it('a live popup offers Pause, and Update only when there are changes', async () => {
     render(
       <ReadyScreen
         view={view({
@@ -192,6 +255,7 @@ describe('Ready to go live (POP-AUTO-101)', () => {
         })}
       />
     )
+    await passFit()
     expect(
       screen.getByRole('button', { name: 'Update live popup' })
     ).toBeEnabled()
@@ -267,29 +331,56 @@ describe('install and the welcome email (POP-AUTO-102)', () => {
     ).toBeNull()
   })
 
+  const welcomeLine = (action: 'turn_on_welcome' | 'make_welcome') => ({
+    id: 'welcome' as const,
+    label: 'Welcome email',
+    value: 'Until then, the popup shows the code on screen.',
+    state: 'note' as const,
+    action
+  })
+
   it('turns the draft welcome email on with the owner’s one click', async () => {
     mocks.turnOn.mockResolvedValue({ message: 'Your welcome email is on.' })
     render(
-      <ReadyScreen
-        view={view({
-          items: [
-            {
-              id: 'welcome',
-              label: 'Welcome email sends the code',
-              value:
-                'Created as a draft in Klaviyo. Visitors get their code once it is on.',
-              state: 'note',
-              action: 'turn_on_welcome'
-            }
-          ]
-        })}
-      />
+      <ReadyScreen view={view({ items: [welcomeLine('turn_on_welcome')] })} />
     )
     fireEvent.click(
       screen.getByRole('button', { name: 'Turn on the welcome email' })
     )
     expect(await screen.findByText('Your welcome email is on.')).toBeVisible()
     expect(mocks.turnOn).toHaveBeenCalledWith(view().popup.id)
+  })
+
+  it('shows Turn on only to the owner; an admin is told the owner turns it on', () => {
+    render(
+      <ReadyScreen
+        view={view({ isOwner: false, items: [welcomeLine('turn_on_welcome')] })}
+      />
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Turn on the welcome email' })
+    ).toBeNull()
+    expect(screen.getByText('The workspace owner turns it on.')).toBeVisible()
+  })
+
+  it('makes the welcome email on the Ready screen, before Go live', async () => {
+    mocks.make.mockResolvedValue({
+      message:
+        'Your welcome email is in Klaviyo as a draft. Turn it on when you are ready.'
+    })
+    render(
+      <ReadyScreen view={view({ items: [welcomeLine('make_welcome')] })} />
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Make the welcome email' })
+    )
+    expect(
+      await screen.findByText(
+        'Your welcome email is in Klaviyo as a draft. Turn it on when you are ready.'
+      )
+    ).toBeVisible()
+    expect(mocks.make).toHaveBeenCalledWith(view().popup.id)
+    expect(mocks.refresh).toHaveBeenCalled()
   })
 })
 

@@ -28,10 +28,10 @@ import {
 import { untyped } from './data'
 
 /**
- * POP-AUTO-102 (owner decision 1): native Klaviyo form publishing is not
- * offered to owners. It runs only while the server sets exactly
- * `POPUP_KLAVIYO_FORMS=on` (for the Grey team); taking an older popup's
- * live form off still works without it.
+ * Popups go live through the GROS embed (owner decision 1, 15 Dec 2026).
+ * Native Klaviyo form publishing is not offered to owners: it runs only
+ * while the server sets exactly `POPUP_KLAVIYO_FORMS=on` (for the Grey
+ * team). Taking an older popup's live form off works without it.
  */
 export function klaviyoFormsOn(env: NodeJS.ProcessEnv = process.env) {
   return env.POPUP_KLAVIYO_FORMS === 'on'

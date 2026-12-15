@@ -7,6 +7,7 @@ import {
   popupSignupListName
 } from '@/lib/providers/klaviyo/popup-setup'
 import type { PopupList } from './content'
+import { untyped } from './data'
 import { liveKlaviyoClient, type Db } from './lists'
 
 /**
@@ -57,8 +58,24 @@ export async function ensureSignupList(
     )
     if (found) return { list: asList(found) }
     if (!live.client.createPopupList) return { error: listCreateWords(null) }
+    // One maker at a time: a second Go live click never makes a second list.
+    const claim = await untyped(db).rpc('claim_popup_signup_list', {
+      t: tenantId
+    })
+    if (claim.error)
+      return { error: 'Your sign-up list could not be set up. Try again.' }
+    if (!claim.data)
+      return {
+        error:
+          'GROS is already making your sign-up list. Try again in a minute.'
+      }
     const made = popupListIdOf(await live.client.createPopupList())
     if (!made) return { error: listCreateWords(null) }
+    await untyped(db).rpc('finish_popup_signup_list', {
+      t: tenantId,
+      token: claim.data,
+      list: made
+    })
     return { list: asList(made) }
   } catch (error) {
     logger.warn('popups.list_create_failed', {

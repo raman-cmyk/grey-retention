@@ -298,32 +298,56 @@ describe('preflight and welcome email lines (POP-AUTO-102)', () => {
     expect(items.fonts).toMatchObject({ state: 'note' })
   })
 
-  it('says where the welcome email stands, with Turn on only for GROS’s draft', () => {
-    const edit = '/popups/x' as never
+  it('says where the welcome email stands, never as a stop', () => {
+    const live = welcomeItem({
+      state: 'live',
+      name: 'GROS · Popup welcome (A)',
+      flowId: 'F'
+    })
+    expect(live).toMatchObject({ state: 'ok' })
+    expect(live.value).toMatch(/Check your inbox/)
     expect(
-      welcomeItem({ state: 'live', name: 'Welcome', ours: false }, edit)
-    ).toMatchObject({ state: 'ok', value: 'On: “Welcome”' })
-    expect(
-      welcomeItem(
-        { state: 'draft', name: 'GROS · Popup welcome (A)', flowId: 'F' },
-        edit
-      )
+      welcomeItem({
+        state: 'draft',
+        name: 'GROS · Popup welcome (A)',
+        flowId: 'F'
+      })
     ).toMatchObject({ state: 'note', action: 'turn_on_welcome' })
-    expect(welcomeItem({ state: 'off', name: 'Welcome' }, edit)).toMatchObject({
-      state: 'note'
+    expect(
+      welcomeItem({
+        state: 'off',
+        name: 'GROS · Popup welcome (A)',
+        flowId: 'F'
+      })
+    ).toMatchObject({ state: 'note', action: 'turn_on_welcome' })
+    const other = welcomeItem({ state: 'other', name: 'Welcome', live: true })
+    expect(other.value).toBe(
+      'Your list’s own email (“Welcome”) may not send this code, so the popup shows the code on screen.'
+    )
+    expect(other.action).toBeUndefined()
+    expect(
+      welcomeItem({ state: 'other', name: 'Welcome', live: false }).action
+    ).toBe('make_welcome')
+    expect(welcomeItem({ state: 'missing' })).toMatchObject({
+      state: 'note',
+      action: 'make_welcome'
     })
     expect(
-      welcomeItem({ state: 'off', name: 'Welcome' }, edit).action
-    ).toBeUndefined()
-    expect(welcomeItem({ state: 'missing' }, edit)).toMatchObject({
-      state: 'ok'
-    })
+      welcomeItem({ state: 'needs_update', oldCode: 'OLD10' })
+    ).toMatchObject({ state: 'note', action: 'make_welcome' })
     expect(
-      welcomeItem({ state: 'failed', note: 'Locked.' }, edit)
-    ).toMatchObject({
-      state: 'fix',
-      value: 'Locked.',
-      fix: { label: 'Show the code on screen instead' }
+      welcomeItem({ state: 'needs_update', oldCode: 'OLD10' }).value
+    ).toMatch(/sends OLD10/)
+    expect(welcomeItem({ state: 'failed', note: 'Locked.' })).toMatchObject({
+      state: 'note',
+      value: 'Locked. The popup shows the code on screen.',
+      action: 'make_welcome'
     })
+    for (const w of [
+      { state: 'creating' },
+      { state: 'unknown', note: 'x' },
+      null
+    ] as const)
+      expect(welcomeItem(w).state).toBe('note')
   })
 })

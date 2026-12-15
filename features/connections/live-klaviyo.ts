@@ -81,7 +81,11 @@ const writeLater: KlaviyoScope[] = [
   'templates:write',
   'images:write',
   'profiles:write',
-  'subscriptions:write'
+  'subscriptions:write',
+  // POP-AUTO-101: the popup's "Popup sign-ups" list, when the store has none.
+  'lists:write',
+  // POP-AUTO-102: the popup's welcome email, as a draft flow.
+  'flows:write'
 ]
 const writeAreas = new Set(writeLater.map((s) => areaOf[s]))
 
@@ -89,7 +93,7 @@ const writeAreas = new Set(writeLater.map((s) => areaOf[s]))
  * How to make a key that works: Klaviyo cannot change an existing key. Each
  * area is named once, with the access it needs now and later.
  */
-const newKeySteps = `Klaviyo cannot change an existing key, so please make a new one. In Klaviyo, open Settings, then API keys, then Create Private API Key. Choose Read Access for ${areas([...requiredScopes.filter((s) => !writeAreas.has(areaOf[s])), 'flows:read', 'usage:read'])}. Choose Read/Write Access for ${areas(writeLater)}, so GROS can make email drafts and clean up your list later. Then paste the new key here.`
+const newKeySteps = `Klaviyo cannot change an existing key, so please make a new one. In Klaviyo, open Settings, then API keys, then Create Private API Key. Choose Read Access for ${areas([...requiredScopes.filter((s) => !writeAreas.has(areaOf[s])), 'usage:read'])}. Choose Read/Write Access for ${areas(writeLater)}, so GROS can make email drafts, set up your popup's sign-up list and welcome email, and clean up your list later. Then paste the new key here.`
 
 /** What the owner reads when a key cannot be used, in plain words. */
 export function refusalWords(check: KeyCheck): string | null {
