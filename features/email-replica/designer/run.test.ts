@@ -665,3 +665,133 @@ describe('Designer v2 review fixes', () => {
     expect(again.kind).toBe('blocked')
   })
 })
+
+describe('model-side formats and the fallback (15 Dec 2026 fix)', () => {
+  it('sends Gemini only plain formats: no patterns, nullable choices or length limits', async () => {
+    const plain = (v: unknown) => {
+      const text = JSON.stringify(v)
+      for (const word of [
+        'pattern',
+        'anyOf',
+        'oneOf',
+        'maxLength',
+        'minLength',
+        'maxItems',
+        'minItems',
+        '"null"',
+        '$schema',
+        'additionalProperties'
+      ])
+        expect(text).not.toContain(word)
+    }
+    plain(designPlanAgent.schema!.definition)
+    plain(sectionBuilderAgent.schema!.definition)
+  })
+
+  it('turns an untidy plan answer into a valid plan instead of refusing it', async () => {
+    const { planAnswerSchema, toPlan } = await import('./agents')
+    const answer = planAnswerSchema.parse({
+      subject: '  ' + 'S'.repeat(300),
+      preview: '',
+      look: {
+        headingPx: 90,
+        bodyPx: 'x',
+        button: 'wavy',
+        corners: 4,
+        notes: 'n'
+      },
+      sections: [
+        {
+          ordinal: 2,
+          purpose: 'P'.repeat(150),
+          build: 'block',
+          block: 'none',
+          content: '',
+          swap: 'Instagram icons → brand line',
+          photos: ['P1', 'P2', 'P3', 'P4', 'P5'],
+          products: [],
+          background: 'teal'
+        },
+        {
+          ordinal: 99,
+          purpose: 'x',
+          build: 'custom',
+          block: 'none',
+          content: 'c',
+          swap: '',
+          photos: [],
+          products: [],
+          background: ''
+        }
+      ],
+      limitations: ['a', '', 'b']
+    })
+    const p = toPlan(answer, 'Your campaign')
+    expect(p.subject).toHaveLength(120)
+    expect(p.preview).toBe(p.subject)
+    expect(p.look).toMatchObject({ headingPx: 56, bodyPx: 16, button: 'solid' })
+    expect(p.sections).toHaveLength(1)
+    expect(p.sections[0]).toMatchObject({
+      ordinal: 2,
+      build: 'custom',
+      block: null,
+      background: null
+    })
+    expect(p.sections[0]!.purpose).toHaveLength(100)
+    expect(p.sections[0]!.photos).toHaveLength(4)
+    expect(p.limitations).toEqual(['a', 'b'])
+  })
+
+  it('falls back to the one-call designer when the model refuses the plan unbilled', async () => {
+    m.agent.mockResolvedValueOnce({
+      ok: false,
+      code: 'rejected_request',
+      runId: 'r',
+      billing: 'none',
+      settled: true
+    })
+    const step = await runDesignerStep(db, input(), ctx)
+    expect(step.kind).toBe('continue')
+    if (step.kind !== 'continue') return
+    expect(step.progress.designerOff).toBe(true)
+    expect(step.progress.designer).toBeNull()
+    expect(designerApplies(step.progress, reference, {})).toBe(false)
+    expect(replicaCheckpointSchema.safeParse(step.progress).success).toBe(true)
+  })
+
+  it('falls back when every section request is refused unbilled', async () => {
+    const first = await planned()
+    m.agent.mockResolvedValue({
+      ok: false,
+      code: 'rejected_request',
+      runId: 'r',
+      billing: 'none',
+      settled: true
+    })
+    const step = await runDesignerStep(db, input(first.progress), ctx)
+    expect(step.kind).toBe('continue')
+    if (step.kind === 'continue') expect(step.progress.designerOff).toBe(true)
+  })
+
+  it('still stops for the allowance and waits when busy, instead of falling back', async () => {
+    m.agent.mockResolvedValueOnce({
+      ok: false,
+      code: 'cap_reached',
+      runId: 'r',
+      billing: 'none',
+      settled: true
+    })
+    expect((await runDesignerStep(db, input(), ctx)).kind).toBe('blocked')
+    m.agent.mockResolvedValueOnce({
+      ok: false,
+      code: 'rate_limited',
+      runId: 'r',
+      billing: 'none',
+      settled: true,
+      retryAfterSeconds: 20
+    })
+    const busy = await runDesignerStep(db, input(), ctx)
+    expect(busy.kind).toBe('blocked')
+    if (busy.kind === 'blocked') expect(busy.retryAfterSeconds).toBe(20)
+  })
+})
