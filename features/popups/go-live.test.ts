@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   welcome: vi.fn(),
   makeWelcome: vi.fn(),
   turnOn: vi.fn(),
+  retire: vi.fn(),
   embed: vi.fn()
 }))
 vi.mock('@/features/auth/application/request-context', () => ({
@@ -53,7 +54,8 @@ vi.mock('./preflight-server', () => ({ preflight: mocks.preflight }))
 vi.mock('./welcome-server', () => ({
   readWelcome: mocks.welcome,
   ensureWelcomeFlow: mocks.makeWelcome,
-  turnOnWelcome: mocks.turnOn
+  turnOnWelcome: mocks.turnOn,
+  retireUnusedWelcomeFlows: mocks.retire
 }))
 vi.mock('./store-embed', () => ({
   ensureStoreEmbed: mocks.embed,
@@ -144,6 +146,7 @@ beforeEach(() => {
     privacy: 'ok'
   })
   mocks.welcome.mockResolvedValue({ state: 'missing' })
+  mocks.retire.mockResolvedValue([])
   mocks.embed.mockResolvedValue({
     publicId: 'gs_' + '0'.repeat(32),
     installedSeenAt: '2026-12-15T10:00:00Z',
@@ -489,13 +492,48 @@ describe('the automatic checks, the store line and the welcome email (POP-AUTO-1
       expect.anything(),
       tenantId,
       'LstNews',
-      'WELCOME20'
+      'WELCOME20',
+      []
     )
     expect(goLiveCall()![1]).toMatchObject({
       expected: 3,
       replace_ids: [],
       payload: { success: { showCode: false } }
     })
+  })
+
+  it('never switches off the welcome email the live popup still sends: Turn on passes it along', async () => {
+    mocks.turnOn.mockResolvedValue({ ok: true })
+    mocks.others.mockReturnValue([
+      {
+        published_payload: {
+          list: { id: 'LstNews' },
+          reward: { code: 'OLD10' },
+          success: { showCode: false }
+        }
+      },
+      {
+        published_payload: {
+          list: { id: 'LstNews' },
+          reward: { code: 'SHOWN5' },
+          success: { showCode: true }
+        }
+      }
+    ])
+    await turnOnWelcomeEmail(popupId)
+    expect(mocks.turnOn.mock.calls[0]![4]).toEqual([
+      { list: 'LstNews', code: 'OLD10' }
+    ])
+  })
+
+  it('after Go live, retires GROS’s welcome emails for other codes and says when one could not be switched off', async () => {
+    mocks.retire.mockResolvedValue(['OLD10'])
+    const result = await go()
+    expect(mocks.retire).toHaveBeenCalledWith(expect.anything(), tenantId, {
+      list: 'LstNews',
+      code: 'WELCOME20'
+    })
+    expect(result.message).toMatch(/could not switch off .*OLD10/)
   })
 
   it('leaves a popup with unpublished changes as it is live, and says to go live again', async () => {

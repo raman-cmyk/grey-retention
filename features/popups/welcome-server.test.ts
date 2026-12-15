@@ -18,6 +18,7 @@ import {
   ensureWelcomeFlow,
   forgetWelcomeReads,
   readWelcome,
+  retireUnusedWelcomeFlows,
   turnOnWelcome
 } from './welcome-server'
 
@@ -48,7 +49,7 @@ function database(rows: Row[] = [], claim: string | null = 'tok-1') {
       : { data: null, error: null }
   )
   const chain: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'order']) chain[m] = () => chain
+  for (const m of ['select', 'eq', 'order', 'in']) chain[m] = () => chain
   chain.limit = async () => ({ data: rows, error: null })
   return { db: { rpc, from: () => chain } as never, rpc }
 }
@@ -247,7 +248,7 @@ describe('the welcome flow in Klaviyo (POP-AUTO-102)', () => {
     expect(c.get).toHaveBeenCalledTimes(2)
   })
 
-  it('turns on only GROS’s own flow for this code, then sets older GROS flows back to draft', async () => {
+  it('switches older GROS flows on the list back to draft first, then turns on only GROS’s own flow for this code', async () => {
     const c = client({
       get: vi.fn(async () => ({ data: { attributes: { status: 'live' } } }))
     })
@@ -260,8 +261,8 @@ describe('the welcome flow in Klaviyo (POP-AUTO-102)', () => {
       await turnOnWelcome(own.db, tenantId, 'LstNews', 'WELCOME20')
     ).toEqual({ ok: true })
     expect(c.setWelcomeFlowStatus.mock.calls).toEqual([
-      ['Flw1', 'live'],
-      ['Flw0', 'draft']
+      ['Flw0', 'draft'],
+      ['Flw1', 'live']
     ])
     expect(mocks.serviceRpc).toHaveBeenCalledWith('mark_popup_welcome_flow', {
       t: tenantId,
@@ -296,5 +297,66 @@ describe('the welcome flow in Klaviyo (POP-AUTO-102)', () => {
       error:
         'Klaviyo has not confirmed the welcome email is on. Check it in Klaviyo.'
     })
+  })
+})
+
+describe('GROS never leaves a live popup without its email (second review)', () => {
+  it('refuses Turn on while the live popup still sends another code by email, and changes nothing', async () => {
+    const c = client()
+    mocks.live.mockResolvedValue({ client: c })
+    const own = database([
+      { code: 'NEW20', flow_id: 'FlwB', state: 'draft' },
+      { code: 'OLD10', flow_id: 'FlwA', state: 'live' }
+    ])
+    const answer = await turnOnWelcome(own.db, tenantId, 'LstNews', 'NEW20', [
+      { list: 'LstNews', code: 'OLD10' }
+    ])
+    expect(answer).toEqual({
+      error:
+        'Your live popup still sends OLD10 with its welcome email. Go live with the new code first, then turn this one on.'
+    })
+    expect(c.setWelcomeFlowStatus).not.toHaveBeenCalled()
+    expect(mocks.serviceRpc).not.toHaveBeenCalled()
+  })
+
+  it('turns nothing on when an older flow cannot be switched off (a retry finishes it)', async () => {
+    const c = client({
+      setWelcomeFlowStatus: vi.fn(async () => {
+        throw new KlaviyoError('unavailable', { endpoint: '/api/flows' })
+      })
+    })
+    mocks.live.mockResolvedValue({ client: c })
+    const own = database([
+      { code: 'NEW20', flow_id: 'FlwB', state: 'draft' },
+      { code: 'OLD10', flow_id: 'FlwA', state: 'live' }
+    ])
+    const answer = await turnOnWelcome(own.db, tenantId, 'LstNews', 'NEW20')
+    expect('error' in answer && answer.error).toMatch(/could not switch off/)
+    expect(c.setWelcomeFlowStatus.mock.calls).toEqual([['FlwA', 'draft']])
+    expect(mocks.serviceRpc).not.toHaveBeenCalled()
+  })
+
+  it('after Go live, retires every GROS welcome flow except the new live list and code', async () => {
+    const c = client()
+    mocks.live.mockResolvedValue({ client: c })
+    const rows = [
+      { list_id: 'LstNews', code: 'NEW20', flow_id: 'FlwB', state: 'draft' },
+      { list_id: 'LstNews', code: 'OLD10', flow_id: 'FlwA', state: 'live' },
+      { list_id: 'LstOld', code: 'NEW20', flow_id: 'FlwC', state: 'draft' }
+    ]
+    const chain: Record<string, unknown> = {}
+    for (const m of ['select', 'eq', 'in']) chain[m] = () => chain
+    chain.limit = async () => ({ data: rows, error: null })
+    const db = { from: () => chain, rpc: vi.fn() } as never
+    expect(
+      await retireUnusedWelcomeFlows(db, tenantId, {
+        list: 'LstNews',
+        code: 'NEW20'
+      })
+    ).toEqual([])
+    expect(c.setWelcomeFlowStatus.mock.calls).toEqual([['FlwA', 'draft']])
+    expect(
+      mocks.serviceRpc.mock.calls.map((x) => (x[1] as { flow: string }).flow)
+    ).toEqual(['FlwA', 'FlwC'])
   })
 })

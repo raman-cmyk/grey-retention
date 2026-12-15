@@ -42,7 +42,12 @@ import { preflight } from './preflight-server'
 import { preflightStops } from './ready'
 import { ensureStoreEmbed, readStoreEmbed } from './store-embed'
 import { welcomeSendsCode, withDelivery } from './welcome-email'
-import { ensureWelcomeFlow, readWelcome, turnOnWelcome } from './welcome-server'
+import {
+  ensureWelcomeFlow,
+  readWelcome,
+  retireUnusedWelcomeFlows,
+  turnOnWelcome
+} from './welcome-server'
 import { sendsCodeByEmail } from './content'
 import { autoFill } from './ready'
 import { hasErrors, type Issue } from './issues'
@@ -806,6 +811,18 @@ export async function goLivePopup(input: {
       await recordFormSync(db, context.tenantId, old.id, off)
     }
   }
+  // GROS's welcome emails this popup no longer uses (an earlier code or
+  // list) go back to draft, so a sign-up never gets an old code.
+  const stuck = await retireUnusedWelcomeFlows(
+    db,
+    context.tenantId,
+    content.list && content.offer.mode === 'code'
+      ? { list: content.list.id, code: content.offer.code }
+      : null
+  )
+  const oldEmail = stuck.length
+    ? ` GROS could not switch off your earlier welcome email (${stuck.join(', ')}) in Klaviyo: turn it off there so visitors don’t get an old code.`
+    : ''
   // The store's one embed line (made the first time).
   const embed = await ensureStoreEmbed(db, context.tenantId)
   revalidatePath('/popups')
@@ -815,11 +832,13 @@ export async function goLivePopup(input: {
   return {
     live: true,
     installed,
-    message: paused.length
-      ? 'Live. Your previous popup is paused.'
-      : installed
-        ? 'Live.'
-        : 'Live. Add the line below to your store so visitors see it.'
+    message:
+      (paused.length
+        ? 'Live. Your previous popup is paused.'
+        : installed
+          ? 'Live.'
+          : 'Live. Add the line below to your store so visitors see it.') +
+      oldEmail
   }
 }
 
@@ -901,11 +920,32 @@ export async function turnOnWelcomeEmail(id: string): Promise<ActionAnswer> {
     return { error: 'Reload the page and try again.' }
   const target = await welcomeTarget(db, context.tenantId, id)
   if (!target) return { error: 'This popup has no welcome email to turn on.' }
+  // The lists and codes live popups send by email right now: their
+  // welcome emails are never switched off by this click.
+  const live = await untyped(db)
+    .from('brand_popups')
+    .select('published_payload')
+    .eq('tenant_id', context.tenantId)
+    .eq('status', 'published')
+    .limit(20)
+  if (live.error) return { error: 'Your popups could not be read. Try again.' }
+  const liveByEmail = ((live.data ?? []) as { published_payload: unknown }[])
+    .map((r) => r.published_payload as Record<string, unknown> | null)
+    .flatMap((p) => {
+      const list = (p?.list as { id?: unknown } | null)?.id
+      const code = (p?.reward as { code?: unknown } | null)?.code
+      const byEmail =
+        (p?.success as { showCode?: unknown } | undefined)?.showCode === false
+      return byEmail && typeof list === 'string' && typeof code === 'string'
+        ? [{ list, code }]
+        : []
+    })
   const done = await turnOnWelcome(
     db,
     context.tenantId,
     target.list.id,
-    target.offer.code
+    target.offer.code,
+    liveByEmail
   )
   if ('error' in done) return { error: done.error }
   revalidatePath(`/popups/${id}/ready`)
