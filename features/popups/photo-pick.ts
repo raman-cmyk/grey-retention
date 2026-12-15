@@ -50,8 +50,10 @@ export type PhotoCandidate = {
   addOn?: boolean
   /**
    * POP-IMG-102: measured without AI: a real photo, or an icon (an SVG, a
-   * small or near-flat picture) that is never used; null or absent while
-   * unknown. A fallback must be a measured photo.
+   * small original or a near-flat graphic); null or absent while unknown.
+   * Only for pictures the vision check has not passed: an unchecked icon is
+   * never a fallback, a measured photo is preferred, unknown is allowed. A
+   * checked clean photo is never second-guessed by it.
    */
   shape?: PhotoShape | null
 }
@@ -91,11 +93,18 @@ export function knownBadPhoto(p: PhotoCandidate): boolean {
 }
 
 /**
+ * POP-IMG-102: measured as an icon and not passed by the vision check (a
+ * check's answer always wins over the no-AI guess).
+ */
+export const iconGuess = (p: PhotoCandidate) =>
+  p.shape === 'icon' && !(p.check && cleanPhoto(p.check))
+
+/**
  * POP-IMG-102: never a popup's picture: words GROS knows of, an add-on
- * (shipping protection, a gift card …), or an icon.
+ * (shipping protection, a gift card …), or an unchecked icon.
  */
 export function unusablePhoto(p: PhotoCandidate): boolean {
-  return !!p.addOn || p.shape === 'icon' || knownBadPhoto(p)
+  return !!p.addOn || iconGuess(p) || knownBadPhoto(p)
 }
 
 /** A catalog main image or a website lifestyle photo (the safe kinds). */
@@ -104,12 +113,12 @@ const safeKind = (p: PhotoCandidate) =>
 
 /**
  * An unchecked photo that is safe to show meanwhile: a product's main
- * image or a website lifestyle photo, measured as a real photo (never an
- * icon, never an add-on).
+ * image or a website lifestyle photo, never an add-on and never measured
+ * as an icon (a measured photo ranks first; unknown is allowed).
  */
 export function fallbackPhoto(p: PhotoCandidate): boolean {
   if (p.check || unusablePhoto(p)) return false
-  return p.shape === 'photo' && safeKind(p)
+  return safeKind(p)
 }
 
 export type RankContext = {
@@ -139,8 +148,10 @@ export function photoScore(
   ctx: RankContext = {}
 ): number {
   const checked = !!p.check && cleanPhoto(p.check)
-  // Unchecked: a website lifestyle photo before a product's main image.
+  // Unchecked: a website lifestyle photo before a product's main image,
+  // and one measured as a real photo before one not measured yet.
   let score = checked ? 100 : p.source === 'catalog' ? 40 : 45
+  if (!checked && p.shape === 'photo') score += 6
   if (p.kind === 'lifestyle' || p.check?.type === 'lifestyle') score += 12
   const look = p.look ?? {}
   if (look.kind) score += lookScore[look.kind] ?? 0
@@ -191,7 +202,6 @@ export function rankPopupPhotos<P extends PhotoCandidate>(
       ({ p }) =>
         !!safeImageUrl(p.url) &&
         !p.addOn &&
-        p.shape !== 'icon' &&
         ((!!p.check && cleanPhoto(p.check)) || fallbackPhoto(p))
     )
     .map((x) => ({ ...x, s: photoScore(x.p, slot, ctx) }))
@@ -301,7 +311,11 @@ function byScore<P extends PhotoCandidate>(
     .map((x) => x.p)
 }
 
-/** The photos worth checking right now: the top unchecked candidates. */
+/**
+ * The photos worth checking right now: the top unchecked candidates. The
+ * no-AI shape never keeps a photo from its vision check (only add-ons and
+ * photos GROS knows have words are skipped).
+ */
 export function photosToCheckNow(
   photos: readonly PhotoCandidate[],
   slot: ImageSlot,
@@ -310,7 +324,11 @@ export function photosToCheckNow(
   return byScore(
     photos.filter(
       (p) =>
-        !p.check && !unusablePhoto(p) && safeKind(p) && !!safeImageUrl(p.url)
+        !p.check &&
+        !p.addOn &&
+        !knownBadPhoto(p) &&
+        safeKind(p) &&
+        !!safeImageUrl(p.url)
     ),
     slot
   )
@@ -319,9 +337,9 @@ export function photosToCheckNow(
 }
 
 /**
- * POP-IMG-102: the top candidates whose shape is not known yet: `server`
- * for those never measured, `browser` for those the server could not tell
- * (or never measured).
+ * POP-IMG-102: the top unchecked candidates whose shape is not known yet:
+ * `server` for those never measured, `browser` for those the server could
+ * not tell (or never measured). A checked photo needs no shape.
  */
 export function photosToMeasure(
   photos: readonly PhotoCandidate[],
@@ -332,9 +350,10 @@ export function photosToMeasure(
   return byScore(
     photos.filter(
       (p) =>
+        !p.check &&
         !p.addOn &&
         !knownBadPhoto(p) &&
-        (safeKind(p) || (!!p.check && cleanPhoto(p.check))) &&
+        safeKind(p) &&
         !!safeImageUrl(p.url) &&
         (by === 'server' ? p.shape === undefined : !p.shape)
     ),

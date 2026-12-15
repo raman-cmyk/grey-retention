@@ -2,31 +2,46 @@
  * POP-IMG-102: catalog items that are not a physical product a popup
  * should show: shipping protection and insurance apps (Route, Navidium,
  * ShipInsure, Corso, Seel, "package protection"), gift cards, tips and
- * donations, priority processing, warranties and protection plans, free
+ * donations, priority processing, warranty and protection plans, free
  * gifts and samples, gift wrap. Their main image is usually an icon, and
  * they rank as "best sellers" only because they are added to many orders.
- * Whole-word matching on the product's title and its address (handle).
- * Also a free item, and a very cheap item that sells like an add-on (at
- * most 3 in the store's currency and among the top 10 sellers). Pure.
+ *
+ * Whole phrases on the product's title and its address (handle), never a
+ * single common word: "Mulberry Silk Bonnet", "Route 66 Sun Protection
+ * Lotion", "Charity Bracelet", "Hair Care Plan Bundle" and "Lifetime
+ * Warranty Backpack" are real products. Also a free item, and an item far
+ * cheaper than the store's usual price that sells with a very large share
+ * of orders (shipping protection at 2.98 in a store whose median price is
+ * 40, sold with most orders). A cheap real best seller (a lip balm, hair
+ * ties) stays. Pure.
  */
 
-const addOnWords = [
-  // Shipping protection and insurance apps and their usual names.
-  /\b(navidium|shipinsure|ship insure|extend protection)\b/i,
-  /\b(route|corso|seel|onward|redo|xcover|clyde|mulberry)\b.*\b(protection|insurance|shipping|guarantee|worry[- ]free|coverage|warranty)\b/i,
+/** Apps that sell shipping protection, followed by what they sell. */
+const protectionApps =
+  /\b(route|corso|seel|onward|redo|xcover|clyde|mulberry|extend)[- ]((shipping|package|order|delivery|parcel|purchase|returns?|product)[- ])?(protection|insurance|guarantee|coverage|care)\b/i
+
+const addOnPhrases = [
+  /\b(navidium|shipinsure|ship insure)\b/i,
+  protectionApps,
   /\b(package|shipping|shipment|order|delivery|parcel|purchase|checkout)[- ](protection|insurance|guarantee|coverage)\b/i,
   /\b(green|carbon|climate)[- ](shipping|offset|neutral)\b/i,
-  /\bworry[- ]free (purchase|delivery|shipping)\b/i,
-  // Gift cards, tips and donations.
+  /\bworry[- ]free (purchase|delivery|shipping|returns?)\b/i,
+  // Gift cards.
   /\b(e-?gift|digital gift|gift) ?(cards?|certificates?|vouchers?)\b/i,
-  /\b(add a tip|leave a tip|tip jar|tip for|driver tip|tips? (for|to) (the )?(team|staff|driver))\b/i,
-  /\b(donations?|donate|charity)\b/i,
-  // Processing, warranties, wrapping, freebies.
+  // Tips: a tip as the item itself.
+  /^\s*tips?\s*$/i,
+  /\b(add a tip|leave a tip|tip jar|driver tip|tips? (for|to) (the |our )?(team|staff|driver|crew))\b/i,
+  // Donations: a donation as the item itself, never a product that
+  // supports a charity.
+  /^\s*(make an? |add an? |leave an? |optional |one[- ]time )?donations?\b/i,
+  /\bdonations? (to|for)\b/i,
+  // Processing, plans, wrapping, freebies, fees.
   /\b(priority|rush|express|expedited|fast[- ]?track) (processing|handling|production|dispatch)\b/i,
-  /\b(warrant(y|ies)|protection plan|extended (protection|warranty)|care plan)\b/i,
+  /\b(extended (warranty|protection)|warranty plans?|protection plans?|(accident(al)?|product|device|purchase|extended) care plans?)\b/i,
   /\bgift ?wrap(ping)?\b/i,
   /\bfree (gift|sample|samples|item)\b/i,
-  /\b(insurance|surcharge|handling fee|service fee|deposit)\b/i
+  /\b(shipping insurance|surcharge|handling fee|service fee|processing fee)\b/i,
+  /^\s*(order |custom order |security )?deposit\b/i
 ]
 
 export type CatalogFacts = {
@@ -35,9 +50,23 @@ export type CatalogFacts = {
   url?: string | null
   /** The price in major units (e.g. 2.98), when known. */
   price?: number | null
-  /** 1 for the best seller; null when it did not sell. */
-  bestsellerRank?: number | null
+  /**
+   * Its price as a share of the store's median price (0.07 = 7%), when the
+   * store has enough priced products to tell.
+   */
+  priceVsMedian?: number | null
+  /**
+   * Its units sold (90 days) as a share of all OTHER products' units sold
+   * (0.5 = it sold half as many as everything else together): a very
+   * large share means it rides along with most orders.
+   */
+  unitsVsOthers?: number | null
 }
+
+/** Cheaper than this share of the store's median price … */
+export const addOnPriceShare = 0.12
+/** … and selling at least this share of everything else's units. */
+export const addOnUnitsShare = 0.35
 
 const handleWords = (url: string | null | undefined) => {
   if (!url) return ''
@@ -51,12 +80,13 @@ const handleWords = (url: string | null | undefined) => {
 
 /** Not a physical product for a popup's picture. */
 export function isAddOn(p: CatalogFacts): boolean {
-  const words = `${p.title ?? ''} | ${handleWords(p.url)}`
-  if (addOnWords.some((re) => re.test(words))) return true
-  if (p.price != null && Number.isFinite(p.price)) {
-    if (p.price <= 0) return true
-    if (p.price <= 3 && p.bestsellerRank != null && p.bestsellerRank <= 10)
-      return true
-  }
-  return false
+  for (const words of [p.title ?? '', handleWords(p.url)])
+    if (words && addOnPhrases.some((re) => re.test(words))) return true
+  if (p.price != null && Number.isFinite(p.price) && p.price <= 0) return true
+  return (
+    p.priceVsMedian != null &&
+    p.unitsVsOthers != null &&
+    p.priceVsMedian < addOnPriceShare &&
+    p.unitsVsOthers >= addOnUnitsShare
+  )
 }

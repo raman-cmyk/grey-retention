@@ -52,6 +52,8 @@ export type ReadyInputs = {
    * Photo line says so instead of promising a check.
    */
   visionReady?: boolean
+  /** POP-IMG-102: only the practice check runs (fake AI provider). */
+  visionPractice?: boolean
 }
 
 export type AutoFill = {
@@ -313,7 +315,9 @@ export function readyChecklist(
                 label: 'Photo',
                 value:
                   input.visionReady === false
-                    ? 'Your product photo, shown whole. Photos are checked by AI once it’s connected.'
+                    ? input.visionPractice
+                      ? 'Your product photo, shown whole. Only a practice check runs here: no AI is connected.'
+                      : 'Your product photo, shown whole. Photos are checked by AI once it’s connected.'
                     : 'Your product photo, shown whole until GROS has checked it for words',
                 state: 'note'
               }

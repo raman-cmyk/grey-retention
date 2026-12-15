@@ -201,7 +201,7 @@ describe('checks on the spot (POP-IMG-101)', () => {
 })
 
 describe('measuring photo shapes on the spot (POP-IMG-102)', () => {
-  it('fetches the 512-pixel copy, judges it without AI and stores the answers', async () => {
+  it('fetches the original’s 512-pixel copy, judges it without AI and stores the answers', async () => {
     const { db, rpc } = database([])
     const flat = new Uint8Array(6_000)
     flat.set([
@@ -215,21 +215,26 @@ describe('measuring photo shapes on the spot (POP-IMG-102)', () => {
           : { ok: true as const, bytes: flat }
       )
     }
-    const shop = 'https://cdn.shopify.com/s/files/1/box.jpg'
+    // The store's address is a 300-pixel copy: the original is measured.
+    const shop = 'https://cdn.shopify.com/s/files/1/box_300x.jpg?v=2'
     const found = await measureShapesNow(
       tenant,
       [shop, 'https://cdn.example.com/broken.jpg'],
       { db, fetcher: fetcher as never }
     )
-    expect(fetcher.fetch.mock.calls[0]![0]).toContain('width=512')
-    expect([...found]).toEqual([[shop, 'icon']])
+    expect(fetcher.fetch.mock.calls[0]![0]).toBe(
+      'https://cdn.shopify.com/s/files/1/box.jpg?v=2&width=512'
+    )
+    // A JPEG that compresses well is never called an icon on the server:
+    // unknown, left to the browser.
+    expect([...found]).toEqual([[shop, null]])
     expect(rpc).toHaveBeenCalledWith('record_photo_shapes', {
       t: tenant,
       shapes: [
         {
           url: shop,
-          shape: 'icon',
-          reason: 'flat_compression',
+          shape: null,
+          reason: 'unsure',
           width: 512,
           height: 512
         }

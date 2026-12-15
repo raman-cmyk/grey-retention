@@ -413,6 +413,20 @@ describe('the Photo line without a vision model (POP-IMG-102)', () => {
     expect(photo!.value).toBe(
       'Your product photo, shown whole. Photos are checked by AI once it’s connected.'
     )
+    // Local and test runs (the fake AI): only the practice check runs.
+    const practice = input({
+      content: bare,
+      photos: [{ url: a, kind: 'product', source: 'catalog', shape: 'photo' }],
+      visionReady: false,
+      visionPractice: true
+    })
+    expect(
+      readyChecklist(practice, autoFill(practice)).find(
+        (i) => i.id === 'photo'
+      )!.value
+    ).toBe(
+      'Your product photo, shown whole. Only a practice check runs here: no AI is connected.'
+    )
     // An icon or an add-on is never filled in: no photo instead.
     const iconOnly = input({
       content: bare,

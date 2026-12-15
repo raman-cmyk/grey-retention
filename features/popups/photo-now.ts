@@ -15,14 +15,18 @@ import type { ImageFetcher } from '@/lib/providers/image-fetch'
 import { logger } from '@/lib/logger'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { PhotoCheck } from './photo-check'
-import { isSvg, type PhotoShape, type ShapeAnswer } from './photo-shape'
+import {
+  isSvg,
+  shapeCopy,
+  type PhotoShape,
+  type ShapeAnswer
+} from './photo-shape'
 import { shapeFromBytes } from './photo-shape-server'
 import { getServerEnvironment } from '@/lib/env/server'
 import {
   checkClaimedPhoto,
   photoChecker,
   pictureFor,
-  smallerPictureUrl,
   type ClaimedPhoto,
   type CheckerMode,
   type PhotoChecker
@@ -289,15 +293,16 @@ export async function measureShapesNow(
           answers.push({ url, ...sampleShape(url) })
           return
         }
-        const small = smallerPictureUrl(url, shapeWidth)
-        const got = await fetcher.fetch(small, {
+        // The original (never a copy the store shrank), 512 pixels wide.
+        const copy = shapeCopy(url, shapeWidth)
+        const got = await fetcher.fetch(copy.url, {
           maxBytes: 4_000_000,
           timeoutMs: nowLimits.fetchMs
         })
         if (!got.ok) return
         answers.push({
           url,
-          ...shapeFromBytes(url, got.bytes, small === url ? null : shapeWidth)
+          ...shapeFromBytes(copy.url, got.bytes, copy.resizedTo)
         })
       })
     )
@@ -488,6 +493,15 @@ export async function freshPhotos<P extends PhotoCandidate>(
     { budgetMs: left }
   )
   return { photos: merged, preferred }
+}
+
+/**
+ * POP-IMG-102: photos get only the practice check (the fake AI provider,
+ * local and test runs): no real model looks at them.
+ */
+export function practiceVision(env: NodeJS.ProcessEnv = process.env): boolean {
+  const setup = aiSetup('label', env)
+  return setup.ready && setup.provider === 'fake'
 }
 
 /** POP-IMG-102: a vision model is set up to check photos for words. */

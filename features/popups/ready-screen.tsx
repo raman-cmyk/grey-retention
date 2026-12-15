@@ -30,7 +30,10 @@ import { frameSandbox } from './render'
 import styles from './ready.module.css'
 import {
   isSvg,
+  naturalSize,
+  shapeCopy,
   shapeFromPixels,
+  shapeSampleSide,
   tooSmall,
   type ShapeAnswer
 } from './photo-shape'
@@ -863,7 +866,9 @@ export function ChangePhoto({ view }: { view: ReadyView }) {
               ? 'Now in your popup'
               : view.photo.visionReady
                 ? 'Now in your popup, shown whole until GROS has checked it for words'
-                : 'Now in your popup, shown whole. Photos are checked by AI once it’s connected.'}
+                : view.photo.visionPractice
+                  ? 'Now in your popup, shown whole. Only a practice check runs here: no AI is connected.'
+                  : 'Now in your popup, shown whole. Photos are checked by AI once it’s connected.'}
           </span>
         </p>
       ) : (
@@ -939,11 +944,16 @@ export function PhotoProbe({ urls }: { urls: string[] }) {
           clearTimeout(timer)
           resolve(null)
         }
+        // The original (never a copy the store shrank), 512 pixels wide.
+        const copy = shapeCopy(url)
         img.onload = () => {
           clearTimeout(timer)
           const width = img.naturalWidth,
             height = img.naturalHeight
-          if (tooSmall(width, height))
+          if (
+            naturalSize(copy.url, copy.resizedTo, width) &&
+            tooSmall(width, height)
+          )
             return resolve({
               url,
               shape: 'icon',
@@ -952,20 +962,24 @@ export function PhotoProbe({ urls }: { urls: string[] }) {
               height
             })
           try {
+            // Nearest pixel, no smoothing: a flat ink keeps its colour.
+            const columns = Math.max(1, Math.min(width, shapeSampleSide))
+            const rows = Math.max(1, Math.min(height, shapeSampleSide))
             const canvas = document.createElement('canvas')
-            canvas.width = 64
-            canvas.height = 64
+            canvas.width = columns
+            canvas.height = rows
             const ctx = canvas.getContext('2d')
             if (!ctx) return resolve(null)
-            ctx.drawImage(img, 0, 0, 64, 64)
-            const px = ctx.getImageData(0, 0, 64, 64).data
-            resolve({ url, ...shapeFromPixels(px), width, height })
+            ctx.imageSmoothingEnabled = false
+            ctx.drawImage(img, 0, 0, columns, rows)
+            const px = ctx.getImageData(0, 0, columns, rows).data
+            resolve({ url, ...shapeFromPixels(px, columns), width, height })
           } catch {
             // The host does not allow reading the pixels: left unknown.
             resolve(null)
           }
         }
-        img.src = url
+        img.src = copy.url
       })
     void Promise.all(urls.slice(0, 12).map(measure)).then(async (all) => {
       const shapes = all.filter(

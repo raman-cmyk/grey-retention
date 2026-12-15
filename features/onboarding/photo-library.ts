@@ -39,6 +39,55 @@ export type LibraryPhoto = {
   price?: number | null
   bestsellerRank?: number | null
   productUrl?: string | null
+  /**
+   * POP-IMG-102: its price as a share of the store's median price, and its
+   * units sold (90 days) as a share of all other products' units (see
+   * `storeShares`); null when the store has too little to tell.
+   */
+  priceVsMedian?: number | null
+  unitsVsOthers?: number | null
+}
+
+type Shares = { priceVsMedian: number | null; unitsVsOthers: number | null }
+
+/**
+ * POP-IMG-102: each product's price against the store's median price and
+ * its units sold against everything else's (by product id), so a tiny item
+ * that rides along with most orders (shipping protection) is told from a
+ * cheap real best seller. The median needs at least five priced products.
+ * Pure.
+ */
+export function storeShares(
+  catalog: readonly {
+    id: string
+    amount?: number | null
+    unitsSold90d?: number | null
+  }[]
+): Map<string, Shares> {
+  const prices = catalog
+    .map((p) => p.amount ?? 0)
+    .filter((a) => Number.isFinite(a) && a > 0)
+    .sort((a, b) => a - b)
+  const mid = prices.length >> 1
+  const median =
+    prices.length < 5
+      ? null
+      : prices.length % 2
+        ? prices[mid]!
+        : (prices[mid - 1]! + prices[mid]!) / 2
+  const units = (p: { unitsSold90d?: number | null }) =>
+    Math.max(0, p.unitsSold90d ?? 0)
+  const total = catalog.reduce((s, p) => s + units(p), 0)
+  const out = new Map<string, Shares>()
+  for (const p of catalog) {
+    const others = total - units(p)
+    out.set(p.id, {
+      priceVsMedian:
+        median && p.amount != null && p.amount > 0 ? p.amount / median : null,
+      unitsVsOthers: others > 0 ? units(p) / others : null
+    })
+  }
+  return out
 }
 
 type Db = SupabaseClient<Database>
@@ -49,7 +98,9 @@ export function photoLibrary(
     CatalogEntry,
     'id' | 'title' | 'image' | 'hiddenReason'
   > &
-    Partial<Pick<CatalogEntry, 'amount' | 'bestsellerRank' | 'url'>>)[],
+    Partial<
+      Pick<CatalogEntry, 'amount' | 'bestsellerRank' | 'url' | 'unitsSold90d'>
+    >)[],
   site: readonly {
     url: string
     kind: string
@@ -58,6 +109,12 @@ export function photoLibrary(
   }[]
 ): LibraryPhoto[] {
   const out = new Map<string, LibraryPhoto>()
+  // Over the whole catalog, hidden products included (a store's prices).
+  const shares = catalog.some(
+    (p) => p.amount !== undefined || p.unitsSold90d !== undefined
+  )
+    ? storeShares(catalog)
+    : null
   for (const p of catalog) {
     // A product no email shows (unpublished, a duplicate, priced in
     // another currency) gives no photo either.
@@ -75,7 +132,8 @@ export function photoLibrary(
       ...(p.bestsellerRank !== undefined
         ? { bestsellerRank: p.bestsellerRank }
         : {}),
-      ...(p.url !== undefined ? { productUrl: p.url } : {})
+      ...(p.url !== undefined ? { productUrl: p.url } : {}),
+      ...(shares?.get(p.id) ?? {})
     })
   }
   for (const p of site) {

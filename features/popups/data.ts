@@ -904,7 +904,8 @@ export function toCandidates(
         title: p.alt,
         url: p.productUrl,
         price: p.price,
-        bestsellerRank: p.bestsellerRank
+        priceVsMedian: p.priceVsMedian,
+        unitsVsOthers: p.unitsVsOthers
       })
     // The catalog lists its products best sellers first.
     const bestseller = p.source === 'catalog' && !addOn ? ++place : null

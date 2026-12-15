@@ -11,6 +11,7 @@ import {
   rankPopupPhotos,
   refreshPhoto,
   uncheckedImage,
+  unusablePhoto,
   withPhoto,
   type PhotoCandidate
 } from './photo-pick'
@@ -256,22 +257,41 @@ describe('the vision ranking (POP-IMG-101)', () => {
 
 describe('no icons and no add-ons (POP-IMG-102)', () => {
   const box = { ...main('box', 1), alt: 'Package protection', addOn: true }
-  const icon = { ...main('icon', 2), shape: 'icon' as const }
+  const icon = { ...main('flat', 2), shape: 'icon' as const }
   const unknown = { ...main('unknown', 3), shape: null }
 
-  it('never uses an add-on or an icon, and an unmeasured photo is not a fallback', () => {
-    expect(rankPopupPhotos([box, icon, unknown], side)).toEqual([])
-    expect(bestPopupPhoto([box, icon, unknown], side)).toBeNull()
-    // Even checked clean, an add-on or an icon is never the picture.
+  it('never uses an add-on or an unchecked icon; an unmeasured main image is still a fallback, after measured photos', () => {
     expect(
-      rankPopupPhotos(
-        [
-          { ...box, check: clean() },
-          { ...icon, check: clean() }
-        ],
-        side
-      )
-    ).toEqual([])
+      rankPopupPhotos([box, icon, unknown], side).map((p) => p.url)
+    ).toEqual([at('unknown')])
+    const measured = main('measured', 4)
+    expect(
+      rankPopupPhotos([unknown, measured], side).map((p) => p.url)
+    ).toEqual([at('measured'), at('unknown')])
+    expect(bestPopupPhoto([box, icon], side)).toBeNull()
+    // Even checked clean, an add-on is never the picture.
+    expect(rankPopupPhotos([{ ...box, check: clean() }], side)).toEqual([])
+  })
+
+  it('never lets the no-AI guess overrule the vision check', () => {
+    // Checked clean: used, whatever the shape guess said.
+    const passed = { ...icon, check: clean() }
+    expect(rankPopupPhotos([passed], side).map((p) => p.url)).toEqual([
+      at('flat')
+    ])
+    expect(unusablePhoto(passed)).toBe(false)
+    // And an icon guess never keeps a photo from its check.
+    expect(photosToCheckNow([icon], side)).toEqual([at('flat')])
+    // GROS's fallback that the check then passed is kept, now cropped.
+    const base = parseContent({}).content
+    const onIcon = withPhoto(base, {
+      url: at('flat'),
+      checked: false,
+      focus: null
+    })
+    const kept = refreshPhoto(onIcon, [passed, main('real', 3)], side)
+    expect(kept.values.image).toBe(at('flat'))
+    expect(kept.imageUnchecked).toBeUndefined()
   })
 
   it('prefers a website lifestyle photo, then a best seller’s main image', () => {
@@ -297,7 +317,7 @@ describe('no icons and no add-ons (POP-IMG-102)', () => {
       at('real')
     )
     const onIcon = withPhoto(base, {
-      url: at('icon'),
+      url: at('flat'),
       checked: false,
       focus: null
     })
@@ -309,7 +329,7 @@ describe('no icons and no add-ons (POP-IMG-102)', () => {
     // The owner's own pick stays.
     const own = withPhoto(
       base,
-      { url: at('icon'), checked: false, focus: null },
+      { url: at('flat'), checked: false, focus: null },
       'owner'
     )
     expect(refreshPhoto(own, [icon, main('real', 3)], side)).toBe(own)
@@ -323,7 +343,16 @@ describe('no icons and no add-ons (POP-IMG-102)', () => {
       at('unknown'),
       at('fresh')
     ])
-    // Checks on the spot go to usable kinds, whatever their shape is.
-    expect(photosToCheckNow(photos, side)).toEqual([at('unknown'), at('fresh')])
+    // Checks on the spot go to every usable kind, icons included (the
+    // vision check, not the guess, decides); add-ons never.
+    expect(photosToCheckNow(photos, side)).toEqual([
+      at('flat'),
+      at('unknown'),
+      at('fresh')
+    ])
+    // A checked photo needs no shape.
+    expect(
+      photosToMeasure([{ ...fresh, check: clean() }], side, 'browser')
+    ).toEqual([])
   })
 })

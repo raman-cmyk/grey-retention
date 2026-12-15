@@ -591,6 +591,26 @@ describe('photos without AI (POP-IMG-102)', () => {
     ).toBeVisible()
   })
 
+  it('says when only the practice check runs (no AI connected)', () => {
+    render(
+      <ReadyScreen
+        view={view({
+          photo: {
+            current: 'https://cdn.example.com/a.jpg',
+            checked: false,
+            alternatives: [],
+            visionReady: false,
+            visionPractice: true,
+            probe: []
+          }
+        })}
+      />
+    )
+    expect(
+      screen.getByText(/Only a practice check runs here: no AI is connected/)
+    ).toBeVisible()
+  })
+
   it('measures unknown pictures in the browser and reports icons (an SVG at once)', async () => {
     mocks.shapes.mockResolvedValue({ message: 'Saved.' })
     render(

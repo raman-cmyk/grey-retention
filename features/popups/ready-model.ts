@@ -21,7 +21,12 @@ import { autoFill, readyChecklist, type ReadyItem } from './ready'
 import { embedSnippet, installSteps, readStoreEmbed } from './store-embed'
 import { welcomeSendsCode, withDelivery } from './welcome-email'
 import { readWelcome } from './welcome-server'
-import { freshPhotos, nowLimits, visionReady } from './photo-now'
+import {
+  freshPhotos,
+  nowLimits,
+  practiceVision,
+  visionReady
+} from './photo-now'
 import {
   imageSlotOf,
   photoAlternatives,
@@ -125,6 +130,8 @@ export type ReadyView = {
     alternatives: { url: string; checked: boolean }[]
     /** POP-IMG-102: a vision model checks photos for words. */
     visionReady: boolean
+    /** POP-IMG-102: only the practice check runs (fake AI provider). */
+    visionPractice?: boolean
     /** Pictures whose shape the browser should measure (owner or admin). */
     probe: string[]
   }
@@ -159,6 +166,7 @@ export async function readyPage(
   // ones. No ranking call here (that runs once, when the style is chosen).
   const slot = imageSlotOf(version.compiled)
   const vision = visionReady()
+  const practice = !vision && practiceVision()
   // POP-IMG-102: also when a candidate's shape (photo or icon) is unknown.
   const due = canEdit
     ? [
@@ -195,7 +203,8 @@ export async function readyPage(
     privacyUrl: inputs.privacyUrl,
     photos: inputs.photos,
     usedImages: [...used],
-    visionReady: vision
+    visionReady: vision,
+    visionPractice: practice
   }
   const fill = autoFill(input)
   const content = fill.content
@@ -304,6 +313,7 @@ export async function readyPage(
         { used }
       ),
       visionReady: vision,
+      visionPractice: practice,
       probe: canEdit ? photosToMeasure(inputs.photos, slot, 'browser') : []
     }
   }

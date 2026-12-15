@@ -5,7 +5,6 @@ const product = (title: string, extra: Record<string, unknown> = {}) => ({
   title,
   url: null,
   price: 29,
-  bestsellerRank: 5,
   ...extra
 })
 
@@ -44,7 +43,7 @@ describe('add-ons are never a popup’s picture (POP-IMG-102)', () => {
       expect(isAddOn(product(title)), title).toBe(true)
   })
 
-  it('reads the product’s address too, and free or tiny best-selling items', () => {
+  it('reads the product’s address too, and free or tiny items that ride along with most orders', () => {
     expect(
       isAddOn(
         product('Protection', {
@@ -53,25 +52,77 @@ describe('add-ons are never a popup’s picture (POP-IMG-102)', () => {
       )
     ).toBe(true)
     expect(isAddOn(product('Mini sample', { price: 0 }))).toBe(true)
-    // $2.98, sold with most orders: an add-on.
+    // 2.98 in a store whose median price is 40 (7%), sold half as often as
+    // everything else together: an add-on.
     expect(
-      isAddOn(product('Peace of mind', { price: 2.98, bestsellerRank: 1 }))
+      isAddOn(
+        product('Peace of mind', {
+          price: 2.98,
+          priceVsMedian: 0.07,
+          unitsVsOthers: 0.5
+        })
+      )
     ).toBe(true)
+  })
+
+  it('still flags the plain add-on names', () => {
+    for (const title of [
+      'Shipping Protection',
+      'Gift Card',
+      'Express Processing',
+      'Free Gift Tote'
+    ])
+      expect(isAddOn(product(title)), title).toBe(true)
   })
 
   it('never a real product with a similar word', () => {
     for (const title of [
       'Route 66 Leather Jacket',
+      'Route 66 Sun Protection Lotion',
+      'Mulberry Silk Hair Protection Bonnet',
       'Corso Weekender Bag',
+      'Charity Bracelet',
+      'Hair Care Plan Bundle',
+      'Lifetime Warranty Backpack',
       'Gift Set: Hand Cream Trio',
       'Express Delivery Hoodie',
       'Tipped Eyeliner Brush',
-      'Sample Pack of 5 Teas'
+      'Sample Pack of 5 Teas',
+      'Mineral Deposit Cleaner'
     ])
       expect(isAddOn(product(title)), title).toBe(false)
-    // Cheap but not a best seller (a real small item).
+  })
+
+  it('keeps cheap real best sellers (a lip balm, hair ties)', () => {
+    // 4 in a store whose median is 30 (13%), the best seller.
     expect(
-      isAddOn(product('Lip balm', { price: 2.5, bestsellerRank: 40 }))
+      isAddOn(
+        product('Lip balm', {
+          price: 4,
+          priceVsMedian: 0.13,
+          unitsVsOthers: 0.6
+        })
+      )
+    ).toBe(false)
+    // 2.5 (8%) but sold like any best seller, not with most orders.
+    expect(
+      isAddOn(
+        product('Hair ties (3 pack)', {
+          price: 2.5,
+          priceVsMedian: 0.08,
+          unitsVsOthers: 0.2
+        })
+      )
+    ).toBe(false)
+    // Too few products to tell what the store's usual price is.
+    expect(
+      isAddOn(
+        product('Hair ties', {
+          price: 2.5,
+          priceVsMedian: null,
+          unitsVsOthers: 0.9
+        })
+      )
     ).toBe(false)
   })
 })
