@@ -21,7 +21,7 @@ import { autoFill, readyChecklist, type ReadyItem } from './ready'
 import { embedSnippet, installSteps, readStoreEmbed } from './store-embed'
 import { welcomeSendsCode, withDelivery } from './welcome-email'
 import { readWelcome } from './welcome-server'
-import { freshPhotos } from './photo-now'
+import { freshPhotos, nowLimits } from './photo-now'
 import {
   imageSlotOf,
   photoAlternatives,
@@ -163,7 +163,9 @@ export async function readyPage(
             brand.photos,
             version.compiled,
             { brandName: brand.brandName, colors: brand.colors, used },
-            { rank: false }
+            // The page waits at most five seconds: it renders with what is
+            // checked by then (or the fallback); the rest finish after.
+            { rank: false, budgetMs: nowLimits.readyMs }
           )
         ).photos
       }

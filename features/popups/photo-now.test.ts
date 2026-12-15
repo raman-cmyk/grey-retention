@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => null }))
-import { checkPhotosNow, nowLimits, rankPhotosWithAi } from './photo-now'
+import {
+  checkPhotosNow,
+  forgetPhotoTries,
+  nowLimits,
+  quickWaitSeconds,
+  rankPhotosWithAi
+} from './photo-now'
 import type { PhotoChecker } from './photo-check-worker'
 
 const tenant = '00000000-0000-4000-8000-000000000101'
@@ -35,7 +41,10 @@ function database(claimed: string[]) {
   return { db: { rpc } as never, rpc }
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  forgetPhotoTries()
+})
 
 describe('checks on the spot (POP-IMG-101)', () => {
   it('checks the named photos side by side and stores each answer once', async () => {
@@ -58,11 +67,17 @@ describe('checks on the spot (POP-IMG-101)', () => {
       'finish_photo_check',
       expect.objectContaining({ address: at('a'), lease: `lease-${at('a')}` })
     )
-    // The photo's own failure uses its try, as in the sweep.
+    // The quick check never uses a try: the photo goes back with a short
+    // wait, and the scheduled sweep checks it properly.
     expect(rpc).toHaveBeenCalledWith(
-      'fail_photo_check',
-      expect.objectContaining({ address: at('b'), code: 'model_failed' })
+      'release_photo_check',
+      expect.objectContaining({
+        address: at('b'),
+        code: 'quick_model_failed',
+        delay_seconds: quickWaitSeconds
+      })
     )
+    expect(rpc).not.toHaveBeenCalledWith('fail_photo_check', expect.anything())
   })
 
   it('gives a photo back without using its try when the AI is out of budget or rate limited', async () => {
@@ -82,6 +97,58 @@ describe('checks on the spot (POP-IMG-101)', () => {
       expect.objectContaining({ address: at('a'), delay_seconds: 3600 })
     )
     expect(rpc).not.toHaveBeenCalledWith('fail_photo_check', expect.anything())
+  })
+
+  it('a slow or broken fetch never uses a try, and a slow check does not hold the page', async () => {
+    const { db, rpc } = database([at('a'), at('b')])
+    let finish: () => void = () => {}
+    const check: PhotoChecker = vi.fn(async ({ url }) => {
+      if (url === at('a')) return { ok: false as const, code: 'fetch_timeout' }
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      return { ok: true as const, check: look, by: 'model' as const }
+    })
+    const started = Date.now()
+    const found = await checkPhotosNow(tenant, [at('a'), at('b')], {
+      db,
+      checker: { check, mode: 'model' },
+      budgetMs: 50
+    })
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(found.size).toBe(0)
+    expect(rpc).toHaveBeenCalledWith(
+      'release_photo_check',
+      expect.objectContaining({ address: at('a'), code: 'quick_fetch_timeout' })
+    )
+    expect(rpc).not.toHaveBeenCalledWith('fail_photo_check', expect.anything())
+    // The slow one still finishes and is stored after the response.
+    finish()
+    await vi.waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        'finish_photo_check',
+        expect.objectContaining({ address: at('b') })
+      )
+    )
+  })
+
+  it('does not try the same photos again on every page load', async () => {
+    const { db, rpc } = database([at('a')])
+    const check: PhotoChecker = vi.fn(async () => ({
+      ok: false as const,
+      code: 'fetch_timeout'
+    }))
+    await checkPhotosNow(tenant, [at('a')], {
+      db,
+      checker: { check, mode: 'model' }
+    })
+    await checkPhotosNow(tenant, [at('a')], {
+      db,
+      checker: { check, mode: 'model' }
+    })
+    expect(
+      rpc.mock.calls.filter((c) => c[0] === 'claim_named_photo_checks')
+    ).toHaveLength(1)
   })
 
   it('checks nothing without a vision model, and at most eight photos', async () => {
@@ -107,6 +174,15 @@ describe('checks on the spot (POP-IMG-101)', () => {
         [at('a'), at('b')],
         { slot: 'tall', brandName: 'Sample Store', colors: [], product: null },
         { env: { AI_DEFAULT_PROVIDER: 'fake' } as unknown as NodeJS.ProcessEnv }
+      )
+    ).toBeNull()
+    // Too little time left: no ranking call at all.
+    expect(
+      await rankPhotosWithAi(
+        tenant,
+        [at('a'), at('b')],
+        { slot: 'tall', brandName: 'Sample Store', colors: [], product: null },
+        { budgetMs: nowLimits.minRankMs - 1 }
       )
     ).toBeNull()
     expect(
