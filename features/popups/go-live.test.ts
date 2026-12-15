@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
+  conflicts: vi.fn(),
   rpc: vi.fn(),
   others: vi.fn(),
   popup: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock('./klaviyo-forms', () => ({
   recordFormSync: mocks.record,
   takePopupFormOffline: mocks.offline
 }))
+vi.mock('./conflicts-server', () => ({ checkPopupConflicts: mocks.conflicts }))
 vi.mock('./go-live-server', () => ({ ensureSignupList: mocks.ensureList }))
 vi.mock('./preflight-server', () => ({ preflight: mocks.preflight }))
 vi.mock('./welcome-server', () => ({
@@ -109,6 +111,13 @@ const content = generateContent(game, brand() as never, {
 }).content
 
 beforeEach(() => {
+  mocks.conflicts.mockResolvedValue({
+    forms: [],
+    providers: [],
+    issues: [],
+    needsReview: false,
+    reviewKey: 'a'.repeat(64)
+  })
   vi.clearAllMocks()
   mocks.context.mockResolvedValue({
     kind: 'client',
@@ -162,6 +171,35 @@ const goLiveCall = () =>
   mocks.rpc.mock.calls.find((c) => c[0] === 'go_live_brand_popup')
 
 describe('Go live (POP-AUTO-101, POP-AUTO-102)', () => {
+  it('requires review of exact third-party findings before any write', async () => {
+    mocks.conflicts.mockResolvedValue({
+      forms: [{ id: 'form1', name: 'Existing' }],
+      providers: ['Privy'],
+      issues: [],
+      needsReview: true,
+      reviewKey: 'a'.repeat(64)
+    })
+    expect((await go()).error).toMatch(/Other popups need a review/)
+    expect((await go({ conflictReview: 'b'.repeat(64) })).error).toMatch(
+      /Other popups need a review/
+    )
+    expect(goLiveCall()).toBeUndefined()
+    expect(mocks.ensureList).not.toHaveBeenCalled()
+    expect((await go({ conflictReview: 'a'.repeat(64) })).live).toBe(true)
+  })
+
+  it('requires manual review when either source could not be checked', async () => {
+    mocks.conflicts.mockResolvedValue({
+      forms: [],
+      providers: [],
+      issues: ['Website unavailable'],
+      needsReview: true,
+      reviewKey: 'c'.repeat(64)
+    })
+    expect((await go()).error).toMatch(/Other popups need a review/)
+    expect(goLiveCall()).toBeUndefined()
+  })
+
   it('publishes the popup GROS set up to the GROS embed, with nothing left for the owner to fill', async () => {
     expect(await go()).toEqual({
       live: true,

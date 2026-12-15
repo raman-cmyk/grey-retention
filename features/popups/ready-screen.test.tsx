@@ -20,6 +20,18 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() })
 }))
+vi.mock('./conflict-actions', () => ({
+  checkOtherPopups: vi.fn(async () => ({
+    report: {
+      forms: [],
+      providers: [],
+      issues: [],
+      checkedAt: '2026-12-15',
+      reviewKey: 'a'.repeat(64),
+      needsReview: false
+    }
+  }))
+}))
 vi.mock('./actions', () => ({
   goLivePopup: mocks.goLive,
   setBrandPopupStatus: mocks.status,
@@ -111,8 +123,8 @@ async function passFit() {
           })
         )
       })
-  act(() => {
-    vi.advanceTimersByTime(1600)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1600)
   })
   vi.useRealTimers()
 }
@@ -187,7 +199,8 @@ describe('Ready to go live (POP-AUTO-101)', () => {
     expect(mocks.goLive).toHaveBeenLastCalledWith({
       id: '00000000-0000-4000-8000-000000000010',
       expected: 2,
-      fit: 'ok'
+      fit: 'ok',
+      conflictReview: 'a'.repeat(64)
     })
     fireEvent.click(
       await within(dialog).findByRole('button', { name: 'Replace and go live' })
@@ -197,6 +210,7 @@ describe('Ready to go live (POP-AUTO-101)', () => {
         id: '00000000-0000-4000-8000-000000000010',
         expected: 2,
         fit: 'ok',
+        conflictReview: 'a'.repeat(64),
         replace: ['00000000-0000-4000-8000-0000000000aa']
       })
     )
