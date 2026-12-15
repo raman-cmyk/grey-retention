@@ -227,6 +227,7 @@ export type WelcomeChecker = (
 type Payload = {
   claimsDiscount?: boolean
   reward?: { codeId?: string; code?: string } | null
+  list?: { id?: string } | null
   success?: { showCode?: boolean }
 }
 
@@ -320,17 +321,13 @@ async function checkOne(
     (t) =>
       t.status === 'won' && Number(t.base_revision) === publishedRevision - 1
   )
+  // GROS's welcome email for the live popup's own list and code.
+  const liveList = live.list?.id
   const welcome: WelcomeCheck =
-    welcomeCheck &&
-    sendsCodeByEmail(content) &&
-    content.list &&
-    content.offer.mode === 'code'
-      ? await welcomeCheck(
-          db,
-          popup.tenant_id,
-          content.list.id,
-          content.offer.code
-        ).catch(() => 'unknown' as const)
+    welcomeCheck && sendsCodeByEmail(content) && liveList && reward?.code
+      ? await welcomeCheck(db, popup.tenant_id, liveList, reward.code).catch(
+          () => 'unknown' as const
+        )
       : 'none'
   const plan = monitorPlan(
     {
@@ -401,7 +398,8 @@ async function checkOne(
       if (reverted.data === true) done.add('revert')
     }
   }
-  if (plan.codeOnScreen) {
+  // Only the version visitors have now is published again (no edits since).
+  if (plan.codeOnScreen && popup.revision === publishedRevision) {
     const payload = publishPayload(
       version.compiled,
       { ...content, success: { showCode: true } },

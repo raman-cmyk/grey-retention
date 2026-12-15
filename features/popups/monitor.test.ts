@@ -274,7 +274,8 @@ const livePopup = (extra: Row = {}) => ({
   published_revision: 5,
   published_payload: {
     claimsDiscount: true,
-    reward: { codeId: code.id, code: 'WELCOME20' }
+    reward: { codeId: code.id, code: 'WELCOME20' },
+    list: { id: 'LstNews' }
   },
   content,
   template_id: 't1',
@@ -458,6 +459,40 @@ describe('the monitor run', () => {
       expect.objectContaining({
         alert_kind: 'welcome_off',
         alert_action: 'code_on_screen'
+      })
+    )
+  })
+
+  it('never publishes the owner’s unpublished edits: with edits since, it only tells', async () => {
+    const welcome = vi.fn(async () => 'off' as const)
+    const { db, rpc } = fakeDb(
+      {
+        brand_popups: [
+          livePopup({
+            revision: 6,
+            published_payload: {
+              ...livePopup().published_payload,
+              success: { showCode: false }
+            }
+          })
+        ],
+        popup_tests: []
+      },
+      signalsOf()
+    )
+    await runPopupMonitor(db, {
+      deadline: Date.now() + 10_000,
+      now,
+      welcome
+    })
+    expect(
+      rpc.mock.calls.some((c) => c[0] === 'show_popup_code_on_screen')
+    ).toBe(false)
+    expect(rpc).toHaveBeenCalledWith(
+      'raise_popup_alert',
+      expect.objectContaining({
+        alert_kind: 'welcome_off',
+        alert_action: 'none'
       })
     )
   })
