@@ -38,6 +38,10 @@ import {
 } from '@/features/email-replica/agent'
 import { promptGuides, type PromptGuide } from './prompt-guides'
 import { designInspectorAgent } from '@/features/email-replica/inspector'
+import {
+  designPlanAgent,
+  sectionBuilderAgent
+} from '@/features/email-replica/designer/agents'
 import { grosAgent } from '@/features/gros/agent'
 import { emailClassifier } from '@/features/intelligence/classifier'
 import { variantMaker } from '@/features/intelligence/maker'
@@ -252,6 +256,18 @@ const entries: AgentEntry[] = [
     d(replicaAgent),
     'Reference email replicator',
     'Rebuilds a reference design using the brand’s own identity and assets.',
+    'Building an email'
+  ),
+  from(
+    d(designPlanAgent),
+    'Reference design planner',
+    'Plans a reference rebuild section by section: purpose, block or custom, swaps, photos and one shared look.',
+    'Building an email'
+  ),
+  from(
+    d(sectionBuilderAgent),
+    'Reference section builder',
+    'Builds one planned section: fills a tested block, or writes the section to match the reference.',
     'Building an email'
   ),
   from(

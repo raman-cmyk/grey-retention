@@ -23,6 +23,7 @@ import { mergeReplicaRepair, sectionFidelityIssues } from './section-fidelity'
 import { referenceDesignBudgetGroup, referenceDesignCall } from './budget'
 import type { DesignReasoning } from '@/features/ai/design-models'
 import { brandPhotoAssets } from './photo-assets'
+import type { DesignPhoto } from '@/features/photo-tags/tags'
 
 export type ReplicaProgress = z.infer<typeof replicaCheckpointSchema>
 export type ReplicaResult =
@@ -40,21 +41,21 @@ export type ReplicaResult =
     }
 
 type ReplicaPending = Exclude<ReplicaResult, { kind: 'ready' }>
-type ReplicaRunInput = {
+export type ReplicaRunInput = {
   tenant: string
   chat: string
   turn: string
   progress: ReplicaProgress
   reference?: ReplicaSource
 }
-type ReplicaContext = {
+export type ReplicaContext = {
   ai: AiCall
   memory: MemoryStore
   log: RunLog
   /** PHOTO-TAG-001: the admin's thinking level for this step. */
   reasoning?: DesignReasoning
 }
-type BuiltReplica =
+export type BuiltReplica =
   | ReplicaPending
   | {
       kind: 'ready'
@@ -128,12 +129,33 @@ export async function runCampaignReplica(
   }
 }
 
-/** One bounded model step per durable turn claim. No provider-side writes. */
-async function buildReplica(
+export type DesignPrep = {
+  reference: ReplicaSource
+  store: Awaited<ReturnType<ReturnType<typeof ownStoreSource>['read']>> & {
+    products: Awaited<
+      ReturnType<ReturnType<typeof ownStoreSource>['read']>
+    >['products']
+  }
+  designStore: Parameters<typeof compileReplica>[1] & { photos: DesignPhoto[] }
+  photos: DesignPhoto[]
+  offers: Awaited<ReturnType<typeof offersAt>>
+  at: string
+  storeDigest: string
+  memory: MemoryStore
+  budgetGroup: NonNullable<ReturnType<typeof referenceDesignBudgetGroup>>
+}
+
+/**
+ * Everything one design step needs: the reference, the brand's current
+ * store (featurable products only), its tagged photos and cut-outs, the
+ * approved offers on the send day, the brand book and a fingerprint of
+ * them. Shared by the one-call builder and Designer v2 (DES-V2-001).
+ */
+export async function prepareDesign(
   db: SupabaseClient<Database>,
   input: ReplicaRunInput,
   ctx: ReplicaContext
-): Promise<BuiltReplica> {
+): Promise<DesignPrep | Extract<ReplicaPending, { kind: 'blocked' }>> {
   const p = input.progress
   const budgetGroup = referenceDesignBudgetGroup(input.turn)
   if (!budgetGroup)
@@ -217,7 +239,7 @@ async function buildReplica(
       message:
         'Your brand, catalog or approved offers changed during this build. Start again to use the current brand DNA.'
     }
-  const memory =
+  const memory: MemoryStore =
     typeof ctx.memory.brandBook === 'function'
       ? {
           rulesFor: (query: Parameters<MemoryStore['rulesFor']>[0]) =>
@@ -228,93 +250,70 @@ async function buildReplica(
             : {})
         }
       : ctx.memory
-  const result = await runAgent(
-    p.candidate ? replicaRepairAgent : replicaAgent,
-    {
-      request: p.request,
-      reference: {
-        html: reference.html,
-        sections: reference.sections,
-        visualMap: reference.visualMap,
-        layout: reference.layout
-      },
-      images: reference.images,
-      store: {
-        brand: store.brand,
-        products: store.products,
-        photos,
-        facts: store.facts,
-        fonts: store.fonts,
-        confirmed: store.confirmed,
-        neverWords: store.neverWords,
-        design: store.design,
-        tokens: store.tokens,
-        customerWords: store.customerWords,
-        ownerExamples: store.ownerExamples
-      },
-      offers,
-      repair: p.candidate ? { candidate: p.candidate, issues: p.issues } : null
-    },
-    {
-      ...ctx,
-      ai: (call) =>
-        ctx.ai(
-          referenceDesignCall(
-            call,
-            budgetGroup,
-            !!p.candidate,
-            // The campaign designer passes the admin's choice; the GROS chat
-            // keeps its earlier, shorter thinking under its 60 s cap.
-            ctx.reasoning ?? (p.candidate ? 'none' : 'low')
-          )
-        ),
-      memory,
-      tenantId: input.tenant,
-      industry: store.industry,
-      callerKey: `replica:${input.turn}:${p.attempt}`
-    }
-  )
-  if (!result.ok)
-    return {
-      kind: 'blocked',
-      uncertain:
-        result.billing === 'unknown' ||
-        (!result.billing && ['timeout', 'unavailable'].includes(result.code)),
-      ...(result.billing ? { billing: result.billing } : {}),
-      ...(result.costMicro !== undefined
-        ? { costMicro: result.costMicro }
-        : {}),
-      ...(result.reservedMicro !== undefined
-        ? { reservedMicro: result.reservedMicro }
-        : {}),
-      ...(result.settled !== undefined ? { settled: result.settled } : {}),
-      ...(result.billing === 'none' &&
-      result.settled !== false &&
-      result.retryAfterSeconds !== undefined
-        ? { retryAfterSeconds: result.retryAfterSeconds }
-        : {}),
-      message:
-        result.billing === 'unknown'
-          ? 'The design model did not return a confirmed result. Its reserved AI allowance remains held until usage is confirmed, and the request was not repeated.'
-          : result.billing === 'none'
-            ? 'The design model rejected this request before billable work. Your request is saved.'
-            : result.code === 'timeout'
-              ? 'The design model timed out before returning an email. This request may have used AI allowance and was not repeated.'
-              : result.code === 'unavailable'
-                ? 'The design model did not return a confirmed result. This request may have used AI allowance and was not repeated.'
-                : result.code === 'cap_reached'
-                  ? 'The design or workspace AI allowance was reached. Your request is saved; no additional AI call was sent.'
-                  : 'The replication agent could not finish this design. Your request is saved; try again.'
-    }
-  const output = p.candidate
-    ? mergeReplicaRepair(p.candidate, result.output, p.issues)
-    : result.output
-  if (!output)
-    return {
-      kind: 'blocked',
-      message:
-        'The correction did not return every requested section. Your saved candidate was preserved; no incomplete replacement was saved.'
-    }
+  return {
+    reference,
+    store,
+    designStore,
+    photos,
+    offers,
+    at,
+    storeDigest,
+    memory,
+    budgetGroup
+  }
+}
+
+/** A failed model step in the owner's words, with its billing state. */
+export function blockedFromAgent(result: {
+  code: string
+  billing?: 'none' | 'usage' | 'unknown'
+  costMicro?: number
+  reservedMicro?: number
+  settled?: boolean
+  retryAfterSeconds?: number
+}): Extract<ReplicaPending, { kind: 'blocked' }> {
+  return {
+    kind: 'blocked',
+    uncertain:
+      result.billing === 'unknown' ||
+      (!result.billing && ['timeout', 'unavailable'].includes(result.code)),
+    ...(result.billing ? { billing: result.billing } : {}),
+    ...(result.costMicro !== undefined ? { costMicro: result.costMicro } : {}),
+    ...(result.reservedMicro !== undefined
+      ? { reservedMicro: result.reservedMicro }
+      : {}),
+    ...(result.settled !== undefined ? { settled: result.settled } : {}),
+    ...(result.billing === 'none' &&
+    result.settled !== false &&
+    result.retryAfterSeconds !== undefined
+      ? { retryAfterSeconds: result.retryAfterSeconds }
+      : {}),
+    message:
+      result.billing === 'unknown'
+        ? 'The design model did not return a confirmed result. Its reserved AI allowance remains held until usage is confirmed, and the request was not repeated.'
+        : result.billing === 'none'
+          ? 'The design model rejected this request before billable work. Your request is saved.'
+          : result.code === 'timeout'
+            ? 'The design model timed out before returning an email. This request may have used AI allowance and was not repeated.'
+            : result.code === 'unavailable'
+              ? 'The design model did not return a confirmed result. This request may have used AI allowance and was not repeated.'
+              : result.code === 'cap_reached'
+                ? 'The design or workspace AI allowance was reached. Your request is saved; no additional AI call was sent.'
+                : 'The replication agent could not finish this design. Your request is saved; try again.'
+  }
+}
+
+/**
+ * The code checks on a complete candidate: a first candidate with findings
+ * goes to its one correction, a corrected one with findings is refused,
+ * a clean one is ready.
+ */
+export function checkCandidate(
+  output: ReplicaOutput,
+  prep: DesignPrep,
+  p: ReplicaProgress
+): BuiltReplica {
+  const { reference, designStore, offers, at, storeDigest } = prep
   const findings = [
     ...replicaIssues(output, reference, designStore, offers, at),
     ...sectionFidelityIssues(output, reference)
@@ -355,7 +354,8 @@ async function buildReplica(
           digest: reference.digest,
           storeDigest,
           candidate: output,
-          issues
+          issues,
+          designer: null
         }
       }
     return {
@@ -382,9 +382,79 @@ async function buildReplica(
       digest: reference.digest,
       storeDigest,
       candidate: output,
-      issues: []
+      issues: [],
+      designer: null
     }
   }
+}
+
+/** One bounded model step per durable turn claim. No provider-side writes. */
+async function buildReplica(
+  db: SupabaseClient<Database>,
+  input: ReplicaRunInput,
+  ctx: ReplicaContext
+): Promise<BuiltReplica> {
+  const p = input.progress
+  const prep = await prepareDesign(db, input, ctx)
+  if ('kind' in prep) return prep
+  const { reference, store, photos, offers, budgetGroup } = prep
+  const result = await runAgent(
+    p.candidate ? replicaRepairAgent : replicaAgent,
+    {
+      request: p.request,
+      reference: {
+        html: reference.html,
+        sections: reference.sections,
+        visualMap: reference.visualMap,
+        layout: reference.layout
+      },
+      images: reference.images,
+      store: {
+        brand: store.brand,
+        products: store.products,
+        photos,
+        facts: store.facts,
+        fonts: store.fonts,
+        confirmed: store.confirmed,
+        neverWords: store.neverWords,
+        design: store.design,
+        tokens: store.tokens,
+        customerWords: store.customerWords,
+        ownerExamples: store.ownerExamples
+      },
+      offers,
+      repair: p.candidate ? { candidate: p.candidate, issues: p.issues } : null
+    },
+    {
+      ...ctx,
+      ai: (call) =>
+        ctx.ai(
+          referenceDesignCall(
+            call,
+            budgetGroup,
+            !!p.candidate,
+            // The campaign designer passes the admin's choice; the GROS chat
+            // keeps its earlier, shorter thinking under its 60 s cap.
+            ctx.reasoning ?? (p.candidate ? 'none' : 'low')
+          )
+        ),
+      memory: prep.memory,
+      tenantId: input.tenant,
+      industry: store.industry,
+      callerKey: `replica:${input.turn}:${p.attempt}`
+    }
+  )
+  if (!result.ok) return blockedFromAgent(result)
+  const output = p.candidate
+    ? mergeReplicaRepair(p.candidate, result.output, p.issues)
+    : result.output
+  if (!output)
+    return {
+      kind: 'blocked',
+      message:
+        'The correction did not return every requested section. Your saved candidate was preserved; no incomplete replacement was saved.'
+    }
+  return checkCandidate(output, prep, p)
 }
 
 export function replicaProposal(
