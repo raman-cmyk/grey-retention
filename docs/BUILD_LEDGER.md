@@ -1451,7 +1451,7 @@ Open: `20261215110000_popup_store_embed.sql` (POP-AUTO-102, after POP-AUTO-101's
 Open: `20261215120000_popup_tests.sql` (POP-AUTO-103, after POP-AUTO-102's `20261215110000`); renamed at merge to the next number after main's newest (D24).
 
 Open: `20261215130000_popup_monitoring.sql` (POP-AUTO-104, after POP-AUTO-103's `20261215120000`); renamed at merge to the next number after main's newest (D24).
-Open: `20261215140000_popup_photo_pick.sql` (POP-IMG-101, after main's newest `20261215130000`); renamed at merge to the next number after main's newest (D24).
+Open: `20261215150000_popup_photo_pick.sql` (POP-IMG-101, after main's newest `20261215140000_reference_design_progress.sql`; renamed from `20261215140000` at the merge with main, D24); renamed again at merge if main moves.
 
 Open: `20261215140000_reference_design_progress.sql` (DES-V2-001, after main's newest `20261215130000`); rename at merge to the next number after main's newest if main moves past it (D24).
 
@@ -1649,7 +1649,7 @@ GROS-SPEED-004 release integration: incorporated main’s admin Stores directory
 - Branch/worktree: claude/pop-img-101-always-an-image (from main after POP-AUTO-104)
 - Commit(s): see the pull request
 - Changed contracts: see Global decisions POP-IMG-101.
-- Migrations: `20261215140000_popup_photo_pick.sql` (+ `supabase/tests/popup_photo_pick.test.sql`, 21 assertions).
+- Migrations: `20261215150000_popup_photo_pick.sql` (+ `supabase/tests/popup_photo_pick.test.sql`, 21 assertions).
 - Verification run: format, lint, typecheck and unit tests locally (ranking, fallbacks, refresh and swap, checks on the spot with budget release, vision ranking guard, Ready screen Change photo, render and fit order, monitor swap); the popup fit browser spec locally in Chrome (phone strip); the new migration on a local Postgres 16 stub schema. pgTAP, build and the full browser journeys in CI.
 - Known issues: an unchecked fallback is a product's main catalog image or a website lifestyle photo, never a gallery or website product picture; it can still have words GROS cannot know until it is checked (it is then swapped, or shown whole meanwhile). Checks on the spot and the ranking call need a real vision model (with none, the deterministic ranking and the fallback are used). Uploading a file is not offered on the Ready screen (brand uploads are private files a public popup cannot show); the owner can paste a public image link. Live swaps of GROS's own fallback do not post a notice (an owner-picked photo with words does).
 - Next consumer: none.
