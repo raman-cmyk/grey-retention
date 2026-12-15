@@ -38,11 +38,11 @@ import {
 import { templateReference } from './reference'
 import { autoName, popupKind } from './autosetup'
 import { ensureSignupList } from './go-live-server'
-import { klaviyoFormsOn } from './klaviyo-forms'
 import { preflight } from './preflight-server'
 import { preflightStops } from './ready'
 import { ensureStoreEmbed, readStoreEmbed } from './store-embed'
-import { ensureWelcomeFlow, turnOnWelcome } from './welcome-server'
+import { welcomeSendsCode, withDelivery } from './welcome-email'
+import { ensureWelcomeFlow, readWelcome, turnOnWelcome } from './welcome-server'
 import { sendsCodeByEmail } from './content'
 import { autoFill } from './ready'
 import { hasErrors, type Issue } from './issues'
@@ -700,31 +700,6 @@ export async function goLivePopup(input: {
   const checks = await preflight(content)
   const stop = preflightStops(checks)
   if (stop) return { error: stop }
-  // The welcome email (owner decision 2): when the code is sent by email
-  // and no flow on this list can send it, GROS makes one, as a draft.
-  if (
-    sendsCodeByEmail(content) &&
-    content.list &&
-    content.offer.mode === 'code'
-  ) {
-    const welcome = await ensureWelcomeFlow(
-      db,
-      context.tenantId,
-      content.list.id,
-      {
-        brandName: inputs.brandName,
-        code: content.offer.code,
-        percent: content.offer.percent,
-        primary: content.values.primary,
-        onPrimary: content.values.onPrimary,
-        shopUrl: content.origins[0] ?? null
-      }
-    )
-    if (welcome.state === 'failed' || welcome.state === 'unknown')
-      return {
-        error: `${welcome.note} Your popup sends the code by email, so it needs a welcome email first. You can also show the code on screen instead (Change something).`
-      }
-  }
   let expected = opened
   if (JSON.stringify(content) !== JSON.stringify(popup.content)) {
     const saved = await untyped(db).rpc('save_brand_popup', {
@@ -744,7 +719,26 @@ export async function goLivePopup(input: {
       }
     expected = Number(saved.data)
   }
-  const payload = publishPayload(version.compiled, content, inputs.brandName)
+  // The welcome email (owner decisions): a popup that sends its code by
+  // email does so only while GROS's welcome email for this list and code is
+  // on; until the owner turns it on, the code shows on screen.
+  const emailOn =
+    sendsCodeByEmail(content) &&
+    !!content.list &&
+    content.offer.mode === 'code' &&
+    welcomeSendsCode(
+      await readWelcome(
+        db,
+        context.tenantId,
+        content.list.id,
+        content.offer.code
+      )
+    )
+  const payload = publishPayload(
+    version.compiled,
+    withDelivery(content, emailOn),
+    inputs.brandName
+  )
   const { data, error } = await untyped(db).rpc('go_live_brand_popup', {
     t: context.tenantId,
     popup: popup.id,
@@ -829,23 +823,132 @@ export async function goLivePopup(input: {
   }
 }
 
+/** The popup's list and current code, when it sends its code by email. */
+async function welcomeTarget(
+  db: Parameters<typeof readBrandPopup>[0],
+  tenantId: string,
+  id: string
+) {
+  const found = await readBrandPopup(db, tenantId, id)
+  if (!found?.version) return null
+  const content = found.popup.content
+  if (!content.list || content.offer.mode !== 'code') return null
+  if (!sendsCodeByEmail(content)) return null
+  return {
+    found,
+    list: content.list,
+    offer: content.offer
+  }
+}
+
 /**
- * POP-AUTO-102 (owner decision 2): the owner's one click that turns on the
- * welcome email GROS made as a draft for this popup's list.
+ * POP-AUTO-102 (owner decision 2): the owner's (or an admin's) "Make the
+ * welcome email" on the Ready screen: GROS makes it in Klaviyo as a draft
+ * for the popup's list and current code. Nothing is sent until the owner
+ * turns it on.
  */
-export async function turnOnWelcomeEmail(id: string): Promise<ActionAnswer> {
+export async function makeWelcomeEmail(id: string): Promise<ActionAnswer> {
   const session = await editorSession()
   if ('error' in session) return { error: session.error }
   if (!uuid.safeParse(id).success)
     return { error: 'Reload the page and try again.' }
   const { context, db } = session
-  const found = await readBrandPopup(db, context.tenantId, id)
-  const list = found?.popup.content.list
-  if (!list) return { error: 'This popup has no sign-up list yet.' }
-  const done = await turnOnWelcome(db, context.tenantId, list.id)
+  const target = await welcomeTarget(db, context.tenantId, id)
+  if (!target)
+    return {
+      error: 'This popup does not send a code by email. Reload the page.'
+    }
+  const inputs = await readBrandInputs(db, context.tenantId, context)
+  if (inputs.listsAreSample || inputs.listsError)
+    return { error: 'Connect your Klaviyo account first.' }
+  const { content } = target.found.popup
+  const made = await ensureWelcomeFlow(db, context.tenantId, target.list.id, {
+    brandName: inputs.brandName,
+    code: target.offer.code,
+    percent: target.offer.percent,
+    primary: content.values.primary,
+    onPrimary: content.values.onPrimary,
+    shopUrl: content.origins[0] ?? null
+  })
+  revalidatePath(`/popups/${id}/ready`)
+  if (made.state === 'draft')
+    return {
+      message:
+        'Your welcome email is in Klaviyo as a draft. Turn it on when you are ready.'
+    }
+  if (made.state === 'live') return { message: 'Your welcome email is on.' }
+  if (made.state === 'creating')
+    return { message: 'GROS is making your welcome email. Reload in a minute.' }
+  if (made.state === 'failed' || made.state === 'unknown')
+    return { error: made.note }
+  return { error: 'Reload the page and try again.' }
+}
+
+/**
+ * POP-AUTO-102 (owner decision 2): the owner's one click that turns on the
+ * welcome email GROS made for this popup's list and code. Owner only. When
+ * the popup is live as it was published, it switches to "Check your inbox"
+ * at once (the same popup, published again with the email delivery).
+ */
+export async function turnOnWelcomeEmail(id: string): Promise<ActionAnswer> {
+  const context = await requireRequestContext('client')
+  if (context.tenantRole !== 'owner')
+    return { error: 'Only the workspace owner can turn on the welcome email.' }
+  const db = await createClient()
+  if (!db || getServerEnvironment().AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  if (!uuid.safeParse(id).success)
+    return { error: 'Reload the page and try again.' }
+  const target = await welcomeTarget(db, context.tenantId, id)
+  if (!target) return { error: 'This popup has no welcome email to turn on.' }
+  const done = await turnOnWelcome(
+    db,
+    context.tenantId,
+    target.list.id,
+    target.offer.code
+  )
   if ('error' in done) return { error: done.error }
   revalidatePath(`/popups/${id}/ready`)
-  return { message: 'Your welcome email is on.' }
+  // The live popup switches to "Check your inbox" when it is live exactly
+  // as saved (no unpublished changes) and is the store's only live popup.
+  const { popup, version } = target.found
+  if (
+    popup.status !== 'published' ||
+    popup.publishedRevision !== popup.revision ||
+    !version
+  )
+    return {
+      message:
+        popup.status === 'published'
+          ? 'Your welcome email is on. Go live again to switch your popup to “Check your inbox”.'
+          : 'Your welcome email is on.'
+    }
+  const inputs = await readBrandInputs(db, context.tenantId, context)
+  const others = await otherLive(db, context.tenantId, popup.id)
+  if (!others || others.length)
+    return {
+      message:
+        'Your welcome email is on. Go live again to switch your popup to “Check your inbox”.'
+    }
+  const { error } = await untyped(db).rpc('go_live_brand_popup', {
+    t: context.tenantId,
+    popup: popup.id,
+    expected: popup.revision,
+    payload: publishPayload(version.compiled, popup.content, inputs.brandName),
+    replace_ids: []
+  })
+  if (error) {
+    logger.warn('popups.welcome_switch_refused', { code: error.code })
+    return {
+      message:
+        'Your welcome email is on. Go live again to switch your popup to “Check your inbox”.'
+    }
+  }
+  revalidatePath('/popups')
+  revalidatePath(`/popups/${popup.id}`)
+  return {
+    message: 'Your welcome email is on. Your popup now says “Check your inbox”.'
+  }
 }
 
 const popupActions = z.enum(['pause', 'resume', 'archive', 'restore'])

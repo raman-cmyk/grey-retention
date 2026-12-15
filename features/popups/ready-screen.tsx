@@ -16,6 +16,7 @@ import { Button, ButtonLink } from '@/components/gros/button'
 import {
   checkInstall,
   goLivePopup,
+  makeWelcomeEmail,
   setBrandPopupStatus,
   turnOnWelcomeEmail,
   type GoLiveAnswer
@@ -144,6 +145,12 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
       setAnswer(result)
       if (!result.error) router.refresh()
     })
+  const makeWelcome = () =>
+    start(async () => {
+      const result = await makeWelcomeEmail(view.popup.id)
+      setAnswer(result)
+      if (!result.error) router.refresh()
+    })
   const pause = () =>
     start(async () => {
       const result = await setBrandPopupStatus(view.popup.id, 'pause')
@@ -212,7 +219,7 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
                       {item.fix.label}
                     </Link>
                   ) : null}
-                  {item.action === 'turn_on_welcome' && view.canEdit ? (
+                  {item.action === 'turn_on_welcome' && view.isOwner ? (
                     <Button
                       size="row"
                       kind="outline"
@@ -221,6 +228,20 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
                       aria-label="Turn on the welcome email"
                       disabled={pending}
                       onClick={turnOn}
+                    />
+                  ) : item.action === 'turn_on_welcome' && view.canEdit ? (
+                    <span className={styles.value}>
+                      The workspace owner turns it on.
+                    </span>
+                  ) : null}
+                  {item.action === 'make_welcome' && view.canEdit ? (
+                    <Button
+                      size="row"
+                      kind="outline"
+                      className={styles.itemAction}
+                      label={pending ? 'Making it…' : 'Make the welcome email'}
+                      disabled={pending}
+                      onClick={makeWelcome}
                     />
                   ) : null}
                 </span>
@@ -627,13 +648,15 @@ export function AutoPreview({ view }: { view: ReadyView }) {
                 setIndex(i)
               }}
             >
-              {stepWords[s]}
+              {s === 'success' && view.code ? 'Your code' : stepWords[s]}
             </button>
           ))}
         </div>
       </div>
       <p className="sr-only" aria-live="polite">
-        {playing ? '' : `Showing: ${stepWords[step]}`}
+        {playing
+          ? ''
+          : `Showing: ${step === 'success' && view.code ? 'Your code' : stepWords[step]}`}
       </p>
     </div>
   )

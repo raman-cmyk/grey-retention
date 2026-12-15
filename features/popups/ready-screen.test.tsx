@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
   status: vi.fn(),
   refresh: vi.fn(),
   install: vi.fn(),
-  turnOn: vi.fn()
+  turnOn: vi.fn(),
+  make: vi.fn()
 }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() })
@@ -23,7 +24,8 @@ vi.mock('./actions', () => ({
   goLivePopup: mocks.goLive,
   setBrandPopupStatus: mocks.status,
   checkInstall: mocks.install,
-  turnOnWelcomeEmail: mocks.turnOn
+  turnOnWelcomeEmail: mocks.turnOn,
+  makeWelcomeEmail: mocks.make
 }))
 import { FitCheck, ReadyScreen, optimizingWords } from './ready-screen'
 import type { ReadyView } from './ready-model'
@@ -66,6 +68,7 @@ const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
     origin: null
   },
   canEdit: true,
+  isOwner: true,
   ...extra
 })
 
@@ -327,29 +330,56 @@ describe('install and the welcome email (POP-AUTO-102)', () => {
     ).toBeNull()
   })
 
+  const welcomeLine = (action: 'turn_on_welcome' | 'make_welcome') => ({
+    id: 'welcome' as const,
+    label: 'Welcome email',
+    value: 'Until then, the popup shows the code on screen.',
+    state: 'note' as const,
+    action
+  })
+
   it('turns the draft welcome email on with the owner’s one click', async () => {
     mocks.turnOn.mockResolvedValue({ message: 'Your welcome email is on.' })
     render(
-      <ReadyScreen
-        view={view({
-          items: [
-            {
-              id: 'welcome',
-              label: 'Welcome email sends the code',
-              value:
-                'Created as a draft in Klaviyo. Visitors get their code once it is on.',
-              state: 'note',
-              action: 'turn_on_welcome'
-            }
-          ]
-        })}
-      />
+      <ReadyScreen view={view({ items: [welcomeLine('turn_on_welcome')] })} />
     )
     fireEvent.click(
       screen.getByRole('button', { name: 'Turn on the welcome email' })
     )
     expect(await screen.findByText('Your welcome email is on.')).toBeVisible()
     expect(mocks.turnOn).toHaveBeenCalledWith(view().popup.id)
+  })
+
+  it('shows Turn on only to the owner; an admin is told the owner turns it on', () => {
+    render(
+      <ReadyScreen
+        view={view({ isOwner: false, items: [welcomeLine('turn_on_welcome')] })}
+      />
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Turn on the welcome email' })
+    ).toBeNull()
+    expect(screen.getByText('The workspace owner turns it on.')).toBeVisible()
+  })
+
+  it('makes the welcome email on the Ready screen, before Go live', async () => {
+    mocks.make.mockResolvedValue({
+      message:
+        'Your welcome email is in Klaviyo as a draft. Turn it on when you are ready.'
+    })
+    render(
+      <ReadyScreen view={view({ items: [welcomeLine('make_welcome')] })} />
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Make the welcome email' })
+    )
+    expect(
+      await screen.findByText(
+        'Your welcome email is in Klaviyo as a draft. Turn it on when you are ready.'
+      )
+    ).toBeVisible()
+    expect(mocks.make).toHaveBeenCalledWith(view().popup.id)
+    expect(mocks.refresh).toHaveBeenCalled()
   })
 })
 

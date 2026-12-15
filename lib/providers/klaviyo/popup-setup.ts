@@ -50,8 +50,8 @@ export function popupListIdOf(body: unknown): string | null {
  * popup's list, GROS makes one flow in the store's account: triggered by
  * that list, one email that sends the code. Klaviyo makes every new flow as
  * a draft, so nothing is sent until the owner turns it on with one click
- * (`welcomeFlowLiveBody`, only for a flow GROS made). GROS never switches a
- * flow live by itself.
+ * (`welcomeFlowStatusBody`, only for a flow GROS made). GROS never switches
+ * a flow live by itself.
  */
 
 const kid = /^[A-Za-z0-9_-]{1,64}$/
@@ -108,17 +108,24 @@ export type WelcomeFlowInput = {
   /** The approved code the email sends, e.g. WELCOME20. */
   code: string
   percent: number
+  /** The account's default sender (Klaviyo's own), when it has one. */
+  fromEmail?: string | null
+  fromLabel?: string | null
 }
 
 /** The flow's fixed name: GROS's, the code, so the owner recognises it. */
 export const welcomeFlowName = (code: string) =>
   `GROS · Popup welcome (${code})`
 
+const email = /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[A-Za-z]{2,24}$/
+
 /**
- * The create-flow request: the list trigger and one email. The flow itself
- * is a draft (Klaviyo makes every new flow a draft and the request has no
- * flow status); the email inside it is ready, so the owner's one click on
- * the flow is all it takes.
+ * The create-flow request (Klaviyo's Create Flow, revision 2026-10-15:
+ * `name`, `definition.triggers` with one list trigger, `actions`,
+ * `entry_action_id`). The flow and its one email are drafts: Klaviyo makes
+ * every new flow a draft, and nothing is sent until the owner's one click
+ * (`welcomeFlowStatusBody`, which sets the flow and all its actions live).
+ * The sender is the account's own default when Klaviyo gives one.
  */
 export function welcomeFlowBody(input: WelcomeFlowInput) {
   if (
@@ -127,7 +134,10 @@ export function welcomeFlowBody(input: WelcomeFlowInput) {
     !/^[A-Za-z0-9_-]{3,40}$/.test(input.code) ||
     !Number.isInteger(input.percent) ||
     input.percent < 1 ||
-    input.percent > 100
+    input.percent > 100 ||
+    (input.fromEmail != null && !email.test(input.fromEmail)) ||
+    (input.fromLabel != null &&
+      (input.fromLabel.length > 100 || /[<>\r\n]/.test(input.fromLabel)))
   )
     throw new Error('Not a welcome flow')
   return {
@@ -141,16 +151,19 @@ export function welcomeFlowBody(input: WelcomeFlowInput) {
             {
               temporary_id: 'gros-send-code',
               type: 'send-email',
+              links: { next: null },
               data: {
                 message: {
                   name: 'Your code',
+                  ...(input.fromEmail ? { from_email: input.fromEmail } : {}),
+                  ...(input.fromLabel ? { from_label: input.fromLabel } : {}),
                   subject_line: `Your ${input.percent}% off code is here`,
                   preview_text: `Use ${input.code} at checkout`,
                   template_id: input.templateId,
                   smart_sending_enabled: false,
                   transactional: false
                 },
-                status: 'live'
+                status: 'draft'
               }
             }
           ],
@@ -161,10 +174,42 @@ export function welcomeFlowBody(input: WelcomeFlowInput) {
   }
 }
 
-/** The owner's one click: this flow (one GROS made) on. */
-export function welcomeFlowLiveBody(flowId: string) {
-  if (!kid.test(flowId)) throw new Error('Not a Klaviyo flow id')
-  return { data: { type: 'flow', id: flowId, attributes: { status: 'live' } } }
+/**
+ * Klaviyo's Update Flow Status (sets the flow and all its actions): `live`
+ * only on the owner's Turn on, and `draft` for an older GROS welcome flow
+ * that sends an earlier code, in the same click. Only for flows GROS made.
+ */
+export function welcomeFlowStatusBody(
+  flowId: string,
+  status: 'live' | 'draft'
+) {
+  if (!kid.test(flowId) || (status !== 'live' && status !== 'draft'))
+    throw new Error('Not a Klaviyo flow status')
+  return { data: { type: 'flow', id: flowId, attributes: { status } } }
+}
+
+/** The account's default sender, from Get Accounts (`accounts:read`). */
+export const accountSenderPath =
+  '/api/accounts?fields[account]=contact_information'
+
+export function accountSenderOf(body: unknown): {
+  fromEmail: string | null
+  fromLabel: string | null
+} {
+  const first = (body as { data?: unknown[] } | null)?.data?.[0] as
+    | { attributes?: { contact_information?: Record<string, unknown> } }
+    | undefined
+  const info = first?.attributes?.contact_information ?? {}
+  const e =
+    typeof info.default_sender_email === 'string'
+      ? info.default_sender_email
+      : ''
+  const l =
+    typeof info.default_sender_name === 'string' ? info.default_sender_name : ''
+  return {
+    fromEmail: email.test(e) ? e : null,
+    fromLabel: l && l.length <= 100 && !/[<>\r\n]/.test(l) ? l : null
+  }
 }
 
 /** The new flow's id from Klaviyo's answer, or null. */
