@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => null }))
+vi.mock('@/lib/env/server', () => ({
+  getServerEnvironment: () => ({ ADAPTER_MODE: 'fake' })
+}))
 import {
   checkPhotosNow,
   forgetPhotoTries,
+  measureShapesNow,
   nowLimits,
   quickWaitSeconds,
   rankPhotosWithAi
@@ -193,5 +197,58 @@ describe('checks on the spot (POP-IMG-101)', () => {
         product: null
       })
     ).toBeNull()
+  })
+})
+
+describe('measuring photo shapes on the spot (POP-IMG-102)', () => {
+  it('fetches the 512-pixel copy, judges it without AI and stores the answers', async () => {
+    const { db, rpc } = database([])
+    const flat = new Uint8Array(6_000)
+    flat.set([
+      0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 2, 0, 2, 0, 0x03, 0x01, 0x22,
+      0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01
+    ])
+    const fetcher = {
+      fetch: vi.fn(async (url: string) =>
+        url.includes('broken')
+          ? { ok: false as const, failure: 'timeout' as const }
+          : { ok: true as const, bytes: flat }
+      )
+    }
+    const shop = 'https://cdn.shopify.com/s/files/1/box.jpg'
+    const found = await measureShapesNow(
+      tenant,
+      [shop, 'https://cdn.example.com/broken.jpg'],
+      { db, fetcher: fetcher as never }
+    )
+    expect(fetcher.fetch.mock.calls[0]![0]).toContain('width=512')
+    expect([...found]).toEqual([[shop, 'icon']])
+    expect(rpc).toHaveBeenCalledWith('record_photo_shapes', {
+      t: tenant,
+      shapes: [
+        {
+          url: shop,
+          shape: 'icon',
+          reason: 'flat_compression',
+          width: 512,
+          height: 512
+        }
+      ]
+    })
+  })
+
+  it('without real adapters judges by the name, and never measures the same photo twice in a row', async () => {
+    const { db, rpc } = database([])
+    const found = await measureShapesNow(
+      tenant,
+      [at('shipping-protection-icon'), at('linen-shirt')],
+      { db, fetcher: null }
+    )
+    expect(found.get(at('shipping-protection-icon'))).toBe('icon')
+    expect(found.get(at('linen-shirt'))).toBe('photo')
+    await measureShapesNow(tenant, [at('linen-shirt')], { db, fetcher: null })
+    expect(
+      rpc.mock.calls.filter((c) => c[0] === 'record_photo_shapes')
+    ).toHaveLength(1)
   })
 })

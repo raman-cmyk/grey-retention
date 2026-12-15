@@ -7,6 +7,7 @@ import {
   knownBadPhoto,
   photoAlternatives,
   photosToCheckNow,
+  photosToMeasure,
   rankPopupPhotos,
   refreshPhoto,
   uncheckedImage,
@@ -33,7 +34,9 @@ const main = (n: string, bestseller: number): PhotoCandidate => ({
   url: at(n),
   kind: 'product',
   source: 'catalog',
-  bestseller
+  bestseller,
+  // Measured as a real photo (POP-IMG-102).
+  shape: 'photo'
 })
 
 describe('which photos a popup may use (POP-IMG-101)', () => {
@@ -51,11 +54,21 @@ describe('which photos a popup may use (POP-IMG-101)', () => {
   it('uses unchecked photos only as safe fallbacks: a product’s main image or a website lifestyle photo', () => {
     expect(fallbackPhoto(main('a', 1))).toBe(true)
     expect(
-      fallbackPhoto({ url: at('hero'), kind: 'lifestyle', source: 'site' })
+      fallbackPhoto({
+        url: at('hero'),
+        kind: 'lifestyle',
+        source: 'site',
+        shape: 'photo'
+      })
     ).toBe(true)
     // A website "product" picture is often an infographic: not unchecked.
     expect(
-      fallbackPhoto({ url: at('p'), kind: 'product', source: 'site' })
+      fallbackPhoto({
+        url: at('p'),
+        kind: 'product',
+        source: 'site',
+        shape: 'photo'
+      })
     ).toBe(false)
     expect(fallbackPhoto({ ...main('a', 1), check: clean() })).toBe(false)
   })
@@ -238,5 +251,79 @@ describe('the vision ranking (POP-IMG-101)', () => {
     expect(
       popupPhotoRankAgent.output.safeParse({ order: [9], reason: 'x' }).success
     ).toBe(false)
+  })
+})
+
+describe('no icons and no add-ons (POP-IMG-102)', () => {
+  const box = { ...main('box', 1), alt: 'Package protection', addOn: true }
+  const icon = { ...main('icon', 2), shape: 'icon' as const }
+  const unknown = { ...main('unknown', 3), shape: null }
+
+  it('never uses an add-on or an icon, and an unmeasured photo is not a fallback', () => {
+    expect(rankPopupPhotos([box, icon, unknown], side)).toEqual([])
+    expect(bestPopupPhoto([box, icon, unknown], side)).toBeNull()
+    // Even checked clean, an add-on or an icon is never the picture.
+    expect(
+      rankPopupPhotos(
+        [
+          { ...box, check: clean() },
+          { ...icon, check: clean() }
+        ],
+        side
+      )
+    ).toEqual([])
+  })
+
+  it('prefers a website lifestyle photo, then a best seller’s main image', () => {
+    const hero = {
+      url: at('hero'),
+      kind: 'lifestyle' as const,
+      source: 'site' as const,
+      shape: 'photo' as const
+    }
+    expect(
+      rankPopupPhotos([main('top', 1), hero], side).map((p) => p.url)
+    ).toEqual([at('hero'), at('top')])
+  })
+
+  it('swaps GROS’s current fallback once it is known to be an icon or an add-on', () => {
+    const base = parseContent({}).content
+    const onBox = withPhoto(base, {
+      url: at('box'),
+      checked: false,
+      focus: null
+    })
+    expect(refreshPhoto(onBox, [box, main('real', 2)], side).values.image).toBe(
+      at('real')
+    )
+    const onIcon = withPhoto(base, {
+      url: at('icon'),
+      checked: false,
+      focus: null
+    })
+    expect(
+      refreshPhoto(onIcon, [icon, main('real', 3)], side).values.image
+    ).toBe(at('real'))
+    // Nothing usable: no picture rather than an icon.
+    expect(refreshPhoto(onIcon, [icon], side).values.image).toBe('')
+    // The owner's own pick stays.
+    const own = withPhoto(
+      base,
+      { url: at('icon'), checked: false, focus: null },
+      'owner'
+    )
+    expect(refreshPhoto(own, [icon, main('real', 3)], side)).toBe(own)
+  })
+
+  it('measures unknown candidates: the server those never measured, the browser those still unknown', () => {
+    const fresh = { ...main('fresh', 4), shape: undefined }
+    const photos = [box, icon, unknown, fresh]
+    expect(photosToMeasure(photos, side, 'server')).toEqual([at('fresh')])
+    expect(photosToMeasure(photos, side, 'browser')).toEqual([
+      at('unknown'),
+      at('fresh')
+    ])
+    // Checks on the spot go to usable kinds, whatever their shape is.
+    expect(photosToCheckNow(photos, side)).toEqual([at('unknown'), at('fresh')])
   })
 })

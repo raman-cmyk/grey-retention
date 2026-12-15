@@ -553,7 +553,7 @@ describe('a live popup’s photo found to have words (POP-IMG-101)', () => {
   const library = () =>
     mocks.photos.mockResolvedValue([
       { url: a, kind: 'product', source: 'catalog', check: words },
-      { url: b, kind: 'product', source: 'catalog' }
+      { url: b, kind: 'product', source: 'catalog', shape: 'photo' }
     ])
 
   it('puts the next photo live in its place, changing only the picture, then goes on with the other checks', async () => {
@@ -636,10 +636,30 @@ describe('a live popup’s photo found to have words (POP-IMG-101)', () => {
     )
   })
 
+  it('POP-IMG-102: swaps GROS’s fallback once it is known to be an add-on or an icon', async () => {
+    mocks.photos.mockResolvedValue([
+      {
+        url: a,
+        kind: 'product',
+        source: 'catalog',
+        shape: 'photo',
+        addOn: true
+      },
+      { url: b, kind: 'product', source: 'catalog', shape: 'photo' }
+    ])
+    const { db, rpc } = fakeDb(
+      { brand_popups: [showing()], popup_tests: [] },
+      signalsOf()
+    )
+    await runPopupMonitor(db, { deadline: Date.now() + 10_000, now })
+    const call = rpc.mock.calls.find((c) => c[0] === 'swap_popup_photo')!
+    expect(call[1]).toMatchObject({ content: { values: { image: b } } })
+  })
+
   it('leaves a fallback still waiting for its check alone', async () => {
     mocks.photos.mockResolvedValue([
-      { url: a, kind: 'product', source: 'catalog' },
-      { url: b, kind: 'product', source: 'catalog' }
+      { url: a, kind: 'product', source: 'catalog', shape: 'photo' },
+      { url: b, kind: 'product', source: 'catalog', shape: 'photo' }
     ])
     const { db, rpc } = fakeDb(
       { brand_popups: [showing()], popup_tests: [] },

@@ -66,6 +66,7 @@ import {
   goLivePopup,
   makeWelcomeEmail,
   publishBrandPopup,
+  reportPhotoShapes,
   setBrandPopupStatus,
   turnOnWelcomeEmail
 } from './actions'
@@ -666,5 +667,32 @@ describe('Change photo on the Ready screen (POP-IMG-101)', () => {
       (await choosePopupPhoto({ id: popupId, expected: 3, url: a })).error
     ).toMatch(/owner or an admin/)
     expect(saved()).toBeUndefined()
+  })
+})
+
+describe('the browser’s photo shapes (POP-IMG-102)', () => {
+  it('stores what the owner’s browser measured, and refuses anything else', async () => {
+    mocks.rpc.mockResolvedValue({ data: 1, error: null })
+    const shape = {
+      url: 'https://cdn.example.com/box.png',
+      shape: 'icon',
+      reason: 'flat_background',
+      width: 800,
+      height: 800
+    }
+    expect(await reportPhotoShapes([shape])).toEqual({ message: 'Saved.' })
+    expect(mocks.rpc).toHaveBeenCalledWith('report_photo_shapes', {
+      t: tenantId,
+      shapes: [shape]
+    })
+    mocks.rpc.mockClear()
+    for (const bad of [
+      [],
+      [{ ...shape, url: 'http://insecure.example.com/a.png' }],
+      [{ ...shape, shape: 'logo' }],
+      Array.from({ length: 13 }, () => shape)
+    ])
+      expect((await reportPhotoShapes(bad)).error).toBeTruthy()
+    expect(mocks.rpc).not.toHaveBeenCalled()
   })
 })

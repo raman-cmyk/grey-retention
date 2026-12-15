@@ -7,6 +7,7 @@ import {
   type PhotoCheck
 } from './photo-check'
 import { safeImageUrl } from './slots'
+import type { PhotoShape } from './photo-shape'
 
 /**
  * POP-IMG-101: every popup gets a picture, and the right one. Pure, for
@@ -42,6 +43,17 @@ export type PhotoCandidate = {
   look?: PhotoLookDetails | null
   /** The product's best-seller place (1 = best), for catalog photos. */
   bestseller?: number | null
+  /**
+   * POP-IMG-102: not a physical product (shipping protection, a gift card,
+   * a tip …): never a popup's picture.
+   */
+  addOn?: boolean
+  /**
+   * POP-IMG-102: measured without AI: a real photo, or an icon (an SVG, a
+   * small or near-flat picture) that is never used; null or absent while
+   * unknown. A fallback must be a measured photo.
+   */
+  shape?: PhotoShape | null
 }
 
 export type PhotoLookDetails = {
@@ -78,11 +90,26 @@ export function knownBadPhoto(p: PhotoCandidate): boolean {
   }).hasText
 }
 
-/** An unchecked photo that is safe to show meanwhile. */
+/**
+ * POP-IMG-102: never a popup's picture: words GROS knows of, an add-on
+ * (shipping protection, a gift card …), or an icon.
+ */
+export function unusablePhoto(p: PhotoCandidate): boolean {
+  return !!p.addOn || p.shape === 'icon' || knownBadPhoto(p)
+}
+
+/** A catalog main image or a website lifestyle photo (the safe kinds). */
+const safeKind = (p: PhotoCandidate) =>
+  p.source === 'catalog' || (p.source === 'site' && p.kind === 'lifestyle')
+
+/**
+ * An unchecked photo that is safe to show meanwhile: a product's main
+ * image or a website lifestyle photo, measured as a real photo (never an
+ * icon, never an add-on).
+ */
 export function fallbackPhoto(p: PhotoCandidate): boolean {
-  if (p.check || knownBadPhoto(p)) return false
-  if (p.source === 'catalog') return true
-  return p.source === 'site' && p.kind === 'lifestyle'
+  if (p.check || unusablePhoto(p)) return false
+  return p.shape === 'photo' && safeKind(p)
 }
 
 export type RankContext = {
@@ -112,7 +139,8 @@ export function photoScore(
   ctx: RankContext = {}
 ): number {
   const checked = !!p.check && cleanPhoto(p.check)
-  let score = checked ? 100 : p.source === 'catalog' ? 40 : 30
+  // Unchecked: a website lifestyle photo before a product's main image.
+  let score = checked ? 100 : p.source === 'catalog' ? 40 : 45
   if (p.kind === 'lifestyle' || p.check?.type === 'lifestyle') score += 12
   const look = p.look ?? {}
   if (look.kind) score += lookScore[look.kind] ?? 0
@@ -162,6 +190,8 @@ export function rankPopupPhotos<P extends PhotoCandidate>(
     .filter(
       ({ p }) =>
         !!safeImageUrl(p.url) &&
+        !p.addOn &&
+        p.shape !== 'icon' &&
         ((!!p.check && cleanPhoto(p.check)) || fallbackPhoto(p))
     )
     .map((x) => ({ ...x, s: photoScore(x.p, slot, ctx) }))
@@ -236,13 +266,14 @@ export function refreshPhoto(
   if (!uncheckedImage(content) || content.sources.image === 'owner')
     return content
   const own = photos.find((p) => p.url === image)
-  if (own?.check && cleanPhoto(own.check))
+  const unusable = !own || unusablePhoto(own)
+  if (!unusable && own?.check && cleanPhoto(own.check))
     return withPhoto(content, {
       url: image,
       checked: true,
       focus: photoFocus(own.check)
     })
-  if (own && !knownBadPhoto(own)) return content
+  if (!unusable) return content
   // Words found (or no longer in the library): the next usable photo.
   const next = bestPopupPhoto(
     photos.filter((p) => p.url !== image),
@@ -259,14 +290,54 @@ export function refreshPhoto(
   return bare
 }
 
+/** Candidates in score order, whatever is known of them yet. */
+function byScore<P extends PhotoCandidate>(
+  photos: readonly P[],
+  slot: ImageSlot
+): P[] {
+  return photos
+    .map((p, i) => ({ p, i, s: photoScore(p, slot) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((x) => x.p)
+}
+
 /** The photos worth checking right now: the top unchecked candidates. */
 export function photosToCheckNow(
   photos: readonly PhotoCandidate[],
   slot: ImageSlot,
   max = 8
 ): string[] {
-  return rankPopupPhotos(
-    photos.filter((p) => !p.check),
+  return byScore(
+    photos.filter(
+      (p) =>
+        !p.check && !unusablePhoto(p) && safeKind(p) && !!safeImageUrl(p.url)
+    ),
+    slot
+  )
+    .slice(0, max)
+    .map((p) => p.url)
+}
+
+/**
+ * POP-IMG-102: the top candidates whose shape is not known yet: `server`
+ * for those never measured, `browser` for those the server could not tell
+ * (or never measured).
+ */
+export function photosToMeasure(
+  photos: readonly PhotoCandidate[],
+  slot: ImageSlot,
+  by: 'server' | 'browser',
+  max = 8
+): string[] {
+  return byScore(
+    photos.filter(
+      (p) =>
+        !p.addOn &&
+        !knownBadPhoto(p) &&
+        (safeKind(p) || (!!p.check && cleanPhoto(p.check))) &&
+        !!safeImageUrl(p.url) &&
+        (by === 'server' ? p.shape === undefined : !p.shape)
+    ),
     slot
   )
     .slice(0, max)

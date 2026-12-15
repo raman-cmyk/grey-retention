@@ -31,16 +31,25 @@ export type LibraryPhoto = {
   page: SitePageKind | null
   /** The product it shows (catalog photos). */
   productId: string | null
+  /**
+   * POP-IMG-102: the product's price (major units), best-seller place and
+   * page address (catalog photos), so a popup can leave out add-ons such as
+   * shipping protection or gift cards.
+   */
+  price?: number | null
+  bestsellerRank?: number | null
+  productUrl?: string | null
 }
 
 type Db = SupabaseClient<Database>
 
 /** The library, best first. Pure, for tests. */
 export function photoLibrary(
-  catalog: readonly Pick<
+  catalog: readonly (Pick<
     CatalogEntry,
     'id' | 'title' | 'image' | 'hiddenReason'
-  >[],
+  > &
+    Partial<Pick<CatalogEntry, 'amount' | 'bestsellerRank' | 'url'>>)[],
   site: readonly {
     url: string
     kind: string
@@ -61,7 +70,12 @@ export function photoLibrary(
       source: 'catalog',
       alt: p.title.trim() || null,
       page: null,
-      productId: p.id
+      productId: p.id,
+      ...(p.amount !== undefined ? { price: p.amount } : {}),
+      ...(p.bestsellerRank !== undefined
+        ? { bestsellerRank: p.bestsellerRank }
+        : {}),
+      ...(p.url !== undefined ? { productUrl: p.url } : {})
     })
   }
   for (const p of site) {
