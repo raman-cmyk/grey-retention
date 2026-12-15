@@ -350,6 +350,10 @@ describe('install and the welcome email (POP-AUTO-102)', () => {
     )
     expect(await screen.findByText('Your welcome email is on.')).toBeVisible()
     expect(mocks.turnOn).toHaveBeenCalledWith(view().popup.id)
+    // Beside Turn on: who gets it.
+    expect(
+      screen.getByText(/goes to everyone added to this list in Klaviyo/)
+    ).toBeVisible()
   })
 
   it('shows Turn on only to the owner; an admin is told the owner turns it on', () => {

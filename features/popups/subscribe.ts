@@ -229,11 +229,13 @@ export function klaviyoSubscriber(db: Db): PopupSubscriber {
           detail:
             'Kept in GROS. The Klaviyo write lock is on, so it was not sent to Klaviyo.'
         }
+      // The storefront sign-up runs as the server (no signed-in member).
       const live = await liveKlaviyoClient(
         db,
         signup.tenantId,
         process.env,
-        subscribeCallMs
+        subscribeCallMs,
+        'worker'
       )
       if ('error' in live)
         return { state: 'held', detail: `Kept in GROS. ${live.error}` }

@@ -299,17 +299,71 @@ export async function ensureWelcomeFlow(
   }
 }
 
+/** A list and code a live popup sends by email right now. */
+export type LiveWelcome = { list: string; code: string }
+
+const sameKey = (a: LiveWelcome, list: string, code: string) =>
+  a.list === list && a.code === code
+
+/**
+ * Sets GROS's welcome flows back to draft in Klaviyo (only those that are
+ * live) and records them retired. Returns the codes it could not switch
+ * off. `rows` are GROS's own rows; never a flow a live popup relies on.
+ */
+async function retire(
+  db: Db,
+  tenantId: string,
+  targets: (Row & { list: string })[],
+  setStatus:
+    ((flowId: string, status: 'live' | 'draft') => Promise<unknown>) | null
+): Promise<string[]> {
+  const service = createServiceClient()
+  const failed: string[] = []
+  for (const old of targets) {
+    if (!old.flowId) continue
+    try {
+      if (old.state === 'live') {
+        if (!setStatus)
+          throw new KlaviyoError('invalid_response', { endpoint: '/api/flows' })
+        await setStatus(old.flowId, 'draft')
+      }
+      const marked = await untyped(service ?? db).rpc(
+        'mark_popup_welcome_flow',
+        {
+          t: tenantId,
+          list: old.list,
+          code: old.code,
+          flow: old.flowId,
+          state: 'retired'
+        }
+      )
+      if (marked.error)
+        logger.warn('popups.welcome_not_recorded', { code: marked.error.code })
+    } catch (error) {
+      logger.warn('popups.welcome_retire_failed', {
+        kind: error instanceof KlaviyoError ? error.kind : 'unknown'
+      })
+      failed.push(old.code)
+    }
+  }
+  return failed
+}
+
 /**
  * The owner's Turn on: GROS's own flow for this list and code goes live
- * in Klaviyo (checked by reading it back), and GROS's older welcome flows
- * on the same list (for earlier codes) are set back to draft, so a visitor
- * never gets two codes.
+ * in Klaviyo (checked by reading it back). First, GROS's other welcome
+ * flows on the same list (earlier codes) go back to draft, so two GROS
+ * welcome emails are never both live; if one cannot be switched off,
+ * nothing is turned on (a retry finishes the job). A flow a live popup
+ * still sends by email is never switched off here: Turn on is refused and
+ * the owner goes live with the new code first.
  */
 export async function turnOnWelcome(
   db: Db,
   tenantId: string,
   listId: string,
-  code: string
+  code: string,
+  liveByEmail: readonly LiveWelcome[] = []
 ): Promise<{ ok: true } | { error: string }> {
   const own = await rows(db, tenantId, listId).catch(() => null)
   const mine = own?.find((r) => r.code === code)
@@ -317,22 +371,39 @@ export async function turnOnWelcome(
     return {
       error: 'There is no welcome email from GROS to turn on. Reload the page.'
     }
+  const others = (own ?? []).filter(
+    (r) =>
+      r.code !== code &&
+      !!r.flowId &&
+      ['draft', 'live', 'off'].includes(r.state)
+  )
+  const relied = others.find(
+    (r) =>
+      r.state === 'live' && liveByEmail.some((w) => sameKey(w, listId, r.code))
+  )
+  if (relied)
+    return {
+      error: `Your live popup still sends ${relied.code} with its welcome email. Go live with the new code first, then turn this one on.`
+    }
   const service = createServiceClient()
   if (!service) return { error: 'Your welcome email could not be turned on.' }
   const live = await liveKlaviyoClient(db, tenantId, process.env, 15_000)
   if ('error' in live) return { error: live.error }
-  const mark = (row: Row, state: 'live' | 'retired') =>
-    untyped(service).rpc('mark_popup_welcome_flow', {
-      t: tenantId,
-      list: listId,
-      code: row.code,
-      flow: row.flowId,
-      state
-    })
   try {
     if (!live.client.setWelcomeFlowStatus)
       throw new KlaviyoError('invalid_response', { endpoint: '/api/flows' })
-    await live.client.setWelcomeFlowStatus(mine.flowId, 'live')
+    const setStatus = live.client.setWelcomeFlowStatus.bind(live.client)
+    const stuck = await retire(
+      db,
+      tenantId,
+      others.map((r) => ({ ...r, list: listId })),
+      setStatus
+    )
+    if (stuck.length)
+      return {
+        error: `GROS could not switch off your earlier welcome email (${stuck.join(', ')}) in Klaviyo, so it did not turn this one on. Try again.`
+      }
+    await setStatus(mine.flowId, 'live')
     const read = (await live.client.get(
       `${flowPath(mine.flowId)}?fields[flow]=status`,
       'flows:read'
@@ -342,16 +413,15 @@ export async function turnOnWelcome(
         error:
           'Klaviyo has not confirmed the welcome email is on. Check it in Klaviyo.'
       }
-    const marked = await mark(mine, 'live')
+    const marked = await untyped(service).rpc('mark_popup_welcome_flow', {
+      t: tenantId,
+      list: listId,
+      code,
+      flow: mine.flowId,
+      state: 'live'
+    })
     if (marked.error)
       logger.warn('popups.welcome_not_recorded', { code: marked.error.code })
-    for (const old of own ?? []) {
-      if (old.code === code || !old.flowId) continue
-      if (!['draft', 'live', 'off'].includes(old.state)) continue
-      if (old.state === 'live')
-        await live.client.setWelcomeFlowStatus(old.flowId, 'draft')
-      await mark(old, 'retired')
-    }
     flowCache.delete(`${tenantId}:${listId}`)
     return { ok: true }
   } catch (error) {
@@ -368,14 +438,66 @@ export async function turnOnWelcome(
   }
 }
 
+/**
+ * After Go live: GROS's welcome flows the new live popup no longer uses
+ * (another code or another list) go back to draft and are retired, so a
+ * sign-up never gets an old code. Returns the codes still live in Klaviyo
+ * that GROS could not switch off. Never throws.
+ */
+export async function retireUnusedWelcomeFlows(
+  db: Db,
+  tenantId: string,
+  keep: LiveWelcome | null
+): Promise<string[]> {
+  try {
+    const { data, error } = await untyped(db)
+      .from('popup_welcome_flows')
+      .select('list_id,code,flow_id,template_id,state,note')
+      .eq('tenant_id', tenantId)
+      .in('state', ['draft', 'live', 'off'])
+      .limit(50)
+    if (error) return []
+    const targets = ((data ?? []) as Record<string, unknown>[])
+      .map((r) => ({
+        list: String(r.list_id),
+        code: String(r.code),
+        flowId: (r.flow_id as string | null) ?? null,
+        templateId: (r.template_id as string | null) ?? null,
+        state: r.state as Row['state'],
+        note: String(r.note ?? '')
+      }))
+      .filter((r) => !!r.flowId && !(keep && sameKey(keep, r.list, r.code)))
+    if (!targets.length) return []
+    const needsKlaviyo = targets.some((r) => r.state === 'live')
+    let setStatus:
+      ((flowId: string, status: 'live' | 'draft') => Promise<unknown>) | null =
+      null
+    if (needsKlaviyo) {
+      const live = await liveKlaviyoClient(db, tenantId, process.env, 15_000)
+      if (!('error' in live) && live.client.setWelcomeFlowStatus)
+        setStatus = live.client.setWelcomeFlowStatus.bind(live.client)
+    }
+    const failed = await retire(db, tenantId, targets, setStatus)
+    for (const r of targets) flowCache.delete(`${tenantId}:${r.list}`)
+    return failed
+  } catch (error) {
+    logger.warn('popups.welcome_retire_failed', {
+      error: error instanceof Error ? error.message : 'unknown'
+    })
+    return []
+  }
+}
+
 /** What the monitor found for GROS's welcome email of a list and code. */
 export type WelcomeCheck = 'live' | 'off' | 'none' | 'unknown'
 
 /**
- * POP-AUTO-104: the monitor's check of GROS's own welcome email in Klaviyo
- * (read only). Only a flow GROS turned on (or found off before) is read;
- * one found off or deleted is recorded as off, and one turned on again in
- * Klaviyo as live. Never throws.
+ * POP-AUTO-104: the monitor's check of GROS's own welcome email for the
+ * list and code the live popup uses (read only in Klaviyo). A GROS flow
+ * for them that is only a draft or was retired is `off` (it sends nothing,
+ * whatever the live popup says). One GROS turned on (or found off before)
+ * is read in Klaviyo: found off or deleted, it is recorded as off; turned
+ * on again there, as live. Runs as the server (worker). Never throws.
  */
 export async function checkWelcomeFlow(
   db: Db,
@@ -385,10 +507,18 @@ export async function checkWelcomeFlow(
 ): Promise<WelcomeCheck> {
   try {
     const mine = (await rows(db, tenantId, listId)).find(
-      (r) => r.code === code && (r.state === 'live' || r.state === 'off')
+      (r) => r.code === code && !!r.flowId
     )
     if (!mine?.flowId) return 'none'
-    const live = await liveKlaviyoClient(db, tenantId)
+    if (mine.state === 'draft' || mine.state === 'retired') return 'off'
+    if (mine.state !== 'live' && mine.state !== 'off') return 'none'
+    const live = await liveKlaviyoClient(
+      db,
+      tenantId,
+      process.env,
+      undefined,
+      'worker'
+    )
     if ('error' in live) return 'unknown'
     let on: boolean
     try {

@@ -1,5 +1,5 @@
 import 'server-only'
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import type { PopupList, Question } from './content'
@@ -224,9 +224,33 @@ const eventBody = z.discriminatedUnion('kind', [
 
 const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex')
 
-/** A day-salted hash of the connection (never stored as an address). */
-const connection = (ip: string, now: Date) =>
-  sha(`gros-popup:${now.toISOString().slice(0, 10)}:${ip}`)
+/**
+ * The key for connection hashes: derived from a server secret that is
+ * already set (the cron secret, else the service key), so a stored hash
+ * cannot be turned back into an address by trying every address. Local
+ * fake runs without secrets use a fixed development key.
+ */
+export function visitorKey(
+  env: Partial<Record<string, string | undefined>> = process.env
+) {
+  const secret =
+    env.POPUP_VISITOR_SECRET ||
+    env.CRON_SECRET ||
+    env.SUPABASE_SERVICE_ROLE_KEY ||
+    'gros-popup-local-development'
+  return createHash('sha256')
+    .update(`gros-popup-visitor:${secret}`, 'utf8')
+    .digest()
+}
+
+/**
+ * A day-salted HMAC of the connection (never stored as an address; the
+ * database clears it after a day).
+ */
+export const connection = (ip: string, now: Date, key = visitorKey()) =>
+  createHmac('sha256', key)
+    .update(`${now.toISOString().slice(0, 10)}:${ip}`, 'utf8')
+    .digest('hex')
 
 /**
  * POST events: one view per visitor per day, and a running test's exposure

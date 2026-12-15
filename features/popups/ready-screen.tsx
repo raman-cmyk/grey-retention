@@ -232,6 +232,12 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
                       {item.fix.label}
                     </Link>
                   ) : null}
+                  {item.action === 'turn_on_welcome' && view.canEdit ? (
+                    <span className={styles.value}>
+                      Once on, it goes to everyone added to this list in
+                      Klaviyo, not only popup sign-ups.
+                    </span>
+                  ) : null}
                   {item.action === 'turn_on_welcome' && view.isOwner ? (
                     <Button
                       size="row"

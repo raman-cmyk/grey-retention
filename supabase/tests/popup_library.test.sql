@@ -39,7 +39,7 @@ select ok(bool_and(relrowsecurity),'row level security is on for every popup tab
   where oid in ('public.popup_templates'::regclass,'public.popup_template_versions'::regclass,'public.brand_popups'::regclass,
     'public.brand_popup_revisions'::regclass,'public.popup_events'::regclass,'public.popup_signups'::regclass);
 select ok(not bool_or(has_function_privilege(r,f,'execute')),'browser roles cannot call '||f)
-  from unnest(array['public.popup_public_config(text)','public.record_popup_event(text,text,text,text)',
+  from unnest(array['public.popup_public_config(text)','public.record_popup_event(text,text,text,text,text)',
     'public.record_popup_signup(text,uuid,text,text,text,boolean,text,text,text,text,jsonb)','public.finish_popup_signup(uuid,text,text)']) f,
     unnest(array['anon','authenticated']) r group by f;
 select ok(not bool_or(has_table_privilege('service_role',t,'select')),'the server worker reaches the popup tables only through its commands')
@@ -183,11 +183,11 @@ set local role service_role;
 select pg_temp.as_worker();
 select is(public.popup_public_config(current_setting('test.pub'))->'payload'->'reward'->>'code','WELCOME10','the worker reads the published payload');
 select is(public.popup_public_config('gp_00000000000000000000000000000000'),null,'an unknown id returns nothing');
-select ok(public.record_popup_event(current_setting('test.pub'),'view','view:a:2026-12-07','https://shop.example.com'),'a view counts once');
-select ok(not public.record_popup_event(current_setting('test.pub'),'view','view:a:2026-12-07','https://shop.example.com'),'a repeat view does not');
-select ok(not public.record_popup_event(current_setting('test.pub'),'view','view:b:2026-12-07','https://evil.example.com'),
+select ok(public.record_popup_event(current_setting('test.pub'),'view','view:a:2026-12-07','https://shop.example.com',repeat('a',64)),'a view counts once');
+select ok(not public.record_popup_event(current_setting('test.pub'),'view','view:a:2026-12-07','https://shop.example.com',repeat('a',64)),'a repeat view does not');
+select ok(not public.record_popup_event(current_setting('test.pub'),'view','view:b:2026-12-07','https://evil.example.com',repeat('a',64)),
   'a view from another website does not');
-select ok(not public.record_popup_event(current_setting('test.pub'),'click','x','https://shop.example.com'),'an unknown kind does not');
+select ok(not public.record_popup_event(current_setting('test.pub'),'click','x','https://shop.example.com',repeat('a',64)),'an unknown kind does not');
 reset role;
 select is((select installed_origin from public.brand_popups where id=current_setting('test.pop')::uuid),'https://shop.example.com',
   'the first real view marks it installed');

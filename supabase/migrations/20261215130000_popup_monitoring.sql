@@ -10,8 +10,10 @@
 --   welcome_off: GROS's welcome email was turned off or deleted in Klaviyo
 --     → the popup shows the code on screen again, and a notice.
 -- One open alert per popup and kind: it is not raised again until the
--- problem has cleared (resolved) and comes back. Going live again, a new
--- live version, pausing or archiving closes the popup's open alerts.
+-- problem has cleared (resolved) and comes back. The owner going live
+-- again, publishing a new version, pausing or archiving closes the popup's
+-- open alerts; GROS's own changes do not. Switching the live popup back to
+-- the code on screen also stops its running test (POP-AUTO-103 trigger).
 
 create table public.popup_alerts (
   id uuid primary key default gen_random_uuid(),
@@ -36,11 +38,14 @@ create policy member_reads on public.popup_alerts for select to authenticated us
 -- The monitor counts a popup's views and sign-ups by time.
 create index popup_events_kind_time on public.popup_events(popup_id, kind, created_at);
 
--- A popup's open alerts close when the owner (or GROS) changes what is
--- live: going live again, a new live version, pausing or archiving.
+-- A popup's open alerts close when the owner (or a member) changes what
+-- is live: going live again, a new live version, pausing or archiving.
+-- Changes GROS's own workers make (a promoted test, a put-back version, a
+-- safety pause) do not close them: a problem still open is not told again.
 create function private.popup_alerts_follow_status() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  if coalesce(auth.role(), '') = 'service_role' then return null; end if;
   if new.status is distinct from old.status or new.published_revision is distinct from old.published_revision then
     update public.popup_alerts set open = false, resolved_at = now() where popup_id = new.id and open;
   end if;

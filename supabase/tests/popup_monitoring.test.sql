@@ -1,5 +1,5 @@
 begin;
-select plan(28);
+select plan(29);
 
 -- POP-AUTO-104: live monitoring. Workspace 101: owner ...01. Workspace
 -- 102: owner ...04. The seed publishes the nine-card style.
@@ -59,12 +59,17 @@ select is(public.revert_popup_revision('00000000-0000-4000-8000-000000000101',cu
   false,'only a change GROS made can be put back');
 
 -- The welcome email was turned off in Klaviyo: the code shows on screen again.
+select null from (select set_config('test.run',public.start_popup_test('00000000-0000-4000-8000-000000000101',
+  current_setting('test.pop')::uuid,'timing',1,'{"display":{}}','Timing',
+  '{"markup":"<div class=\"gros-root\">E</div>","styles":"","display":{}}')::text,true)) x;
 select throws_ok(format('select public.show_popup_code_on_screen(%L,%L,1,%L)','00000000-0000-4000-8000-000000000101',
   current_setting('test.pop'),(pg_temp.payload()||'{"success":{"showCode":true},"list":{"id":"LIST2","optIn":"single"}}')::text),
   '23514',null,'only the code delivery may change');
 select is(public.show_popup_code_on_screen('00000000-0000-4000-8000-000000000101',current_setting('test.pop')::uuid,1,
   pg_temp.payload()||'{"success":{"showCode":true}}'),true,'the live popup shows its code on screen again');
 select is(pg_temp.live()->'published_payload'->'success','{"showCode":true}'::jsonb,'the same version, now with the code on screen');
+select is((select status from public.popup_tests where id=current_setting('test.run')::uuid),'stopped',
+  'its running test stops (its second version was built for email)');
 select is(public.show_popup_code_on_screen('00000000-0000-4000-8000-000000000101',current_setting('test.pop')::uuid,1,
   pg_temp.payload()||'{"success":{"showCode":true}}'),false,'and only once');
 
@@ -79,7 +84,7 @@ select is(public.revert_popup_revision('00000000-0000-4000-8000-000000000101',cu
 select is((pg_temp.live()->>'published_revision')::integer,3,'as a new live version');
 select is(public.revert_popup_revision('00000000-0000-4000-8000-000000000101',current_setting('test.pop')::uuid,3,2,
   pg_temp.live()->'published_payload'),false,'only once');
-select is(pg_temp.open_alerts(),0,'a new live version closes the popup''s open alerts');
+select is(pg_temp.open_alerts(),1,'a version GROS put back does not close the open problem (no second notice)');
 
 select is(public.pause_popup_for_safety('00000000-0000-4000-8000-000000000102',current_setting('test.pop')::uuid),false,
   'another workspace''s popup is never paused');
@@ -92,7 +97,7 @@ select is(public.raise_popup_alert('00000000-0000-4000-8000-000000000101',curren
 
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
-select is(pg_temp.open_alerts(),1,'the owner sees the open alert');
+select is(pg_temp.open_alerts(),2,'the owner sees the open alerts');
 select is((select count(*)::integer from public.notifications where kind='popup_alert' and entity_id=current_setting('test.pop')::uuid),3,
   'each alert is a notice in GROS, linked to the popup');
 select lives_ok(format('select public.set_brand_popup_status(%L,%L,%L)','00000000-0000-4000-8000-000000000101',

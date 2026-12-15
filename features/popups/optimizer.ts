@@ -402,6 +402,10 @@ export async function runPopupOptimizer(
   }
   const now = options.now ?? new Date()
   try {
+    // Connection hashes are kept one day only (visitor privacy).
+    const cleared = await untyped(db).rpc('clear_popup_ip_hashes')
+    if (cleared.error)
+      logger.warn('popups.ip_hashes_not_cleared', { code: cleared.error.code })
     await decideRunning(db, result, options.deadline, now)
     await startNext(db, result, options.deadline, now, options.write ?? null)
   } catch (error) {

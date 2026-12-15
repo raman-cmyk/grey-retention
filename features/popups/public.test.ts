@@ -3,13 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn(), info: vi.fn() } }))
 
+import { createHash } from 'node:crypto'
 const {
+  connection,
   corsHeaders,
   keptAnswers,
   popupConfig,
   popupEvent,
   popupSignup,
-  popupStoreConfig
+  popupStoreConfig,
+  visitorKey
 } = await import('./public')
 const { fakeSubscriber, klaviyoSubscriber } = await import('./subscribe')
 
@@ -122,6 +125,17 @@ describe('views', () => {
     // The connection only as a day-salted hash (for the flood limit).
     expect(db.calls[0]!.args.ip_hash).toMatch(/^[a-f0-9]{64}$/)
     expect(JSON.stringify(db.calls[0]!.args)).not.toContain('1.1.1.1')
+    // An HMAC with a key from a server secret, not a plain hash.
+    const day = new Date('2026-12-07T10:00:00Z')
+    expect(db.calls[0]!.args.ip_hash).toBe(connection('1.1.1.1', day))
+    expect(
+      connection('1.1.1.1', day, visitorKey({ CRON_SECRET: 'a'.repeat(40) }))
+    ).not.toBe(
+      connection('1.1.1.1', day, visitorKey({ CRON_SECRET: 'b'.repeat(40) }))
+    )
+    expect(connection('1.1.1.1', day)).not.toBe(
+      createHash('sha256').update('gros-popup:2026-12-07:1.1.1.1').digest('hex')
+    )
     const bad = await popupEvent(db, id, shop, { kind: 'click', visitor: 'x' })
     expect(bad.status).toBe(400)
   })
