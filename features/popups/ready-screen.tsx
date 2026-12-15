@@ -15,6 +15,7 @@ import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { Button, ButtonLink } from '@/components/gros/button'
 import {
   checkInstall,
+  choosePopupPhoto,
   goLivePopup,
   makeWelcomeEmail,
   setBrandPopupStatus,
@@ -290,6 +291,7 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
               </select>
             </label>
           ) : null}
+          {view.canEdit ? <ChangePhoto view={view} /> : null}
           {live && view.install.snippet ? <Install view={view} /> : null}
           {view.canEdit ? (
             <div className={styles.actions}>
@@ -819,5 +821,91 @@ export function FitCheck({
         />
       ))}
     </div>
+  )
+}
+
+/**
+ * POP-IMG-101: "Change photo": the popup's picture and the best other ones
+ * (one tap each), or a pasted public image link. No chat needed.
+ */
+export function ChangePhoto({ view }: { view: ReadyView }) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [answer, setAnswer] = useState<{ error?: string; message?: string }>({})
+  const [link, setLink] = useState('')
+  const { current, checked, alternatives } = view.photo
+  const pick = (url: string) =>
+    start(async () => {
+      const result = await choosePopupPhoto({
+        id: view.popup.id,
+        expected: view.popup.revision,
+        url
+      })
+      setAnswer(result)
+      if (!result.error) {
+        setLink('')
+        router.refresh()
+      }
+    })
+  return (
+    <section className={styles.photo} aria-labelledby="photo-title">
+      <h2 id="photo-title">Change photo</h2>
+      {current ? (
+        <p className={styles.photoNow}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- the store's own photo */}
+          <img src={current} alt="The popup’s photo now" />
+          <span>
+            {checked
+              ? 'Now in your popup'
+              : 'Now in your popup, shown whole until GROS has checked it for words'}
+          </span>
+        </p>
+      ) : (
+        <p className={styles.note}>No photo yet.</p>
+      )}
+      {alternatives.length ? (
+        <ul className={styles.photoChoices} aria-label="Other photos">
+          {alternatives.map((a, i) => (
+            <li key={a.url}>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => pick(a.url)}
+                aria-label={`Use photo ${i + 1}${a.checked ? '' : ' (not checked yet)'}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- the store's own photo */}
+                <img src={a.url} alt="" loading="lazy" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <form
+        className={styles.photoLink}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (link.trim()) pick(link.trim())
+        }}
+      >
+        <label htmlFor="photo-link">Or paste an image link</label>
+        <input
+          id="photo-link"
+          type="url"
+          inputMode="url"
+          placeholder="https://…"
+          value={link}
+          disabled={pending}
+          onChange={(e) => setLink(e.target.value)}
+        />
+        <Button
+          type="submit"
+          kind="outline"
+          size="row"
+          label={pending ? 'Changing…' : 'Use this link'}
+          disabled={pending || !link.trim()}
+        />
+      </form>
+      <Answer error={answer.error} message={answer.message} />
+    </section>
   )
 }

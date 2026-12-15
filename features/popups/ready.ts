@@ -8,7 +8,13 @@ import {
   type PopupContent,
   type PopupList
 } from './content'
-import { cleanPhoto, type PhotoCheck } from './photo-check'
+import { cleanPhoto } from './photo-check'
+import {
+  imageSlotOf,
+  refreshPhoto,
+  uncheckedImage,
+  type PhotoCandidate
+} from './photo-pick'
 import type { Preflight } from './preflight'
 import type { WelcomeState } from './welcome-email'
 
@@ -34,11 +40,13 @@ export type ReadyInputs = {
   /** The privacy policy link found on the store's website. */
   privacyUrl?: string | null
   /** The brand's photos with their one-time check (POP-FIX-105). */
-  photos: readonly { url: string; check?: PhotoCheck | null }[]
+  photos: readonly PhotoCandidate[]
   /** The automatic checks (POP-AUTO-102), when they ran. */
   preflight?: Preflight | null
   /** Where the welcome email stands (POP-AUTO-102), when it was read. */
   welcome?: WelcomeState | null
+  /** POP-IMG-101: pictures the store's other popups show. */
+  usedImages?: readonly string[]
 }
 
 export type AutoFill = {
@@ -46,7 +54,7 @@ export type AutoFill = {
   /** No sign-up list was found: GROS makes "Popup sign-ups" at go-live. */
   createList: boolean
   /** What changed, for the server's log (never shown as a diff). */
-  changed: ('offer' | 'list' | 'origins' | 'privacyUrl')[]
+  changed: ('offer' | 'list' | 'origins' | 'privacyUrl' | 'image')[]
 }
 
 /** The store's website as a popup origin, from its brand profile domain. */
@@ -107,6 +115,18 @@ export function autoFill(input: ReadyInputs, now = new Date()): AutoFill {
   if (withPrivacy !== content) {
     content = withPrivacy
     changed.push('privacyUrl')
+  }
+  // POP-IMG-101: a picture for a popup with none, and GROS's unchecked
+  // fallback swapped when a check found words (never the owner's own).
+  const withPhoto = refreshPhoto(
+    content,
+    input.photos,
+    imageSlotOf(input.template),
+    { used: new Set(input.usedImages ?? []) }
+  )
+  if (withPhoto !== content) {
+    content = withPhoto
+    changed.push('image')
   }
   return { content, createList, changed }
 }
@@ -282,20 +302,28 @@ export function readyChecklist(
               value: 'Checked',
               state: 'ok'
             }
-          : check
+          : uncheckedImage(content)
             ? {
                 id: 'photo',
                 label: 'Photo',
-                value: 'This photo has words or badges on it',
-                state: 'fix',
-                fix: { label: 'Choose another photo', href: edit }
-              }
-            : {
-                id: 'photo',
-                label: 'Photo',
-                value: 'Your own photo (not from your photo library)',
+                value:
+                  'Your product photo, shown whole until GROS has checked it for words',
                 state: 'note'
               }
+            : check
+              ? {
+                  id: 'photo',
+                  label: 'Photo',
+                  value: 'This photo has words or badges on it',
+                  state: 'fix',
+                  fix: { label: 'Choose another photo', href: edit }
+                }
+              : {
+                  id: 'photo',
+                  label: 'Photo',
+                  value: 'Your own photo (not from your photo library)',
+                  state: 'note'
+                }
     )
   }
 

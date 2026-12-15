@@ -107,6 +107,8 @@ export function buildPopup(
       content.imageFocus && content.imageFocus.url === values.image
         ? { x: content.imageFocus.x, y: content.imageFocus.y }
         : null,
+    // POP-IMG-101: a picture not checked yet is shown whole, never cropped.
+    imageWhole: !!values.image && content.imageUnchecked?.url === values.image,
     mode: options.mode
   }
   const markup = popupMarkup(template, values, renderOptions)

@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   install: vi.fn(),
   turnOn: vi.fn(),
-  make: vi.fn()
+  make: vi.fn(),
+  photo: vi.fn()
 }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() })
@@ -37,7 +38,8 @@ vi.mock('./actions', () => ({
   setBrandPopupStatus: mocks.status,
   checkInstall: mocks.install,
   turnOnWelcomeEmail: mocks.turnOn,
-  makeWelcomeEmail: mocks.make
+  makeWelcomeEmail: mocks.make,
+  choosePopupPhoto: mocks.photo
 }))
 import { FitCheck, ReadyScreen, optimizingWords } from './ready-screen'
 import type { ReadyView } from './ready-model'
@@ -83,6 +85,7 @@ const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
   },
   canEdit: true,
   isOwner: true,
+  photo: { current: null, checked: false, alternatives: [] },
   ...extra
 })
 
@@ -523,5 +526,51 @@ describe('Fits desktop and phone', () => {
       vi.advanceTimersByTime(5000)
     })
     expect(results).toEqual([])
+  })
+})
+
+describe('Change photo (POP-IMG-101)', () => {
+  const a = 'https://cdn.example.com/a.jpg'
+  const b = 'https://cdn.example.com/b.jpg'
+  it('shows the photo now and switches to another with one tap', async () => {
+    mocks.photo.mockResolvedValue({ message: 'Photo changed.' })
+    render(
+      <ReadyScreen
+        view={view({
+          photo: {
+            current: a,
+            checked: false,
+            alternatives: [{ url: b, checked: true }]
+          }
+        })}
+      />
+    )
+    expect(
+      screen.getByText(/shown whole until GROS has checked it for words/)
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Use photo 1' }))
+    expect(await screen.findByText('Photo changed.')).toBeVisible()
+    expect(mocks.photo).toHaveBeenCalledWith({
+      id: view().popup.id,
+      expected: view().popup.revision,
+      url: b
+    })
+    expect(mocks.refresh).toHaveBeenCalled()
+  })
+
+  it('takes a pasted image link, and is not shown to staff', async () => {
+    mocks.photo.mockResolvedValue({ message: 'Photo changed.' })
+    const { unmount } = render(<ReadyScreen view={view()} />)
+    fireEvent.change(screen.getByLabelText('Or paste an image link'), {
+      target: { value: 'https://images.example.com/x.jpg' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Use this link' }))
+    await screen.findByText('Photo changed.')
+    expect(mocks.photo).toHaveBeenCalledWith(
+      expect.objectContaining({ url: 'https://images.example.com/x.jpg' })
+    )
+    unmount()
+    render(<ReadyScreen view={view({ canEdit: false })} />)
+    expect(screen.queryByRole('heading', { name: 'Change photo' })).toBeNull()
   })
 })

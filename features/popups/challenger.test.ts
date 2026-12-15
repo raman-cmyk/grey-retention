@@ -161,6 +161,39 @@ describe('what GROS may change by itself (owner decision 3, POP-AUTO-103)', () =
     expect(cleanUrls.has(next!.values!.image!)).toBe(true)
   })
 
+  it('POP-IMG-101: never tests away a photo the owner picked', () => {
+    const own = {
+      ...content,
+      sources: { ...content.sources, image: 'owner' as const }
+    }
+    expect(photoChange(own, photos)).toBeNull()
+    expect(
+      changeAllowed(
+        'photo',
+        { values: { image: photos[1]!.url } },
+        own,
+        cleanUrls
+      )
+    ).toBe(false)
+    // A promoted headline keeps the owner's photo and its source.
+    const promoted = applyChange(
+      own,
+      { values: { heading: 'Flip 3 cards' } },
+      photos
+    )
+    expect(promoted.sources.image).toBe('owner')
+    expect(promoted.values.image).toBe(own.values.image)
+    // A tested photo is a checked one: no "unchecked" mark is carried over.
+    const fallback = {
+      ...content,
+      imageUnchecked: { url: content.values.image }
+    }
+    expect(
+      applyChange(fallback, { values: { image: photos[1]!.url } }, photos)
+        .imageUnchecked
+    ).toBeUndefined()
+  })
+
   it('keeps timing in bounds and leaves a manual display to the owner', () => {
     expect(
       changeAllowed(

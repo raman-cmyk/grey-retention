@@ -27,6 +27,7 @@ import { blockSection } from './block-section'
 import {
   designPlanAgent,
   sectionBuilderAgent,
+  toPlan,
   type DesignPlan,
   type PlanInput,
   type PlanSection,
@@ -103,6 +104,7 @@ export function designerApplies(
   reference: Pick<ReplicaSource, 'layout' | 'sections' | 'images'>,
   env: Record<string, string | undefined> = process.env
 ) {
+  if (progress.designerOff) return false
   if (!progress.candidate && progress.designer) return true
   return (
     env.REFERENCE_DESIGNER !== 'v1' &&
@@ -361,9 +363,12 @@ export async function runDesignerStep(
       blocks: blockCatalog.filter((b) => b.type !== 'footer')
     }
     const result = await runAgent(designPlanAgent, planInput, call('plan'))
-    if (!result.ok) return blockedFromAgent(result)
+    if (!result.ok)
+      return refusedUnbilled(result)
+        ? fallBack(base, result)
+        : blockedFromAgent(result)
     const plan = fitPlan(
-      result.output,
+      toPlan(result.output, p.request.title),
       reference,
       photos,
       store.products,
@@ -548,6 +553,9 @@ export async function runDesignerStep(
   const keep = { ...base, designer: next }
   const grew = next.built.length > d.built.length
   if (refused) {
+    // The model refuses section requests outright: finish with the
+    // one-call designer instead of stopping (the plan cost is spent).
+    if (refusedUnbilled(refused) && !grew) return fallBack(base, refused)
     const blocked = blockedFromAgent(refused)
     // A call turned away before any billable work waits and continues;
     // the sections that did finish are kept.
@@ -582,6 +590,46 @@ export async function runDesignerStep(
     keep,
     `Built ${next.built.length} of ${next.plan.sections.length} sections`
   )
+}
+
+type Failed = {
+  ok: false
+  code: string
+  billing?: 'none' | 'usage' | 'unknown'
+  settled?: boolean
+  retryAfterSeconds?: number
+  diagnostic?: string
+}
+
+/**
+ * A request the model refused before any billable work, for a reason that
+ * waiting will not fix (not busy, not the allowance).
+ */
+export function refusedUnbilled(result: Failed) {
+  return (
+    result.billing === 'none' &&
+    result.settled !== false &&
+    result.retryAfterSeconds === undefined &&
+    result.code !== 'cap_reached' &&
+    result.code !== 'setup_required' &&
+    result.code !== 'provider_account'
+  )
+}
+
+/**
+ * Designer v2 could not run (the model refused its requests): the design
+ * continues with the one-call designer, as before Designer v2, instead of
+ * stopping with "rejected before billable work".
+ */
+function fallBack(base: ReplicaProgress, result: Failed): DesignerStep {
+  console.warn(
+    `[designer-v2] falling back to the one-call designer: ${result.code} ${result.diagnostic ?? ''}`.trim()
+  )
+  return {
+    kind: 'continue',
+    progress: { ...base, designer: null, designerOff: true },
+    message: 'Designing your email from the full reference'
+  }
 }
 
 /** Progress after a step: built plan entries shrink to what is still needed. */
