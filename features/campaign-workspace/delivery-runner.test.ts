@@ -48,4 +48,12 @@ describe('post-response durable delivery acceleration', () => {
     })
     expect(run).toHaveBeenCalledTimes(12)
   })
+  it('does not poll alongside another request holding the lease', async () => {
+    const s = fixture(['checking']),
+      run = vi.fn().mockResolvedValue(false),
+      wait = vi.fn()
+    await continueBuildDelivery(s.db, 'saved-job', { run, wait })
+    expect(run).toHaveBeenCalledOnce()
+    expect(wait).not.toHaveBeenCalled()
+  })
 })

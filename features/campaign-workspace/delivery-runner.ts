@@ -19,7 +19,7 @@ export async function continueBuildDelivery(
     deps.wait ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   for (let n = 0; n < 12 && now() + 20000 < deadline; n++) {
-    await run(db, id)
+    if ((await run(db, id)) === false) return // Another request holds the lease, or this job is not due.
     const row = await deliveryDb(db)
       .from('build_delivery_jobs')
       .select('state,available_at')
