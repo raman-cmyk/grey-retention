@@ -4,14 +4,15 @@ Background work — sample copy drafts, design renders, sample scheduling and ca
 
 ## How it works
 
-| Piece                                  | What it does                                                                                                       |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/internal/jobs`               | The worker. Needs `Authorization: Bearer <CRON_SECRET>`; anything else gets `401` and runs nothing.                |
-| `.github/workflows/scheduled-jobs.yml` | Calls the worker every 30 minutes (minute 3 and 33) once switched on. This is the frequent trigger.                |
-| `vercel.json` cron                     | Calls the worker once a day, some time between 01:00 and 02:00 UTC (Hobby crons are not minute-exact). A backstop. |
-| `features/cron/scheduler.ts`           | Visits workspaces in bounded batches: waiting work first, then daily housekeeping for the rest.                    |
-| `POST /api/internal/jobs` (unchanged)  | Loopback-only test dispatch for one workspace; refused anywhere but a local fake stack.                            |
-| `GET /api/internal/photo-checks`       | POP-FIX-105: one-time brand photo checks, up to 100 s; the workflow calls it right after the worker. Same secret.  |
+| Piece                                  | What it does                                                                                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/internal/jobs`               | The worker. Needs `Authorization: Bearer <CRON_SECRET>`; anything else gets `401` and runs nothing.                                                          |
+| `.github/workflows/scheduled-jobs.yml` | Calls the worker every 30 minutes (minute 3 and 33) once switched on. This is the frequent trigger.                                                          |
+| `vercel.json` cron                     | Calls the worker once a day, some time between 01:00 and 02:00 UTC (Hobby crons are not minute-exact). A backstop.                                           |
+| `features/cron/scheduler.ts`           | Visits workspaces in bounded batches: waiting work first, then daily housekeeping for the rest.                                                              |
+| `POST /api/internal/jobs` (unchanged)  | Loopback-only test dispatch for one workspace; refused anywhere but a local fake stack.                                                                      |
+| `GET /api/internal/photo-checks`       | POP-FIX-105: one-time brand photo checks, up to 100 s; the workflow calls it right after the worker. Same secret.                                            |
+| `GET /api/internal/popup-optimizer`    | POP-AUTO-103: self-optimizing popups, up to 40 s: decides running tests and starts the next ones; the workflow calls it after the photo checks. Same secret. |
 
 One request visits at most 100 workspaces, claims at most 4 jobs per workspace per visit (up to 3 visits when a workspace still has more), and starts no new visit after 40 seconds (the route may run for 60). Workspaces it did not reach are reported as `deferred` and picked up by the next run.
 

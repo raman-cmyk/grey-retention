@@ -20,6 +20,8 @@
  * first-party cookie or its email-click link); in automatic display, a
  * desktop visitor sees it when leaving the page or after a short delay, a
  * phone visitor after a gentle delay. One instance per store or popup.
+ * POP-AUTO-103: while GROS tests one change, each visitor stays in one arm
+ * and their view and sign-up are counted in it.
  */
 export const popupLoader = `(function () {
   'use strict';
@@ -89,6 +91,30 @@ export const popupLoader = `(function () {
   }
   var teaserClosed = false, autoTimer = 0;
   var cfg = null, frame = null, teaser = null, lastFocus = null, overflow = '', submission = uuid(), viewed = false, readyTimer = 0;
+  // POP-AUTO-103: a running test. Each visitor stays in one arm (a: the live
+  // popup, b: the one change GROS is trying), kept with the popup's state.
+  var test = '', arm = '';
+  function joinTest(c) {
+    var t = c.test;
+    if (!t || typeof t.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(t.id) || !t.b || typeof t.b.document !== 'string') return;
+    var state = read(localStorage);
+    var kept = state.test && state.test.id === t.id ? state.test.arm : '';
+    arm = kept === 'a' || kept === 'b' ? kept : (crypto.getRandomValues(new Uint8Array(1))[0] < 128 ? 'a' : 'b');
+    state.test = { id: t.id, arm: arm, exposed: !!(kept && state.test.exposed) }; write(localStorage, state);
+    test = t.id;
+    if (arm === 'b') { c.document = t.b.document; if (t.b.display) c.display = t.b.display; if (t.b.teaser) c.teaser = t.b.teaser; }
+  }
+  function withTest(body) { if (test) { body.test = test; body.arm = arm; body.visitor = visitorId(); } return body; }
+  // The visitor counts in the arm once they may see the popup on this page,
+  // whatever timing or teaser then decide (once per visitor and test).
+  function exposed() {
+    if (!test) return;
+    var who = visitorId();
+    var state = read(localStorage);
+    if (state.test && state.test.exposed) return;
+    post('/events', { kind: 'exposure', visitor: who, test: test, arm: arm }).catch(function () {});
+    if (state.test) { state.test.exposed = true; write(localStorage, state); }
+  }
   function post(path, body) {
     return fetch(api + path, { method: 'POST', mode: 'cors', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   }
@@ -158,7 +184,7 @@ export const popupLoader = `(function () {
       if (cfg.privacyUrl) window.open(new URL(cfg.privacyUrl, location.origin).toString(), '_blank', 'noopener,noreferrer');
     } else if (m.type === 'submit') {
       var answers = Array.isArray(m.answers) ? m.answers.slice(0, 4).map(function (a) { return { question: String((a && a.question) || '').slice(0, 80), answer: String((a && a.answer) || '').slice(0, 40) }; }) : [];
-      post('/signup', { submissionId: submission, email: String(m.email || ''), phone: m.phone ? String(m.phone) : null, smsConsent: m.smsConsent === true, answers: answers })
+      post('/signup', withTest({ submissionId: submission, email: String(m.email || ''), phone: m.phone ? String(m.phone) : null, smsConsent: m.smsConsent === true, answers: answers }))
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { status: r.status, body: b }; }); })
         .then(function (r) {
           if (r.status >= 200 && r.status < 300 && r.body.ok) {
@@ -176,12 +202,14 @@ export const popupLoader = `(function () {
     .then(function (c) {
       if (!c || typeof c.document !== 'string' || !c.display) return;
       if (store) { if (typeof c.popup !== 'string' || !/^gp_[a-f0-9]{32}$/.test(c.popup)) return; use(c.popup); }
+      joinTest(c);
       cfg = c;
       var rules = c.display;
       if (!pageAllowed(rules) || !deviceAllowed(rules) || knownSubscriber()) return;
       var state = read(localStorage);
       var now = Date.now();
       if (state.submittedAt && now - state.submittedAt < rules.submitDays * day) return;
+      exposed();
       if (state.dismissedAt && now - state.dismissedAt < rules.dismissDays * day) { showTeaser('after'); return; }
       var session = read(sessionStorage);
       if (session.shown) { showTeaser('after'); return; }

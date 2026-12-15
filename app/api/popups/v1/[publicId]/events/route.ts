@@ -1,5 +1,6 @@
 import { popupEvent } from '@/features/popups/public'
 import {
+  clientIp,
   preflight,
   respond,
   smallJson,
@@ -7,7 +8,7 @@ import {
   unavailable
 } from '@/features/popups/route-helpers'
 
-/** POP-001: a popup view (one per visitor per day). */
+/** POP-001: a popup view (one per visitor per day), or a test exposure. */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ publicId: string }> }
@@ -20,7 +21,8 @@ export async function POST(
       db,
       publicId,
       request.headers.get('origin'),
-      await smallJson(request)
+      await smallJson(request),
+      clientIp(request)
     )
   )
 }

@@ -1,5 +1,6 @@
 import 'server-only'
 import { popupOptimizationAgent } from '@/features/popups/optimization-agent'
+import { popupChallengerAgent } from '@/features/popups/challenger'
 import { popupDisplayAgent } from '@/features/popups/display-agent'
 import { popupEditorAgent } from '@/features/popups/edit-agent'
 import { photoCheckAgent } from '@/features/popups/photo-check'
@@ -74,6 +75,7 @@ export type AgentStage =
   | 'Block library'
   | 'Ask GROS chat'
   | 'Competitor analysis'
+  | 'Popups'
 
 export type AgentEntry = {
   key: string
@@ -137,6 +139,12 @@ const from = (
 const d = (def: unknown) => def as AnyDef
 
 const entries: AgentEntry[] = [
+  from(
+    d(popupChallengerAgent),
+    'Popup test writer',
+    'Writes one headline or button alternative for a live popup test; code allows only those words, never the offer, list or consent.',
+    'Popups'
+  ),
   from(
     d(popupOptimizationAgent),
     'Popup optimization preview',
@@ -405,7 +413,8 @@ export const agentStages: AgentStage[] = [
   'Building an email',
   'Block library',
   'Competitor analysis',
-  'Ask GROS chat'
+  'Ask GROS chat',
+  'Popups'
 ]
 
 export function agentEntry(key: string): AgentEntry | null {

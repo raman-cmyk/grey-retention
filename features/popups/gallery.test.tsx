@@ -68,10 +68,20 @@ describe('POP-001 the popup rows', () => {
       '1240 views · 86 sign-ups · 6.9% converted',
       '1,240 views',
       '86 sign-ups',
-      '6.9% rate'
+      '6.9% sign-up rate'
     ],
-    ['3 views · 0 sign-ups · 0% converted', '3 views', '0 sign-ups', '0% rate'],
-    ['0 views · 3 sign-ups · — converted', '0 views', '3 sign-ups', '— rate']
+    [
+      '3 views · 0 sign-ups · 0% converted',
+      '3 views',
+      '0 sign-ups',
+      '0% sign-up rate'
+    ],
+    [
+      '0 views · 3 sign-ups · — converted',
+      '0 views',
+      '3 sign-ups',
+      '— sign-up rate'
+    ]
   ])('retains recorded performance for %s', (counts, views, signups, rate) => {
     render(
       <PopupsScreen
@@ -92,5 +102,30 @@ describe('POP-001 the popup rows', () => {
     expect(card).toHaveTextContent(views)
     expect(card).toHaveTextContent(signups)
     expect(card).toHaveTextContent(rate)
+  })
+
+  it('shows what GROS is testing and the lift since launch (POP-AUTO-103)', () => {
+    render(
+      <PopupsScreen
+        popups={[
+          {
+            id: 'live-popup',
+            name: 'Live popup',
+            state: 'Live: your store shows it',
+            style: 'Welcome v1',
+            counts: '1240 views · 86 sign-ups · 6.9% converted',
+            testing: 'Testing now: Headline, 40% done',
+            lift: '+12% since launch'
+          }
+        ]}
+        gallery={[]}
+        canEdit
+      />
+    )
+    const card = screen.getByRole('link', { name: /Live popup/ })
+    expect(card).toHaveTextContent('Live')
+    expect(card).toHaveTextContent('6.9% sign-up rate')
+    expect(card).toHaveTextContent('+12% since launch')
+    expect(card).toHaveTextContent('Testing now: Headline, 40% done')
   })
 })

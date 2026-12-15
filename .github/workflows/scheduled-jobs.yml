@@ -92,6 +92,15 @@ jobs:
             echo "::warning::The photo checks did not run; their photos stay queued."
           fi
 
+          # POP-AUTO-103: self-optimizing popups. Decides running tests and
+          # starts the next ones (up to 40 s). A failure here is a warning:
+          # every test step is checked again on the next run.
+          if call '/api/internal/popup-optimizer' popups.json 70; then
+            jq -c '.popups' popups.json || true
+          else
+            echo "::warning::The popup optimizer did not run; it tries again next run."
+          fi
+
           # Resume only explicitly started campaign jobs after the existing sweep.
           call '/api/internal/reference-campaigns' campaigns.json 290 || exit 1
       # A saved owner-requested crawl chains bounded batches itself. This

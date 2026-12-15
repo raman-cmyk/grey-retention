@@ -273,3 +273,112 @@ describe('one line per store and the built-in rules (POP-AUTO-102)', () => {
     expect(document.cookie).toContain('gros_subscribed=1')
   })
 })
+
+describe('a running test (POP-AUTO-103)', () => {
+  const testId = '00000000-0000-4000-8000-0000000000aa'
+  const withTest = () => ({
+    ok: true,
+    json: async () => ({
+      document: '<p>A</p>',
+      display: {
+        ...defaultDisplay,
+        delaySeconds: 0,
+        mode: 'manual',
+        teaser: false
+      },
+      teaser: { label: 'Open', primary: '#123456', onPrimary: '#ffffff' },
+      test: {
+        id: testId,
+        b: {
+          document: '<p>B</p>',
+          display: {
+            ...defaultDisplay,
+            delaySeconds: 0,
+            mode: 'manual',
+            teaser: false
+          },
+          teaser: { label: 'Open B', primary: '#123456', onPrimary: '#ffffff' }
+        }
+      }
+    })
+  })
+  const run = async (arm: 'a' | 'b') => {
+    localStorage.setItem(
+      `gros-popup:${id}`,
+      JSON.stringify({ test: { id: testId, arm } })
+    )
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(withTest())
+      .mockResolvedValue({ ok: true, json: async () => ({}) })
+    vi.stubGlobal('fetch', fetch)
+    new Function(popupLoader)()
+    await vi.advanceTimersByTimeAsync(10)
+    const frame = document.querySelector('iframe')!
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: frame.contentWindow,
+        data: { gros: 'popup', v: 1, type: 'ready' }
+      })
+    )
+    return { frame, fetch }
+  }
+  const bodies = (fetch: ReturnType<typeof vi.fn>) =>
+    fetch.mock.calls.slice(1).map((c) => JSON.parse(c[1].body))
+  it('keeps each visitor in one arm, counts them when they may see it, and shows arm b its document', async () => {
+    const { frame, fetch } = await run('b')
+    expect(frame.srcdoc).toBe('<p>B</p>')
+    // Exposed on arrival (before timing or the teaser), then the plain view.
+    const [exposure, view] = bodies(fetch)
+    expect(exposure).toMatchObject({
+      kind: 'exposure',
+      test: testId,
+      arm: 'b'
+    })
+    expect(exposure.visitor).toMatch(/^[a-f0-9]{32}$/)
+    expect(view).toEqual({ kind: 'view', visitor: exposure.visitor })
+    const kept = JSON.parse(localStorage.getItem(`gros-popup:${id}`)!)
+    expect(kept.test).toEqual({ id: testId, arm: 'b', exposed: true })
+    expect(kept.visitor).toBe(exposure.visitor)
+  })
+  it('shows arm a the live popup', async () => {
+    const { frame, fetch } = await run('a')
+    expect(frame.srcdoc).toBe('<p>A</p>')
+    expect(bodies(fetch)[0]).toMatchObject({ kind: 'exposure', arm: 'a' })
+  })
+  it('counts a visitor once per test, and never one who cannot see it here', async () => {
+    localStorage.setItem(
+      `gros-popup:${id}`,
+      JSON.stringify({ test: { id: testId, arm: 'a', exposed: true } })
+    )
+    const again = vi
+      .fn()
+      .mockResolvedValueOnce(withTest())
+      .mockResolvedValue({ ok: true, json: async () => ({}) })
+    vi.stubGlobal('fetch', again)
+    new Function(popupLoader)()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(bodies(again).some((b) => b.kind === 'exposure')).toBe(false)
+    // A visitor who already signed up is not counted.
+    localStorage.clear()
+    document.cookie = 'gros_subscribed=1; path=/'
+    const known = vi
+      .fn()
+      .mockResolvedValueOnce(withTest())
+      .mockResolvedValue({ ok: true, json: async () => ({}) })
+    vi.stubGlobal('fetch', known)
+    delete (window as unknown as Record<string, unknown>)[`__grosPopup_${id}`]
+    new Function(popupLoader)()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(known).toHaveBeenCalledTimes(1)
+    document.cookie = 'gros_subscribed=; path=/; max-age=0'
+  })
+  it('puts a new visitor in an arm and remembers it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(withTest()))
+    new Function(popupLoader)()
+    await vi.advanceTimersByTimeAsync(10)
+    const kept = JSON.parse(localStorage.getItem(`gros-popup:${id}`)!).test
+    expect(kept.id).toBe(testId)
+    expect(['a', 'b']).toContain(kept.arm)
+  })
+})

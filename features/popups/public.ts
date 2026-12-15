@@ -1,5 +1,5 @@
 import 'server-only'
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import type { PopupList, Question } from './content'
@@ -47,6 +47,17 @@ type Payload = {
   questions?: Question[]
 }
 
+/** A running test's challenger (POP-AUTO-103): what arm b sees. */
+type Challenger = {
+  markup: string
+  styles: string
+  display: Record<string, unknown>
+  teaserLabel?: string
+  primary?: string
+  onPrimary?: string
+}
+type RunningTest = { id: string; challenger: Challenger } | null
+
 async function published(db: Rpc, id: string) {
   const { data, error } = await db.rpc('popup_public_config', { public_id: id })
   if (error) throw new Error(error.code ?? 'config')
@@ -56,8 +67,35 @@ async function published(db: Rpc, id: string) {
       popup: string
       revision: number
       payload: Payload
+      test?: RunningTest
     } | null) ?? null
   )
+}
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The storefront's view of a running test: its id and arm b's document,
+ * display rules and teaser. Nothing else of the test (no counts, no change).
+ */
+export function testForStorefront(p: Payload, test: RunningTest | undefined) {
+  if (!test || !uuidPattern.test(test.id)) return null
+  const c = test.challenger
+  if (!c || typeof c.markup !== 'string' || typeof c.styles !== 'string')
+    return null
+  return {
+    id: test.id,
+    b: {
+      document: popupDocument(c.markup, c.styles),
+      display: c.display ?? p.display,
+      teaser: {
+        label: c.teaserLabel ?? p.teaserLabel,
+        primary: c.primary ?? p.primary,
+        onPrimary: c.onPrimary ?? p.onPrimary
+      }
+    }
+  }
 }
 
 const allowed = (payload: Payload, origin: string | null): origin is string =>
@@ -92,7 +130,8 @@ export async function popupConfig(
           label: p.teaserLabel,
           primary: p.primary,
           onPrimary: p.onPrimary
-        }
+        },
+        test: testForStorefront(p, found.test)
       }
     }
   } catch (e) {
@@ -127,6 +166,7 @@ export async function popupStoreConfig(
       publicId: string
       revision: number
       payload: Payload
+      test?: RunningTest
     } | null
     if (
       !found ||
@@ -148,7 +188,8 @@ export async function popupStoreConfig(
           label: p.teaserLabel,
           primary: p.primary,
           onPrimary: p.onPrimary
-        }
+        },
+        test: testForStorefront(p, found.test)
       }
     }
   } catch (e) {
@@ -159,28 +200,94 @@ export async function popupStoreConfig(
   }
 }
 
-const eventBody = z.object({
-  kind: z.literal('view'),
-  visitor: z.string().regex(/^[a-f0-9]{32}$/)
-})
+/** The visitor's arm of a running test (POP-AUTO-103), when there is one. */
+const testArm = {
+  test: z.uuid().optional(),
+  arm: z.enum(['a', 'b']).optional()
+}
 
-/** POST events: one view per visitor per day. */
+const eventBody = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('view'),
+    visitor: z.string().regex(/^[a-f0-9]{32}$/),
+    ...testArm
+  }),
+  // POP-AUTO-103: the visitor is in a running test's arm and may see the
+  // popup on this page (before timing or the teaser decide when it opens).
+  z.object({
+    kind: z.literal('exposure'),
+    visitor: z.string().regex(/^[a-f0-9]{32}$/),
+    test: z.uuid(),
+    arm: z.enum(['a', 'b'])
+  })
+])
+
+const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex')
+
+/**
+ * The key for connection hashes: derived from a server secret that is
+ * already set (the cron secret, else the service key), so a stored hash
+ * cannot be turned back into an address by trying every address. Local
+ * fake runs without secrets use a fixed development key.
+ */
+export function visitorKey(
+  env: Partial<Record<string, string | undefined>> = process.env
+) {
+  const secret =
+    env.POPUP_VISITOR_SECRET ||
+    env.CRON_SECRET ||
+    env.SUPABASE_SERVICE_ROLE_KEY ||
+    'gros-popup-local-development'
+  return createHash('sha256')
+    .update(`gros-popup-visitor:${secret}`, 'utf8')
+    .digest()
+}
+
+/**
+ * A day-salted HMAC of the connection (never stored as an address; the
+ * database clears it after a day).
+ */
+export const connection = (ip: string, now: Date, key = visitorKey()) =>
+  createHmac('sha256', key)
+    .update(`${now.toISOString().slice(0, 10)}:${ip}`, 'utf8')
+    .digest('hex')
+
+/**
+ * POST events: one view per visitor per day, and a running test's exposure
+ * once per visitor. A connection that sends too many is not counted.
+ */
 export async function popupEvent(
   db: Rpc,
   id: string,
   origin: string | null,
   body: unknown,
+  ip = '',
   now = new Date()
 ): Promise<Answer> {
   if (!publicId.test(id) || !origin) return notFound
   const parsed = eventBody.safeParse(body)
   if (!parsed.success)
     return { status: 400, body: { error: 'Bad request' }, origin }
+  const ipHash = connection(ip, now)
+  if (parsed.data.kind === 'exposure') {
+    const { data, error } = await db.rpc('record_popup_test_event', {
+      public_id: id,
+      test: parsed.data.test,
+      arm: parsed.data.arm,
+      kind: 'exposure',
+      visitor: parsed.data.visitor,
+      origin,
+      ip_hash: ipHash
+    })
+    if (error) return { status: 503, body: { error: 'Unavailable' }, origin }
+    return { status: 202, body: { ok: true, counted: data === true }, origin }
+  }
   const { data, error } = await db.rpc('record_popup_event', {
     public_id: id,
     kind: 'view',
     dedupe: `view:${parsed.data.visitor}:${now.toISOString().slice(0, 10)}`,
-    origin
+    origin,
+    ip_hash: ipHash
   })
   if (error) return { status: 503, body: { error: 'Unavailable' }, origin }
   return data === false
@@ -208,7 +315,13 @@ const signupBody = z.object({
       })
     )
     .max(4)
-    .default([])
+    .default([]),
+  ...testArm,
+  /** The embed's visitor id, sent with a test's arm. */
+  visitor: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .optional()
 })
 
 /**
@@ -227,8 +340,6 @@ export function keptAnswers(
   }
   return out
 }
-
-const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex')
 
 /**
  * POST signup: GROS keeps the sign-up once (per submission and per email
@@ -307,7 +418,7 @@ export async function popupSignup(
     consent_text: p.consentText,
     sms_consent_text: s.phone ? p.smsConsentText : null,
     origin,
-    ip_hash: sha(`gros-popup:${now.toISOString().slice(0, 10)}:${ip}`),
+    ip_hash: connection(ip, now),
     answers
   })
   if (error) {
@@ -359,6 +470,19 @@ export async function popupSignup(
       state: outcome.state,
       detail: outcome.detail
     })
+    // A new sign-up counts once in its test arm (POP-AUTO-103), only for
+    // a visitor exposed in that arm (checked in the database).
+    if (s.test && s.arm && s.visitor)
+      await db.rpc('record_popup_test_event', {
+        public_id: id,
+        test: s.test,
+        arm: s.arm,
+        kind: 'signup',
+        visitor: s.visitor,
+        origin,
+        ip_hash: connection(ip, now),
+        signup: saved.id
+      })
     if (outcome.state === 'requested') state = 'requested'
   } else if (saved.state === 'requested') state = 'duplicate'
   return {

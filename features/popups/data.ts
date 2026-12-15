@@ -584,3 +584,147 @@ export async function readPhotoChecks(
   }
   return { done, waiting }
 }
+
+/** POP-AUTO-103: a popup's tests, as the owner sees them. */
+export type PopupTests = {
+  running: {
+    area: string
+    summary: string
+    startedAt: string
+    viewsA: number
+    viewsB: number
+  } | null
+  history: {
+    area: string
+    status: 'won' | 'lost' | 'stopped'
+    summary: string
+    lift: number | null
+    reason: string
+    endedAt: string
+    /** The final counts the database kept (visitors and sign-ups per arm). */
+    viewsA: number
+    signupsA: number
+    viewsB: number
+    signupsB: number
+  }[]
+  lifts: number[]
+}
+
+/** Every popup's running test and finished tests (members; never throws). */
+export async function readPopupTests(
+  db: Db,
+  tenantId: string
+): Promise<Map<string, PopupTests>> {
+  const { data, error } = await untyped(db).rpc('brand_popup_tests', {
+    t: tenantId
+  })
+  const out = new Map<string, PopupTests>()
+  if (error || !data || typeof data !== 'object') {
+    if (error) logger.warn('popups.tests_unavailable', { code: error.code })
+    return out
+  }
+  for (const [id, raw] of Object.entries(data as Record<string, unknown>)) {
+    const r = (raw ?? {}) as Record<string, unknown>
+    const running = r.running as Record<string, unknown> | null
+    out.set(id, {
+      running: running
+        ? {
+            area: String(running.area),
+            summary: String(running.summary ?? ''),
+            startedAt: String(running.startedAt),
+            viewsA: Number(running.viewsA ?? 0),
+            viewsB: Number(running.viewsB ?? 0)
+          }
+        : null,
+      history: (Array.isArray(r.history) ? r.history : []).map((h) => {
+        const x = h as Record<string, unknown>
+        return {
+          area: String(x.area),
+          status: x.status as 'won' | 'lost' | 'stopped',
+          summary: String(x.summary ?? ''),
+          lift: x.lift == null ? null : Number(x.lift),
+          reason: String(x.reason ?? ''),
+          endedAt: String(x.endedAt ?? ''),
+          viewsA: Number(x.viewsA ?? 0),
+          signupsA: Number(x.signupsA ?? 0),
+          viewsB: Number(x.viewsB ?? 0),
+          signupsB: Number(x.signupsB ?? 0)
+        }
+      }),
+      lifts: (Array.isArray(r.lifts) ? r.lifts : [])
+        .map(Number)
+        .filter(Number.isFinite)
+    })
+  }
+  return out
+}
+
+/**
+ * POP-AUTO-103/104: the scheduled workers' reads. The popup tables are
+ * closed to the service role (20260914090137), so the optimizer and the
+ * monitor read through service-only database functions.
+ */
+export type WorkerPopupRow = {
+  id: string
+  tenant_id: string
+  name: string
+  status: string
+  revision: number
+  published_revision: number | null
+  published_at: string | null
+  content: unknown
+  published_payload: Record<string, unknown> | null
+  template_id: string
+  template_version: number
+}
+
+export type WorkerPopup = {
+  popup: WorkerPopupRow
+  version: TemplateVersion | null
+  /** Test areas resting after GROS could not make a usable change. */
+  resting: Record<string, string>
+}
+
+/** Live popups of active stores, by id after `after` (a cursor). Throws. */
+export async function listLivePopups(
+  db: Db,
+  after: string | null,
+  max = 50
+): Promise<{ id: string; tenant: string }[]> {
+  const { data, error } = await untyped(db).rpc('popup_worker_live', {
+    after,
+    max
+  })
+  if (error) throw new Error(error.message ?? 'live popups')
+  return (Array.isArray(data) ? data : []).map((r) => ({
+    id: String((r as { id: unknown }).id),
+    tenant: String((r as { tenant: unknown }).tenant)
+  }))
+}
+
+/** One popup with its template version; null when it does not exist. Throws. */
+export async function readWorkerPopup(
+  db: Db,
+  tenantId: string,
+  popupId: string
+): Promise<WorkerPopup | null> {
+  const { data, error } = await untyped(db).rpc('popup_worker_read', {
+    t: tenantId,
+    popup: popupId
+  })
+  if (error) throw new Error(error.message ?? 'popup')
+  if (!data || typeof data !== 'object') return null
+  const r = data as { popup?: unknown; version?: unknown; resting?: unknown }
+  if (!r.popup || typeof r.popup !== 'object') return null
+  return {
+    popup: r.popup as WorkerPopupRow,
+    version:
+      r.version && typeof r.version === 'object'
+        ? toVersion(r.version as Row)
+        : null,
+    resting:
+      r.resting && typeof r.resting === 'object'
+        ? (r.resting as Record<string, string>)
+        : {}
+  }
+}

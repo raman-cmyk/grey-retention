@@ -23,6 +23,10 @@ export type PopupRow = {
   counts: string
   /** The popup's own picture, when the page has it. */
   preview?: string
+  /** POP-AUTO-103: "Testing now: Headline, 40% done". */
+  testing?: string
+  /** POP-AUTO-103: "+12% since launch". */
+  lift?: string
 }
 
 export type GalleryItem = {
@@ -185,9 +189,17 @@ export function PopupsScreen({
                             <b>{n.signups}</b> sign-ups
                           </span>
                           <span>
-                            <b>{n.rate}</b> rate
+                            <b>{n.rate}</b> sign-up rate
                           </span>
+                          {p.lift ? (
+                            <span>
+                              <b>{p.lift}</b>
+                            </span>
+                          ) : null}
                         </div>
+                      ) : null}
+                      {p.testing ? (
+                        <p className={styles.testing}>{p.testing}</p>
                       ) : null}
                     </div>
                   </Link>

@@ -17,6 +17,20 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'popup-challenger': guide(
+    'When the scheduled popup optimizer starts a headline or button test on a live popup (POP-AUTO-103).',
+    [
+      'The test area (headline or button) and the current words',
+      'The popup’s offer label, or none',
+      'Words already tried in earlier tests',
+      'Brand book and learned rules'
+    ],
+    'One alternative for the area’s own fields, tested on half of the visitors against the live words.',
+    'Runs through the versioned agent runtime and the budget ledger with the service client. Code (`changeAllowed`) accepts only the area’s fields, rejects any other percent, money or “free” wording, and checks the popup’s text limits; the offer, list, consent and template are never sent for change. Without a real AI provider the test area is skipped.',
+    'features/popups/challenger.ts',
+    'features/popups/optimizer.ts',
+    'features/popups/optimizer-ai.ts'
+  ),
   'popup-optimization-preview': guide(
     'When the owner creates an alternative in popup Optimization.',
     [

@@ -267,6 +267,27 @@
   font-weight: 600;
   color: var(--forest);
 }
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.history h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.history ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lift {
+  font-weight: 600;
+  color: var(--forest);
+}
 .pickList {
   display: flex;
   flex-direction: column;
