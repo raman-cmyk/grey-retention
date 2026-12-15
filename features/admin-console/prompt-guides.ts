@@ -65,13 +65,28 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/popups/edit-agent.ts',
     'features/popups/edit-action.ts'
   ),
+  'popup-photo-ranker': guide(
+    'Once when the owner chooses a popup style (“Use this”), after the popup’s top candidate photos were checked on the spot, when two or more are clean and a vision model is set up (POP-IMG-101).',
+    [
+      'Up to five clean candidate photos (256-pixel copies)',
+      'The picture slot in words (a tall side picture, or a square one)',
+      'Brand name, brand colours and the best seller’s name'
+    ],
+    'An order of the photos, best first, and one short reason.',
+    'Runs through the versioned agent runtime and the budget ledger with the server’s own client, capped at 6 seconds. Code accepts only numbers of photos it sent, each once; without a real vision model, or on any failure, the deterministic ranking stands (checked clean first, the slot’s shape, a clear subject, the crop, best sellers, a photo no other popup shows). Never sees an unchecked or known-bad photo.',
+    'features/popups/photo-rank.ts',
+    'features/popups/photo-now.ts',
+    'features/popups/photo-pick.ts',
+    'features/popups/actions.ts'
+  ),
   'photo-check': guide(
     'Once for each new brand photo (catalog pictures, every photo of each product’s own gallery, and website photos), by the photo-check route the scheduled jobs call after each sweep. PHOTO-TAG-002: photos checked before the design details existed get one more look with the time left over; their popup answers stay in use meanwhile.',
     ['One brand photo (the picture only)'],
     'Text present and coverage, photo type, badges/arrows, watermark and a focal point for popups; for emails also the finer kind, people, plain background, crop safety and one line on what it shows. Code adds the picture’s width and height. Stored once per photo in brand_photo_checks, the one photo check popups and emails share.',
-    'The picture is data. The model and thinking level are the AI page’s choice for the photo tagger (Design models; Gemini 3.5 Flash-Lite by default), through the versioned agent runtime and budget ledger. The email designer never crops a photo with words on it, or one that has not had its design look yet. Without a vision model, production checks nothing (photos wait unused); only tests and local runs on fake providers use the sample rule, whose answers production never uses and a real model checks again. Code decides which photos a popup may use: only checked photos with no text, lifestyle first, then product, else none.',
+    'The picture is data. The model and thinking level are the AI page’s choice for the photo tagger (Design models; Gemini 3.5 Flash-Lite by default), through the versioned agent runtime and budget ledger. The email designer never crops a photo with words on it, or one that has not had its design look yet. Without a vision model, production checks nothing (photos wait unused); only tests and local runs on fake providers use the sample rule, whose answers production never uses and a real model checks again. Code decides which photos a popup may use: checked photos with no text first; POP-IMG-101: until one is checked, a product’s main catalog image or a website lifestyle photo is used as a safe fallback, shown whole and marked unchecked, never a photo known to have words. The popup’s top candidates are also checked on the spot when the owner chooses a style or opens its Ready screen (same leases and tries).',
     'features/popups/photo-check.ts',
     'features/popups/photo-check-worker.ts',
+    'features/popups/photo-now.ts',
     'features/popups/brand-values.ts',
     'features/photo-tags/galleries.ts',
     'features/photo-tags/store.ts'

@@ -238,7 +238,8 @@ export const popupRuntime = `(function () {
   var gameLayout = root.querySelector('[data-gros-section="game"] .gros-tpl');
   // Without a game there are no cards to shrink: the last step tightens the
   // spacing and answer buttons (still at least 40 px tall) instead.
-  var fitLevels = gameLayout ? ['gros-fit-clamp', 'gros-fit-media', 'gros-fit-text'] : ['gros-fit-clamp', 'gros-fit-media', 'gros-fit-text', 'gros-fit-tight'];
+  // POP-IMG-101: the picture shrinks (phones) only after the words and spacing are tightened, and goes only last.
+  var fitLevels = gameLayout ? ['gros-fit-clamp', 'gros-fit-media', 'gros-fit-text', 'gros-fit-nomedia'] : ['gros-fit-clamp', 'gros-fit-text', 'gros-fit-tight', 'gros-fit-media', 'gros-fit-nomedia'];
   function overflowing() { return dialog.scrollHeight > dialog.clientHeight + 1; }
   function fit() {
     if (!dialog) return;

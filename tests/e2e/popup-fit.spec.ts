@@ -402,3 +402,77 @@ for (const size of sizes.filter((s) => s.name !== 'editor desktop preview')) {
       expect(heard).toBe(0)
     })
 }
+
+// POP-IMG-101: phones keep the popup's photo as a short strip above the
+// words (cropped around its subject); it is dropped only when the popup
+// still cannot fit after the words and spacing were tightened.
+test('POP-IMG-101 a phone shows the photo as a strip above the sign-up form', async ({
+  page
+}) => {
+  const simple = compileTemplate({
+    html: '<p>{{gros:body}}</p>',
+    css: ''
+  }).compiled
+  const withPhoto = generateContent(simple, {
+    brandName: 'Sample Store',
+    domain: 'store.example.com',
+    logo: 'https://cdn.example.com/logo.png',
+    colors: ['#2f5d46'],
+    fonts: [],
+    photos: [
+      {
+        url: 'https://cdn.example.com/photo.jpg',
+        kind: 'lifestyle',
+        source: 'site',
+        check: {
+          hasText: false,
+          textCoverage: 0,
+          type: 'lifestyle',
+          hasBadgesOrArrows: false,
+          hasWatermark: false,
+          focalX: 0.5,
+          focalY: 0.3
+        }
+      }
+    ],
+    codes: [],
+    maxDiscountPercent: null,
+    lists: []
+  }).content
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.route('https://cdn.example.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: route.request().url().endsWith('logo.png')
+        ? picture(320, 80)
+        : picture(600, 800)
+    })
+  )
+  const built = buildPopup(simple, withPhoto, {
+    brandName: 'Sample Store',
+    mode: 'live'
+  })
+  await page.setContent(built.document)
+  await page.evaluate(() => document.fonts.ready)
+  const report = await page.evaluate(() => {
+    const media = document.querySelector<HTMLElement>('.gros-media')
+    const dialog = document.querySelector<HTMLElement>('.gros-dialog')!
+    const email = document.querySelector<HTMLElement>('#gros-email')!
+    const m = media?.getBoundingClientRect()
+    const e = email.getBoundingClientRect()
+    return {
+      shown: !!media && getComputedStyle(media).display !== 'none',
+      height: m ? Math.round(m.height) : 0,
+      above: m ? m.bottom <= e.top + 1 : false,
+      scrolls: dialog.scrollHeight > dialog.clientHeight + 1,
+      emailInside: e.bottom <= window.innerHeight + 1
+    }
+  })
+  expect(report.shown, 'the photo is shown on a phone').toBe(true)
+  expect(report.height).toBeGreaterThanOrEqual(60)
+  expect(report.height).toBeLessThanOrEqual(140)
+  expect(report.above, 'the strip sits above the form').toBe(true)
+  expect(report.scrolls).toBe(false)
+  expect(report.emailInside).toBe(true)
+})

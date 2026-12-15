@@ -62,6 +62,7 @@ vi.mock('./store-embed', () => ({
   readStoreEmbed: vi.fn(async () => null)
 }))
 import {
+  choosePopupPhoto,
   goLivePopup,
   makeWelcomeEmail,
   publishBrandPopup,
@@ -572,5 +573,98 @@ describe('native Klaviyo forms are off unless the server turns them on', () => {
     await go()
     expect(mocks.push).toHaveBeenCalled()
     vi.unstubAllEnvs()
+  })
+})
+
+describe('Change photo on the Ready screen (POP-IMG-101)', () => {
+  const a = 'https://cdn.example.com/a.jpg'
+  const bad = 'https://cdn.example.com/bad.jpg'
+  const cleanCheck = {
+    hasText: false,
+    textCoverage: 0,
+    type: 'lifestyle' as const,
+    hasBadgesOrArrows: false,
+    hasWatermark: false,
+    focalX: 0.2,
+    focalY: 0.6
+  }
+  beforeEach(() => {
+    mocks.brand.mockResolvedValue({
+      ...brand(),
+      photos: [
+        { url: a, kind: 'lifestyle', source: 'site', check: cleanCheck },
+        {
+          url: bad,
+          kind: 'product',
+          source: 'catalog',
+          check: { ...cleanCheck, hasText: true, textCoverage: 0.4 }
+        }
+      ]
+    })
+    mocks.rpc.mockResolvedValue({ data: 4, error: null })
+  })
+  const saved = () =>
+    mocks.rpc.mock.calls.find((c) => c[0] === 'save_brand_popup')?.[1] as
+      | {
+          expected: number
+          content: {
+            values: { image: string }
+            sources: { image: string }
+            imageFocus?: unknown
+            imageUnchecked?: unknown
+          }
+        }
+      | undefined
+
+  it('saves a clean library photo with one tap, as the owner’s own choice', async () => {
+    expect(
+      await choosePopupPhoto({ id: popupId, expected: 3, url: a })
+    ).toEqual({ message: 'Photo changed.' })
+    expect(saved()).toMatchObject({
+      expected: 3,
+      content: {
+        values: { image: a },
+        sources: { image: 'owner' },
+        imageFocus: { url: a, x: 20, y: 60 }
+      }
+    })
+    expect(saved()!.content.imageUnchecked).toBeUndefined()
+  })
+
+  it('takes a pasted public link, and never a library photo with words', async () => {
+    const link = 'https://images.example.com/summer.jpg'
+    await choosePopupPhoto({ id: popupId, expected: 3, url: link })
+    expect(saved()!.content.values.image).toBe(link)
+    mocks.rpc.mockClear()
+    expect(
+      (await choosePopupPhoto({ id: popupId, expected: 3, url: bad })).error
+    ).toMatch(/words or badges/)
+    expect(
+      (
+        await choosePopupPhoto({
+          id: popupId,
+          expected: 3,
+          url: 'http://insecure.example.com/x.jpg'
+        })
+      ).error
+    ).toMatch(/https/)
+    expect(saved()).toBeUndefined()
+  })
+
+  it('refuses a stale page and staff', async () => {
+    expect(
+      (await choosePopupPhoto({ id: popupId, expected: 2, url: a })).error
+    ).toMatch(/changed since you opened it/)
+    mocks.context.mockResolvedValue({
+      kind: 'client',
+      tenantId,
+      tenantRole: 'staff',
+      tenantName: 'Sample Store',
+      timezone: 'UTC'
+    })
+    expect(
+      (await choosePopupPhoto({ id: popupId, expected: 3, url: a })).error
+    ).toMatch(/owner or an admin/)
+    expect(saved()).toBeUndefined()
   })
 })

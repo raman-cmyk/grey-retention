@@ -4,12 +4,14 @@ const mocks = vi.hoisted(() => ({
   codes: vi.fn(),
   compiled: null as unknown,
   tables: {} as Record<string, Record<string, unknown>[]>,
-  readFails: false
+  readFails: false,
+  photos: vi.fn()
 }))
 // The workers' reads (service-only database functions), from fake tables.
 vi.mock('./data', async (original) => ({
   ...(await original<typeof import('./data')>()),
   approvedCodesOrNull: mocks.codes,
+  readPhotoCandidates: mocks.photos,
   listLivePopups: async (_db: unknown, after: string | null) =>
     after
       ? []
@@ -518,5 +520,139 @@ describe('the monitor run', () => {
         'welcome_off'
       ])
     })
+  })
+})
+
+describe('a live popup’s photo found to have words (POP-IMG-101)', () => {
+  const a = 'https://cdn.example.com/a.jpg'
+  const b = 'https://cdn.example.com/b.jpg'
+  const words = {
+    hasText: true,
+    textCoverage: 0.3,
+    type: 'infographic' as const,
+    hasBadgesOrArrows: true,
+    hasWatermark: false,
+    focalX: 0.5,
+    focalY: 0.5
+  }
+  const fallbackContent = {
+    ...content,
+    values: { ...content.values, image: a },
+    sources: { ...content.sources, image: 'photo_library' },
+    imageUnchecked: { url: a }
+  }
+  const showing = (extra: Row = {}) =>
+    livePopup({
+      content: fallbackContent,
+      published_payload: {
+        ...livePopup().published_payload,
+        markup: `<div class="gros-root"><img src="${a}"></div>`
+      },
+      ...extra
+    })
+  const library = () =>
+    mocks.photos.mockResolvedValue([
+      { url: a, kind: 'product', source: 'catalog', check: words },
+      { url: b, kind: 'product', source: 'catalog' }
+    ])
+
+  it('puts the next photo live in its place, changing only the picture, then goes on with the other checks', async () => {
+    library()
+    const { db, rpc } = fakeDb(
+      { brand_popups: [showing()], popup_tests: [] },
+      signalsOf()
+    )
+    const result = await runPopupMonitor(db, {
+      deadline: Date.now() + 10_000,
+      now
+    })
+    const call = rpc.mock.calls.find((c) => c[0] === 'swap_popup_photo')!
+    const args = call[1] as unknown as {
+      expected: number
+      content: { values: { image: string }; imageUnchecked: unknown }
+      payload: { markup: string; reward: { code: string } }
+    }
+    expect(args.expected).toBe(5)
+    expect(args.content.values.image).toBe(b)
+    expect(args.content.imageUnchecked).toEqual({ url: b })
+    expect(args.payload.markup).toContain(b)
+    expect(args.payload.reward.code).toBe('WELCOME20')
+    expect(result.actions).toBeGreaterThanOrEqual(1)
+    // The same run still checks the popup's signals.
+    expect(rpc).toHaveBeenCalledWith(
+      'popup_monitor_signals',
+      expect.objectContaining({ popup: popupId })
+    )
+  })
+
+  it('with the owner’s unsaved edits, swaps what visitors see from the live version', async () => {
+    library()
+    const { db, rpc } = fakeDb(
+      {
+        brand_popups: [
+          showing({
+            revision: 6,
+            content: {
+              ...content,
+              values: { ...content.values, heading: 'My edits' }
+            }
+          })
+        ],
+        popup_tests: []
+      },
+      signalsOf(),
+      {
+        popup_worker_revision: { content: fallbackContent, templateVersion: 1 }
+      }
+    )
+    await runPopupMonitor(db, { deadline: Date.now() + 10_000, now })
+    expect(rpc).toHaveBeenCalledWith('popup_worker_revision', {
+      t: tenant,
+      popup: popupId,
+      revision: 5
+    })
+    const call = rpc.mock.calls.find((c) => c[0] === 'swap_popup_photo')!
+    expect(call[1]).toMatchObject({
+      expected: 5,
+      content: { values: { image: b, heading: content.values.heading } }
+    })
+  })
+
+  it('never swaps the owner’s own photo: tells him instead', async () => {
+    library()
+    const own = {
+      ...fallbackContent,
+      sources: { ...fallbackContent.sources, image: 'owner' }
+    }
+    const { db, rpc } = fakeDb(
+      { brand_popups: [showing({ content: own })], popup_tests: [] },
+      signalsOf()
+    )
+    await runPopupMonitor(db, { deadline: Date.now() + 10_000, now })
+    expect(rpc.mock.calls.some((x) => x[0] === 'swap_popup_photo')).toBe(false)
+    expect(rpc).toHaveBeenCalledWith(
+      'raise_popup_alert',
+      expect.objectContaining({ alert_kind: 'photo_text' })
+    )
+  })
+
+  it('leaves a fallback still waiting for its check alone', async () => {
+    mocks.photos.mockResolvedValue([
+      { url: a, kind: 'product', source: 'catalog' },
+      { url: b, kind: 'product', source: 'catalog' }
+    ])
+    const { db, rpc } = fakeDb(
+      { brand_popups: [showing()], popup_tests: [] },
+      signalsOf()
+    )
+    await runPopupMonitor(db, { deadline: Date.now() + 10_000, now })
+    expect(rpc.mock.calls.some((x) => x[0] === 'swap_popup_photo')).toBe(false)
+    expect(
+      rpc.mock.calls.some(
+        (x) =>
+          x[0] === 'raise_popup_alert' &&
+          (x[1] as Row).alert_kind === 'photo_text'
+      )
+    ).toBe(false)
   })
 })

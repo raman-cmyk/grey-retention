@@ -1,4 +1,5 @@
 import 'server-only'
+import { imageSlotOf } from './photo-pick'
 import { headers } from 'next/headers'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
@@ -291,7 +292,8 @@ export async function popupEditorPage(
     ['owner', 'admin'].includes(context.tenantRole)
       ? prefillPhoto(
           prefillPrivacy(found.popup.content, inputs.privacyUrl),
-          inputs.photos
+          inputs.photos,
+          imageSlotOf(found.version.compiled)
         )
       : found.popup.content
   const prefilledPrivacy = nextContent !== found.popup.content

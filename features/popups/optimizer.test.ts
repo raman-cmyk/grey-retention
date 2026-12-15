@@ -325,6 +325,35 @@ describe('the self-optimizing loop (POP-AUTO-103)', () => {
     ).not.toMatch(/Check your inbox/)
   })
 
+  it('POP-IMG-101: never tests away a photo the owner picked', async () => {
+    const write = vi.fn(async () => ({ heading: 'Get 50% off now' }))
+    const { db, rpc } = fakeDb({
+      popup_tests: [],
+      brand_popups: [
+        popupRow({
+          content: {
+            ...content,
+            sources: { ...content.sources, image: 'owner' }
+          }
+        })
+      ],
+      tenants: [{ id: tenant }]
+    })
+    await runPopupOptimizer(db, { deadline: Date.now() + 10_000, now, write })
+    expect(
+      rpc.mock.calls.some(
+        (c) =>
+          c[0] === 'start_popup_test' &&
+          (c[1] as { area: string }).area === 'photo'
+      )
+    ).toBe(false)
+    // The next area that can run instead (timing).
+    expect(rpc).toHaveBeenCalledWith(
+      'start_popup_test',
+      expect.objectContaining({ area: 'timing' })
+    )
+  })
+
   it('does not ask the AI again for a resting area', async () => {
     mocks.resting = { headline: '2026-12-21T00:00:00Z' }
     const write = vi.fn(async () => ({ heading: 'Flip 3 cards, get 20% off' }))

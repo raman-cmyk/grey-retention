@@ -21,7 +21,8 @@ import {
   type WorkerPopup
 } from './data'
 import { decide, nextAreas, type Counts, type TestArea } from './experiment'
-import { cleanPhotos } from './photo-check'
+import { cleanPhoto, cleanPhotos } from './photo-check'
+import { imageSlotOf, rankPopupPhotos } from './photo-pick'
 import { popupKind } from './autosetup'
 import type { Db } from './lists'
 
@@ -306,7 +307,12 @@ async function startOne(
     await tenantContext(db, popup.tenant_id),
     { lists: false, privacy: false }
   )
-  const clean = cleanPhotos(brand.photos)
+  // POP-IMG-101: photo tests try the best-ranked clean photos for this
+  // style's picture first (checked clean only, never a fallback).
+  const clean = rankPopupPhotos(
+    brand.photos,
+    imageSlotOf(version.compiled)
+  ).filter((p) => !!p.check && cleanPhoto(p.check))
   const cleanUrls = new Set(clean.map((p) => p.url))
   const tried = tests.flatMap((h) =>
     Object.values(((h.change ?? {}) as Change).values ?? {}).filter(
@@ -319,7 +325,11 @@ async function startOne(
     if (resting[area]) continue
     let change: Change | null = null
     let fromAi = false
-    if (area === 'photo') change = photoChange(content, clean)
+    if (area === 'photo')
+      change = photoChange(
+        content,
+        clean.filter((p) => !tried.includes(p.url))
+      )
     else if (area === 'timing') change = timingChange(content)
     else if (area === 'teaser') change = teaserChange(content)
     else if (write) {

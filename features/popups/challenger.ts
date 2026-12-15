@@ -64,6 +64,8 @@ export function changeAllowed(
     if (typeof value !== 'string' || !value.trim()) return false
     if (value === content.values[key as SlotKey]) return false
     if (key === 'image') {
+      // POP-IMG-101: a photo the owner picked is his; GROS never tests it away.
+      if (content.sources.image === 'owner') return false
       if (!cleanPhotoUrls.has(value) || !safeImageUrl(value)) return false
     } else if (changesOffer(value, content)) return false
   }
@@ -98,7 +100,10 @@ export function applyChange(
   const sources = { ...content.sources }
   for (const [key, value] of Object.entries(change.values ?? {})) {
     values[key as SlotKey] = value as never
-    sources[key as SlotKey] = key === 'image' ? 'photo_library' : 'brand_voice'
+    // The owner's own choice keeps its source through a promotion.
+    if (content.sources[key as SlotKey] !== 'owner')
+      sources[key as SlotKey] =
+        key === 'image' ? 'photo_library' : 'brand_voice'
   }
   const next: PopupContent = {
     ...content,
@@ -113,6 +118,8 @@ export function applyChange(
     if (focus)
       next.imageFocus = { url: change.values.image, x: focus.x, y: focus.y }
     else delete next.imageFocus
+    // A tested photo is a checked clean one.
+    delete next.imageUnchecked
   }
   return next
 }
@@ -147,6 +154,8 @@ export function photoChange(
   content: PopupContent,
   photos: readonly { url: string; check?: PhotoCheck | null }[]
 ): Change | null {
+  // POP-IMG-101: a photo the owner picked is never tested away.
+  if (content.sources.image === 'owner') return null
   const next = photos.find(
     (p) =>
       cleanPhoto(p.check) &&

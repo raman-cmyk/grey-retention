@@ -27,6 +27,7 @@ import {
   samplesAllowed,
   type PhotoCheck
 } from './photo-check'
+import type { PhotoCandidate, PhotoLookDetails } from './photo-pick'
 import type { Issue } from './issues'
 import { readLists } from './lists'
 import { brandPrivacyUrl } from './privacy'
@@ -501,7 +502,11 @@ export async function readBrandInputs(
         tenantId,
         photos.map((p) => p.url)
       ),
-    { done: new Map<string, PhotoCheck>(), waiting: 0 }
+    {
+      done: new Map<string, PhotoCheck>(),
+      waiting: 0,
+      looks: new Map<string, PhotoLookDetails>()
+    }
   )
   const site = hostOf(profile?.domain ?? '')
   const privacyUrl = withPrivacy
@@ -531,8 +536,15 @@ export async function readBrandInputs(
     photos: photos.map((p) => ({
       url: p.url,
       kind: p.kind === 'product' ? 'product' : 'lifestyle',
+      source: p.source,
       alt: p.alt,
-      check: checks.done.get(p.url) ?? null
+      check: checks.done.get(p.url) ?? null,
+      look: checks.looks?.get(p.url) ?? null,
+      // The catalog lists its products best sellers first.
+      bestseller:
+        p.source === 'catalog'
+          ? photos.filter((x) => x.source === 'catalog').indexOf(p) + 1
+          : null
     })),
     photosChecking: checks.waiting,
     codes: offers.codes,
@@ -558,7 +570,12 @@ export async function readPhotoChecks(
   db: Db,
   tenantId: string,
   urls: readonly string[]
-): Promise<{ done: Map<string, PhotoCheck>; waiting: number }> {
+): Promise<{
+  done: Map<string, PhotoCheck>
+  waiting: number
+  /** POP-IMG-101: the checks' design details, for picking the right one. */
+  looks?: Map<string, PhotoLookDetails>
+}> {
   const wanted = [...new Set(urls)].filter((u) => u.length <= 2000)
   const groups: string[][] = []
   for (let i = 0; i < wanted.length; i += 40)
@@ -568,7 +585,7 @@ export async function readPhotoChecks(
       const { data, error } = await untyped(db)
         .from('brand_photo_checks')
         .select(
-          'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y'
+          'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y,kind,people,plain_background,crop_safe,width,height'
         )
         .eq('tenant_id', tenantId)
         .in('url', group)
@@ -577,6 +594,7 @@ export async function readPhotoChecks(
     })
   )
   const done = new Map<string, PhotoCheck>()
+  const looks = new Map<string, PhotoLookDetails>()
   let waiting = 0
   const samples = samplesAllowed()
   for (const row of pages.flat()) {
@@ -599,9 +617,24 @@ export async function readPhotoChecks(
       focalX: Number(row.focal_x),
       focalY: Number(row.focal_y)
     })
-    if (check.success) done.set(row.url, check.data)
+    if (check.success) {
+      done.set(row.url, check.data)
+      const n = (v: unknown) =>
+        typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
+      looks.set(row.url, {
+        kind: typeof row.kind === 'string' ? row.kind : null,
+        people: typeof row.people === 'boolean' ? row.people : null,
+        plainBackground:
+          typeof row.plain_background === 'boolean'
+            ? row.plain_background
+            : null,
+        cropSafe: typeof row.crop_safe === 'boolean' ? row.crop_safe : null,
+        width: n(row.width),
+        height: n(row.height)
+      })
+    }
   }
-  return { done, waiting }
+  return { done, waiting, looks }
 }
 
 /** POP-AUTO-103: a popup's tests, as the owner sees them. */
@@ -775,4 +808,58 @@ export async function readWorkerPopup(
         ? (r.resting as Record<string, string>)
         : {}
   }
+}
+
+/**
+ * POP-IMG-101: the pictures the store's other popups show (not archived),
+ * so a new popup can show a different one. Empty when they can't be read.
+ */
+export async function storeImages(
+  db: Db,
+  tenantId: string,
+  except?: string
+): Promise<Set<string>> {
+  const { data, error } = await untyped(db)
+    .from('brand_popups')
+    .select('id,content')
+    .eq('tenant_id', tenantId)
+    .neq('status', 'archived')
+    .limit(50)
+  if (error) return new Set()
+  return new Set(
+    ((data ?? []) as { id: string; content: unknown }[])
+      .filter((r) => r.id !== except)
+      .map(
+        (r) =>
+          (r.content as { values?: { image?: unknown } } | null)?.values?.image
+      )
+      .filter((u): u is string => typeof u === 'string' && u.length > 0)
+  )
+}
+
+/**
+ * POP-IMG-101: the photo library with each photo's check, for a worker
+ * (the server's own client, after the caller chose the workspace). Throws
+ * when the library cannot be read.
+ */
+export async function readPhotoCandidates(
+  db: Db,
+  tenantId: string
+): Promise<PhotoCandidate[]> {
+  const photos = await readPhotoLibrary(db, tenantId)
+  const checks = await readPhotoChecks(
+    db,
+    tenantId,
+    photos.map((p) => p.url)
+  )
+  const catalog = photos.filter((p) => p.source === 'catalog')
+  return photos.map((p) => ({
+    url: p.url,
+    kind: p.kind === 'product' ? 'product' : 'lifestyle',
+    source: p.source,
+    alt: p.alt,
+    check: checks.done.get(p.url) ?? null,
+    look: checks.looks?.get(p.url) ?? null,
+    bestseller: p.source === 'catalog' ? catalog.indexOf(p) + 1 : null
+  }))
 }

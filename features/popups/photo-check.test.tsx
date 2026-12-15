@@ -731,15 +731,35 @@ describe('while photos are still being checked', () => {
     check: check({ focalX: 0.3, focalY: 0.2 })
   }
 
-  it('says the photos are being checked instead of asking for a photo', () => {
-    const { content, missing } = generateContent(template, {
-      ...store([{ url: 'https://cdn.example.com/a.jpg', kind: 'lifestyle' }]),
+  it('POP-IMG-101: uses a safe unchecked photo meanwhile, shown whole, never an unchecked website product picture', () => {
+    const { content } = generateContent(template, {
+      ...store([
+        {
+          url: 'https://cdn.example.com/a.jpg',
+          kind: 'lifestyle',
+          source: 'site'
+        }
+      ]),
       photosChecking: 1
     })
-    expect(content.values.image).toBeFalsy()
-    expect(missing.find((m) => m.field === 'image')).toMatchObject({
-      label: 'A photo (your photos are still being checked)',
-      fix: { label: 'Open Brand' }
+    expect(content.values.image).toBe('https://cdn.example.com/a.jpg')
+    expect(content.imageUnchecked).toEqual({
+      url: 'https://cdn.example.com/a.jpg'
+    })
+    expect(content.imageFocus).toBeUndefined()
+    const none = generateContent(template, {
+      ...store([
+        {
+          url: 'https://cdn.example.com/p.jpg',
+          kind: 'product',
+          source: 'site'
+        }
+      ]),
+      photosChecking: 1
+    })
+    expect(none.content.values.image).toBeFalsy()
+    expect(none.missing.find((m) => m.field === 'image')).toMatchObject({
+      label: 'A photo with no words on it'
     })
   })
 

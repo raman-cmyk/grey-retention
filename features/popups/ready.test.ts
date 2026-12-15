@@ -351,3 +351,46 @@ describe('preflight and welcome email lines (POP-AUTO-102)', () => {
       expect(welcomeItem(w).state).toBe('note')
   })
 })
+
+describe('the popup’s photo on the Ready screen (POP-IMG-101)', () => {
+  const words = { ...clean, hasText: true, textCoverage: 0.3 }
+  const a = 'https://cdn.example.com/a.jpg'
+  const b = 'https://cdn.example.com/b.jpg'
+  const unchecked = (): PopupContent => ({
+    ...brandContent(),
+    values: { ...brandContent().values, image: a },
+    sources: { ...brandContent().sources, image: 'photo_library' },
+    imageUnchecked: { url: a }
+  })
+
+  it('swaps GROS’s unchecked photo once a check found words on it (saved at Go live)', () => {
+    const fill = autoFill(
+      input({
+        content: unchecked(),
+        photos: [
+          { url: a, kind: 'product', source: 'catalog', check: words },
+          { url: b, kind: 'product', source: 'catalog' }
+        ]
+      })
+    )
+    expect(fill.changed).toContain('image')
+    expect(fill.content.values.image).toBe(b)
+  })
+
+  it('gives a popup with no photo a safe one, and says when it is not checked yet', () => {
+    const bare = {
+      ...brandContent(),
+      values: { ...brandContent().values, image: '' }
+    }
+    const filled = input({
+      content: bare,
+      photos: [{ url: a, kind: 'product', source: 'catalog' }]
+    })
+    const fill = autoFill(filled)
+    expect(fill.content.values.image).toBe(a)
+    expect(fill.content.imageUnchecked).toEqual({ url: a })
+    const photo = readyChecklist(filled, fill).find((i) => i.id === 'photo')
+    expect(photo).toMatchObject({ state: 'note' })
+    expect(photo!.value).toMatch(/shown whole until GROS has checked it/)
+  })
+})
