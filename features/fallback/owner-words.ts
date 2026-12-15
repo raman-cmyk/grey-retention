@@ -19,6 +19,8 @@ export const teamNames = {
   'popup-challenger': 'The popup test writer',
   'reference-email-replicator': 'The reference email builder',
   'reference-design-inspector': 'The design inspector',
+  'reference-design-planner': 'The design planner',
+  'reference-section-builder': 'The section builder',
   // Planning the next 15 days.
   'brand-pulse': 'The store check',
   'competitor-mapper': 'The competitor check',

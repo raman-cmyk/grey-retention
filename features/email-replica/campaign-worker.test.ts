@@ -463,3 +463,149 @@ describe('durable campaign design and schedule worker', () => {
     expect(m.schedule).not.toHaveBeenCalled()
   })
 })
+
+describe('Designer v2 steps in the campaign worker (DES-V2-001)', () => {
+  const measured = {
+    html: '<p>Reference</p>',
+    sections: [{ ordinal: 1, html: '<p>Hero</p>' }],
+    layout: {
+      width: 600,
+      height: 400,
+      sections: [{ ordinal: 1, x: 0, y: 0, width: 600, height: 400 }]
+    },
+    images: [{ mediaType: 'image/jpeg', base64: 'aW1hZ2U=' }],
+    visualMap: [],
+    names: [],
+    subject: 'Reference',
+    digest: 'digest'
+  }
+  const withMeasured = (s: ReturnType<typeof setup>) => {
+    const download = vi.fn(async () => ({
+      data: new Blob([JSON.stringify(measured)]),
+      error: null
+    }))
+    ;(s.db as unknown as { storage: unknown }).storage = {
+      from: () => ({ upload: s.upload, download })
+    }
+    return s
+  }
+  const shots = { sheet: vi.fn(), crops: vi.fn() }
+  const planProgress = {
+    request,
+    attempt: 0,
+    inFlight: false,
+    digest: 'digest',
+    candidate: null,
+    issues: [],
+    designer: null
+  }
+
+  it('saves the plan, marks the step in flight first and keeps generating', async () => {
+    const s = withMeasured(setup('generating', { replica: planProgress }))
+    const design = vi.fn(async (_db, input) => {
+      // The step is saved as in flight before any model call.
+      expect(s.saves().at(-1)!.checkpoint).toMatchObject({
+        replica: { inFlight: true }
+      })
+      return {
+        kind: 'continue' as const,
+        progress: { ...input.progress, inFlight: false },
+        message: 'Plan ready: building 1 sections'
+      }
+    })
+    await runReferenceCampaign(s.db, id, { design, shots })
+    expect(design).toHaveBeenCalledTimes(1)
+    expect(
+      (
+        design.mock.calls[0] as unknown as [
+          unknown,
+          unknown,
+          { shots: unknown }
+        ]
+      )[2].shots
+    ).toBe(shots)
+    expect(m.replicate).not.toHaveBeenCalled()
+    expect(s.saves()[0]).toMatchObject({
+      progress: 'Planning your email section by section'
+    })
+    const last = s.saves().at(-1)!
+    expect(last).toMatchObject({ progress: 'Plan ready: building 1 sections' })
+    expect(last.state).toBeUndefined()
+    expect(last.checkpoint).toMatchObject({ replica: { inFlight: false } })
+  })
+
+  it('waits and counts the retry when a section call is turned away unbilled', async () => {
+    const s = withMeasured(setup('generating', { replica: planProgress }))
+    const design = vi.fn(async (_db, input) => ({
+      kind: 'continue' as const,
+      progress: { ...input.progress, inFlight: false },
+      message: 'The design model is busy. Retrying shortly…',
+      retryAfterSeconds: 30
+    }))
+    await runReferenceCampaign(s.db, id, { design, shots })
+    const last = s.saves().at(-1)!
+    expect(Date.parse(last.available_at as string)).toBeGreaterThan(
+      Date.now() + 20000
+    )
+    expect(last.checkpoint).toMatchObject({ providerRetries: 1 })
+  })
+
+  it('stops after two busy retries', async () => {
+    const s = withMeasured(
+      setup('generating', { replica: planProgress, providerRetries: 2 })
+    )
+    const design = vi.fn(async (_db, input) => ({
+      kind: 'continue' as const,
+      progress: { ...input.progress, inFlight: false },
+      message: 'busy',
+      retryAfterSeconds: 30
+    }))
+    await runReferenceCampaign(s.db, id, { design, shots })
+    expect(s.saves().at(-1)).toMatchObject({ state: 'failed' })
+  })
+
+  it('renders the finished design like a one-call design', async () => {
+    const s = withMeasured(setup('generating', { replica: planProgress }))
+    const draft = {
+      subject: 'S',
+      preview: 'P',
+      html: '<h1>Own</h1>',
+      links: []
+    }
+    const design = vi.fn(async (_db, input) => ({
+      kind: 'ready' as const,
+      output: {} as never,
+      design: draft,
+      limitations: ['note'],
+      progress: { ...input.progress, inFlight: false }
+    }))
+    await runReferenceCampaign(s.db, id, { design, shots })
+    expect(s.saves().at(-1)).toMatchObject({ state: 'rendering', draft })
+  })
+
+  it('keeps the one-call correction for a saved candidate', async () => {
+    const s = withMeasured(
+      setup('repairing', {
+        replica: {
+          ...planProgress,
+          attempt: 1,
+          candidate: {
+            subject: 'S',
+            preview: 'P',
+            sections: [{ ordinal: 1, purpose: 'Hero', html: '<p>x</p>' }],
+            limitations: []
+          },
+          issues: ['Section 1: Fix it.']
+        }
+      })
+    )
+    const design = vi.fn()
+    m.replicate.mockResolvedValue({
+      kind: 'blocked',
+      message: 'The replica still needs changes.'
+    })
+    await runReferenceCampaign(s.db, id, { design, shots })
+    expect(design).not.toHaveBeenCalled()
+    expect(m.replicate).toHaveBeenCalledTimes(1)
+  })
+})

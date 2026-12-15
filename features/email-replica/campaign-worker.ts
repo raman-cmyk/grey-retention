@@ -26,7 +26,7 @@ import {
 import { replicaCheckpointSchema } from './contracts'
 import { readReplicaSource, type ReplicaSource } from './source'
 import { runCampaignReplica } from './run'
-import { captureDesign, type CaptureDesign } from './capture'
+import { captureCrops, captureDesign, type CaptureDesign } from './capture'
 import { schedulePreflight } from './campaign-checks'
 import { replicaAgent, replicaRepairAgent } from './agent'
 import {
@@ -38,6 +38,12 @@ import { renderedFidelityIssues } from './rendered-fidelity'
 import { readDesignChoices } from '@/features/ai/design-models'
 import { stepProviderEnv } from '@/features/ai/step-env'
 import { inspectPhone, type PhoneInspection } from './inspect-run'
+import {
+  designerApplies,
+  runDesignerStep,
+  type DesignerShots,
+  type DesignerStep
+} from './designer/run'
 
 export async function runReferenceCampaign(
   db: CampaignDb,
@@ -47,6 +53,9 @@ export async function runReferenceCampaign(
     replicate?: typeof runCampaignReplica
     preflight?: typeof schedulePreflight
     inspect?: typeof inspectPhone
+    /** DES-V2-001: one Designer v2 step, and its browser pictures. */
+    design?: typeof runDesignerStep
+    shots?: DesignerShots
   } = {}
 ) {
   const claim = await campaignRpc(db)('claim_reference_campaign', {
@@ -143,6 +152,8 @@ export async function runReferenceCampaign(
           'The captured reference could not be reopened. Start this design again.'
         )
       const reference = JSON.parse(await cached.data.text()) as ReplicaSource
+      // DES-V2-001: plan first, then build section by section.
+      const designer = designerApplies(progress, reference)
       cp.replica = { ...progress, inFlight: true }
       cp.modelProvider = setup.provider
       cp.modelName = setup.model
@@ -150,32 +161,94 @@ export async function runReferenceCampaign(
         progress:
           row.state === 'repairing'
             ? 'Refining the layout after brand and email checks'
-            : 'Designing your email from the full reference'
+            : !designer
+              ? 'Designing your email from the full reference'
+              : progress.designer
+                ? `Building sections (${progress.designer.built.length} of ${progress.designer.plan.sections.length} done)`
+                : 'Planning your email section by section'
       })
       const ledger = new SupabaseBudgetLedger(db)
-      const result = await (deps.replicate ?? runCampaignReplica)(
-        db,
-        {
-          tenant: row.tenant_id,
-          chat: row.id,
-          turn: `${row.id}:${row.revision}`,
-          progress,
-          reference
-        },
-        {
-          ai: (call) =>
-            runAi(replicaProviderCall(call, textCorrection, setup.provider), {
-              ledger,
-              env,
-              // Full email generation/repair can exceed chat's timeout.
-              // Every selected provider retains its metered reservation.
-              timeoutMs: 240000
-            }),
-          memory: new SupabaseMemoryStore(db),
-          log: new SupabaseRunLog(db),
-          reasoning: choice.reasoning
+      const runInput = {
+        tenant: row.tenant_id,
+        chat: row.id,
+        turn: `${row.id}:${row.revision}`,
+        progress,
+        reference
+      }
+      const runCtx = {
+        ai: (call: Parameters<typeof runAi>[0]) =>
+          runAi(replicaProviderCall(call, textCorrection, setup.provider), {
+            ledger,
+            env,
+            // Full email generation/repair can exceed chat's timeout.
+            // Every selected provider retains its metered reservation.
+            timeoutMs: 240000
+          }),
+        memory: new SupabaseMemoryStore(db),
+        log: new SupabaseRunLog(db),
+        reasoning: choice.reasoning
+      }
+      let result: Awaited<ReturnType<typeof runCampaignReplica>>
+      if (designer) {
+        const step: DesignerStep = await (deps.design ?? runDesignerStep)(
+          db,
+          runInput,
+          {
+            ...runCtx,
+            shots: deps.shots ?? {
+              sheet: async (html) => (await captureDesign(html, 600)).bytes,
+              crops: captureCrops
+            }
+          }
+        )
+        if (step.kind === 'continue') {
+          cp.replica = step.progress
+          if (step.retryAfterSeconds !== undefined) {
+            const retries = Number(cp.providerRetries ?? 0)
+            if (retries >= 2) {
+              await save(
+                {
+                  state: 'failed',
+                  progress: 'The design model is still busy',
+                  error:
+                    'The design model is busy right now. Your reference is saved; try again shortly.'
+                },
+                true
+              )
+              return
+            }
+            cp.providerRetries = retries + 1
+          }
+          await save(
+            {
+              progress: step.message,
+              ...(step.retryAfterSeconds !== undefined
+                ? {
+                    available_at: new Date(
+                      Date.now() + Math.max(step.retryAfterSeconds, 10) * 1000
+                    ).toISOString()
+                  }
+                : {})
+            },
+            true
+          )
+          return
         }
-      )
+        result =
+          step.kind === 'ready'
+            ? {
+                kind: 'ready',
+                draft: step.design,
+                limitations: step.limitations,
+                progress: step.progress
+              }
+            : step
+      } else
+        result = await (deps.replicate ?? runCampaignReplica)(
+          db,
+          runInput,
+          runCtx
+        )
       if (result.kind === 'blocked') {
         if (
           result.billing === 'none' &&
@@ -327,7 +400,9 @@ export async function runReferenceCampaign(
             attempt,
             html: row.draft.html,
             brand: 'this store',
-            candidate: progress.success ? progress.data.candidate : null
+            candidate: progress.success ? progress.data.candidate : null,
+            // DES-V2-001: compare side by side with the reference.
+            reference: source.images[0] ?? null
           },
           phone,
           {
@@ -341,7 +416,7 @@ export async function runReferenceCampaign(
         cp.inspection = { attempt, inFlight: false, state: visual.state }
       }
       const visualQuality = {
-        method: 'phone-inspector-v1',
+        method: 'phone-inspector-v2',
         state: visual.state,
         issues: visual.issues,
         ...(visual.state === 'unscored' ? { reason: visual.reason } : {})

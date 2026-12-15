@@ -252,3 +252,63 @@ export const captureDesign: CaptureDesign = async (
     await browser.close()
   }
 }
+
+/**
+ * DES-V2-001: cut a saved reference screenshot into its sections, so each
+ * section builder sees only its own part. The picture is already captured
+ * (no network); the browser only crops it.
+ */
+export type CaptureCrops = (
+  image: Uint8Array,
+  width: number,
+  boxes: { y: number; height: number }[]
+) => Promise<Uint8Array[]>
+
+export const captureCrops: CaptureCrops = async (image, width, boxes) => {
+  if (!boxes.length) return []
+  const [{ default: binary }, { chromium }] = await Promise.all([
+    import('@sparticuz/chromium'),
+    import('playwright-core')
+  ])
+  const browser = await chromium.launch({
+    executablePath: await binary.executablePath(),
+    args: binary.args.filter((arg) => arg !== '--disable-web-security'),
+    headless: true,
+    timeout: 15000
+  })
+  try {
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+      deviceScaleFactor: 1,
+      javaScriptEnabled: false,
+      serviceWorkers: 'block'
+    })
+    await context.route('**/*', (route) => route.abort())
+    const page = await context.newPage()
+    await page.setContent(
+      `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"></head><body style="margin:0"><img alt="" style="display:block;width:${width}px" src="data:image/jpeg;base64,${Buffer.from(image).toString('base64')}"></body></html>`,
+      { waitUntil: 'load', timeout: 15000 }
+    )
+    const total = await page.evaluate(() => document.body.scrollHeight)
+    const crops: Uint8Array[] = []
+    for (const box of boxes) {
+      const y = Math.max(0, Math.min(Math.round(box.y), total - 1))
+      const height = Math.max(
+        8,
+        Math.min(Math.round(box.height), 3000, total - y)
+      )
+      crops.push(
+        await page.screenshot({
+          type: 'jpeg',
+          quality: 80,
+          fullPage: true,
+          clip: { x: 0, y, width, height },
+          timeout: 15000
+        })
+      )
+    }
+    return crops
+  } finally {
+    await browser.close()
+  }
+}

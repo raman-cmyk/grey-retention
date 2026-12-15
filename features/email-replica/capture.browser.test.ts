@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import { captureDesign } from './capture'
+import { captureCrops, captureDesign } from './capture'
+import { contactSheetHtml } from './designer/sheet'
 const png =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='
 describe.skipIf(process.env.REPLICA_BROWSER !== 'on')(
@@ -62,5 +63,42 @@ describe.skipIf(process.env.REPLICA_BROWSER !== 'on')(
         buttons: []
       })
     }, 40000)
+    it('cuts a saved reference into its sections and draws a photo contact sheet (DES-V2-001)', async () => {
+      const shot = await captureDesign(
+        '<html><body style="margin:0"><div style="height:300px;background:#ff0000"></div><div style="height:500px;background:#0000ff"></div></body></html>'
+      )
+      const jpegHeight = (bytes: Uint8Array) => {
+        for (let i = 2; i < bytes.length - 8; i++)
+          if (
+            bytes[i] === 0xff &&
+            (bytes[i + 1] === 0xc0 || bytes[i + 1] === 0xc2)
+          )
+            return (bytes[i + 5]! << 8) | bytes[i + 6]!
+        return -1
+      }
+      const crops = await captureCrops(shot.bytes, shot.width, [
+        { y: 0, height: 300 },
+        { y: 300, height: 500 }
+      ])
+      expect(crops).toHaveLength(2)
+      expect(crops.map(jpegHeight)).toEqual([300, 500])
+      const sheet = await captureDesign(
+        contactSheetHtml([
+          {
+            id: 'P1',
+            url: `data:image/png;base64,${png}`,
+            label: 'P1 · lifestyle'
+          },
+          {
+            id: 'C1',
+            url: `data:image/png;base64,${png}`,
+            label: 'C1 · cutout'
+          }
+        ]),
+        600
+      )
+      expect(sheet.width).toBe(600)
+      expect(sheet.height).toBeGreaterThan(150)
+    }, 60000)
   }
 )
