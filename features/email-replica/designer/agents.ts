@@ -139,10 +139,12 @@ export type SectionInput = {
   reference: {
     width: number
     box: { y: number; height: number } | null
+    /** `section`: the picture is this section; `full`: the whole email. */
+    picture: 'section' | 'full'
     blueprint?: ReferenceSectionBlueprint
     html?: string
   }
-  /** This section's part of the reference, when it could be cut out. */
+  /** This section's part of the reference, or the whole one (`picture`). */
   images: AiImage[]
   store: Omit<StoreSlice, 'products'> & {
     products: Store['products']
@@ -157,6 +159,8 @@ export type SectionInput = {
     needs: string
     schema: unknown
   } | null
+  /** This section's share of the email's HTML, in characters. */
+  maxHtmlChars: number
   /** Why the last attempt at this section was refused, if it was. */
   retry: string | null
 }
@@ -164,16 +168,16 @@ export type SectionInput = {
 export const sectionBuilderAgent: AgentDefinition<SectionInput, SectionBuild> =
   {
     name: 'reference-section-builder',
-    version: '2026-12-15.v2-1',
+    version: '2026-12-15.v2-2',
     purpose: 'plan',
     usesBrandBook: true,
-    reasoningEffort: 'high',
+    reasoningEffort: 'medium',
     instructions: `You build ONE section of a reference email for this brand, following the art director's plan.
 ${shared}
-The attached picture is this section of the reference (when available). reference.blueprint is its redacted structure ([copy Nw/Mc] is source text length; never print placeholders) and reference.box its measured place on the reference canvas (reference.width px wide); scale to the 600px email canvas. Match the reference section closely: columns, relative height, media placement and shape, alignment, whitespace, hierarchy, button position, light or dark background.
+When reference.picture is "section" the attached picture is this section of the reference; when it is "full" it is the whole reference email: look only at the part inside reference.box. reference.blueprint is its redacted structure ([copy Nw/Mc] is source text length; never print placeholders) and reference.box its measured place on the reference canvas (reference.width px wide); scale to the 600px email canvas. Match the reference section closely: columns, relative height, media placement and shape, alignment, whitespace, hierarchy, button position, light or dark background.
 Follow section from the plan: its purpose, content, swap, photos, products and background. Follow look so this section matches the others: heading size, body size, button style, corners. neighbours tell you what is above and below.
 When block is supplied, set mode "block" and put the block's content in blockJson as a JSON object text that fits block.schema exactly (no extra fields). Use exact supplied photo and product URLs and product links in it. Leave html empty.
-Otherwise set mode "custom" and write html: an inner HTML fragment for a table cell. Email-safe tables with role=presentation and inline styles only; no html, head, body, style, meta, link, script, form, iframe, svg, comments or template tags. Allowed CSS: colour, background-color, font, line-height, letter-spacing, text-align/decoration/transform, padding, margin, width/height (and min/max), border, border-radius, vertical-align, display, overflow, box-sizing, object-fit, object-position, white-space, word-break. Colours only as #rrggbb from the brand palette (ink, background, accent, dark), white, black or neutral greys. font-family only the brand font with Arial, Helvetica, Georgia, Times New Roman, Verdana, Tahoma, sans-serif or serif as fallbacks. Text at least 14px. Columns that should stack on a phone are td cells with class="replica-column" (the only class allowed). Every img has its exact supplied url and a descriptive alt; max-width:100%. A photo marked crop "whole" is shown whole (object-fit:contain, its own shape), never in a circle, a cover crop or a box of another shape. Cut-out urls (cutouts.gros.invalid) are used as given.
+Otherwise set mode "custom" and write html: an inner HTML fragment for a table cell, under maxHtmlChars characters (the whole email must fit one email, so avoid repeated styling and deep nesting). Email-safe tables with role=presentation and inline styles only; no html, head, body, style, meta, link, script, form, iframe, svg, comments or template tags. Allowed CSS: color, background-color, font-family, font-size, font-weight, font-style, line-height, letter-spacing, text-align/decoration/transform, padding, margin, width/height (and min/max), border, border-radius, vertical-align, display, overflow, box-sizing, object-fit, object-position, white-space, word-break. Colours only as #rrggbb from the brand palette (ink, background, accent, dark), white, black or neutral greys. font-family only the brand font with Arial, Helvetica, Georgia, Times New Roman, Verdana, Tahoma, sans-serif or serif as fallbacks. Text at least 14px. Columns that should stack on a phone are td cells with class="replica-column" (the only class allowed). Every img has its exact supplied url and a descriptive alt; max-width:100%. A photo marked crop "whole" is shown whole (object-fit:contain, its own shape), never in a circle, a cover crop or a box of another shape. Cut-out urls (cutouts.gros.invalid) are used as given.
 Links: wrap a product photo in an anchor to that product's url; product buttons go to that product's url; the logo and general shopping go to the store site. Never invent social or navigation links; drop them.
 Write the words fresh in the brand's voice at the reference's text density. Use real headings (h1 only in the first headline of the email, h2/h3 after).
 Put one honest limitation in note when something could not be matched, else empty. When retry is given, fix exactly what it says.

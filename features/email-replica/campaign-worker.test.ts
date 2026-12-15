@@ -502,6 +502,31 @@ describe('Designer v2 steps in the campaign worker (DES-V2-001)', () => {
 
   it('saves the plan, marks the step in flight first and keeps generating', async () => {
     const s = withMeasured(setup('generating', { replica: planProgress }))
+    const plan = {
+      subject: 'S',
+      preview: 'P',
+      look: {
+        headingPx: 32,
+        bodyPx: 16,
+        button: 'solid',
+        corners: 8,
+        notes: ''
+      },
+      sections: [
+        {
+          ordinal: 1,
+          purpose: 'Hero',
+          build: 'custom',
+          block: null,
+          content: 'c',
+          swap: '',
+          photos: [],
+          products: [],
+          background: null
+        }
+      ],
+      limitations: []
+    }
     const design = vi.fn(async (_db, input) => {
       // The step is saved as in flight before any model call.
       expect(s.saves().at(-1)!.checkpoint).toMatchObject({
@@ -509,7 +534,18 @@ describe('Designer v2 steps in the campaign worker (DES-V2-001)', () => {
       })
       return {
         kind: 'continue' as const,
-        progress: { ...input.progress, inFlight: false },
+        progress: {
+          ...input.progress,
+          inFlight: false,
+          designer: {
+            plan,
+            built: [],
+            retries: [],
+            failed: [],
+            shortened: [],
+            photos: []
+          }
+        },
         message: 'Plan ready: building 1 sections'
       }
     })
@@ -529,7 +565,11 @@ describe('Designer v2 steps in the campaign worker (DES-V2-001)', () => {
       progress: 'Planning your email section by section'
     })
     const last = s.saves().at(-1)!
-    expect(last).toMatchObject({ progress: 'Plan ready: building 1 sections' })
+    expect(last).toMatchObject({
+      progress: 'Plan ready: building 1 sections',
+      // Real progress starts the claim count again.
+      progressMade: true
+    })
     expect(last.state).toBeUndefined()
     expect(last.checkpoint).toMatchObject({ replica: { inFlight: false } })
   })
@@ -548,6 +588,40 @@ describe('Designer v2 steps in the campaign worker (DES-V2-001)', () => {
       Date.now() + 20000
     )
     expect(last.checkpoint).toMatchObject({ providerRetries: 1 })
+    expect(last.progressMade).toBeUndefined()
+  })
+
+  it('keeps the built sections when a step stops, so a retry continues from them', async () => {
+    const s = withMeasured(setup('generating', { replica: planProgress }))
+    const kept = { ...planProgress, digest: 'digest', storeDigest: 'store' }
+    const design = vi.fn(async () => ({
+      kind: 'blocked' as const,
+      message: 'Section 2 could not be built after two tries.',
+      progress: kept
+    }))
+    await runReferenceCampaign(s.db, id, { design, shots })
+    const last = s.saves().at(-1)!
+    expect(last).toMatchObject({ state: 'failed' })
+    expect(last.checkpoint).toMatchObject({
+      replica: { storeDigest: 'store', inFlight: false }
+    })
+  })
+
+  it('keeps the built sections in flight when a step result is unknown', async () => {
+    const s = withMeasured(setup('generating', { replica: planProgress }))
+    const kept = { ...planProgress, storeDigest: 'store' }
+    const design = vi.fn(async () => ({
+      kind: 'blocked' as const,
+      uncertain: true,
+      message: 'The design model did not return a confirmed result.',
+      progress: kept
+    }))
+    await runReferenceCampaign(s.db, id, { design, shots })
+    const last = s.saves().at(-1)!
+    expect(last).toMatchObject({ state: 'unknown' })
+    expect(last.checkpoint).toMatchObject({
+      replica: { storeDigest: 'store', inFlight: true }
+    })
   })
 
   it('stops after two busy retries', async () => {

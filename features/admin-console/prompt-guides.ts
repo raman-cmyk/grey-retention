@@ -193,14 +193,14 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/email-replica/designer/sheet.ts'
   ),
   'reference-section-builder': guide(
-    'Designer v2 (DES-V2-001), after the plan: once per section, up to six sections at the same time per worker step.',
+    'Designer v2 (DES-V2-001), after the plan: once per section, up to four sections at the same time per worker step.',
     [
       'The section’s plan entry, the shared look and the sections above and below',
       'Only this section’s part of the reference screenshot, its blueprint and measured box',
       'The section’s chosen photos and products (with their cut-outs), brand identity, facts, offers, and the tested block’s content schema when the plan picked a block'
     ],
     'Either the tested block’s content as JSON (drawn by the block’s own code and adapted to the designer’s email rules) or the section’s HTML fragment, plus one honest limitation.',
-    'Uses the Reference design model and thinking level from the AI page and the design’s allowance. An unusable answer (empty, or block content that does not fit the block) is rebuilt once with the reason; a second refusal stops the design. When every section is built, the email gets exactly the same code checks, one correction and phone inspection as before. A section call whose result is unknown is never repeated.',
+    'Uses the Reference design model from the AI page at no more than medium thinking (the plan did the hard thinking), on the design’s allowance. Each section gets its share of the email’s HTML. An unusable answer (empty, wrong shape, too long, or block content that does not fit the block) is rebuilt once with the reason; a second refusal stops the design and keeps the finished sections for the owner’s retry. An email that comes out too long sends its longest sections back once to be shorter. When every section is built, the email gets exactly the same code checks, one correction and phone inspection as before. A section call whose result is unknown is never repeated.',
     'features/email-replica/designer/agents.ts',
     'features/email-replica/designer/run.ts',
     'features/email-replica/designer/block-section.ts',

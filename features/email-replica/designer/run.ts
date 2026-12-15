@@ -15,7 +15,11 @@ import {
   type ReplicaProgress,
   type ReplicaRunInput
 } from '../run'
-import { replicaOutputSchema, type ReplicaOutput } from '../contracts'
+import {
+  replicaOutputMaxBytes,
+  replicaOutputSchema,
+  type ReplicaOutput
+} from '../contracts'
 import { referenceDesignCall } from '../budget'
 import type { ReplicaSource } from '../source'
 import type { CaptureCrops } from '../capture'
@@ -40,7 +44,11 @@ export type DesignerShots = {
 }
 
 export type DesignerStep =
-  | BuiltReplica
+  | Exclude<BuiltReplica, { kind: 'blocked' }>
+  /** A stop that keeps the sections already built (and paid for). */
+  | (Extract<BuiltReplica, { kind: 'blocked' }> & {
+      progress?: ReplicaProgress
+    })
   | {
       kind: 'continue'
       progress: ReplicaProgress
@@ -72,8 +80,18 @@ async function within<T>(work: Promise<T>, ms = shotTimeoutMs) {
   }
 }
 
-/** Sections built at the same time in one step. */
-export const sectionsPerStep = 6
+/**
+ * Sections built at the same time in one step. Every call holds its
+ * reservation on the design's allowance until it finishes, so a step keeps
+ * a few, at no more than medium thinking (`sectionReasoning`).
+ */
+export const sectionsPerStep = 4
+
+/** Section calls think at most at medium: the plan did the hard thinking. */
+export const sectionReasoning = (
+  choice: ReplicaContext['reasoning']
+): NonNullable<ReplicaContext['reasoning']> =>
+  !choice || choice === 'high' ? 'medium' : choice
 
 /**
  * DES-V2-001: Designer v2 is on unless `REFERENCE_DESIGNER=v1`. It needs a
@@ -85,6 +103,7 @@ export function designerApplies(
   reference: Pick<ReplicaSource, 'layout' | 'sections' | 'images'>,
   env: Record<string, string | undefined> = process.env
 ) {
+  if (!progress.candidate && progress.designer) return true
   return (
     env.REFERENCE_DESIGNER !== 'v1' &&
     !progress.candidate &&
@@ -172,6 +191,18 @@ export function fitPlan(
   }
 }
 
+/**
+ * The whole email's HTML must fit the 48 KB design answer (and, while it is
+ * built, the 80 KB saved progress), so each section gets its share.
+ */
+export const designHtmlBudget = 36000
+export const sectionHtmlBudget = (sections: number) =>
+  Math.min(
+    10000,
+    Math.max(800, Math.floor(designHtmlBudget / Math.max(1, sections)))
+  )
+/** How far over its share one section may go (the email is checked whole). */
+const slack = 1.2
 /** Markup without the spaces between tags (they change nothing). */
 const tight = (html: string) => html.replace(/>\s+</g, '><').trim()
 
@@ -182,7 +213,9 @@ const tight = (html: string) => html.replace(/>\s+</g, '><').trim()
 export function sectionHtml(
   plan: PlanSection,
   answer: SectionBuild,
-  brand: DesignPrep['store']['brand']
+  brand: DesignPrep['store']['brand'],
+  /** This section's share of the email's HTML (`sectionHtmlBudget`). */
+  limit = 10000
 ):
   | { ok: true; html: string; via: 'block' | 'custom' }
   | { ok: false; reason: string } {
@@ -200,12 +233,12 @@ export function sectionHtml(
         : blockSection(plan.block, content, brand)
     if (drawn.ok) {
       const html = tight(drawn.html)
-      if (html.length <= 10000) return { ok: true, html, via: 'block' }
+      if (html.length <= Math.min(10000, Math.round(limit * slack)))
+        return { ok: true, html, via: 'block' }
       if (!custom)
         return {
           ok: false,
-          reason:
-            'The block came out longer than one section allows. Write this section as custom HTML instead.'
+          reason: `The block came out longer than this section's share of the email. Write this section as custom HTML under ${limit} characters instead.`
         }
     } else if (!custom)
       return {
@@ -221,11 +254,12 @@ export function sectionHtml(
       ok: false,
       reason: 'The section came back empty. Write its HTML.'
     }
-  if (custom.length > 10000)
+  // A little over its share is fine; the whole email is checked again.
+  const most = Math.min(10000, Math.round(limit * slack))
+  if (custom.length > most)
     return {
       ok: false,
-      reason:
-        'The section HTML is over 10,000 characters. Remove repeated styling and nesting.'
+      reason: `The section HTML is ${custom.length} characters; keep it under ${limit}. Remove repeated styling and nesting.`
     }
   return { ok: true, html: custom, via: 'custom' }
 }
@@ -258,13 +292,26 @@ export async function runDesignerStep(
   ctx: ReplicaContext & { shots: DesignerShots }
 ): Promise<DesignerStep> {
   const p = input.progress
-  const prep = await prepareDesign(db, input, ctx)
+  // While sections are built, a catalog or offer change is not a reason to
+  // stop: the finished email is checked against the store as it is then.
+  const prep = await prepareDesign(
+    db,
+    { ...input, progress: { ...p, storeDigest: null } },
+    ctx
+  )
   if ('kind' in prep) return prep
   const { reference, store, photos, offers, budgetGroup } = prep
-  const call = (key: string) => ({
+  const call = (key: string, section = false) => ({
     ...ctx,
     ai: (c: Parameters<typeof ctx.ai>[0]) =>
-      ctx.ai(referenceDesignCall(c, budgetGroup, false, ctx.reasoning)),
+      ctx.ai(
+        referenceDesignCall(
+          c,
+          budgetGroup,
+          false,
+          section ? sectionReasoning(ctx.reasoning) : ctx.reasoning
+        )
+      ),
     memory: prep.memory,
     tenantId: input.tenant,
     industry: store.industry,
@@ -331,6 +378,7 @@ export async function runDesignerStep(
           built: [],
           retries: [],
           failed: [],
+          shortened: [],
           photos: photos
             .filter((ph) => plan.sections.some((s) => s.photos.includes(ph.id)))
             .map((ph) => ({ id: ph.id, url: ph.url }))
@@ -340,36 +388,36 @@ export async function runDesignerStep(
     }
   }
 
-  const d = p.designer
-  const done = new Set(d.built.map((b) => b.ordinal))
-  const failed = new Set(d.failed)
-  const pending = d.plan.sections.filter(
-    (s) => !done.has(s.ordinal) && !failed.has(s.ordinal)
-  )
-  if (!pending.length) {
-    if (failed.size)
-      return {
-        kind: 'blocked',
-        message: `Section ${[...failed].join(', ')} could not be built after two tries. Your reference is saved; try again.`
+  // A design that stopped on a refused section comes back here only by the
+  // owner's retry: those sections get a fresh first try.
+  const d: DesignerProgress = p.designer.failed.length
+    ? {
+        ...p.designer,
+        failed: [],
+        retries: p.designer.retries.filter(
+          (r) => !p.designer!.failed.includes(r.ordinal)
+        )
       }
-    return finish(d, prep, p)
-  }
+    : p.designer
+  const done = new Set(d.built.map((b) => b.ordinal))
+  const pending = d.plan.sections.filter((s) => !done.has(s.ordinal))
+  if (!pending.length) return finish(d, prep, p, base)
   const batch = pending.slice(0, sectionsPerStep)
+  const limit = sectionHtmlBudget(d.plan.sections.length)
+  const boxes = batch.map((s) => boxOf(reference, s.ordinal))
   let crops: Uint8Array[] = []
-  try {
-    const shot = Buffer.from(reference.images[0]!.base64, 'base64')
-    const boxes = batch.map((s) => boxOf(reference, s.ordinal))
-    if (boxes.every(Boolean))
+  if (boxes.every(Boolean))
+    try {
       crops = await within(
         ctx.shots.crops(
-          shot,
+          Buffer.from(reference.images[0]!.base64, 'base64'),
           reference.layout?.width ?? 600,
           boxes as { y: number; height: number }[]
         )
       )
-  } catch {
-    crops = []
-  }
+    } catch {
+      crops = []
+    }
   // The plan's photo ids, resolved by the address saved with the plan.
   const byUrl = new Map(photos.map((ph) => [ph.url, ph]))
   const byId = new Map(
@@ -405,6 +453,7 @@ export async function runDesignerStep(
             return { ...def, schema: blockContentJsonSchema(section.block) }
           })()
         : null
+      const crop = crops[i]
       const answer = await runAgent(
         sectionBuilderAgent,
         {
@@ -422,13 +471,16 @@ export async function runDesignerStep(
           reference: {
             width: reference.layout?.width ?? 600,
             box: boxOf(reference, section.ordinal),
+            // Without its own crop the builder sees the whole email and
+            // must look only inside its box.
+            picture: crop ? 'section' : 'full',
             ...(ref ? sectionEvidence(ref) : {})
           },
-          images: crops[i]
+          images: crop
             ? [
                 {
                   mediaType: 'image/jpeg',
-                  base64: Buffer.from(crops[i]!).toString('base64')
+                  base64: Buffer.from(crop).toString('base64')
                 }
               ]
             : [reference.images[0]!],
@@ -439,32 +491,49 @@ export async function runDesignerStep(
           },
           offers,
           block,
+          maxHtmlChars: limit,
           retry
         },
-        call(`s${section.ordinal}:${retry ? 1 : 0}`)
+        call(`s${section.ordinal}:${retry ? 1 : 0}`, true)
       )
       return { section, answer, retried: !!retry }
     })
   )
 
   const built = [...d.built]
-  const retries = d.retries.filter(
-    (r) => !batch.some((s) => s.ordinal === r.ordinal)
+  // A retry reason stays until that section gets an answer.
+  const answered = new Set(
+    results.filter((r) => r.answer.ok).map((r) => r.section.ordinal)
   )
-  const failedNow = [...d.failed]
-  let refused: (typeof results)[number]['answer'] | null = null
+  const retries = d.retries.filter((r) => !answered.has(r.ordinal))
+  const failed: number[] = []
+  const refuse = (ordinal: number, retried: boolean, reason: string) => {
+    if (retried) failed.push(ordinal)
+    else retries.push({ ordinal, reason: reason.slice(0, 300) })
+  }
+  type Refusal = Extract<(typeof results)[number]['answer'], { ok: false }>
+  let refused: Refusal | null = null
+  const uncertain = (a: Refusal) =>
+    a.billing === 'unknown' ||
+    (!a.billing && ['timeout', 'unavailable'].includes(a.code))
   for (const { section, answer, retried } of results) {
     if (!answer.ok) {
+      // An answer that came back in the wrong shape is a known result:
+      // that section is rebuilt once, like any unusable answer.
+      if (answer.code === 'invalid_output') {
+        refuse(
+          section.ordinal,
+          retried,
+          `The answer did not fit the required format: html at most 10,000 characters (aim for ${limit}), blockJson at most 6,000, note at most 200.`
+        )
+        continue
+      }
       // Unknown results come first: they must never be repeated.
-      const uncertain = (a: typeof answer) =>
-        !a.ok &&
-        (a.billing === 'unknown' ||
-          (!a.billing && ['timeout', 'unavailable'].includes(a.code)))
       if (!refused || (uncertain(answer) && !uncertain(refused)))
         refused = answer
       continue
     }
-    const html = sectionHtml(section, answer.output, store.brand)
+    const html = sectionHtml(section, answer.output, store.brand, limit)
     if (html.ok)
       built.push({
         ordinal: section.ordinal,
@@ -473,21 +542,12 @@ export async function runDesignerStep(
         via: html.via,
         note: answer.output.note.slice(0, 200)
       })
-    else if (retried) failedNow.push(section.ordinal)
-    else retries.push({ ordinal: section.ordinal, reason: html.reason })
+    else refuse(section.ordinal, retried, html.reason)
   }
-  const shrink = (s: PlanSection): PlanSection =>
-    built.some((b) => b.ordinal === s.ordinal)
-      ? { ...s, content: '-', swap: '', photos: [], products: [] }
-      : s
-  const next: DesignerProgress = {
-    plan: { ...d.plan, sections: d.plan.sections.map(shrink) },
-    built: built.sort((a, b) => a.ordinal - b.ordinal),
-    retries,
-    failed: failedNow,
-    photos: d.photos
-  }
-  if (refused && !refused.ok) {
+  const next = progressAfter(d, built, retries, failed)
+  const keep = { ...base, designer: next }
+  const grew = next.built.length > d.built.length
+  if (refused) {
     const blocked = blockedFromAgent(refused)
     // A call turned away before any billable work waits and continues;
     // the sections that did finish are kept.
@@ -497,35 +557,125 @@ export async function runDesignerStep(
       !blocked.uncertain &&
       blocked.retryAfterSeconds !== undefined
     )
-      return {
-        kind: 'continue',
-        progress: { ...base, designer: next },
-        message: 'The design model is busy. Retrying shortly…',
+      return continueWith(keep, 'The design model is busy. Retrying shortly…', {
         retryAfterSeconds: blocked.retryAfterSeconds
-      }
-    return blocked
+      })
+    // The design allowance was full while other sections held theirs:
+    // those have finished now, so the next step tries again. Only a step
+    // that built nothing stops.
+    if (refused.code === 'cap_reached' && grew && !failed.length)
+      return continueWith(
+        keep,
+        `Built ${next.built.length} of ${next.plan.sections.length} sections`
+      )
+    return { ...blocked, progress: keep }
   }
+  if (failed.length)
+    return {
+      kind: 'blocked',
+      progress: keep,
+      message: `Section ${failed.join(', ')} could not be built after two tries. The finished sections are saved; try again to rebuild the rest.`
+    }
   if (next.built.length === next.plan.sections.length)
-    return finish(next, prep, p)
+    return finish(next, prep, p, base)
+  return continueWith(
+    keep,
+    `Built ${next.built.length} of ${next.plan.sections.length} sections`
+  )
+}
+
+/** Progress after a step: built plan entries shrink to what is still needed. */
+function progressAfter(
+  d: DesignerProgress,
+  built: DesignerProgress['built'],
+  retries: DesignerProgress['retries'],
+  failed: number[]
+): DesignerProgress {
+  const isBuilt = new Set(built.map((b) => b.ordinal))
   return {
-    kind: 'continue',
-    progress: { ...base, designer: next },
-    message: `Built ${next.built.length} of ${next.plan.sections.length} sections`
+    plan: {
+      ...d.plan,
+      sections: d.plan.sections.map((s) =>
+        isBuilt.has(s.ordinal)
+          ? { ...s, content: '-', swap: '', photos: [], products: [] }
+          : s
+      )
+    },
+    built: [...built].sort((a, b) => a.ordinal - b.ordinal),
+    retries,
+    failed,
+    shortened: d.shortened,
+    photos: d.photos
   }
 }
 
-function finish(
-  d: DesignerProgress,
-  prep: DesignPrep,
-  p: ReplicaProgress
-): BuiltReplica {
-  const output = assemble(d.plan, d.built)
-  if (!replicaOutputSchema.safeParse(output).success)
+/** Saved progress above this is never written (the row allows 80 KB). */
+const progressLimitBytes = 76000
+const bytes = (v: unknown) =>
+  new TextEncoder().encode(JSON.stringify(v)).byteLength
+
+function continueWith(
+  progress: ReplicaProgress,
+  message: string,
+  extra: { retryAfterSeconds?: number } = {}
+): DesignerStep {
+  if (bytes(progress) > progressLimitBytes)
     return {
       kind: 'blocked',
       message:
-        'The finished design is larger than an email allows. Your reference is saved; try a shorter reference or try again.'
+        'The design is growing larger than an email allows. Your reference is saved; try a shorter reference.'
     }
+  return { kind: 'continue', progress, message, ...extra }
+}
+
+/**
+ * Every section is built: one candidate email, through the same checks as
+ * before. An email over the size limit first sends its largest sections
+ * (each once) back to be written shorter, instead of failing.
+ */
+function finish(
+  d: DesignerProgress,
+  prep: DesignPrep,
+  p: ReplicaProgress,
+  base: ReplicaProgress
+): DesignerStep {
+  const output = assemble(d.plan, d.built)
+  const over = bytes(output) - replicaOutputMaxBytes
+  if (over > 0 || !replicaOutputSchema.safeParse(output).success) {
+    const limit = sectionHtmlBudget(d.plan.sections.length)
+    const shorten: number[] = []
+    let freed = 0
+    for (const b of [...d.built].sort(
+      (a, b) => b.html.length - a.html.length
+    )) {
+      if (freed > Math.max(over, 0) && shorten.length) break
+      if (d.shortened.includes(b.ordinal)) continue
+      shorten.push(b.ordinal)
+      freed += b.html.length - limit
+    }
+    if (!shorten.length || freed < over)
+      return {
+        kind: 'blocked',
+        message:
+          'The finished design is larger than an email allows. Your reference is saved; try a shorter reference.'
+      }
+    const next: DesignerProgress = {
+      ...d,
+      built: d.built.filter((b) => !shorten.includes(b.ordinal)),
+      retries: [
+        ...d.retries.filter((r) => !shorten.includes(r.ordinal)),
+        ...shorten.map((ordinal) => ({
+          ordinal,
+          reason: `The whole email is too long. Rebuild this section much shorter: under ${limit} characters, with less repeated styling and nesting.`
+        }))
+      ],
+      shortened: [...d.shortened, ...shorten]
+    }
+    return continueWith(
+      { ...base, designer: next },
+      'Shortening the longest sections to fit one email'
+    )
+  }
   // From here the design is one candidate, checked and corrected as before.
   return checkCandidate(output, prep, { ...p, designer: null })
 }

@@ -75,6 +75,11 @@ export const designerProgressSchema = z.object({
     .array(z.object({ id: z.string().max(8), url: z.string().max(2000) }))
     .max(160)
     .default([]),
+  /**
+   * Sections sent back once to be written shorter because the whole email
+   * was too long (never a second time).
+   */
+  shortened: z.array(z.number().int().min(1).max(40)).max(40).default([]),
   /** Section ordinals already refused twice (never a third paid try). */
   failed: z.array(z.number().int().min(1).max(40)).max(40).default([])
 })

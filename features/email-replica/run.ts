@@ -354,7 +354,8 @@ export function checkCandidate(
           digest: reference.digest,
           storeDigest,
           candidate: output,
-          issues
+          issues,
+          designer: null
         }
       }
     return {
@@ -381,7 +382,8 @@ export function checkCandidate(
       digest: reference.digest,
       storeDigest,
       candidate: output,
-      issues: []
+      issues: [],
+      designer: null
     }
   }
 }

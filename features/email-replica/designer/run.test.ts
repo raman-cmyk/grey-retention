@@ -332,24 +332,24 @@ describe('Designer v2 (DES-V2-001)', () => {
       true
     )
     m.agent.mockClear()
-    const third = (await runDesignerStep(
-      db,
-      input(second.progress),
-      ctx
-    )) as Extract<DesignerStep, { kind: 'continue' }>
-    // Only the refused section is rebuilt, told why.
+    const third = await runDesignerStep(db, input(second.progress), ctx)
+    // Only the refused section is rebuilt, told why; a second refusal stops
+    // the design and keeps the built section.
     expect(m.agent).toHaveBeenCalledTimes(1)
     expect(m.agent.mock.calls[0]![1].retry).toContain('did not fit the block')
     expect(m.agent.mock.calls[0]![2].callerKey).toBe(`designer:${id}:1:s2:1`)
-    expect(third.progress.designer!.failed).toEqual([2])
+    expect(third.kind).toBe('blocked')
+    if (third.kind !== 'blocked') return
+    expect(third.uncertain).toBeFalsy()
+    expect(third.message).toContain('Section 2')
+    expect(third.progress!.designer!.failed).toEqual([2])
+    expect(third.progress!.designer!.built.map((b) => b.ordinal)).toEqual([1])
+    expect(replicaCheckpointSchema.safeParse(third.progress).success).toBe(true)
+    // The owner's retry gives the refused section a fresh first try.
     m.agent.mockClear()
-    const last = await runDesignerStep(db, input(third.progress), ctx)
-    expect(m.agent).not.toHaveBeenCalled()
-    expect(last.kind).toBe('blocked')
-    if (last.kind === 'blocked') {
-      expect(last.uncertain).toBeFalsy()
-      expect(last.message).toContain('Section 2')
-    }
+    await runDesignerStep(db, input(third.progress!), ctx)
+    expect(m.agent).toHaveBeenCalledTimes(1)
+    expect(m.agent.mock.calls[0]![1].retry).toBeNull()
   })
 
   it('never repeats a section whose result is unknown', async () => {
@@ -362,7 +362,10 @@ describe('Designer v2 (DES-V2-001)', () => {
     })
     const step = await runDesignerStep(db, input(first.progress), ctx)
     expect(step.kind).toBe('blocked')
-    if (step.kind === 'blocked') expect(step.uncertain).toBe(true)
+    if (step.kind === 'blocked') {
+      expect(step.uncertain).toBe(true)
+      expect(step.progress?.designer?.plan.sections).toHaveLength(2)
+    }
   })
 
   it('keeps finished sections and waits when the model turns a call away unbilled', async () => {
@@ -506,5 +509,158 @@ describe('sectionHtml', () => {
       store.brand
     )
     expect(big.ok).toBe(false)
+  })
+})
+
+describe('section HTML budget', () => {
+  it('shares the email budget between its sections', async () => {
+    const { sectionHtmlBudget } = await import('./run')
+    expect(sectionHtmlBudget(2)).toBe(10000)
+    expect(sectionHtmlBudget(10)).toBe(3600)
+    expect(sectionHtmlBudget(40)).toBe(900)
+  })
+
+  it('asks for a shorter section when it is well over its share', () => {
+    const p = plan().sections[0]!
+    const answer = {
+      ordinal: 1,
+      purpose: 'x',
+      mode: 'custom' as const,
+      blockJson: '',
+      html: `<p>${'a'.repeat(5600)}</p>`,
+      note: ''
+    }
+    const refused = sectionHtml(p, answer, store.brand, 4000)
+    expect(refused.ok).toBe(false)
+    if (!refused.ok) expect(refused.reason).toContain('keep it under 4000')
+    expect(sectionHtml(p, answer, store.brand, 5000).ok).toBe(true)
+  })
+})
+
+describe('Designer v2 review fixes', () => {
+  const custom = (ordinal: number, html = '<p>Words</p>') =>
+    ok({ ordinal, purpose: 'x', mode: 'custom', blockJson: '', html, note: '' })
+
+  it('builds sections at no more than medium thinking, the plan at the admin choice', async () => {
+    const ai = vi.fn(async () => ({}) as never)
+    const c = {
+      ...ctx,
+      ai: ai as unknown as AiCall,
+      reasoning: 'high' as const
+    }
+    m.agent.mockResolvedValueOnce(ok(plan()))
+    const first = (await runDesignerStep(db, input(), c)) as Extract<
+      DesignerStep,
+      { kind: 'continue' }
+    >
+    const request = { request: { maxOutputTokens: 100 } } as never
+    await m.agent.mock.calls[0]![2].ai(request)
+    m.agent.mockImplementation(async (_d, si) => custom(si.section.ordinal))
+    await runDesignerStep(db, input(first.progress), c)
+    await m.agent.mock.calls[1]![2].ai(request)
+    expect(
+      ai.mock.calls.map((call) => call[0].request.reasoningEffort)
+    ).toEqual(['high', 'medium'])
+  })
+
+  it('rebuilds a section once when its answer came back in the wrong shape', async () => {
+    const first = await planned()
+    m.agent.mockImplementation(async (_d, si) =>
+      si.section.ordinal === 1
+        ? custom(1)
+        : { ok: false, code: 'invalid_output', runId: 'r' }
+    )
+    const step = await runDesignerStep(db, input(first.progress), ctx)
+    expect(step.kind).toBe('continue')
+    if (step.kind !== 'continue') return
+    expect(step.progress.designer!.retries[0]).toMatchObject({ ordinal: 2 })
+    expect(step.progress.designer!.retries[0]!.reason).toContain('format')
+  })
+
+  it('keeps going when the allowance was full only while other sections held it', async () => {
+    const first = await planned()
+    m.agent.mockImplementation(async (_d, si) =>
+      si.section.ordinal === 1
+        ? custom(1)
+        : { ok: false, code: 'cap_reached', runId: 'r', billing: 'none' }
+    )
+    const step = await runDesignerStep(db, input(first.progress), ctx)
+    expect(step.kind).toBe('continue')
+    // A step that built nothing stops, keeping what it has.
+    m.agent.mockResolvedValue({
+      ok: false,
+      code: 'cap_reached',
+      runId: 'r',
+      billing: 'none'
+    })
+    if (step.kind !== 'continue') return
+    const stop = await runDesignerStep(db, input(step.progress), ctx)
+    expect(stop.kind).toBe('blocked')
+    if (stop.kind === 'blocked')
+      expect(stop.progress!.designer!.built).toHaveLength(1)
+  })
+
+  it('does not stop a build because the catalog changed after the plan', async () => {
+    const first = await planned()
+    m.store.mockResolvedValue({
+      ...store,
+      sample: false,
+      brand: { ...store.brand, accent: '#b88a3b' }
+    })
+    m.agent.mockImplementation(async (_d, si) => custom(si.section.ordinal))
+    const step = await runDesignerStep(db, input(first.progress), ctx)
+    expect(step.kind).toBe('ready')
+  })
+
+  it('tells a builder when it sees the whole reference instead of its section', async () => {
+    const first = await planned()
+    shots.crops.mockRejectedValueOnce(new Error('no browser'))
+    m.agent.mockImplementation(async (_d, si) => custom(si.section.ordinal))
+    await runDesignerStep(db, input(first.progress), ctx)
+    const sent = m.agent.mock.calls.slice(1).map((c) => c[1])
+    expect(sent.every((v) => v.reference.picture === 'full')).toBe(true)
+    expect(sent[0].images[0].base64).toBe('AAAA')
+  })
+
+  it('sends the longest sections back once to be shorter when the email is too long', async () => {
+    const first = await planned()
+    const d0 = first.progress.designer!
+    const sections = Array.from({ length: 6 }, (_, i) => ({
+      ...d0.plan.sections[0]!,
+      ordinal: i + 1
+    }))
+    const built = sections.map((s, i) => ({
+      ordinal: s.ordinal,
+      purpose: 'x',
+      html: `<p>${'a'.repeat(i === 2 ? 9500 : 8000)}</p>`,
+      via: 'custom' as const,
+      note: ''
+    }))
+    const tooLong = {
+      ...first.progress,
+      designer: { ...d0, plan: { ...d0.plan, sections }, built }
+    }
+    m.agent.mockClear()
+    const step = await runDesignerStep(db, input(tooLong), ctx)
+    expect(m.agent).not.toHaveBeenCalled()
+    expect(step.kind).toBe('continue')
+    if (step.kind !== 'continue') return
+    const d = step.progress.designer!
+    // The longest goes first; only as many as needed.
+    expect(d.shortened[0]).toBe(3)
+    expect(d.built.length).toBe(6 - d.shortened.length)
+    expect(d.retries.map((r) => r.ordinal)).toEqual(d.shortened)
+    expect(d.retries[0]!.reason).toContain('much shorter')
+    expect(replicaCheckpointSchema.safeParse(step.progress).success).toBe(true)
+    // A section already shortened is never sent back again.
+    const again = await runDesignerStep(
+      db,
+      input({
+        ...tooLong,
+        designer: { ...tooLong.designer, shortened: [1, 2, 3, 4, 5, 6] }
+      }),
+      ctx
+    )
+    expect(again.kind).toBe('blocked')
   })
 })

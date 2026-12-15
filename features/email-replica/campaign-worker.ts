@@ -111,7 +111,7 @@ export async function runReferenceCampaign(
         throw new Error(
           'This reference is no longer available. Choose another design.'
         )
-      const progress = replicaCheckpointSchema.parse(cp.replica)
+      let progress = replicaCheckpointSchema.parse(cp.replica)
       if (progress.inFlight) {
         await save(
           {
@@ -202,6 +202,11 @@ export async function runReferenceCampaign(
           }
         )
         if (step.kind === 'continue') {
+          // Real progress (the plan, or more built sections) starts the
+          // 16-claim count again; a wait or a shortening does not.
+          const built = (v: typeof progress) =>
+            v.designer ? v.designer.built.length : -1
+          const progressMade = built(step.progress) > built(progress)
           cp.replica = step.progress
           if (step.retryAfterSeconds !== undefined) {
             const retries = Number(cp.providerRetries ?? 0)
@@ -222,6 +227,7 @@ export async function runReferenceCampaign(
           await save(
             {
               progress: step.message,
+              ...(progressMade ? { progressMade: true } : {}),
               ...(step.retryAfterSeconds !== undefined
                 ? {
                     available_at: new Date(
@@ -233,6 +239,12 @@ export async function runReferenceCampaign(
             true
           )
           return
+        }
+        // A stop keeps the sections already built (and paid for); the
+        // owner's retry continues from them.
+        if (step.kind === 'blocked' && step.progress) {
+          progress = step.progress
+          if (step.uncertain) cp.replica = { ...step.progress, inFlight: true }
         }
         result =
           step.kind === 'ready'
