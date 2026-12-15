@@ -91,6 +91,8 @@ export function observerGmailTransport(
             ) {
               scannedThrough = i + 1
               const entry = rows[i]
+              // Already in the inbox: skip it without a Gmail lookup.
+              if (cursor.known?.has('observer:' + entry.id)) continue
               let found: { folder: string; uid: number } | undefined
               for (const folder of folders) {
                 await lock(folder)
