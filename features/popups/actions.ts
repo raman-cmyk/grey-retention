@@ -38,6 +38,17 @@ import {
 import { templateReference } from './reference'
 import { autoName, popupKind } from './autosetup'
 import { ensureSignupList } from './go-live-server'
+import { preflight } from './preflight-server'
+import { preflightStops } from './ready'
+import { ensureStoreEmbed, readStoreEmbed } from './store-embed'
+import { welcomeSendsCode, withDelivery } from './welcome-email'
+import {
+  ensureWelcomeFlow,
+  readWelcome,
+  retireUnusedWelcomeFlows,
+  turnOnWelcome
+} from './welcome-server'
+import { sendsCodeByEmail } from './content'
 import { autoFill } from './ready'
 import { hasErrors, type Issue } from './issues'
 import { slotLabels, type SlotKey } from './slots'
@@ -554,6 +565,8 @@ export type GoLiveAnswer = ActionAnswer & {
   replace?: { ids: string[]; names: string[] }
   /** It is live now. */
   live?: boolean
+  /** The store's website has already loaded its popup (one line added). */
+  installed?: boolean
   /** GROS could not make a sign-up list: the owner picks one of his own. */
   pickList?: PopupList[]
 }
@@ -687,6 +700,11 @@ export async function goLivePopup(input: {
         : { error: made.error }
     content = { ...content, list: made.list }
   }
+  // The automatic checks (POP-AUTO-102): the photo, logo and privacy link
+  // answer; the brand fonts load or the popup falls back to a standard one.
+  const checks = await preflight(content)
+  const stop = preflightStops(checks)
+  if (stop) return { error: stop }
   let expected = opened
   if (JSON.stringify(content) !== JSON.stringify(popup.content)) {
     const saved = await untyped(db).rpc('save_brand_popup', {
@@ -706,7 +724,26 @@ export async function goLivePopup(input: {
       }
     expected = Number(saved.data)
   }
-  const payload = publishPayload(version.compiled, content, inputs.brandName)
+  // The welcome email (owner decisions): a popup that sends its code by
+  // email does so only while GROS's welcome email for this list and code is
+  // on; until the owner turns it on, the code shows on screen.
+  const emailOn =
+    sendsCodeByEmail(content) &&
+    !!content.list &&
+    content.offer.mode === 'code' &&
+    welcomeSendsCode(
+      await readWelcome(
+        db,
+        context.tenantId,
+        content.list.id,
+        content.offer.code
+      )
+    )
+  const payload = publishPayload(
+    version.compiled,
+    withDelivery(content, emailOn),
+    inputs.brandName
+  )
   const { data, error } = await untyped(db).rpc('go_live_brand_popup', {
     t: context.tenantId,
     popup: popup.id,
@@ -774,12 +811,183 @@ export async function goLivePopup(input: {
       await recordFormSync(db, context.tenantId, old.id, off)
     }
   }
+  // GROS's welcome emails this popup no longer uses (an earlier code or
+  // list) go back to draft, so a sign-up never gets an old code.
+  const stuck = await retireUnusedWelcomeFlows(
+    db,
+    context.tenantId,
+    content.list && content.offer.mode === 'code'
+      ? { list: content.list.id, code: content.offer.code }
+      : null
+  )
+  const oldEmail = stuck.length
+    ? ` GROS could not switch off your earlier welcome email (${stuck.join(', ')}) in Klaviyo: turn it off there so visitors don’t get an old code.`
+    : ''
+  // The store's one embed line (made the first time).
+  const embed = await ensureStoreEmbed(db, context.tenantId)
   revalidatePath('/popups')
   revalidatePath(`/popups/${popup.id}`)
   revalidatePath(`/popups/${popup.id}/ready`)
+  const installed = !!embed?.installedSeenAt || !!popup.installedSeenAt
   return {
     live: true,
-    message: paused.length ? 'Live. Your previous popup is paused.' : 'Live.'
+    installed,
+    message:
+      (paused.length
+        ? 'Live. Your previous popup is paused.'
+        : installed
+          ? 'Live.'
+          : 'Live. Add the line below to your store so visitors see it.') +
+      oldEmail
+  }
+}
+
+/** The popup's list and current code, when it sends its code by email. */
+async function welcomeTarget(
+  db: Parameters<typeof readBrandPopup>[0],
+  tenantId: string,
+  id: string
+) {
+  const found = await readBrandPopup(db, tenantId, id)
+  if (!found?.version) return null
+  const content = found.popup.content
+  if (!content.list || content.offer.mode !== 'code') return null
+  if (!sendsCodeByEmail(content)) return null
+  return {
+    found,
+    list: content.list,
+    offer: content.offer
+  }
+}
+
+/**
+ * POP-AUTO-102 (owner decision 2): the owner's (or an admin's) "Make the
+ * welcome email" on the Ready screen: GROS makes it in Klaviyo as a draft
+ * for the popup's list and current code. Nothing is sent until the owner
+ * turns it on.
+ */
+export async function makeWelcomeEmail(id: string): Promise<ActionAnswer> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  if (!uuid.safeParse(id).success)
+    return { error: 'Reload the page and try again.' }
+  const { context, db } = session
+  const target = await welcomeTarget(db, context.tenantId, id)
+  if (!target)
+    return {
+      error: 'This popup does not send a code by email. Reload the page.'
+    }
+  const inputs = await readBrandInputs(db, context.tenantId, context)
+  if (inputs.listsAreSample || inputs.listsError)
+    return { error: 'Connect your Klaviyo account first.' }
+  const { content } = target.found.popup
+  const made = await ensureWelcomeFlow(db, context.tenantId, target.list.id, {
+    brandName: inputs.brandName,
+    code: target.offer.code,
+    percent: target.offer.percent,
+    primary: content.values.primary,
+    onPrimary: content.values.onPrimary,
+    shopUrl: content.origins[0] ?? null
+  })
+  revalidatePath(`/popups/${id}/ready`)
+  if (made.state === 'draft')
+    return {
+      message:
+        'Your welcome email is in Klaviyo as a draft. Turn it on when you are ready.'
+    }
+  if (made.state === 'live') return { message: 'Your welcome email is on.' }
+  if (made.state === 'creating')
+    return { message: 'GROS is making your welcome email. Reload in a minute.' }
+  if (made.state === 'failed' || made.state === 'unknown')
+    return { error: made.note }
+  return { error: 'Reload the page and try again.' }
+}
+
+/**
+ * POP-AUTO-102 (owner decision 2): the owner's one click that turns on the
+ * welcome email GROS made for this popup's list and code. Owner only. When
+ * the popup is live as it was published, it switches to "Check your inbox"
+ * at once (the same popup, published again with the email delivery).
+ */
+export async function turnOnWelcomeEmail(id: string): Promise<ActionAnswer> {
+  const context = await requireRequestContext('client')
+  if (context.tenantRole !== 'owner')
+    return { error: 'Only the workspace owner can turn on the welcome email.' }
+  const db = await createClient()
+  if (!db || getServerEnvironment().AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  if (!uuid.safeParse(id).success)
+    return { error: 'Reload the page and try again.' }
+  const target = await welcomeTarget(db, context.tenantId, id)
+  if (!target) return { error: 'This popup has no welcome email to turn on.' }
+  // The lists and codes live popups send by email right now: their
+  // welcome emails are never switched off by this click.
+  const live = await untyped(db)
+    .from('brand_popups')
+    .select('published_payload')
+    .eq('tenant_id', context.tenantId)
+    .eq('status', 'published')
+    .limit(20)
+  if (live.error) return { error: 'Your popups could not be read. Try again.' }
+  const liveByEmail = ((live.data ?? []) as { published_payload: unknown }[])
+    .map((r) => r.published_payload as Record<string, unknown> | null)
+    .flatMap((p) => {
+      const list = (p?.list as { id?: unknown } | null)?.id
+      const code = (p?.reward as { code?: unknown } | null)?.code
+      const byEmail =
+        (p?.success as { showCode?: unknown } | undefined)?.showCode === false
+      return byEmail && typeof list === 'string' && typeof code === 'string'
+        ? [{ list, code }]
+        : []
+    })
+  const done = await turnOnWelcome(
+    db,
+    context.tenantId,
+    target.list.id,
+    target.offer.code,
+    liveByEmail
+  )
+  if ('error' in done) return { error: done.error }
+  revalidatePath(`/popups/${id}/ready`)
+  // The live popup switches to "Check your inbox" when it is live exactly
+  // as saved (no unpublished changes) and is the store's only live popup.
+  const { popup, version } = target.found
+  if (
+    popup.status !== 'published' ||
+    popup.publishedRevision !== popup.revision ||
+    !version
+  )
+    return {
+      message:
+        popup.status === 'published'
+          ? 'Your welcome email is on. Go live again to switch your popup to “Check your inbox”.'
+          : 'Your welcome email is on.'
+    }
+  const inputs = await readBrandInputs(db, context.tenantId, context)
+  const others = await otherLive(db, context.tenantId, popup.id)
+  if (!others || others.length)
+    return {
+      message:
+        'Your welcome email is on. Go live again to switch your popup to “Check your inbox”.'
+    }
+  const { error } = await untyped(db).rpc('go_live_brand_popup', {
+    t: context.tenantId,
+    popup: popup.id,
+    expected: popup.revision,
+    payload: publishPayload(version.compiled, popup.content, inputs.brandName),
+    replace_ids: []
+  })
+  if (error) {
+    logger.warn('popups.welcome_switch_refused', { code: error.code })
+    return {
+      message:
+        'Your welcome email is on. Go live again to switch your popup to “Check your inbox”.'
+    }
+  }
+  revalidatePath('/popups')
+  revalidatePath(`/popups/${popup.id}`)
+  return {
+    message: 'Your welcome email is on. Your popup now says “Check your inbox”.'
   }
 }
 
@@ -802,7 +1010,8 @@ export async function setBrandPopupStatus(
   })
   if (error)
     return { error: explain(error, 'The status could not be changed.') }
-  // Klaviyo follows: off when paused or archived, live again on resume.
+  // A Klaviyo form an older popup left live goes off with it (the GROS
+  // embed shows the popup now, POP-AUTO-102; resuming pushes no form).
   let note = ''
   const found = await readBrandPopup(db, context.tenantId, id)
   if (found) {
@@ -843,6 +1052,7 @@ export async function setBrandPopupStatus(
   }
   revalidatePath('/popups')
   revalidatePath(`/popups/${id}`)
+  revalidatePath(`/popups/${id}/ready`)
   const words = {
     pause: 'Off.',
     resume: 'Live again.',
@@ -936,11 +1146,20 @@ export async function checkInstall(id: string): Promise<InstallCheck> {
     return { error: 'Reload the page and try again.' }
   const found = await readBrandPopup(session.db, session.context.tenantId, id)
   if (!found) return { error: 'This popup could not be read. Reload the page.' }
-  const { installedSeenAt, installedOrigin } = found.popup
+  // The store's one line (POP-AUTO-102), or an older tag naming this popup.
+  const store = await readStoreEmbed(
+    session.db,
+    session.context.tenantId
+  ).catch(() => null)
+  const seenAt = store?.installedSeenAt ?? found.popup.installedSeenAt
   return {
-    seen: installedSeenAt !== null,
-    origin: installedSeenAt ? installedOrigin : null,
-    at: installedSeenAt
+    seen: seenAt !== null,
+    origin: store?.installedSeenAt
+      ? store.installedOrigin
+      : found.popup.installedSeenAt
+        ? found.popup.installedOrigin
+        : null,
+    at: seenAt
   }
 }
 

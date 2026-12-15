@@ -11,7 +11,13 @@ const mocks = vi.hoisted(() => ({
   record: vi.fn(),
   offline: vi.fn(),
   ensureList: vi.fn(),
-  revalidate: vi.fn()
+  revalidate: vi.fn(),
+  preflight: vi.fn(),
+  welcome: vi.fn(),
+  makeWelcome: vi.fn(),
+  turnOn: vi.fn(),
+  retire: vi.fn(),
+  embed: vi.fn()
 }))
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.context
@@ -44,7 +50,24 @@ vi.mock('./klaviyo-forms', () => ({
   takePopupFormOffline: mocks.offline
 }))
 vi.mock('./go-live-server', () => ({ ensureSignupList: mocks.ensureList }))
-import { goLivePopup, publishBrandPopup, setBrandPopupStatus } from './actions'
+vi.mock('./preflight-server', () => ({ preflight: mocks.preflight }))
+vi.mock('./welcome-server', () => ({
+  readWelcome: mocks.welcome,
+  ensureWelcomeFlow: mocks.makeWelcome,
+  turnOnWelcome: mocks.turnOn,
+  retireUnusedWelcomeFlows: mocks.retire
+}))
+vi.mock('./store-embed', () => ({
+  ensureStoreEmbed: mocks.embed,
+  readStoreEmbed: vi.fn(async () => null)
+}))
+import {
+  goLivePopup,
+  makeWelcomeEmail,
+  publishBrandPopup,
+  setBrandPopupStatus,
+  turnOnWelcomeEmail
+} from './actions'
 import { generateContent } from './brand-values'
 import { compileTemplate, suggestSchema } from './compile'
 import { nineCardCss, nineCardHtml } from './samples/nine-card'
@@ -116,6 +139,20 @@ beforeEach(() => {
     note: 'Not in Klaviyo yet.',
     warnings: []
   })
+  mocks.preflight.mockResolvedValue({
+    image: 'ok',
+    logo: 'none',
+    fonts: 'none',
+    privacy: 'ok'
+  })
+  mocks.welcome.mockResolvedValue({ state: 'missing' })
+  mocks.retire.mockResolvedValue([])
+  mocks.embed.mockResolvedValue({
+    publicId: 'gs_' + '0'.repeat(32),
+    installedSeenAt: '2026-12-15T10:00:00Z',
+    installedOrigin: 'https://shop.example.com',
+    lastSeenAt: '2026-12-15T10:00:00Z'
+  })
 })
 
 const go = (extra: Record<string, unknown> = {}) =>
@@ -124,9 +161,13 @@ const oldId = '00000000-0000-4000-8000-0000000000aa'
 const goLiveCall = () =>
   mocks.rpc.mock.calls.find((c) => c[0] === 'go_live_brand_popup')
 
-describe('Go live (POP-AUTO-101)', () => {
+describe('Go live (POP-AUTO-101, POP-AUTO-102)', () => {
   it('publishes the popup GROS set up to the GROS embed, with nothing left for the owner to fill', async () => {
-    expect(await go()).toEqual({ live: true, message: 'Live.' })
+    expect(await go()).toEqual({
+      live: true,
+      installed: true,
+      message: 'Live.'
+    })
     const [, args] = goLiveCall()!
     expect(args).toMatchObject({
       t: tenantId,
@@ -317,6 +358,200 @@ describe('Go live (POP-AUTO-101)', () => {
       replace: { ids: [oldId], names: ['Spring popup'] }
     })
     expect(mocks.push).not.toHaveBeenCalled()
+  })
+})
+
+describe('the automatic checks, the store line and the welcome email (POP-AUTO-102)', () => {
+  it('stops for a photo, logo or privacy link that does not load, and says which', async () => {
+    mocks.preflight.mockResolvedValue({
+      image: 'broken',
+      logo: 'ok',
+      fonts: 'ok',
+      privacy: 'ok'
+    })
+    expect((await go()).error).toMatch(/photo does not load/)
+    mocks.preflight.mockResolvedValue({
+      image: 'ok',
+      logo: 'ok',
+      fonts: 'fallback',
+      privacy: 'broken'
+    })
+    expect((await go()).error).toMatch(/privacy policy link does not open/)
+    expect(goLiveCall()).toBeUndefined()
+  })
+
+  it('goes live with a brand font that falls back, and asks for the store line when it is not in yet', async () => {
+    mocks.preflight.mockResolvedValue({
+      image: 'ok',
+      logo: 'ok',
+      fonts: 'fallback',
+      privacy: 'ok'
+    })
+    mocks.embed.mockResolvedValue({
+      publicId: 'gs_' + '0'.repeat(32),
+      installedSeenAt: null,
+      installedOrigin: null,
+      lastSeenAt: null
+    })
+    expect(await go()).toEqual({
+      live: true,
+      installed: false,
+      message: 'Live. Add the line below to your store so visitors see it.'
+    })
+    expect(mocks.embed).toHaveBeenCalledWith(expect.anything(), tenantId)
+  })
+
+  it('shows the code on screen until GROS’s welcome email for this code is on, and makes nothing in Klaviyo', async () => {
+    for (const w of [
+      { state: 'missing' },
+      { state: 'draft', name: 'GROS · Popup welcome (WELCOME20)', flowId: 'F' },
+      { state: 'other', name: 'Welcome series', live: true },
+      { state: 'failed', note: 'Klaviyo changes are switched off.' }
+    ]) {
+      mocks.rpc.mockClear()
+      mocks.welcome.mockResolvedValue(w)
+      expect(await go()).toMatchObject({ live: true })
+      expect(goLiveCall()![1].payload.success).toEqual({ showCode: true })
+    }
+    expect(mocks.welcome).toHaveBeenCalledWith(
+      expect.anything(),
+      tenantId,
+      'LstNews',
+      'WELCOME20'
+    )
+    expect(mocks.makeWelcome).not.toHaveBeenCalled()
+    // GROS's flow for this code is on: "Check your inbox".
+    mocks.rpc.mockClear()
+    mocks.welcome.mockResolvedValue({
+      state: 'live',
+      name: 'GROS · Popup welcome (WELCOME20)',
+      flowId: 'F'
+    })
+    await go()
+    expect(goLiveCall()![1].payload.success).toEqual({ showCode: false })
+  })
+
+  it('makes the welcome email as a draft only on the owner’s click, for the popup’s list and code', async () => {
+    mocks.makeWelcome.mockResolvedValue({
+      state: 'draft',
+      name: 'GROS · Popup welcome (WELCOME20)',
+      flowId: 'F'
+    })
+    expect(await makeWelcomeEmail(popupId)).toEqual({
+      message:
+        'Your welcome email is in Klaviyo as a draft. Turn it on when you are ready.'
+    })
+    expect(mocks.makeWelcome).toHaveBeenCalledWith(
+      expect.anything(),
+      tenantId,
+      'LstNews',
+      expect.objectContaining({ code: 'WELCOME20', percent: 20 })
+    )
+    mocks.makeWelcome.mockResolvedValue({
+      state: 'failed',
+      note: 'Klaviyo changes are switched off for this account, so GROS cannot make your welcome email yet. Your popup shows the code on screen.'
+    })
+    expect((await makeWelcomeEmail(popupId)).error).toMatch(/code on screen/)
+  })
+
+  it('lets only the owner turn it on, and switches the live popup to “Check your inbox”', async () => {
+    mocks.context.mockResolvedValue({
+      kind: 'client',
+      tenantId,
+      tenantRole: 'admin',
+      tenantName: 'Sample Store',
+      timezone: 'UTC'
+    })
+    expect((await turnOnWelcomeEmail(popupId)).error).toMatch(/owner/)
+    expect(mocks.turnOn).not.toHaveBeenCalled()
+    mocks.context.mockResolvedValue({
+      kind: 'client',
+      tenantId,
+      tenantRole: 'owner',
+      tenantName: 'Sample Store',
+      timezone: 'UTC'
+    })
+    mocks.turnOn.mockResolvedValue({ ok: true })
+    mocks.popup.mockResolvedValue({
+      popup: {
+        id: popupId,
+        name: 'P',
+        status: 'published',
+        content,
+        revision: 3,
+        publishedRevision: 3,
+        klaviyo: { formId: null, state: 'none' }
+      },
+      version: { compiled: game }
+    })
+    expect(await turnOnWelcomeEmail(popupId)).toEqual({
+      message:
+        'Your welcome email is on. Your popup now says “Check your inbox”.'
+    })
+    expect(mocks.turnOn).toHaveBeenCalledWith(
+      expect.anything(),
+      tenantId,
+      'LstNews',
+      'WELCOME20',
+      []
+    )
+    expect(goLiveCall()![1]).toMatchObject({
+      expected: 3,
+      replace_ids: [],
+      payload: { success: { showCode: false } }
+    })
+  })
+
+  it('never switches off the welcome email the live popup still sends: Turn on passes it along', async () => {
+    mocks.turnOn.mockResolvedValue({ ok: true })
+    mocks.others.mockReturnValue([
+      {
+        published_payload: {
+          list: { id: 'LstNews' },
+          reward: { code: 'OLD10' },
+          success: { showCode: false }
+        }
+      },
+      {
+        published_payload: {
+          list: { id: 'LstNews' },
+          reward: { code: 'SHOWN5' },
+          success: { showCode: true }
+        }
+      }
+    ])
+    await turnOnWelcomeEmail(popupId)
+    expect(mocks.turnOn.mock.calls[0]![4]).toEqual([
+      { list: 'LstNews', code: 'OLD10' }
+    ])
+  })
+
+  it('after Go live, retires GROS’s welcome emails for other codes and says when one could not be switched off', async () => {
+    mocks.retire.mockResolvedValue(['OLD10'])
+    const result = await go()
+    expect(mocks.retire).toHaveBeenCalledWith(expect.anything(), tenantId, {
+      list: 'LstNews',
+      code: 'WELCOME20'
+    })
+    expect(result.message).toMatch(/could not switch off .*OLD10/)
+  })
+
+  it('leaves a popup with unpublished changes as it is live, and says to go live again', async () => {
+    mocks.turnOn.mockResolvedValue({ ok: true })
+    mocks.popup.mockResolvedValue({
+      popup: {
+        id: popupId,
+        name: 'P',
+        status: 'published',
+        content,
+        revision: 4,
+        publishedRevision: 3,
+        klaviyo: { formId: null, state: 'none' }
+      },
+      version: { compiled: game }
+    })
+    expect((await turnOnWelcomeEmail(popupId)).message).toMatch(/Go live again/)
+    expect(goLiveCall()).toBeUndefined()
   })
 })
 

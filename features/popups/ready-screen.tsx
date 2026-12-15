@@ -13,7 +13,14 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, Check, CircleAlert, Info, Pause, Play } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { Button, ButtonLink } from '@/components/gros/button'
-import { goLivePopup, setBrandPopupStatus, type GoLiveAnswer } from './actions'
+import {
+  checkInstall,
+  goLivePopup,
+  makeWelcomeEmail,
+  setBrandPopupStatus,
+  turnOnWelcomeEmail,
+  type GoLiveAnswer
+} from './actions'
 import { Answer } from './controls'
 import { canGoLive, type ReadyItem } from './ready'
 import type { ReadyStep, ReadyView } from './ready-model'
@@ -132,16 +139,31 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
         router.refresh()
       }
     })
+  const turnOn = () =>
+    start(async () => {
+      const result = await turnOnWelcomeEmail(view.popup.id)
+      setAnswer(result)
+      if (!result.error) router.refresh()
+    })
+  const makeWelcome = () =>
+    start(async () => {
+      const result = await makeWelcomeEmail(view.popup.id)
+      setAnswer(result)
+      if (!result.error) router.refresh()
+    })
   const pause = () =>
     start(async () => {
       const result = await setBrandPopupStatus(view.popup.id, 'pause')
       setAnswer(result)
       if (!result.error) router.refresh()
     })
+  const installed = !!view.install.seenAt
   const title = live
     ? changed
       ? 'Live · your changes are ready to go live'
-      : 'Live on your store'
+      : installed
+        ? 'Live on your store'
+        : 'Live · add one line to your store'
     : status === 'paused'
       ? 'Paused'
       : 'Ready to go live'
@@ -197,6 +219,37 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
                       {item.fix.label}
                     </Link>
                   ) : null}
+                  {item.action === 'turn_on_welcome' && view.canEdit ? (
+                    <span className={styles.value}>
+                      Once on, it goes to everyone added to this list in
+                      Klaviyo, not only popup sign-ups.
+                    </span>
+                  ) : null}
+                  {item.action === 'turn_on_welcome' && view.isOwner ? (
+                    <Button
+                      size="row"
+                      kind="outline"
+                      className={styles.itemAction}
+                      label={pending ? 'Turning on…' : 'Turn on'}
+                      aria-label="Turn on the welcome email"
+                      disabled={pending}
+                      onClick={turnOn}
+                    />
+                  ) : item.action === 'turn_on_welcome' && view.canEdit ? (
+                    <span className={styles.value}>
+                      The workspace owner turns it on.
+                    </span>
+                  ) : null}
+                  {item.action === 'make_welcome' && view.canEdit ? (
+                    <Button
+                      size="row"
+                      kind="outline"
+                      className={styles.itemAction}
+                      label={pending ? 'Making it…' : 'Make the welcome email'}
+                      disabled={pending}
+                      onClick={makeWelcome}
+                    />
+                  ) : null}
                 </span>
               </li>
             ))}
@@ -218,6 +271,7 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
               </select>
             </label>
           ) : null}
+          {live && view.install.snippet ? <Install view={view} /> : null}
           {view.canEdit ? (
             <div className={styles.actions}>
               {!live || changed ? (
@@ -274,6 +328,95 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
         />
       ) : null}
     </div>
+  )
+}
+
+/** Copies text; says so, or says to copy it by hand. */
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState<'copied' | 'failed' | null>(null)
+  return (
+    <Button
+      kind="outline"
+      size="row"
+      label={
+        done === 'copied'
+          ? 'Copied'
+          : done === 'failed'
+            ? 'Select and copy it'
+            : label
+      }
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text)
+          setDone('copied')
+        } catch {
+          setDone('failed')
+        }
+      }}
+    />
+  )
+}
+
+/** How often "Waiting for your store…" asks whether the line is in. */
+export const installPollMs = 5000
+
+/**
+ * POP-AUTO-102: the first go-live for a store. The one line to add (with
+ * plain Shopify steps, or instructions to send to whoever runs the store),
+ * then "Waiting for your store…" until the store's website loads it, then
+ * "Live ✓". The line names the store, so later popups need nothing more.
+ */
+function Install({ view }: { view: ReadyView }) {
+  const router = useRouter()
+  const [seen, setSeen] = useState<{ origin: string | null } | null>(
+    view.install.seenAt ? { origin: view.install.origin } : null
+  )
+  useEffect(() => {
+    if (seen) return
+    let active = true
+    const timer = window.setInterval(async () => {
+      const result = await checkInstall(view.popup.id).catch(() => null)
+      if (!active || !result?.seen) return
+      setSeen({ origin: result.origin ?? null })
+      window.clearInterval(timer)
+      router.refresh()
+    }, installPollMs)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [seen, view.popup.id, router])
+  if (seen)
+    return (
+      <p className={styles.installed} role="status">
+        <Check size={16} aria-hidden="true" /> Live
+        {seen.origin ? ` on ${seen.origin.replace(/^https?:\/\//, '')}` : ''}
+      </p>
+    )
+  return (
+    <section className={styles.install} aria-labelledby="install-title">
+      <h2 id="install-title">Add this one line to your store</h2>
+      <code className={styles.snippet}>{view.install.snippet}</code>
+      {view.canEdit ? (
+        <div className={styles.actions}>
+          <CopyButton text={view.install.snippet!} label="Copy the line" />
+          {view.install.message ? (
+            <CopyButton
+              text={view.install.message}
+              label="Send these instructions"
+            />
+          ) : null}
+        </div>
+      ) : null}
+      <ol className={styles.steps}>
+        {view.install.steps.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      <p className={styles.waiting} role="status">
+        Waiting for your store…
+      </p>
+    </section>
   )
 }
 
@@ -511,13 +654,15 @@ export function AutoPreview({ view }: { view: ReadyView }) {
                 setIndex(i)
               }}
             >
-              {stepWords[s]}
+              {s === 'success' && view.code ? 'Your code' : stepWords[s]}
             </button>
           ))}
         </div>
       </div>
       <p className="sr-only" aria-live="polite">
-        {playing ? '' : `Showing: ${stepWords[step]}`}
+        {playing
+          ? ''
+          : `Showing: ${step === 'success' && view.code ? 'Your code' : stepWords[step]}`}
       </p>
     </div>
   )

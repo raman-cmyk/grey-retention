@@ -9,6 +9,8 @@ import {
   type PopupList
 } from './content'
 import { cleanPhoto, type PhotoCheck } from './photo-check'
+import type { Preflight } from './preflight'
+import type { WelcomeState } from './welcome-email'
 
 /**
  * POP-AUTO-101: the "Ready to go live" screen's rules. `autoFill` fills
@@ -33,6 +35,10 @@ export type ReadyInputs = {
   privacyUrl?: string | null
   /** The brand's photos with their one-time check (POP-FIX-105). */
   photos: readonly { url: string; check?: PhotoCheck | null }[]
+  /** The automatic checks (POP-AUTO-102), when they ran. */
+  preflight?: Preflight | null
+  /** Where the welcome email stands (POP-AUTO-102), when it was read. */
+  welcome?: WelcomeState | null
 }
 
 export type AutoFill = {
@@ -116,11 +122,25 @@ export type CheckState =
   | 'checking'
 
 export type ReadyItem = {
-  id: 'offer' | 'list' | 'shows' | 'welcome' | 'fits' | 'photo' | 'privacy'
+  id:
+    | 'offer'
+    | 'list'
+    | 'shows'
+    | 'welcome'
+    | 'fits'
+    | 'photo'
+    | 'logo'
+    | 'fonts'
+    | 'privacy'
   label: string
   value: string
   state: CheckState
   fix?: { label: string; href: Route }
+  /**
+   * A one-click action beside the item: the owner's Turn on, or Make the
+   * welcome email (owner or admin).
+   */
+  action?: 'turn_on_welcome' | 'make_welcome'
 }
 
 const hostOf = (origin: string) => origin.replace(/^https?:\/\//, '')
@@ -225,15 +245,8 @@ export function readyChecklist(
         }
   )
 
-  // How the code reaches the visitor.
-  if (sendsCodeByEmail(content))
-    items.push({
-      id: 'welcome',
-      label: 'Welcome email',
-      value:
-        'Your Klaviyo welcome email for this list must send the code. GROS checks it when you go live.',
-      state: 'note'
-    })
+  // How the code reaches the visitor (owner decision 2).
+  if (sendsCodeByEmail(content)) items.push(welcomeItem(input.welcome))
 
   items.push({
     id: 'fits',
@@ -254,49 +267,176 @@ export function readyChecklist(
   else {
     const check = input.photos.find((p) => p.url === image)?.check
     items.push(
-      check && cleanPhoto(check)
+      input.preflight?.image === 'broken'
         ? {
             id: 'photo',
-            label: 'Photo has no text',
-            value: 'Checked',
-            state: 'ok'
+            label: 'Photo',
+            value: 'This photo does not load',
+            state: 'fix',
+            fix: { label: 'Choose another photo', href: edit }
           }
-        : check
+        : check && cleanPhoto(check)
           ? {
               id: 'photo',
-              label: 'Photo',
-              value: 'This photo has words or badges on it',
-              state: 'fix',
-              fix: { label: 'Choose another photo', href: edit }
+              label: 'Photo has no text',
+              value: 'Checked',
+              state: 'ok'
             }
-          : {
-              id: 'photo',
-              label: 'Photo',
-              value: 'Your own photo (not from your photo library)',
-              state: 'note'
-            }
+          : check
+            ? {
+                id: 'photo',
+                label: 'Photo',
+                value: 'This photo has words or badges on it',
+                state: 'fix',
+                fix: { label: 'Choose another photo', href: edit }
+              }
+            : {
+                id: 'photo',
+                label: 'Photo',
+                value: 'Your own photo (not from your photo library)',
+                state: 'note'
+              }
     )
   }
+
+  if (input.preflight?.logo === 'broken')
+    items.push({
+      id: 'logo',
+      label: 'Logo',
+      value: 'Your logo does not load',
+      state: 'fix',
+      fix: { label: 'Add your logo', href: '/brand/assets' }
+    })
+  if (input.preflight?.fonts === 'fallback')
+    items.push({
+      id: 'fonts',
+      label: 'Brand font',
+      value: 'Your brand font did not load, so the popup uses a standard font',
+      state: 'note'
+    })
 
   // Privacy link.
   const privacy = content.values.privacyUrl
   items.push(
-    privacy
+    privacy && input.preflight?.privacy === 'broken'
       ? {
           id: 'privacy',
           label: 'Privacy link',
-          value: privacy.replace(/^https?:\/\//, ''),
-          state: 'ok'
-        }
-      : {
-          id: 'privacy',
-          label: 'Privacy link',
-          value: 'No privacy policy link was found on your website',
+          value: `${privacy.replace(/^https?:\/\//, '')} does not open`,
           state: 'fix',
-          fix: { label: 'Add your privacy link', href: edit }
+          fix: { label: 'Check your privacy link', href: edit }
         }
+      : privacy
+        ? {
+            id: 'privacy',
+            label: 'Privacy link',
+            value: privacy.replace(/^https?:\/\//, ''),
+            state: 'ok'
+          }
+        : {
+            id: 'privacy',
+            label: 'Privacy link',
+            value: 'No privacy policy link was found on your website',
+            state: 'fix',
+            fix: { label: 'Add your privacy link', href: edit }
+          }
   )
   return items
+}
+
+/**
+ * The welcome email line, from where it stands in Klaviyo. Never a stop:
+ * until GROS's welcome email for this code is on, the popup shows the code
+ * on screen, and the line says so.
+ */
+export function welcomeItem(
+  welcome: WelcomeState | null | undefined
+): ReadyItem {
+  const base = { id: 'welcome' as const, label: 'Welcome email' }
+  const onScreen = 'Until then, the popup shows the code on screen.'
+  switch (welcome?.state) {
+    case 'live':
+      return {
+        ...base,
+        value: `On: “${welcome.name}” sends the code. Visitors see “Check your inbox”.`,
+        state: 'ok'
+      }
+    case 'draft':
+      return {
+        ...base,
+        value: `Made as a draft in Klaviyo. Turn it on and the popup says “Check your inbox”. ${onScreen}`,
+        state: 'note',
+        action: 'turn_on_welcome'
+      }
+    case 'off':
+      return {
+        ...base,
+        value: `Your welcome email “${welcome.name}” is off in Klaviyo. ${onScreen}`,
+        state: 'note',
+        action: 'turn_on_welcome'
+      }
+    case 'needs_update':
+      return {
+        ...base,
+        value: `Your welcome email sends ${welcome.oldCode}, not this popup’s code. GROS can make one for the new code. ${onScreen}`,
+        state: 'note',
+        action: 'make_welcome'
+      }
+    case 'other':
+      return {
+        ...base,
+        value: `Your list’s own email (“${welcome.name}”) may not send this code, so the popup shows the code on screen.`,
+        state: 'note',
+        ...(welcome.live ? {} : { action: 'make_welcome' as const })
+      }
+    case 'missing':
+      return {
+        ...base,
+        value: `No welcome email yet. GROS can make one as a draft in Klaviyo. ${onScreen}`,
+        state: 'note',
+        action: 'make_welcome'
+      }
+    case 'creating':
+      return {
+        ...base,
+        value: `GROS is making your welcome email. ${onScreen}`,
+        state: 'note'
+      }
+    case 'failed':
+      return {
+        ...base,
+        value: `${welcome.note} The popup shows the code on screen.`,
+        state: 'note',
+        action: 'make_welcome'
+      }
+    case 'unknown':
+      return {
+        ...base,
+        value: `${welcome.note} The popup shows the code on screen.`,
+        state: 'note'
+      }
+    default:
+      return {
+        ...base,
+        value: 'The popup shows the code on screen.',
+        state: 'note'
+      }
+  }
+}
+
+/**
+ * What the server's preflight stops for (POP-AUTO-102), in the owner's
+ * words; null when the popup may go live. A font that does not load is no
+ * stop: the popup falls back to a standard font.
+ */
+export function preflightStops(p: Preflight): string | null {
+  if (p.image === 'broken')
+    return 'The popup’s photo does not load. Choose another photo (Change something).'
+  if (p.logo === 'broken')
+    return 'Your logo does not load. Add your logo again in Brand assets.'
+  if (p.privacy === 'broken')
+    return 'Your privacy policy link does not open. Check the link (Change something).'
+  return null
 }
 
 /** Go live waits for every fix (a `checking` fit does not block it). */

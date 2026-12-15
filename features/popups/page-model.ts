@@ -60,9 +60,8 @@ export function stateWords(
         return `Waiting: archived in GROS; Klaviyo has not confirmed it is off. ${p.klaviyo.note ?? ''}`.trim()
       return 'Archived'
     case 'published':
-      return p.klaviyo.state === 'live'
-        ? `Live: Klaviyo shows it on your website${changed}`
-        : `Waiting: published in GROS, not in Klaviyo yet. ${p.klaviyo.note ?? ''}`.trim()
+      // The GROS embed shows it (POP-AUTO-102): no Klaviyo form to wait for.
+      return `Live: your store shows it${changed}`
   }
 }
 
@@ -205,7 +204,7 @@ async function klaviyoNumbers(
 }
 
 /** Where the embed script is served from (this deployment). */
-async function appOrigin() {
+export async function appOrigin() {
   // The configured app address wins; the request's host is the fallback.
   if (process.env.NEXT_PUBLIC_APP_URL)
     return new URL(process.env.NEXT_PUBLIC_APP_URL).origin

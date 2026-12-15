@@ -1,37 +1,54 @@
 /**
- * POP-001: the storefront embed. A brand adds one tag to its website:
+ * POP-001: the storefront embed. A store adds one tag to its website:
  *
  *   <script async src="https://<gros>/api/popups/v1/embed"
- *     data-gros-popup="gp_…"></script>
+ *     data-gros-store="gs_…"></script>
  *
- * This loader (plain ES2017, served as is) reads the published popup for
- * that id from GROS, applies the display rules (delay, pages, devices and
- * how long it stays closed after a dismissal or a sign-up), and shows the
- * popup in a sandboxed frame (`allow-scripts`, never same-origin) laid over
- * the page. It passes the visitor's sign-up to GROS's server; it never
- * holds a Klaviyo key. One instance per popup id, and each popup's state is
- * kept under its own id, so several popups can share a page.
+ * POP-AUTO-102: one line per store (`data-gros-store`): the store's live
+ * popup is read for that store, so going live with another popup needs no
+ * change on the website. A tag naming one popup (`data-gros-popup="gp_…"`)
+ * keeps working.
+ *
+ * This loader (plain ES2017, served as is) reads the published popup from
+ * GROS, applies the display rules (delay, pages, devices and how long it
+ * stays closed after a dismissal or a sign-up), and shows the popup in a
+ * sandboxed frame (`allow-scripts`, never same-origin) laid over the page.
+ * It passes the visitor's sign-up to GROS's server; it never holds a
+ * Klaviyo key. Built-in rules (POP-AUTO-102): never on cart, checkout or
+ * account pages; never for a visitor who signed up (GROS's own first-party
+ * cookie) or whom Klaviyo already knows from an email (Klaviyo's own
+ * first-party cookie or its email-click link); in automatic display, a
+ * desktop visitor sees it when leaving the page or after a short delay, a
+ * phone visitor after a gentle delay. One instance per store or popup.
  */
 export const popupLoader = `(function () {
   'use strict';
   var script = document.currentScript;
   if (!script) return;
+  var store = script.getAttribute('data-gros-store') || '';
   var id = script.getAttribute('data-gros-popup') || '';
-  if (!/^gp_[a-f0-9]{32}$/.test(id)) { console.warn('GROS popup: the data-gros-popup id is missing or wrong'); return; }
-  var flag = '__grosPopup_' + id;
+  if (store) {
+    if (!/^gs_[a-f0-9]{32}$/.test(store)) { console.warn('GROS popup: the data-gros-store id is wrong'); return; }
+  } else if (!/^gp_[a-f0-9]{32}$/.test(id)) { console.warn('GROS popup: the data-gros-popup id is missing or wrong'); return; }
+  var flag = '__grosPopup_' + (store || id);
   if (window[flag]) return;
   window[flag] = true;
   var base = new URL(script.src).origin;
-  var api = base + '/api/popups/v1/' + id;
-  var key = 'gros-popup:' + id;
-  function read(store) { try { return JSON.parse(store.getItem(key) || '{}') || {}; } catch (e) { return {}; } }
-  function write(store, value) { try { store.setItem(key, JSON.stringify(value)); } catch (e) {} }
+  var configUrl = store ? base + '/api/popups/v1/store/' + store + '/config' : base + '/api/popups/v1/' + id + '/config';
+  var api = '', key = '';
+  function use(popupId) { id = popupId; api = base + '/api/popups/v1/' + popupId; key = 'gros-popup:' + popupId; }
+  if (!store) use(id);
+  function read(s) { try { return JSON.parse(s.getItem(key) || '{}') || {}; } catch (e) { return {}; } }
+  function write(s, value) { try { s.setItem(key, JSON.stringify(value)); } catch (e) {} }
   var day = 86400000;
-  var visitor = (function () {
+  var visitor = '';
+  function visitorId() {
+    if (visitor) return visitor;
     var v = read(localStorage);
     if (!v.visitor) { v.visitor = rand(); write(localStorage, v); }
-    return v.visitor;
-  })();
+    visitor = v.visitor;
+    return visitor;
+  }
   function rand() {
     var a = new Uint8Array(16); crypto.getRandomValues(a);
     return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
@@ -40,15 +57,34 @@ export const popupLoader = `(function () {
     if (crypto.randomUUID) return crypto.randomUUID();
     var h = rand(); return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-a' + h.slice(17, 20) + '-' + h.slice(20, 32);
   }
+  function cookie(name) {
+    var parts = ('; ' + document.cookie).split('; ' + name + '=');
+    return parts.length > 1 ? parts.pop().split(';')[0] : '';
+  }
+  // A visitor who signed up here (GROS's own cookie), or whom Klaviyo knows
+  // from an email (its first-party cookie, or its email-click link).
+  function knownSubscriber() {
+    if (cookie('gros_subscribed') === '1') return true;
+    try { if (new URLSearchParams(location.search).get('_kx')) return true; } catch (e) {}
+    var kla = cookie('__kla_id');
+    if (!kla) return false;
+    try {
+      var who = JSON.parse(atob(decodeURIComponent(kla)));
+      return !!(who && (who.$exchange_id || who.$email));
+    } catch (e) { return false; }
+  }
   function glob(p) { return new RegExp('^' + p.replace(/[.+?^\${}()|[\\]\\\\]/g, '\\\\$&').replace(/\\*/g, '.*') + '$'); }
+  // Never on the cart, checkout or account pages, whatever the rules say.
+  function neverHere(path) { return /^\\/(cart|checkout|checkouts|account|orders)(\\/|$)/i.test(path) || /\\/checkouts?\\//i.test(path); }
   function pageAllowed(rules) {
     var path = location.pathname;
+    if (neverHere(path)) return false;
     if (rules.exclude && rules.exclude.some(function (p) { return glob(p).test(path); })) return false;
     if (rules.include && rules.include.length) return rules.include.some(function (p) { return glob(p).test(path); });
     return true;
   }
+  var mobile = window.matchMedia('(max-width: 767px)').matches;
   function deviceAllowed(rules) {
-    var mobile = window.matchMedia('(max-width: 767px)').matches;
     return rules.devices === 'all' || (rules.devices === 'mobile') === mobile;
   }
   var teaserClosed = false, autoTimer = 0;
@@ -113,7 +149,7 @@ export const popupLoader = `(function () {
     if (m.type === 'ready') {
       clearTimeout(readyTimer);
       frame.focus();
-      if (!viewed) { viewed = true; post('/events', { kind: 'view', visitor: visitor }).catch(function () {}); }
+      if (!viewed) { viewed = true; post('/events', { kind: 'view', visitor: visitorId() }).catch(function () {}); }
     } else if (m.type === 'close') {
       var state = read(localStorage);
       if (m.reason !== 'done') { state.dismissedAt = Date.now(); write(localStorage, state); hide(false); showTeaser('after'); }
@@ -127,6 +163,7 @@ export const popupLoader = `(function () {
         .then(function (r) {
           if (r.status >= 200 && r.status < 300 && r.body.ok) {
             var state = read(localStorage); state.submittedAt = Date.now(); write(localStorage, state);
+            try { document.cookie = 'gros_subscribed=1; path=/; max-age=' + Math.max(1, cfg.display.submitDays || 365) * 86400 + '; samesite=lax'; } catch (e) {}
             if (teaser) { teaser.remove(); teaser = null; }
             toFrame({ type: 'result', ok: true, state: r.body.state, code: r.body.code || null, doubleOptIn: !!r.body.doubleOptIn });
           } else toFrame({ type: 'result', ok: false, message: r.body.error || 'Something went wrong. Please try again.' });
@@ -134,25 +171,37 @@ export const popupLoader = `(function () {
         .catch(function () { toFrame({ type: 'result', ok: false, message: 'We could not reach the server. Check your connection and try again.' }); });
     }
   });
-  fetch(api + '/config', { mode: 'cors', credentials: 'omit' })
+  fetch(configUrl, { mode: 'cors', credentials: 'omit' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (c) {
       if (!c || typeof c.document !== 'string' || !c.display) return;
+      if (store) { if (typeof c.popup !== 'string' || !/^gp_[a-f0-9]{32}$/.test(c.popup)) return; use(c.popup); }
       cfg = c;
       var rules = c.display;
-      if (!pageAllowed(rules) || !deviceAllowed(rules)) return;
+      if (!pageAllowed(rules) || !deviceAllowed(rules) || knownSubscriber()) return;
       var state = read(localStorage);
       var now = Date.now();
       if (state.submittedAt && now - state.submittedAt < rules.submitDays * day) return;
       if (state.dismissedAt && now - state.dismissedAt < rules.dismissDays * day) { showTeaser('after'); return; }
       var session = read(sessionStorage);
       if (session.shown) { showTeaser('after'); return; }
-      if (rules.delaySeconds >= 2) setTimeout(function () { if (!frame && !teaserClosed) showTeaser('before'); }, 2000);
-      autoTimer = setTimeout(function () {
-        if (teaserClosed) return;
+      var delay = Math.max(0, Math.min(120, rules.delaySeconds));
+      // Automatic display: never in a visitor's face. A desktop visitor sees
+      // it when leaving the page or after at least 10 seconds; a phone
+      // visitor after at least 8. Manual display keeps the owner's delay.
+      var automatic = rules.mode !== 'manual';
+      if (automatic) delay = Math.max(delay, mobile ? 8 : 10);
+      function show() {
+        if (teaserClosed || frame) return;
+        clearTimeout(autoTimer);
+        document.removeEventListener('mouseout', leaving);
         write(sessionStorage, { shown: true });
         open();
-      }, Math.max(0, Math.min(120, rules.delaySeconds)) * 1000);
+      }
+      function leaving(e) { if (!e.relatedTarget && e.clientY <= 0) show(); }
+      if (automatic && !mobile) document.addEventListener('mouseout', leaving);
+      if (delay >= 2) setTimeout(function () { if (!frame && !teaserClosed) showTeaser('before'); }, 2000);
+      autoTimer = setTimeout(show, delay * 1000);
     })
     .catch(function () {});
 })();`

@@ -224,6 +224,49 @@
   }
 }
 
+.itemAction {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+.install {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--mist);
+}
+.install h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.snippet {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--white);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.steps {
+  list-style: decimal;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.waiting {
+  font-size: 14px;
+  color: var(--stone);
+}
+.installed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--forest);
+}
 .pickList {
   display: flex;
   flex-direction: column;

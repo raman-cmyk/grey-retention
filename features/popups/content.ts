@@ -84,7 +84,8 @@ export const defaultDisplay: DisplayRules = {
   delaySeconds: 5,
   devices: 'all',
   include: [],
-  exclude: ['/checkout*', '/cart*'],
+  // Never on the cart, checkout or account pages (the loader also refuses them).
+  exclude: ['/checkout*', '/cart*', '/account*'],
   dismissDays: 7,
   submitDays: 365,
   teaser: true

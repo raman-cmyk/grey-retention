@@ -1,4 +1,5 @@
 import 'server-only'
+import { createServiceClient } from '@/lib/supabase/service'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { klaviyoMode, revisionOk } from '@/features/connections/live-klaviyo'
@@ -110,15 +111,36 @@ export async function readKlaviyoLists(
  * The workspace's live client, the way the results reader gets one: only
  * while the owner's switch `KLAVIYO_MODE=live` is on and the workspace is
  * connected live with a stored key. Otherwise the reason, in plain words.
+ *
+ * The stored key is readable only by the server's own role
+ * (`klaviyo_api_key`), so it is read with the service client. Before that,
+ * a `member` caller (the default) must be signed in as an active member of
+ * this workspace, checked here with the caller's own client; only the
+ * scheduled workers and the storefront sign-up say `worker`.
  */
 export async function liveKlaviyoClient(
   db: Db,
   tenantId: string,
   env: NodeJS.ProcessEnv = process.env,
-  timeoutMs = listsCallMs
+  timeoutMs = listsCallMs,
+  access: 'member' | 'worker' = 'member'
 ): Promise<{ client: KlaviyoClient } | { error: string }> {
   if (klaviyoMode(env) !== 'live' || !revisionOk(env))
     return { error: 'Klaviyo is not switched on for live reading.' }
+  if (access === 'member') {
+    const who = await db.auth?.getUser?.().catch(() => null)
+    const uid = who?.data?.user?.id
+    if (!uid) return { error: 'Please sign in again.' }
+    const member = await db
+      .from('tenant_memberships')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('profile_id', uid)
+      .eq('status', 'active')
+      .maybeSingle()
+    if (member.error || !member.data)
+      return { error: 'You are not a member of this workspace.' }
+  }
   const connection = await db
     .from('workspace_connections')
     .select('mode,status')
@@ -131,7 +153,9 @@ export async function liveKlaviyoClient(
     connection.data.mode !== 'live'
   )
     return { error: 'Klaviyo is not connected live.' }
-  const key = await db.rpc('klaviyo_api_key', { t: tenantId })
+  const key = await (createServiceClient() ?? db).rpc('klaviyo_api_key', {
+    t: tenantId
+  })
   if (key.error) return { error: 'Your Klaviyo key could not be read.' }
   if (!key.data) return { error: 'No Klaviyo key is stored.' }
   return {

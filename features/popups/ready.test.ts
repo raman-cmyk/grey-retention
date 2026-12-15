@@ -7,6 +7,7 @@ import {
   canGoLive,
   readyChecklist,
   showsOnWords,
+  welcomeItem,
   type ReadyInputs
 } from './ready'
 import { nineCardCss, nineCardHtml } from './samples/nine-card'
@@ -97,7 +98,7 @@ describe('Ready to go live: what GROS set up (POP-AUTO-101)', () => {
       state: 'ok'
     })
     expect(items.shows).toMatchObject({
-      value: 'shop.example.com, not on cart or checkout',
+      value: 'shop.example.com, not on cart, checkout or account pages',
       state: 'ok'
     })
     expect(items.photo).toMatchObject({
@@ -267,5 +268,86 @@ describe('Shows on', () => {
     expect(showsOnWords(content)).toBe(
       'a.example.com, b.example.com, not on cart, checkout or account pages'
     )
+  })
+})
+
+describe('preflight and welcome email lines (POP-AUTO-102)', () => {
+  it('flags a photo, logo or privacy link that does not load, and notes a font fallback', () => {
+    const items = byId(
+      readyChecklist(
+        input({
+          preflight: {
+            image: 'broken',
+            logo: 'broken',
+            fonts: 'fallback',
+            privacy: 'broken'
+          }
+        })
+      )
+    )
+    expect(items.photo).toMatchObject({
+      state: 'fix',
+      value: 'This photo does not load'
+    })
+    expect(items.logo).toMatchObject({
+      state: 'fix',
+      fix: { label: 'Add your logo', href: '/brand/assets' }
+    })
+    expect(items.privacy).toMatchObject({ state: 'fix' })
+    expect(items.privacy!.value).toMatch(/does not open/)
+    expect(items.fonts).toMatchObject({ state: 'note' })
+  })
+
+  it('says where the welcome email stands, never as a stop', () => {
+    const live = welcomeItem({
+      state: 'live',
+      name: 'GROS · Popup welcome (A)',
+      flowId: 'F'
+    })
+    expect(live).toMatchObject({ state: 'ok' })
+    expect(live.value).toMatch(/Check your inbox/)
+    expect(
+      welcomeItem({
+        state: 'draft',
+        name: 'GROS · Popup welcome (A)',
+        flowId: 'F'
+      })
+    ).toMatchObject({ state: 'note', action: 'turn_on_welcome' })
+    expect(
+      welcomeItem({
+        state: 'off',
+        name: 'GROS · Popup welcome (A)',
+        flowId: 'F'
+      })
+    ).toMatchObject({ state: 'note', action: 'turn_on_welcome' })
+    const other = welcomeItem({ state: 'other', name: 'Welcome', live: true })
+    expect(other.value).toBe(
+      'Your list’s own email (“Welcome”) may not send this code, so the popup shows the code on screen.'
+    )
+    expect(other.action).toBeUndefined()
+    expect(
+      welcomeItem({ state: 'other', name: 'Welcome', live: false }).action
+    ).toBe('make_welcome')
+    expect(welcomeItem({ state: 'missing' })).toMatchObject({
+      state: 'note',
+      action: 'make_welcome'
+    })
+    expect(
+      welcomeItem({ state: 'needs_update', oldCode: 'OLD10' })
+    ).toMatchObject({ state: 'note', action: 'make_welcome' })
+    expect(
+      welcomeItem({ state: 'needs_update', oldCode: 'OLD10' }).value
+    ).toMatch(/sends OLD10/)
+    expect(welcomeItem({ state: 'failed', note: 'Locked.' })).toMatchObject({
+      state: 'note',
+      value: 'Locked. The popup shows the code on screen.',
+      action: 'make_welcome'
+    })
+    for (const w of [
+      { state: 'creating' },
+      { state: 'unknown', note: 'x' },
+      null
+    ] as const)
+      expect(welcomeItem(w).state).toBe('note')
   })
 })

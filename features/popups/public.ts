@@ -103,6 +103,62 @@ export async function popupConfig(
   }
 }
 
+const storeId = /^gs_[a-f0-9]{32}$/
+
+/**
+ * POP-AUTO-102: GET a store's config (one embed line per store): the
+ * store's live popup, only for a website it allows (checked in the
+ * database, which also records that the store's website asked). Carries
+ * the popup's own public id for the view and sign-up requests.
+ */
+export async function popupStoreConfig(
+  db: Rpc,
+  id: string,
+  origin: string | null
+): Promise<Answer> {
+  if (!storeId.test(id) || !origin) return notFound
+  try {
+    const { data, error } = await db.rpc('popup_store_config', {
+      store_id: id,
+      origin
+    })
+    if (error) throw new Error(error.code ?? 'store config')
+    const found = data as {
+      publicId: string
+      revision: number
+      payload: Payload
+    } | null
+    if (
+      !found ||
+      !allowed(found.payload, origin) ||
+      !publicId.test(found.publicId)
+    )
+      return notFound
+    const p = found.payload
+    return {
+      status: 200,
+      origin,
+      body: {
+        popup: found.publicId,
+        revision: found.revision,
+        document: popupDocument(p.markup, p.styles),
+        display: p.display,
+        privacyUrl: p.privacyUrl || null,
+        teaser: {
+          label: p.teaserLabel,
+          primary: p.primary,
+          onPrimary: p.onPrimary
+        }
+      }
+    }
+  } catch (e) {
+    logger.warn('popups.store_config_failed', {
+      error: e instanceof Error ? e.message : 'unknown'
+    })
+    return { status: 503, body: { error: 'Unavailable' }, origin }
+  }
+}
+
 const eventBody = z.object({
   kind: z.literal('view'),
   visitor: z.string().regex(/^[a-f0-9]{32}$/)
