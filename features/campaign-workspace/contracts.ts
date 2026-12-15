@@ -40,6 +40,7 @@ export type CampaignCard = {
   title: string
   channel: CampaignFormat
   state: 'scheduled' | 'sent' | 'ready' | 'draft' | 'working' | 'failed'
+  statusLabel?: string
   date: string | null
   time: string | null
   subject: string | null

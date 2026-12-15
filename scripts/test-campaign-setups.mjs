@@ -372,7 +372,242 @@ await fail(
   [tenant, owner, id4, { preview, plan }],
   '42501'
 )
+// Provider-confirmed pullback on the actual reference table.
+await db.exec('reset role')
+await q(
+  "update tenant_memberships set status='active' where tenant_id=$1 and profile_id=$2",
+  [tenant, owner]
+)
+const eventsDdl = await fs.readFile(
+  root + '/supabase/migrations/20260914090143_reference_campaigns.sql',
+  'utf8'
+)
+const eventsStart = eventsDdl.indexOf(
+  'create table public.reference_campaign_events'
+)
+await db.exec(
+  eventsDdl.slice(eventsStart, eventsDdl.indexOf('\n);', eventsStart) + 3)
+)
+await db.exec(
+  await fs.readFile(
+    root + '/supabase/migrations/20261215170000_campaign_pullback.sql',
+    'utf8'
+  )
+)
+await q(
+  "update reference_campaigns set state='scheduled', checkpoint=checkpoint||$2::jsonb where id=$1",
+  [
+    referenceRow.id,
+    { delivery: { campaignId: 'C01', messageId: 'M01' }, scheduleStarted: true }
+  ]
+)
+await as('authenticated')
+await fail(
+  'select public.queue_reference_pullback($1,$2,2,false)',
+  [tenant, referenceRow.id],
+  '23514'
+)
+await fail(
+  'select public.queue_reference_pullback($1,$2,1,true)',
+  [tenant, referenceRow.id],
+  'PT409'
+)
+await q('select public.queue_reference_pullback($1,$2,2,true)', [
+  tenant,
+  referenceRow.id
+])
+await q('select public.queue_reference_pullback($1,$2,2,true)', [
+  tenant,
+  referenceRow.id
+])
+await db.exec('reset role')
+ok(
+  (
+    await q(
+      "select count(*)::int as n from reference_campaign_events where detail->>'action'='pullback_requested'"
+    )
+  )[0].n === 1
+)
+await as('service_role')
+const [claimed] = await q('select public.claim_reference_campaign($1) as c', [
+  referenceRow.id
+])
+ok(claimed.c.state === 'pulling_back')
+await fail(
+  'select public.finish_reference_pullback($1,$2,$3,$4)',
+  [referenceRow.id, claimed.c.lease_token, 'FOREIGN', 'M01'],
+  'PT409'
+)
+await q('select public.finish_reference_pullback($1,$2,$3,$4)', [
+  referenceRow.id,
+  claimed.c.lease_token,
+  'C01',
+  'M01'
+])
+await db.exec('reset role')
+const [pulled] = await q('select * from reference_campaigns where id=$1', [
+  referenceRow.id
+])
+ok(pulled.state === 'ready' && pulled.revision === 3 && pulled.send_at === null)
+ok(
+  !pulled.checkpoint.scheduleStarted &&
+    pulled.checkpoint.delivery.campaignId === 'C01' &&
+    pulled.checkpoint.setup.id === id3
+)
+await as('authenticated')
+await fail(
+  'select public.queue_reference_pullback($1,$2,3,true)',
+  [tenant, referenceRow.id],
+  'PT409'
+)
+// General build delivery and mode controls.
+await db.exec('reset role')
+const pushDdl = await fs.readFile(
+  root + '/supabase/migrations/20260914090060_klaviyo_draft_pushes.sql',
+  'utf8'
+)
+const pushStart = pushDdl.indexOf('create table public.klaviyo_draft_pushes')
+await db.exec(pushDdl.slice(pushStart, pushDdl.indexOf('\n);', pushStart) + 3))
+await db.exec(
+  "alter table public.email_builds add column step text not null default 'sections',add column progress jsonb not null default '{}';"
+)
+await db.exec(
+  await fs.readFile(
+    root + '/supabase/migrations/20261215180000_campaign_delivery_control.sql',
+    'utf8'
+  )
+)
+const [existingBuild] = await q('select * from email_builds limit 1')
+const deliveryEmail = {
+  sample: false,
+  plannedSendAt: '2099-04-03T14:00:00Z',
+  audienceId: 'Engaged90',
+  subject: 'Example',
+  html: '<p>Example</p>'
+}
+await q(
+  "update email_builds set state='drafted',email=$2,klaviyo_campaign_id='C02' where id=$1",
+  [existingBuild.id, deliveryEmail]
+)
+await q(
+  "insert into klaviyo_draft_pushes(tenant_id,push_key,state,campaign_id,message_id,written,shown,designs) values($1,$2,'drafted','C02','M02','aaaaaaaaaaaaaaaa','V:T:aaaaaaaaaaaaaaaa','A')",
+  [tenant, existingBuild.push_key]
+)
+const [freshBuild] = await q(
+  'select updated_at from email_builds where id=$1',
+  [existingBuild.id]
+)
+await as('authenticated')
+await q("select public.set_campaign_mode($1,0,'manual',true)", [tenant])
+await fail(
+  "select public.set_campaign_mode($1,0,'autopilot',true)",
+  [tenant],
+  'PT409'
+)
+await q("select public.set_campaign_mode($1,1,'autopilot',true)", [tenant])
+await as('authenticated', staff)
+await fail(
+  "select public.set_campaign_mode($1,2,'paused',true)",
+  [tenant],
+  '42501'
+)
+await as('service_role')
+const [{ id: deliveryId }] = await q(
+  'select public.queue_build_delivery($1,$2,$3,$4,2) as id',
+  [tenant, owner, existingBuild.id, freshBuild.updated_at]
+)
+const [{ j: deliveryClaim }] = await q(
+  'select public.claim_build_delivery($1) as j',
+  [deliveryId]
+)
+ok(deliveryClaim.mode_revision === 2)
+await as('authenticated')
+await q("select public.set_campaign_mode($1,2,'manual',true)", [tenant])
+await as('service_role')
+await fail(
+  'select public.save_build_delivery($1,$2,$3)',
+  [deliveryId, deliveryClaim.lease_token, { started: true }],
+  'PT409'
+)
+await fail(
+  'select public.queue_build_delivery($1,$2,$3,$4,2)',
+  [tenant, owner, existingBuild.id, freshBuild.updated_at],
+  'PT409'
+)
+await q('select public.save_build_delivery($1,$2,$3)', [
+  deliveryId,
+  deliveryClaim.lease_token,
+  { state: 'blocked', release: true }
+])
+const [{ id: sameDelivery }] = await q(
+  'select public.queue_build_delivery($1,$2,$3,$4) as id',
+  [tenant, owner, existingBuild.id, freshBuild.updated_at]
+)
+ok(sameDelivery === deliveryId)
+ok(
+  (
+    await q('select public.queue_build_delivery($1,$2,$3,$4) as id', [
+      tenant,
+      owner,
+      existingBuild.id,
+      freshBuild.updated_at
+    ])
+  )[0].id === deliveryId
+)
+await as('authenticated')
+await q("select public.set_campaign_mode($1,3,'paused',true)", [tenant])
+await as('service_role')
+ok(
+  (await q('select public.claim_build_delivery($1) as j', [deliveryId]))[0]
+    .j === null
+)
+await as('authenticated')
+await q("select public.set_campaign_mode($1,4,'manual',true)", [tenant])
+await as('service_role')
+const [{ j: manualClaim }] = await q(
+  'select public.claim_build_delivery($1) as j',
+  [deliveryId]
+)
+await q('select public.save_build_delivery($1,$2,$3)', [
+  deliveryId,
+  manualClaim.lease_token,
+  { started: true, state: 'checking' }
+])
+await q('select public.save_build_delivery($1,$2,$3)', [
+  deliveryId,
+  manualClaim.lease_token,
+  { state: 'scheduled', release: true }
+])
+await as('authenticated')
+await q("select public.set_campaign_mode($1,5,'paused',true)", [tenant])
+await as('service_role')
+const [{ j: pullClaim }] = await q(
+  'select public.claim_build_delivery($1) as j',
+  [deliveryId]
+)
+ok(pullClaim.intent === 'pullback' && pullClaim.started === false)
+await q('select public.save_build_delivery($1,$2,$3)', [
+  deliveryId,
+  pullClaim.lease_token,
+  { state: 'ready', release: true }
+])
+await as('authenticated')
+await q("select public.set_campaign_mode($1,6,'manual',true)", [tenant])
+await as('service_role')
+await q('select public.queue_build_delivery($1,$2,$3,$4)', [
+  tenant,
+  owner,
+  existingBuild.id,
+  freshBuild.updated_at
+])
+await db.exec('reset role')
+await fail(
+  "update reference_campaigns set state='pushing',send_at='2099-04-03T14:00:00Z' where id=$1",
+  [referenceRow.id],
+  '23514'
+)
+ok((await q('select count(*)::int as n from build_delivery_jobs'))[0].n === 1)
 console.log(
-  `${checks} PostgreSQL setup assertions passed (PGlite, real prerequisite table DDL; Supabase hosted pgTAP still required).`
+  `${checks} PostgreSQL setup/lifecycle assertions passed (PGlite, real prerequisite table DDL; Supabase hosted pgTAP still required).`
 )
 await db.close()

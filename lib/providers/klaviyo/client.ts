@@ -350,6 +350,8 @@ export type KlaviyoClient = {
   /** Explicit owner-confirmed future campaign scheduling. Kept separate from
    * generic draft writes so existing callers cannot smuggle in send fields. */
   scheduleMessage?(messageId: string, sendAt: string): Promise<unknown>
+  /** Explicitly return one scheduled campaign to draft; cannot cancel permanently or send. */
+  revertCampaign?(campaignId: string): Promise<unknown>
   /**
    * AUD-HOME-002: creates GROS's "never engages" segment in the store's own
    * account. The body is built here (`savingsSegmentBody`), never passed in.
@@ -503,6 +505,26 @@ export function klaviyoClient(
     }
   }
   return {
+    revertCampaign: async (campaignId) => {
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(campaignId))
+        throw new KlaviyoError('rejected', {
+          endpoint: '/api/campaign-send-jobs'
+        })
+      return send(
+        new URL(`/api/campaign-send-jobs/${campaignId}`, klaviyoHost),
+        'campaigns:write',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            data: {
+              type: 'campaign-send-job',
+              id: campaignId,
+              attributes: { action: 'revert' }
+            }
+          })
+        }
+      )
+    },
     scheduleMessage: async (messageId, sendAt) => {
       if (
         !/^[A-Za-z0-9_-]{1,64}$/.test(messageId) ||

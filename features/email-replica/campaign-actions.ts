@@ -156,6 +156,13 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     sendAt: row.send_at,
     schedulingEnabled: draftCreationEnabled(),
     canRetryGeneration: canRetryCampaignGeneration(row),
+    canPullBack:
+      row.state === 'scheduled' ||
+      (row.state === 'unknown' &&
+        (row.checkpoint.pullbackStarted === true ||
+          (row.checkpoint.scheduleStarted !== true &&
+            (row.checkpoint.delivery as { state?: string } | undefined)
+              ?.state === 'drafted'))),
     // PHOTO-TAG-001: what the phone check still noticed after the correction.
     notes: Array.isArray(row.checkpoint.limitations)
       ? (row.checkpoint.limitations as unknown[])
@@ -399,6 +406,36 @@ export async function retryReferenceCampaign(input: unknown) {
     if (r.error)
       throw new Error('This campaign needs a status check before retrying.')
     kick(x.id)
+    return { campaign: await view(db, context.tenantId, context.userId, x.id) }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
+/** An owner intent; editing remains locked until a worker reads back DRAFT. */
+export async function pullBackReferenceCampaign(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const x = z
+      .object({
+        id: z.uuid(),
+        revision: z.number().int().positive(),
+        confirmed: z.literal(true)
+      })
+      .strict()
+      .parse(input)
+    const r = await campaignRpc(db)('queue_reference_pullback', {
+      t: context.tenantId,
+      campaign: x.id,
+      expected: x.revision,
+      confirmed: true
+    })
+    if (r.error)
+      throw new Error(
+        'This campaign changed or cannot be pulled back. Reopen it before trying again.'
+      )
+    kick(x.id)
+    revalidatePath('/plan')
     return { campaign: await view(db, context.tenantId, context.userId, x.id) }
   } catch (e) {
     return failure(e)

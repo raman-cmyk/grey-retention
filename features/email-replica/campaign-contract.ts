@@ -41,6 +41,7 @@ export const referenceCampaignSchema = z.object({
     'pushing',
     'scheduling',
     'scheduled',
+    'pulling_back',
     'failed',
     'unknown'
   ]),

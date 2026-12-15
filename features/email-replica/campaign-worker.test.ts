@@ -6,6 +6,7 @@ const m = vi.hoisted(() => ({
   original: vi.fn(),
   remote: vi.fn(),
   schedule: vi.fn(),
+  revert: vi.fn(),
   client: vi.fn(),
   replicate: vi.fn(),
   capture: vi.fn(),
@@ -690,5 +691,68 @@ describe('Designer v2 steps in the campaign worker (DES-V2-001)', () => {
     await runReferenceCampaign(s.db, id, { design, shots })
     expect(design).not.toHaveBeenCalled()
     expect(m.replicate).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('provider-confirmed campaign pullback', () => {
+  const delivery = { campaignId: 'C01', messageId: 'M01' }
+  it('persists intent before one revert call and does not unlock on the response alone', async () => {
+    const s = setup('pulling_back', { delivery })
+    m.client.mockResolvedValue({ revertCampaign: m.revert })
+    m.remote.mockResolvedValue({ status: 'scheduled', campaignId: 'C01' })
+    await runReferenceCampaign(s.db, id)
+    expect(m.revert).toHaveBeenCalledWith('C01')
+    expect(s.saves()[0]).toMatchObject({
+      checkpoint: { pullbackStarted: true }
+    })
+    expect(
+      s.rpc.mock.calls.some(([name]) => name === 'finish_reference_pullback')
+    ).toBe(false)
+  })
+  it('reconciles an interrupted request without issuing another revert', async () => {
+    const s = setup('pulling_back', { delivery, pullbackStarted: true })
+    m.client.mockResolvedValue({ revertCampaign: m.revert })
+    m.remote.mockResolvedValue({ status: 'scheduled', campaignId: 'C01' })
+    await runReferenceCampaign(s.db, id)
+    expect(m.revert).not.toHaveBeenCalled()
+    expect(s.saves().at(-1)).toMatchObject({
+      checkpoint: { pullbackChecks: 1 }
+    })
+  })
+  it('unlocks only after a DRAFT read of the exact saved campaign', async () => {
+    const s = setup('pulling_back', { delivery, pullbackStarted: true })
+    m.client.mockResolvedValue({ revertCampaign: m.revert })
+    m.remote.mockResolvedValue({ status: 'draft', campaignId: 'C01' })
+    await runReferenceCampaign(s.db, id)
+    expect(s.rpc).toHaveBeenCalledWith('finish_reference_pullback', {
+      campaign: id,
+      lease: id,
+      remote_campaign: 'C01',
+      remote_message: 'M01'
+    })
+    expect(m.revert).not.toHaveBeenCalled()
+  })
+  it.each(['sending', 'sent', 'cancelled'])(
+    'refuses editing when the provider reports %s',
+    async (status) => {
+      const s = setup('pulling_back', { delivery })
+      m.client.mockResolvedValue({ revertCampaign: m.revert })
+      m.remote.mockResolvedValue({ status, campaignId: 'C01' })
+      await runReferenceCampaign(s.db, id)
+      expect(m.revert).not.toHaveBeenCalled()
+      expect(s.saves().at(-1)).toMatchObject({ state: 'unknown' })
+    }
+  )
+  it('keeps unknown outcomes locked and bounds read-back attempts', async () => {
+    const s = setup('pulling_back', {
+      delivery,
+      pullbackStarted: true,
+      pullbackChecks: 5
+    })
+    m.client.mockResolvedValue({ revertCampaign: m.revert })
+    m.remote.mockResolvedValue({ status: 'scheduled', campaignId: 'C01' })
+    await runReferenceCampaign(s.db, id)
+    expect(m.revert).not.toHaveBeenCalled()
+    expect(s.saves().at(-1)).toMatchObject({ state: 'unknown' })
   })
 })

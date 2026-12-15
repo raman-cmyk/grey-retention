@@ -1,3 +1,5 @@
+import { deliveryDb } from './delivery-store'
+import { deliveryStatus } from './delivery-status'
 import { setupTable } from './setup-store'
 import { setupInputSchema, setupMessages } from './setup-contract'
 import { setupReference } from './setup-reference'
@@ -123,7 +125,7 @@ export async function campaignPageData(
   const ids = (builds.data ?? []).map((b) => b.id)
   const cids = (campaigns.data ?? []).map((c) => c.id)
   const captures = (subscriptions.data ?? []).map((s) => s.capture_id)
-  const [synced, content, holidays, refs] = await Promise.all([
+  const [synced, content, holidays, refs, deliveries] = await Promise.all([
     ids.length
       ? db
           .from('klaviyo_email_results')
@@ -156,7 +158,16 @@ export async function campaignPageData(
           .eq('synthetic', false)
           .order('received_at', { ascending: false })
           .limit(9)
-      : null
+      : null,
+    deliveryDb(db)
+      .from('build_delivery_jobs')
+      .select('build_id,intent,state,send_at,progress')
+      .eq('tenant_id', t)
+      .eq('actor_id', context.userId)
+      .in(
+        'build_id',
+        ids.length ? ids : ['00000000-0000-0000-0000-000000000000']
+      )
   ])
   const cards: CampaignCard[] = []
   const plans = new Map((runs.data ?? []).map((r) => [r.id, r.plan]))
@@ -180,14 +191,12 @@ export async function campaignPageData(
       | undefined
     const slot = plan?.slots?.[b.slot]
     const state = synced?.data?.find((s) => s.build_id === b.id)
-    const actualAt =
-      state?.status === 'sent'
-        ? state.sent_at
-        : state?.status === 'scheduled'
-          ? state.scheduled_for
-          : null
-    const actualLocal = actualAt
-      ? localDateTime(actualAt, context.timezone)
+    const delivery = deliveryStatus(
+      state,
+      deliveries.data?.find((d) => d.build_id === b.id)
+    )
+    const actualLocal = delivery.at
+      ? localDateTime(delivery.at, context.timezone)
       : null
     cards.push({
       id: b.id,
@@ -198,16 +207,14 @@ export async function campaignPageData(
         (email.success && email.data.text) || slot?.format === 'text'
           ? 'email_text'
           : 'email_design',
-      state:
-        state?.status === 'scheduled'
-          ? 'scheduled'
-          : state?.status === 'sent'
-            ? 'sent'
-            : b.state === 'failed'
-              ? 'failed'
-              : b.state === 'drafted'
-                ? 'ready'
-                : 'working',
+      state: delivery.at
+        ? delivery.state
+        : b.state === 'failed'
+          ? 'failed'
+          : b.state === 'drafted'
+            ? 'ready'
+            : 'working',
+      statusLabel: delivery.label,
       date: actualLocal?.slice(0, 10) ?? slot?.date ?? null,
       time: actualLocal?.slice(11, 16) ?? slot?.time ?? null,
       subject: email.success ? email.data.subject : null,
@@ -305,6 +312,14 @@ export async function campaignPageData(
             : c.state === 'ready'
               ? 'draft'
               : 'working',
+      statusLabel:
+        c.state === 'pulling_back'
+          ? 'Pulling back'
+          : ['pushing', 'scheduling'].includes(c.state)
+            ? 'Checking schedule'
+            : c.state === 'unknown'
+              ? 'Check provider status'
+              : undefined,
       date,
       time: c.send_at
         ? localDateTime(c.send_at, c.timezone).slice(11)
@@ -424,7 +439,8 @@ export async function campaignPageData(
       content,
       refs,
       savedPlans,
-      setups
+      setups,
+      deliveries
     ].some((r) => r?.error)
   return {
     ...base,

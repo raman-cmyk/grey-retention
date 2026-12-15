@@ -290,7 +290,9 @@ export function ReferenceCampaignModal({
   const ready = data?.state === 'ready'
   const locked =
     !!data &&
-    ['pushing', 'scheduling', 'scheduled', 'unknown'].includes(data.state)
+    ['pushing', 'scheduling', 'scheduled', 'pulling_back', 'unknown'].includes(
+      data.state
+    )
   async function save(schedule = false) {
     if (!data) return
     setBusy(true)
@@ -342,6 +344,30 @@ export function ReferenceCampaignModal({
         e instanceof Error
           ? e.message
           : 'The request could not be confirmed. Check the saved campaign before trying again.'
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function pullback() {
+    if (!data || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const r = await campaignRequest('pullback', {
+        id: data.id,
+        revision: data.revision,
+        confirmed: true
+      })
+      if ('error' in r) {
+        setError(r.error)
+        return
+      }
+      setData(r.campaign)
+      setAttempt((a) => a + 1)
+    } catch {
+      setError(
+        'The pullback status could not be checked. Your campaign remains locked.'
       )
     } finally {
       setBusy(false)
@@ -540,6 +566,16 @@ export function ReferenceCampaignModal({
             className="reference-campaign-settings"
             aria-label="Campaign settings"
           >
+            {state === 'unknown' && data?.canPullBack ? (
+              <button
+                type="button"
+                className="reference-primary"
+                disabled={busy}
+                onClick={() => void pullback()}
+              >
+                Check pullback status
+              </button>
+            ) : null}
             {state === 'scheduled' ? (
               <div className="reference-scheduled">
                 <Check size={30} />
@@ -549,6 +585,16 @@ export function ReferenceCampaignModal({
                 </p>
                 <p>{data?.timezone}</p>
                 <p>{edits.subject}</p>
+                {data?.canPullBack ? (
+                  <button
+                    type="button"
+                    className="reference-primary"
+                    disabled={busy}
+                    onClick={() => void pullback()}
+                  >
+                    Pull back to draft
+                  </button>
+                ) : null}
                 <button className="reference-primary" onClick={onClose}>
                   Done
                 </button>

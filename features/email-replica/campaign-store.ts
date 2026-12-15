@@ -35,7 +35,9 @@ export const campaignRpc = (db: CampaignDb) =>
       | 'save_reference_campaign_progress'
       | 'edit_reference_campaign'
       | 'queue_reference_campaign'
-      | 'retry_reference_campaign',
+      | 'retry_reference_campaign'
+      | 'queue_reference_pullback'
+      | 'finish_reference_pullback',
     args: Record<string, Json | undefined>
   ) => PromiseLike<{
     data: Json | null

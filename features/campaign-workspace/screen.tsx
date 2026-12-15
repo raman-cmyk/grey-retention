@@ -1,4 +1,5 @@
 'use client'
+import { CampaignModeControl, BuildDeliveryControl } from './delivery-controls'
 import { CampaignOpportunitiesPanel } from './opportunities-panel'
 import { CampaignSetupPanel, SavedCampaignSetups } from './setup-panel'
 import { audienceContext } from '@/features/audiences/campaign-intent'
@@ -161,6 +162,7 @@ export function CampaignScreen({
   return (
     <AppPage current="plan" title="Campaigns" hideHeading>
       <div className="campaign-workspace">
+        {data.owner ? <CampaignModeControl /> : null}
         {data.owner ? (
           <div className="campaign-setup-actions">
             <button
@@ -564,7 +566,8 @@ export function CampaignScreen({
             </header>
             <div className="campaign-full-preview">
               <p>
-                {formatLabel[selected.channel]} · {states[selected.state]}
+                {formatLabel[selected.channel]} ·{' '}
+                {selected.statusLabel ?? states[selected.state]}
                 {selected.date ? ` · ${labelDate(selected.date)}` : ''}
               </p>
               {selected.subject ? (
@@ -575,6 +578,9 @@ export function CampaignScreen({
                 scheduled={selected.state === 'scheduled'}
                 large
               />
+              {data.owner && selected.href.startsWith('/plan/email/') ? (
+                <BuildDeliveryControl build={selected.id} />
+              ) : null}
               {selected.chat ? (
                 <button
                   type="button"
@@ -655,7 +661,7 @@ function CampaignSection({
                     <span>{formatLabel[c.channel]}</span>
                   </div>
                   <span className={`campaign-status status-${c.state}`}>
-                    {states[c.state]}
+                    {c.statusLabel ?? states[c.state]}
                   </span>
                   <h3>{c.title}</h3>
                   <span className="campaign-card-date">

@@ -390,3 +390,4 @@ Approved owner requirement: support a popup without a teaser and account for the
 ### 15 December 2026 — Campaigns attachment
 
 - Approved: build the attached campaign calendar, sequence, single-message and adapted-reference workflows, including durable backend behavior and quality checks (CAMP-SETUP-001). Implementation and release evidence belong in its handoff; a design screen is not proof of live delivery.
+- Owner approved pushing and completing the remaining backend. PR #838 is published; CAMP-LIFECYCLE-001 adds checked scheduling, provider-confirmed pullback and manual/autopilot/pause controls. Full release verification and independent SMS consent/delivery remain tracked in its handoff. Do not label a planned SMS as delivered.

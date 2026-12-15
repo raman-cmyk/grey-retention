@@ -89,6 +89,71 @@ export async function runReferenceCampaign(
       : {})
   }
   try {
+    if (row.state === 'pulling_back') {
+      const delivery = cp.delivery as PushProgress | undefined
+      if (!delivery?.campaignId || !delivery.messageId)
+        throw new Error('The saved Klaviyo campaign identity is unavailable.')
+      const client = await liveSource(db).client(row.tenant_id)
+      if (!client)
+        throw new Error('Reconnect Klaviyo before checking the pullback.')
+      const remote = await readDraft(client, delivery.messageId)
+      if (!remote || remote.campaignId !== delivery.campaignId)
+        throw new Error(
+          'The campaign identity changed in Klaviyo. Review it there.'
+        )
+      if (remote.status === 'draft') {
+        const done = await campaignRpc(db)('finish_reference_pullback', {
+          campaign: row.id,
+          lease: row.lease_token!,
+          remote_campaign: delivery.campaignId,
+          remote_message: delivery.messageId
+        })
+        if (done.error)
+          throw new Error(
+            'The campaign changed before pullback was saved. Reopen it to check the current state.'
+          )
+        return
+      }
+      if (remote.status !== 'scheduled')
+        throw new Error(
+          'This campaign is sending, sent, cancelled or changed. It cannot be reopened for editing.'
+        )
+      if (cp.pullbackStarted) {
+        const checks = Number(cp.pullbackChecks ?? 0) + 1
+        cp.pullbackChecks = checks
+        await save(
+          checks >= 6
+            ? {
+                state: 'unknown',
+                progress: 'Pullback needs a status check',
+                error:
+                  'Klaviyo has not confirmed that the campaign is a draft. No second request was sent.'
+              }
+            : {
+                progress:
+                  'Waiting for Klaviyo to return this campaign to draft',
+                available_at: new Date(Date.now() + 5000).toISOString()
+              },
+          true
+        )
+        return
+      }
+      if (!draftCreationEnabled() || !client.revertCampaign)
+        throw new Error(
+          'Klaviyo campaign changes are disabled. The scheduled campaign has not been changed.'
+        )
+      cp.pullbackStarted = true
+      await save({ progress: 'Requesting pullback in Klaviyo' })
+      await client.revertCampaign(delivery.campaignId)
+      await save(
+        {
+          progress: 'Checking the campaign is a draft in Klaviyo',
+          available_at: new Date(Date.now() + 5000).toISOString()
+        },
+        true
+      )
+      return
+    }
     if (row.state === 'capturing') {
       const source = await readReplicaSource(db, row.tenant_id, row.id, request)
       const image = source.images[0]!
