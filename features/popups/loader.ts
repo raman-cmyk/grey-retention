@@ -100,11 +100,21 @@ export const popupLoader = `(function () {
     var state = read(localStorage);
     var kept = state.test && state.test.id === t.id ? state.test.arm : '';
     arm = kept === 'a' || kept === 'b' ? kept : (crypto.getRandomValues(new Uint8Array(1))[0] < 128 ? 'a' : 'b');
-    state.test = { id: t.id, arm: arm }; write(localStorage, state);
+    state.test = { id: t.id, arm: arm, exposed: !!(kept && state.test.exposed) }; write(localStorage, state);
     test = t.id;
     if (arm === 'b') { c.document = t.b.document; if (t.b.display) c.display = t.b.display; if (t.b.teaser) c.teaser = t.b.teaser; }
   }
-  function withTest(body) { if (test) { body.test = test; body.arm = arm; } return body; }
+  function withTest(body) { if (test) { body.test = test; body.arm = arm; body.visitor = visitorId(); } return body; }
+  // The visitor counts in the arm once they may see the popup on this page,
+  // whatever timing or teaser then decide (once per visitor and test).
+  function exposed() {
+    if (!test) return;
+    var who = visitorId();
+    var state = read(localStorage);
+    if (state.test && state.test.exposed) return;
+    post('/events', { kind: 'exposure', visitor: who, test: test, arm: arm }).catch(function () {});
+    if (state.test) { state.test.exposed = true; write(localStorage, state); }
+  }
   function post(path, body) {
     return fetch(api + path, { method: 'POST', mode: 'cors', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   }
@@ -165,7 +175,7 @@ export const popupLoader = `(function () {
     if (m.type === 'ready') {
       clearTimeout(readyTimer);
       frame.focus();
-      if (!viewed) { viewed = true; post('/events', withTest({ kind: 'view', visitor: visitorId() })).catch(function () {}); }
+      if (!viewed) { viewed = true; post('/events', { kind: 'view', visitor: visitorId() }).catch(function () {}); }
     } else if (m.type === 'close') {
       var state = read(localStorage);
       if (m.reason !== 'done') { state.dismissedAt = Date.now(); write(localStorage, state); hide(false); showTeaser('after'); }
@@ -199,6 +209,7 @@ export const popupLoader = `(function () {
       var state = read(localStorage);
       var now = Date.now();
       if (state.submittedAt && now - state.submittedAt < rules.submitDays * day) return;
+      exposed();
       if (state.dismissedAt && now - state.dismissedAt < rules.dismissDays * day) { showTeaser('after'); return; }
       var session = read(sessionStorage);
       if (session.shown) { showTeaser('after'); return; }

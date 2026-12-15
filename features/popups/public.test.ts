@@ -114,10 +114,14 @@ describe('views', () => {
       id,
       shop,
       { kind: 'view', visitor: 'a'.repeat(32) },
+      '1.1.1.1',
       new Date('2026-12-07T10:00:00Z')
     )
     expect(a.status).toBe(202)
     expect(db.calls[0]!.args.dedupe).toBe(`view:${'a'.repeat(32)}:2026-12-07`)
+    // The connection only as a day-salted hash (for the flood limit).
+    expect(db.calls[0]!.args.ip_hash).toMatch(/^[a-f0-9]{64}$/)
+    expect(JSON.stringify(db.calls[0]!.args)).not.toContain('1.1.1.1')
     const bad = await popupEvent(db, id, shop, { kind: 'click', visitor: 'x' })
     expect(bad.status).toBe(400)
   })
@@ -490,47 +494,53 @@ describe('a running test on the storefront (POP-AUTO-103)', () => {
       ).test
     ).toBeNull()
   })
-  it('counts a view in its arm too, and never an arm without a test', async () => {
+  it('counts a visitor once in a test arm when they may see it, apart from views', async () => {
     const db = fakeDb({})
     const visitor = 'a'.repeat(32)
     await popupEvent(
       db,
       id,
       shop,
-      { kind: 'view', visitor, test: testId, arm: 'b' },
+      { kind: 'exposure', visitor, test: testId, arm: 'b' },
+      '1.1.1.1',
       new Date('2026-12-15T10:00:00Z')
     )
-    expect(db.calls.map((c) => c.fn)).toEqual([
-      'record_popup_event',
-      'record_popup_test_event'
-    ])
-    expect(db.calls[1]!.args).toEqual({
-      public_id: id,
-      test: testId,
-      arm: 'b',
-      kind: 'view',
-      dedupe: `view:${visitor}:2026-12-15`,
-      origin: shop
-    })
-    const plain = fakeDb({})
-    await popupEvent(plain, id, shop, { kind: 'view', visitor, arm: 'b' })
-    expect(plain.calls.map((c) => c.fn)).toEqual(['record_popup_event'])
-    expect(
-      (
-        await popupEvent(fakeDb({}), id, shop, {
-          kind: 'view',
-          visitor,
+    expect(db.calls).toEqual([
+      {
+        fn: 'record_popup_test_event',
+        args: {
+          public_id: id,
           test: testId,
-          arm: 'c'
-        })
-      ).status
-    ).toBe(400)
+          arm: 'b',
+          kind: 'exposure',
+          visitor,
+          origin: shop,
+          ip_hash: expect.stringMatching(/^[a-f0-9]{64}$/)
+        }
+      }
+    ])
+    // A view is only a view now, whatever arm it names.
+    const plain = fakeDb({})
+    await popupEvent(plain, id, shop, {
+      kind: 'view',
+      visitor,
+      test: testId,
+      arm: 'b'
+    })
+    expect(plain.calls.map((c) => c.fn)).toEqual(['record_popup_event'])
+    for (const bad of [
+      { kind: 'exposure', visitor, arm: 'b' },
+      { kind: 'exposure', visitor, test: testId, arm: 'c' },
+      { kind: 'exposure', visitor: 'x', test: testId, arm: 'a' }
+    ])
+      expect((await popupEvent(fakeDb({}), id, shop, bad)).status).toBe(400)
   })
 })
 
 describe('a sign-up in a test arm (POP-AUTO-103)', () => {
   const testId = '00000000-0000-4000-8000-0000000000aa'
-  it('counts a new sign-up once in its arm, never a repeated one', async () => {
+  it('counts a new sign-up once in its arm, tied to the sign-up, never a repeated one', async () => {
+    const visitor = 'b'.repeat(32)
     const db = fakeDb({
       config: live(),
       signup: { data: { id: 's1', new: true, state: 'received' } }
@@ -540,7 +550,7 @@ describe('a sign-up in a test arm (POP-AUTO-103)', () => {
       id,
       shop,
       '1.1.1.1',
-      form({ test: testId, arm: 'b' }),
+      form({ test: testId, arm: 'b', visitor }),
       fakeSubscriber
     )
     expect(db.calls.at(-1)).toEqual({
@@ -550,8 +560,10 @@ describe('a sign-up in a test arm (POP-AUTO-103)', () => {
         test: testId,
         arm: 'b',
         kind: 'signup',
-        dedupe: 'signup:s1',
-        origin: shop
+        visitor,
+        origin: shop,
+        ip_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        signup: 's1'
       }
     })
     const again = fakeDb({
@@ -563,11 +575,27 @@ describe('a sign-up in a test arm (POP-AUTO-103)', () => {
       id,
       shop,
       '1.1.1.1',
-      form({ test: testId, arm: 'b' }),
+      form({ test: testId, arm: 'b', visitor }),
       fakeSubscriber
     )
     expect(again.calls.some((c) => c.fn === 'record_popup_test_event')).toBe(
       false
     )
+    // Without the visitor id it cannot be tied to an exposure: not counted.
+    const anonymous = fakeDb({
+      config: live(),
+      signup: { data: { id: 's2', new: true, state: 'received' } }
+    })
+    await popupSignup(
+      anonymous,
+      id,
+      shop,
+      '1.1.1.1',
+      form({ test: testId, arm: 'b' }),
+      fakeSubscriber
+    )
+    expect(
+      anonymous.calls.some((c) => c.fn === 'record_popup_test_event')
+    ).toBe(false)
   })
 })

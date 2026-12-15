@@ -6,6 +6,8 @@ import {
   nextAreas,
   normalCdf,
   probabilityBetter,
+  splitZ,
+  srmZ,
   testingWords
 } from './experiment'
 
@@ -124,5 +126,26 @@ describe('the test order and what the owner reads', () => {
         after(7)
       )
     ).toBe('Testing now: Headline, 40% done')
+  })
+
+  it('stops a test whose visitors were not split evenly (the counting went wrong)', () => {
+    const started = new Date('2026-12-01T00:00:00Z')
+    const now = new Date('2026-12-15T00:00:00Z')
+    const d = decide(
+      { viewsA: 700, signupsA: 35, viewsB: 400, signupsB: 40 },
+      started,
+      now
+    )
+    expect(d).toMatchObject({ action: 'stop' })
+    expect(d.action === 'stop' && d.reason).toMatch(/not split evenly/)
+    // A normal wobble is fine.
+    expect(splitZ(520, 480)).toBeLessThan(srmZ)
+    expect(
+      decide(
+        { viewsA: 520, signupsA: 26, viewsB: 480, signupsB: 24 },
+        started,
+        now
+      ).action
+    ).not.toBe('stop')
   })
 })

@@ -206,42 +206,66 @@ const testArm = {
   arm: z.enum(['a', 'b']).optional()
 }
 
-const eventBody = z.object({
-  kind: z.literal('view'),
-  visitor: z.string().regex(/^[a-f0-9]{32}$/),
-  ...testArm
-})
+const eventBody = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('view'),
+    visitor: z.string().regex(/^[a-f0-9]{32}$/),
+    ...testArm
+  }),
+  // POP-AUTO-103: the visitor is in a running test's arm and may see the
+  // popup on this page (before timing or the teaser decide when it opens).
+  z.object({
+    kind: z.literal('exposure'),
+    visitor: z.string().regex(/^[a-f0-9]{32}$/),
+    test: z.uuid(),
+    arm: z.enum(['a', 'b'])
+  })
+])
 
-/** POST events: one view per visitor per day. */
+const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex')
+
+/** A day-salted hash of the connection (never stored as an address). */
+const connection = (ip: string, now: Date) =>
+  sha(`gros-popup:${now.toISOString().slice(0, 10)}:${ip}`)
+
+/**
+ * POST events: one view per visitor per day, and a running test's exposure
+ * once per visitor. A connection that sends too many is not counted.
+ */
 export async function popupEvent(
   db: Rpc,
   id: string,
   origin: string | null,
   body: unknown,
+  ip = '',
   now = new Date()
 ): Promise<Answer> {
   if (!publicId.test(id) || !origin) return notFound
   const parsed = eventBody.safeParse(body)
   if (!parsed.success)
     return { status: 400, body: { error: 'Bad request' }, origin }
-  const dedupe = `view:${parsed.data.visitor}:${now.toISOString().slice(0, 10)}`
-  const { data, error } = await db.rpc('record_popup_event', {
-    public_id: id,
-    kind: 'view',
-    dedupe,
-    origin
-  })
-  if (error) return { status: 503, body: { error: 'Unavailable' }, origin }
-  // The same view in its test arm (checked again in the database).
-  if (parsed.data.test && parsed.data.arm)
-    await db.rpc('record_popup_test_event', {
+  const ipHash = connection(ip, now)
+  if (parsed.data.kind === 'exposure') {
+    const { data, error } = await db.rpc('record_popup_test_event', {
       public_id: id,
       test: parsed.data.test,
       arm: parsed.data.arm,
-      kind: 'view',
-      dedupe,
-      origin
+      kind: 'exposure',
+      visitor: parsed.data.visitor,
+      origin,
+      ip_hash: ipHash
     })
+    if (error) return { status: 503, body: { error: 'Unavailable' }, origin }
+    return { status: 202, body: { ok: true, counted: data === true }, origin }
+  }
+  const { data, error } = await db.rpc('record_popup_event', {
+    public_id: id,
+    kind: 'view',
+    dedupe: `view:${parsed.data.visitor}:${now.toISOString().slice(0, 10)}`,
+    origin,
+    ip_hash: ipHash
+  })
+  if (error) return { status: 503, body: { error: 'Unavailable' }, origin }
   return data === false
     ? { status: 202, body: { ok: true, counted: false }, origin }
     : { status: 202, body: { ok: true, counted: true }, origin }
@@ -268,7 +292,12 @@ const signupBody = z.object({
     )
     .max(4)
     .default([]),
-  ...testArm
+  ...testArm,
+  /** The embed's visitor id, sent with a test's arm. */
+  visitor: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .optional()
 })
 
 /**
@@ -287,8 +316,6 @@ export function keptAnswers(
   }
   return out
 }
-
-const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex')
 
 /**
  * POST signup: GROS keeps the sign-up once (per submission and per email
@@ -367,7 +394,7 @@ export async function popupSignup(
     consent_text: p.consentText,
     sms_consent_text: s.phone ? p.smsConsentText : null,
     origin,
-    ip_hash: sha(`gros-popup:${now.toISOString().slice(0, 10)}:${ip}`),
+    ip_hash: connection(ip, now),
     answers
   })
   if (error) {
@@ -419,15 +446,18 @@ export async function popupSignup(
       state: outcome.state,
       detail: outcome.detail
     })
-    // A new sign-up counts once in its test arm (POP-AUTO-103).
-    if (s.test && s.arm)
+    // A new sign-up counts once in its test arm (POP-AUTO-103), only for
+    // a visitor exposed in that arm (checked in the database).
+    if (s.test && s.arm && s.visitor)
       await db.rpc('record_popup_test_event', {
         public_id: id,
         test: s.test,
         arm: s.arm,
         kind: 'signup',
-        dedupe: `signup:${saved.id}`,
-        origin
+        visitor: s.visitor,
+        origin,
+        ip_hash: connection(ip, now),
+        signup: saved.id
       })
     if (outcome.state === 'requested') state = 'requested'
   } else if (saved.state === 'requested') state = 'duplicate'
