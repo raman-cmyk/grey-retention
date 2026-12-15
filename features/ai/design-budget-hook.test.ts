@@ -29,7 +29,11 @@ const response = (inputTokens = 500) =>
     }),
     { status: 200 }
   )
-const env = { GEMINI_API_KEY: 'test-key' } as unknown as NodeJS.ProcessEnv
+// Pinned to the label model these costs were worked out at.
+const env = {
+  GEMINI_API_KEY: 'test-key',
+  GEMINI_LABEL_MODEL: 'gemini-2.5-flash-lite'
+} as unknown as NodeJS.ProcessEnv
 describe('durable design budget dispatch metadata', () => {
   it('carries the stable group through reservation and truthful settlement without provider metadata', async () => {
     const ledger = new InMemoryBudgetLedger(5_000_000)

@@ -6497,3 +6497,15 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Migrations: none. No prompt, model call, dependency or provider change.
 - Verification run: format check, lint and typecheck passed; `features/email-replica`, `app/api` and `features/campaign-workspace` tests passed (35 files, 286 tests) including new `campaign-download.test.ts` and `campaign-modal-download.test.tsx`. Full unit suite and `pnpm build` could not finish in the sandbox (2-core timeout, Google Fonts blocked); hosted CI runs both.
 - Known issues: images in the file still load from their hosted addresses, so the file needs internet to show images.
+
+### 2026-12-15 — INB-LBL-FIX — Competitor emails get labelled again
+
+- Status: review (owner request in chat: "if the labeller is not working make it work, every email that comes through, make it labelled")
+- Branch/worktree: `claude/inbox-label-model`
+- Commit(s): see branch
+- Changed contracts: `defaultGeminiModels.label` is now `gemini-3.5-flash-lite` (was `gemini-2.5-flash-lite`). `modelRetirements['gemini-2.5-flash-lite']` now records a shutdown on 2026-11-26 with 3.5 Flash-Lite as the replacement.
+- What changed: production read-only checks showed that no inbox email had ever been labelled (0 of 173). Every Section tagger call since 2026-11-26 failed with `rejected_request:http_404` on `gemini-2.5-flash-lite` (283 failed agent runs); the live Gemini API no longer serves that model. Copy and review already used 3.5 Flash-Lite successfully. The label tier now uses it too. The 90 assigned emails already have label jobs waiting (`retry_wait`/`queued`), so they are retried by the normal Inbox tagging runs once this is deployed; no migration or data change is needed. The 83 unassigned emails are 2023 mail with no sender match and mostly no sections, so they are not queued.
+- Migrations: none. No prompt text, dependency or provider credential change. Tests that check metering arithmetic now pin `GEMINI_LABEL_MODEL=gemini-2.5-flash-lite` so their numbers stay the same; the default-model tests expect 3.5 Flash-Lite.
+- Verification run: format check, lint, typecheck and the full unit suite passed locally (697 files, 6963 tests). `pnpm build` could not finish in the sandbox only because Google Fonts is blocked; hosted CI runs it.
+- Known issues: label calls cost more per email on 3.5 Flash-Lite than on 2.5, and the platform's daily AI budget (GEM-003) was already being reached, so the backlog may take a few days. The Inbox tagging workflow is scheduled every 15 minutes but GitHub has only been running it about twice a day. No new inbox email has arrived since 2026-12-04 although polling succeeds; that is a separate issue to check.
+- Next consumer: Inspiration lane — confirm labels appear on the 90 assigned emails after deploy; look into the inbox polling gap and the tagging schedule.
