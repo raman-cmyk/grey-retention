@@ -10,6 +10,31 @@ import {
   isRewriteModel,
   type RewriteModel
 } from '@/lib/providers/openai-pricing'
+import { modelRetirements } from '@/lib/providers/model-retirements'
+
+/**
+ * OPS-WATCH-001: a code default whose recorded shutdown day has come is
+ * swapped for the replacement the table names (when that one is priced
+ * too), so a known retirement never silently breaks a feature. A model set
+ * explicitly in the environment is a deliberate choice and is kept; the
+ * pipeline watch raises an alarm for it instead.
+ */
+export function liveModel<M extends string>(
+  model: M,
+  priced: (m: string) => m is M,
+  today = new Date().toISOString().slice(0, 10)
+): M {
+  const r = modelRetirements[model as keyof typeof modelRetirements]
+  if (
+    r?.shutdownOn &&
+    /^\d{4}-\d{2}-\d{2}$/.test(r.shutdownOn) &&
+    r.shutdownOn <= today &&
+    r.replacement &&
+    priced(r.replacement)
+  )
+    return r.replacement
+  return model
+}
 
 /**
  * REL-PRV: the second provider's model per purpose: only models in its
@@ -128,19 +153,19 @@ export function aiSetup(
         reason: 'missing_key',
         timeoutMs: s.OPENAI_TIMEOUT_MS
       }
-    const model =
-      {
-        label: s.OPENAI_LABEL_MODEL,
-        copy: s.OPENAI_COPY_MODEL,
-        plan: s.OPENAI_PLAN_MODEL,
-        review: s.OPENAI_REVIEW_MODEL
-      }[purpose] || defaultOpenAiModels[purpose]
+    const configuredOpenAi = {
+      label: s.OPENAI_LABEL_MODEL,
+      copy: s.OPENAI_COPY_MODEL,
+      plan: s.OPENAI_PLAN_MODEL,
+      review: s.OPENAI_REVIEW_MODEL
+    }[purpose]
+    const model = configuredOpenAi || defaultOpenAiModels[purpose]
     if (!isRewriteModel(model))
       return { ready: false, provider: 'openai', reason: 'unsupported_model' }
     return {
       ready: true,
       provider: 'openai',
-      model,
+      model: configuredOpenAi ? model : liveModel(model, isRewriteModel),
       apiKey: s.OPENAI_API_KEY,
       baseUrl: openAiBaseUrl,
       timeoutMs: s.OPENAI_TIMEOUT_MS
@@ -169,7 +194,7 @@ export function aiSetup(
   return {
     ready: true,
     provider: 'gemini',
-    model,
+    model: configured ? model : liveModel(model, isGeminiModel),
     apiKey,
     timeoutMs: s.GEMINI_TIMEOUT_MS
   }

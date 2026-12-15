@@ -78,6 +78,14 @@ A designed email has sections drawn as pictures (the design studio, D25). A serv
 - **Check it:** GitHub → Actions → **Studio renders** → "Run workflow".
 - **Pause it** with the same `SCHEDULED_JOBS_ENABLED` switch as the other jobs.
 
+## The pipeline watch (OPS-WATCH-001)
+
+The **Pipeline watch** workflow asks the app what looks broken (`/api/internal/watch`) every hour and after every Scheduled jobs run, and keeps one GitHub issue, **GROS pipeline alarm**, in step with the answer. GitHub emails Raman when the issue opens and when a new kind of problem appears; the issue closes itself when everything is healthy. It needs nothing new: the same `CRON_SECRET` secret and `SCHEDULED_JOBS_ENABLED=true` variable.
+
+It reports, in plain words: the sweep not running for 6 hours; the inbox stuck re-reading old emails or failing three times in a row; an AI agent failing every call for a day (with the likely cause, e.g. a shut-down model answering HTTP 404); competitor emails unlabelled for more than a day; jobs that gave up; the daily AI budget stopping work; and AI models that are shut down, shutting down soon, or not rechecked in 90 days. It reads counts and codes only, never email content or names, because the issue is public.
+
+A code-default AI model whose shutdown day in `lib/providers/model-retirements.ts` has come is replaced automatically by the replacement recorded there. A model set explicitly in the environment is kept, and the watch raises an alarm for it instead.
+
 ## Not covered yet
 
 - The "Run fixture jobs" buttons still exist; hiding them from brand owners is STAB-002.
