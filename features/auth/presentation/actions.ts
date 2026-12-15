@@ -16,6 +16,7 @@ import type {
   WorkspaceActionState
 } from '../domain/types'
 import { safeNext } from '../domain/next'
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN } from '@/features/profile/rules'
 
 const credentialsSchema = z.object({
   email: z.email('Enter a valid email address.').trim().toLowerCase(),
@@ -26,17 +27,30 @@ const emailSchema = z.object({
   email: z.email('Enter a valid email address.').trim().toLowerCase()
 })
 
+/**
+ * A new password (AUD-FIX-002): the same rule for sign-up, reset and change,
+ * 12 characters to 72 bytes. Sign-in keeps accepting 8, for older accounts.
+ */
+const newPassword = z
+  .string()
+  .min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`)
+  .refine(
+    (value) => new TextEncoder().encode(value).length <= PASSWORD_MAX_BYTES,
+    'Use a shorter password (at most 72 characters).'
+  )
+
 const signupSchema = credentialsSchema.extend({
+  password: newPassword,
   name: z
     .string()
     .trim()
     .min(2, 'Name must contain at least 2 characters.')
-    .max(100)
+    .max(100, 'Use a shorter name (at most 100 characters).')
 })
 
 const resetSchema = z
   .object({
-    password: z.string().min(12, 'Use at least 12 characters.'),
+    password: newPassword,
     confirmation: z.string()
   })
   .refine((value) => value.password === value.confirmation, {
@@ -45,7 +59,11 @@ const resetSchema = z
   })
 
 const workspaceSchema = z.object({
-  name: z.string().trim().min(2).max(120),
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Use at least 2 characters.')
+    .max(120, 'Use a shorter name (at most 120 characters).'),
   slug: z
     .string()
     .trim()
@@ -54,7 +72,12 @@ const workspaceSchema = z.object({
       /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
       'Use lowercase letters, numbers, and hyphens.'
     ),
-  timezone: z.string().trim().min(1).max(100).default('UTC')
+  timezone: z
+    .string()
+    .trim()
+    .min(1, 'Choose a time zone.')
+    .max(100, 'Choose a time zone from the list.')
+    .default('UTC')
 })
 
 const landingBySurface: Record<AuthSurface, Route> = {
@@ -180,14 +203,20 @@ export async function signUp(
   const { error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
-    options: { data: { full_name: parsed.data.name } }
+    options: {
+      data: { full_name: parsed.data.name },
+      // AUD-FIX-002: the confirmation link signs the person in through the
+      // callback, which sends a new person on to set up their workspace.
+      emailRedirectTo: `${clientEnvironment.NEXT_PUBLIC_APP_URL}/auth/callback?next=/home`
+    }
   })
   if (tooMany(error)) return tooManyAttempts
   if (unreachable(error)) return notReached
   if (error) return { status: 'error', message: 'Account creation failed.' }
   return {
     status: 'success',
-    message: 'Account created. Check your email to confirm access.'
+    message:
+      'Account created. Check your email and open the link to confirm it.'
   }
 }
 
@@ -211,7 +240,10 @@ export async function resendConfirmation(
   if (!supabase) return unavailable()
   const { error } = await supabase.auth.resend({
     type: 'signup',
-    email: parsed.data.email
+    email: parsed.data.email,
+    options: {
+      emailRedirectTo: `${clientEnvironment.NEXT_PUBLIC_APP_URL}/auth/callback?next=/home`
+    }
   })
   if (tooMany(error))
     return {
@@ -251,11 +283,12 @@ export async function updatePassword(
   if (tooMany(error)) return tooManyAttempts
   if (unreachable(error)) return notReached
   if (error)
-    return { status: 'error', message: 'Password could not be updated.' }
-  return {
-    status: 'success',
-    message: 'Password updated. You can now sign in.'
-  }
+    return {
+      status: 'error',
+      message:
+        'Password could not be updated. If the reset link expired, ask for a new one.'
+    }
+  return { status: 'success', message: 'Password updated.' }
 }
 
 export async function switchActiveTenant(tenantId: string) {

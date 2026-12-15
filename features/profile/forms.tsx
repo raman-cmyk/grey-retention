@@ -12,7 +12,12 @@ import { Button } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { Field } from '@/components/gros/input'
 import { cn } from '@/lib/utils'
-import { changePassword, updateAccount, type ProfileResult } from './actions'
+import {
+  changeEmail,
+  changePassword,
+  updateAccount,
+  type ProfileResult
+} from './actions'
 import { PASSWORD_MIN } from './rules'
 
 /** After a refused save, move focus to the first field with an error. */
@@ -188,6 +193,50 @@ export function PasswordForm({ email }: { email: string }) {
           />
         </div>
         <Button type="submit" label="Update password" disabled={pending} />
+        <Status state={state} />
+      </form>
+    </FormCard>
+  )
+}
+
+/**
+ * Change email (AUD-FIX-002, spec §8): the new address and the current
+ * password. Nothing changes until the person clicks the link sent to the
+ * new address; the answer under the button says so.
+ */
+export function EmailForm({ email }: { email: string }) {
+  const [state, action, pending] = useActionState(changeEmail, {})
+  const errors = state.fieldErrors ?? {}
+  const formRef = useRef<HTMLFormElement>(null)
+  useFocusFirstError(state, formRef)
+  return (
+    <FormCard title="Change email">
+      <form
+        ref={formRef}
+        action={action}
+        className={formClass}
+        aria-busy={pending}
+      >
+        <p className="type-caption text-[var(--ink-soft)]">Now: {email}</p>
+        <div className={fieldsClass}>
+          <Field
+            name="email"
+            label="New email"
+            type="email"
+            autoComplete="email"
+            required
+            error={errors.email}
+          />
+          <Field
+            name="current"
+            label="Your password"
+            type="password"
+            autoComplete="current-password"
+            required
+            error={errors.current}
+          />
+        </div>
+        <Button type="submit" label="Change email" disabled={pending} />
         <Status state={state} />
       </form>
     </FormCard>

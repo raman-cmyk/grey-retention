@@ -1,11 +1,13 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { Button } from '@/components/gros/button'
 import { Field } from '@/components/gros/input'
 import { initialAuthActionState } from '@/features/auth/domain/types'
 import { signUp } from '@/features/auth/presentation/actions'
+import { PASSWORD_MIN } from '@/features/profile/rules'
 import { AuthFeedback } from './auth-feedback'
+import { ResendConfirmationForm } from './resend-confirmation-form'
 
 /** Create an account (UI-AUTH): name, work email, password, one button. */
 export function SignupForm() {
@@ -13,6 +15,15 @@ export function SignupForm() {
     signUp,
     initialAuthActionState
   )
+  const [email, setEmail] = useState('')
+  // After sign-up: what to do next, and a way to get the email again.
+  if (state.status === 'success')
+    return (
+      <div className="flex w-full flex-col items-start gap-[var(--space-5)]">
+        <AuthFeedback state={state} />
+        <ResendConfirmationForm email={email} />
+      </div>
+    )
   return (
     <form
       action={action}
@@ -33,6 +44,8 @@ export function SignupForm() {
           type="email"
           autoComplete="email"
           required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
           error={state.fieldErrors?.email?.[0]}
         />
         <Field
@@ -40,7 +53,7 @@ export function SignupForm() {
           name="password"
           type="password"
           autoComplete="new-password"
-          minLength={8}
+          minLength={PASSWORD_MIN}
           required
           error={state.fieldErrors?.password?.[0]}
         />

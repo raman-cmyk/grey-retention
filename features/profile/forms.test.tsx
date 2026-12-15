@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event'
 
 const actions = vi.hoisted(() => ({
   updateAccount: vi.fn(async () => ({})),
-  changePassword: vi.fn(async () => ({}))
+  changePassword: vi.fn(async () => ({})),
+  changeEmail: vi.fn(async () => ({}))
 }))
 vi.mock('./actions', () => actions)
 vi.mock('next/link', () => ({
@@ -17,7 +18,7 @@ vi.mock('next/link', () => ({
   }) => <a href={href}>{children}</a>
 }))
 
-import { AccountForm, PasswordForm } from './forms'
+import { AccountForm, EmailForm, PasswordForm } from './forms'
 
 afterEach(cleanup)
 
@@ -115,5 +116,29 @@ describe('PasswordForm', () => {
     expect(
       screen.getByLabelText('Confirm new password')
     ).toHaveAccessibleDescription('The new passwords do not match.')
+  })
+})
+
+// AUD-FIX-002: the email change form sends the new address and the password.
+describe('EmailForm', () => {
+  it('sends the new email and the current password, and shows the answer', async () => {
+    const changeEmail = (
+      actions as unknown as { changeEmail: ReturnType<typeof vi.fn> }
+    ).changeEmail
+    changeEmail.mockResolvedValueOnce({
+      status: 'success',
+      message: 'A link to confirm it is on its way.'
+    })
+    const user = userEvent.setup()
+    render(<EmailForm email="rae@example.com" />)
+    await user.type(screen.getByLabelText('New email'), 'rae@new.example')
+    await user.type(screen.getByLabelText('Your password'), 'my-password-1')
+    await user.click(screen.getByRole('button', { name: 'Change email' }))
+    expect(
+      await screen.findByText('A link to confirm it is on its way.')
+    ).toBeVisible()
+    const form = changeEmail.mock.calls[0][1] as FormData
+    expect(form.get('email')).toBe('rae@new.example')
+    expect(form.get('current')).toBe('my-password-1')
   })
 })

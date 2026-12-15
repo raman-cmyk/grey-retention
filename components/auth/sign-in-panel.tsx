@@ -21,13 +21,19 @@ export function SignInPanel({
   title,
   surface,
   resetHref = '/forgot-password',
-  next
+  next,
+  notice,
+  signupHref
 }: {
   title: string
   surface: AuthSurface
   resetHref?: Route
   /** The page to go back to after signing in (checked again on the server). */
   next?: string | null
+  /** Why the person is here, such as a link that expired (AUD-FIX-002). */
+  notice?: string | null
+  /** Where a new person creates an account (client sign-in only). */
+  signupHref?: Route
 }) {
   const [state, formAction, pending] = useActionState(
     signIn.bind(null, surface),
@@ -36,6 +42,11 @@ export function SignInPanel({
   return (
     <>
       <AuthTitle text={title} />
+      {notice ? (
+        <p className="type-caption text-[var(--signal-ink)]" role="alert">
+          {notice}
+        </p>
+      ) : null}
       <form
         action={formAction}
         aria-busy={pending}
@@ -63,8 +74,11 @@ export function SignInPanel({
         <Button type="submit" label="Sign in" size="focus" disabled={pending} />
         <AuthFeedback state={state} />
       </form>
-      <div>
+      <div className="flex flex-wrap gap-[var(--space-2)]">
         <ButtonLink href={resetHref} label="Reset password" kind="quiet" />
+        {signupHref ? (
+          <ButtonLink href={signupHref} label="Create account" kind="quiet" />
+        ) : null}
       </div>
     </>
   )

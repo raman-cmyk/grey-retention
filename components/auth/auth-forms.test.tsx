@@ -6,7 +6,8 @@ const actions = vi.hoisted(() => ({
   signIn: vi.fn(),
   signUp: vi.fn(),
   requestPasswordReset: vi.fn(),
-  updatePassword: vi.fn()
+  updatePassword: vi.fn(),
+  resendConfirmation: vi.fn()
 }))
 vi.mock('@/features/auth/presentation/actions', () => actions)
 
@@ -91,7 +92,8 @@ describe('Account forms (UI-AUTH)', () => {
   it('signs up with name, work email and password, and says what happens next', async () => {
     actions.signUp.mockResolvedValueOnce({
       status: 'success',
-      message: 'Account created. Check your email to confirm access.'
+      message:
+        'Account created. Check your email and open the link to confirm it.'
     })
     const user = userEvent.setup()
     render(<SignupForm />)
@@ -100,13 +102,50 @@ describe('Account forms (UI-AUTH)', () => {
       screen.getByLabelText('Work email'),
       'sam@cedarlane.example'
     )
-    await user.type(screen.getByLabelText('Password'), 'a-long-password')
+    await user.type(screen.getByLabelText('Password'), 'a-long-password-1')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Check your email to confirm access.'
+      'Check your email and open the link to confirm it.'
     )
     const form = actions.signUp.mock.calls[0][1] as FormData
     expect(form.get('email')).toBe('sam@cedarlane.example')
+    // AUD-FIX-002: the email can be sent again, to the address just used.
+    expect(screen.getByLabelText('Email for the confirmation')).toHaveValue(
+      'sam@cedarlane.example'
+    )
+    actions.resendConfirmation.mockResolvedValueOnce({
+      status: 'success',
+      message:
+        'If that address is waiting to be confirmed, a new email is on its way.'
+    })
+    await user.click(
+      screen.getByRole('button', { name: 'Send the email again' })
+    )
+    await waitFor(() =>
+      expect(actions.resendConfirmation).toHaveBeenCalledTimes(1)
+    )
+    const again = actions.resendConfirmation.mock.calls[0][1] as FormData
+    expect(again.get('email')).toBe('sam@cedarlane.example')
+  })
+
+  it('asks for 12 characters when signing up', () => {
+    render(<SignupForm />)
+    expect(screen.getByLabelText('Password')).toHaveAttribute('minlength', '12')
+  })
+
+  it('says why a link failed and offers a new account on client sign-in', () => {
+    render(
+      <SignInPanel
+        title="Welcome back"
+        surface="client"
+        notice="That link expired."
+        signupHref="/signup"
+      />
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('That link expired.')
+    expect(
+      screen.getByRole('link', { name: 'Create account' })
+    ).toHaveAttribute('href', '/signup')
   })
 
   it('asks for a reset link by email', async () => {

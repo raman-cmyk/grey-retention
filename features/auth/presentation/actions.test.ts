@@ -13,7 +13,7 @@ vi.mock('../application/request-context', () => ({
   resolveRequestContext: vi.fn()
 }))
 
-import { resendConfirmation } from './actions'
+import { resendConfirmation, signUp } from './actions'
 
 const idle = { status: 'idle' as const }
 const form = (email: string) => {
@@ -41,7 +41,10 @@ describe('sending the confirmation email again', () => {
     )
     expect(resend).toHaveBeenCalledWith({
       type: 'signup',
-      email: 'owner@cedar.example'
+      email: 'owner@cedar.example',
+      options: {
+        emailRedirectTo: expect.stringMatching(/\/auth\/callback\?next=\/home$/)
+      }
     })
   })
 
@@ -104,6 +107,35 @@ describe('sending the confirmation email again', () => {
         status: 'error',
         message: 'Authentication is not configured in this environment.'
       }
+    )
+  })
+})
+
+// AUD-FIX-002: one password rule, and a confirmation link that signs in.
+describe('signing up', () => {
+  const signupForm = (password: string) => {
+    const data = new FormData()
+    data.set('name', 'Sam Cedar')
+    data.set('email', 'sam@cedar.example')
+    data.set('password', password)
+    return data
+  }
+
+  it('refuses a password shorter than 12 characters', async () => {
+    const result = await signUp(idle, signupForm('eight-ch'))
+    expect(result.fieldErrors?.password?.[0]).toBe(
+      'Use at least 12 characters.'
+    )
+    expect(createClient).not.toHaveBeenCalled()
+  })
+
+  it('sends a confirmation link back through the callback', async () => {
+    const signUpCall = vi.fn().mockResolvedValue({ data: {}, error: null })
+    createClient.mockResolvedValue({ auth: { signUp: signUpCall } })
+    const result = await signUp(idle, signupForm('a-long-password-1'))
+    expect(result.status).toBe('success')
+    expect(signUpCall.mock.calls[0][0].options.emailRedirectTo).toMatch(
+      /\/auth\/callback\?next=\/home$/
     )
   })
 })
