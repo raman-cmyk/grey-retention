@@ -6509,3 +6509,15 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Verification run: format check, lint, typecheck and the full unit suite passed locally (697 files, 6963 tests). `pnpm build` could not finish in the sandbox only because Google Fonts is blocked; hosted CI runs it.
 - Known issues: label calls cost more per email on 3.5 Flash-Lite than on 2.5, and the platform's daily AI budget (GEM-003) was already being reached, so the backlog may take a few days. The Inbox tagging workflow is scheduled every 15 minutes but GitHub has only been running it about twice a day. No new inbox email has arrived since 2026-12-04 although polling succeeds; that is a separate issue to check.
 - Next consumer: Inspiration lane — confirm labels appear on the 90 assigned emails after deploy; look into the inbox polling gap and the tagging schedule.
+
+### 2026-12-15 — INB-OBS-SKIP — New competitor emails stopped arriving after 4 December
+
+- Status: review (owner request in chat: "check why we haven't got any new emails since Dec 4")
+- Branch/worktree: `claude/inbox-observer-skip`
+- Commit(s): see branch
+- Changed contracts: `InboundCursor` gains optional `known` (server ids already recorded). The Observer transport passes those rows without a Gmail lookup. `pollInbox` reads the mailbox's stored `observer:` transport ids (paged, 1,000 at a time) before listing; a failed read skips nothing, as before.
+- What changed: production read-only checks showed every inbox poll since 5 December recorded exactly one duplicate and reported `more`. The Observer cursor is tied to a version of the whole approved Sheet selection, so any change to the Sheet restarts it at the first row, and discovery has a 2-second budget with a Gmail search per row per folder. Each poll therefore re-downloaded one of the 90 emails it already had and never reached newer rows. With the scheduled sweep only running about twice a day on GitHub, reaching row 91 would take weeks; on 4 December 86 polls ran by hand to import the first 90. Stored rows are now skipped without a lookup, so a new approved email is fetched on the next poll. All approval, identity and read-only Gmail checks are unchanged.
+- Migrations: none. No dependency, provider credential, prompt or model change.
+- Verification run: format check, lint, typecheck; `features/inbox` and `lib/providers` tests passed (66 files, 573 tests) including new tests for the skip in `observer.test.ts` and `worker.test.ts`. `pnpm build` runs in hosted CI.
+- Known issues: the GitHub `scheduled-jobs` workflow is set for every 30 minutes but has run about twice a day since 26 November (Vercel Hobby cron is daily), so a new email can still take up to about 12 hours. A reliable scheduler (for example a free external cron calling `/api/internal/jobs`, or Supabase pg_cron with the secret in Vault) needs the owner's setup. Whether Observer has added new approved rows since 4 December could not be checked from here (the Sheet is private).
+- Next consumer: Inspiration lane — after deploy, confirm the next poll records new rows instead of a duplicate; choose a reliable scheduler.
