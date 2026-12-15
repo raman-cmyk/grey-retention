@@ -361,8 +361,27 @@ export async function approvedCodes(
   db: Db,
   tenantId: string
 ): Promise<{ codes: ApprovedCode[]; maxDiscountPercent: number | null }> {
+  return (
+    (await approvedCodesOrNull(db, tenantId)) ?? {
+      codes: [],
+      maxDiscountPercent: null
+    }
+  )
+}
+
+/**
+ * The approved codes, or null when they could not be read (POP-AUTO-104:
+ * the monitor never takes "could not read" for "no longer approved").
+ */
+export async function approvedCodesOrNull(
+  db: Db,
+  tenantId: string
+): Promise<{
+  codes: ApprovedCode[]
+  maxDiscountPercent: number | null
+} | null> {
   const managed = await new SupabaseOfferSource(db).managed(tenantId)
-  if (!managed) return { codes: [], maxDiscountPercent: null }
+  if (!managed) return null
   const { maxDiscountPercent } = discountCap(managed)
   return {
     maxDiscountPercent,
@@ -657,6 +676,35 @@ export async function readPopupTests(
     })
   }
   return out
+}
+
+/** POP-AUTO-104: a live popup's open alert, as the owner reads it. */
+export type PopupAlert = { popupId: string; kind: string; message: string }
+
+/** The store's open popup alerts, newest first (members; never throws). */
+export async function readPopupAlerts(
+  db: Db,
+  tenantId: string,
+  popupId?: string
+): Promise<PopupAlert[]> {
+  let query = untyped(db)
+    .from('popup_alerts')
+    .select('popup_id,kind,message,created_at')
+    .eq('tenant_id', tenantId)
+    .eq('open', true)
+  if (popupId) query = query.eq('popup_id', popupId)
+  const { data, error } = await query
+    .order('created_at', { ascending: false })
+    .limit(50)
+  if (error) {
+    logger.warn('popups.alerts_unavailable', { code: error.code })
+    return []
+  }
+  return (data ?? []).map((r) => ({
+    popupId: String(r.popup_id),
+    kind: String(r.kind),
+    message: String(r.message)
+  }))
 }
 
 /**

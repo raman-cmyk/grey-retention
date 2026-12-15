@@ -27,6 +27,8 @@ export type PopupRow = {
   testing?: string
   /** POP-AUTO-103: "+12% since launch". */
   lift?: string
+  /** POP-AUTO-104: what needs the owner now, in one line. */
+  alert?: string
 }
 
 export type GalleryItem = {
@@ -198,7 +200,9 @@ export function PopupsScreen({
                           ) : null}
                         </div>
                       ) : null}
-                      {p.testing ? (
+                      {p.alert ? (
+                        <p className={styles.alert}>{p.alert}</p>
+                      ) : p.testing ? (
                         <p className={styles.testing}>{p.testing}</p>
                       ) : null}
                     </div>

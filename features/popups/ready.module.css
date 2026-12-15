@@ -288,6 +288,26 @@
   font-weight: 600;
   color: var(--forest);
 }
+
+.alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--signal-soft);
+}
+.alerts h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--signal-ink);
+}
+.alerts li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 14px;
+}
 .pickList {
   display: flex;
   flex-direction: column;

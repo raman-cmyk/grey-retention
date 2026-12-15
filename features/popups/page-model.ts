@@ -22,6 +22,7 @@ import {
   readBrandInputs,
   readBrandPopup,
   readGallery,
+  readPopupAlerts,
   readPopupTests,
   readVersion,
   type BrandPopup,
@@ -86,14 +87,20 @@ export async function popupsPage(context: ClientRequestContext) {
   )
   // Library cards are filled with this brand's look: no Klaviyo lists or
   // privacy lookup are needed for a picture.
-  const [gallery, popups, brand, fromKlaviyo, tests] = await Promise.all([
-    readGallery(client),
-    popupsRead,
-    libraryBrand(client, context),
-    numbersRead,
-    // POP-AUTO-103: what GROS is testing and has won, per popup.
-    readPopupTests(client, context.tenantId)
-  ])
+  const [gallery, popups, brand, fromKlaviyo, tests, alerts] =
+    await Promise.all([
+      readGallery(client),
+      popupsRead,
+      libraryBrand(client, context),
+      numbersRead,
+      // POP-AUTO-103: what GROS is testing and has won, per popup.
+      readPopupTests(client, context.tenantId),
+      // POP-AUTO-104: what needs the owner, per popup.
+      readPopupAlerts(client, context.tenantId)
+    ])
+  const alertOf = new Map<string, string>()
+  for (const a of alerts)
+    if (!alertOf.has(a.popupId)) alertOf.set(a.popupId, a.message)
   const brandName = brand?.brandName ?? context.tenantName
   const titles = new Map(gallery.map((g) => [g.template.id, g.template.title]))
   const versions = new Map(gallery.map((g) => [g.template.id, g.version]))
@@ -121,6 +128,7 @@ export async function popupsPage(context: ClientRequestContext) {
         style: `${titles.get(popup.templateId) ?? 'Style'} v${popup.templateVersion}`,
         counts: countWords(fromKlaviyo.get(popup.id) ?? stats),
         ...optimizingWords(popup.status, tests.get(popup.id)),
+        ...(alertOf.has(popup.id) ? { alert: alertOf.get(popup.id) } : {}),
         ...(own ? { preview: own } : {})
       }
     })

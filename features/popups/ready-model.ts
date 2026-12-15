@@ -7,6 +7,7 @@ import {
   approvedCodes,
   readBrandInputs,
   readBrandPopup,
+  readPopupAlerts,
   readPopupTests,
   untyped,
   type PopupStatus
@@ -80,6 +81,8 @@ export type ReadyView = {
   items: ReadyItem[]
   /** The other popup live on this store now, by name. */
   otherLive: string | null
+  /** POP-AUTO-104: what needs the owner now (open alerts). */
+  alerts: { kind: string; message: string }[]
   /** POP-AUTO-103: what GROS is testing now and what it learned. */
   optimizing: {
     testing: string | null
@@ -145,7 +148,7 @@ export async function readyPage(
   // embed line is made at Go live (or by Install), and only read here.
   const canEdit =
     context.tenantRole === 'owner' || context.tenantRole === 'admin'
-  const [checks, welcome, embed, origin, tests] = await Promise.all([
+  const [checks, welcome, embed, origin, tests, alerts] = await Promise.all([
     cachedPreflight(popup.id, content),
     sendsCodeByEmail(content) &&
     content.list &&
@@ -160,7 +163,8 @@ export async function readyPage(
       : null,
     readStoreEmbed(client, context.tenantId).catch(() => null),
     appOrigin(),
-    readPopupTests(client, context.tenantId)
+    readPopupTests(client, context.tenantId),
+    readPopupAlerts(client, context.tenantId, popup.id)
   ])
   const own = tests.get(popup.id)
   const snippet = embed ? embedSnippet(origin, embed.publicId) : null
@@ -208,6 +212,7 @@ export async function readyPage(
         : null,
     items: readyChecklist({ ...input, preflight: checks, welcome }, fill),
     otherLive: other ? String(other.name) : null,
+    alerts: alerts.map((a) => ({ kind: a.kind, message: a.message })),
     optimizing: {
       testing:
         popup.status === 'published' && own?.running

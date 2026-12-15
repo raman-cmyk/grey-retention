@@ -487,3 +487,77 @@ export async function retireUnusedWelcomeFlows(
     return []
   }
 }
+
+/** What the monitor found for GROS's welcome email of a list and code. */
+export type WelcomeCheck = 'live' | 'off' | 'none' | 'unknown'
+
+/**
+ * POP-AUTO-104: the monitor's check of GROS's own welcome email for the
+ * list and code the live popup uses (read only in Klaviyo). A GROS flow
+ * for them that is only a draft or was retired is `off` (it sends nothing,
+ * whatever the live popup says). One GROS turned on (or found off before)
+ * is read in Klaviyo: found off or deleted, it is recorded as off; turned
+ * on again there, as live. Runs as the server (worker). Never throws.
+ */
+export async function checkWelcomeFlow(
+  db: Db,
+  tenantId: string,
+  listId: string,
+  code: string
+): Promise<WelcomeCheck> {
+  try {
+    const mine = (await rows(db, tenantId, listId)).find(
+      (r) => r.code === code && !!r.flowId
+    )
+    if (!mine?.flowId) return 'none'
+    if (mine.state === 'draft' || mine.state === 'retired') return 'off'
+    if (mine.state !== 'live' && mine.state !== 'off') return 'none'
+    const live = await liveKlaviyoClient(
+      db,
+      tenantId,
+      process.env,
+      undefined,
+      'worker'
+    )
+    if ('error' in live) return 'unknown'
+    let on: boolean
+    try {
+      const read = (await live.client.get(
+        `${flowPath(mine.flowId)}?fields[flow]=status,archived`,
+        'flows:read'
+      )) as {
+        data?: { attributes?: { status?: string; archived?: boolean } }
+      } | null
+      const a = read?.data?.attributes
+      if (!a || typeof a.status !== 'string') return 'unknown'
+      on = a.status === 'live' && a.archived !== true
+    } catch (error) {
+      // Deleted in Klaviyo: it sends nothing.
+      if (
+        error instanceof KlaviyoError &&
+        error.kind === 'rejected' &&
+        error.details.status === 404
+      )
+        on = false
+      else return 'unknown'
+    }
+    const now = on ? 'live' : 'off'
+    if (now !== mine.state) {
+      const { error } = await untyped(db).rpc('mark_popup_welcome_flow', {
+        t: tenantId,
+        list: listId,
+        code,
+        flow: mine.flowId,
+        state: now
+      })
+      if (error)
+        logger.warn('popups.welcome_check_not_recorded', { code: error.code })
+    }
+    return now
+  } catch (error) {
+    logger.warn('popups.welcome_check_failed', {
+      error: error instanceof Error ? error.message : 'unknown'
+    })
+    return 'unknown'
+  }
+}
