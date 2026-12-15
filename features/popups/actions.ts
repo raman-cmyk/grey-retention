@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { getServerEnvironment } from '@/lib/env/server'
 import {
+  klaviyoFormsOn,
   pushPopupForm,
   recordFormSync,
   takePopupFormOffline
@@ -25,7 +26,7 @@ import {
   suggestSchema,
   type TemplateSchema
 } from './compile'
-import { parseContent } from './content'
+import { parseContent, type PopupList } from './content'
 import {
   approvedCodes,
   readBrandInputs,
@@ -473,9 +474,9 @@ export async function publishBrandPopup(input: {
   const found = await readBrandPopup(db, context.tenantId, input.id)
   if (!found?.version)
     return { error: 'This popup could not be read. Reload the page.' }
-  // POP-AUTO-102 (owner decision 1): popups go live only through the GROS
-  // embed (Go live). Native Klaviyo form publishing stays in the code for
-  // the Grey team, only while the server sets POPUP_KLAVIYO_FORMS=on.
+  // Popups go live from their Ready page through the GROS embed. Native
+  // Klaviyo form publishing stays for the Grey team, only while the server
+  // sets POPUP_KLAVIYO_FORMS=on.
   if (!klaviyoFormsOn())
     return {
       error:
@@ -551,42 +552,89 @@ export async function publishBrandPopup(input: {
 }
 
 export type GoLiveAnswer = ActionAnswer & {
-  /** Another popup is live on the store: ask "Replace your current popup?". */
-  replace?: { name: string }
+  /**
+   * Other popups are live on the store: ask "Replace your current popup?".
+   * The exact popups shown go back with Replace; the database pauses only
+   * those, or refuses when the live set changed in between.
+   */
+  replace?: { ids: string[]; names: string[] }
   /** It is live now. */
   live?: boolean
   /** The store's website has already loaded its popup (one line added). */
   installed?: boolean
+  /** GROS could not make a sign-up list: the owner picks one of his own. */
+  pickList?: PopupList[]
 }
+
+const goLiveInput = z.object({
+  id: z.uuid(),
+  expected: z.number().int().min(1),
+  /** The live popups the owner agreed to replace (ids from `replace`). */
+  replace: z.array(z.uuid()).max(20).optional(),
+  /** A list the owner picked when GROS could not make one. */
+  listId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    .optional(),
+  /** The Ready screen measured the popup at desktop and phone size. */
+  fit: z.literal('ok')
+})
+
+/** The other live popups of the store, ordered by id (the Replace set). */
+async function otherLive(
+  db: Parameters<typeof readBrandPopup>[0],
+  tenantId: string,
+  popupId: string
+) {
+  const { data, error } = await untyped(db)
+    .from('brand_popups')
+    .select('id,name')
+    .eq('tenant_id', tenantId)
+    .eq('status', 'published')
+    .neq('id', popupId)
+    .order('id')
+    .limit(20)
+  if (error) return null
+  return (data ?? []).map((r) => ({ id: String(r.id), name: String(r.name) }))
+}
+
+const sameSet = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && [...a].sort().join() === [...b].sort().join()
 
 /**
  * POP-AUTO-101 "Go live": GROS fills what it can by itself (the best
  * approved code, the main sign-up list or a new "Popup sign-ups" list, the
- * website, the privacy link), checks the rest on the server, and publishes.
- * One live popup per store: when another is live it asks first, and with
- * `replace` it pauses that one in the same database transaction.
+ * website, the privacy link), checks the rest on the server, and publishes
+ * to the GROS embed (the same document as the preview). One live popup per
+ * store: when others are live it asks first, and with the exact popups the
+ * owner agreed to replace it pauses those in the same transaction.
  */
 export async function goLivePopup(input: {
   id: string
   expected: number
-  replace?: boolean
+  replace?: string[]
+  listId?: string
+  fit?: 'ok'
 }): Promise<GoLiveAnswer> {
   const session = await editorSession()
   if ('error' in session) return { error: session.error }
   const { context, db } = session
-  if (
-    !uuid.safeParse(input.id).success ||
-    !Number.isInteger(input.expected) ||
-    (input.replace !== undefined && typeof input.replace !== 'boolean')
-  )
-    return { error: 'Reload the page and try again.' }
-  const found = await readBrandPopup(db, context.tenantId, input.id)
+  const valid = goLiveInput.safeParse(input)
+  if (!valid.success)
+    return valid.error.issues.some((i) => i.path[0] === 'fit')
+      ? {
+          error:
+            'Wait until GROS has checked that the popup fits desktop and phone.'
+        }
+      : { error: 'Reload the page and try again.' }
+  const { id, expected: opened, replace, listId } = valid.data
+  const found = await readBrandPopup(db, context.tenantId, id)
   if (!found?.version)
     return { error: 'This popup could not be read. Reload the page.' }
   const { popup, version } = found
   if (popup.status === 'archived')
     return { error: 'Restore this popup before it goes live.' }
-  if (popup.revision !== input.expected)
+  if (popup.revision !== opened)
     return { error: 'This popup changed since you opened it. Reload the page.' }
   const inputs = await readBrandInputs(db, context.tenantId, context)
   if (inputs.listsAreSample || inputs.listsError)
@@ -612,31 +660,39 @@ export async function goLivePopup(input: {
     photos: inputs.photos
   })
   let content = fill.content
+  let createList = fill.createList
+  if (listId) {
+    const picked = inputs.lists.find((l) => l.id === listId)
+    if (!picked)
+      return { error: 'That list is not in your Klaviyo account. Reload.' }
+    content = { ...content, list: picked }
+    createList = false
+  }
   // A missing list is GROS's to make (below), never the owner's to choose.
   const blockers = publishBlockers(
     version.compiled,
     content,
     new Set(codes.map((c) => c.id))
-  ).filter((b) => !(fill.createList && b.field === 'list'))
+  ).filter((b) => !(createList && b.field === 'list'))
   if (blockers.length)
     return { error: blockers.map((b) => b.message).join(' ') }
-  if (!input.replace) {
-    const others = await untyped(db)
-      .from('brand_popups')
-      .select('id,name')
-      .eq('tenant_id', context.tenantId)
-      .eq('status', 'published')
-      .neq('id', popup.id)
-      .limit(1)
-    if (others.error)
-      return { error: 'Your popups could not be read. Try again.' }
-    const current = others.data?.[0]
-    if (current) return { replace: { name: String(current.name) } }
-  }
+  const others = await otherLive(db, context.tenantId, popup.id)
+  if (!others) return { error: 'Your popups could not be read. Try again.' }
+  const othersIds = others.map((o) => o.id)
+  if (others.length && !sameSet(othersIds, replace ?? []))
+    return {
+      replace: { ids: othersIds, names: others.map((o) => o.name) }
+    }
   // Only now (the owner has confirmed any replacement): make the list.
-  if (fill.createList) {
+  if (createList) {
     const made = await ensureSignupList(db, context.tenantId)
-    if ('error' in made) return { error: made.error }
+    if ('error' in made)
+      return inputs.lists.length
+        ? {
+            error: `${made.error} Choose one of your Klaviyo lists for the sign-ups instead.`,
+            pickList: inputs.lists
+          }
+        : { error: made.error }
     content = { ...content, list: made.list }
   }
   // The automatic checks (POP-AUTO-102): the photo, logo and privacy link
@@ -669,7 +725,7 @@ export async function goLivePopup(input: {
         error: `${welcome.note} Your popup sends the code by email, so it needs a welcome email first. You can also show the code on screen instead (Change something).`
       }
   }
-  let expected = input.expected
+  let expected = opened
   if (JSON.stringify(content) !== JSON.stringify(popup.content)) {
     const saved = await untyped(db).rpc('save_brand_popup', {
       t: context.tenantId,
@@ -694,34 +750,66 @@ export async function goLivePopup(input: {
     popup: popup.id,
     expected,
     payload,
-    replace_live: input.replace === true
+    replace_ids: othersIds
   })
   if (error) {
     logger.warn('popups.go_live_refused', { code: error.code })
     if (
       error.code === 'PT409' &&
-      /another popup is live/i.test(error.message ?? '')
-    )
-      return { replace: { name: 'your current popup' } }
+      /another popup is live|live popups changed/i.test(error.message ?? '')
+    ) {
+      const now = await otherLive(db, context.tenantId, popup.id)
+      if (now?.length)
+        return {
+          replace: {
+            ids: now.map((o) => o.id),
+            names: now.map((o) => o.name)
+          }
+        }
+    }
     return {
       error: explain(error, 'The popup could not go live. Nothing was changed.')
     }
   }
   const paused = ((data as { paused?: { id: string }[] } | null)?.paused ??
     []) as { id: string }[]
-  // The GROS embed is the only live path (owner decision 1). A Klaviyo form
-  // an older popup left live is taken off, so the store never shows both.
-  const legacy = [popup.id, ...paused.map((p) => p.id)]
-  for (const id of legacy) {
-    const was =
-      id === popup.id ? found : await readBrandPopup(db, context.tenantId, id)
+  // The GROS embed shows it (the same document as the preview). Native
+  // Klaviyo form publishing runs only while the server sets
+  // POPUP_KLAVIYO_FORMS=on (for the Grey team); otherwise a Klaviyo form an
+  // older popup left live is taken off, so a store never shows both.
+  if (klaviyoFormsOn()) {
+    const sync = await pushPopupForm(
+      db,
+      context.tenantId,
+      {
+        name: popup.name,
+        brandName: inputs.brandName,
+        template: version.compiled,
+        content,
+        reward: payload.reward
+          ? { code: payload.reward.code, label: payload.reward.label ?? '' }
+          : null
+      },
+      popup.klaviyo.formId
+    )
+    await recordFormSync(db, context.tenantId, popup.id, sync)
+  } else if (popup.klaviyo.formId && popup.klaviyo.state === 'live') {
+    const off = await takePopupFormOffline(
+      db,
+      context.tenantId,
+      popup.klaviyo.formId
+    )
+    await recordFormSync(db, context.tenantId, popup.id, off)
+  }
+  for (const old of paused) {
+    const was = await readBrandPopup(db, context.tenantId, old.id)
     if (was?.popup.klaviyo.formId && was.popup.klaviyo.state === 'live') {
       const off = await takePopupFormOffline(
         db,
         context.tenantId,
         was.popup.klaviyo.formId
       )
-      await recordFormSync(db, context.tenantId, id, off)
+      await recordFormSync(db, context.tenantId, old.id, off)
     }
   }
   // The store's one embed line (made the first time).
@@ -794,6 +882,29 @@ export async function setBrandPopupStatus(
         await recordFormSync(db, context.tenantId, id, sync)
         note = sync.state === 'off' ? '' : ` ${sync.note}`
       }
+    } else if (a.data === 'resume' && found.version && klaviyoFormsOn()) {
+      const inputs = await readBrandInputs(db, context.tenantId, context)
+      const payload = publishPayload(
+        found.version.compiled,
+        found.popup.content,
+        inputs.brandName
+      )
+      const sync = await pushPopupForm(
+        db,
+        context.tenantId,
+        {
+          name: found.popup.name,
+          brandName: inputs.brandName,
+          template: found.version.compiled,
+          content: found.popup.content,
+          reward: payload.reward
+            ? { code: payload.reward.code, label: payload.reward.label ?? '' }
+            : null
+        },
+        found.popup.klaviyo.formId
+      )
+      await recordFormSync(db, context.tenantId, id, sync)
+      note = sync.state === 'live' ? '' : ` ${sync.note}`
     }
   }
   revalidatePath('/popups')

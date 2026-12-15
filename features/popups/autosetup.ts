@@ -50,9 +50,9 @@ export function bestCode<T extends OfferCode>(
 /** What GROS names the list it makes when a store has no sign-up list. */
 export const popupListName = 'Popup sign-ups'
 
-/** Lists that are never a store's main sign-up list. */
+/** Lists that are never a store's main sign-up list (whole words only). */
 const notMain =
-  /wholesale|vip|test|internal|staff|team|seed|suppress|unsub|bounce|spam|b2b|trade|affiliate|influencer|press|retail partner/i
+  /\b(?:wholesale|vip|tests?|testing|internal|staff|team|seeds?|suppress(?:ed|ion)?|unsub(?:scribed|scribes)?|bounced?|spam|b2b|trade|affiliates?|influencers?|press|retail partners?)\b/i
 
 /**
  * The store's main sign-up list, by one clear rule, in order:
@@ -70,7 +70,7 @@ export function mainList(lists: readonly PopupList[]): PopupList | null {
     (n: string) => n.trim().toLowerCase() === 'newsletter',
     (n: string) => /newsletter/i.test(n),
     (n: string) =>
-      /e-?mail ?list|subscri|sign[ -]?ups?\b|signups?|opt[ -]?ins?\b|master|main list/i.test(
+      /\be-?mail ?list\b|\bsubscri(?:bers?|bed)\b|\bsign[ -]?ups?\b|\bopt[ -]?ins?\b|\bmaster\b|\bmain list\b/i.test(
         n
       )
   ]

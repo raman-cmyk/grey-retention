@@ -84,6 +84,17 @@ describe('the main sign-up list, by one clear rule', () => {
       ])
     ).toBeNull()
   })
+  it('matches whole words only (no "Latest", "Contest", "Steam" or "Express" false hits)', () => {
+    expect(mainList([list('1', 'Latest newsletter')])?.id).toBe('1')
+    expect(mainList([list('1', 'Contest subscribers')])?.id).toBe('1')
+    expect(mainList([list('1', 'Steam sign-ups')])?.id).toBe('1')
+    expect(mainList([list('1', 'Express newsletter')])?.id).toBe('1')
+    expect(mainList([list('1', 'Subscription box customers')])).toBeNull()
+    expect(mainList([list('1', 'Mastermind attendees')])).toBeNull()
+    expect(
+      mainList([list('1', 'Press list'), list('2', 'Team newsletter')])
+    ).toBeNull()
+  })
   it('finds nothing when no list matches, so GROS makes one at go-live', () => {
     expect(mainList([list('1', 'Customers 2024')])).toBeNull()
     expect(mainList([])).toBeNull()
