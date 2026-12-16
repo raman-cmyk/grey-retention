@@ -172,16 +172,49 @@ export function referenceCanvasCode(
     mode
   }
   const assetStrings: string[] = [],
-    assetIndexes = new Map<string, number>()
-  const packed = JSON.stringify(d, (_key, value) => {
-    if (typeof value !== 'string' || !value.startsWith('https://')) return value
-    if (!assetIndexes.has(value)) {
-      assetIndexes.set(value, assetStrings.length)
-      assetStrings.push(value)
+    assetIndexes = new Map<string, number>(),
+    fonts: unknown[] = [],
+    fontIndexes = new Map<string, number>(),
+    keys: string[] = [],
+    keyIndexes = new Map<string, number>()
+  function pack(value: unknown, key = ''): unknown {
+    if (typeof value === 'string' && value.startsWith('https://')) {
+      if (!assetIndexes.has(value)) {
+        assetIndexes.set(value, assetStrings.length)
+        assetStrings.push(value)
+      }
+      return { $a: assetIndexes.get(value) }
     }
-    return { __grosAsset: assetIndexes.get(value) }
-  })
-  const code = String.raw`const d=(()=>{const strings=${JSON.stringify(assetStrings)};const hydrate=v=>{if(!v||typeof v!=='object')return v;if(Object.keys(v).length===1&&Number.isInteger(v.__grosAsset))return strings[v.__grosAsset];if(Array.isArray(v))return v.map(hydrate);return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,hydrate(x)]));};return hydrate(${packed});})();
+    if (key === 'font' && value && typeof value === 'object') {
+      const signature = JSON.stringify(value)
+      if (!fontIndexes.has(signature)) {
+        fontIndexes.set(signature, fonts.length)
+        fonts.push(value)
+      }
+      return { $f: fontIndexes.get(signature) }
+    }
+    if (Array.isArray(value)) return value.map((v) => pack(v))
+    if (value && typeof value === 'object')
+      return Object.fromEntries(
+        Object.entries(value).map(([k, v]) => {
+          if (k.startsWith('https://')) {
+            if (!assetIndexes.has(k)) {
+              assetIndexes.set(k, assetStrings.length)
+              assetStrings.push(k)
+            }
+            return ['$' + assetIndexes.get(k)!.toString(36), pack(v, k)]
+          }
+          if (!keyIndexes.has(k)) {
+            keyIndexes.set(k, keys.length)
+            keys.push(k)
+          }
+          return [keyIndexes.get(k)!.toString(36), pack(v, k)]
+        })
+      )
+    return value
+  }
+  const packed = JSON.stringify(pack(d))
+  const code = String.raw`const d=(()=>{const strings=${JSON.stringify(assetStrings)},fonts=${JSON.stringify(fonts)},keys=${JSON.stringify(keys)};const hydrate=v=>{if(!v||typeof v!=='object')return v;if(Object.keys(v).length===1&&Number.isInteger(v.$a))return strings[v.$a];if(Object.keys(v).length===1&&Number.isInteger(v.$f))return fonts[v.$f];if(Array.isArray(v))return v.map(hydrate);return Object.fromEntries(Object.entries(v).map(([k,x])=>[k.startsWith('$')?strings[parseInt(k.slice(1),36)]:keys[parseInt(k,36)],hydrate(x)]));};return hydrate(${packed});})();
 if(figma.root.getSharedPluginData('gros','tenant')!==d.tenantId)throw new Error('wrong_brand_file');
 const page=await figma.getNodeByIdAsync(d.pageId);if(!page||page.type!=='PAGE')throw new Error('page_missing');await figma.setCurrentPageAsync(page);
 const key=d.mode+':'+d.jobId;const prior=page.children.filter(n=>n.getSharedPluginData('gros','job')===key);
@@ -201,8 +234,8 @@ ${artworkDrawCode}
 function items(parent,list,baseWidth,width,mobile,prefix){const scale=width/baseWidth;let cursor=0;
 for(const [index,p] of list.entries()){const path=prefix+'.i'+index;cursor+=Math.max(0,p.gapBefore)*scale;
 if(p.type==='row'){
-const row=frame(parent,'Columns',width,null);row.setSharedPluginData('gros','row',JSON.stringify({keepOnPhone:p.keepOnPhone}));row.y=cursor;let bottom=0;
-if(mobile&&!p.keepOnPhone){let y=0;for(const [ci,c] of p.columns.entries()){const cw=Math.max(1,width-40),col=frame(row,'Column',cw,c.background);col.x=20;col.y=y;col.cornerRadius=c.radius;const h=items(col,c.items,c.width,cw,mobile,path+'.c'+ci)+Math.max(0,c.bottom)*scale;col.resize(cw,Math.max(1,h));y+=h+20;}bottom=y;}
+const keepOnPhone=p.keepOnPhone||(d.exactLayout&&d.artworks.some(a=>a.path.startsWith(path+'.c')));const row=frame(parent,'Columns',width,null);row.setSharedPluginData('gros','row',JSON.stringify({keepOnPhone}));row.y=cursor;let bottom=0;
+if(mobile&&!keepOnPhone){let y=0;for(const [ci,c] of p.columns.entries()){const cw=Math.max(1,width-40),col=frame(row,'Column',cw,c.background);col.x=20;col.y=y;col.cornerRadius=c.radius;const h=items(col,c.items,c.width,cw,mobile,path+'.c'+ci)+Math.max(0,c.bottom)*scale;col.resize(cw,Math.max(1,h));y+=h+20;}bottom=y;}
 else for(const [ci,c] of p.columns.entries()){const cw=Math.max(1,c.width*scale),col=frame(row,'Column',cw,c.background);col.x=c.x*scale;col.y=c.y*scale;col.cornerRadius=c.radius;let h=items(col,c.items,c.width,cw,mobile,path+'.c'+ci)+Math.max(0,c.bottom)*scale;if(d.exactLayout&&d.mode==='campaign'&&!mobile){if(h>c.height*scale+2)throw new Error('exact_clone_column_overflow');h=c.height*scale;}col.resize(cw,Math.max(1,h));bottom=Math.max(bottom,col.y+h);}
 if(d.exactLayout&&d.mode==='campaign'&&!mobile){if(bottom>p.height*scale+2)throw new Error('exact_clone_row_overflow');bottom=p.height*scale;}row.resize(width,Math.max(1,bottom));cursor+=bottom;continue;}
 const x=Math.max(0,p.x*scale);let w=Math.max(1,Math.min(p.width*scale,width-x));if(p.type==='button'&&mobile)w=Math.min(width-x,Math.max(220,w));let n;
@@ -219,7 +252,10 @@ if(d.exactLayout&&d.mode==='campaign'){root.paddingTop=d.artworks.some(a=>a.path
 const footer=d.artworks.find(a=>a.path==='footer');if(footer&&d.mode==='campaign'){const f=frame(root,'Footer',width,footer.background);f.resize(width,(d.blueprint.margin.bottom-60)*width/d.blueprint.width);drawArtwork(f,footer,width/d.blueprint.width);f.setSharedPluginData('gros','chrome','footer');const legal=frame(root,'Delivery footer',width,footer.background);legal.resize(width,60*width/d.blueprint.width);legal.setSharedPluginData('gros','legal','yes');const t=track(figma.createText());t.fontName={family:'Inter',style:'Regular'};t.fontSize=11*width/d.blueprint.width;t.fills=paint(d.blueprint.body==='#ffffff'?'#333333':d.artworks.find(a=>a.path==='footer').layers.find(l=>l.type==='text')?.color||'#333333');t.resize(width-20,60*width/d.blueprint.width);t.textAlignHorizontal='CENTER';t.characters=d.blueprint.width?'Email preferences · Unsubscribe\nYour organisation mailing address':'';legal.appendChild(t);t.x=10;}
 root.setSharedPluginData('gros','missing',JSON.stringify(missingAssets));root.setSharedPluginData('gros','complete','yes');frames.push({id:root.id,width:root.width,height:root.height,textCount:root.findAllWithCriteria({types:['TEXT']}).length});}
 return {jobId:d.jobId,frames,createdNodeIds,missingAssets,fontFallbacks};`
-  if (Buffer.byteLength(JSON.stringify({ code }), 'utf8') > 95000)
-    throw new Error('reference_requires_chunked_render')
+  if (
+    code.length > 50000 ||
+    Buffer.byteLength(JSON.stringify({ code }), 'utf8') > 95000
+  )
+    throw new Error('reference_requires_chunked_render:' + code.length)
   return code
 }

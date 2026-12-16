@@ -1,3 +1,4 @@
+import { acceptAgentPlan } from '@/features/figma-design/agent-plan'
 import { storeNativeArtwork } from '@/features/figma-design/artwork-storage'
 import { NextResponse, type NextRequest, after } from 'next/server'
 import { figmaWorkerAccess } from '@/features/figma-design/runtime'
@@ -67,6 +68,13 @@ export async function POST(request: NextRequest) {
     )
   try {
     const input = JSON.parse(body)
+    if (input.agentPlan) {
+      z.object({ agentPlan: z.unknown() }).strict().parse(input)
+      return NextResponse.json(
+        { job: await acceptAgentPlan(db, input.agentPlan) },
+        { headers }
+      )
+    }
     if (input.artifact) {
       z.object({ artifact: z.unknown() }).strict().parse(input)
       return NextResponse.json(await storeNativeArtwork(db, input.artifact), {
