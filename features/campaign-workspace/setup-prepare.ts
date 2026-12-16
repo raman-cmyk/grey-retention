@@ -2,7 +2,13 @@ import { localTimeCandidates } from '@/lib/local-time'
 import 'server-only'
 import { ownStoreSource } from '@/features/onboarding/store-source'
 import { SupabaseOfferSource } from '@/features/offers/source'
-import { campaignAudiences } from '@/features/email-replica/campaign-checks'
+import { liveSource } from '@/features/klaviyo-push/live'
+import { readAudiences } from '@/lib/providers/klaviyo/history'
+import { readKlaviyoHistory } from '@/features/onboarding/history/read'
+import {
+  campaignAudiences,
+  safeEngagedName
+} from '@/features/email-replica/campaign-checks'
 import { readReferenceOriginal } from './reference-layout'
 import {
   setupMessages,
@@ -11,11 +17,35 @@ import {
 } from './setup-contract'
 import type { SetupDb } from './setup-store'
 
+/** Recover missing cached segments with a bounded read; never create or invent a segment. */
+export async function setupAudiences(db: SetupDb, tenant: string) {
+  const cached = await campaignAudiences(db, tenant)
+  if (cached.some((a) => /(?:^|[^0-9])90(?![0-9])/.test(a.label))) return cached
+  try {
+    const client = await liveSource(db).client(tenant)
+    if (!client) return cached
+    const deadline = Date.now() + 8000
+    const [fresh, saved] = await Promise.all([
+      readAudiences(client, 'segment', () => Date.now() < deadline),
+      readKlaviyoHistory(db, tenant)
+    ])
+    if (!fresh.complete || fresh.skipped) return cached
+    const excluded = new Set(
+      saved?.history.audiences.filter((a) => a.excludedOnly).map((a) => a.id) ??
+        []
+    )
+    return fresh.records
+      .filter((a) => a.active && !excluded.has(a.id) && safeEngagedName(a.name))
+      .map((a) => ({ id: a.id, label: a.name }))
+  } catch {
+    return cached
+  }
+}
 export async function setupOptions(db: SetupDb, tenant: string) {
   const [store, offers, audiences] = await Promise.all([
     ownStoreSource(db).read(tenant),
     new SupabaseOfferSource(db).managed(tenant),
-    campaignAudiences(db, tenant)
+    setupAudiences(db, tenant)
   ]).catch(() => {
     throw new Error(
       'Your brand sources could not be read. Refresh and try again.'

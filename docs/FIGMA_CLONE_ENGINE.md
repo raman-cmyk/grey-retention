@@ -26,7 +26,7 @@ Before enabling staged readiness, bind each quality report to the actual source,
 
 ## Container preparation
 
-Use an existing always-on host; no hosting subscription is included or purchased. The build excludes local credentials, OAuth, proof artifacts, private source images and dependency folders.
+The owner confirmed there is no existing host and requested this container setup. Deploy it to a Linux Docker host once one is available; no host or hosting subscription has been provisioned. The build excludes local credentials, OAuth, proof artifacts, private source images and dependency folders.
 
 ```sh
 # Run at the repository root. Supply FIGMA_WORKER_SECRET securely in this shell.

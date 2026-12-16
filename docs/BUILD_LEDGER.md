@@ -17,6 +17,7 @@ Shared contract decision (GROS-FIGMA-010): preserve measured outer header/footer
 - Real unbilled baseline found a source screenshot/blueprint height mismatch. The old 400px outer-region clamp accounts for the missing extent; canonical remeasurement must precede another paid planner attempt. Intake and native completion now reject inconsistent source geometry. No private source, campaign, account identifier or asset URL is committed.
 - Container: built `gros-figma-worker:clone-engine` locally. Offline Linux checks loaded Sharp and the checkpoint runtime, measured source text using local language data, and verified the actual CLI's `mcp login --no-browser` command. Compose validates. Persistent OAuth/receipts use a volume, the runner checks connection before claiming jobs, and unknown outcomes stay paused. No worker host was provisioned and no live daemon was started against GROS.
 - Validation at checkpoint: 208 affected checks, TypeScript and the production Webpack build pass. Broad application run passed 7637 tests with 43 skips and one new agent-name backstop failure; all missing owner-facing names were added and its focused regression passes. Changed-file lint passes. No application test was disabled. No new paid model call, image-generation purchase, budget change or email send occurred.
+- Integration: incorporated the latest direct-design-reuse changes from main, preserving both owner decisions in the documentation. All 420 checks across campaign workspace, Figma design, worker and owner words pass after integration; TypeScript passes.
 
 ## Campaign setup backend
 
@@ -6631,3 +6632,19 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Calendar dates, campaigns, references and results come from the active workspace. Durable setups and Klaviyo actions keep the existing authorization and explicit confirmation paths. The route-specific presentation also preserves the shared chat and reference-editor entry points.
 - See [CAMP-UX-001](handoffs/CAMP-UX-001.md#campaigns-artboard-correction) for the comparison fixture and verification scope.
 - The hosted browser run exposed a Chromium Escape edge case in sequence search and an assertion still using the old pause label. The focused follow-up keeps the artboard's Paused control and closes the planner on the first Escape from its search field.
+
+### 2026-12-16 — CAMP-UX-003 — Direct design reuse
+
+- Owner: Codex. Status: review. Owned paths: campaign setup, screen chat composition, related styles and focused checks.
+- Approved: use a selected design immediately; reveal real GROS conversation for edits; prefer Engaged 90 Days; prefill products and title with searchable products; remove What and Offer controls from design reuse. Preserve server validation and draft-only creation.
+
+### 2026-12-16 — CAMP-UX-003 — Direct design reuse handoff
+
+- Status: review
+- Branch/worktree: fix/steal-design-flow
+- Commit(s): release commit pending
+- Changed contracts: no API or database changes; client composition supplies the existing GROS conversation to the setup panel. Immediate creation retains save, server preview validation and revision-bound submission.
+- Migrations: none
+- Verification run: 247 campaign workspace tests passed; five prompt inventory checks passed; TypeScript and changed-file ESLint passed. Production compilation passed; final build and hosted checks pending.
+- Known issues: a missing real Engaged 90 Days segment remains a visible setup prerequisite; no synthetic audience ID is used. Chat produces revised editable work through the existing GROS workflow; Back to original returns to the untouched reference setup. No live paid generation was used for verification.
+- Next consumer: hosted CI and production UI verification.

@@ -5,7 +5,10 @@ const m = vi.hoisted(() => ({
   store: vi.fn(),
   offers: vi.fn(),
   audiences: vi.fn(),
-  reference: vi.fn()
+  reference: vi.fn(),
+  client: vi.fn(),
+  fresh: vi.fn(),
+  history: vi.fn()
 }))
 vi.mock('@/features/onboarding/store-source', () => ({
   ownStoreSource: () => ({ read: m.store })
@@ -16,16 +19,25 @@ vi.mock('@/features/offers/source', () => ({
   }
 }))
 vi.mock('@/features/email-replica/campaign-checks', () => ({
-  campaignAudiences: m.audiences
+  campaignAudiences: m.audiences,
+  safeEngagedName: (name: string) => /engaged.*(?:90|180)/i.test(name)
+}))
+vi.mock('@/features/klaviyo-push/live', () => ({
+  liveSource: () => ({ client: m.client })
+}))
+vi.mock('@/lib/providers/klaviyo/history', () => ({ readAudiences: m.fresh }))
+vi.mock('@/features/onboarding/history/read', () => ({
+  readKlaviyoHistory: m.history
 }))
 vi.mock('./reference-layout', () => ({ readReferenceOriginal: m.reference }))
-import { prepareSetup } from './setup-prepare'
+import { prepareSetup, setupAudiences } from './setup-prepare'
 import type { SetupDb } from './setup-store'
 import { setupFixture as input } from '@/tests/fixtures/campaign-setup'
 const db = {} as SetupDb,
   now = Date.parse('2026-12-15T00:00:00Z')
 beforeEach(() => {
   vi.clearAllMocks()
+  m.client.mockResolvedValue(null)
   m.store.mockResolvedValue({
     sample: false,
     timezone: 'America/New_York',
@@ -160,5 +172,40 @@ describe('setup preparation uses current tenant sources', () => {
         now
       )
     ).rejects.toThrow('unambiguous')
+  })
+})
+
+describe('setup audience cache recovery', () => {
+  it('reads a real 90-day segment when history is empty and excludes suppressed or inactive segments', async () => {
+    m.audiences.mockResolvedValue([])
+    m.client.mockResolvedValue({})
+    m.history.mockResolvedValue({
+      history: { audiences: [{ id: 'suppressed', excludedOnly: true }] }
+    })
+    m.fresh.mockResolvedValue({
+      complete: true,
+      skipped: 0,
+      records: [
+        { id: 'real90', name: 'Engaged 90 days', active: true },
+        { id: 'all', name: 'All subscribers', active: true },
+        { id: 'inactive', name: 'Engaged 90 days', active: false },
+        { id: 'suppressed', name: 'Engaged 180 days', active: true }
+      ]
+    })
+    expect(await setupAudiences(db, 'tenant')).toEqual([
+      { id: 'real90', label: 'Engaged 90 days' }
+    ])
+  })
+  it('does not trust partial reads or invent a default after a provider failure', async () => {
+    m.audiences.mockResolvedValue([])
+    m.client.mockResolvedValue({})
+    m.fresh.mockResolvedValue({
+      complete: false,
+      skipped: 0,
+      records: [{ id: 'partial', name: 'Engaged 90 days', active: true }]
+    })
+    expect(await setupAudiences(db, 'tenant')).toEqual([])
+    m.fresh.mockRejectedValue(new Error('unavailable'))
+    expect(await setupAudiences(db, 'tenant')).toEqual([])
   })
 })
