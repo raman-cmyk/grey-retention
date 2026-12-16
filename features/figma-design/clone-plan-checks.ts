@@ -462,7 +462,13 @@ export function checkMeasuredCopy(input: {
       sectionId: s.id,
       products: mapping.products
         .filter((p) => p.section_index === s.index)
-        .map((p) => ({ elementId: p.element_ids[0], productId: p.product_id })),
+        .map((p) => ({
+          elementId:
+            p.element_ids.find((id) =>
+              elements.some((e) => e.id === id && cloneImageRoles.has(e.role))
+            ) ?? p.element_ids[0],
+          productId: p.product_id
+        })),
       images: [],
       texts: copy.copy
         .filter((c) => c.section_index === s.index)

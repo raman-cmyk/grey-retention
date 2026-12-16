@@ -1,4 +1,12 @@
 import 'server-only'
+import { cloneAssetRecheckSchema } from './clone-asset-recheck'
+import { resolveCloneMappingGaps } from './clone-mapping-resolutions'
+import {
+  readCloneDesignBudget,
+  ensureCloneDesignBudget
+} from './clone-design-budget'
+import { recoverCloneAgent } from './clone-agent-recovery'
+import { nativeCloneProofSchema } from './clone-native-proof'
 import { estimateCloneAgent } from './clone-agent-estimate'
 import { mergeCloneMappings } from './clone-map-batches'
 import { cloneTextGeometry } from './clone-text-geometry'
@@ -50,21 +58,8 @@ import { measuredCloneBackdrop } from './clone-backdrop'
 import { cloneAssetMetadata } from './clone-asset-metadata'
 import { flagMeasuredClone } from './clone-flag'
 import { validateMeasuredAnalysis } from './clone-reference-validation'
-const inspectedAssetsSchema = z.array(
-  z.object({
-    image: z.object({ mediaType: z.literal('image/jpeg'), base64: z.string() }),
-    assets: z.array(
-      z.object({
-        url: z.url(),
-        label: z.string(),
-        column: z.int(),
-        row: z.int(),
-        available: z.boolean().optional(),
-        metadata: z.record(z.string(), z.json()).optional()
-      })
-    )
-  })
-)
+import { inspectedAssetsSchema } from './clone-inspected-assets'
+export { inspectedAssetsSchema } from './clone-inspected-assets'
 export const clonePlanningCommands = [
   z.strictObject({
     action: z.literal('font-inventory'),
@@ -201,40 +196,63 @@ export async function runClonePlanning(
     data: ClonePlanInput
   ) => {
     const edit = await memory.promptEdit(definition.name)
+    const saved = await store.matching(
+      key,
+      { version: definition.version, promptEdit: edit, data },
+      definition.output
+    )
+    if (saved) return saved
+    const ceiling = await estimateCloneAgent(definition, data, {
+        tenantId: job.tenant_id,
+        industry: null,
+        callerKey: 'clone-preflight',
+        memory
+      }),
+      budget = await ensureCloneDesignBudget(db, job, ceiling.estimateMicro)
+    void budget
+    const execute = async () => {
+      const r = await runAgent(definition, data, {
+        tenantId: job.tenant_id,
+        industry: null,
+        callerKey: 'clone:' + job.id + ':' + key,
+        memory: {
+          rulesFor: (i) => memory.rulesFor(i),
+          brandBook: (id) => memory.brandBook(id),
+          promptEdit: async (id) =>
+            id === definition.name ? edit : memory.promptEdit(id)
+        },
+        log: new SupabaseRunLog(db),
+        ai: (call) =>
+          runAi(
+            {
+              ...call,
+              budgetGroup: { kind: 'reference-email', id: job.consumer_id }
+            },
+            {
+              ledger,
+              env: { ...process.env, AI_V2_PROVIDER: 'gemini' },
+              timeoutMs: definition.purpose === 'plan' ? 240000 : 120000
+            }
+          )
+      })
+      if (!r.ok) throw Error('clone_model_unresolved:' + r.code)
+      if (r.provider !== 'gemini') throw Error('clone_runtime_requires_gemini')
+      return r.output
+    }
     return store.run(
       key,
       { version: definition.version, promptEdit: edit, data },
       definition.output,
-      async () => {
-        const r = await runAgent(definition, data, {
-          tenantId: job.tenant_id,
-          industry: null,
-          callerKey: 'clone:' + job.id + ':' + key,
-          memory: {
-            rulesFor: (i) => memory.rulesFor(i),
-            brandBook: (id) => memory.brandBook(id),
-            promptEdit: async (id) =>
-              id === definition.name ? edit : memory.promptEdit(id)
-          },
-          log: new SupabaseRunLog(db),
-          ai: (call) =>
-            runAi(
-              {
-                ...call,
-                budgetGroup: { kind: 'reference-email', id: job.consumer_id }
-              },
-              {
-                ledger,
-                env: { ...process.env, AI_V2_PROVIDER: 'gemini' },
-                timeoutMs: definition.purpose === 'plan' ? 240000 : 120000
-              }
-            )
-        })
-        if (!r.ok) throw Error('clone_model_unresolved:' + r.code)
-        if (r.provider !== 'gemini')
-          throw Error('clone_runtime_requires_gemini')
-        return r.output
-      }
+      execute,
+      () =>
+        recoverCloneAgent(
+          db,
+          job,
+          definition,
+          'clone:' + job.id + ':' + key,
+          'gemini',
+          execute
+        )
     )
   }
   const needsPhotography = elements.some((e) =>
@@ -269,6 +287,8 @@ export async function runClonePlanning(
             )
         )
       : await store.read('asset-inspection', inspectedAssetsSchema)
+  const rechecked =
+    (await store.latest('asset-rechecks', cloneAssetRecheckSchema)) ?? []
   const common = {
     elements,
     sections,
@@ -277,13 +297,16 @@ export async function runClonePlanning(
     facts: current.facts,
     socialUrls: current.socialUrls,
     availableFonts,
-    assetMetadata: Object.fromEntries(
-      visuals.flatMap((v) =>
+    assetMetadata: Object.fromEntries([
+      ...visuals.flatMap((v) =>
         v.assets
           .filter((a) => a.available && a.metadata)
           .map((a) => [a.url, a.metadata!])
-      )
-    )
+      ),
+      ...rechecked
+        .filter((a) => a.available && a.metadata)
+        .map((a) => [a.url, a.metadata!])
+    ])
   }
   if (input.action === 'map') {
     const sourcePng = await sharp(
@@ -307,7 +330,7 @@ export async function runClonePlanning(
     if (!batch) {
       const batches = await Promise.all(
         sections.map((_, i) =>
-          store.optional(
+          store.completed(
             'map:' + input.round + ':batch:' + i + ':v2',
             measuredMappingSchema
           )
@@ -318,10 +341,15 @@ export async function runClonePlanning(
           batchCount: sections.length,
           pending: batches.flatMap((b, i) => (b ? [] : [i]))
         }
-      const mapping = mergeCloneMappings(
+      const assembled = mergeCloneMappings(
         sections.map((s) => s.index),
         batches as z.infer<typeof measuredMappingSchema>[]
       )
+      const resolution = resolveCloneMappingGaps({
+          ...common,
+          mapping: assembled
+        }),
+        mapping = resolution.mapping
       if (previous) {
         const failed = new Set(feedback.map((f) => f.sectionIndex))
         for (const s of previous.sections)
@@ -342,12 +370,17 @@ export async function runClonePlanning(
       }
       await store.run(
         'map:' + input.round,
-        { version: measuredSlotMapper.version, batches },
+        {
+          version: measuredSlotMapper.version,
+          batches,
+          effectiveMapping: mapping
+        },
         measuredMappingSchema,
         async () => mapping
       )
       return {
         output: mapping,
+        resolvedGaps: resolution.resolved,
         problems: checkMeasuredMapping({ ...common, mapping })
       }
     }
@@ -483,13 +516,20 @@ export async function runClonePlanning(
         ...visuals.map((v) => v.image)
       ]
     }
-    if (input.preflight)
-      return estimateCloneAgent(measuredSlotMapper, data, {
-        tenantId: job.tenant_id,
-        industry: null,
-        callerKey: 'clone-map-preflight',
-        memory
-      })
+    if (input.preflight) {
+      const estimate = await estimateCloneAgent(measuredSlotMapper, data, {
+          tenantId: job.tenant_id,
+          industry: null,
+          callerKey: 'clone-map-preflight',
+          memory
+        }),
+        budget = await readCloneDesignBudget(db, job)
+      return {
+        ...estimate,
+        budget,
+        canReserve: estimate.estimateMicro <= budget.remainingMicro
+      }
+    }
     const mapping = await ask(
       'map:' + input.round + ':batch:' + input.batch + ':v2',
       measuredSlotMapper,
@@ -685,6 +725,24 @@ export async function runClonePlanning(
       }
     )
     validateNativeSectionPlan(plan, local, section, mapping, allowedLinks)
+    const proof = nativeCloneProofSchema.parse({
+      sectionId: section.id,
+      index: section.index,
+      box: section.box,
+      sourceDigest: section.measurement.source_digest,
+      elements: local,
+      plan,
+      specs: specs.filter((s) => s.sectionIndex === section.index),
+      fits: fits.filter((f) => f.sectionIndex === section.index),
+      distinctiveDetails: analyses[section.index].distinctive_details,
+      backgroundReference: backdrops[section.index]
+    })
+    await store.run(
+      'native-proof:' + input.mapRound + ':' + input.round + ':' + section.id,
+      proof,
+      nativeCloneProofSchema,
+      async () => proof
+    )
     return {
       section: { ...section, png: undefined },
       plan,

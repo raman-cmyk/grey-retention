@@ -10,9 +10,20 @@ import { imageDigest } from './clone-quality'
 import { originalFor } from './clone-runtime-source'
 import { cloneNativeReadbackSchema } from './clone-native-readback'
 import { referenceRegions } from './clone-images'
+export const cloneNativeAssetReceiptsSchema = z
+  .record(
+    z.url(),
+    z.object({
+      nodeId: z.string().regex(/^\d+:\d+$/),
+      imageHash: z.string().regex(/^[a-f0-9]{40}$/),
+      sourceDigest: z.string().regex(/^[a-f0-9]{64}$/)
+    })
+  )
+  .refine((v) => Object.keys(v).length <= 112)
 export const nativeCloneEvidenceSchema = z.strictObject({
   figma: nativeFigmaLocationSchema,
   readback: cloneNativeReadbackSchema.optional(),
+  assetReceipts: cloneNativeAssetReceiptsSchema.optional(),
   desktopPath: z.string(),
   phonePath: z.string().nullable(),
   sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
@@ -26,6 +37,7 @@ export const nativeCloneEvidenceCommand = z.strictObject({
   round: z.int().min(0).max(3),
   figma: nativeFigmaLocationSchema,
   readback: cloneNativeReadbackSchema.optional(),
+  assetReceipts: cloneNativeAssetReceiptsSchema.optional(),
   previews: z
     .array(
       z.strictObject({
@@ -59,7 +71,8 @@ export async function recordNativeCloneEvidence(
       figma: input.figma,
       round: input.round,
       digests,
-      ...(input.readback ? { readback: input.readback } : {})
+      ...(input.readback ? { readback: input.readback } : {}),
+      ...(input.assetReceipts ? { assetReceipts: input.assetReceipts } : {})
     },
     nativeCloneEvidenceSchema,
     async () => {
@@ -87,6 +100,7 @@ export async function recordNativeCloneEvidence(
       return {
         figma: input.figma,
         ...(input.readback ? { readback: input.readback } : {}),
+        ...(input.assetReceipts ? { assetReceipts: input.assetReceipts } : {}),
         desktopPath: paths[0],
         phonePath: paths[1] ?? null,
         sourceDigest: imageDigest(source.source),

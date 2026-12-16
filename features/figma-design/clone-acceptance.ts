@@ -11,6 +11,7 @@ export const cloneAcceptanceSchema = z.strictObject({
   frameId: z.string(),
   htmlDigest: z.string().regex(/^[a-f0-9]{64}$/),
   nativeDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  phoneDigest: z.string().regex(/^[a-f0-9]{64}$/),
   sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
   exportSsim: z.number().min(0.95).max(1),
   round: z.int().min(0).max(3)
@@ -40,6 +41,9 @@ export async function requireCloneAcceptance(
     proof.htmlDigest !== imageDigest(Buffer.from(receipt.draft.html)) ||
     proof.nativeDigest !==
       imageDigest(Buffer.from(previews[0].base64, 'base64')) ||
+    previews.length !== 2 ||
+    proof.phoneDigest !==
+      imageDigest(Buffer.from(previews[1].base64, 'base64')) ||
     proof.sourceDigest !== imageDigest(Buffer.from(reference.base64, 'base64'))
   )
     throw Error('clone_acceptance_receipt_mismatch')

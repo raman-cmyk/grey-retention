@@ -23,7 +23,10 @@ it('requires final quality evidence bound to exact source, saved frame, preview 
       draft: { html: 'actual html' },
       figma: { fileKey: 'file', frameId: '1:2' }
     } as FigmaReceipt,
-    previews = [{ base64: Buffer.from('actual preview').toString('base64') }]
+    previews = [
+      { base64: Buffer.from('actual preview').toString('base64') },
+      { base64: Buffer.from('actual phone').toString('base64') }
+    ]
   m.enabled.mockResolvedValue({ enabled: true })
   m.read.mockRejectedValueOnce(
     Error('clone_prerequisite_incomplete:acceptance')
@@ -37,6 +40,7 @@ it('requires final quality evidence bound to exact source, saved frame, preview 
     frameId: '1:2',
     htmlDigest: imageDigest(Buffer.from('actual html')),
     nativeDigest: imageDigest(Buffer.from('actual preview')),
+    phoneDigest: imageDigest(Buffer.from('actual phone')),
     sourceDigest: imageDigest(Buffer.from('source')),
     exportSsim: 0.96,
     round: 0

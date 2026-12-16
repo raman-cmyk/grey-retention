@@ -211,7 +211,7 @@ export function hybridGridHtml(
           let content: string
           if (c.text) {
             const text = c.text
-            content = `<div style="margin:0;width:${c.box.width}px;height:${c.box.height}px;text-align:${text.align};white-space:pre-wrap;${css(text.runs[0])}">${text.runs.map((r) => `<span style="${css(r)}">${escape(r.text).replaceAll('\n', '<br>')}</span>`).join('')}</div>`
+            content = `<div data-gros-live="${escape(text.id)}" style="margin:0;width:${c.box.width}px;height:${c.box.height}px;text-align:${text.align};white-space:pre-wrap;${css(text.runs[0])}">${text.runs.map((r) => `<span style="${css(r)}">${escape(r.text).replaceAll('\n', '<br>')}</span>`).join('')}</div>`
           } else if (c.background) {
             content = ''
           } else {

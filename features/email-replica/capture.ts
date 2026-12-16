@@ -14,6 +14,7 @@ const captureImageFetcher = createImageFetcher({
 
 export type DesignCapture = RenderedLayout & {
   bytes: Uint8Array
+  markedText?: { id: string; text: string; visible: boolean; inside: boolean }[]
   /**
    * PHOTO-TAG-001: the page cut into slices top to bottom, for the design
    * inspector (a long email shrunk to one picture is unreadable).
@@ -23,7 +24,7 @@ export type DesignCapture = RenderedLayout & {
 export type CaptureDesign = (
   html: string,
   width?: number,
-  options?: { tiles?: boolean }
+  options?: { tiles?: boolean; textMarker?: string }
 ) => Promise<DesignCapture>
 
 /** At most this many slices, each at least `minTile` px tall. */
@@ -213,6 +214,36 @@ export const captureDesign: CaptureDesign = async (
     const page = await context.newPage()
     await page.setContent(htmlDocument, { waitUntil: 'load', timeout: 15000 })
     const size = await page.evaluate(measureRenderedLayout, width)
+    let markedText: DesignCapture['markedText']
+    if (options.textMarker) {
+      if (!/^data-[a-z-]{1,50}$/.test(options.textMarker))
+        throw Error('Invalid text marker')
+      markedText = await page.evaluate(
+        ({ marker, width }) =>
+          [...document.querySelectorAll('[' + marker + ']')].map((el) => {
+            const box = el.getBoundingClientRect()
+            let visible = box.width > 0 && box.height > 0,
+              node: Element | null = el
+            while (node) {
+              const css = getComputedStyle(node)
+              if (
+                css.display === 'none' ||
+                css.visibility === 'hidden' ||
+                Number(css.opacity) === 0
+              )
+                visible = false
+              node = node.parentElement
+            }
+            return {
+              id: el.getAttribute(marker) ?? '',
+              text: el.textContent ?? '',
+              visible,
+              inside: box.x >= -1 && box.right <= width + 1
+            }
+          }),
+        { marker: options.textMarker, width }
+      )
+    }
     if (size.width > 1200 || size.height > 20000)
       throw new Error('This email exceeds the full-length render dimensions.')
     const bytes = await page.screenshot({
@@ -224,7 +255,8 @@ export const captureDesign: CaptureDesign = async (
     })
     if (bytes.length > 6_000_000)
       throw new Error('The full-length preview exceeds the image budget.')
-    if (!options.tiles) return { bytes, ...size }
+    if (!options.tiles)
+      return { bytes, ...size, ...(markedText ? { markedText } : {}) }
     const tileHeight = Math.max(minTile, Math.ceil(size.height / maxTiles))
     const tiles: NonNullable<DesignCapture['tiles']> = []
     for (

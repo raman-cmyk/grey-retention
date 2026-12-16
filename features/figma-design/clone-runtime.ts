@@ -1,4 +1,21 @@
 import 'server-only'
+import {
+  cloneExportCommand,
+  checkNativeCloneExport
+} from './clone-export-runtime'
+import {
+  cloneSourceStateCommand,
+  readCloneSourceState
+} from './clone-source-state'
+import {
+  cloneAssetRecheckCommand,
+  recheckCloneAssets
+} from './clone-asset-recheck'
+import { cloneReviewCommands, runCloneReview } from './clone-review-runtime'
+import {
+  cloneGlyphEvidenceCommand,
+  recordCloneGlyphEvidence
+} from './clone-glyph-evidence'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
@@ -80,6 +97,11 @@ const command = z.discriminatedUnion('action', [
     sectionId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)
   }),
   nativeCloneEvidenceCommand,
+  cloneGlyphEvidenceCommand,
+  cloneAssetRecheckCommand,
+  cloneSourceStateCommand,
+  cloneExportCommand,
+  ...cloneReviewCommands,
   ...clonePlanningCommands,
   z.strictObject({
     action: z.literal('measure'),
@@ -132,6 +154,20 @@ export async function runCloneRuntime(
   const input = command.parse(raw),
     job = await leasedJob(db, input.job, input.lease),
     store = new CloneStageStore(db, job)
+  if (input.action === 'source-state')
+    return readCloneSourceState(db, job, store)
+  if (input.action === 'check-export')
+    return checkNativeCloneExport(db, job, store, input)
+  if (input.action === 'refresh-assets')
+    return recheckCloneAssets(db, job, store, input)
+  if (input.action === 'glyph-evidence')
+    return recordCloneGlyphEvidence(db, job, store, input)
+  if (
+    input.action === 'review-section' ||
+    input.action === 'review-whole' ||
+    input.action === 'flag-review'
+  )
+    return runCloneReview(db, job, store, input)
   if (input.action === 'native-result')
     return recordNativeCloneEvidence(db, job, store, input)
   if (input.action === 'prepare-source')

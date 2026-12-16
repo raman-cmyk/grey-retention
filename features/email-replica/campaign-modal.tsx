@@ -623,7 +623,7 @@ export function ReferenceCampaignModal({
             </div>
             <div
               className="reference-design-scroll reference-brand-canvas"
-              aria-busy={active}
+              aria-busy={active && !data?.cloneBudgetPaused}
             >
               {data?.html ? (
                 <HtmlCampaignPreview html={data.html} phone={phone} />
@@ -638,11 +638,13 @@ export function ReferenceCampaignModal({
                 />
               ) : (
                 <div className="reference-render-state">
-                  <div className="reference-render-placeholder">
-                    <div />
-                    <div />
-                    <div />
-                  </div>
+                  {!data?.cloneBudgetPaused ? (
+                    <div className="reference-render-placeholder">
+                      <div />
+                      <div />
+                      <div />
+                    </div>
+                  ) : null}
                   <p role="status">
                     {data?.progress ?? 'Opening your campaign…'}
                   </p>

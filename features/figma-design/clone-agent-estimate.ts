@@ -5,50 +5,52 @@ import {
   type AiCall
 } from '@/features/agents/runtime'
 import { aiSetup } from '@/features/ai/setup'
-import {
-  geminiModels,
-  geminiEstimateMicro
-} from '@/lib/providers/gemini-pricing'
-import { geminiRequestBody, geminiOutputTokens } from '@/lib/providers/gemini'
-/** Build the real registered prompt through the same resolver/memory path, without dispatch, ledger changes or run-log entries. */
+import { runAi } from '@/features/ai/run'
+/** The real adapter computes its exact reservation against a rejecting in-memory ledger. No provider dispatch, held spend or persistent run log is possible. */
 export async function estimateCloneAgent<I, O>(
   definition: AgentDefinition<I, O>,
   input: I,
-  context: Omit<Parameters<typeof runAgent>[2], 'ai' | 'log'>
+  context: Omit<Parameters<typeof runAgent>[2], 'ai' | 'log'>,
+  provider: 'gemini' | 'openai' = 'gemini'
 ) {
-  let call: Parameters<AiCall>[0] | undefined
+  let call: Parameters<AiCall>[0] | undefined, estimateMicro: number | undefined
   await runAgent(definition, input, {
     ...context,
     ai: async (c) => {
       call = c
-      return { ok: false, code: 'cap_reached' }
+      return runAi(c, {
+        ledger: {
+          reserve: async (reservation) => {
+            estimateMicro = reservation.estimateMicro
+            return { ok: false, code: 'cap_reached' }
+          },
+          settle: async () => {
+            throw Error('clone_preflight_settlement_forbidden')
+          }
+        },
+        env: { ...process.env, AI_V2_PROVIDER: provider },
+        ...(provider === 'openai' ? { openAiVision: true as const } : {}),
+        fetch: async () => {
+          throw Error('clone_preflight_network_forbidden')
+        }
+      })
     },
     log: { record: async () => 'preflight' }
   })
-  if (!call) throw Error('clone_estimate_request_missing')
+  if (!call || estimateMicro === undefined)
+    throw Error('clone_estimate_request_rejected')
   const setup = aiSetup(call.purpose, {
     ...process.env,
-    AI_V2_PROVIDER: 'gemini'
+    AI_V2_PROVIDER: provider
   })
-  if (
-    !setup.ready ||
-    setup.provider !== 'gemini' ||
-    !(setup.model in geminiModels)
-  )
-    throw Error('clone_estimate_requires_gemini')
-  const model = setup.model as keyof typeof geminiModels,
-    request = { ...call.request, model, timeoutMs: 240000 },
-    body = geminiRequestBody({ ...request, images: [] }),
-    images = request.images?.length ?? 0
+  if (!setup.ready || setup.provider !== provider)
+    throw Error('clone_estimate_requires_configured_provider')
   return {
-    model,
-    textBytes: Buffer.byteLength(body),
-    images,
-    estimateMicro: geminiEstimateMicro(
-      model,
-      body,
-      geminiOutputTokens(request),
-      images
-    )
+    model: setup.model,
+    promptBytes:
+      Buffer.byteLength(call.request.system) +
+      Buffer.byteLength(call.request.user),
+    images: call.request.images?.length ?? 0,
+    estimateMicro
   }
 }

@@ -17,6 +17,13 @@ export function daemonConfig(env = process.env) {
     secret.trim().length < 32
   )
     throw Error('worker_https_endpoint_and_secret_required')
+  if (
+    env.FIGMA_TARGET_JOB &&
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(
+      env.FIGMA_TARGET_JOB
+    )
+  )
+    throw Error('invalid_worker_setting:FIGMA_TARGET_JOB')
   const integer = (key, fallback, min, max) => {
     const value = env[key] === undefined ? fallback : Number(env[key])
     if (!Number.isInteger(value) || value < min || value > max)
@@ -26,7 +33,7 @@ export function daemonConfig(env = process.env) {
   return {
     directory: resolve(env.FIGMA_PROOF_STATE_DIR ?? '.audit/figma-proof'),
     pollMs: integer('FIGMA_POLL_INTERVAL_MS', 15000, 5000, 60000),
-    timeoutMs: integer('FIGMA_JOB_TIMEOUT_MS', 900000, 60000, 1200000),
+    timeoutMs: integer('FIGMA_JOB_TIMEOUT_MS', 3600000, 60000, 7200000),
     port: integer('FIGMA_HEALTH_PORT', 8090, 1024, 65535)
   }
 }

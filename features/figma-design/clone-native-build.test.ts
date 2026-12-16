@@ -45,6 +45,33 @@ const plan = (): NativeSectionPlan => ({
   flags: []
 })
 describe('validated native construction boundary', () => {
+  it('requires a real owned matching social platform before creating a vector icon', () => {
+    const p = plan(),
+      e = { ...elements[0], role: 'icon_social' as const }
+    p.layers[0] = {
+      ...p.layers[0],
+      construction: 'ICON',
+      shape_ids: [],
+      link: 'https://instagram.com/synthetic'
+    }
+    const m = {
+      icons: [
+        {
+          section_index: 0,
+          element_id: e.id,
+          icon: 'instagram',
+          url: p.layers[0].link
+        }
+      ]
+    } as MeasuredMapping
+    expect(
+      validateNativeSectionPlan(p, [e], section, m, [p.layers[0].link!])
+    ).toEqual(p)
+    m.icons[0].icon = 'facebook'
+    expect(() =>
+      validateNativeSectionPlan(p, [e], section, m, [p.layers[0].link!])
+    ).toThrow('unverified_icon')
+  })
   it('refuses omission, fabricated paths, a curve flattened to a box, and foreign links', () => {
     const p = plan()
     expect(
