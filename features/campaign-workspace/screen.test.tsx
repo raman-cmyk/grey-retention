@@ -203,7 +203,7 @@ describe('Campaigns workspace', () => {
   })
   it('shows Klaviyo, designed and unscheduled work in the artboard list and opens actual previews', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
-    fireEvent.click(screen.getByRole('button', { name: 'List', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'List' }))
     const list = screen.getByRole('region', { name: 'Campaign list' })
     expect(within(list).getByText('In Klaviyo')).toBeVisible()
     expect(within(list).getByText('Designed')).toBeVisible()
@@ -237,9 +237,7 @@ describe('Campaigns workspace', () => {
     (name, id, anchor, firstDate) => {
       render(<CampaignScreen data={data} chat={chat} initial={null} />)
       const section = screen.getByRole('region', { name: 'Launch a sequence' })
-      fireEvent.click(
-        within(section).getByRole('button', { name, exact: true })
-      )
+      fireEvent.click(within(section).getByRole('button', { name }))
       const dialog = screen.getByRole('dialog', {
         name: 'Launch a campaign sequence'
       })
