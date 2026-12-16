@@ -623,6 +623,22 @@
 .campaign-page .campaign-sequence-dialog {
   width: min(1200px, calc(100vw - 48px));
 }
+@media (min-width: 941px) {
+  .campaign-page .campaign-sequence-dialog {
+    --sequence-frame-height: 720px;
+    min-height: min(var(--sequence-frame-height), calc(100dvh - 80px));
+  }
+  .campaign-page .campaign-sequence-dialog:has(.sequence-at-dates) {
+    --sequence-frame-height: 920px;
+  }
+  .campaign-page .campaign-sequence-dialog:has(.sequence-at-designs) {
+    --sequence-frame-height: 900px;
+  }
+  .campaign-sequence-dialog .sequence-planner,
+  .campaign-sequence-dialog .sequence-body {
+    flex: 1;
+  }
+}
 .campaign-page .campaign-dialog-header {
   padding: 0;
   position: static;
