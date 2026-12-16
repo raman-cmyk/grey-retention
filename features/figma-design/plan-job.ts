@@ -1,3 +1,4 @@
+import { planExactSections } from './section-plan'
 import { brandVisualAssets } from './visual-assets'
 import 'server-only'
 import { z } from 'zod'
@@ -33,6 +34,7 @@ export async function planClaimedExactJob(
     Date.parse(job.lease_until) <= Date.now()
   )
     throw Error('Exact clone planning requires a live lease')
+  const lease = job.lease_token
   await workerBrandContext(db, job.tenant_id, job.actor_id)
   const p = job.request,
     original = z
@@ -80,7 +82,8 @@ export async function planClaimedExactJob(
     designArchive,
     z.array(z.string()).parse(p.assetHosts ?? [])
   )
-  const document = await planExactClone(
+  let progressRequest = { ...job.request }
+  const document = await planExactSections(
     {
       reference: source,
       original,
@@ -91,23 +94,47 @@ export async function planClaimedExactJob(
       copy: inputs.copy
     },
     {
-      tenantId: job.tenant_id,
-      industry: null,
-      callerKey: `figma-exact:${job.id}`,
-      memory: new SupabaseMemoryStore(db),
-      log: new SupabaseRunLog(db),
-      ai: (call) =>
-        runAi(
-          {
-            ...call,
-            budgetGroup: { kind: 'reference-email', id: job.consumer_id }
-          },
-          { ledger, env: process.env, timeoutMs: 180000 }
-        )
+      version: exactCloneAgent.version,
+      previous: job.request.exactSlices,
+      save: async (state) => {
+        progressRequest = {
+          ...progressRequest,
+          exactSlices: JSON.parse(JSON.stringify(state))
+        }
+        const saved = await figmaTable(db)
+          .update({
+            request: JSON.parse(JSON.stringify(progressRequest)) as Json
+          })
+          .eq('id', job.id)
+          .eq('tenant_id', job.tenant_id)
+          .eq('state', 'leased')
+          .eq('lease_token', lease)
+          .gt('lease_until', new Date().toISOString())
+          .select('id')
+          .maybeSingle()
+        if (saved.error || !saved.data)
+          throw Error('Exact clone checkpoint lost its lease')
+      },
+      plan: (part, index) =>
+        planExactClone(part, {
+          tenantId: job.tenant_id,
+          industry: null,
+          callerKey: `figma-exact:${job.id}:part:${index}`,
+          memory: new SupabaseMemoryStore(db),
+          log: new SupabaseRunLog(db),
+          ai: (call) =>
+            runAi(
+              {
+                ...call,
+                budgetGroup: { kind: 'reference-email', id: job.consumer_id }
+              },
+              { ledger, env: process.env, timeoutMs: 75000 }
+            )
+        })
     }
   )
   const request = {
-    ...p,
+    ...progressRequest,
     mode: 'document',
     document,
     exactPromptVersion: exactCloneAgent.version,
@@ -118,7 +145,7 @@ export async function planClaimedExactJob(
     .eq('id', job.id)
     .eq('tenant_id', job.tenant_id)
     .eq('state', 'leased')
-    .eq('lease_token', job.lease_token)
+    .eq('lease_token', lease)
     .gt('lease_until', new Date().toISOString())
     .select('id')
     .maybeSingle()

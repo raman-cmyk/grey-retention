@@ -26,13 +26,15 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Verified facts and approved offers'
     ],
     'A complete Blueprint plus bounded editable artwork layers inside measured image slots, or an explicit blocked reason.',
-    'Runs through the versioned agent runtime, budget ledger and brand memory before native MCP writes. The original image is mandatory. Code checks section count/order/geometry and owned image URLs. This is exact composition cloning with brand substitutions, not a generic remix. The model is the configured GROS planner; Claude Code remains the MCP transport until a Claude creative provider is separately connected.',
+    'Runs through the versioned agent runtime, budget ledger and brand memory before native MCP writes. Plans two consecutive sections at a time with at most three calls concurrently; successful groups are checkpointed under the live job lease, then assembled and validated as a complete document. Failed or uncertain calls are not automatically retried. The original image is mandatory. Code checks section count/order/geometry and owned image URLs. This is exact composition cloning with brand substitutions, not a generic remix. The built-in model is the configured GROS planner. An authenticated connected MCP agent may instead supply a validated declarative plan through agent-plan.ts; GROS records connected-mcp-agent as its origin and makes no creative-provider call on that path. Claude Code remains MCP transport until its creative backend is separately configured.',
     'features/figma-design/exact-clone.ts',
     'features/figma-design/exact-layout.ts',
     'features/figma-design/artwork.ts',
     'features/figma-design/visual-assets.ts',
     'features/figma-design/prepare.ts',
     'features/figma-design/plan-job.ts',
+    'features/figma-design/section-plan.ts',
+    'features/figma-design/agent-plan.ts',
     'workers/figma-proof/brand-workflow.mjs'
   ),
   'popup-challenger': guide(
