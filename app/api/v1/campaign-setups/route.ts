@@ -82,7 +82,9 @@ export async function POST(request: NextRequest) {
       raw &&
       typeof raw === 'object' &&
       'op' in raw &&
-      ['save', 'build', 'archive'].includes(String(raw.op))
+      ['save', 'build', 'archive', 'exportSms', 'checkSmsExport'].includes(
+        String(raw.op)
+      )
     )
       revalidatePath('/plan')
     return reply(result)

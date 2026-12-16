@@ -73,4 +73,38 @@ describe('durable SMS copy editing', () => {
       'Keep this edited copy.'
     )
   })
+  it('creates one unscheduled draft from the saved revision and opens it for Klaviyo review', async () => {
+    const saved = {
+      ...draft,
+      body: 'The spring collection is here.',
+      segment_id: 'SmsOptIn',
+      revision: 2
+    }
+    call.mockResolvedValueOnce({ drafts: [saved] }).mockResolvedValueOnce({
+      draft: {
+        ...saved,
+        klaviyo_draft_attempt: id,
+        klaviyo_campaign_id: 'Campaign01'
+      }
+    })
+    render(<SmsDraftEditor setup={id} />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Create draft in Klaviyo' })
+    )
+    expect(
+      await screen.findByRole('link', { name: 'Review in Klaviyo' })
+    ).toHaveAttribute(
+      'href',
+      'https://www.klaviyo.com/campaign/Campaign01/wizard'
+    )
+    expect(call).toHaveBeenLastCalledWith({
+      op: 'exportSms',
+      id,
+      revision: 2,
+      confirmed: true
+    })
+    expect(
+      screen.queryByRole('button', { name: 'Create draft in Klaviyo' })
+    ).toBeNull()
+  })
 })

@@ -756,3 +756,77 @@ describe('provider-confirmed campaign pullback', () => {
     expect(s.saves().at(-1)).toMatchObject({ state: 'unknown' })
   })
 })
+
+describe('Figma-first clone routing', () => {
+  it('passes the saved brief, exact products and offer time for a campaign setup', async () => {
+    const x = setup('capturing', {
+      setup: {
+        id,
+        title: 'Spring launch',
+        brief: 'Introduce the spring collection.',
+        goal: 'Show the first product.',
+        products: [{ id: 'selected-product', title: 'Spring product' }],
+        date: '2027-04-01',
+        time: '09:45',
+        offer: { id: 'offer', code: 'SPRING10', percent: 10 },
+        audience: { id: 'engaged', label: 'Engaged' }
+      }
+    })
+    x.row.edits = null!
+    x.row.timezone = 'America/New_York'
+    const nativeDesign = vi.fn(async () => ({
+      kind: 'waiting' as const,
+      job: id,
+      message: 'Designing in Figma'
+    }))
+    await runReferenceCampaign(x.db, id, { nativeDesign })
+    expect(nativeDesign).toHaveBeenCalledWith(
+      x.db,
+      expect.objectContaining({ id, revision: 1 }),
+      expect.objectContaining({
+        sendAt: '2027-04-01T13:45:00.000Z',
+        campaignSetup: {
+          brief: 'Introduce the spring collection.',
+          goal: 'Show the first product.',
+          productIds: ['selected-product'],
+          offerCode: 'SPRING10'
+        }
+      })
+    )
+  })
+  it('queues a native design without capture, Gemini or legacy replica calls', async () => {
+    const x = setup('capturing'),
+      nativeDesign = vi.fn(async () => ({
+        kind: 'waiting' as const,
+        job: id,
+        message: 'Designing in Figma'
+      }))
+    await runReferenceCampaign(x.db, id, { nativeDesign })
+    expect(nativeDesign).toHaveBeenCalledWith(
+      x.db,
+      expect.objectContaining({
+        kind: 'reference_campaign',
+        tenantId: tenant,
+        id
+      }),
+      expect.objectContaining({ referenceId: id })
+    )
+    expect(x.saves().some((p) => p.progress === 'Designing in Figma')).toBe(
+      true
+    )
+    expect(m.source).not.toHaveBeenCalled()
+    expect(m.ai).not.toHaveBeenCalled()
+    expect(m.replicate).not.toHaveBeenCalled()
+  })
+  it('blocks on a failed native job without falling back to a paid designer', async () => {
+    const x = setup('capturing'),
+      nativeDesign = vi.fn(async () => ({
+        kind: 'blocked' as const,
+        message: 'Figma needs reconciliation'
+      }))
+    await runReferenceCampaign(x.db, id, { nativeDesign })
+    expect(x.saves().some((p) => p.state === 'failed')).toBe(true)
+    expect(m.source).not.toHaveBeenCalled()
+    expect(m.ai).not.toHaveBeenCalled()
+  })
+})

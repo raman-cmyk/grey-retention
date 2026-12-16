@@ -3,6 +3,9 @@ import {
   setupReferenceBrief
 } from '@/features/campaign-workspace/setup-reference'
 import 'server-only'
+import { figmaBackendEnabled } from '@/features/figma-design/runtime'
+import { requestNativeDesign } from '@/features/figma-design/prepare'
+import { resolveLocalTime } from '@/lib/local-time'
 import {
   SupabaseMemoryStore,
   SupabaseRunLog
@@ -53,6 +56,7 @@ export async function runReferenceCampaign(
   db: CampaignDb,
   id: string | null,
   deps: {
+    nativeDesign?: typeof requestNativeDesign
     capture?: CaptureDesign
     replicate?: typeof runCampaignReplica
     preflight?: typeof schedulePreflight
@@ -152,6 +156,62 @@ export async function runReferenceCampaign(
         },
         true
       )
+      return
+    }
+    const designing = [
+      'capturing',
+      'generating',
+      'repairing',
+      'rendering'
+    ].includes(row.state)
+    const native = designing
+      ? (deps.nativeDesign ??
+        ((await figmaBackendEnabled(db, row.tenant_id))
+          ? requestNativeDesign
+          : null))
+      : null
+    if (native) {
+      const status = await native(
+        db,
+        {
+          tenantId: row.tenant_id,
+          actorId: row.actor_id,
+          kind: 'reference_campaign',
+          id: row.id,
+          revision: row.revision
+        },
+        {
+          referenceId: row.reference_id,
+          subject: row.edits?.subject || undefined,
+          preview: row.edits?.preview,
+          ...(setup
+            ? {
+                campaignSetup: {
+                  brief: setup.brief,
+                  goal: setup.goal,
+                  productIds: setup.products.map((product) => product.id),
+                  offerCode: setup.offer?.code ?? null
+                },
+                sendAt: resolveLocalTime(
+                  `${row.edits?.date || setup.date}T${row.edits?.time || setup.time}`,
+                  row.timezone,
+                  row.edits?.occurrence ?? setup.occurrence
+                )
+              }
+            : {})
+        }
+      )
+      if (status.kind === 'blocked') throw new Error(status.message)
+      if (status.kind === 'waiting') {
+        cp.figmaJob = status.job
+        await save(
+          {
+            progress: status.message,
+            available_at: new Date(Date.now() + 60000).toISOString()
+          },
+          true
+        )
+      }
       return
     }
     if (row.state === 'capturing') {

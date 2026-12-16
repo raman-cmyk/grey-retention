@@ -17,7 +17,7 @@ create function auth.uid() returns uuid language sql stable as $$select nullif(c
 create function auth.role() returns text language sql stable as $$select current_setting('request.jwt.claim.role',true)$$;
 create type public.tenant_role as enum ('owner','staff');
 create table public.tenants(id uuid primary key,timezone text not null,status text not null default 'active');
-create table public.profiles(id uuid primary key);
+create table public.profiles(id uuid primary key,status text not null default 'active');
 create table public.tenant_memberships(tenant_id uuid,profile_id uuid,role public.tenant_role,status text);
 create function private.is_active_member(t uuid,roles public.tenant_role[] default null) returns boolean language sql stable security definer set search_path='' as $$
 select exists(select 1 from public.tenant_memberships m join public.tenants w on w.id=m.tenant_id where m.tenant_id=t and m.profile_id=auth.uid() and m.status='active' and w.status='active' and (roles is null or m.role=any(roles)))$$;
@@ -54,13 +54,20 @@ await db.exec(
 )
 await db.exec(
   await fs.readFile(
-    root + '/supabase/migrations/20261215160000_campaign_setups.sql',
+    root + '/supabase/migrations/20261216013618_campaign_setups.sql',
     'utf8'
   )
 )
 await db.exec(
   await fs.readFile(
-    root + '/supabase/migrations/20261215190000_campaign_sms_drafts.sql',
+    root + '/supabase/migrations/20261216013621_campaign_sms_drafts.sql',
+    'utf8'
+  )
+)
+await db.exec(
+  await fs.readFile(
+    root +
+      '/supabase/migrations/20261216013622_campaign_sms_klaviyo_drafts.sql',
     'utf8'
   )
 )
@@ -365,6 +372,60 @@ await fail(
   [tenant, smsDraft.id, 'Foreign replacement'],
   '42501'
 )
+const beginSmsExport =
+  'select public.begin_campaign_sms_klaviyo_draft($1,$2,$3,$4,$5) as accepted'
+const finishSmsExport =
+  'select public.finish_campaign_sms_klaviyo_draft($1,$2,$3,$4,$5,$6) as accepted'
+const attempt = '00000000-0000-4000-8000-000000000024'
+const exportArgs = [tenant, owner, smsDraft.id, 3, attempt]
+await as('authenticated')
+await q('select public.save_campaign_sms_draft($1,$2,2,$3,$4)', [
+  tenant,
+  smsDraft.id,
+  'Discover our collection.',
+  'OptedInSms01'
+])
+await fail(beginSmsExport, exportArgs, '42501')
+await as('service_role')
+await fail(beginSmsExport, [tenant, staff, smsDraft.id, 3, attempt], '42501')
+ok(
+  !(await q(beginSmsExport, [tenant, owner, smsDraft.id, 2, attempt]))[0]
+    .accepted
+)
+ok((await q(beginSmsExport, exportArgs))[0].accepted)
+ok(!(await q(beginSmsExport, exportArgs))[0].accepted)
+await as('authenticated')
+await fail(
+  'select public.save_campaign_sms_draft($1,$2,3,$3,null)',
+  [tenant, smsDraft.id, 'Changed during export'],
+  'PT409'
+)
+await fail(finishSmsExport, [...exportArgs, 'Campaign01'], '42501')
+await as('service_role')
+ok(
+  !(
+    await q(finishSmsExport, [
+      tenant,
+      owner,
+      smsDraft.id,
+      3,
+      owner,
+      'WrongAttempt'
+    ])
+  )[0].accepted
+)
+ok((await q(finishSmsExport, [...exportArgs, 'Campaign01']))[0].accepted)
+ok((await q(finishSmsExport, [...exportArgs, 'Campaign01']))[0].accepted)
+ok(!(await q(finishSmsExport, [...exportArgs, 'ExtraCampaign']))[0].accepted)
+ok(!(await q(finishSmsExport, [...exportArgs, null]))[0].accepted)
+await as('authenticated')
+ok(
+  (
+    await q('select klaviyo_campaign_id from campaign_sms_drafts where id=$1', [
+      smsDraft.id
+    ])
+  )[0].klaviyo_campaign_id === 'Campaign01'
+)
 await as('service_role')
 await q('select public.submit_campaign_setup($1,$2,$3,1,$4)', [
   tenant,
@@ -475,7 +536,7 @@ await db.exec(
 )
 await db.exec(
   await fs.readFile(
-    root + '/supabase/migrations/20261215170000_campaign_pullback.sql',
+    root + '/supabase/migrations/20261216013619_campaign_pullback.sql',
     'utf8'
   )
 )
@@ -558,7 +619,7 @@ await db.exec(
 )
 await db.exec(
   await fs.readFile(
-    root + '/supabase/migrations/20261215180000_campaign_delivery_control.sql',
+    root + '/supabase/migrations/20261216013620_campaign_delivery_control.sql',
     'utf8'
   )
 )

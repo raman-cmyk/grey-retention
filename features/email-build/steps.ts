@@ -410,6 +410,11 @@ async function runStep(
      * owner's switch on and the agents (the worker gives them); without,
      * the design step draws coded blocks.
      */
+    nativeDesign?: (input: {
+      planned: PlannedEmail
+      store: Store
+      progress: unknown
+    }) => Promise<StepResult>
     studio?: StudioStepPorts
     /** DST-006e: the owner's studio is on but this claim cannot run it. */
     studioSkipped?: boolean
@@ -516,6 +521,8 @@ async function runStep(
     if (now === 'unreadable') return { ok: false, code: 'offers_unreadable' }
     if (now === 'unsafe') return { ok: false, code: 'offer_unsafe' }
   }
+  if (ctx.nativeDesign)
+    return ctx.nativeDesign({ planned, store, progress: progress.data })
   const plain = copy.data as unknown as CopyOutput
   let drawn = plain
   const saved = roundsOf(progress.data, 'design').work as

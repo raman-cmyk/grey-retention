@@ -9,7 +9,7 @@ Owner authorized pushing the existing campaign backend and continuing its remain
 - Durable delivery jobs for generated emails, with immutable source/provider snapshots, leases, persisted mutation intent, current-mode checks immediately before submitting a schedule, and a separate explicit owner reschedule time in the store timezone.
 - Pause stops new claims/schedules and queues confirmed schedules for pullback. Interrupted provider calls remain visibly pending until read back; pause is not represented as instant remote cancellation. The existing authorized internal sweep continues persisted work.
 - Calendar status prioritizes confirmed sent records, then newer local delivery states, over a stale provider sync. Pullback and uncertain state have specific labels.
-- Migrations `20261215170000_campaign_pullback.sql` and `20261215180000_campaign_delivery_control.sql` follow setup migration `20261215160000`; recheck main's migration allocation at merge. Private reads use RLS; browser writes use owner revision-checked commands; privileged claims and progress are service-only.
+- Migrations `20261216013619_campaign_pullback.sql` and `20261216013620_campaign_delivery_control.sql` follow setup migration `20261216013618`; recheck main's migration allocation at merge. Private reads use RLS; browser writes use owner revision-checked commands; privileged claims and progress are service-only.
 
 ## Verification
 
@@ -25,7 +25,7 @@ SMS is still planned-only: it needs its own consent, sender, quiet-hour and deli
 
 Fresh recipient binding now checks the exact provider campaign/message/audience before a schedule; remote recipient expansion cannot hide behind unchanged subject/HTML fingerprints. Build jobs store their timezone and refuse a changed workspace timezone. Sweeps rotate across workspaces, select eligible builds in SQL and back off failed checks. Selected-campaign controls remount before exposing actions, preventing stale pullback ids or dates.
 
-SMS slots now persist atomically in `campaign_sms_drafts` through migration `20261215190000_campaign_sms_drafts.sql`. Retried submissions cannot create extra slots, and malformed later rows roll the SMS inserts back with the whole batch. `smsDrafts` and `saveSms` setup operations are owner/session bound; copy edits use revisions and remain unscheduled. The calendar uses these canonical stored slots instead of recomputing an existing plan from a future playbook version. Submitted progress can reopen even if brand reads temporarily fail.
+SMS slots now persist atomically in `campaign_sms_drafts` through migration `20261216013621_campaign_sms_drafts.sql`. Retried submissions cannot create extra slots, and malformed later rows roll the SMS inserts back with the whole batch. `smsDrafts` and `saveSms` setup operations are owner/session bound; copy edits use revisions and remain unscheduled. The calendar uses these canonical stored slots instead of recomputing an existing plan from a future playbook version. Submitted progress can reopen even if brand reads temporarily fail.
 
 The optional SMS readiness check reads the stable 2026-10-15 text messaging API. It verifies active configuration, brand/opt-out fields, active senders and their matching approved carrier registrations with bounded, same-origin pagination. It does not provision numbers or change subscriptions. It is explicitly separate from recipient consent, exclusions and quiet hours. SMS scheduling remains unimplemented while the first-release country scope is pending.
 
@@ -38,3 +38,17 @@ Final scheduling hardening checks the exact recorded variation ids and safe test
 A bounded post-response runner accelerates an explicit generated-email intent while preserving the database lease/checkpoint as its source of truth. Polling may resume only an already queued owned delivery. Unknown/blocked results stop without repeating mutations. The UI can close without discarding the accepted job.
 
 Latest broad local run: 7,424 passed, 43 gated skips. Full hosted database reset/pgTAP passed on SMS preparation commit `38e9180e65e3472f0bb7538303cd300bf53bba92`; the latest guard/runner changes still require checks on their final head. Production build, TypeScript and 58 isolated PostgreSQL assertions passed before those last guards. One test mock chain needed a second Prettier pass; no formatting gate or test was disabled. SMS delivery remains gated on the country decision and its own eligibility/quiet-hour implementation.
+
+## Klaviyo SMS handoff
+
+The owner confirmed that each brand uses the countries available in its own Klaviyo account and sends through Klaviyo. GROS uses current sender configuration and the countries returned by active, approved senders. There is no GROS country allowlist.
+
+The owner saves copy and a Klaviyo segment, then creates an unscheduled native SMS campaign. The provider segment must be active, fully processed, and have an AND group requiring subscribed SMS marketing consent. An OR group that can match on email engagement alone is insufficient. Klaviyo applies its consent, suppression, regional sender and quiet-hour rules at delivery. Inline SMS creation includes the selected segment, smart sending, brand identification and opt-out language.
+
+A service-only database command claims the draft's exact revision before the provider request. GROS records the returned campaign ID and links to its Klaviyo review. If the create response is uncertain, the status action looks up the exact campaign marker. An uncertain call never causes another create. Draft edits are locked after export so the two copies cannot silently diverge.
+
+Klaviyo's Campaign API revision 2026-10-15 does not expose the quiet-hour delay or skip decision documented in its campaign review. The owner makes that choice when scheduling in Klaviyo. GROS calls only campaign creation and read endpoints for SMS. The existing provider write lock still governs draft creation. SMS scheduling, delivery, and receipt counts belong to Klaviyo. Live acceptance needs a designated test account and its actual sender configuration.
+
+The PR also incorporates main's Figma changes. Saved campaign products, offer, brief, and the workspace-local send instant feed the native reference design. The design planner receives only the selected product assets while the full brand archive remains available to the native workspace. Provider scheduling and pullback use the existing delivery branches.
+
+D24 migration order on this PR follows main through `20261216013617`. The campaign migrations are `20261216013618` to `20261216013622`. Recheck main before merge. No production provider operation or migration was performed.

@@ -86,7 +86,11 @@ describe('saved campaign setup journey', () => {
       revision: 1,
       confirmed: true
     })
-    expect(screen.getByText(/SMS messages remain planned/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /1 SMS draft.*Review recipients and quiet hours in Klaviyo/
+      )
+    ).toBeInTheDocument()
   })
   it('retains an edited brief when saving fails instead of closing or claiming success', async () => {
     render(

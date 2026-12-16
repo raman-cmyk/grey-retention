@@ -1,4 +1,5 @@
 import 'server-only'
+import { exactCloneAgent } from '@/features/figma-design/exact-clone'
 import { popupOptimizationAgent } from '@/features/popups/optimization-agent'
 import { popupChallengerAgent } from '@/features/popups/challenger'
 import { popupDisplayAgent } from '@/features/popups/display-agent'
@@ -250,6 +251,12 @@ const entries: AgentEntry[] = [
     d(sectionPlannerAgent),
     'Section planner',
     'Picks the email’s blocks, top to bottom.',
+    'Building an email'
+  ),
+  from(
+    d(exactCloneAgent),
+    'Figma exact reference clone',
+    'Reproduces the complete original composition within measured geometry; blocks instead of substituting a remix.',
     'Building an email'
   ),
   from(

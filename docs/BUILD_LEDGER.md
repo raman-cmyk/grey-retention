@@ -2,9 +2,10 @@
 
 ## Campaign setup backend
 
-| Task           | Owner | Status | Scope                                                                                                                                     |
-| -------------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| CAMP-SETUP-001 | Codex | review | Implement the attached Campaigns workflows with versioned setup persistence, validated server preparation and atomic existing build jobs. |
+| Task               | Owner | Status | Scope                                                                                                                                     |
+| ------------------ | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| CAMP-SETUP-001     | Codex | review | Implement the attached Campaigns workflows with versioned setup persistence, validated server preparation and atomic existing build jobs. |
+| CAMP-LIFECYCLE-001 | Codex | review | Integrate campaign delivery with current main and hand SMS drafts to each brand's connected Klaviyo account.                              |
 
 Global decisions (CAMP-SETUP-001): additive `campaign_setups` table and `/api/v1/campaign-setups`. Only the application server submits normalized plans; existing build/reference workers own generation and provider mutation. SMS remains explicitly planned until a verified consent/delivery adapter exists. Creating drafts never claims they are scheduled. No new model or dependency.
 
@@ -6587,3 +6588,10 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Scheduling hardening: compare the exact recorded variation ids as well as fingerprints/templates; duplicate-subject added variations and changed automatic-winner allocation are refused. Recheck every stored design/subject variant against current brand rules. Provider-only delivery now has its own bounded `/api/internal/campaign-delivery` lane in the existing scheduled workflow, so AI generation cannot starve it. The workflow timeout increases to 35 minutes to retain both existing bounded attempts; schedule cadence, enablement variable and credentials are unchanged. This narrowly justified shared CI change is required for lifecycle recovery.
 - Explicit generated-email delivery continues after the response through a bounded awaited runner over the persisted job. Status polling accelerates only an already queued owned intent; uncertain/blocked results stop, and no new schedule is inferred from a read. Lease reclaim and the independent sweep remain recovery paths. Provider pullback/scheduling claims take priority over generation.
 - Full local suite passed 7,424 tests with 43 gated skips before these final scheduling guards; production build, TypeScript and the 58 PostgreSQL assertions passed. Full hosted migration reset and pgTAP also passed for the SMS preparation head `38e9180e65e3472f0bb7538303cd300bf53bba92`. The last CI failure was a non-idempotently formatted mock chain in the SMS editor test; the second formatting pass corrected it and a whole-repository format check passed. Final focused/source and hosted checks are rerunning; SMS send-country scope remains pending.
+
+### 2026-12-16 — CAMP-LIFECYCLE-001 — Klaviyo SMS draft handoff
+
+- Status is review. The owner confirmed per-brand country coverage through Klaviyo. The branch incorporates newer Figma work from main and preserves saved setup constraints in the native reference queue.
+- Global decisions for this task. The existing setup API adds owner-confirmed SMS draft export and a read-only provider status check. An explicit subscribed-SMS segment and approved brand sender are required. The provider owns delivery and per-recipient quiet hours through its campaign review.
+- Migrations `20261216013618` through `20261216013622` follow current main. Only service commands can reserve or confirm a provider draft. The application never resubmits a possibly accepted write.
+- Local PostgreSQL smoke passed 71 assertions, including stale and competing claims, tenant and role checks, and a confirmed receipt that cannot be reset or reassigned. See [CAMP-LIFECYCLE-001](handoffs/CAMP-LIFECYCLE-001.md) for remaining release checks.

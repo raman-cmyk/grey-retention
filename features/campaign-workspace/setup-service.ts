@@ -1,4 +1,5 @@
 import { readSmsDrafts, saveSmsDraft, SmsDraftFailure } from './sms-drafts'
+import { exportSmsDraft } from './sms-export'
 import { liveSource } from '@/features/klaviyo-push/live'
 import { readSmsReadiness } from '@/lib/providers/klaviyo/sms-readiness'
 import 'server-only'
@@ -19,6 +20,21 @@ export const setupRequestSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('options') }).strict(),
   z.object({ op: z.literal('smsReadiness') }).strict(),
   z.object({ op: z.literal('smsDrafts'), id: z.uuid() }).strict(),
+  z
+    .object({
+      op: z.literal('exportSms'),
+      id: z.uuid(),
+      revision: z.number().int().positive(),
+      confirmed: z.literal(true)
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('checkSmsExport'),
+      id: z.uuid(),
+      revision: z.number().int().positive()
+    })
+    .strict(),
   z
     .object({
       op: z.literal('saveSms'),
@@ -152,6 +168,20 @@ export async function campaignSetupRequest(
     )
   const t = context.tenantId,
     actor = context.userId
+  if (x.op === 'exportSms' || x.op === 'checkSmsExport') {
+    try {
+      return {
+        draft: await exportSmsDraft(db, t, actor, x, {
+          service: deps.service,
+          client: () => liveSource(db).client(t)
+        })
+      }
+    } catch (e) {
+      if (e instanceof SmsDraftFailure)
+        throw new SetupFailure(e.message, e.status)
+      throw e
+    }
+  }
   if (x.op === 'saveSms') {
     try {
       return { draft: await saveSmsDraft(db, t, actor, x) }

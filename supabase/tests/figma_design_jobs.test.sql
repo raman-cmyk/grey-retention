@@ -1,0 +1,22 @@
+begin;
+select no_plan();
+-- Uses the synthetic seed only. Consumer IDs do not dispatch or send mail.
+select ok(not has_function_privilege('authenticated','public.request_figma_design(uuid,uuid,text,uuid,integer,jsonb)','execute'),'browser clients cannot enqueue privileged Figma packets');
+select ok(not has_function_privilege('anon','public.finish_figma_design(uuid,uuid,text,jsonb)','execute'),'anonymous clients cannot return a design');
+select ok((select relrowsecurity from pg_class where oid='public.figma_design_jobs'::regclass),'native jobs have RLS');
+select public.register_figma_workspace('00000000-0000-4000-8000-000000000101','fixture-file','team::12345','[]',null);
+create temporary table figma_test_job as select public.request_figma_design('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','chat','f1000000-0000-4000-8000-000000000001',1,'{"workspace":{"tenantId":"00000000-0000-4000-8000-000000000101"},"archive":{"tenantId":"00000000-0000-4000-8000-000000000101"}}') as id;
+select is(public.request_figma_design('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','chat','f1000000-0000-4000-8000-000000000001',1,'{"workspace":{"tenantId":"00000000-0000-4000-8000-000000000101"},"archive":{"tenantId":"00000000-0000-4000-8000-000000000101"}}'),(select id from figma_test_job),'same consumer revision creates one job');
+create temporary table figma_test_claim as select public.claim_figma_design((select id from figma_test_job)) as j;
+select is((select j->>'state' from figma_test_claim),'leased','worker claims the job');
+select is(public.claim_figma_design((select id from figma_test_job)),null::jsonb,'second worker cannot claim the same job');
+select throws_ok($$select public.register_figma_workspace('00000000-0000-4000-8000-000000000101','changed-file','team::12345','[]',null)$$,'PT409',null,'brand file cannot silently change');
+select throws_ok($$select public.finish_figma_design((select id from figma_test_job),'f1000000-0000-4000-8000-000000000099','ready','{}')$$,'PT409',null,'wrong lease cannot complete');
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000004","role":"authenticated"}',true);
+set local role authenticated;
+select is((select count(*) from public.figma_design_jobs where consumer_id='f1000000-0000-4000-8000-000000000001'),0::bigint,'another tenant cannot read the queued brand packet');
+reset role;
+select public.finish_figma_design((select id from figma_test_job),(select (j->>'lease_token')::uuid from figma_test_claim),'ready','{"draft":{"subject":"Fixture","preview":"","html":"<p>Fixture</p>","links":[]},"figma":{"fileKey":"fixture-file","frameId":"1:2","url":"https://www.figma.com/design/fixture-file?node-id=1-2"}}');
+select is((select state from public.figma_design_jobs where id=(select id from figma_test_job)),'ready','valid native result is saved');
+select * from finish();
+rollback;

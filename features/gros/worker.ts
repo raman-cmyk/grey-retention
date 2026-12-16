@@ -1,4 +1,7 @@
 import 'server-only'
+import { figmaBackendEnabled } from '@/features/figma-design/runtime'
+import { requestNativeDesign } from '@/features/figma-design/prepare'
+import { checkedWork } from './work-contract'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import {
@@ -47,8 +50,15 @@ export async function runGrosTurn(
       failed: true
     })
   try {
+    const nativeDesignEnabled = checkpoint.replica
+      ? await figmaBackendEnabled(db, turn.tenant)
+      : false
     const setup = aiSetup(grosAgent.purpose)
-    if (!options.ai && (!setup.ready || setup.provider === 'fake')) {
+    if (
+      !options.ai &&
+      !(checkpoint.replica && nativeDesignEnabled) &&
+      (!setup.ready || setup.provider === 'fake')
+    ) {
       await finishError(
         'The AI assistant is not connected to a model yet. Your question is saved. Ask your workspace administrator to finish the AI connection, then send it again.'
       )
@@ -77,6 +87,70 @@ export async function runGrosTurn(
         ...call,
         budgetGroup: { kind: 'reference-email', id: turn.id }
       })
+    if (checkpoint.replica && nativeDesignEnabled) {
+      const request = checkpoint.replica.request
+      const native = await requestNativeDesign(
+        db,
+        {
+          tenantId: turn.tenant,
+          actorId: turn.actor,
+          kind: 'chat',
+          id: turn.id,
+          revision: 1
+        },
+        {
+          ...(request.source === 'library'
+            ? { referenceId: request.id }
+            : { attachment: { id: request.id, chatId: turn.chat } }),
+          subject: request.title
+        }
+      )
+      if (native.kind === 'blocked') {
+        await finishError(native.message)
+        return
+      }
+      if (native.kind === 'waiting') {
+        await saveTurn(db, turn, checkpoint, native.message, { release: true })
+        return
+      }
+      const draft = native.result.draft
+      const work = await persistWorkProposal(
+        db,
+        turn,
+        checkedWork({
+          kind: 'email',
+          title: draft.subject,
+          summary: 'Designed in Figma with the saved brand workspace.',
+          content: [
+            `Format: Designed email`,
+            `Subject: ${draft.subject}`,
+            `Preheader: ${draft.preview}`,
+            `Figma: ${native.result.figma.url}`,
+            'The completed native design is saved with this conversation.'
+          ].join('\n\n'),
+          steps: []
+        })
+      )
+      checkpoint.replica = null
+      await saveTurn(db, turn, checkpoint, 'Figma design ready', {
+        answer: JSON.stringify(
+          finalAnswer(
+            {
+              message:
+                'Your Figma design is ready to review in GROS. Nothing has been sent.',
+              tools: [],
+              followUps: ['Refine this design'],
+              draft: null,
+              proposal: null,
+              actions: []
+            },
+            checkpoint,
+            work
+          )
+        )
+      })
+      return
+    }
     if (checkpoint.replica) {
       if (checkpoint.replica.inFlight) {
         await finishError(

@@ -229,8 +229,9 @@ export function CampaignSetupPanel({
         {result.plannedSms ? (
           <div>
             <p>
-              {result.plannedSms} SMS messages remain planned until consent and
-              delivery are verified.
+              {result.plannedSms} SMS{' '}
+              {result.plannedSms === 1 ? 'draft' : 'drafts'}. Review recipients
+              and quiet hours in Klaviyo before scheduling.
             </p>
             {row ? <SmsDraftEditor key={row.id} setup={row.id} /> : null}
             <SmsReadinessCheck />

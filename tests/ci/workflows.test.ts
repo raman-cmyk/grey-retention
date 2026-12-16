@@ -60,6 +60,8 @@ const noJourneyEffect = [
   // IMG-CUT-001: run only by the cut-out worker on its own runner.
   'scripts/cutout.py',
   'scripts/cutout-requirements.txt',
+  // Private headless MCP worker; UI/server adapters are covered by features/**.
+  'workers/figma-proof/**',
   'eslint.config.mjs',
   'vitest.config.ts',
   'vitest.setup.ts',
@@ -650,5 +652,16 @@ describe('CI workflows', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('isolated MCP worker verification', () => {
+  it('installs pinned worker dependencies before tests without running package scripts', () => {
+    const ci = read('ci.yml')
+    expect(ci).toContain('npm ci --prefix workers/figma-proof --ignore-scripts')
+    expect(ci.indexOf('npm ci --prefix workers/figma-proof')).toBeLessThan(
+      ci.indexOf('pnpm test')
+    )
+    expect(ci).toContain('NODE_OPTIONS: --max-old-space-size=4096')
   })
 })

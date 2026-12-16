@@ -347,8 +347,15 @@ export async function campaignPageData(
       id: sms.id,
       title: sms.title,
       channel: 'sms',
-      state: 'draft',
-      statusLabel: 'Planned SMS',
+      state:
+        sms.klaviyo_draft_attempt && !sms.klaviyo_campaign_id
+          ? 'working'
+          : 'draft',
+      statusLabel: sms.klaviyo_campaign_id
+        ? 'Klaviyo draft created'
+        : sms.klaviyo_draft_attempt
+          ? 'Checking Klaviyo draft'
+          : 'Planned SMS',
       date: local.slice(0, 10),
       time: local.slice(11, 16),
       subject: null,

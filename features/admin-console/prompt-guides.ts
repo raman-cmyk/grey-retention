@@ -17,6 +17,22 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'figma-exact-reference-clone': guide(
+    'When a Figma reference clone has the original full-length screenshot and a complete measured layout.',
+    [
+      'Original screenshot',
+      'Complete reference geometry',
+      'Full brand workspace and asset inventory',
+      'Verified facts and approved offers'
+    ],
+    'A complete native Blueprint preserving every measured section, or an explicit blocked reason.',
+    'Runs through the versioned agent runtime, budget ledger and brand memory before native MCP writes. The original image is mandatory. Code checks section count/order/geometry and owned image URLs. This is exact composition cloning with brand substitutions, not a generic remix. The model is the configured GROS planner; Claude Code remains the MCP transport until a Claude creative provider is separately connected.',
+    'features/figma-design/exact-clone.ts',
+    'features/figma-design/exact-layout.ts',
+    'features/figma-design/prepare.ts',
+    'features/figma-design/plan-job.ts',
+    'workers/figma-proof/brand-workflow.mjs'
+  ),
   'popup-challenger': guide(
     'When the scheduled popup optimizer starts a headline or button test on a live popup (POP-AUTO-103).',
     [

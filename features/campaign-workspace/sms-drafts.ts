@@ -14,6 +14,11 @@ export const smsDraftSchema = z.object({
   timezone: z.string(),
   body: z.string(),
   segment_id: z.string().nullable(),
+  klaviyo_draft_attempt: z.uuid().nullish(),
+  klaviyo_campaign_id: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    .nullish(),
   revision: z.number().int().positive(),
   created_at: z.string(),
   updated_at: z.string()
@@ -94,15 +99,24 @@ export async function saveSmsDraft(
         : 'The SMS draft could not be saved. Reopen it and try again.',
       r.error.code === 'PT409' ? 409 : r.error.code === '42501' ? 403 : 503
     )
+  return readSmsDraft(db, tenant, actor, input.id)
+}
+export async function readSmsDraft(
+  db: SetupDb,
+  tenant: string,
+  actor: string,
+  id: string
+) {
   const row = await smsTable(db)
     .select('*')
     .eq('tenant_id', tenant)
     .eq('actor_id', actor)
-    .eq('id', input.id)
+    .eq('id', id)
     .maybeSingle()
   if (row.error || !row.data)
     throw new SmsDraftFailure(
-      'The saved SMS draft could not be read. Reopen it before retrying.'
+      'The SMS draft could not be read. Reopen the saved setup.',
+      row.error ? 503 : 404
     )
   return smsDraftSchema.parse(row.data)
 }

@@ -5,6 +5,10 @@ select ok(not has_table_privilege('authenticated','public.campaign_sms_drafts','
 select ok(not has_table_privilege('authenticated','public.campaign_sms_drafts','UPDATE'),'SMS edits require an owner revision checked command');
 select ok(not has_function_privilege('anon','public.save_campaign_sms_draft(uuid,uuid,integer,text,text)','execute'),'anonymous cannot change SMS copy');
 select ok(has_function_privilege('authenticated','public.save_campaign_sms_draft(uuid,uuid,integer,text,text)','execute'),'owner command is exposed to authenticated sessions');
+select ok(not has_function_privilege('authenticated','public.begin_campaign_sms_klaviyo_draft(uuid,uuid,uuid,integer,uuid)','execute'),'clients cannot claim a provider write');
+select ok(not has_function_privilege('authenticated','public.finish_campaign_sms_klaviyo_draft(uuid,uuid,uuid,integer,uuid,text)','execute'),'clients cannot manufacture a provider receipt');
+select ok(has_function_privilege('service_role','public.begin_campaign_sms_klaviyo_draft(uuid,uuid,uuid,integer,uuid)','execute'),'the application can reserve the exact SMS revision');
+select ok(has_function_privilege('service_role','public.finish_campaign_sms_klaviyo_draft(uuid,uuid,uuid,integer,uuid,text)','execute'),'the application can record a confirmed receipt');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000005',true);
 select set_config('request.jwt.claim.role','authenticated',true);
