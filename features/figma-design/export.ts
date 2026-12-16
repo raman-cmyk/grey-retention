@@ -19,6 +19,28 @@ function exportedLinks(html: string) {
   return [...links]
 }
 
+/** Limit native commands to the already validated plan's owned image sources. */
+export function plannedImageUrls(
+  document: unknown,
+  allowed: readonly string[]
+) {
+  if (!document) return [...allowed]
+  const used = new Set<string>()
+  function walk(value: unknown) {
+    if (Array.isArray(value)) {
+      value.forEach(walk)
+      return
+    }
+    if (!value || typeof value !== 'object') return
+    const item = value as Record<string, unknown>
+    if (item.type === 'image' && typeof item.src === 'string')
+      used.add(item.src)
+    Object.values(item).forEach(walk)
+  }
+  walk(document)
+  return [...new Set(allowed)].filter((url) => used.has(url))
+}
+
 /** Read actual saved native values; never pass the pre-Figma HTML off as an exported design. */
 export function nativeExportCode(input: {
   tenantId: string

@@ -1,3 +1,4 @@
+import { stripCanvasCredentials } from '../../features/figma-design/canvas-data.ts'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import {
   mkdir,
@@ -65,6 +66,11 @@ export async function runStage(
 ) {
   if (!/^[a-z][a-z0-9-]{0,50}$/.test(stage)) throw new Error('invalid_stage')
   checkedRequest(request, binding)
+  if (request.tool === 'use_figma') {
+    const code = stripCanvasCredentials(request.args.code)
+    request = { ...request, args: { ...request.args, code } }
+    binding = { ...binding, code }
+  }
   const lock = join(directory, 'stage.lock'),
     intent = join(directory, stage + '.intent.json'),
     receipt = join(directory, stage + '.receipt.json')

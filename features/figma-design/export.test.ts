@@ -1,7 +1,7 @@
 import { accessibilityProblems } from '@/features/email-build/accessibility'
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { nativeExportCode, nativeEmailResult } from './export'
+import { nativeExportCode, nativeEmailResult, plannedImageUrls } from './export'
 import {
   blueprint,
   section,
@@ -221,5 +221,33 @@ describe('actual native Figma export', () => {
         preview: ''
       })
     ).toThrow('wrong_native_export')
+  })
+})
+
+describe('planned native image command scope', () => {
+  it('keeps planned owned images and excludes unrelated archive URLs and foreign images', () => {
+    const doc = {
+      sections: [
+        { items: [{ type: 'image', src: 'https://brand.example/a.png' }] }
+      ],
+      artworks: [
+        {
+          layers: [
+            { type: 'image', src: 'https://brand.example/b.png' },
+            { type: 'image', src: 'https://foreign.example/x.png' }
+          ]
+        }
+      ]
+    }
+    expect(
+      plannedImageUrls(doc, [
+        'https://brand.example/a.png',
+        'https://brand.example/b.png',
+        'https://brand.example/unselected.png'
+      ])
+    ).toEqual(['https://brand.example/a.png', 'https://brand.example/b.png'])
+    expect(
+      plannedImageUrls(undefined, ['https://brand.example/a.png'])
+    ).toEqual(['https://brand.example/a.png'])
   })
 })

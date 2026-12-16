@@ -1,8 +1,10 @@
+import { restoreCanvasSources } from '../../features/figma-design/canvas-data.ts'
 import { artworkCaptureCode } from '../../features/figma-design/artwork.ts'
 import { readFile, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   nativeExportCode,
+  plannedImageUrls,
   nativeEmailResult
 } from '../../features/figma-design/export.ts'
 import { runStage, atomicJson } from './run-stage.mjs'
@@ -23,6 +25,14 @@ export async function exportNativeJob(
   } catch (e) {
     if (e.code !== 'ENOENT') throw e
   }
+  const allowedImages = plannedImageUrls(
+    packet.document,
+    packet.archive
+      ? packet.archive.assets.filter((a) => a.active).map((a) => a.url)
+      : Object.keys(
+          JSON.parse(await readFile(join(folder, 'assets.json'), 'utf8')).images
+        )
+  )
   const artworkUrls = {}
   if (packet.document?.artworks?.length) {
     if (typeof uploadArtwork !== 'function')
@@ -41,9 +51,7 @@ export async function exportNativeJob(
         frameId: result.campaign.frames[0].id,
         pageId: binding.pages[2].id,
         offset,
-        allowedImages: packet.archive.assets
-          .filter((a) => a.active)
-          .map((a) => a.url)
+        allowedImages
       })
       const tag = 'artwork-' + packet.jobId + '-' + offset
       const { provider } = await perform(
@@ -92,11 +100,7 @@ export async function exportNativeJob(
     tenantId: packet.workspace.tenantId,
     frameId,
     pageId: binding.pages[2].id,
-    allowedImages: packet.archive
-      ? packet.archive.assets.map((a) => a.url)
-      : Object.keys(
-          JSON.parse(await readFile(join(folder, 'assets.json'), 'utf8')).images
-        ),
+    allowedImages,
     artworkUrls,
     screenshots: result.campaign.frames.map((f) => f.id)
   })
@@ -116,13 +120,19 @@ export async function exportNativeJob(
     { fileKey: binding.fileKey, code }
   )
   if (execution.costUsd !== 0) throw new Error('unexpected_model_usage')
-  const native = nativeEmailResult(resultObject(provider), {
-    tenantId: packet.workspace.tenantId,
-    frameId,
-    fileKey: binding.fileKey,
-    subject: packet.subject ?? packet.workspace.name + ' · Your everyday',
-    preview: packet.preview ?? ''
-  })
+  const native = nativeEmailResult(
+    restoreCanvasSources(resultObject(provider), [
+      ...allowedImages,
+      ...Object.values(artworkUrls)
+    ]),
+    {
+      tenantId: packet.workspace.tenantId,
+      frameId,
+      fileKey: binding.fileKey,
+      subject: packet.subject ?? packet.workspace.name + ' · Your everyday',
+      preview: packet.preview ?? ''
+    }
+  )
   const images = inlineAssets(provider)
   if (images.length !== 2) throw new Error('both_native_previews_required')
   const previews = images.map((img) => ({
