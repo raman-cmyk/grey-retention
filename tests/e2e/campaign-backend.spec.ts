@@ -107,6 +107,8 @@ test('campaign setup survives reload and owner modes use revision checks', async
   expect(staleMode.status()).toBe(400)
   await page.reload()
   await expect(
-    page.getByRole('button', { name: 'Pause campaigns' })
+    page
+      .getByRole('group', { name: 'Mode' })
+      .getByRole('button', { name: 'Paused', exact: true })
   ).toHaveAttribute('aria-pressed', 'true')
 })
