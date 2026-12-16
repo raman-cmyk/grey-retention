@@ -1,3 +1,4 @@
+import { artworkDrawCode, checkArtworks, type Artwork } from './artwork'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import {
@@ -23,6 +24,7 @@ export type ReferenceDesign = {
   structure: Blueprint
   assetUrls: string[]
   assetNodes?: Record<string, string>
+  artworks?: Artwork[]
   exactLayout?: boolean
 }
 /** Use GROS's existing fact/offer/word/brand swap; competitor assets and copy never enter output. */
@@ -157,8 +159,29 @@ export function referenceCanvasCode(
   const bp = blueprintSchema.parse(
     mode === 'reference' ? design.structure : design.blueprint
   )
-  const d = { ...design, blueprint: bp, structure: undefined, pageId, mode }
-  const code = String.raw`const d=${JSON.stringify(d)};
+  const artworks =
+    mode === 'campaign'
+      ? checkArtworks(bp, design.artworks, design.assetUrls)
+      : []
+  const d = {
+    ...design,
+    artworks,
+    blueprint: bp,
+    structure: undefined,
+    pageId,
+    mode
+  }
+  const assetStrings: string[] = [],
+    assetIndexes = new Map<string, number>()
+  const packed = JSON.stringify(d, (_key, value) => {
+    if (typeof value !== 'string' || !value.startsWith('https://')) return value
+    if (!assetIndexes.has(value)) {
+      assetIndexes.set(value, assetStrings.length)
+      assetStrings.push(value)
+    }
+    return { __grosAsset: assetIndexes.get(value) }
+  })
+  const code = String.raw`const d=(()=>{const strings=${JSON.stringify(assetStrings)};const hydrate=v=>{if(!v||typeof v!=='object')return v;if(Object.keys(v).length===1&&Number.isInteger(v.__grosAsset))return strings[v.__grosAsset];if(Array.isArray(v))return v.map(hydrate);return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,hydrate(x)]));};return hydrate(${packed});})();
 if(figma.root.getSharedPluginData('gros','tenant')!==d.tenantId)throw new Error('wrong_brand_file');
 const page=await figma.getNodeByIdAsync(d.pageId);if(!page||page.type!=='PAGE')throw new Error('page_missing');await figma.setCurrentPageAsync(page);
 const key=d.mode+':'+d.jobId;const prior=page.children.filter(n=>n.getSharedPluginData('gros','job')===key);
@@ -167,29 +190,33 @@ const createdNodeIds=[],missingAssets=[],fontFallbacks=[],fontMap=new Map(),imag
 const color=hex=>({r:parseInt(hex.slice(1,3),16)/255,g:parseInt(hex.slice(3,5),16)/255,b:parseInt(hex.slice(5,7),16)/255});const paint=hex=>hex?[{type:'SOLID',color:color(hex)}]:[];
 const track=n=>(createdNodeIds.push(n.id),n);
 const collect=items=>{for(const p of items)if(p.type==='row')p.columns.forEach(c=>collect(c.items));else if(p.font){const family=p.font.family.split(',')[0].trim();fontMap.set(family+'|'+p.font.weight,{family,style:p.font.weight>=600?'Bold':'Regular'});}};d.blueprint.sections.forEach(s=>collect(s.items));
+for(const a of d.artworks)for(const l of a.layers)if(l.type==='text'){const family=l.font.family.split(',')[0].trim();fontMap.set(family+'|'+l.font.weight+'|'+l.font.italic,{family,style:l.font.italic?(l.font.weight>=600?'Bold Italic':'Italic'):(l.font.weight>=600?'Bold':'Regular')});}
 await figma.loadFontAsync({family:'Inter',style:'Regular'});
 for(const [key,font] of fontMap){try{await figma.loadFontAsync(font);}catch{fontFallbacks.push(font);fontMap.set(key,{family:'Inter',style:'Regular'});}}
 if(d.mode==='campaign')for(const url of d.assetUrls){const id=d.assetNodes?.[url];const n=id?await figma.getNodeByIdAsync(id):null;const fill=n&&'fills' in n&&Array.isArray(n.fills)?n.fills.find(f=>f.type==='IMAGE'&&f.imageHash):null;if(fill)imageMap.set(url,fill.imageHash);else missingAssets.push(url);}
 const frame=(parent,name,width,fill)=>{const n=track(figma.createFrame());n.name=name;n.resize(Math.max(1,width),1);n.fills=paint(fill);n.clipsContent=false;parent.appendChild(n);return n;};
 function font(p){return fontMap.get(p.font.family.split(',')[0].trim()+'|'+p.font.weight)||{family:'Inter',style:'Regular'};}
 function label(parent,value,p,width,mobile){const n=track(figma.createText());n.name=p.role||'Text';n.fontName=font(p);n.fontSize=mobile?Math.max(p.role==='headline'?24:p.role==='subheadline'?20:['footer_text','legal','eyebrow','logo','price'].includes(p.role)?11:14,p.font.size*Math.min(1,width/Math.max(1,p.width))):p.font.size;n.lineHeight={unit:'PIXELS',value:Math.max(n.fontSize*1.2,p.font.lineHeight*(n.fontSize/p.font.size))};n.letterSpacing={unit:'PIXELS',value:p.font.letterSpacing};n.fills=paint(p.color);n.textAlignHorizontal=p.align==='justify'?'JUSTIFIED':(p.align||'center').toUpperCase();n.resize(Math.max(1,width),1);n.textAutoResize='HEIGHT';if(p.runs?.length===1&&p.runs[0].strike)n.textDecoration='STRIKETHROUGH';n.characters=p.font.transform==='uppercase'?value.toUpperCase():p.font.transform==='lowercase'?value.toLowerCase():value;parent.appendChild(n);return n;}
-function items(parent,list,baseWidth,width,mobile){const scale=width/baseWidth;let cursor=0;
-for(const p of list){cursor+=Math.max(0,p.gapBefore)*scale;
+${artworkDrawCode}
+function items(parent,list,baseWidth,width,mobile,prefix){const scale=width/baseWidth;let cursor=0;
+for(const [index,p] of list.entries()){const path=prefix+'.i'+index;cursor+=Math.max(0,p.gapBefore)*scale;
 if(p.type==='row'){
 const row=frame(parent,'Columns',width,null);row.setSharedPluginData('gros','row',JSON.stringify({keepOnPhone:p.keepOnPhone}));row.y=cursor;let bottom=0;
-if(mobile&&!p.keepOnPhone){let y=0;for(const c of p.columns){const cw=Math.max(1,width-40),col=frame(row,'Column',cw,c.background);col.x=20;col.y=y;col.cornerRadius=c.radius;const h=items(col,c.items,c.width,cw,mobile)+Math.max(0,c.bottom)*scale;col.resize(cw,Math.max(1,h));y+=h+20;}bottom=y;}
-else for(const c of p.columns){const cw=Math.max(1,c.width*scale),col=frame(row,'Column',cw,c.background);col.x=c.x*scale;col.y=c.y*scale;col.cornerRadius=c.radius;let h=items(col,c.items,c.width,cw,mobile)+Math.max(0,c.bottom)*scale;if(d.exactLayout&&d.mode==='campaign'&&!mobile){if(h>c.height*scale+2)throw new Error('exact_clone_column_overflow');h=c.height*scale;}col.resize(cw,Math.max(1,h));bottom=Math.max(bottom,col.y+h);}
+if(mobile&&!p.keepOnPhone){let y=0;for(const [ci,c] of p.columns.entries()){const cw=Math.max(1,width-40),col=frame(row,'Column',cw,c.background);col.x=20;col.y=y;col.cornerRadius=c.radius;const h=items(col,c.items,c.width,cw,mobile,path+'.c'+ci)+Math.max(0,c.bottom)*scale;col.resize(cw,Math.max(1,h));y+=h+20;}bottom=y;}
+else for(const [ci,c] of p.columns.entries()){const cw=Math.max(1,c.width*scale),col=frame(row,'Column',cw,c.background);col.x=c.x*scale;col.y=c.y*scale;col.cornerRadius=c.radius;let h=items(col,c.items,c.width,cw,mobile,path+'.c'+ci)+Math.max(0,c.bottom)*scale;if(d.exactLayout&&d.mode==='campaign'&&!mobile){if(h>c.height*scale+2)throw new Error('exact_clone_column_overflow');h=c.height*scale;}col.resize(cw,Math.max(1,h));bottom=Math.max(bottom,col.y+h);}
 if(d.exactLayout&&d.mode==='campaign'&&!mobile){if(bottom>p.height*scale+2)throw new Error('exact_clone_row_overflow');bottom=p.height*scale;}row.resize(width,Math.max(1,bottom));cursor+=bottom;continue;}
 const x=Math.max(0,p.x*scale);let w=Math.max(1,Math.min(p.width*scale,width-x));if(p.type==='button'&&mobile)w=Math.min(width-x,Math.max(220,w));let n;
 if(p.type==='text'){n=label(parent,p.runs.map(r=>r.text).join(''),p,w,mobile);}
 if(p.type==='button'){n=frame(parent,p.role,w,p.background);n.cornerRadius=p.radius;const t=label(n,p.label,{...p,align:'center'},Math.max(1,w-24),mobile);t.x=12;t.y=12;n.resize(w,Math.max(p.height*scale,t.height+24));n.setSharedPluginData('gros','href',p.href||'');}
-if(p.type==='image'){n=track(figma.createRectangle());n.name=p.role+' / '+p.alt;n.resize(w,Math.max(1,p.height*scale));n.cornerRadius=Math.min(p.radius,w/2);n.fills=imageMap.has(p.src)?[{type:'IMAGE',imageHash:imageMap.get(p.src),scaleMode:'FIT'}]:paint('#e6e2dc');parent.appendChild(n);if(p.src)n.setSharedPluginData('gros','asset',p.src);}
+if(p.type==='image'&&d.artworks.some(a=>a.path===path)){n=frame(parent,'Editable artwork',w,null);n.resize(w,Math.max(1,p.height*scale));drawArtwork(n,d.artworks.find(a=>a.path===path),scale);}
+else if(p.type==='image'){n=track(figma.createRectangle());n.name=p.role+' / '+p.alt;n.resize(w,Math.max(1,p.height*scale));n.cornerRadius=Math.min(p.radius,w/2);n.fills=imageMap.has(p.src)?[{type:'IMAGE',imageHash:imageMap.get(p.src),scaleMode:'FIT'}]:paint('#e6e2dc');parent.appendChild(n);if(p.src)n.setSharedPluginData('gros','asset',p.src);}
 if(p.type==='divider'){n=track(figma.createRectangle());n.resize(w,Math.max(1,p.height*scale));n.fills=paint(p.color);parent.appendChild(n);}
 if(d.exactLayout&&!mobile&&d.mode==='campaign'&&(p.type==='text'||p.type==='button')){if(n.height>p.height*scale+2)throw new Error('exact_clone_text_slot_overflow');if(p.type==='text')n.textAutoResize='NONE';n.resize(w,Math.max(1,p.height*scale));}n.setSharedPluginData('gros','part',JSON.stringify(p));if(p.type==='image'&&imageMap.has(p.src))n.setSharedPluginData('gros','imageHash',imageMap.get(p.src));n.x=x;n.y=cursor;cursor+=Math.max(p.type==='text'?0:p.height*scale,n.height);
 }return cursor;}
 const frames=[];let right=page.children.reduce((x,n)=>Math.max(x,n.x+n.width),0)+120;
 for(const width of d.mode==='reference'?[600]:[600,375]){const root=frame(page,(d.mode==='reference'?'Reference structure':'Campaign draft')+' / '+width,width,d.blueprint.body);root.x=right;root.y=120;right+=width+100;root.layoutMode='VERTICAL';root.primaryAxisSizingMode='AUTO';root.counterAxisSizingMode='FIXED';root.itemSpacing=0;root.setSharedPluginData('gros','blueprint',JSON.stringify(d.blueprint));root.setSharedPluginData('gros','job',key);root.setSharedPluginData('gros','brandRevision',d.brandRevision);root.setSharedPluginData('gros','reference',d.referenceId);root.setSharedPluginData('gros','referenceRevision',d.referenceRevision);
-if(d.exactLayout&&d.mode==='campaign'){root.paddingTop=d.blueprint.margin.top*width/d.blueprint.width;root.paddingBottom=(d.blueprint.margin.bottom+d.blueprint.bottom)*width/d.blueprint.width;}for(const s of d.blueprint.sections){const scale=width/d.blueprint.width;const outer=frame(root,'Section '+s.ordinal+' / '+s.kind,width,s.around);outer.setSharedPluginData('gros','section',JSON.stringify({...s,items:[]}));const inner=frame(outer,'Content',Math.max(1,s.width*scale),s.background);inner.x=s.x*scale;inner.y=Math.max(0,s.gapBefore)*scale;let h=items(inner,s.items,s.width,inner.width,width<600)+Math.max(0,s.bottom)*scale;if(d.exactLayout&&d.mode==='campaign'&&width===600){if(h>s.height*scale+2)throw new Error('exact_clone_section_overflow:'+s.ordinal);h=s.height*scale;}inner.resize(inner.width,Math.max(1,h));outer.resize(width,Math.max(1,inner.y+h));}
+if(d.exactLayout&&d.mode==='campaign'){root.paddingTop=d.artworks.some(a=>a.path==='header')?0:d.blueprint.margin.top*width/d.blueprint.width;root.paddingBottom=(d.artworks.some(a=>a.path==='footer')?d.blueprint.bottom:d.blueprint.margin.bottom+d.blueprint.bottom)*width/d.blueprint.width;const header=d.artworks.find(a=>a.path==='header');if(header){const h=frame(root,'Header',width,header.background);h.resize(width,d.blueprint.margin.top*width/d.blueprint.width);drawArtwork(h,header,width/d.blueprint.width);h.setSharedPluginData('gros','chrome','header');}}for(const [si,s] of d.blueprint.sections.entries()){const scale=width/d.blueprint.width;const outer=frame(root,'Section '+s.ordinal+' / '+s.kind,width,s.around);outer.setSharedPluginData('gros','section',JSON.stringify({...s,items:[]}));const inner=frame(outer,'Content',Math.max(1,s.width*scale),s.background);inner.x=s.x*scale;inner.y=Math.max(0,s.gapBefore)*scale;let h=items(inner,s.items,s.width,inner.width,width<600,'s'+si)+Math.max(0,s.bottom)*scale;if(d.exactLayout&&d.mode==='campaign'&&width===600){if(h>s.height*scale+2)throw new Error('exact_clone_section_overflow:'+s.ordinal);h=s.height*scale;}inner.resize(inner.width,Math.max(1,h));outer.resize(width,Math.max(1,inner.y+h));}
+const footer=d.artworks.find(a=>a.path==='footer');if(footer&&d.mode==='campaign'){const f=frame(root,'Footer',width,footer.background);f.resize(width,(d.blueprint.margin.bottom-60)*width/d.blueprint.width);drawArtwork(f,footer,width/d.blueprint.width);f.setSharedPluginData('gros','chrome','footer');const legal=frame(root,'Delivery footer',width,footer.background);legal.resize(width,60*width/d.blueprint.width);legal.setSharedPluginData('gros','legal','yes');const t=track(figma.createText());t.fontName={family:'Inter',style:'Regular'};t.fontSize=11*width/d.blueprint.width;t.fills=paint(d.blueprint.body==='#ffffff'?'#333333':d.artworks.find(a=>a.path==='footer').layers.find(l=>l.type==='text')?.color||'#333333');t.resize(width-20,60*width/d.blueprint.width);t.textAlignHorizontal='CENTER';t.characters=d.blueprint.width?'Email preferences · Unsubscribe\nYour organisation mailing address':'';legal.appendChild(t);t.x=10;}
 root.setSharedPluginData('gros','missing',JSON.stringify(missingAssets));root.setSharedPluginData('gros','complete','yes');frames.push({id:root.id,width:root.width,height:root.height,textCount:root.findAllWithCriteria({types:['TEXT']}).length});}
 return {jobId:d.jobId,frames,createdNodeIds,missingAssets,fontFallbacks};`
   if (Buffer.byteLength(JSON.stringify({ code }), 'utf8') > 95000)

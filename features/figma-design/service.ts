@@ -47,14 +47,20 @@ export async function claimNativeDesign(db: SupabaseClient<Database>) {
   const job = figmaJobSchema.parse(r.data)
   try {
     return await planClaimedExactJob(db, job)
-  } catch {
+  } catch (error) {
+    const diagnosis =
+      error instanceof Error &&
+      /^(Exact clone blocked:|Exact reference planning failed:|Brand visual |exact_clone_)/.test(
+        error.message
+      )
+        ? error.message.slice(0, 400)
+        : 'Exact reference reconstruction could not finish. Inspect its saved planner run before retrying; no generic remix was created.'
     await figmaRpc(db)('finish_figma_design', {
       job: job.id,
       lease: job.lease_token ?? undefined,
       outcome: 'unknown',
       output: {
-        error:
-          'Exact reference reconstruction could not finish. Inspect its saved planner run before retrying; no generic remix was created.'
+        error: diagnosis
       }
     })
     throw new Error('Exact reference reconstruction needs review')
@@ -116,6 +122,20 @@ export async function acceptNativeDesign(
       brandName: store.brand.name,
       letter: false
     })
+    if (receipt.artworkText) {
+      const escaped = receipt.artworkText
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+      issues.push(
+        ...hardProblems(receipt.draft.html + '<div>' + escaped + '</div>', {
+          maxDiscountPercent: offers.maxDiscountPercent ?? 0,
+          known: store.products.map((p) => p.title),
+          brandName: store.brand.name,
+          letter: false
+        }).filter((i) => i.check === 'offer')
+      )
+    }
     if (issues.length)
       throw new Error(
         'Native email checks failed: ' +

@@ -1,3 +1,4 @@
+import { brandVisualAssets } from './visual-assets'
 import 'server-only'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -12,7 +13,7 @@ import { cappedAiEnv } from '@/features/ai/setup'
 import { blueprintSchema } from '@/features/design-engine/blueprint'
 import { workspaceSchema } from './workspace'
 import { brandArchiveSchema } from './archive'
-import { planExactClone } from './exact-clone'
+import { planExactClone, exactCloneAgent } from './exact-clone'
 import { workerBrandContext } from './prepare'
 import { figmaTable, type FigmaJob } from './jobs'
 /** Runs once under the already-exclusive Figma job lease, never during click/poll packet preparation. */
@@ -76,10 +77,15 @@ export async function planClaimedExactJob(
       }
     : archive
   const ledger = new SupabaseBudgetLedger(db)
+  const visuals = await brandVisualAssets(
+    archive,
+    z.array(z.string()).parse(p.assetHosts ?? [])
+  )
   const document = await planExactClone(
     {
       reference: source,
       original,
+      visuals,
       workspace,
       archive: designArchive,
       rules: inputs.rules,
@@ -101,7 +107,13 @@ export async function planClaimedExactJob(
         )
     }
   )
-  const request = { ...p, mode: 'document', document }
+  const request = {
+    ...p,
+    mode: 'document',
+    document,
+    exactPromptVersion: exactCloneAgent.version,
+    brandVisualIndex: visuals.map((v) => v.assets)
+  }
   const saved = await figmaTable(db)
     .update({ request: JSON.parse(JSON.stringify(request)) as Json })
     .eq('id', job.id)

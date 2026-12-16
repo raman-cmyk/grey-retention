@@ -1,3 +1,4 @@
+import { checkArtworks } from '../../features/figma-design/artwork.ts'
 import { readFile, mkdir, unlink, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -42,7 +43,12 @@ export async function runBrandDesign(directory, input, perform = runStage) {
           workspace,
           input.jobId,
           input.referenceId,
-          input.document,
+          input.document &&
+            Object.fromEntries(
+              Object.entries(input.document).filter(
+                ([key]) => key !== 'artworks'
+              )
+            ),
           input.swap.source
         )
       : (input.mode === 'remix' ? remixDesign : referenceDesign)(
@@ -63,6 +69,19 @@ export async function runBrandDesign(directory, input, perform = runStage) {
       design.blueprint,
       input.archive?.assets.map((a) => a.url) ?? []
     )
+    design.artworks = checkArtworks(
+      design.blueprint,
+      input.document?.artworks,
+      input.archive?.assets.map((a) => a.url) ?? []
+    )
+    design.assetUrls = [
+      ...new Set([
+        ...design.assetUrls,
+        ...design.artworks.flatMap((a) =>
+          a.layers.filter((l) => l.type === 'image').map((l) => l.src)
+        )
+      ])
+    ]
     design.exactLayout = true
   }
   const problems =

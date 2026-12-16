@@ -50,7 +50,19 @@ if (job) {
   )
   try {
     const result = await runBrandDesign(directory, packet)
-    const output = await exportNativeJob(directory, packet, result)
+    const output = await exportNativeJob(
+      directory,
+      packet,
+      result,
+      undefined,
+      (artifact) =>
+        call({
+          method: 'POST',
+          body: JSON.stringify({
+            artifact: { job: job.id, lease: job.lease_token, ...artifact }
+          })
+        })
+    )
     await call({
       method: 'POST',
       body: JSON.stringify({
