@@ -1,15 +1,13 @@
 import 'server-only'
-import { z } from 'zod'
+import { cloneDesignBudgetSchema } from './clone-budget-schema'
+export {
+  cloneDesignBudgetSchema,
+  cloneDesignBudgetPauseSchema
+} from './clone-budget-schema'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import { figmaRpc } from './jobs'
 import type { FigmaJob } from './jobs'
-export const cloneDesignBudgetSchema = z.strictObject({
-  ceilingMicro: z.int().nonnegative(),
-  actualMicro: z.int().nonnegative(),
-  heldMicro: z.int().nonnegative(),
-  remainingMicro: z.int().nonnegative()
-})
 export async function readCloneDesignBudget(
   db: SupabaseClient<Database>,
   job: FigmaJob
@@ -26,9 +24,6 @@ export async function readCloneDesignBudget(
   return cloneDesignBudgetSchema.parse(result.data)
 }
 
-export const cloneDesignBudgetPauseSchema = cloneDesignBudgetSchema.extend({
-  requiredMicro: z.int().positive()
-})
 /** Release a budget-blocked lease without discarding the job or its receipts. The ordinary claim gate resumes it only after real headroom exists. */
 export async function ensureCloneDesignBudget(
   db: SupabaseClient<Database>,

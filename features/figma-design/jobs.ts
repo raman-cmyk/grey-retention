@@ -1,4 +1,8 @@
 import 'server-only'
+import {
+  cloneDesignBudgetPauseSchema,
+  cloneBudgetPauseMessage
+} from './clone-budget-schema'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
@@ -167,6 +171,11 @@ export function figmaOutcome(job: FigmaJob) {
   return {
     kind: 'waiting' as const,
     job: job.id,
-    message: 'Designing in Figma with your brand workspace'
+    message:
+      job.state === 'queued' &&
+      cloneDesignBudgetPauseSchema.safeParse(job.request.cloneBudgetPause)
+        .success
+        ? cloneBudgetPauseMessage
+        : 'Designing in Figma with your brand workspace'
   }
 }
