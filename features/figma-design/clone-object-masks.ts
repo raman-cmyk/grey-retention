@@ -44,11 +44,33 @@ export async function measureCloneObjectMasks(source: Buffer, raw: unknown) {
       fail('invalid proposed mask extent')
       continue
     }
-    const encoded = item.mask.replace(/^data:image\/png;base64,/, ''),
-      bytes = Buffer.from(encoded, 'base64')
     let decoded: Buffer
     try {
-      const image = sharp(bytes, { limitInputPixels: 1000000 }),
+      const bytes = Array.isArray(item.mask)
+        ? await sharp(
+            Buffer.from(
+              '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+                info.width +
+                '" height="' +
+                info.height +
+                '"><rect width="100%" height="100%" fill="black"/><polygon fill="white" points="' +
+                item.mask
+                  .map(
+                    ([x, y]) =>
+                      (x * info.width) / 1000 + ',' + (y * info.height) / 1000
+                  )
+                  .join(' ') +
+                '"/></svg>'
+            )
+          )
+            .extract({ left, top, width: w, height: h })
+            .png()
+            .toBuffer()
+        : Buffer.from(
+            item.mask.replace(/^data:image\/png;base64,/, ''),
+            'base64'
+          )
+      const image = sharp(bytes, { limitInputPixels: 8000000 }),
         meta = await image.metadata()
       if (meta.format !== 'png' || (meta.pages ?? 1) !== 1) throw Error('bad')
       decoded = await image

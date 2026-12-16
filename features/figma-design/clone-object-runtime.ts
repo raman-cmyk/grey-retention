@@ -43,25 +43,55 @@ export async function segmentCloneObjects(
       }
     | undefined
   if (round) {
-    const previous = await store.read(
-        'objects:' + section.id + suffix + ':' + (round - 1),
-        cloneObjectMasksSchema
-      ),
-      measured = await measureCloneObjectMasks(section.png, previous)
-    const problems = [
-      ...measured.problems,
-      ...(expectedCount !== null && measured.objects.length !== expectedCount
-        ? ['Audited source product count differs']
-        : [])
-    ]
-    if (!problems.length)
-      throw Error('clone_segmentation_repair_requires_failed_mask')
-    correction = {
-      objects: previous.objects.map(({ mask, ...object }) => {
-        void mask
-        return object
-      }),
-      problems
+    const previousKey = 'objects:' + section.id + suffix + ':' + (round - 1)
+    let previous
+    try {
+      previous = await store.read(previousKey, cloneObjectMasksSchema)
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !error.message.startsWith('clone_prerequisite_incomplete:')
+      )
+        throw error
+      const known = await db
+        .from('agent_runs')
+        .select('detail,verdict,provider')
+        .eq('tenant_id', job.tenant_id)
+        .eq('agent', cloneObjectSegmenter.name)
+        .eq('caller_key', 'clone:' + job.id + ':' + previousKey)
+        .limit(2)
+      if (
+        known.error ||
+        known.data?.length !== 1 ||
+        known.data[0].verdict !== 'invalid_output' ||
+        known.data[0].provider !== 'gemini' ||
+        !known.data[0].detail?.includes('mask: too_small')
+      )
+        throw Error('clone_segmentation_previous_outcome_unknown')
+      correction = {
+        objects: [],
+        problems: [
+          'The prior known answer returned empty masks. Return actual normalized polygon vertices rather than base64 placeholders.'
+        ]
+      }
+    }
+    if (previous) {
+      const measured = await measureCloneObjectMasks(section.png, previous)
+      const problems = [
+        ...measured.problems,
+        ...(expectedCount !== null && measured.objects.length !== expectedCount
+          ? ['Audited source product count differs']
+          : [])
+      ]
+      if (!problems.length)
+        throw Error('clone_segmentation_repair_requires_failed_mask')
+      correction = {
+        objects: previous.objects.map(({ mask, ...object }) => {
+          void mask
+          return object
+        }),
+        problems
+      }
     }
   }
   const memory = new SupabaseMemoryStore(db),

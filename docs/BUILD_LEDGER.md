@@ -6733,3 +6733,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - Global decision (GROS-CLONE-REVIEW): source evidence may include audited per-section physical package counts and repeated source positions. A new client product may repeat only at those exact audited source positions; product-pair repetition remains blocked. This avoids allowing a merged two-product crop to satisfy coverage. Existing explicit identity-specific repeat limits retain their bounds.
 - Release verification: 7,827 checks passed with 43 gated skips; TypeScript, changed-file ESLint/formatting and production Webpack build passed. Source package segmentation is ready for a real existing-Gemini check; final native/review/export acceptance is still in progress.
+
+### 2026-12-17 — GROS-CLONE-MASK-FORMAT — Existing-model segmentation correction
+
+- Status: in progress. The actual configured Gemini label model returned five empty PNG mask strings; the output was rejected and cost was reconciled. No masks or source geometry were accepted. The supported normalized polygon format is now accepted, rasterized privately and held to the same independent source-edge test. Empty or displaced masks still fail. A bounded correction can proceed only from a unique recorded known invalid empty-mask answer; missing, ambiguous or uncertain outcomes still stop.
+- Validation: polygon/PNG boundary regressions, recorded-analysis recovery, source binding and prompt inventory passed (8 checks); TypeScript and changed-file lint passed. Production Webpack build passed. No cap, key, model-setting or dependency change. Full native/review/export remains in progress.
