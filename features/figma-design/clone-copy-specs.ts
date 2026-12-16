@@ -35,53 +35,81 @@ export function nativeCloneTextSpecs(
     )
       throw Error('clone_copy_run_text_mismatch')
     const referenceLines = e.text.line_count
-    return [
-      nativeTextSpecSchema.parse({
-        id: e.id,
-        sectionIndex: e.sectionIndex,
-        box: e.box,
-        text,
-        align: e.text.align,
-        referenceLines,
-        role: e.role,
-        runs: c.runs.map((r, i) => ({
-          text: r.text,
-          font: {
-            family: maps[i]!.brand_font,
-            weight: maps[i]!.weight,
-            italic: maps[i]!.italic,
-            size:
-              calibrated.find(
-                (f) =>
-                  f.sectionIndex === e.sectionIndex &&
-                  f.elementId === e.id &&
-                  f.runIndex === i
-              )?.size ??
-              (() => {
-                throw Error('clone_copy_requires_native_font_calibration')
-              })(),
-            lineHeight: Math.max(1, e.box.height / referenceLines),
-            letterSpacing: maps[i]!.letter_spacing
-          },
-          colour:
-            mapping.colour_map
-              .toSorted(
-                (a, b) =>
-                  Number(b.section_index !== null) -
-                  Number(a.section_index !== null)
-              )
-              .find(
-                (m) =>
-                  m.reference_hex.toLowerCase() ===
-                    e.text!.runs[i].colour.toLowerCase() &&
-                  (m.section_index === e.sectionIndex ||
-                    m.section_index === null)
-              )?.brand_hex ??
+    const spec = nativeTextSpecSchema.parse({
+      id: e.id,
+      sectionIndex: e.sectionIndex,
+      box: e.box,
+      text,
+      align: e.text.align,
+      referenceLines,
+      role: e.role,
+      ...(e.textDecoration ? { textDecoration: e.textDecoration } : {}),
+      runs: c.runs.map((r, i) => ({
+        text: r.text,
+        font: {
+          family: maps[i]!.brand_font,
+          weight: maps[i]!.weight,
+          italic: maps[i]!.italic,
+          size:
+            calibrated.find(
+              (f) =>
+                f.sectionIndex === e.sectionIndex &&
+                f.elementId === e.id &&
+                f.runIndex === i
+            )?.size ??
             (() => {
-              throw Error('clone_copy_unmapped_colour')
-            })()
-        }))
+              throw Error('clone_copy_requires_native_font_calibration')
+            })(),
+          lineHeight: Math.max(1, e.box.height / referenceLines),
+          letterSpacing: maps[i]!.letter_spacing
+        },
+        colour:
+          mapping.colour_map
+            .toSorted(
+              (a, b) =>
+                Number(b.section_index !== null) -
+                Number(a.section_index !== null)
+            )
+            .find(
+              (m) =>
+                m.reference_hex.toLowerCase() ===
+                  e.text!.runs[i].colour.toLowerCase() &&
+                (m.section_index === e.sectionIndex || m.section_index === null)
+            )?.brand_hex ??
+          (() => {
+            throw Error('clone_copy_unmapped_colour')
+          })()
+      }))
+    })
+    if (!e.priceParts) return [spec]
+    if (spec.runs.length !== 1)
+      throw Error('clone_price_requires_single_measured_style')
+    const match = spec.text.match(/^([^0-9]*)([0-9]+)(?:[.,]([0-9]{2}))?$/u)
+    if (!match) throw Error('clone_price_requires_literal_catalog_amount')
+    return (['main', 'cents'] as const).map((part) => {
+      const box = e.priceParts![part],
+        text = part === 'main' ? match[1] + match[2] : '.' + (match[3] ?? '00'),
+        ratio = part === 'main' ? 1 : box.height / e.priceParts!.main.height
+      return nativeTextSpecSchema.parse({
+        ...spec,
+        id: e.id + ':' + part,
+        ownerId: e.id,
+        box,
+        text,
+        align: 'left',
+        referenceLines: 1,
+        runs: [
+          {
+            ...spec.runs[0],
+            text,
+            font: {
+              ...spec.runs[0].font,
+              size: spec.runs[0].font.size * ratio,
+              lineHeight: box.height
+            }
+          }
+        ]
       })
-    ]
+    })
   })
 }

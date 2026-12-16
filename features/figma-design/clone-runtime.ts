@@ -44,8 +44,28 @@ import {
   cloneAnalysisScopes,
   mergeCloneAnalyses
 } from './clone-analysis-batches'
-import { segmentCloneObjects } from './clone-object-runtime'
+import {
+  segmentCloneObjects,
+  recordRefinedCloneObjects
+} from './clone-object-runtime'
+import { cloneObjectMasksSchema } from './clone-object-segmenter'
+import { prepareCloneSourceSection } from './clone-source-runtime'
 const command = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('prepare-source'),
+    job: z.uuid(),
+    lease: z.uuid(),
+    sectionId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+    revision: z.int().min(1).max(3)
+  }),
+  z.strictObject({
+    action: z.literal('refine-objects'),
+    job: z.uuid(),
+    lease: z.uuid(),
+    sectionId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+    proposalRound: z.int().min(0).max(2),
+    output: cloneObjectMasksSchema
+  }),
   z.strictObject({
     action: z.literal('segment-objects'),
     job: z.uuid(),
@@ -114,7 +134,16 @@ export async function runCloneRuntime(
     store = new CloneStageStore(db, job)
   if (input.action === 'native-result')
     return recordNativeCloneEvidence(db, job, store, input)
+  if (input.action === 'prepare-source')
+    return prepareCloneSourceSection(
+      db,
+      job,
+      store,
+      input.sectionId,
+      input.revision
+    )
   if (
+    input.action === 'font-inventory' ||
     input.action === 'map' ||
     input.action === 'fonts' ||
     input.action === 'font-probes' ||
@@ -154,6 +183,16 @@ export async function runCloneRuntime(
   const section = sections[index]
   if (input.action === 'segment-objects')
     return segmentCloneObjects(db, job, store, section, suffix, input.round)
+  if (input.action === 'refine-objects')
+    return recordRefinedCloneObjects(
+      db,
+      job,
+      store,
+      section,
+      suffix,
+      input.proposalRound,
+      input.output
+    )
   if (input.action === 'assemble-analysis') {
     const scopes = cloneAnalysisScopes(section)
     const batches = await Promise.all(

@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { atomicJson } from './run-stage.mjs'
 import { measureNativeCloneText } from './clone-text-fit.mjs'
+import { readCloneFonts } from './clone-fonts.mjs'
 /** Fixed, lease-bound stages. API checkpoints own model idempotency; local files own native receipts. */
 export async function planMeasuredClone({
   directory,
@@ -11,6 +12,7 @@ export async function planMeasuredClone({
   sections,
   call,
   measureText = measureNativeCloneText,
+  readFonts = readCloneFonts,
   log = () => {}
 }) {
   const folder = join(directory, 'clones', job.id)
@@ -20,6 +22,12 @@ export async function planMeasuredClone({
     await atomicJson(join(folder, name + '.json'), result)
     return result
   }
+  const fonts = await readFonts({ directory, job, binding, sessionId })
+  await stage('font-inventory', {
+    action: 'font-inventory',
+    fileKey: binding.fileKey ?? binding.file_key,
+    fonts
+  })
   let mapped
   for (let round = 0; round <= 3; round++) {
     const result = await stage('map-' + round, { action: 'map', round })
@@ -106,7 +114,18 @@ export async function planMeasuredClone({
       round: copied.round,
       sectionId: section.id
     })
-    designs.push({ ...design, section })
+    if (
+      design.section &&
+      (design.section.id !== section.id ||
+        JSON.stringify(design.section.box) !== JSON.stringify(section.box) ||
+        design.section.measurement.source_digest !==
+          section.measurement.source_digest)
+    )
+      throw Error('clone_design_source_changed')
+    designs.push({
+      ...design,
+      section: { ...section, ...design.section, png: section.png }
+    })
     log({
       stage: 'design',
       section: section.id,

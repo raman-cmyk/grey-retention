@@ -182,13 +182,22 @@ export function buildNativeCloneSectionCode(input: {
           (s) =>
             s.section_index === input.section.index && s.element_id === e.id
         ),
-        spec = input.specs.find(
-          (s) => s.sectionIndex === input.section.index && s.id === e.id
-        ),
-        fit = input.fits.find(
-          (f) => f.sectionIndex === input.section.index && f.id === e.id
-        )
-      if (l.construction === 'TEXT' && (!spec || !fit || !fit.fits))
+        texts = input.specs
+          .filter(
+            (s) =>
+              s.sectionIndex === input.section.index &&
+              (s.ownerId ?? s.id) === e.id
+          )
+          .map((spec) => ({
+            spec,
+            fit: input.fits.find(
+              (f) => f.sectionIndex === spec.sectionIndex && f.id === spec.id
+            )
+          }))
+      if (
+        l.construction === 'TEXT' &&
+        (!texts.length || texts.some((t) => !t.fit?.fits))
+      )
         throw Error('clone_native_text_fit_required')
       const paths = l.shape_ids.map((id) => {
         const p = input.section.measurement.shapes.find((p) => p.id === id)!
@@ -231,8 +240,7 @@ export function buildNativeCloneSectionCode(input: {
         sourceIds: e.memberIds,
         paintOrder: e.paintOrder,
         paths,
-        spec,
-        fit,
+        texts,
         colour,
         radius: source.corner_radius ?? 0,
         assetNode: slot?.asset_url ? input.assetNodes[slot.asset_url] : null,
@@ -241,15 +249,46 @@ export function buildNativeCloneSectionCode(input: {
       }
     })
     .sort((a, b) => a.paintOrder - b.paintOrder)
-  const operations = layers.flatMap((l) =>
-    l.construction === 'MEASURED_PATHS'
-      ? l.paths.map((p, i) => ({
+  type Operation = (typeof layers)[number] & {
+    spec?: NativeTextSpec
+    fit?: NativeInkFit
+    owner_id: string
+    partIndex: number
+    partCount: number
+  }
+  const operations = layers.flatMap<Operation>((l) =>
+    l.construction === 'TEXT'
+      ? l.texts.map((t) => ({
           ...l,
-          paths: [p],
-          partIndex: i,
-          partCount: l.paths.length
+          element_id: t.spec.id,
+          owner_id: l.element_id,
+          spec: t.spec,
+          fit: t.fit!,
+          box: t.spec.box,
+          partIndex: 0,
+          partCount: 1,
+          paths: l.paths
         }))
-      : [{ ...l, partIndex: 0, partCount: 1 }]
+      : l.construction === 'MEASURED_PATHS'
+        ? l.paths.map((p, i) => ({
+            ...l,
+            spec: undefined,
+            fit: undefined,
+            owner_id: l.element_id,
+            paths: [p],
+            partIndex: i,
+            partCount: l.paths.length
+          }))
+        : [
+            {
+              ...l,
+              spec: undefined,
+              fit: undefined,
+              owner_id: l.element_id,
+              partIndex: 0,
+              partCount: 1
+            }
+          ]
   )
   const background = mappedColour(input.backgroundReference)
   if (!background) throw Error('clone_native_unmapped_section_background')
@@ -285,7 +324,7 @@ else if(l.construction==='IMAGE'){const source=await figma.getNodeByIdAsync(l.as
 else if(l.construction==='MEASURED_PATHS'){if(l.partIndex===0){n=figma.createFrame();section.appendChild(n);n.resize(l.box.width,l.box.height);n.x=l.box.x;n.y=l.box.y;n.fills=[];n.clipsContent=false;}else{n=section.children.find(c=>c.getSharedPluginData('gros','elementId')===l.element_id);if(!n||n.type!=='FRAME'||Number(n.getSharedPluginData('gros','clonePathNext'))!==l.partIndex)throw Error('clone_path_batch_changed');}const members=[];for(const p of l.paths){const svg=figma.createNodeFromSvg('<svg xmlns="http://www.w3.org/2000/svg" width="'+d.width+'" height="'+d.height+'" viewBox="0 0 '+d.width+' '+d.height+'"><path d="'+p.path+'" fill="'+p.colour+'"/></svg>');section.appendChild(svg);svg.x=0;svg.y=0;const parts=svg.findAllWithCriteria({types:['VECTOR']});for(const part of parts){const at=part.absoluteTransform;section.appendChild(part);part.x=at[0][2]-section.absoluteTransform[0][2];part.y=at[1][2]-section.absoluteTransform[1][2];if(p.gradient){const a=p.gradient.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);part.fills=[{type:'GRADIENT_LINEAR',gradientTransform:[[c,s,.5-.5*c-.5*s],[-s,c,.5+.5*s-.5*c]],gradientStops:p.gradient.stops.map(stop=>({position:stop.position,color:{...rgb(stop.colour),a:1}}))}];}members.push(part);}svg.remove();}if(!members.length)throw Error('clone_empty_vector');for(const part of members){const at=part.absoluteTransform;n.appendChild(part);part.x=at[0][2]-n.absoluteTransform[0][2];part.y=at[1][2]-n.absoluteTransform[1][2];createdNodeIds.push(part.id);}n.setSharedPluginData('gros','clonePathNext',String(l.partIndex+1));}
 else if(l.construction==='RECTANGLE'||l.construction==='ELLIPSE'){n=l.construction==='ELLIPSE'?figma.createEllipse():figma.createRectangle();section.appendChild(n);n.resize(l.box.width,l.box.height);n.fills=[{type:'SOLID',color:rgb(l.colour)}];if(l.construction==='RECTANGLE')n.cornerRadius=Math.min(l.radius,l.box.width/2,l.box.height/2);n.x=l.box.x;n.y=l.box.y;n.rotation=-l.rotation;}
 else{n=figma.createFrame();section.appendChild(n);n.resize(l.box.width,l.box.height);n.x=l.box.x;n.y=l.box.y;n.fills=[];n.setSharedPluginData('gros','flag',l.construction==='ICON'?'Icon construction pending': 'Missing measured content');}
-n.name=l.element_id+' / '+l.role;if(l.partIndex===0)createdNodeIds.push(n.id);n.setSharedPluginData('gros','elementId',l.element_id);n.setSharedPluginData('gros','sourceIds',JSON.stringify(l.sourceIds));n.setSharedPluginData('gros','role',l.role);n.setSharedPluginData('gros','link',l.link||'');n.setSharedPluginData('gros','alt',l.alt);n.setSharedPluginData('gros','sourceBox',JSON.stringify(l.box));n.setSharedPluginData('gros','rotation',String(l.rotation));if(l.link&&n.type==='TEXT')n.setRangeHyperlink(0,n.characters.length,{type:'URL',value:l.link});if(l.partIndex===l.partCount-1)nodes.push({id:n.id,elementId:l.element_id,type:n.type,box:{x:n.x,y:n.y,width:n.width,height:n.height},rotation:-n.rotation,flag:n.getSharedPluginData('gros','flag')});}
+n.name=l.element_id+' / '+l.role;if(l.partIndex===0)createdNodeIds.push(n.id);n.setSharedPluginData('gros','elementId',l.element_id);n.setSharedPluginData('gros','logicalElementId',l.owner_id);n.setSharedPluginData('gros','sourceIds',JSON.stringify(l.sourceIds));n.setSharedPluginData('gros','role',l.role);n.setSharedPluginData('gros','link',l.link||'');n.setSharedPluginData('gros','alt',l.alt);n.setSharedPluginData('gros','sourceBox',JSON.stringify(l.box));n.setSharedPluginData('gros','rotation',String(l.rotation));if(l.link&&n.type==='TEXT')n.setRangeHyperlink(0,n.characters.length,{type:'URL',value:l.link});if(l.partIndex===l.partCount-1)nodes.push({id:n.id,elementId:l.element_id,type:n.type,box:{x:n.x,y:n.y,width:n.width,height:n.height},rotation:-n.rotation,flag:n.getSharedPluginData('gros','flag')});}
 const next=d.offset+d.layers.length;section.setSharedPluginData('gros','cloneNext',String(next));if(next===d.total)section.setSharedPluginData('gros','cloneBuild',d.digest);return {sectionIndex:d.sectionIndex,sectionId:section.id,digest:d.digest,next,total:d.total,nodes,createdNodeIds};`
   if (code.length > 50000 || Buffer.byteLength(code) > 85000)
     throw Error('clone_native_section_requires_path_batches')

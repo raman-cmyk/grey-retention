@@ -1,3 +1,7 @@
+import {
+  availableCloneFont,
+  type CloneFontInventory
+} from './clone-font-inventory'
 import type { CanonicalCloneElement } from './clone-canonical'
 import type { MeasuredMapping, MeasuredCopy } from './clone-plan-schema'
 import type { BrandArchive } from './archive'
@@ -39,6 +43,7 @@ export function checkMeasuredMapping(input: {
   workspace: BrandWorkspace
   facts: CloneGateFacts
   socialUrls: string[]
+  availableFonts?: CloneFontInventory
   assetMetadata: Record<string, Record<string, unknown>>
 }) {
   const { mapping: m, elements, sections, archive, workspace, facts } = input,
@@ -250,6 +255,23 @@ export function checkMeasuredMapping(input: {
             e.sectionIndex,
             [e.id],
             'Mapped font is not a saved brand family'
+          )
+        else if (
+          input.availableFonts &&
+          !availableCloneFont(
+            {
+              family: fonts[0].brand_font,
+              weight: fonts[0].weight,
+              italic: fonts[0].italic
+            },
+            input.availableFonts
+          )
+        )
+          fail(
+            'G6',
+            e.sectionIndex,
+            [e.id],
+            'Mapped font weight or italic style is unavailable in the brand Figma file'
           )
         else if (fonts[0].italic !== run.italic && !fonts[0].fallback_note)
           fail(

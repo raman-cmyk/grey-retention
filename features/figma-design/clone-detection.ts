@@ -46,7 +46,14 @@ export const detectedElementSchema = z.strictObject({
   measured: z.literal(true),
   provenance: z.enum(['ocr', 'colour-region', 'foreground-component']),
   shape_id: z.string().nullable(),
-  member_ids: z.array(z.string()).optional()
+  member_ids: z.array(z.string()).optional(),
+  price_parts: z
+    .strictObject({ main: cloneBoxSchema, cents: cloneBoxSchema })
+    .optional(),
+  text_geometry_verified: z.literal(true).optional(),
+  physical_owners: z.array(z.string()).max(30).optional(),
+  split_from: z.string().max(120).optional(),
+  recovery_of: z.string().max(120).optional()
 })
 export type DetectedCloneElement = z.infer<typeof detectedElementSchema>
 export const tracedShapeSchema = z.strictObject({

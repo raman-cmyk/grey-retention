@@ -1,6 +1,8 @@
 import sharp from 'sharp'
+import type { z } from 'zod'
 import { cloneObjectMasksSchema } from './clone-object-segmenter'
 import { imageDigest, type CloneBox } from './clone-quality'
+import { cloneRasterEdges } from './clone-raster-edges'
 export type CloneMeasuredObject = {
   id: string
   label: string
@@ -13,14 +15,38 @@ export type CloneMeasuredObject = {
   edgeMatch: number
   mask: Buffer
 }
+/** A clean body outline cannot stand in for a whole pump bottle. This plausibility guard only rejects pixel masks; it never certifies model boxes. */
+export function cloneObjectCompleteness(
+  proposal: z.infer<typeof cloneObjectMasksSchema>,
+  objects: Pick<CloneMeasuredObject, 'id' | 'box'>[],
+  width: number,
+  height: number
+) {
+  return proposal.objects.flatMap((p, i) => {
+    const o = objects.find((o) => o.id === 'object-' + i)
+    if (!o) return ['Object ' + (i + 1) + ': no verified subject']
+    const [y, x, b, r] = p.box_2d,
+      box = o.box
+    return box.x - (x * width) / 1000 >
+      Math.max(8, ((r - x) * width) / 10000) ||
+      box.y - (y * height) / 1000 > Math.max(8, ((b - y) * height) / 10000) ||
+      (r * width) / 1000 - box.x - box.width >
+        Math.max(8, ((r - x) * width) / 10000) ||
+      (b * height) / 1000 - box.y - box.height >
+        Math.max(8, ((b - y) * height) / 10000)
+      ? ['Object ' + (i + 1) + ': incomplete package extent']
+      : []
+  })
+}
 /** Decode proposed masks, then measure actual mask pixels and independently check their edges in the original crop. */
 export async function measureCloneObjectMasks(source: Buffer, raw: unknown) {
   const proposed = cloneObjectMasksSchema.parse(raw),
-    { data: rgb, info } = await sharp(source, { limitInputPixels: 8000000 })
+    { info } = await sharp(source, { limitInputPixels: 8000000 })
       .flatten({ background: '#ffffff' })
       .removeAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true }),
+    actualEdges = await cloneRasterEdges(source),
     objects: CloneMeasuredObject[] = [],
     problems = [...proposed.unresolved]
   for (const [index, item] of proposed.objects.entries()) {
@@ -44,32 +70,48 @@ export async function measureCloneObjectMasks(source: Buffer, raw: unknown) {
       fail('invalid proposed mask extent')
       continue
     }
+    let polygon = Array.isArray(item.mask) ? item.mask : null
+    if (polygon) {
+      const within = (points: number[][]) =>
+          points.every(
+            ([x, y]) => x >= nx - 1 && x <= nr + 1 && y >= ny - 1 && y <= nb + 1
+          ),
+        transposed = polygon.map(([x, y]) => [y, x])
+      // Some provider answers use the box's [y,x] convention for polygon points.
+      // Normalize only when one convention fits the declared extent; real edges still certify it below.
+      if (!within(polygon) && within(transposed)) polygon = transposed
+      else if (!within(polygon)) {
+        fail('polygon does not fit its proposed extent')
+        continue
+      }
+    }
     let decoded: Buffer
     try {
-      const bytes = Array.isArray(item.mask)
-        ? await sharp(
-            Buffer.from(
-              '<svg xmlns="http://www.w3.org/2000/svg" width="' +
-                info.width +
-                '" height="' +
-                info.height +
-                '"><rect width="100%" height="100%" fill="black"/><polygon fill="white" points="' +
-                item.mask
-                  .map(
-                    ([x, y]) =>
-                      (x * info.width) / 1000 + ',' + (y * info.height) / 1000
-                  )
-                  .join(' ') +
-                '"/></svg>'
+      const bytes =
+        polygon !== null
+          ? await sharp(
+              Buffer.from(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+                  info.width +
+                  '" height="' +
+                  info.height +
+                  '"><rect width="100%" height="100%" fill="black"/><polygon fill="white" points="' +
+                  polygon
+                    .map(
+                      ([x, y]) =>
+                        (x * info.width) / 1000 + ',' + (y * info.height) / 1000
+                    )
+                    .join(' ') +
+                  '"/></svg>'
+              )
             )
-          )
-            .extract({ left, top, width: w, height: h })
-            .png()
-            .toBuffer()
-        : Buffer.from(
-            item.mask.replace(/^data:image\/png;base64,/, ''),
-            'base64'
-          )
+              .extract({ left, top, width: w, height: h })
+              .png()
+              .toBuffer()
+          : Buffer.from(
+              (item.mask as string).replace(/^data:image\/png;base64,/, ''),
+              'base64'
+            )
       const image = sharp(bytes, { limitInputPixels: 8000000 }),
         meta = await image.metadata()
       if (meta.format !== 'png' || (meta.pages ?? 1) !== 1) throw Error('bad')
@@ -131,16 +173,10 @@ export async function measureCloneObjectMasks(source: Buffer, raw: unknown) {
         for (let dx = -4; dx <= 4; dx++) {
           const xx = x + dx,
             yy = y + dy
+          if (dx * dx + dy * dy > 16) continue
           if (xx < 1 || yy < 1 || xx >= info.width - 1 || yy >= info.height - 1)
             continue
-          const q = yy * info.width + xx
-          if (
-            [q - 1, q + 1, q - info.width, q + info.width].some((n) =>
-              [0, 1, 2].some(
-                (c) => Math.abs(rgb[q * 3 + c] - rgb[n * 3 + c]) > 12
-              )
-            )
-          ) {
+          if (actualEdges.edges[yy * info.width + xx]) {
             found = true
             break
           }
@@ -150,7 +186,9 @@ export async function measureCloneObjectMasks(source: Buffer, raw: unknown) {
     const edgeMatch = boundary ? matched / boundary : 0
     if (edgeMatch < 0.95) {
       fail(
-        'fewer than 95% of mask boundaries match actual source edges within 4px'
+        'fewer than 95% of mask boundaries match actual source edges within 4px (' +
+          Math.round(edgeMatch * 10000) / 100 +
+          '%)'
       )
       continue
     }

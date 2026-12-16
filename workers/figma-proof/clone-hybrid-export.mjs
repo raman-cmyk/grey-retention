@@ -154,6 +154,7 @@ export async function exportMeasuredClone({
             size: r.size,
             weight: weight(r.style),
             italic: /italic|oblique/i.test(r.style),
+            decoration: r.decoration ?? 'none',
             colour: r.colour,
             lineHeight: r.lineHeight,
             letterSpacing: r.letterSpacing

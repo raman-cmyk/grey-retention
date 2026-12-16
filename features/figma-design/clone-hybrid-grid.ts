@@ -19,6 +19,7 @@ export const hybridTextSchema = z.strictObject({
         size: z.number().positive().max(200),
         weight: z.int().min(100).max(900),
         italic: z.boolean(),
+        decoration: z.enum(['none', 'line-through']).optional(),
         colour: hex,
         lineHeight: z.number().positive().max(400),
         letterSpacing: z.number().min(-10).max(50)
@@ -200,7 +201,7 @@ export function hybridGridHtml(
   slices: Record<string, string>
 ) {
   const css = (r: HybridText['runs'][number]) =>
-    `font-family:${escape("'" + r.family.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'")},Arial,sans-serif;font-size:${r.size}px;font-weight:${r.weight};font-style:${r.italic ? 'italic' : 'normal'};color:${r.colour};line-height:${r.lineHeight}px;letter-spacing:${r.letterSpacing}px`
+    `font-family:${escape("'" + r.family.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'")},Arial,sans-serif;font-size:${r.size}px;font-weight:${r.weight};font-style:${r.italic ? 'italic' : 'normal'};text-decoration:${r.decoration ?? 'none'};color:${r.colour};line-height:${r.lineHeight}px;letter-spacing:${r.letterSpacing}px`
   const rowHtml = grid.ys
     .slice(0, -1)
     .map((y, row) => {

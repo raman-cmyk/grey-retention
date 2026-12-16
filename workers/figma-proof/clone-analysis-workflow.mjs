@@ -36,7 +36,9 @@ export async function analyseMeasuredClone({
           source: Buffer.from(job.request.referenceImage.base64, 'base64'),
           blueprint: job.request.swap.source
         },
-        { ocr: (id, png) => detector.measureDetailed(id, png) }
+        {
+          ocr: (id, png, options) => detector.measureDetailed(id, png, options)
+        }
       )
       if (!measured.geometryCertified)
         throw Error('clone_source_requires_canonical_refresh')
@@ -152,7 +154,8 @@ export async function analyseMeasuredClone({
               measurement: section.measurement,
               missed: misses,
               revision: state.revision + 1,
-              ocr: (id, png) => detector.measureDetailed(id, png)
+              ocr: (id, png, options) =>
+                detector.measureDetailed(id, png, options)
             })
           : section.measurement
         if (JSON.stringify(measurement) !== JSON.stringify(section.measurement))
