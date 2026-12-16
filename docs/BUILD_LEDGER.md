@@ -1,5 +1,13 @@
 # Grey Retention MVP — Build Ledger
 
+## Audience connection and sync status
+
+| Task           | Owner | Status | Scope                                                                                                     |
+| -------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------- |
+| AUD-STATUS-001 | Codex | review | Separate live connection, audience sync and sample states; recover planner audiences through read access. |
+
+Global decisions (AUD-STATUS-001): `KLAVIYO_MODE` and the persisted workspace connection govern audience reads independently of the global sample adapter and draft-writing switch. Generic read errors do not prove expired credentials. Setup source preparation accepts an optional lazy worker-client factory, supplied after owner authorization for the session tenant. No connection, write-lock, model or provider-account change is part of this repair.
+
 ## Campaign setup backend
 
 | Task               | Owner | Status | Scope                                                                                                                                     |
@@ -6629,3 +6637,12 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Verification run: 247 campaign workspace tests passed; five prompt inventory checks passed; TypeScript and changed-file ESLint passed. Production compilation passed; final build and hosted checks pending.
 - Known issues: a missing real Engaged 90 Days segment remains a visible setup prerequisite; no synthetic audience ID is used. Chat produces revised editable work through the existing GROS workflow; Back to original returns to the untouched reference setup. No live paid generation was used for verification.
 - Next consumer: hosted CI and production UI verification.
+
+### 2026-12-16 — AUD-STATUS-001 — Separate connection readiness from audience sync
+
+- Status: review. Branch/worktree: `codex/audience-sync-status-20261216`, isolated linked checkout. Owner requested diagnosis and repair of sample/reconnect prompts on a connected account and the planner's missing engaged audience.
+- Changed contracts: optional lazy worker-client factory on setup source preparation, supplied only after owner authorization for the session tenant. Live audience reads use their dedicated reading switch and persisted connection; generic sync errors offer retry. Segment identities are read ahead of slower history details, and cached segment completeness is verified separately from campaign-recipient completeness.
+- Migrations: none. No dependency, prompt, model or provider-setting change. Production diagnosis was read-only; no reconnect, provider mutation, paid call or deployment occurred.
+- Verification: 7,608 passing tests in the full attempt; its five missing-worker-dependency suites passed after installing their existing lockfile dependencies in the final 892-test focused run. TypeScript, production webpack build and changed-file ESLint/formatting passed. Forty-three full-suite and eight focused tests remain environment-gated. Live SQL confirmed the sync records and worker-only credential-read grants.
+- Known issues: production has not received this repair; the first recovered live sync and authenticated provider acceptance remain release checks.
+- Next consumer: release review; see [AUD-STATUS-001](handoffs/AUD-STATUS-001.md).

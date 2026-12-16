@@ -59,6 +59,25 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 describe('saved campaign setup journey', () => {
+  it('offers a sync check without claiming that a missing audience needs a connection', async () => {
+    call.mockResolvedValueOnce({
+      options: { timezone: 'UTC', products: [], audiences: [], offers: [] }
+    })
+    render(
+      <CampaignSetupPanel
+        opening={{ mode: 'single', date: '2027-02-01' }}
+        today="2026-12-15"
+        references={[]}
+        onDone={vi.fn()}
+      />
+    )
+    const link = await screen.findByRole('link', {
+      name: 'Check audience sync'
+    })
+    expect(link).toHaveAttribute('href', '/audiences?tab=segments')
+    expect(screen.queryByText('Engaged 90 days is unavailable.')).toBeNull()
+    expect(screen.queryByRole('link', { name: /connect/i })).toBeNull()
+  })
   it('restores choices, saves a revision before preview, and requires a separate build click', async () => {
     render(
       <CampaignSetupPanel

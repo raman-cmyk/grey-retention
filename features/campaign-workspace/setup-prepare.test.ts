@@ -22,8 +22,8 @@ vi.mock('@/features/email-replica/campaign-checks', () => ({
   campaignAudiences: m.audiences,
   safeEngagedName: (name: string) => /engaged.*(?:90|180)/i.test(name)
 }))
-vi.mock('@/features/klaviyo-push/live', () => ({
-  liveSource: () => ({ client: m.client })
+vi.mock('@/features/connections/klaviyo-reader', () => ({
+  klaviyoReader: m.client
 }))
 vi.mock('@/lib/providers/klaviyo/history', () => ({ readAudiences: m.fresh }))
 vi.mock('@/features/onboarding/history/read', () => ({
@@ -192,9 +192,11 @@ describe('setup audience cache recovery', () => {
         { id: 'suppressed', name: 'Engaged 180 days', active: true }
       ]
     })
-    expect(await setupAudiences(db, 'tenant')).toEqual([
+    const worker = {} as SetupDb
+    expect(await setupAudiences(db, 'tenant', () => worker)).toEqual([
       { id: 'real90', label: 'Engaged 90 days' }
     ])
+    expect(m.client).toHaveBeenCalledWith(worker, 'tenant')
   })
   it('does not trust partial reads or invent a default after a provider failure', async () => {
     m.audiences.mockResolvedValue([])
@@ -204,8 +206,14 @@ describe('setup audience cache recovery', () => {
       skipped: 0,
       records: [{ id: 'partial', name: 'Engaged 90 days', active: true }]
     })
-    expect(await setupAudiences(db, 'tenant')).toEqual([])
+    expect(await setupAudiences(db, 'tenant', () => db)).toEqual([])
     m.fresh.mockRejectedValue(new Error('unavailable'))
-    expect(await setupAudiences(db, 'tenant')).toEqual([])
+    expect(await setupAudiences(db, 'tenant', () => db)).toEqual([])
+  })
+
+  it('never tries the member client for credentials when the worker is unavailable', async () => {
+    m.audiences.mockResolvedValue([])
+    expect(await setupAudiences(db, 'tenant', () => null)).toEqual([])
+    expect(m.client).not.toHaveBeenCalled()
   })
 })

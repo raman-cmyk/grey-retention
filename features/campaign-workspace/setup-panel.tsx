@@ -463,7 +463,7 @@ export function CampaignSetupPanel({
                       value={input.audience}
                       onChange={(e) => change({ audience: e.target.value })}
                     >
-                      <option value="">Engaged 90 days · sync required</option>
+                      <option value="">Choose an engaged audience</option>
                       {options.audiences.map((audience) => (
                         <option key={audience.id} value={audience.id}>
                           {audience.label}
@@ -499,11 +499,9 @@ export function CampaignSetupPanel({
                 </div>
                 {hasEmail && !options.audiences.length ? (
                   <p role="alert">
-                    Engaged 90 days is unavailable.{' '}
-                    <a href="/audiences?tab=segments">
-                      Sync your Klaviyo audiences
-                    </a>{' '}
-                    to use it.
+                    No verified engaged audience is available yet.{' '}
+                    <a href="/audiences?tab=segments">Check audience sync</a>{' '}
+                    before continuing.
                   </p>
                 ) : null}
                 {ambiguous ? (

@@ -4,7 +4,6 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { readCustomerInsightsSoon } from '@/features/audiences/insights-live'
 import { audiencesReadModel } from '@/features/audiences/read-model'
 import { AudiencesScreen, audienceTab } from '@/features/audiences/screen'
-import { getServerEnvironment } from '@/lib/env/server'
 import { createServiceClient } from '@/lib/supabase/service'
 
 export const metadata: Metadata = { title: 'Audiences' }
@@ -26,11 +25,16 @@ export default async function AudiencesPage({
   const openCleanup = tab === 'segments' && params.view === 'cleanup'
   // The page shows the newest stored read; a newer one (at most every 12
   // hours, GET only, this workspace only) is read after the page is sent.
-  if (getServerEnvironment().ADAPTER_MODE === 'real')
+  const view = await audiencesReadModel(context)
+  if (
+    view.state === 'reading' ||
+    (view.state === 'ready' && !view.sample) ||
+    (view.state === 'unavailable' && view.retry)
+  )
     readCustomerInsightsSoon(createServiceClient(), context.tenantId)
   return (
     <AudiencesScreen
-      view={await audiencesReadModel(context)}
+      view={view}
       owner={context.tenantRole === 'owner'}
       tab={tab}
       openCleanup={openCleanup}

@@ -2,7 +2,7 @@ import { localTimeCandidates } from '@/lib/local-time'
 import 'server-only'
 import { ownStoreSource } from '@/features/onboarding/store-source'
 import { SupabaseOfferSource } from '@/features/offers/source'
-import { liveSource } from '@/features/klaviyo-push/live'
+import { klaviyoReader } from '@/features/connections/klaviyo-reader'
 import { readAudiences } from '@/lib/providers/klaviyo/history'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import {
@@ -18,11 +18,19 @@ import {
 import type { SetupDb } from './setup-store'
 
 /** Recover missing cached segments with a bounded read; never create or invent a segment. */
-export async function setupAudiences(db: SetupDb, tenant: string) {
+export async function setupAudiences(
+  db: SetupDb,
+  tenant: string,
+  service?: () => SetupDb | null
+) {
   const cached = await campaignAudiences(db, tenant)
   if (cached.some((a) => /(?:^|[^0-9])90(?![0-9])/.test(a.label))) return cached
   try {
-    const client = await liveSource(db).client(tenant)
+    // The member client cannot decrypt provider credentials. The caller
+    // supplies worker access only after authenticating the workspace owner.
+    const worker = service?.()
+    if (!worker) return cached
+    const client = await klaviyoReader(worker, tenant)
     if (!client) return cached
     const deadline = Date.now() + 8000
     const [fresh, saved] = await Promise.all([
@@ -41,11 +49,15 @@ export async function setupAudiences(db: SetupDb, tenant: string) {
     return cached
   }
 }
-export async function setupOptions(db: SetupDb, tenant: string) {
+export async function setupOptions(
+  db: SetupDb,
+  tenant: string,
+  service?: () => SetupDb | null
+) {
   const [store, offers, audiences] = await Promise.all([
     ownStoreSource(db).read(tenant),
     new SupabaseOfferSource(db).managed(tenant),
-    setupAudiences(db, tenant)
+    setupAudiences(db, tenant, service)
   ]).catch(() => {
     throw new Error(
       'Your brand sources could not be read. Refresh and try again.'
@@ -82,12 +94,13 @@ export async function prepareSetup(
   tenant: string,
   timezone: string,
   input: SetupInput,
-  now = Date.now()
+  now = Date.now(),
+  service?: () => SetupDb | null
 ): Promise<SetupPreview> {
   if (input.brief.length < 2) throw new Error('Add a brief before reviewing.')
   if (input.mode === 'steal' && !input.reference)
     throw new Error('Choose a reference design before reviewing.')
-  const options = await setupOptions(db, tenant)
+  const options = await setupOptions(db, tenant, service)
   if (options.timezone !== timezone)
     throw new Error(
       'Your brand timezone changed. Reopen the setup and review its dates.'
