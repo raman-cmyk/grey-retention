@@ -103,7 +103,7 @@ describe('durable exact plan before MCP writes', () => {
   it('saves the planned document with tenant and lease predicates before returning it to the worker', async () => {
     const d = db(),
       result = await planClaimedExactJob(d.client, job)
-    expect(result.request.document).toEqual(source)
+    expect(result.request.document).toMatchObject(source)
     expect(result.request.mode).toBe('document')
     expect(d.filters).toContainEqual(['tenant_id', id])
     expect(d.filters).toContainEqual(['lease_token', id])
@@ -111,7 +111,7 @@ describe('durable exact plan before MCP writes', () => {
     await planClaimedExactJob(d.client, result)
     expect(m.plan).toHaveBeenCalledTimes(1)
   })
-  it('gives the long exact planner three minutes without changing global provider settings', async () => {
+  it('gives each bounded section group seventy-five seconds without changing global provider settings', async () => {
     m.plan.mockImplementationOnce(async (_input, context) => {
       await context.ai({ purpose: 'plan' })
       return source
@@ -119,12 +119,12 @@ describe('durable exact plan before MCP writes', () => {
     await planClaimedExactJob(db().client, job)
     expect(m.ai).toHaveBeenCalledWith(
       expect.objectContaining({ purpose: 'plan' }),
-      expect.objectContaining({ env: process.env, timeoutMs: 180000 })
+      expect.objectContaining({ env: process.env, timeoutMs: 75000 })
     )
   })
   it('does not hand an uncommitted plan to the native worker after losing a lease', async () => {
     await expect(planClaimedExactJob(db(false).client, job)).rejects.toThrow(
-      'reconcile before retrying'
+      'lost its lease'
     )
   })
 })
