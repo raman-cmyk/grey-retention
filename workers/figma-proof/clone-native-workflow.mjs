@@ -13,6 +13,12 @@ import {
   cloneNativeReadbackSchema
 } from '../../features/figma-design/clone-native-readback.ts'
 import { inlineAssets } from './inline-assets.mjs'
+import { cloneAssetMetadata } from '../../features/figma-design/clone-asset-metadata.ts'
+import { measureCloneObjectMasks } from '../../features/figma-design/clone-object-masks.ts'
+import {
+  orientedCloneSubject,
+  placeCloneImage
+} from '../../features/figma-design/clone-image-placement.ts'
 import { syncAssets } from './asset-cache.mjs'
 /** Each completed native write is checkpointed before advancing; uncertain writes stop. */
 export async function buildMeasuredClone({
@@ -21,6 +27,7 @@ export async function buildMeasuredClone({
   planned,
   binding,
   sessionId,
+  objectMasks = {},
   perform = runStage,
   log = () => {}
 }) {
@@ -106,6 +113,7 @@ export async function buildMeasuredClone({
     sessionId,
     urls,
     allowedHosts: job.request.assetHosts,
+    inspect: cloneAssetMetadata,
     perform
   })
   const assetNodes = Object.fromEntries(
@@ -125,7 +133,51 @@ export async function buildMeasuredClone({
       (s) => s.index === design.section.index
     )?.id
     if (!sectionNodeId) throw Error('clone_section_assembly_missing')
+    const imagePlacements = {}
+    const products = design.elements.filter((e) => e.role === 'product_cutout')
+    if (products.length) {
+      const measured = await measureCloneObjectMasks(
+        design.section.png,
+        objectMasks[design.section.id]
+      )
+      if (
+        measured.problems.length ||
+        measured.objects.length !== products.length
+      )
+        throw Error('clone_native_unverified_product_masks')
+      for (const e of products) {
+        const object = measured.objects.find(
+          (o) => design.section.id + ':' + o.id === e.id
+        )
+        if (
+          !object ||
+          JSON.stringify(object.box) !== JSON.stringify(e.box) ||
+          object.rotation !== e.rotation
+        )
+          throw Error('clone_native_product_source_changed')
+        const slot = planned.mapping.slots.find(
+          (s) =>
+            s.section_index === design.section.index && s.element_id === e.id
+        )
+        const asset = assets.images[slot?.asset_url]?.metadata
+        if (
+          !asset ||
+          asset.sourceDigest !== assets.images[slot?.asset_url]?.sourceDigest
+        )
+          throw Error('clone_native_product_alpha_missing')
+        imagePlacements[e.id] = placeCloneImage(
+          orientedCloneSubject(
+            object.mask,
+            design.section.measurement.width,
+            design.section.measurement.height,
+            object.rotation
+          ),
+          asset
+        )
+      }
+    }
     const input = {
+      imagePlacements,
       tenantId: job.tenant_id,
       jobId: job.id,
       pageId,
@@ -221,6 +273,7 @@ export async function buildMeasuredClone({
     assembly,
     sections,
     evidence,
+    assetReceipts: assets.images,
     url:
       'https://www.figma.com/design/' +
       fileKey +

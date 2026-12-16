@@ -78,7 +78,8 @@ export async function syncAssets({
   perform = runStage,
   allowMissing = false,
   prepared = {},
-  fetcher = fetch
+  fetcher = fetch,
+  inspect
 }) {
   await mkdir(folder, { recursive: true, mode: 0o700 })
   const path = join(folder, 'assets.json')
@@ -175,6 +176,7 @@ export async function syncAssets({
       cache.images[batch[i]] = {
         nodeId: result.placedOnNodeId,
         imageHash: result.imageHash,
+        ...(inspect ? { metadata: await inspect(imageData[i].bytes) } : {}),
         sourceDigest: createHash('sha256')
           .update(imageData[i].bytes)
           .digest('hex')

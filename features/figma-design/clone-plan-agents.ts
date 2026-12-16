@@ -18,7 +18,7 @@ export const measuredSlotMapper: AgentDefinition<
   MeasuredMapping
 > = {
   name: 'figma-clone-measured-slot-mapper',
-  version: '2026-12-17.1',
+  version: '2026-12-17.2',
   purpose: 'plan',
   usesBrandBook: true,
   instructions: slotMapperInstructions,
@@ -33,7 +33,7 @@ export const measuredSlotMapper: AgentDefinition<
   output: measuredMappingSchema,
   maxOutputTokens: 8000,
   temperature: 0,
-  reasoningEffort: 'medium'
+  reasoningEffort: 'low'
 }
 export const measuredCopyFitter: AgentDefinition<ClonePlanInput, MeasuredCopy> =
   {

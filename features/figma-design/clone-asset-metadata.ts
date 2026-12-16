@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { orientedCloneSubject } from './clone-image-placement'
 import { imageDigest } from './clone-quality'
 export async function cloneAssetMetadata(bytes: Buffer) {
   const image = sharp(bytes, { limitInputPixels: 40000000 }),
@@ -36,9 +37,42 @@ export async function cloneAssetMetadata(bytes: Buffer) {
         bottom = Math.max(bottom, y)
       }
     }
-  const pixels = info.width * info.height
+  const pixels = info.width * info.height,
+    mask = new Uint8Array(pixels)
+  let xx = 0,
+    yy = 0,
+    xy = 0
+  if (solid)
+    for (let y = 0; y < info.height; y++)
+      for (let x = 0; x < info.width; x++)
+        if (data[(y * info.width + x) * 4 + 3] >= 128) {
+          const p = y * info.width + x,
+            dx = x - sumX / solid,
+            dy = y - sumY / solid
+          mask[p] = 1
+          xx += dx * dx
+          yy += dy * dy
+          xy += dx * dy
+        }
+  const axis = (Math.atan2(2 * xy, xx - yy) * 90) / Math.PI,
+    rotation =
+      right - left > (bottom - top) * 1.2
+        ? axis
+        : axis >= 0
+          ? axis - 90
+          : axis + 90
+  const subjectOrientation = solid
+    ? orientedCloneSubject(mask, info.width, info.height, rotation)
+    : null
+  if (subjectOrientation) {
+    subjectOrientation.width *= meta.width / info.width
+    subjectOrientation.height *= meta.height / info.height
+    subjectOrientation.centre.x *= meta.width / info.width
+    subjectOrientation.centre.y *= meta.height / info.height
+  }
   return {
     sourceDigest: imageDigest(bytes),
+    subjectOrientation,
     width: meta.width,
     height: meta.height,
     aspectRatio: meta.width / meta.height,

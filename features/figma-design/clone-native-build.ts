@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { cloneImagePlacementSchema } from './clone-image-placement'
 import type { CanonicalCloneElement } from './clone-canonical'
 import type { MeasuredReferenceSection } from './clone-measure-reference'
 import type { MeasuredMapping } from './clone-plan-schema'
@@ -149,6 +150,7 @@ export function buildNativeCloneSectionCode(input: {
   specs: NativeTextSpec[]
   fits: NativeInkFit[]
   assetNodes: Record<string, string>
+  imagePlacements?: Record<string, z.infer<typeof cloneImagePlacementSchema>>
   allowedLinks: string[]
   backgroundReference: string
   offset?: number
@@ -246,7 +248,10 @@ export function buildNativeCloneSectionCode(input: {
         radius: source.corner_radius ?? 0,
         assetNode: slot?.asset_url ? input.assetNodes[slot.asset_url] : null,
         assetUrl: slot?.asset_url ?? null,
-        imageFit: slot?.fit ?? 'FIT'
+        imageFit: slot?.fit ?? 'FIT',
+        imagePlacement: input.imagePlacements?.[e.id]
+          ? cloneImagePlacementSchema.parse(input.imagePlacements[e.id])
+          : null
       }
     })
     .sort((a, b) => a.paintOrder - b.paintOrder)
@@ -327,7 +332,7 @@ export function buildNativeCloneSectionCode(input: {
 const createdNodeIds=[],nodes=[];for(const l of d.layers)if(l.spec)for(const r of l.spec.runs)await figma.loadFontAsync(fontFor(r.font));section.fills=[{type:'SOLID',color:rgb(d.background)}];
 for(const l of d.layers){let n;
 if(l.construction==='TEXT'){n=await richText(section,l.spec);n.x=l.textPosition.x;n.y=l.textPosition.y;n.rotation=-l.rotation;}
-else if(l.construction==='IMAGE'){const source=await figma.getNodeByIdAsync(l.assetNode);if(!source||!Array.isArray(source.fills))throw Error('clone_asset_missing');const fill=source.fills.find(f=>f.type==='IMAGE');if(!fill)throw Error('clone_asset_missing');n=figma.createRectangle();section.appendChild(n);n.resize(l.box.width,l.box.height);n.fills=[{...fill,scaleMode:l.imageFit}];n.x=l.box.x;n.y=l.box.y;n.rotation=-l.rotation;n.setSharedPluginData('gros','asset',l.assetUrl);n.setSharedPluginData('gros','imageHash',fill.imageHash);}
+else if(l.construction==='IMAGE'){const source=await figma.getNodeByIdAsync(l.assetNode);if(!source||!Array.isArray(source.fills))throw Error('clone_asset_missing');const fill=source.fills.find(f=>f.type==='IMAGE');if(!fill)throw Error('clone_asset_missing');if(l.imagePlacement){n=figma.createFrame();section.appendChild(n);n.resize(l.box.width,l.box.height);n.x=l.box.x;n.y=l.box.y;n.fills=[];n.clipsContent=false;const image=figma.createRectangle();n.appendChild(image);image.name='Owned product image';image.resize(l.imagePlacement.width,l.imagePlacement.height);image.fills=[{...fill,scaleMode:'FILL'}];image.x=l.imagePlacement.x-l.box.x;image.y=l.imagePlacement.y-l.box.y;image.rotation=-l.imagePlacement.rotation;}else{n=figma.createRectangle();section.appendChild(n);n.resize(l.box.width,l.box.height);n.fills=[{...fill,scaleMode:l.imageFit}];n.x=l.box.x;n.y=l.box.y;n.rotation=-l.rotation;}n.setSharedPluginData('gros','asset',l.assetUrl);n.setSharedPluginData('gros','imageHash',fill.imageHash);}
 else if(l.construction==='MEASURED_PATHS'){if(l.partIndex===0){n=figma.createFrame();section.appendChild(n);n.resize(l.box.width,l.box.height);n.x=l.box.x;n.y=l.box.y;n.fills=[];n.clipsContent=false;}else{n=section.children.find(c=>c.getSharedPluginData('gros','elementId')===l.element_id);if(!n||n.type!=='FRAME'||Number(n.getSharedPluginData('gros','clonePathNext'))!==l.partIndex)throw Error('clone_path_batch_changed');}const members=[];for(const p of l.paths){const svg=figma.createNodeFromSvg('<svg xmlns="http://www.w3.org/2000/svg" width="'+d.width+'" height="'+d.height+'" viewBox="0 0 '+d.width+' '+d.height+'"><path d="'+p.path+'" fill="'+p.colour+'"/></svg>');section.appendChild(svg);svg.x=0;svg.y=0;const parts=svg.findAllWithCriteria({types:['VECTOR']});for(const part of parts){const at=part.absoluteTransform;section.appendChild(part);part.x=at[0][2]-section.absoluteTransform[0][2];part.y=at[1][2]-section.absoluteTransform[1][2];if(p.gradient){const a=p.gradient.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);part.fills=[{type:'GRADIENT_LINEAR',gradientTransform:[[c,s,.5-.5*c-.5*s],[-s,c,.5+.5*s-.5*c]],gradientStops:p.gradient.stops.map(stop=>({position:stop.position,color:{...rgb(stop.colour),a:1}}))}];}members.push(part);}svg.remove();}if(!members.length)throw Error('clone_empty_vector');for(const part of members){const at=part.absoluteTransform;n.appendChild(part);part.x=at[0][2]-n.absoluteTransform[0][2];part.y=at[1][2]-n.absoluteTransform[1][2];createdNodeIds.push(part.id);}n.setSharedPluginData('gros','clonePathNext',String(l.partIndex+1));}
 else if(l.construction==='RECTANGLE'||l.construction==='ELLIPSE'){n=l.construction==='ELLIPSE'?figma.createEllipse():figma.createRectangle();section.appendChild(n);n.resize(l.box.width,l.box.height);n.fills=[{type:'SOLID',color:rgb(l.colour)}];if(l.construction==='RECTANGLE')n.cornerRadius=Math.min(l.radius,l.box.width/2,l.box.height/2);n.x=l.box.x;n.y=l.box.y;n.rotation=-l.rotation;}
 else{n=figma.createFrame();section.appendChild(n);n.resize(l.box.width,l.box.height);n.x=l.box.x;n.y=l.box.y;n.fills=[];n.setSharedPluginData('gros','flag',l.construction==='ICON'?'Icon construction pending': 'Missing measured content');}
