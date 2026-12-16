@@ -65,8 +65,24 @@ type StageRpc = (
 export class CloneStageStore {
   constructor(
     private db: SupabaseClient<Database>,
-    private job: FigmaJob
+    private job: Pick<FigmaJob, 'id' | 'lease_token'>
   ) {}
+  async latest<T>(prefix: string, schema: z.ZodType<T>): Promise<T | null> {
+    z.string()
+      .regex(/^[a-zA-Z0-9_-]{1,100}$/)
+      .parse(prefix)
+    const r = await (this.db as unknown as SupabaseClient<StageDatabase>)
+      .from('figma_clone_stages')
+      .select('output')
+      .eq('job_id', this.job.id)
+      .eq('state', 'complete')
+      .like('stage_key', prefix + ':%')
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (r.error) throw Error('clone_stage_read_unavailable')
+    return r.data ? schema.parse(r.data.output) : null
+  }
   async optional<T>(key: string, schema: z.ZodType<T>): Promise<T | null> {
     const r = await (this.db as unknown as SupabaseClient<StageDatabase>)
       .from('figma_clone_stages')
@@ -95,8 +111,10 @@ export class CloneStageStore {
     key: string,
     input: unknown,
     schema: z.ZodType<T>,
-    execute: () => Promise<T>
+    execute: () => Promise<T>,
+    recover?: () => Promise<T | null>
   ): Promise<T> {
+    if (!this.job.lease_token) throw Error('clone_stage_lease_missing')
     z.string()
       .regex(/^[a-zA-Z0-9:_-]{1,150}$/)
       .parse(key)
@@ -117,12 +135,12 @@ export class CloneStageStore {
         output: z.unknown().nullable()
       })
       .parse(begin.data)
-    if (!state.fresh) {
-      if (state.state !== 'complete')
-        throw Error('clone_stage_requires_reconciliation:' + key)
+    if (!state.fresh && state.state === 'complete')
       return schema.parse(state.output)
-    }
-    const output = schema.parse(await execute())
+    const recovered = !state.fresh ? await recover?.() : null
+    if (!state.fresh && recovered == null)
+      throw Error('clone_stage_requires_reconciliation:' + key)
+    const output = schema.parse(state.fresh ? await execute() : recovered)
     const saved = await rpc('finish_figma_clone_stage', {
       ...args,
       output: JSON.parse(JSON.stringify(output)) as Json

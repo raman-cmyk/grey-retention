@@ -1,3 +1,4 @@
+import { recoverMeasuredAnalysis } from './clone-analysis-recovery'
 import 'server-only'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -14,7 +15,8 @@ import { workerBrandContext } from './prepare'
 import { figmaTable, figmaJobSchema } from './jobs'
 import {
   measuredReferenceAnalyst,
-  validateMeasuredAnalysis
+  validateMeasuredAnalysis,
+  bindMeasuredAnalysis
 } from './clone-reference-analysis'
 import { measuredReferenceAnalysisSchema } from './clone-reference-analysis-schema'
 import { CloneStageStore, readCloneRuntime } from './clone-stage-store'
@@ -119,7 +121,8 @@ export async function runCloneRuntime(
   const section = sections[index],
     memory = new SupabaseMemoryStore(db),
     ledger = new SupabaseBudgetLedger(db),
-    edit = await memory.promptEdit(measuredReferenceAnalyst.name)
+    edit = await memory.promptEdit(measuredReferenceAnalyst.name),
+    callerKey = 'clone:' + job.id + ':analyse:' + section.id + suffix
   const answer = await store.run(
     'analyse:' + section.id + suffix,
     {
@@ -152,7 +155,7 @@ export async function runCloneRuntime(
         {
           tenantId: job.tenant_id,
           industry: null,
-          callerKey: 'clone:' + job.id + ':analyse:' + section.id,
+          callerKey,
           memory: {
             rulesFor: (i) => memory.rulesFor(i),
             brandBook: (id) => memory.brandBook(id),
@@ -179,8 +182,9 @@ export async function runCloneRuntime(
       if (!result.ok) throw Error('clone_analyst_unresolved:' + result.code)
       if (result.provider !== 'gemini')
         throw Error('clone_analyst_requires_gemini')
-      return validateMeasuredAnalysis(result.output, section).analysis
-    }
+      return bindMeasuredAnalysis(result.output, section).analysis
+    },
+    () => recoverMeasuredAnalysis(db, job, section, callerKey)
   )
   return { output: validateMeasuredAnalysis(answer, section) }
 }

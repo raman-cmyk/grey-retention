@@ -71,6 +71,8 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/figma-design/clone-reference-analysis-prompt.ts',
     'features/figma-design/clone-reference-analysis.ts',
     'features/figma-design/clone-reference-analysis-schema.ts',
+    'features/figma-design/clone-reference-validation.ts',
+    'features/figma-design/clone-analysis-recovery.ts',
     'scripts/clone-measure-reference.mjs',
     'scripts/clone-analyse-reference.mjs'
   ),

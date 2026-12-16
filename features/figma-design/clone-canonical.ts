@@ -1,7 +1,7 @@
 import type { MeasuredReferenceSection } from './clone-measure-reference'
 import type { MeasuredReferenceAnalysis } from './clone-reference-analysis-schema'
 import type { CloneBox } from './clone-quality'
-import { validateMeasuredAnalysis } from './clone-reference-analysis'
+import { validateMeasuredAnalysis } from './clone-reference-validation'
 export type CanonicalCloneElement = {
   id: string
   memberIds: string[]
