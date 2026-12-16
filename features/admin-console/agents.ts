@@ -1,4 +1,17 @@
 import 'server-only'
+import {
+  cloneReferenceAnalyst,
+  cloneSlotMapper,
+  cloneCopyFitter,
+  cloneScenePlanner,
+  cloneArtCritic,
+  cloneSectionBuilder
+} from '@/features/figma-design/clone-generation-agents'
+import {
+  cloneVisualReviewer,
+  cloneWholeReviewer,
+  cloneRepairPlanner
+} from '@/features/figma-design/clone-review-agents'
 import { exactCloneAgent } from '@/features/figma-design/exact-clone'
 import { popupOptimizationAgent } from '@/features/popups/optimization-agent'
 import { popupChallengerAgent } from '@/features/popups/challenger'
@@ -262,6 +275,60 @@ const entries: AgentEntry[] = [
     d(exactCloneAgent),
     'Figma exact reference clone',
     'Reproduces the complete original composition within measured geometry; blocks instead of substituting a remix.',
+    'Building an email'
+  ),
+  from(
+    d(cloneReferenceAnalyst),
+    'Figma reference analyst',
+    'Labels code-measured reference elements and records every distinctive detail.',
+    'Building an email'
+  ),
+  from(
+    d(cloneSlotMapper),
+    'Figma brand slot mapper',
+    'Maps owned assets, verified facts, fonts and colour roles into fixed reference slots.',
+    'Building an email'
+  ),
+  from(
+    d(cloneCopyFitter),
+    'Figma measured copy fitter',
+    'Rewrites words until code verifies their fit in the actual brand font.',
+    'Building an email'
+  ),
+  from(
+    d(cloneScenePlanner),
+    'Figma scene planner',
+    'Plans reference-shaped backdrops with locked real-product placements.',
+    'Building an email'
+  ),
+  from(
+    d(cloneArtCritic),
+    'Figma artwork critic',
+    'Rejects broken scenes, weak composition and altered product pixels.',
+    'Building an email'
+  ),
+  from(
+    d(cloneSectionBuilder),
+    'Figma measured section builder',
+    'Assembles one measured section from mapped assets and fitted copy.',
+    'Building an email'
+  ),
+  from(
+    d(cloneVisualReviewer),
+    'Figma section visual reviewer',
+    'Checks actual native renders against measured reference sections.',
+    'Building an email'
+  ),
+  from(
+    d(cloneWholeReviewer),
+    'Figma whole-email reviewer',
+    'Checks scrolling rhythm and complete design resemblance after section checks.',
+    'Building an email'
+  ),
+  from(
+    d(cloneRepairPlanner),
+    'Figma targeted repair planner',
+    'Routes defects to their cause and rebuilds only failed sections within three rounds.',
     'Building an email'
   ),
   from(

@@ -1,4 +1,6 @@
 import 'server-only'
+import { assertReferenceScreenshot } from './clone-images'
+import { blueprintSchema } from '@/features/design-engine/blueprint'
 import { planClaimedExactJob } from './plan-job'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -94,6 +96,18 @@ export async function acceptNativeDesign(
     throw new Error('Figma job lease changed')
   await workerBrandContext(db, job.tenant_id, job.actor_id)
   if (input.outcome === 'ready') {
+    if (job.request.intent === 'exact-clone') {
+      const original = z
+        .object({ base64: z.string().min(1).max(2000000) })
+        .parse(job.request.referenceImage)
+      const source = z
+        .object({ source: blueprintSchema })
+        .parse(job.request.swap).source
+      await assertReferenceScreenshot(
+        Buffer.from(original.base64, 'base64'),
+        source
+      )
+    }
     if (
       !input.receipt ||
       !input.binding ||

@@ -1,4 +1,5 @@
 import { planExactSections } from './section-plan'
+import { assertReferenceScreenshot } from './clone-images'
 import { brandVisualAssets } from './visual-assets'
 import 'server-only'
 import { z } from 'zod'
@@ -26,7 +27,6 @@ export async function planClaimedExactJob(
       throw Error('Legacy reference remix requires a new exact-clone request')
     return job
   }
-  if (job.request.document) return job
   if (
     job.state !== 'leased' ||
     !job.lease_token ||
@@ -46,6 +46,17 @@ export async function planClaimedExactJob(
   const source = blueprintSchema.parse(
     z.object({ source: blueprintSchema }).parse(p.swap).source
   )
+  try {
+    await assertReferenceScreenshot(
+      Buffer.from(original.base64, 'base64'),
+      source
+    )
+  } catch {
+    throw Error(
+      'Exact clone blocked: the original screenshot and saved layout do not form a verified source pair. Refresh the reference measurements before designing. No model call was made.'
+    )
+  }
+  if (job.request.document) return job
   const workspace = workspaceSchema.parse(p.workspace),
     archive = brandArchiveSchema.parse(p.archive)
   if (

@@ -1,5 +1,23 @@
 # Grey Retention MVP — Build Ledger
 
+## Reference clone execution engine
+
+| Task           | Owner | Status      | Scope                                                                                                                     |
+| -------------- | ----- | ----------- | ------------------------------------------------------------------------------------------------------------------------- |
+| GROS-FIGMA-010 | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair. |
+
+Global decisions (GROS-FIGMA-010): measured evidence and actual native renders determine readiness. Model declarations alone cannot pass geometry, text fit or image integrity. Keep existing tenant leases, budget reservations and prompt editing. Unknown calls are never automatically replayed. A failed clone remains visibly blocked, without a generic remix fallback. No additional subscription, seat, budget increase or send is authorized by this build.
+
+Shared contract decision (GROS-FIGMA-010): preserve measured outer header/footer regions up to 2000 px instead of truncating at 400 px; larger unsectioned regions fail explicitly. `ENGINE_VERSION` is `2026-12-16.1`, allowing the existing capture jobs to refresh canonical source maps. Existing completed drafts are preserved. No SQL migration or access-policy change.
+
+### 2026-12-16 — GROS-FIGMA-010 — Core and persistent container checkpoint
+
+- Status: in progress. Owner selected a container setup because no persistent Figma worker host exists. The staged planner and native review/repair core have typed worker ports; production button dispatch has not been relabelled or switched to an incomplete staged implementation.
+- Built registered, editable prompts for analysis, mapping, copy fit, scene planning/critique, section build, native section/whole review and targeted repair. Added bounded checkpoints, coverage/geometry/SSIM/integrity gates, fixed native paths/gradients/text runs/corners/masks, immutable product compositing, actual-font measurement code and pinned offline English OCR. Full contour detection, font-ink/native-frame binding, worker adapters, targeted native repair, hybrid live-content export and real-email acceptance remain required. See `FIGMA_CLONE_ENGINE.md`.
+- Real unbilled baseline found a source screenshot/blueprint height mismatch. The old 400px outer-region clamp accounts for the missing extent; canonical remeasurement must precede another paid planner attempt. Intake and native completion now reject inconsistent source geometry. No private source, campaign, account identifier or asset URL is committed.
+- Container: built `gros-figma-worker:clone-engine` locally. Offline Linux checks loaded Sharp and the checkpoint runtime, measured source text using local language data, and verified the actual CLI's `mcp login --no-browser` command. Compose validates. Persistent OAuth/receipts use a volume, the runner checks connection before claiming jobs, and unknown outcomes stay paused. No worker host was provisioned and no live daemon was started against GROS.
+- Validation at checkpoint: 208 affected checks, TypeScript and the production Webpack build pass. Broad application run passed 7637 tests with 43 skips and one new agent-name backstop failure; all missing owner-facing names were added and its focused regression passes. Changed-file lint passes. No application test was disabled. No new paid model call, image-generation purchase, budget change or email send occurred.
+
 ## Campaign setup backend
 
 | Task               | Owner | Status | Scope                                                                                                                                     |

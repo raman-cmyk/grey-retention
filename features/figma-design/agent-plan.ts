@@ -1,4 +1,5 @@
 import 'server-only'
+import { assertReferenceScreenshot } from './clone-images'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -49,6 +50,13 @@ export async function acceptAgentPlan(
   const source = z
     .object({ source: blueprintSchema })
     .parse(job.request.swap).source
+  const original = z
+    .object({ base64: z.string().min(1).max(2000000) })
+    .parse(job.request.referenceImage)
+  await assertReferenceScreenshot(
+    Buffer.from(original.base64, 'base64'),
+    source
+  )
   const { artworks, ...blueprint } = z
     .record(z.string(), z.unknown())
     .parse(input.document)

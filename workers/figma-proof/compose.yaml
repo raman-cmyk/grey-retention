@@ -1,0 +1,20 @@
+services:
+  figma-worker:
+    build:
+      context: ../..
+      dockerfile: workers/figma-proof/Dockerfile
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=512m
+    environment:
+      GROS_APP_URL: ${GROS_APP_URL:-https://grey-retention-app.vercel.app}
+      FIGMA_WORKER_SECRET: ${FIGMA_WORKER_SECRET:?Set the existing GROS worker secret securely}
+      FIGMA_PROOF_STATE_DIR: /var/lib/gros-figma
+      FIGMA_POLL_INTERVAL_MS: 15000
+    volumes:
+      - figma-state:/var/lib/gros-figma
+    stop_grace_period: 15s
+volumes:
+  figma-state:

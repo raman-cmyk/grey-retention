@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import sharp from 'sharp'
+import { referenceRegions } from './clone-images'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 vi.mock('server-only', () => ({}))
@@ -80,13 +82,38 @@ function db(saved = true) {
     filters
   }
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks()
+  ;(job.request.referenceImage as { base64: string }).base64 = (
+    await sharp({
+      create: {
+        width: 600,
+        height: referenceRegions(source).height,
+        channels: 3,
+        background: '#ffffff'
+      }
+    })
+      .jpeg()
+      .toBuffer()
+  ).toString('base64')
   m.plan.mockResolvedValue(source)
   m.access.mockResolvedValue({})
   m.visuals.mockResolvedValue([])
 })
 describe('durable exact plan before MCP writes', () => {
+  it('stops a shortened source map before any creative call, including a cached plan', async () => {
+    const changed = structuredClone(job)
+    const reference = (changed.request.swap as { source: typeof source }).source
+    reference.sections[0].height += 165
+    for (const cached of [false, true]) {
+      if (cached) changed.request.document = source
+      await expect(planClaimedExactJob(db().client, changed)).rejects.toThrow(
+        'verified source pair'
+      )
+    }
+    expect(m.plan).not.toHaveBeenCalled()
+    expect(m.ai).not.toHaveBeenCalled()
+  })
   it('does not execute an older generic reference job', async () => {
     await expect(
       planClaimedExactJob(db().client, {
