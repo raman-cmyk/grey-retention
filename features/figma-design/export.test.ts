@@ -1,3 +1,4 @@
+import { accessibilityProblems } from '@/features/email-build/accessibility'
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { nativeExportCode, nativeEmailResult } from './export'
@@ -153,6 +154,38 @@ describe('actual native Figma export', () => {
       height: 400,
       href: 'https://example.com/'
     })
+  })
+  it('keeps a real saved headline accessible when the visible design is entirely graphic', () => {
+    const native = blueprint({
+      sections: [
+        section({ items: [image({ alt: 'A brand product and its benefits' })] })
+      ]
+    })
+    const output = nativeEmailResult(
+      {
+        tenantId,
+        frameId,
+        width: 600,
+        height: 400,
+        blueprint: native,
+        accessibleHeading: 'Care <$1> every day'
+      },
+      {
+        tenantId,
+        frameId,
+        fileKey: 'fixture',
+        subject: 'Daily care',
+        preview: ''
+      }
+    )
+    expect(output.draft.html).toContain('<h1 style=')
+    expect(output.draft.html).toContain('Care &lt;$1&gt; every day</h1>')
+    expect(output.draft.html).toContain('clip:rect(0,0,0,0)')
+    expect(
+      accessibilityProblems(output.draft.html).some((p) =>
+        p.problem.includes('no real heading')
+      )
+    ).toBe(false)
   })
   it('refuses a replaced native image rather than exporting an obsolete URL', async () => {
     const f = fixture()

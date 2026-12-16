@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   artworkDrawCode,
   checkArtworks,
@@ -129,6 +129,45 @@ describe('editable layered reference artwork', () => {
     ])
     expect(parent.clipsContent).toBe(true)
   })
+  it('refuses a replaced image inside a native graphic before taking a screenshot', async () => {
+    const screenshot = vi.fn(),
+      imageNode = {
+        fills: [{ type: 'IMAGE', imageHash: 'changed' }],
+        getSharedPluginData: (_n: string, k: string) =>
+          k === 'asset' ? allowed[0] : 'original'
+      }
+    const panel = {
+      id: '1:3',
+      width: 300,
+      height: 200,
+      findAll: () => [imageNode],
+      screenshot,
+      getSharedPluginData: () => 's0.i0'
+    }
+    const root = { type: 'FRAME', findAll: () => [panel] }
+    const figma = {
+      root: {
+        getSharedPluginData: () => '11111111-1111-4111-8111-111111111111'
+      },
+      getNodeByIdAsync: async (id: string) =>
+        id === '1:2' ? root : { type: 'PAGE' },
+      setCurrentPageAsync: async () => {}
+    }
+    const run = new (Object.getPrototypeOf(async function () {}).constructor)(
+      'figma',
+      artworkCaptureCode({
+        tenantId: '11111111-1111-4111-8111-111111111111',
+        frameId: '1:2',
+        pageId: '1:1',
+        offset: 0,
+        allowedImages: allowed
+      })
+    )
+    await expect(run(figma)).rejects.toThrow(
+      'changed_artwork_image_requires_review'
+    )
+    expect(screenshot).not.toHaveBeenCalled()
+  })
   it('rejects absent native assets and hostile source code remains plain text', () => {
     const run = new Function(
       'figma',
@@ -148,7 +187,8 @@ describe('editable layered reference artwork', () => {
         tenantId: 'bad',
         frameId: '1:2',
         pageId: '1:1',
-        offset: 0
+        offset: 0,
+        allowedImages: allowed
       })
     ).toThrow()
   })

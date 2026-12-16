@@ -40,7 +40,10 @@ export async function exportNativeJob(
         tenantId: packet.workspace.tenantId,
         frameId: result.campaign.frames[0].id,
         pageId: binding.pages[2].id,
-        offset
+        offset,
+        allowedImages: packet.archive.assets
+          .filter((a) => a.active)
+          .map((a) => a.url)
       })
       const tag = 'artwork-' + packet.jobId + '-' + offset
       const { provider } = await perform(

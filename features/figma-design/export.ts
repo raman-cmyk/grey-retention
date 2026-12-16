@@ -43,7 +43,7 @@ if(p.type==='image'&&n.getSharedPluginData('gros','artwork')){const url=d.artwor
 else if(p.type==='image'){const f=Array.isArray(n.fills)?n.fills.find(f=>f.type==='IMAGE'):null;const url=n.getSharedPluginData('gros','asset');if(!f||!d.allowedImages.includes(url)||f.imageHash!==n.getSharedPluginData('gros','imageHash'))throw new Error('changed_image_requires_hosted_export');p.src=url;p.radius=typeof n.cornerRadius==='number'?n.cornerRadius:0;if(f.scaleMode==='FIT'){const image=figma.getImageByHash(f.imageHash);const size=await image.getSizeAsync();const scale=Math.min(n.width/size.width,n.height/size.height);p.width=size.width*scale;p.height=size.height*scale;p.x=n.x+(n.width-p.width)/2;p.gapBefore=n.y+(n.height-p.height)/2-bottom;}}
 if(p.type==='divider')p.color=fill(n)||p.color;items.push(p);bottom+=p.gapBefore+p.height;}
 return {items,bottom};}
-const sections=[];for(const outer of root.children){const chrome=outer.getSharedPluginData('gros','chrome');if(chrome){const url=d.artworkUrls?.[outer.id];if(!url)throw Error('native_artwork_export_required');sections.push({ordinal:sections.length+1,kind:chrome==='header'?'header':'footer',x:0,width:root.width,height:outer.height,gapBefore:0,background:fill(outer),around:bp.body,bottom:0,unsupported:null,items:[{type:'image',role:'photo',x:0,width:root.width,height:outer.height,gapBefore:0,src:url,alt:outer.findAllWithCriteria({types:['TEXT']}).map(t=>t.characters).join(' ').slice(0,400)||chrome,href:null,radius:0}]});if(chrome==='header')bp.margin.top=0;else bp.margin.bottom=0;continue;}if(outer.getSharedPluginData('gros','legal')){const base={type:'text',role:'footer_text',x:10,width:root.width-20,height:15,gapBefore:0,font:{family:'Inter',size:11,weight:400,lineHeight:15,italic:false,letterSpacing:0,transform:'none'},color:fill(outer.children.find(n=>n.type==='TEXT'))||'#333333',align:'center',lines:1};sections.push({ordinal:sections.length+1,kind:'footer',x:0,width:root.width,height:outer.height,gapBefore:0,background:fill(outer),around:bp.body,bottom:0,unsupported:null,items:[{...base,runs:[{text:'Your organisation',tag:'organization'}]},{...base,runs:[{text:'Mailing address',tag:'address'}]},{...base,runs:[{text:'Unsubscribe',tag:'unsubscribe'},{text:' · '},{text:'Preferences',tag:'preferences'},{text:' · '},{text:'View online',tag:'web_view'}]}]});continue;}const template=outer.getSharedPluginData('gros','section');if(!template)throw new Error('unmanaged_design_section');const inner=outer.children.find(n=>n.type==='FRAME');if(!inner)throw new Error('section_content_missing');const content=await readItems(inner);const s=JSON.parse(template);sections.push({...s,x:inner.x,width:inner.width,height:inner.height,gapBefore:inner.y,background:fill(inner),around:fill(outer)||bp.body,items:content.items,bottom:Math.max(0,inner.height-content.bottom)});}bp.width=root.width;bp.body=fill(root)||bp.body;bp.sections=sections.map((s,i)=>({...s,ordinal:i+1}));for(const id of d.screenshots||[]){const n=await figma.getNodeByIdAsync(id);await n.screenshot({scale:.8});}const artworkText=root.findAllWithCriteria({types:['TEXT']}).filter(n=>{let p=n.parent;while(p&&p!==root){if(p.getSharedPluginData('gros','artwork'))return true;p=p.parent;}return false;}).map(n=>n.characters).join('\n');if(artworkText.length>60000)throw Error('native_artwork_copy_too_large');return {tenantId:d.tenantId,frameId:root.id,width:root.width,height:root.height,blueprint:bp,artworkText};`
+const sections=[];for(const outer of root.children){const chrome=outer.getSharedPluginData('gros','chrome');if(chrome){const url=d.artworkUrls?.[outer.id];if(!url)throw Error('native_artwork_export_required');sections.push({ordinal:sections.length+1,kind:chrome==='header'?'header':'footer',x:0,width:root.width,height:outer.height,gapBefore:0,background:fill(outer),around:bp.body,bottom:0,unsupported:null,items:[{type:'image',role:'photo',x:0,width:root.width,height:outer.height,gapBefore:0,src:url,alt:outer.findAllWithCriteria({types:['TEXT']}).map(t=>t.characters).join(' ').slice(0,400)||chrome,href:null,radius:0}]});if(chrome==='header')bp.margin.top=0;else bp.margin.bottom=0;continue;}if(outer.getSharedPluginData('gros','legal')){const base={type:'text',role:'footer_text',x:10,width:root.width-20,height:15,gapBefore:0,font:{family:'Inter',size:11,weight:400,lineHeight:15,italic:false,letterSpacing:0,transform:'none'},color:fill(outer.children.find(n=>n.type==='TEXT'))||'#333333',align:'center',lines:1};sections.push({ordinal:sections.length+1,kind:'footer',x:0,width:root.width,height:outer.height,gapBefore:0,background:fill(outer),around:bp.body,bottom:0,unsupported:null,items:[{...base,runs:[{text:'Your organisation',tag:'organization'}]},{...base,runs:[{text:'Mailing address',tag:'address'}]},{...base,runs:[{text:'Unsubscribe',tag:'unsubscribe'},{text:' · '},{text:'Preferences',tag:'preferences'},{text:' · '},{text:'View online',tag:'web_view'}]}]});continue;}const template=outer.getSharedPluginData('gros','section');if(!template)throw new Error('unmanaged_design_section');const inner=outer.children.find(n=>n.type==='FRAME');if(!inner)throw new Error('section_content_missing');const content=await readItems(inner);const s=JSON.parse(template);sections.push({...s,x:inner.x,width:inner.width,height:inner.height,gapBefore:inner.y,background:fill(inner),around:fill(outer)||bp.body,items:content.items,bottom:Math.max(0,inner.height-content.bottom)});}bp.width=root.width;bp.body=fill(root)||bp.body;bp.sections=sections.map((s,i)=>({...s,ordinal:i+1}));for(const id of d.screenshots||[]){const n=await figma.getNodeByIdAsync(id);await n.screenshot({scale:.8});}const allNativeText=root.findAllWithCriteria({types:['TEXT']});const accessibleHeading=allNativeText.filter(n=>typeof n.fontSize==='number'&&n.fontSize>=24).sort((a,b)=>b.fontSize-a.fontSize)[0]?.characters?.slice(0,300);const artworkText=allNativeText.filter(n=>{let p=n.parent;while(p&&p!==root){if(p.getSharedPluginData('gros','artwork'))return true;p=p.parent;}return false;}).map(n=>n.characters).join('\n');if(artworkText.length>60000)throw Error('native_artwork_copy_too_large');return {tenantId:d.tenantId,frameId:root.id,width:root.width,height:root.height,blueprint:bp,artworkText,accessibleHeading};`
 }
 export function nativeEmailResult(
   evidence: unknown,
@@ -62,7 +62,8 @@ export function nativeEmailResult(
       width: z.number(),
       height: z.number().positive(),
       blueprint: blueprintSchema,
-      artworkText: z.string().max(60000).optional()
+      artworkText: z.string().max(60000).optional(),
+      accessibleHeading: z.string().max(300).optional()
     })
     .parse(evidence)
   if (
@@ -71,11 +72,24 @@ export function nativeEmailResult(
     read.width !== 600
   )
     throw new Error('wrong_native_export')
-  const html = drawBlueprint(read.blueprint, {
+  let html = drawBlueprint(read.blueprint, {
     mode: 'klaviyo',
     title: input.subject,
     preheader: input.preview
   })
+  if (!/<h[1-6]\b/i.test(html) && read.accessibleHeading) {
+    const title = read.accessibleHeading
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+    // A real native headline remains available to screen-reader heading navigation.
+    // Clipping preserves the reference composition; mso-hide covers Outlook's layout engine.
+    const heading =
+      '<h1 style="position:absolute;width:1px;height:1px;padding:0;margin:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;mso-hide:all;font-size:22px;line-height:26px;color:#333333;background:#ffffff">' +
+      title +
+      '</h1>'
+    html = html.replace(/(<body\b[^>]*>)/i, (match) => match + heading)
+  }
   if (Buffer.byteLength(html) > 50000) throw new Error('native_email_too_large')
   return {
     draft: {
