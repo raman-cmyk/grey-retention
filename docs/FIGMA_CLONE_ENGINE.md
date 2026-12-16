@@ -72,3 +72,9 @@ node --import ./scripts/ts-register.mjs scripts/clone-baseline.mjs /private/sour
 ```
 
 The command saves diagnostic comparisons and a report. An unmasked baseline is never labelled a visual-quality pass. It makes no model call, purchase, account mutation or email send.
+
+## 17 December continuation
+
+The actual source run exposed missing one-pixel dividers and a background split, plus semantic path-reference errors. Pixel-based targeted refinement, explicit bounded semantic correction and disjoint 25-element analysis batches address these without silently passing missing geometry. Completed identical measurement inputs reuse their earlier answers. The original timed-out large hero call and its reservation remain held; the bounded batches have different inputs and independent receipts.
+
+A native-evidence endpoint and GROS Open in Figma link expose a saved frame before readiness without claiming it passed. Hybrid native-layer capture and live-text table export have real Figma/Chromium API proof on a small disposable frame. That proof is not the completed skincare design. Full automatic worker integration, independent existing-provider review, mobile export and final G10 acceptance remain unfinished.

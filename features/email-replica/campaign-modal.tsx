@@ -588,6 +588,16 @@ export function ReferenceCampaignModal({
           <section className="reference-result" aria-label="Your brand design">
             <div className="reference-result-heading">
               <h3>{campaignArtboard ? 'Your version' : 'Your design'}</h3>
+              {data?.figmaUrl ? (
+                <a
+                  className="reference-back"
+                  href={data.figmaUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in Figma
+                </a>
+              ) : null}
               <div
                 className="reference-preview-controls"
                 aria-label="Preview size"
@@ -603,6 +613,7 @@ export function ReferenceCampaignModal({
                 <button
                   type="button"
                   aria-label="Phone preview"
+                  disabled={!data?.html && !data?.phone}
                   aria-pressed={phone}
                   onClick={() => setPhone(true)}
                 >

@@ -174,7 +174,10 @@ export async function syncAssets({
       await atomicJson(receipt, result)
       cache.images[batch[i]] = {
         nodeId: result.placedOnNodeId,
-        imageHash: result.imageHash
+        imageHash: result.imageHash,
+        sourceDigest: createHash('sha256')
+          .update(imageData[i].bytes)
+          .digest('hex')
       }
       await atomicJson(path, cache)
       await unlink(intent)

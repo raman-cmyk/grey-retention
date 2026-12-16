@@ -97,3 +97,32 @@ describe('durable clone stage receipts', () => {
     expect(rpc).toHaveBeenCalledTimes(1)
   })
 })
+it('reuses an earlier revision only when completed inputs match exactly', async () => {
+  const { imageDigest } = await import('./clone-quality')
+  const input = { measurement: 'pixels-a', prompt: 'v1' }
+  const rows = [
+    {
+      state: 'complete',
+      input_digest: imageDigest(Buffer.from(JSON.stringify(input))),
+      output: 'known'
+    },
+    { state: 'complete', input_digest: 'different', output: 'stale' },
+    {
+      state: 'started',
+      input_digest: imageDigest(Buffer.from(JSON.stringify(input))),
+      output: 'uncertain'
+    }
+  ]
+  const query = {
+    select: () => query,
+    eq: () => query,
+    maybeSingle: async () => ({ data: rows.shift(), error: null })
+  }
+  const store = new CloneStageStore(
+    { from: () => query } as unknown as SupabaseClient<Database>,
+    job
+  )
+  expect(await store.matching('analyse:s1', input, z.string())).toBe('known')
+  expect(await store.matching('analyse:s1', input, z.string())).toBeNull()
+  expect(await store.matching('analyse:s1', input, z.string())).toBeNull()
+})

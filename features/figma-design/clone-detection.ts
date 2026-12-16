@@ -657,6 +657,10 @@ export async function detectCloneSection(
       // Glyphs already covered by OCR are text, not duplicate decorative shapes.
       if (pixels.filter((p) => glyphMask[p]).length / pixels.length > 0.75)
         continue
+      const rule =
+        occupancy > 0.7 &&
+        ((box.width >= 24 && box.height <= 3) ||
+          (box.height >= 24 && box.width <= 3))
       const thin =
         ((box.width > 18 && box.height >= 3) ||
           (box.height > 18 && box.width >= 3)) &&
@@ -669,6 +673,7 @@ export async function detectCloneSection(
         occupancy > 0.35
       if (
         !background &&
+        !rule &&
         !bar &&
         !band &&
         !(occupancy > 0.65 && box.width >= 12 && box.height >= 8) &&
@@ -710,7 +715,7 @@ export async function detectCloneSection(
       elements.push({
         id,
         bbox: box,
-        kind_guess: thin ? 'line' : 'shape',
+        kind_guess: thin || rule ? 'line' : 'shape',
         ocr_text: '',
         confidence: shape.confidence,
         est_font_px: null,

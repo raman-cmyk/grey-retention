@@ -107,6 +107,14 @@ export async function buildMeasuredClone({
   const assetNodes = Object.fromEntries(
     Object.entries(assets.images).map(([url, v]) => [url, v.nodeId])
   )
+  for (const url of urls) {
+    const inspected = planned.designs[0]?.assetMetadata?.[url]
+    if (
+      !inspected?.sourceDigest ||
+      assets.images[url]?.sourceDigest !== inspected.sourceDigest
+    )
+      throw Error('clone_asset_bytes_changed_since_inspection')
+  }
   const sections = []
   for (const design of planned.designs) {
     const sectionNodeId = assembly.sections.find(
@@ -134,7 +142,7 @@ export async function buildMeasuredClone({
       nodes: [],
       createdNodeIds: []
     }
-    for (let offset = 0; offset < design.plan.layers.length;) {
+    for (let offset = 0, total = Infinity; offset < total;) {
       let count = 12,
         code
       for (;;) {
@@ -169,10 +177,11 @@ export async function buildMeasuredClone({
             )
           )
       )
-      if (chunk.next <= offset || chunk.next > design.plan.layers.length)
+      if (chunk.next <= offset || chunk.next > chunk.total)
         throw Error('clone_native_batch_progress')
       built.nodes.push(...chunk.nodes)
       built.createdNodeIds.push(...chunk.createdNodeIds)
+      total = chunk.total
       offset = chunk.next
     }
     sections.push(built)

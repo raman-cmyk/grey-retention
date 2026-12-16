@@ -1,6 +1,9 @@
 'use server'
 import { setupReference } from '@/features/campaign-workspace/setup-reference'
 import { figmaTable } from '@/features/figma-design/jobs'
+import { nativeFigmaResultLink } from '@/features/figma-design/clone-result-link'
+import { CloneStageStore } from '@/features/figma-design/clone-stage-store'
+import { nativeCloneEvidenceSchema } from '@/features/figma-design/clone-native-evidence'
 import {
   cloneGateReportSchema,
   type CloneGateReport
@@ -120,19 +123,19 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
       ).data?.signedUrl ?? null
     )
   }
-  const [referenceImage, image, phone] = await Promise.all([
+  const [referenceImage, recordedImage, recordedPhone] = await Promise.all([
     sign(original ? row.source_path : null),
     sign(row.image_path, !!row.checkpoint.figmaJob),
     sign(row.phone_path, !!row.checkpoint.figmaJob)
   ])
   const setup = setupReference(row.checkpoint)
+  let image = recordedImage,
+    phone = recordedPhone,
+    figmaUrl = nativeFigmaResultLink(row.checkpoint.figma)
   let clonePlanGates: CloneGateReport = []
-  if (
-    ['failed', 'unknown'].includes(row.state) &&
-    typeof row.checkpoint.figmaJob === 'string'
-  ) {
+  if (typeof row.checkpoint.figmaJob === 'string') {
     const gates = await figmaTable(source)
-      .select('request')
+      .select('id,clonePlanGates:request->clonePlanGates')
       .eq('id', row.checkpoint.figmaJob)
       .eq('tenant_id', tenant)
       .eq('actor_id', actor)
@@ -142,8 +145,18 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
       .maybeSingle()
     if (!gates.error)
       clonePlanGates =
-        cloneGateReportSchema.safeParse(gates.data?.request.clonePlanGates)
-          .data ?? []
+        cloneGateReportSchema.safeParse(gates.data?.clonePlanGates).data ?? []
+    if (gates.data?.id) {
+      const native = await new CloneStageStore(source, {
+        id: gates.data.id,
+        lease_token: null
+      }).latest('native-evidence', nativeCloneEvidenceSchema)
+      if (native) {
+        image ??= await sign(native.desktopPath, true)
+        phone ??= await sign(native.phonePath, true)
+        figmaUrl = native.figma.url
+      }
+    }
   }
   const edits: CampaignEdits = row.edits ?? {
     subject: row.draft?.subject ?? '',
@@ -186,6 +199,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     progress: row.progress,
     error: row.error,
     ...(clonePlanGates.length ? { clonePlanGates } : {}),
+    ...(figmaUrl ? { figmaUrl } : {}),
     timezone: row.timezone,
     edits,
     reference: {

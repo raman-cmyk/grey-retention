@@ -17,6 +17,19 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'figma-clone-measured-batch-analyst': guide(
+    'For a large measured section, in disjoint batches of at most 25 measured elements.',
+    [
+      'Actual section image',
+      'Focused measured elements and paths',
+      'Other measured IDs and boxes for associations',
+      'Known validation failures when correcting a recorded answer'
+    ],
+    'Strict partial semantic analysis; server verifies its exact scope before merging complete section coverage.',
+    'Uses the registered measured Analyst base with bounded scope context. Geometry remains code-owned. Every batch has its own write-ahead usage receipt; the original uncertain call is retained. No retry of an unknown provider outcome is automatic.',
+    'features/figma-design/clone-reference-analysis.ts',
+    'features/figma-design/clone-runtime.ts'
+  ),
   'figma-clone-measured-figma-designer': guide(
     'After measured mapping, factual copy and native font fitting pass, once per section.',
     [
