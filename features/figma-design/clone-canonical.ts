@@ -60,7 +60,49 @@ export function canonicalCloneElements(
 ): CanonicalCloneElement[] {
   const validated = validateMeasuredAnalysis(raw, section),
     analysis = validated.analysis,
-    groups = new Map<string, typeof analysis.elements>()
+    groups = new Map<string, typeof analysis.elements>(),
+    physicalIcons = new Map<string, string>()
+  // A semantic row is a layout relationship, not one physical icon or hyperlink.
+  for (const group of new Set(
+    analysis.elements
+      .filter((e) => e.role === 'icon_social')
+      .map((e) => e.group_id ?? e.id)
+  )) {
+    const icons = analysis.elements.filter(
+      (e) => (e.group_id ?? e.id) === group
+    )
+    if (icons.some((e) => e.role !== 'icon_social')) continue
+    const components: (typeof icons)[] = []
+    for (const e of icons.toSorted(
+      (a, b) =>
+        section.measurement.elements.find((m) => m.id === a.id)!.bbox.x -
+        section.measurement.elements.find((m) => m.id === b.id)!.bbox.x
+    )) {
+      const b = section.measurement.elements.find((m) => m.id === e.id)!.bbox,
+        touching = components.filter((c) =>
+          c.some((other) => {
+            const a = section.measurement.elements.find(
+                (m) => m.id === other.id
+              )!.bbox,
+              gap = Math.max(4, Math.min(a.height, b.height) * 0.15)
+            return (
+              Math.max(a.x - b.x - b.width, b.x - a.x - a.width, 0) <= gap &&
+              Math.max(a.y - b.y - b.height, b.y - a.y - a.height, 0) <= gap
+            )
+          })
+        )
+      if (!touching.length) components.push([e])
+      else {
+        touching[0].push(e, ...touching.slice(1).flat())
+        for (const c of touching.slice(1))
+          components.splice(components.indexOf(c), 1)
+      }
+    }
+    if (components.length > 1)
+      components.forEach((c, i) =>
+        c.forEach((e) => physicalIcons.set(e.id, group + ':icon:' + i))
+      )
+  }
   for (const e of analysis.elements) {
     const siblings = e.group_id
         ? analysis.elements.filter((s) => s.group_id === e.group_id)
@@ -71,7 +113,8 @@ export function canonicalCloneElements(
         siblings.some((s) => s.text) &&
         siblings.some((s) => !s.text),
       key =
-        e.role === 'watermark_text'
+        physicalIcons.get(e.id) ??
+        (e.role === 'watermark_text'
           ? section.id + ':measured-watermark'
           : (e.group_id ?? e.id) +
             (mixed ? (e.text ? ':text' : ':shape') : '') +
@@ -79,7 +122,7 @@ export function canonicalCloneElements(
             e.text &&
             siblings.some((s) => s.text && s.role !== e.role)
               ? ':' + e.role
-              : '')
+              : ''))
     groups.set(key, [...(groups.get(key) ?? []), e])
   }
   return [...groups].map(([id, semantic]) => {
@@ -109,7 +152,9 @@ export function canonicalCloneElements(
       vectorWatermark =
         primary.role === 'watermark_text' && semantic.some((e) => e.shape.path),
       text =
-        primary.text && !vectorWatermark
+        primary.text &&
+        !vectorWatermark &&
+        !['icon_social', 'icon_ui'].includes(primary.role)
           ? {
               ...primary.text,
               runs: physicalText.runs,

@@ -92,3 +92,11 @@ The production switch never falls back to the previous paid designer when a nati
 Packet preparation performs no model call. The exclusive queue claim runs the planner once, validates and commits its native document under the live lease before returning it to the MCP worker. Saved documents skip another model call. A lost lease or unknown planning outcome pauses for reconciliation, rather than repeating a possibly billed call.
 
 The prompt forbids omitted/merged/reordered sections, generic templates, inherited competitor claims, flattening the whole email, or replacing designed artwork with a random product image. Code protects section count/order/kind, canvas and outer spacing, section geometry and already-native slots/columns, with one pixel for measurement rounding. Desktop native rendering preserves measured section/row/column/text-slot boxes and blocks overflow. Flattened source artwork must be reconstructed visually into native parts; unsupported overlap, masking or artwork must return blocked. Geometry checks alone are not proof of visual likeness. A corrected live clone is still required before declaring this path visually verified.
+
+## Staged clone runner
+
+`serve.mjs` routes `cloneV2` jobs to the saved-source, planning, native, independent-review and export adapters. The standard Node loader imports these modules without a paid creative Claude turn. Provider keys remain in GROS. The worker's default job window is sixty minutes, bounded at two hours, with the existing forty-five-second lease heartbeat.
+
+A confirmed server budget pause exits cleanly after the server releases its lease, preserving the same job and every receipt. Polling does not reclaim it without sufficient approved headroom. Other uncertain failures retain the reconciliation path. Native results can appear in GROS before readiness; actual independent review and G10 still decide acceptance. Mobile, generated-art and targeted visual repair acceptance remains subject to the live fixture, not the container build.
+
+For a scoped fixture run, set `FIGMA_TARGET_JOB` to that existing job UUID. The runner claims only that job; it cannot drain unrelated workspace jobs. Leave it unset only for a deliberately activated general queue worker.

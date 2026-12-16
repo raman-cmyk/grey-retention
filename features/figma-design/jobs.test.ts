@@ -28,6 +28,29 @@ const job = {
   lease_until: null
 }
 describe('shared native design queue', () => {
+  it('keeps the budget-pause message stable when the ordinary consumer polls the queued job', () => {
+    const request = {
+      cloneBudgetPause: {
+        ceilingMicro: 3000000,
+        actualMicro: 2000000,
+        heldMicro: 900000,
+        remainingMicro: 100000,
+        requiredMicro: 200000
+      }
+    }
+    expect(figmaOutcome({ ...job, request })).toEqual({
+      kind: 'waiting',
+      job: id,
+      message:
+        "Paused at this design's spending limit. Saved work is preserved."
+    })
+    expect(figmaOutcome({ ...job, state: 'leased', request }).message).toBe(
+      'Designing in Figma with your brand workspace'
+    )
+    expect(
+      figmaOutcome({ ...job, request: { cloneBudgetPause: {} } }).message
+    ).toBe('Designing in Figma with your brand workspace')
+  })
   it('polls a frozen job without rebuilding its context or issuing duplicate writes', async () => {
     const filters: unknown[][] = [],
       rpc = vi.fn(),

@@ -47,7 +47,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Actual fitted text and native font receipts'
     ],
     'Validated native construction operations and explicit unsupported-element flags.',
-    'The vision designer selects fixed native operations. Code supplies measured geometry, paths, colours, asset bytes and text. The worker executes through use_figma and captures the actual saved result for independent review. No model-authored code executes and no source email is flattened into the deliverable.',
+    'The vision designer selects fixed native operations. Code supplies measured geometry, paths, colours, asset bytes and text. The worker executes through use_figma and captures the actual saved result for independent review. No model-authored code executes and no source email is flattened into the deliverable. Social rows keep independently measured physical icon slots; a local fixed vector requires a matching platform and verified owned destination. Unknown networks remain flagged.',
     'features/figma-design/clone-designer-agent.ts',
     'features/figma-design/clone-native-build.ts',
     'features/figma-design/clone-planning-runtime.ts'
@@ -205,9 +205,9 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Code measurements and distinctive details'
     ],
     'A strict section verdict and defects keyed to measured elements.',
-    'Separate versioned reviewer call through runAgent and the existing ledger. Real image digests bind checkpoints to output. Code quality gates override a model PASS when measurements, text fit, coverage or product integrity are missing. A started call with no saved answer requires reconciliation, never an automatic retry. This is an internal engine component; production activation requires the complete stage adapters.',
+    'Separate versioned reviewer call through runAgent and the existing ledger. Real image digests bind checkpoints to output. Code quality gates override a model PASS when measurements, text fit, coverage or product integrity are missing. A started call with no saved answer requires reconciliation, never an automatic retry. The fixed leased review route selects the existing OpenAI configuration as an independent family from the Gemini Designer, with actual decoded vision input and a no-dispatch reservation preflight. A design-specific spending pause preserves its checkpoint.',
     'features/figma-design/clone-review-agents.ts',
-    'features/figma-design/clone-review.ts',
+    'features/figma-design/clone-review-runtime.ts',
     'features/figma-design/clone-quality.ts'
   ),
   'figma-clone-whole-reviewer': guide(
@@ -232,7 +232,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'Tickets routed to the responsible stage, affected sections and explicit escalations.',
     'Uses runAgent, prompt edits and the budget ledger through the caller context. Code validates actual failed section/element/defect IDs, complete defect coverage and non-repeating tickets. Locked geometry and passing sections cannot be changed; unresolved defects remain blocked.',
     'features/figma-design/clone-review-agents.ts',
-    'features/figma-design/clone-review.ts',
+    'features/figma-design/clone-review-runtime.ts',
     'features/figma-design/clone-loop.ts'
   ),
   'figma-exact-reference-clone': guide(

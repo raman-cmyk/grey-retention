@@ -34,7 +34,14 @@ export async function GET(request: NextRequest) {
       { status: 503, headers }
     )
   try {
-    return NextResponse.json({ job: await claimNativeDesign(db) }, { headers })
+    const wanted = z
+      .uuid()
+      .optional()
+      .parse(request.nextUrl.searchParams.get('job') ?? undefined)
+    return NextResponse.json(
+      { job: await claimNativeDesign(db, wanted) },
+      { headers }
+    )
   } catch {
     return NextResponse.json(
       { error: 'Figma queue unavailable' },

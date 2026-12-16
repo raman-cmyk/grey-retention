@@ -44,8 +44,15 @@ export const nativeReportSchema = z
     error: z.string().max(400).optional()
   })
   .strict()
-export async function claimNativeDesign(db: SupabaseClient<Database>) {
-  const r = await figmaRpc(db)('claim_figma_design', {})
+export async function claimNativeDesign(
+  db: SupabaseClient<Database>,
+  wanted?: string
+) {
+  z.uuid().optional().parse(wanted)
+  const r = await figmaRpc(db)(
+    'claim_figma_design',
+    wanted ? { job: wanted } : {}
+  )
   if (r.error) throw new Error('Figma job claim failed')
   if (!r.data) return null
   const job = figmaJobSchema.parse(r.data)

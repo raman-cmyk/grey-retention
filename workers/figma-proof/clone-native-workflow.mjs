@@ -172,7 +172,8 @@ export async function buildMeasuredClone({
             design.section.measurement.height,
             object.rotation
           ),
-          asset
+          asset,
+          object.coverage * object.box.width * object.box.height
         )
       }
     }

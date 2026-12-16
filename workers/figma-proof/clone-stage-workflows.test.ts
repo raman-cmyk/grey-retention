@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { it, expect, vi } from 'vitest'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 vi.mock('../../features/figma-design/clone-runtime-source.ts', () => ({
@@ -17,6 +17,52 @@ import type { FigmaJob } from '../../features/figma-design/jobs'
 import type { NativeTextSpec } from '../../features/figma-design/clone-native-text'
 import { measureNativeCloneText } from './clone-text-fit.mjs'
 import { planMeasuredClone } from './clone-planning-workflow.mjs'
+it('keeps the file-bound native font cache separate from the server inventory receipt across resumes', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'clone-font-resume-'))
+  try {
+    const folder = join(directory, 'clones', 'synthetic-job'),
+      fonts = [{ family: 'Brand', style: 'Regular' }]
+    await mkdir(folder, { recursive: true })
+    await writeFile(
+      join(folder, 'font-inventory.json'),
+      JSON.stringify({ fileKey: 'synthetic-file', fonts })
+    )
+    const call = async (body: { action: string }) =>
+        body.action === 'map'
+          ? { output: { slots: [] }, problems: [] }
+          : body.action === 'fonts'
+            ? { probes: [] }
+            : body.action === 'copy'
+              ? { output: { copy: [] }, specs: [] }
+              : body.action === 'fit'
+                ? { pass: false, problems: [], failed: [] }
+                : { stored: true },
+      input = {
+        directory,
+        job: { id: 'synthetic-job', tenant_id: 'synthetic-tenant' } as FigmaJob,
+        binding: {
+          fileKey: 'synthetic-file',
+          pages: [{ id: '1:1' }, { id: '1:2' }, { id: '1:3' }]
+        },
+        sessionId: 'unused',
+        sections: [{ id: 's1' }],
+        call,
+        measureText: async () => []
+      }
+    await planMeasuredClone(input)
+    await planMeasuredClone(input)
+    expect(
+      JSON.parse(await readFile(join(folder, 'font-inventory.json'), 'utf8'))
+    ).toEqual({ fileKey: 'synthetic-file', fonts })
+    expect(
+      JSON.parse(
+        await readFile(join(folder, 'font-inventory-server.json'), 'utf8')
+      )
+    ).toEqual({ stored: true })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 it('resumes the persisted measurement revision instead of replaying the originally supplied revision', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'clone-resume-'))
   try {

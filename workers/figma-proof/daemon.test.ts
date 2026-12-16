@@ -9,6 +9,12 @@ describe('persistent native worker', () => {
   it('requires a trusted endpoint and bounded polling/runtime settings', () => {
     expect(() =>
       daemonConfig({
+        FIGMA_WORKER_SECRET: 'x'.repeat(40),
+        FIGMA_TARGET_JOB: 'not-a-job'
+      })
+    ).toThrow('FIGMA_TARGET_JOB')
+    expect(() =>
+      daemonConfig({
         GROS_APP_URL: 'http://gros.example',
         FIGMA_WORKER_SECRET: 'x'.repeat(40)
       })

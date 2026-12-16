@@ -126,3 +126,30 @@ it('reuses an earlier revision only when completed inputs match exactly', async 
   expect(await store.matching('analyse:s1', input, z.string())).toBeNull()
   expect(await store.matching('analyse:s1', input, z.string())).toBeNull()
 })
+it('lists a pending batch without treating it as completed or allowing its external call to replay', async () => {
+  const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: async () => ({
+        data: { state: 'started', output: null },
+        error: null
+      })
+    },
+    rpc = vi.fn(async () => ({
+      data: { fresh: false, state: 'started', output: null },
+      error: null
+    })),
+    store = new CloneStageStore(
+      { from: () => query, rpc } as unknown as SupabaseClient<Database>,
+      job
+    ),
+    execute = vi.fn()
+  expect(await store.completed('map:0:batch:3:v2', z.string())).toBeNull()
+  await expect(store.optional('map:0:batch:3:v2', z.string())).rejects.toThrow(
+    'reconciliation'
+  )
+  await expect(
+    store.run('map:0:batch:3:v2', {}, z.string(), execute)
+  ).rejects.toThrow('reconciliation')
+  expect(execute).not.toHaveBeenCalled()
+})

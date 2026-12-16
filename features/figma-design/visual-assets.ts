@@ -33,7 +33,9 @@ export async function brandVisualAssets(
       protocols: ['https:'],
       ports: ['443'],
       allowHost: (h) => hosts.includes(h),
-      types: /^image\/(png|jpeg|webp|gif)\b/i
+      types: /^image\/(png|jpeg|webp|gif)\b/i,
+      userAgent: 'node',
+      accept: '*/*'
     })
   const sheets: BrandVisual[] = []
   let used = 0,

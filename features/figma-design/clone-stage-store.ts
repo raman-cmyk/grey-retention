@@ -117,6 +117,17 @@ export class CloneStageStore {
       throw Error('clone_stage_requires_reconciliation:' + key)
     return schema.parse(r.data.output)
   }
+  /** Batch inventory only. A pending stage must still pass run()'s input/lease/recovery checks before any execution. */
+  async completed<T>(key: string, schema: z.ZodType<T>): Promise<T | null> {
+    const r = await (this.db as unknown as SupabaseClient<StageDatabase>)
+      .from('figma_clone_stages')
+      .select('state,output')
+      .eq('job_id', this.job.id)
+      .eq('stage_key', key)
+      .maybeSingle()
+    if (r.error) throw Error('clone_stage_read_unavailable')
+    return r.data?.state === 'complete' ? schema.parse(r.data.output) : null
+  }
   async read<T>(key: string, schema: z.ZodType<T>) {
     const r = await (this.db as unknown as SupabaseClient<StageDatabase>)
       .from('figma_clone_stages')

@@ -23,7 +23,7 @@ export async function planMeasuredClone({
     return result
   }
   const fonts = await readFonts({ directory, job, binding, sessionId })
-  await stage('font-inventory', {
+  await stage('font-inventory-server', {
     action: 'font-inventory',
     fileKey: binding.fileKey ?? binding.file_key,
     fonts

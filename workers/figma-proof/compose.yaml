@@ -13,6 +13,7 @@ services:
       FIGMA_WORKER_SECRET: ${FIGMA_WORKER_SECRET:?Set the existing GROS worker secret securely}
       FIGMA_PROOF_STATE_DIR: /var/lib/gros-figma
       FIGMA_POLL_INTERVAL_MS: 15000
+      FIGMA_TARGET_JOB: ${FIGMA_TARGET_JOB:-}
     volumes:
       - figma-state:/var/lib/gros-figma
     stop_grace_period: 15s

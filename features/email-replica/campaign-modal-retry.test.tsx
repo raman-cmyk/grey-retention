@@ -16,6 +16,71 @@ afterEach(() => {
 })
 
 describe('campaign modal model recovery', () => {
+  it('shows a durable budget pause without a busy canvas or a new paid-attempt action', async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = true
+      }
+    })
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = false
+      }
+    })
+    const operations: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        operations.push(JSON.parse(init.body as string).op)
+        return new Response(
+          JSON.stringify({
+            campaign: {
+              id,
+              revision: 1,
+              state: 'generating',
+              cloneBudgetPaused: true,
+              progress:
+                "Paused at this design's spending limit. Saved work is preserved.",
+              error: null,
+              timezone: 'UTC',
+              edits: {
+                subject: '',
+                preview: '',
+                links: [],
+                date: '',
+                time: '10:00',
+                audience: ''
+              },
+              reference: { title: 'Selected design', html: null, image: null },
+              image: null,
+              phone: null,
+              audiences: [],
+              ready: false,
+              sendAt: null,
+              schedulingEnabled: false,
+              canRetryGeneration: false,
+              klaviyoUrl: null
+            }
+          })
+        )
+      })
+    )
+    render(<ReferenceCampaignModal campaignId={id} onClose={() => {}} />)
+    await screen.findByText(
+      "Paused at this design's spending limit. Saved work is preserved."
+    )
+    expect(document.querySelector('.reference-brand-canvas')).toHaveAttribute(
+      'aria-busy',
+      'false'
+    )
+    expect(document.querySelector('.reference-render-placeholder')).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Try again · uses AI allowance' })
+    ).toBeNull()
+    expect(operations).toEqual(['read'])
+  })
   it('reads a stopped job without repeating AI and acknowledges a new attempt only on the retry click', async () => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
       configurable: true,

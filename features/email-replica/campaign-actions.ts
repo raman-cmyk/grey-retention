@@ -1,4 +1,8 @@
 'use server'
+import {
+  cloneDesignBudgetPauseSchema,
+  cloneBudgetPauseMessage
+} from '@/features/figma-design/clone-budget-schema'
 import { setupReference } from '@/features/campaign-workspace/setup-reference'
 import { figmaTable } from '@/features/figma-design/jobs'
 import { nativeFigmaResultLink } from '@/features/figma-design/clone-result-link'
@@ -132,10 +136,13 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
   let image = recordedImage,
     phone = recordedPhone,
     figmaUrl = nativeFigmaResultLink(row.checkpoint.figma)
-  let clonePlanGates: CloneGateReport = []
+  let clonePlanGates: CloneGateReport = [],
+    cloneBudgetPaused = false
   if (typeof row.checkpoint.figmaJob === 'string') {
     const gates = await figmaTable(source)
-      .select('id,clonePlanGates:request->clonePlanGates')
+      .select(
+        'id,state,clonePlanGates:request->clonePlanGates,cloneBudgetPause:request->cloneBudgetPause'
+      )
       .eq('id', row.checkpoint.figmaJob)
       .eq('tenant_id', tenant)
       .eq('actor_id', actor)
@@ -146,6 +153,10 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     if (!gates.error)
       clonePlanGates =
         cloneGateReportSchema.safeParse(gates.data?.clonePlanGates).data ?? []
+    cloneBudgetPaused =
+      gates.data?.state === 'queued' &&
+      cloneDesignBudgetPauseSchema.safeParse(gates.data?.cloneBudgetPause)
+        .success
     if (gates.data?.id) {
       const native = await new CloneStageStore(source, {
         id: gates.data.id,
@@ -196,9 +207,10 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     id: row.id,
     revision: row.revision,
     state: row.state,
-    progress: row.progress,
+    progress: cloneBudgetPaused ? cloneBudgetPauseMessage : row.progress,
     error: row.error,
     ...(clonePlanGates.length ? { clonePlanGates } : {}),
+    ...(cloneBudgetPaused ? { cloneBudgetPaused: true } : {}),
     ...(figmaUrl ? { figmaUrl } : {}),
     timezone: row.timezone,
     edits,
