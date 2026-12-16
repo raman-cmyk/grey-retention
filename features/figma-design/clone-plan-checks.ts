@@ -61,6 +61,23 @@ export function checkMeasuredMapping(input: {
     sections.some((s) => !m.sections.some((x) => x.reference_index === s.index))
   )
     throw Error('clone_mapper_section_coverage')
+  for (const section of sections) {
+    const expected = facts.evidence?.productCounts?.[section.id]
+    if (
+      expected !== undefined &&
+      kept(section.index) &&
+      m.products.filter((p) => p.section_index === section.index).length !==
+        expected
+    )
+      fail(
+        'G0',
+        section.index,
+        [],
+        'The source contains ' +
+          expected +
+          ' individual products; every one needs a distinct product assignment'
+      )
+  }
   for (const s of m.sections)
     if (!s.kept && !m.gaps.some((g) => g.section_index === s.reference_index))
       fail(

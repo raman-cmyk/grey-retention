@@ -128,6 +128,15 @@ function fixture() {
 it('accepts inspected owned cutouts and current catalog identity in a confirmed general hero', () => {
   expect(checkMeasuredMapping(fixture())).toEqual([])
 })
+it('blocks a merged product slot when the audited source contains more packages', () => {
+  const x = fixture()
+  x.facts.evidence!.productCounts = { s1: 2 }
+  expect(checkMeasuredMapping(x)).toContainEqual(
+    expect.objectContaining({ gate: 'G0' })
+  )
+  x.facts.evidence!.productCounts = { s1: 1 }
+  expect(checkMeasuredMapping(x)).toEqual([])
+})
 it('blocks opaque or uninspected cutouts, wrong product bindings and stale prices', () => {
   const x = fixture()
   x.assetMetadata['https://brand.example/cut.png'].hasUsefulTransparency = false

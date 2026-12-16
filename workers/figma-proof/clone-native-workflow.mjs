@@ -8,6 +8,10 @@ import {
 import { workspaceSchema } from '../../features/figma-design/workspace.ts'
 import { atomicJson, runStage } from './run-stage.mjs'
 import { resultObject } from './proof-policy.mjs'
+import {
+  cloneNativeReadbackCode,
+  cloneNativeReadbackSchema
+} from '../../features/figma-design/clone-native-readback.ts'
 import { inlineAssets } from './inline-assets.mjs'
 import { syncAssets } from './asset-cache.mjs'
 /** Each completed native write is checkpointed before advancing; uncertain writes stop. */
@@ -191,7 +195,7 @@ export async function buildMeasuredClone({
     'capture',
     { rootId: assembly.rootId, sections },
     async (stage) => {
-      const code = `const d=${JSON.stringify({ tenant: job.tenant_id, pageId, jobId: job.id, rootId: assembly.rootId })};if(figma.root.getSharedPluginData('gros','tenant')!==d.tenant)throw Error('wrong_brand_file');await figma.setCurrentPageAsync(await figma.getNodeByIdAsync(d.pageId));const root=await figma.getNodeByIdAsync(d.rootId);if(!root||root.getSharedPluginData('gros','cloneJob')!==d.jobId)throw Error('wrong_clone_frame');const sections=[];for(const section of root.children){const nodes=section.children.map(n=>({id:n.id,elementId:n.getSharedPluginData('gros','elementId'),role:n.getSharedPluginData('gros','role'),type:n.type,box:{x:n.x,y:n.y,width:n.width,height:n.height},rotation:-n.rotation,link:n.getSharedPluginData('gros','link'),alt:n.getSharedPluginData('gros','alt'),flag:n.getSharedPluginData('gros','flag'),...(n.type==='TEXT'?{characters:n.characters,fontSize:n.fontSize===figma.mixed?null:n.fontSize}:{})}));sections.push({id:section.id,index:Number(section.getSharedPluginData('gros','sectionIndex')),width:section.width,height:section.height,nodes});}await root.screenshot({scale:1,format:'png'});return {rootId:root.id,width:root.width,height:root.height,sections,createdNodeIds:[]};`
+      const code = `const d=${JSON.stringify({ tenant: job.tenant_id, pageId, jobId: job.id, rootId: assembly.rootId })};if(figma.root.getSharedPluginData('gros','tenant')!==d.tenant)throw Error('wrong_brand_file');await figma.setCurrentPageAsync(await figma.getNodeByIdAsync(d.pageId));const root=await figma.getNodeByIdAsync(d.rootId);if(!root||root.getSharedPluginData('gros','cloneJob')!==d.jobId)throw Error('wrong_clone_frame');${cloneNativeReadbackCode}const sections=root.children.map(readSection);await root.screenshot({scale:1,format:'png'});return {rootId:root.id,width:root.width,height:root.height,sections,createdNodeIds:[]};`
       const provider = await use(
           stage,
           code,
@@ -202,8 +206,10 @@ export async function buildMeasuredClone({
       await writeFile(join(folder, 'figma-desktop.png'), images[0].bytes, {
         mode: 0o600
       })
+      const data = resultObject(provider)
+      cloneNativeReadbackSchema.parse(data.sections)
       return {
-        ...resultObject(provider),
+        ...data,
         renderDigest: createHash('sha256').update(images[0].bytes).digest('hex')
       }
     }

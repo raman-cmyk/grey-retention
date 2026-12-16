@@ -8,9 +8,11 @@ import type { CloneStageStore } from './clone-stage-store'
 import { nativeFigmaLocationSchema } from './clone-result-link'
 import { imageDigest } from './clone-quality'
 import { originalFor } from './clone-runtime-source'
+import { cloneNativeReadbackSchema } from './clone-native-readback'
 import { referenceRegions } from './clone-images'
 export const nativeCloneEvidenceSchema = z.strictObject({
   figma: nativeFigmaLocationSchema,
+  readback: cloneNativeReadbackSchema.optional(),
   desktopPath: z.string(),
   phonePath: z.string().nullable(),
   sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
@@ -23,6 +25,7 @@ export const nativeCloneEvidenceCommand = z.strictObject({
   lease: z.uuid(),
   round: z.int().min(0).max(3),
   figma: nativeFigmaLocationSchema,
+  readback: cloneNativeReadbackSchema.optional(),
   previews: z
     .array(
       z.strictObject({
@@ -52,7 +55,12 @@ export async function recordNativeCloneEvidence(
     )
   return store.run(
     'native-evidence:' + input.round,
-    { figma: input.figma, round: input.round, digests },
+    {
+      figma: input.figma,
+      round: input.round,
+      digests,
+      ...(input.readback ? { readback: input.readback } : {})
+    },
     nativeCloneEvidenceSchema,
     async () => {
       const paths = []
@@ -78,6 +86,7 @@ export async function recordNativeCloneEvidence(
       }
       return {
         figma: input.figma,
+        ...(input.readback ? { readback: input.readback } : {}),
         desktopPath: paths[0],
         phonePath: paths[1] ?? null,
         sourceDigest: imageDigest(source.source),

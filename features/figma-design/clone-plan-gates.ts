@@ -54,6 +54,25 @@ export const clonePlanEvidenceSchema = z.strictObject({
     )
     .min(1)
     .max(100),
+  productCounts: z.record(id, z.int().nonnegative().max(100)).optional(),
+  sourceProductRepeats: z
+    .array(
+      z
+        .array(z.strictObject({ sectionId: id, elementId: id }))
+        .min(2)
+        .max(100)
+    )
+    .max(100)
+    .optional(),
+  sourceImageRepeats: z
+    .array(
+      z
+        .array(z.strictObject({ sectionId: id, elementId: id }))
+        .min(2)
+        .max(100)
+    )
+    .max(100)
+    .optional(),
   productRepeatLimits: z.record(id, z.int().positive().max(100)),
   imageRepeatLimits: z.record(id, z.int().positive().max(100)),
   complete: z.boolean()
@@ -227,7 +246,24 @@ export function checkClonePlan(
         ])
       }
     for (const [key, list] of uses)
-      if (list.length > (limits?.[key] ?? 1))
+      if (
+        list.length > (limits?.[key] ?? 1) &&
+        !(
+          new Set(list.map((p) => p.sectionId + ':' + p.elementId)).size ===
+            list.length &&
+          (kind === 'products'
+            ? evidence?.sourceProductRepeats
+            : evidence?.sourceImageRepeats
+          )?.some((group) =>
+            list.every((p) =>
+              group.some(
+                (g) =>
+                  g.sectionId === p.sectionId && g.elementId === p.elementId
+              )
+            )
+          )
+        )
+      )
         fail(
           'G1',
           list.map((p) => p.sectionId),

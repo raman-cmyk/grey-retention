@@ -125,6 +125,21 @@ describe('Phase 1 hard plan gates', () => {
     plan.sections[0].products.push({ elementId: 'p4', productId: 'balm' })
     expect(gates(plan, facts)).toContain('G1')
   })
+  it('G1 permits source-position repeats only at the audited positions', () => {
+    const { plan, facts } = setup()
+    plan.sections[1].products.push({ elementId: 'p3', productId: 'balm' })
+    facts.evidence!.sourceProductRepeats = [
+      [
+        { sectionId: 's1', elementId: 'p1' },
+        { sectionId: 's2', elementId: 'p3' }
+      ]
+    ]
+    expect(gates(plan, facts)).not.toContain('G1')
+    plan.sections[1].products[1].elementId = 'unverified'
+    expect(gates(plan, facts)).toContain('G1')
+    plan.sections[1].products[1] = { elementId: 'p1', productId: 'balm' }
+    expect(gates(plan, facts)).toContain('G1')
+  })
   it('G1 rejects repeated images independently from product records', () => {
     const { plan, facts } = setup()
     plan.sections[1].images.push({ elementId: 'i2', imageId: 'photo-balm' })

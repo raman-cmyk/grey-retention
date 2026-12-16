@@ -35,3 +35,42 @@ it('measures one-pixel dividers and adds only pixel-backed missed geometry witho
   })
   expect(again.elements).toEqual(next.elements)
 })
+it('uses new OCR pixel boxes rather than a model candidate box when refining missing live text', async () => {
+  const png = await sharp(
+      Buffer.from(
+        '<svg width="120" height="80"><rect width="120" height="80" fill="white"/><rect x="12" y="14" width="40" height="15" fill="black"/></svg>'
+      )
+    )
+      .png()
+      .toBuffer(),
+    old = await detectCloneSection('s1', png, [])
+  const next = await refineCloneMeasurement({
+    png,
+    measurement: old,
+    revision: 1,
+    missed: [
+      { role: 'headline', bbox: { x: 10, y: 10, width: 70, height: 25 } }
+    ],
+    ocr: async () => [
+      {
+        id: 'new-ocr',
+        text: 'Actual',
+        confidence: 0.99,
+        box: { x: 10, y: 12, width: 40, height: 15 },
+        words: [
+          {
+            id: 'new-word',
+            text: 'Actual',
+            confidence: 0.99,
+            box: { x: 10, y: 12, width: 40, height: 15 }
+          }
+        ]
+      }
+    ]
+  })
+  const text = next.elements.find((e) =>
+    e.words.some((w) => w.id === 'new-word')
+  )!
+  expect(text.words[0].box).toEqual({ x: 12, y: 14, width: 40, height: 15 })
+  expect(text.bbox).not.toEqual({ x: 10, y: 10, width: 70, height: 25 })
+})
