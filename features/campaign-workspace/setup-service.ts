@@ -204,7 +204,8 @@ export async function campaignSetupRequest(
       }
     return { sms: await readSmsReadiness(client) }
   }
-  if (x.op === 'options') return { options: await setupOptions(db, t) }
+  if (x.op === 'options')
+    return { options: await setupOptions(db, t, deps.service) }
   if (x.op === 'list') {
     const r = await setupTable(db)
       .select('id,revision,state,input,timezone,result,created_at,updated_at')
@@ -260,7 +261,14 @@ export async function campaignSetupRequest(
     )
   let preview: SetupPreview
   try {
-    preview = await prepareSetup(db, t, row.timezone, row.input)
+    preview = await prepareSetup(
+      db,
+      t,
+      row.timezone,
+      row.input,
+      Date.now(),
+      deps.service
+    )
   } catch (e) {
     throw new SetupFailure(
       e instanceof Error ? e.message : 'Review the current campaign choices.'

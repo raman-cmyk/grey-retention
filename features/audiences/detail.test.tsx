@@ -249,7 +249,7 @@ describe('the segment and list pages (UI-AUDc)', () => {
   it('a key that stopped working: Reconnect on Settings', async () => {
     mocks.klaviyoData.mockResolvedValue({
       state: 'not_connected',
-      reason: 'error'
+      reason: 'expired'
     })
     render(await ListPage(listProps('LSTnews01')))
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -259,6 +259,17 @@ describe('the segment and list pages (UI-AUDc)', () => {
       'href',
       '/settings#klaviyo'
     )
+  })
+
+  it('does not ask to reconnect after a generic sync error', async () => {
+    mocks.klaviyoData.mockResolvedValue({
+      state: 'not_connected',
+      reason: 'error'
+    })
+    render(await ListPage(listProps('LSTnews01')))
+    expect(screen.getByRole('alert')).toHaveTextContent('audience sync failed')
+    expect(screen.queryByRole('link', { name: 'Reconnect' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Try again' })).toBeVisible()
   })
 
   it('a failed read says so, and Try again opens the same page', async () => {

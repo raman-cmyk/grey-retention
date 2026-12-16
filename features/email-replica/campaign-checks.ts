@@ -32,7 +32,12 @@ export const safeEngagedName = (name: string) =>
   )
 export async function campaignAudiences(db: CampaignDb, tenant: string) {
   const saved = await readKlaviyoHistory(db, tenant)
-  if (!saved?.live || !saved.history.parts.audiences) return []
+  if (
+    !saved?.live ||
+    !saved.history.parts.segments ||
+    !saved.history.parts.audiences
+  )
+    return []
   return saved.history.audiences
     .filter(
       (a) =>
