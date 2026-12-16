@@ -105,7 +105,12 @@ export async function exportSmsDraft(
   if (begun.error)
     throw new SmsDraftFailure('The SMS draft could not be reserved.', 409)
   // Another request started it, or the saved revision changed during preflight.
-  if (!begun.data) return read()
+  if (!begun.data) {
+    const current = await read()
+    if (current.revision !== row.revision)
+      throw new SmsDraftFailure('This SMS draft changed. Reopen it.', 409)
+    return current
+  }
 
   let remote: string
   try {

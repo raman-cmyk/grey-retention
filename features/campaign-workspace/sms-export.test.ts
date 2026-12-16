@@ -129,4 +129,13 @@ describe('SMS export ownership and recovery', () => {
     await s.run()
     expect(m.create).not.toHaveBeenCalled()
   })
+  it('rejects a revision changed during preflight without updating the client revision', async () => {
+    const s = testExport()
+    m.read
+      .mockResolvedValueOnce(ready)
+      .mockResolvedValueOnce({ ...ready, revision: 2 })
+    s.rpc.mockResolvedValue({ data: false, error: null })
+    await expect(s.run()).rejects.toThrow('This SMS draft changed')
+    expect(m.create).not.toHaveBeenCalled()
+  })
 })
