@@ -7,6 +7,7 @@
 | CAMP-SETUP-001     | Codex | review | Implement the attached Campaigns workflows with versioned setup persistence, validated server preparation and atomic existing build jobs. |
 | CAMP-LIFECYCLE-001 | Codex | review | Integrate campaign delivery with current main and hand SMS drafts to each brand's connected Klaviyo account.                              |
 | CAMP-UX-001        | Codex | review | Connect the attached Campaigns journeys to the authenticated GROS workspace, including list, sent, setup and reference editing.           |
+| CAMP-UX-002        | Codex | review | Match the live Campaigns interface to the owner's supplied artboards and retain the connected workflows.                                  |
 
 Global decisions (CAMP-SETUP-001): additive `campaign_setups` table and `/api/v1/campaign-setups`. Only the application server submits normalized plans; existing build/reference workers own generation and provider mutation. SMS remains explicitly planned until a verified consent/delivery adapter exists. Creating drafts never claims they are scheduled. No new model or dependency.
 
@@ -6605,3 +6606,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Reference campaigns now support revision-checked section additions, preview and download of those edits, swapping into a new design setup, and draft-specific GROS chat. Figma visual sheets honor selected product assets.
 - This UI pass adds no migration. It uses the existing provider settings and release process. The new reference edit schema adds optional section data read safely by older campaign records. See [CAMP-UX-001](handoffs/CAMP-UX-001.md) for the screen audit and verification.
 - The reference copy rewrite now resolves the editable, versioned `reference-copy-rewrite` prompt from the admin library. It still returns a suggestion against the current draft revision for the owner to review and save.
+
+### 2026-12-16 — CAMP-UX-002 — Campaigns artboard fidelity
+
+- Owner directed GROS to reproduce the supplied Campaigns artboards point for point. The authenticated `/plan` screen now uses their typography, grid, layout, control shapes and visual hierarchy, including the calendar/list, creation and setup dialogs, reference previews and campaign status panels.
+- Calendar dates, campaigns, references and results come from the active workspace. Durable setups and Klaviyo actions keep the existing authorization and explicit confirmation paths. The route-specific presentation also preserves the shared chat and reference-editor entry points.
+- See [CAMP-UX-001](handoffs/CAMP-UX-001.md#campaigns-artboard-correction) for the comparison fixture and verification scope.

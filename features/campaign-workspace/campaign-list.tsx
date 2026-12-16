@@ -2,6 +2,7 @@
 
 import type { Route } from 'next'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import { campaignIcon } from './chat-ui'
 import {
   campaignStateLabels,
   compareCampaigns,
@@ -20,11 +21,13 @@ function dayLabel(date: string) {
 
 export function CampaignList({
   cards,
+  holidays,
   day,
   clearDay,
   onSelect
 }: {
   cards: CampaignCard[]
+  holidays: readonly { date: string; name: string }[]
   day: string | null
   clearDay: () => void
   onSelect: (card: CampaignCard) => void
@@ -33,7 +36,7 @@ export function CampaignList({
     .filter((card) => !day || card.date === day)
     .sort(compareCampaigns)
   return (
-    <div className="campaign-month-list">
+    <section className="campaign-month-list" aria-label="Campaign list">
       {day ? (
         <div className="campaign-list-day">
           <strong>{dayLabel(day)}</strong>
@@ -47,49 +50,48 @@ export function CampaignList({
         </div>
       ) : null}
       {rows.length ? (
-        <div className="campaign-table-scroll">
-          <table aria-label="Campaign list">
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Campaign</th>
-                <th scope="col">Format</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((card) => (
-                <tr key={card.id}>
-                  <td>
-                    {dayLabel(card.date!)}
-                    {card.time ? ` · ${card.time}` : ''}
-                  </td>
-                  <th scope="row">
-                    <button
-                      type="button"
-                      className="campaign-list-open"
-                      onClick={() => onSelect(card)}
-                    >
-                      {card.title}
-                    </button>
-                  </th>
-                  <td>{formatLabel[card.channel]}</td>
-                  <td>
-                    <span className={`campaign-status status-${card.state}`}>
-                      {card.statusLabel ?? campaignStateLabels[card.state]}
+        <ul>
+          {rows.map((card) => {
+            const Icon = campaignIcon[card.channel]
+            const holiday = holidays.find((entry) => entry.date === card.date)
+            const status =
+              card.state === 'scheduled'
+                ? 'In Klaviyo'
+                : card.state === 'ready'
+                  ? 'Designed'
+                  : (card.statusLabel ?? campaignStateLabels[card.state])
+            return (
+              <li key={card.id}>
+                <button
+                  className={`campaign-list-row state-${card.state}`}
+                  type="button"
+                  onClick={() => onSelect(card)}
+                >
+                  <span className="campaign-list-date">
+                    {card.date ? dayLabel(card.date) : 'Unscheduled'}
+                  </span>
+                  <Icon size={16} aria-hidden="true" />
+                  <span className="sr-only">{formatLabel[card.channel]}</span>
+                  <strong>{card.title}</strong>
+                  {holiday ? (
+                    <span className="campaign-list-holiday">
+                      {holiday.name}
                     </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  ) : null}
+                  <span className={`campaign-list-status status-${card.state}`}>
+                    {status}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
       ) : (
         <p className="campaign-table-empty">
           {day ? 'No campaigns on this day.' : 'No dated campaigns this month.'}
         </p>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -99,13 +101,7 @@ const percent = new Intl.NumberFormat('en', {
   maximumFractionDigits: 1
 })
 
-export function SentCampaignDetails({
-  card,
-  reuse
-}: {
-  card: CampaignCard
-  reuse?: () => void
-}) {
+export function SentCampaignDetails({ card }: { card: CampaignCard }) {
   const result = card.results
   const currency =
     result?.currency && /^[A-Z]{3}$/.test(result.currency)
@@ -164,18 +160,61 @@ export function SentCampaignDetails({
           </time>
         </p>
       ) : null}
+      {providerId ? (
+        <Link
+          className="campaign-text-button"
+          href={`/results/campaigns/${encodeURIComponent(providerId)}` as Route}
+        >
+          View full results
+        </Link>
+      ) : null}
+    </section>
+  )
+}
+
+export function SentCampaignActions({
+  card,
+  reuse
+}: {
+  card: CampaignCard
+  reuse?: () => void
+}) {
+  const canResend = card.klaviyoCampaignId && card.channel !== 'sms'
+  if (!canResend && !reuse) return null
+  return (
+    <div className="campaign-sent-actions">
       <div className="campaign-view-actions">
-        {providerId ? (
-          <>
-            <Link
-              className="campaign-text-button"
-              href={
-                `/results/campaigns/${encodeURIComponent(providerId)}` as Route
-              }
-            >
-              View full results
-            </Link>
-          </>
+        {canResend ? (
+          <details className="campaign-resend">
+            <summary className="campaign-button secondary">
+              Resend to non-openers
+            </summary>
+            <div className="campaign-resend-info">
+              <p>
+                In Klaviyo, clone the original campaign. Send the clone to
+                current subscribers who received that campaign and neither
+                opened nor clicked it.
+              </p>
+              <div className="campaign-view-actions">
+                <a
+                  className="campaign-text-button"
+                  href="https://www.klaviyo.com/campaigns"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open Klaviyo campaigns
+                </a>
+                <a
+                  className="campaign-text-button"
+                  href="https://help.klaviyo.com/hc/en-us/articles/115005257928"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Klaviyo resend guide
+                </a>
+              </div>
+            </div>
+          </details>
         ) : null}
         {reuse ? (
           <button type="button" className="campaign-button" onClick={reuse}>
@@ -183,40 +222,12 @@ export function SentCampaignDetails({
           </button>
         ) : null}
       </div>
-      {providerId && card.channel !== 'sms' ? (
-        <details className="campaign-resend">
-          <summary>Resend to non-openers</summary>
-          <p>
-            In Klaviyo, clone the original campaign. Send the clone to current
-            subscribers who received that campaign and neither opened nor
-            clicked it.
-          </p>
-          <div className="campaign-view-actions">
-            <a
-              className="campaign-text-button"
-              href="https://www.klaviyo.com/campaigns"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open Klaviyo campaigns
-            </a>
-            <a
-              className="campaign-text-button"
-              href="https://help.klaviyo.com/hc/en-us/articles/115005257928"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Klaviyo resend guide
-            </a>
-          </div>
-        </details>
-      ) : null}
-    </section>
+    </div>
   )
 }
 
 export function CampaignProgress({ card }: { card: CampaignCard }) {
-  const steps = ['Planned', 'Draft ready', 'Scheduled', 'Sent']
+  const steps = ['Planned', 'Designed', 'In Klaviyo', 'Sent']
   const active =
     card.state === 'sent'
       ? 3
@@ -226,12 +237,21 @@ export function CampaignProgress({ card }: { card: CampaignCard }) {
           ? 1
           : 0
   return (
-    <ol className="campaign-delivery-steps" aria-label="Campaign progress">
-      {steps.map((step, index) => (
-        <li key={step} aria-current={index === active ? 'step' : undefined}>
-          {step}
-        </li>
-      ))}
-    </ol>
+    <div className="campaign-panel-progress">
+      <strong>
+        {steps[active]} · {active + 1} of {steps.length}
+      </strong>
+      <ol className="campaign-delivery-steps" aria-label="Stages">
+        {steps.map((step, index) => (
+          <li
+            key={step}
+            data-reached={index <= active}
+            aria-current={index === active ? 'step' : undefined}
+          >
+            {step}
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }

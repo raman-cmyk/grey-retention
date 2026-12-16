@@ -57,19 +57,18 @@ export function CampaignModeControl() {
     }
   }
   return (
-    <section aria-label="Campaign mode">
-      <div className="campaign-setup-actions">
+    <section className="campaign-mode" aria-label="Campaign mode">
+      <div className="campaign-mode-toggle" role="group" aria-label="Mode">
         {(['autopilot', 'manual', 'paused'] as const).map((value) => (
           <button
             key={value}
             type="button"
-            className="campaign-text-button"
             aria-pressed={mode?.mode === value}
             disabled={!mode || busy}
             onClick={() => void choose(value)}
           >
             {value === 'paused'
-              ? 'Pause campaigns'
+              ? 'Paused'
               : value === 'autopilot'
                 ? 'Autopilot'
                 : 'Manual'}
@@ -77,7 +76,11 @@ export function CampaignModeControl() {
         ))}
       </div>
       {confirmAuto ? (
-        <div role="group" aria-label="Confirm autopilot">
+        <div
+          className="campaign-mode-confirmation"
+          role="group"
+          aria-label="Confirm autopilot"
+        >
           <p>
             Enable automatic scheduling for your completed campaigns? GROS will
             schedule saved drafts when the current delivery checks pass.
@@ -100,12 +103,12 @@ export function CampaignModeControl() {
         </div>
       ) : null}
       {mode?.mode === 'autopilot' ? (
-        <p role="status">
+        <p role="status" className="sr-only">
           Autopilot schedules your completed campaigns after the current
           audience, offer and delivery checks pass.
         </p>
       ) : mode?.mode === 'paused' ? (
-        <p role="status">
+        <p role="status" className="sr-only">
           New campaign work is paused. Confirmed schedules are being returned to
           draft; interrupted provider requests still need confirmation.
         </p>

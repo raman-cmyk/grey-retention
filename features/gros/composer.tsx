@@ -27,7 +27,8 @@ export function Composer({
   files,
   onFiles,
   onRemove,
-  onRetry
+  onRetry,
+  compact = false
 }: {
   question: string
   onQuestion: (text: string) => void
@@ -37,6 +38,7 @@ export function Composer({
   onFiles: (files: File[]) => void
   onRemove: (local: string) => void
   onRetry: (local: string) => void
+  compact?: boolean
 }) {
   const input = useRef<HTMLTextAreaElement>(null),
     picker = useRef<HTMLInputElement>(null)
@@ -65,7 +67,11 @@ export function Composer({
         setDragging(false)
         if (!working) onFiles(Array.from(e.dataTransfer.files))
       }}
-      className={`rounded-[18px] border-2 bg-white px-4 pt-3 pb-3 ${dragging ? 'border-[var(--forest)] bg-[var(--mist)]' : 'border-[var(--stone)]'} focus-within:border-[var(--forest)]`}
+      className={
+        compact
+          ? 'campaign-compact-composer'
+          : `rounded-[18px] border-2 bg-white px-4 pt-3 pb-3 ${dragging ? 'border-[var(--forest)] bg-[var(--mist)]' : 'border-[var(--stone)]'} focus-within:border-[var(--forest)]`
+      }
     >
       {files.length ? (
         <ul aria-label="Attached files" className="mb-3 flex flex-wrap gap-2">
@@ -116,16 +122,16 @@ export function Composer({
         </ul>
       ) : null}
       <label htmlFor="gros-message" className="sr-only">
-        Your question
+        {compact ? 'What do you want to send?' : 'Your question'}
       </label>
       <textarea
         ref={input}
         id="gros-message"
         name="question"
-        placeholder="Ask GROS…"
+        placeholder={compact ? 'Tell GROS what you want to send…' : 'Ask GROS…'}
         value={question}
         maxLength={5000}
-        rows={2}
+        rows={compact ? 1 : 2}
         disabled={working}
         onChange={(e) => {
           onQuestion(e.target.value)
@@ -146,7 +152,7 @@ export function Composer({
         }}
         className="block min-h-[72px] w-full resize-none bg-transparent px-1 py-2 text-base leading-7 text-[var(--ink)] outline-none placeholder:text-[var(--stone)] disabled:opacity-70"
       />
-      <div className="flex items-center justify-between gap-3">
+      <div className="gros-composer-actions flex items-center justify-between gap-3">
         <input
           ref={picker}
           type="file"
@@ -166,7 +172,11 @@ export function Composer({
           title="Attach images, PDF, CSV or text files"
           disabled={working || files.length >= 5}
           onClick={() => picker.current?.click()}
-          className="flex size-11 items-center justify-center rounded-lg text-[var(--forest)] hover:bg-[var(--mist)] disabled:opacity-50"
+          className={
+            compact
+              ? 'sr-only focus:not-sr-only'
+              : 'flex size-11 items-center justify-center rounded-lg text-[var(--forest)] hover:bg-[var(--mist)] disabled:opacity-50'
+          }
         >
           <Paperclip size={22} aria-hidden />
         </button>

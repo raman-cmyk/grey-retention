@@ -10,6 +10,8 @@ import { CampaignReplyContext } from './reply-context'
 const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   reply: vi.fn(),
+  conversation: vi.fn(),
+  setup: vi.fn(),
   search: vi.fn()
 }))
 vi.mock('./design-search', () => ({ searchCampaignDesigns: mocks.search }))
@@ -32,11 +34,21 @@ vi.mock('@/components/gros/nav', () => ({
 }))
 vi.mock('@/features/gros/screen', () => ({ ProposalsCard: () => null }))
 vi.mock('@/features/gros/conversation', () => ({
-  Conversation: ({ intro }: { intro?: React.ReactNode }) => (
-    <CampaignReplyContext.Provider value={mocks.reply}>
-      {intro}
-    </CampaignReplyContext.Provider>
-  )
+  Conversation: (props: { intro?: React.ReactNode }) => {
+    mocks.conversation(props)
+    return (
+      <CampaignReplyContext.Provider value={mocks.reply}>
+        {props.intro}
+      </CampaignReplyContext.Provider>
+    )
+  }
+}))
+vi.mock('./setup-panel', () => ({
+  SavedCampaignSetups: () => null,
+  CampaignSetupPanel: (props: unknown) => {
+    mocks.setup(props)
+    return <div role="region" aria-label="Campaign setup" />
+  }
 }))
 import { CampaignScreen } from './screen'
 import { CampaignChatUi } from './chat-ui'
@@ -115,6 +127,7 @@ const chat: AskView = {
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.search.mockResolvedValue({ items: [], error: null })
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '')
   }
@@ -153,14 +166,12 @@ describe('Campaigns workspace', () => {
     render(<CampaignScreen data={sameDay} chat={chat} initial={null} />)
     fireEvent.click(screen.getByRole('button', { name: '+1 campaigns' }))
     expect(screen.queryByRole('region', { name: 'Month calendar' })).toBeNull()
-    const table = screen.getByRole('table', { name: 'Campaign list' })
-    const rows = within(table).getAllByRole('row')
-    expect(
-      rows.slice(1).map((row) => within(row).getByRole('button').textContent)
-    ).toEqual(['Morning email', scheduled.title, 'Afternoon offer'])
-    fireEvent.click(
-      within(table).getByRole('button', { name: 'Morning email' })
-    )
+    const list = screen.getByRole('region', { name: 'Campaign list' })
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Morning email')
+    expect(rows[1]).toHaveTextContent(scheduled.title)
+    expect(rows[2]).toHaveTextContent('Afternoon offer')
+    fireEvent.click(within(list).getByRole('button', { name: /Morning email/ }))
     const detail = screen.getByRole('dialog', { name: 'Morning email' })
     expect(within(detail).getByText('$1,284.00')).toBeInTheDocument()
     expect(
@@ -170,69 +181,64 @@ describe('Campaigns workspace', () => {
       within(detail).queryByRole('button', { name: 'Schedule campaign' })
     ).toBeNull()
   })
-  it('opens a one-message conversation from New and keeps the chosen brief', () => {
+  it('opens compact one-message planning from the New chooser', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
     const choices = screen.getByRole('group', { name: 'New campaign options' })
     expect(
       within(choices).getByRole('button', { name: 'A sequence' })
-    ).toBeInTheDocument()
+    ).toBeVisible()
     expect(
       within(choices).getByRole('button', { name: 'Steal an email' })
-    ).toBeInTheDocument()
+    ).toBeVisible()
     fireEvent.click(
       within(choices).getByRole('button', { name: 'One message' })
     )
-    const dialog = screen.getByRole('dialog', { name: 'Pick a campaign' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Gift cards' }))
-    expect(
-      within(dialog).getByLabelText('What do you want to send?')
-    ).toHaveValue('Gift cards')
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Plan with GROS' })
-    )
-    expect(mocks.reply).toHaveBeenCalledWith(
-      expect.stringContaining('My brief: Gift cards')
+    expect(screen.getByRole('dialog', { name: 'One message' })).toBeVisible()
+    expect(mocks.conversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        embedded: expect.objectContaining({ compact: true })
+      })
     )
   })
-  it('separates scheduled, ready unscheduled and draft campaigns and shows real message/design previews', () => {
+  it('shows Klaviyo, designed and unscheduled work in the artboard list and opens actual previews', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
-    expect(
-      screen.getByRole('heading', { name: 'Campaigns' })
-    ).toBeInTheDocument()
-    expect(
-      within(
-        screen.getByRole('region', { name: 'Scheduled campaigns' })
-      ).getByRole('button', { name: /Collection launch/ })
-    ).toBeInTheDocument()
-    const drafts = screen.getByRole('region', { name: 'Draft campaigns' })
-    expect(within(drafts).getByText('Ready · unscheduled')).toBeInTheDocument()
-    expect(
-      within(drafts).getByText('The full saved founder letter.')
-    ).toBeInTheDocument()
-    expect(
-      within(drafts).getByText('Your early access starts now.')
-    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'List', exact: true }))
+    const list = screen.getByRole('region', { name: 'Campaign list' })
+    expect(within(list).getByText('In Klaviyo')).toBeVisible()
+    expect(within(list).getByText('Designed')).toBeVisible()
+    expect(within(list).getByText('Unscheduled')).toBeVisible()
+    fireEvent.click(
+      within(list).getByRole('button', { name: /Collection launch/ })
+    )
     expect(screen.getByTitle('Collection launch design')).toHaveAttribute(
       'sandbox',
       ''
     )
-    fireEvent.click(screen.getByRole('button', { name: 'SMS' }))
-    expect(within(drafts).queryByText('Founder note')).not.toBeInTheDocument()
-    expect(within(drafts).getByText('Launch reminder')).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close campaign preview' })
+    )
+    fireEvent.click(within(list).getByRole('button', { name: /Founder note/ }))
+    expect(screen.getByText('The full saved founder letter.')).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close campaign preview' })
+    )
+    fireEvent.click(
+      within(list).getByRole('button', { name: /Launch reminder/ })
+    )
+    expect(screen.getByText('Your early access starts now.')).toBeVisible()
   })
   it.each([
     ['Product drop', 'product-drop', 'Drop day', '2026-12-15'],
     ['Restock', 'restock', 'Restock day', '2026-12-13'],
-    ['Collection launch', 'collection-launch', 'Launch day', '2026-12-15'],
-    ['Sale or event', 'sale-event', 'Sale starts', '2026-12-11']
+    ['Sale', 'sale-event', 'Sale starts', '2026-12-11']
   ])(
-    'walks the %s sequence from intensity to a GROS brief',
+    'walks the %s sequence through the four artboard steps and retains setup choices',
     (name, id, anchor, firstDate) => {
       render(<CampaignScreen data={data} chat={chat} initial={null} />)
       const section = screen.getByRole('region', { name: 'Launch a sequence' })
       fireEvent.click(
-        within(section).getByRole('button', { name: new RegExp(name) })
+        within(section).getByRole('button', { name, exact: true })
       )
       const dialog = screen.getByRole('dialog', {
         name: 'Launch a campaign sequence'
@@ -245,54 +251,56 @@ describe('Campaigns workspace', () => {
         name: 'Sequence steps'
       })
       expect(
-        within(steps).getByRole('button', { name: /Intensity/ })
+        within(steps).getByRole('button', { name: 'Pick' })
       ).toHaveAttribute('aria-current', 'step')
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
       fireEvent.click(within(dialog).getByRole('radio', { name: /Aggressive/ }))
-      fireEvent.click(within(dialog).getByRole('button', { name: /Continue/ }))
-      // The first send lands today at the latest, so nothing is skipped.
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
       expect(within(dialog).getByLabelText(anchor)).toHaveValue(firstDate)
-      fireEvent.click(within(dialog).getByRole('button', { name: /Continue/ }))
-      if (within(steps).queryByRole('button', { name: /Designs/ }))
-        fireEvent.click(
-          within(dialog).getByRole('button', { name: /Continue/ })
-        )
-      fireEvent.click(
-        within(dialog).getByRole('button', { name: /Set up with GROS/ })
+      fireEvent.change(within(dialog).getByLabelText('Time'), {
+        target: { value: '13:00' }
+      })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
+      expect(
+        within(dialog).getByRole('button', { name: 'GROS picks for me' })
+      ).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Set it up' }))
+      expect(mocks.setup).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          seed: expect.objectContaining({
+            playbook: id,
+            intensity: 'aggressive',
+            time: '13:00',
+            date: firstDate
+          })
+        })
       )
-      expect(mocks.reply).toHaveBeenCalledWith(
-        expect.stringContaining(`Set up a ${name} sequence`)
-      )
-      expect(mocks.reply).toHaveBeenCalledWith(
-        expect.stringContaining('Intensity: Aggressive')
-      )
-      expect(mocks.reply).not.toHaveBeenCalledWith(
-        expect.stringContaining('skipped')
-      )
-      fireEvent.click(
-        within(dialog).getByRole('button', { name: 'Close campaign planner' })
-      )
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     }
   )
-  it('finds any sequence in the library by search or category', () => {
+  it('keeps the full searchable library behind the sequence artboard’s See all button', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     const section = screen.getByRole('region', { name: 'Launch a sequence' })
+    fireEvent.click(within(section).getByRole('button', { name: 'See all' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Launch a campaign sequence'
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'See all' }))
     fireEvent.change(
-      within(section).getByRole('searchbox', { name: 'Search sequences' }),
+      within(dialog).getByRole('searchbox', { name: 'Search sequences' }),
       { target: { value: 'valentine' } }
     )
     expect(
-      within(section).getByRole('button', { name: /Valentine’s Day/ })
-    ).toBeInTheDocument()
+      within(dialog).getByRole('button', { name: /Valentine’s Day/ })
+    ).toBeVisible()
     expect(
-      within(section).queryByRole('button', { name: /Restock/ })
+      within(dialog).queryByRole('button', { name: /Restock/ })
     ).not.toBeInTheDocument()
-    fireEvent.click(within(section).getByRole('button', { name: 'Holidays' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Holidays' }))
     expect(
-      within(section).getByRole('button', { name: /Mother’s Day/ })
-    ).toBeInTheDocument()
+      within(dialog).getByRole('button', { name: /Mother’s Day/ })
+    ).toBeVisible()
   })
-  it('carries a searched design into the single-campaign GROS conversation', async () => {
+  it('takes the selected competitor design into the quick-question setup', async () => {
     const id = '11111111-1111-4111-8111-111111111111'
     mocks.search.mockResolvedValue({
       items: [
@@ -308,36 +316,31 @@ describe('Campaigns workspace', () => {
       error: null
     })
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
-    fireEvent.change(
-      screen.getByRole('textbox', { name: 'Search campaign designs' }),
-      { target: { value: 'Product drop' } }
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Find designs' }))
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Use this design' })
+      await screen.findByRole('button', { name: 'Steal Drop inspiration' })
     )
-    const dialog = screen.getByRole('dialog', { name: 'Pick a campaign' })
     expect(
-      within(dialog).getByText(/Your chosen library design is attached/)
-    ).toBeInTheDocument()
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Plan with GROS' })
-    )
-    expect(mocks.reply).toHaveBeenCalledWith(
-      expect.stringContaining(`My chosen authorized reference: ${id}`)
+      screen.getByRole('dialog', { name: 'Steal this email' })
+    ).toBeVisible()
+    expect(mocks.setup).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        seed: expect.objectContaining({ mode: 'steal', reference: id })
+      })
     )
     expect(mocks.replace).toHaveBeenCalledWith(
       expect.stringContaining(`reference=${id}`),
       { scroll: false }
     )
   })
-  it('opens a holiday as single-day planning and includes its real date', () => {
+  it('opens a holiday as single-day planning and forwards the real date to GROS', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     fireEvent.click(screen.getByRole('button', { name: 'Christmas Day' }))
-    expect(screen.getByLabelText('Send date')).toHaveValue('2026-12-25')
-    fireEvent.click(screen.getByRole('button', { name: 'Plan with GROS' }))
-    expect(mocks.reply).toHaveBeenCalledWith(
-      expect.stringContaining('one campaign on 2026-12-25')
+    expect(mocks.conversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        embedded: expect.objectContaining({
+          context: expect.stringContaining('2026-12-25')
+        })
+      })
     )
   })
   it('renders model-provided selectors as text and submits the selected values', () => {
