@@ -1,6 +1,7 @@
 import type { MeasuredReferenceSection } from './clone-measure-reference'
 import type { MeasuredReferenceAnalysis } from './clone-reference-analysis-schema'
 import type { CloneBox } from './clone-quality'
+import { canonicalCloneText } from './clone-canonical-text'
 import { validateMeasuredAnalysis } from './clone-reference-validation'
 export type CanonicalCloneElement = {
   id: string
@@ -104,18 +105,17 @@ export function canonicalCloneElements(
             right = members.find((m) => m.id === b.id)!.bbox
           return left.y - right.y || left.x - right.x
         }),
+      physicalText = canonicalCloneText(textual, members, primary.rotation_deg),
       vectorWatermark =
         primary.role === 'watermark_text' && semantic.some((e) => e.shape.path),
       text =
         primary.text && !vectorWatermark
           ? {
               ...primary.text,
-              runs: textual.flatMap((e) => e.text!.runs),
+              runs: physicalText.runs,
               line_count:
                 measuredLineCount(
-                  textual.flatMap((e) =>
-                    members.find((m) => m.id === e.id)!.words.map((w) => w.box)
-                  ),
+                  physicalText.words.map((w) => w.box),
                   primary.rotation_deg
                 ) || primary.text.line_count
             }
@@ -145,9 +145,7 @@ export function canonicalCloneElements(
       paintOrder: Math.min(...semantic.map((e) => e.paint_order)),
       rotation: primary.rotation_deg,
       text,
-      ocrText: textual
-        .map((e) => members.find((m) => m.id === e.id)!.ocr_text)
-        .join(' '),
+      ocrText: physicalText.words.map((w) => w.text).join(' '),
       fontSize: Math.max(0, ...members.map((m) => m.est_font_px ?? 0)) || null,
       colours: [...new Set(members.flatMap((m) => m.colours))],
       shapeIds: [

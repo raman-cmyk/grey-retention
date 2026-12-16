@@ -18,7 +18,10 @@ import {
   originalFor
 } from './clone-runtime-source'
 import { detectedSectionSchema } from './clone-detection'
-import { measuredReferenceAnalysisSchema } from './clone-reference-analysis-schema'
+import {
+  measuredReferenceAnalysisSchema,
+  type MeasuredReferenceAnalysis
+} from './clone-reference-analysis-schema'
 import { cloneObjectMasksSchema } from './clone-object-segmenter'
 import { measureCloneObjectMasks } from './clone-object-masks'
 import { recoverCloneSourcePixels } from './clone-source-pixels'
@@ -60,27 +63,111 @@ export async function prepareCloneSourceSection(
     suffix = ':' + revision,
     oldSuffix = revision > 1 ? ':' + (revision - 1) : ''
   if (!old || !next) throw Error('clone_unknown_section')
-  const prior = await latestSectionAnalysis(store, sectionId, oldSuffix),
+  const ready = await store.optional(
+    'source-ready:' + sectionId + oldSuffix,
+    preparedCloneSourceSchema
+  )
+  if (
+    ready &&
+    JSON.stringify(old.measurement) === JSON.stringify(next.measurement)
+  ) {
+    await store.run(
+      'source-ready:' + sectionId + suffix,
+      {
+        version: '2026-12-17.2',
+        sourceDigest: next.measurement.source_digest,
+        carriedFrom: oldSuffix,
+        output: ready
+      },
+      preparedCloneSourceSchema,
+      async () => ready
+    )
+    return {
+      status: 'analysed',
+      reasons: [],
+      elements: ready.measurement.elements.length,
+      reused: true
+    }
+  }
+  // Source preparation has its own revisions; semantic analysis may still belong to an earlier measured revision.
+  let semanticRevision = revision - 1
+  while (
+    semanticRevision > 0 &&
+    !(await store.optional(
+      'analyse:' + sectionId + ':' + semanticRevision + ':batched',
+      measuredReferenceAnalysisSchema
+    )) &&
+    !(await store.optional(
+      'analyse:' + sectionId + ':' + semanticRevision,
+      measuredReferenceAnalysisSchema
+    ))
+  )
+    semanticRevision--
+  const semanticSuffix = semanticRevision ? ':' + semanticRevision : ''
+  const semanticMeasurements = await store.read(
+    'measure' + semanticSuffix,
+    storedMeasurementsSchema
+  )
+  const semanticOld = (await hydrated(job, semanticMeasurements)).find(
+    (s) => s.id === sectionId
+  )!
+  const prior = await latestSectionAnalysis(store, sectionId, semanticSuffix),
     config = await readCloneRuntime(db, job.tenant_id),
     count =
       config?.references[imageDigest(originalFor(job).source)]?.productCounts?.[
         sectionId
       ]
   if (count === undefined) throw Error('clone_source_product_inventory_missing')
-  const rawObjects = count
-      ? await store.read(
-          'objects-refined:' + sectionId + oldSuffix,
-          cloneObjectMasksSchema
-        )
-      : { objects: [], unresolved: [] },
-    verified = await measureCloneObjectMasks(next.png, rawObjects)
+  let rawObjects = { objects: [], unresolved: [] } as z.infer<
+    typeof cloneObjectMasksSchema
+  >
+  if (count) {
+    let found = false
+    for (let n = revision - 1; n >= 0; n--) {
+      const value = await store.optional(
+        'objects-refined:' + sectionId + (n ? ':' + n : ''),
+        cloneObjectMasksSchema
+      )
+      if (value) {
+        rawObjects = value
+        found = true
+        break
+      }
+    }
+    if (!found) throw Error('clone_source_objects_missing')
+  }
+  const verified = await measureCloneObjectMasks(next.png, rawObjects)
   if (verified.problems.length || verified.objects.length !== count)
     throw Error('clone_source_objects_unverified')
   let recovered = await recoverCloneSourcePixels(next, prior, verified.objects)
+  const patches: MeasuredReferenceAnalysis['elements'] = []
+  // Only source-identical scoped answers with unchanged measured word membership are carried forward.
+  for (let n = revision - 1; n >= 1; n--)
+    for (let offset = 0; offset < 1500; offset += 20) {
+      const priorLabels = await store.optional(
+        'source-labels:' + sectionId + ':' + n + ':' + offset,
+        measuredReferenceAnalysisSchema
+      )
+      if (!priorLabels) break
+      for (const e of priorLabels.elements) {
+        const m = recovered.measurement.elements.find((m) => m.id === e.id)
+        if (!m || patches.some((p) => p.id === e.id)) continue
+        if (
+          e.text &&
+          (e.text.runs.flatMap((r) => r.word_ids).length !== m.words.length ||
+            e.text.runs.some((r) =>
+              r.word_ids.some((id) => !m.words.some((w) => w.id === id))
+            ))
+        )
+          continue
+        patches.push(e)
+      }
+    }
   const focus = recovered.measurement.elements
     .filter((m) => {
       if (
         prior.elements.some((e) => e.id === m.id) ||
+        patches.some((e) => e.id === m.id) ||
         m.physical_owners?.length
       )
         return false
@@ -98,11 +185,13 @@ export async function prepareCloneSourceSection(
             ) < 24
         )
       return (
-        !miss || !prior.elements.some((e) => e.role === miss.role && e.text)
+        !miss ||
+        ![...prior.elements, ...patches].some(
+          (e) => e.role === miss.role && e.text
+        )
       )
     })
     .map((e) => e.id)
-  const patches = []
   for (let offset = 0; offset < focus.length; offset += 20) {
     const ids = focus.slice(offset, offset + 20),
       memory = new SupabaseMemoryStore(db),
@@ -168,7 +257,27 @@ export async function prepareCloneSourceSection(
           measuredReferenceBatchAnalyst
         )
     )
-    const partial = bindMeasuredAnalysis(raw, recovered, ids)
+    const classification = structuredClone(raw)
+    if (
+      classification.elements.some(
+        (e) => e.role === 'connector_arrow' && !e.text
+      )
+    ) {
+      recovered = await recoverCloneSourcePixels(
+        recovered,
+        { ...prior, elements: [...prior.elements, ...classification.elements] },
+        verified.objects
+      )
+      for (const e of classification.elements) {
+        const m = recovered.measurement.elements.find((m) => m.id === e.id)
+        if (e.role === 'connector_arrow' && m?.shape_id && !m.words.length) {
+          e.shape.path = m.shape_id
+          e.shape.fill = 'solid'
+          if (e.connector) e.connector.path = m.shape_id
+        }
+      }
+    }
+    const partial = bindMeasuredAnalysis(classification, recovered, ids)
     if (partial.analysis.confidence < 0.7)
       throw Error('clone_source_labels_low_confidence')
     patches.push(...partial.analysis.elements)
@@ -180,7 +289,7 @@ export async function prepareCloneSourceSection(
       verified.objects
     )
   const rebound = rebindCloneSource(
-    old,
+    semanticOld,
     recovered,
     prior,
     verified.objects,

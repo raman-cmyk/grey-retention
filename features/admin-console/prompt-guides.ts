@@ -53,7 +53,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/figma-design/clone-planning-runtime.ts'
   ),
   'figma-clone-measured-slot-mapper': guide(
-    'After all measured section analyses are stored.',
+    'After all measured section analyses are stored; one disjoint section checkpoint per turn.',
     [
       'Canonical measured groups and source images',
       'Inspected owned assets and metadata',
@@ -61,7 +61,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Brand book and learned rules'
     ],
     'Target slot-map JSON with per-run fonts, per-section colours, asset sources, products, offers, icons, generation requests and explicit gaps.',
-    'Uses the owner-supplied Slot Mapper base through runAgent in the secured GROS runtime. IDs, category membership, source coverage, owned URLs, product repetition, prices, offers and icon types are independently validated. Prices use integer minor units. No competitor pixels become a brand asset.',
+    'Uses the owner-supplied Slot Mapper base through runAgent in the secured GROS runtime. Each turn receives the whole source overview and immutable sibling product assignments, returns only its own section, and the assembled map faces the same whole-design gates. IDs, category membership, source coverage, owned URLs, product repetition, prices, offers and icon types are independently validated. Prices use integer minor units. No competitor pixels become a brand asset.',
     'features/figma-design/clone-plan-agents.ts',
     'features/figma-design/clone-pipeline-prompts.ts',
     'features/figma-design/clone-runtime.ts'
