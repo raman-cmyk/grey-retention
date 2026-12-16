@@ -17,6 +17,8 @@ export type CanonicalCloneElement = {
   fontSize: number | null
   colours: string[]
   shapeIds: string[]
+  priceParts?: { main: CloneBox; cents: CloneBox }
+  textDecoration?: 'STRIKETHROUGH'
   warnings: string[]
 }
 const imageRoles = [
@@ -70,7 +72,13 @@ export function canonicalCloneElements(
       key =
         e.role === 'watermark_text'
           ? section.id + ':measured-watermark'
-          : (e.group_id ?? e.id) + (mixed ? (e.text ? ':text' : ':shape') : '')
+          : (e.group_id ?? e.id) +
+            (mixed ? (e.text ? ':text' : ':shape') : '') +
+            (!isImage &&
+            e.text &&
+            siblings.some((s) => s.text && s.role !== e.role)
+              ? ':' + e.role
+              : '')
     groups.set(key, [...(groups.get(key) ?? []), e])
   }
   return [...groups].map(([id, semantic]) => {
@@ -151,6 +159,12 @@ export function canonicalCloneElements(
           )
         )
       ],
+      ...(primary.role === 'compare_at_price'
+        ? { textDecoration: 'STRIKETHROUGH' as const }
+        : {}),
+      ...(members.find((m) => m.price_parts)?.price_parts
+        ? { priceParts: members.find((m) => m.price_parts)!.price_parts }
+        : {}),
       warnings
     }
   })

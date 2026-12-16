@@ -1,4 +1,7 @@
 import 'server-only'
+import { measureClonePriceParts } from './clone-price-pixels'
+import { cloneFontInventorySchema } from './clone-font-inventory'
+import { preparedCloneSourceSchema } from './clone-source-runtime'
 import { z } from 'zod'
 import sharp from 'sharp'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -15,11 +18,7 @@ import { workspaceSchema } from './workspace'
 import { brandVisualAssets } from './visual-assets'
 import type { FigmaJob } from './jobs'
 import { CloneStageStore, readCloneRuntime } from './clone-stage-store'
-import {
-  hydrated,
-  latestCloneMeasurements,
-  latestSectionAnalysis
-} from './clone-runtime-source'
+import { hydrated, latestCloneMeasurements } from './clone-runtime-source'
 import { canonicalCloneElements } from './clone-canonical'
 import { measuredMappingSchema, measuredCopySchema } from './clone-plan-schema'
 import {
@@ -63,6 +62,13 @@ const inspectedAssetsSchema = z.array(
   })
 )
 export const clonePlanningCommands = [
+  z.strictObject({
+    action: z.literal('font-inventory'),
+    job: z.uuid(),
+    lease: z.uuid(),
+    fileKey: z.string().regex(/^[a-zA-Z0-9]{10,100}$/),
+    fonts: cloneFontInventorySchema
+  }),
   z.strictObject({
     action: z.literal('flag'),
     job: z.uuid(),
@@ -125,12 +131,45 @@ export async function runClonePlanning(
     config = await readCloneRuntime(db, job.tenant_id)
   if (!config || job.consumer_kind !== 'reference_campaign')
     throw Error('clone_runtime_not_enabled_for_reference')
+  const brandWorkspace = workspaceSchema.parse(job.request.workspace)
+  if (input.action === 'font-inventory') {
+    const binding = z
+      .object({ fileKey: z.string() })
+      .parse(job.request.workspaceBinding)
+    if (
+      input.fileKey !== binding.fileKey ||
+      input.fonts.some((f) => !brandWorkspace.fonts.includes(f.family))
+    )
+      throw Error('clone_font_inventory_wrong_brand')
+    return store.run(
+      'font-inventory',
+      { fileKey: input.fileKey, fonts: input.fonts },
+      cloneFontInventorySchema,
+      async () => input.fonts
+    )
+  }
+  const availableFonts = await store.read(
+    'font-inventory',
+    cloneFontInventorySchema
+  )
   const { data: measured, suffix } = await latestCloneMeasurements(store),
     sections = await hydrated(job, measured),
-    analyses = await Promise.all(
-      sections.map((s) => latestSectionAnalysis(store, s.id, suffix))
+    prepared = await Promise.all(
+      sections.map((s) =>
+        store.read('source-ready:' + s.id + suffix, preparedCloneSourceSchema)
+      )
+    ),
+    analyses = prepared.map((p, i) => {
+      sections[i].measurement = p.measurement
+      return p.analysis
+    }),
+    priceMeasurements = await Promise.all(
+      sections.map((s, i) =>
+        measureClonePriceParts(s.png, s.measurement, analyses[i])
+      )
     ),
     elements = sections.flatMap((s, i) => {
+      s.measurement = priceMeasurements[i]
       if (validateMeasuredAnalysis(analyses[i], s).status !== 'analysed')
         throw Error('clone_reference_needs_remeasurement:' + s.id)
       return canonicalCloneElements(s, analyses[i])
@@ -209,6 +248,7 @@ export async function runClonePlanning(
     workspace,
     facts: current.facts,
     socialUrls: current.socialUrls,
+    availableFonts,
     assetMetadata: Object.fromEntries(
       visuals.flatMap((v) =>
         v.assets
@@ -268,7 +308,7 @@ export async function runClonePlanning(
           })),
           ASSET_SHEETS: visuals.map((v) => v.assets),
           ASSET_META: archive.assets,
-          BRAND: workspace,
+          BRAND: { ...workspace, available_fonts: availableFonts },
           OFFERS: current,
           CATEGORY_MAP: config.categories,
           PREVIOUS: previous,
@@ -432,7 +472,28 @@ export async function runClonePlanning(
           section_index: section.index,
           ANALYSIS: analyses[section.index],
           ELEMENTS: local,
-          MAPPING: mapping,
+          MAPPING: {
+            ...mapping,
+            sections: mapping.sections.filter(
+              (s) => s.reference_index === section.index
+            ),
+            slots: mapping.slots.filter(
+              (s) => s.section_index === section.index
+            ),
+            products: mapping.products.filter(
+              (p) => p.section_index === section.index
+            ),
+            font_map: mapping.font_map.filter(
+              (f) => f.section_index === section.index
+            ),
+            icons: mapping.icons.filter(
+              (i) => i.section_index === section.index
+            ),
+            generation_requests: mapping.generation_requests.filter(
+              (r) => r.section_index === section.index
+            ),
+            gaps: mapping.gaps.filter((g) => g.section_index === section.index)
+          },
           MEASURED_TEXT: specs.filter((s) => s.sectionIndex === section.index),
           FIT_RECEIPTS: fits.filter((f) => f.sectionIndex === section.index),
           OWNED_LINKS: allowedLinks
@@ -444,6 +505,7 @@ export async function runClonePlanning(
     )
     validateNativeSectionPlan(plan, local, section, mapping, allowedLinks)
     return {
+      section: { ...section, png: undefined },
       plan,
       elements: local,
       specs: specs.filter((s) => s.sectionIndex === section.index),

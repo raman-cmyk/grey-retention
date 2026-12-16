@@ -79,7 +79,8 @@ it('measures actual font-probe specs and stops after four failed copy rounds wit
       sessionId: 'synthetic-session',
       sections: [{ id: 's1' }],
       call,
-      measureText
+      measureText,
+      readFonts: async () => [{ family: 'Brand', style: 'Regular' }]
     })
     expect(measureText.mock.calls[0][0].specs).toEqual([spec])
     expect(call.mock.calls.filter(([x]) => x.action === 'copy')).toHaveLength(4)

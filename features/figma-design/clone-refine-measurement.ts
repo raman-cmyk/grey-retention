@@ -19,7 +19,11 @@ export async function refineCloneMeasurement(input: {
   measurement: DetectedCloneSection
   missed: { bbox: CloneBox; role?: string }[]
   revision: number
-  ocr?: (id: string, png: Buffer) => Promise<CloneOcrLine[]>
+  ocr?: (
+    id: string,
+    png: Buffer,
+    options?: { singleLine: boolean }
+  ) => Promise<CloneOcrLine[]>
 }) {
   const old = input.measurement
   if (
@@ -47,6 +51,8 @@ export async function refineCloneMeasurement(input: {
       if (
         ![
           'headline',
+          'badge',
+          'eyebrow',
           'subheadline',
           'body',
           'price',
@@ -70,7 +76,12 @@ export async function refineCloneMeasurement(input: {
         await sharp(input.png)
           .extract({ left, top, width: right - left, height: bottom - top })
           .png()
-          .toBuffer()
+          .toBuffer(),
+        {
+          singleLine: ['price', 'compare_at_price', 'badge'].includes(
+            missed.role ?? ''
+          )
+        }
       )
       for (const line of local) {
         const words = line.words
@@ -80,7 +91,10 @@ export async function refineCloneMeasurement(input: {
           }))
           .filter(
             (w) =>
-              w.confidence >= 0.7 &&
+              w.confidence >=
+                (['price', 'compare_at_price'].includes(missed.role ?? '')
+                  ? 0
+                  : 0.7) &&
               !ocr.some((o) => o.words.some((p) => boxIou(p.box, w.box) > 0.45))
           )
         if (!words.length) continue
@@ -103,6 +117,15 @@ export async function refineCloneMeasurement(input: {
   const detected = await detectCloneSection(old.section_id, input.png, ocr)
   const close = (a: CloneBox, b: CloneBox) =>
     boxIou(a, b) >= 0.65 ||
+    (input.missed.some(
+      (m) => m.bbox === b && ['badge', 'price_pill'].includes(m.role ?? '')
+    ) &&
+      Math.abs(a.x + a.width / 2 - b.x - b.width / 2) <= 24 &&
+      Math.abs(a.y + a.height / 2 - b.y - b.height / 2) <= 24 &&
+      a.width >= b.width * 0.6 &&
+      a.width <= b.width * 1.5 &&
+      a.height >= b.height * 0.5 &&
+      a.height <= b.height * 1.7) ||
     (a.width >= 24 &&
       a.height <= 3 &&
       b.height <= 4 &&

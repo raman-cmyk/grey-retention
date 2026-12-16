@@ -14,12 +14,87 @@ import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
 import type { FigmaJob } from './jobs'
 import type { CloneStageStore } from './clone-stage-store'
-import { measureCloneObjectMasks } from './clone-object-masks'
+import {
+  measureCloneObjectMasks,
+  cloneObjectCompleteness
+} from './clone-object-masks'
 import type { MeasuredReferenceSection } from './clone-measure-reference'
 import {
   cloneObjectSegmenter,
   cloneObjectMasksSchema
 } from './clone-object-segmenter'
+/** The local graph cut cannot certify itself. Recheck masks against the leased source and the recorded proposal. */
+export async function recordRefinedCloneObjects(
+  db: SupabaseClient<Database>,
+  job: FigmaJob,
+  store: CloneStageStore,
+  section: MeasuredReferenceSection,
+  suffix: string,
+  proposalRound: number,
+  raw: unknown
+) {
+  const output = cloneObjectMasksSchema.parse(raw),
+    proposal = await store.read(
+      'objects:' + section.id + suffix + ':' + proposalRound,
+      cloneObjectMasksSchema
+    ),
+    config = await readCloneRuntime(db, job.tenant_id),
+    expected =
+      config?.references[imageDigest(originalFor(job).source)]?.productCounts?.[
+        section.id
+      ]
+  if (
+    expected === undefined ||
+    output.objects.length !== expected ||
+    output.objects.length !== proposal.objects.length
+  )
+    throw Error('clone_object_refinement_count_changed')
+  for (const [i, o] of output.objects.entries()) {
+    const p = proposal.objects[i]
+    if (
+      o.label !== p.label ||
+      o.paint_order !== p.paint_order ||
+      typeof o.mask !== 'string'
+    )
+      throw Error('clone_object_refinement_identity_changed')
+    const [y, x, b, r] = p.box_2d,
+      [yy, xx, bb, rr] = o.box_2d
+    if (
+      ((y - yy) * section.measurement.height) / 1000 > 25 ||
+      ((x - xx) * section.measurement.width) / 1000 > 25 ||
+      ((bb - b) * section.measurement.height) / 1000 > 25 ||
+      ((rr - r) * section.measurement.width) / 1000 > 25
+    )
+      throw Error('clone_object_refinement_outside_search_region')
+  }
+  const measured = await measureCloneObjectMasks(section.png, output)
+  measured.problems.push(
+    ...cloneObjectCompleteness(
+      proposal,
+      measured.objects,
+      section.measurement.width,
+      section.measurement.height
+    )
+  )
+  if (measured.problems.length || measured.objects.length !== expected)
+    throw Error('clone_object_refinement_unverified')
+  await store.run(
+    'objects-refined:' + section.id + suffix,
+    { proposalRound, output, sourceDigest: measured.sourceDigest },
+    cloneObjectMasksSchema,
+    async () => output
+  )
+  return {
+    stored: true,
+    measurement: {
+      ...measured,
+      objects: measured.objects.map(({ mask, ...object }) => {
+        void mask
+        return object
+      })
+    }
+  }
+}
 export async function segmentCloneObjects(
   db: SupabaseClient<Database>,
   job: FigmaJob,

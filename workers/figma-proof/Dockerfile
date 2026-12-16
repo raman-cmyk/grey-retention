@@ -1,5 +1,10 @@
 FROM node:24-bookworm-slim
 WORKDIR /app
+COPY workers/figma-proof/cv-requirements.txt /tmp/gros-cv-requirements.txt
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv \
+    && python3 -m venv /opt/gros-cv \
+    && /opt/gros-cv/bin/pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/gros-cv-requirements.txt \
+    && rm -rf /var/lib/apt/lists/* /tmp/gros-cv-requirements.txt
 RUN npm install --global pnpm@11.19.0
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --prod --frozen-lockfile --ignore-scripts

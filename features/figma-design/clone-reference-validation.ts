@@ -146,6 +146,17 @@ export function validateMeasuredAnalysis(
         (e) => e.id === id || e.member_ids?.includes(id)
       )
     if (!source) return true
+    if (source.text_geometry_verified) return false
+    if (
+      source.shape_id &&
+      analysis.elements.some(
+        (e) =>
+          e.id === source.id &&
+          e.role === 'connector_arrow' &&
+          e.shape.path === source.shape_id
+      )
+    )
+      return false
     if (scopeIds && !expectedIds.has(source.id)) return false
     // OCR inside a code-detected photo is packaging, not independently rewritten email copy.
     if (source.kind_guess === 'image' && source.member_ids?.includes(id))
@@ -154,6 +165,7 @@ export function validateMeasuredAnalysis(
     if (!semantic) return true
     const related = analysis.elements.filter(
       (e) =>
+        (semantic.role === 'watermark_text' && e.role === 'watermark_text') ||
         e.id === semantic.id ||
         (semantic.group_id && e.group_id === semantic.group_id)
     )
@@ -204,7 +216,7 @@ export function validateMeasuredAnalysis(
       return (
         intersection /
           (a.width * a.height + b.width * b.height - intersection) >=
-          0.85 &&
+          0.65 &&
         (e.words.length > 0 ||
           !!measurement.shapes.find((s) => s.id === e.shape_id && s.path))
       )
@@ -216,9 +228,28 @@ export function validateMeasuredAnalysis(
     ...analysis.missed
       .filter((m) => !resolvedMisses.some((r) => r.temp_id === m.temp_id))
       .map((m) => 'Unmeasured ' + m.temp_id + ': ' + m.why_missed),
-    ...analysis.unsupported.map(
-      (u) => 'Unsupported ' + u.element_id + ': ' + u.effect
-    )
+    ...analysis.unsupported
+      .filter((u) => {
+        const e = analysis.elements.find((e) => e.id === u.element_id),
+          measured = measurement.elements.find((e) => e.id === u.element_id)
+        return (
+          !(
+            e?.role === 'compare_at_price' &&
+            /strikethrough|strike.through/i.test(u.effect)
+          ) &&
+          !(
+            e?.role === 'price_pill' &&
+            /rotated.*oval.*pill/i.test(u.effect) &&
+            e.shape.path
+          ) &&
+          !(
+            e?.role === 'price' &&
+            /superscript cents/i.test(u.effect) &&
+            measured?.price_parts
+          )
+        )
+      })
+      .map((u) => 'Unsupported ' + u.element_id + ': ' + u.effect)
   ]
   for (const edge of [analysis.edges.top, analysis.edges.bottom])
     if (edge.type !== 'straight' && !edge.path)
@@ -226,7 +257,11 @@ export function validateMeasuredAnalysis(
   for (const element of analysis.elements) {
     if (element.role === 'gradient_band' && !element.shape.gradient)
       reasons.push('Unmeasured gradient: ' + element.id)
-    if (element.role === 'connector_arrow' && !element.connector)
+    if (
+      element.role === 'connector_arrow' &&
+      !element.connector &&
+      !element.shape.path
+    )
       reasons.push('Unmeasured connector: ' + element.id)
   }
   for (const missed of analysis.missed)
