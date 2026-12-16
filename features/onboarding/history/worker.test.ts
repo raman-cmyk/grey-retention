@@ -766,6 +766,26 @@ describe('readBrandHistory', () => {
     expect(calls.map((c) => c.name)).not.toContain('record_klaviyo_history')
   })
 
+  it('keeps segment identities when slow history reports exhaust the read budget', async () => {
+    let clock = now
+    const result = await read({
+      clock: () => clock,
+      instead: (url) => {
+        if (url.includes('/api/campaign-values-reports'))
+          clock = now + historyRunMs - 1
+        return null
+      }
+    })
+    expect(result.stored.snapshot.parts.segments).toBe(true)
+    expect(result.stored.snapshot.parts.lists).toBe(true)
+    expect(result.stored.snapshot.audiences).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'segment', active: true })
+      ])
+    )
+    expect(result.run.complete).toBe(false)
+  })
+
   it('stores an account that never sent anything as empty, without findings', async () => {
     const nothing: KlaviyoResponse = {
       status: 200,

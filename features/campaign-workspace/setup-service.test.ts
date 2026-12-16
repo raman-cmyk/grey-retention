@@ -61,6 +61,22 @@ beforeEach(() => {
   deps.service.mockReturnValue(db)
 })
 describe('durable campaign setup service', () => {
+  it('passes worker access for audience recovery only after resolving the owner tenant', async () => {
+    m.options.mockResolvedValue({ audiences: [] })
+    await campaignSetupRequest({ op: 'options' }, ctx, db, deps)
+    expect(m.options).toHaveBeenCalledWith(db, ctx.tenantId, deps.service)
+    m.options.mockClear()
+    await expect(
+      campaignSetupRequest(
+        { op: 'options' },
+        { ...ctx, tenantRole: 'staff' },
+        db,
+        deps
+      )
+    ).rejects.toMatchObject({ status: 403 })
+    expect(m.options).not.toHaveBeenCalled()
+    expect(deps.service).not.toHaveBeenCalled()
+  })
   it('denies staff before reading data or invoking the privileged client', async () => {
     await expect(
       campaignSetupRequest(
@@ -108,7 +124,14 @@ describe('durable campaign setup service', () => {
       db,
       deps
     )
-    expect(m.prepare).toHaveBeenCalledWith(db, ctx.tenantId, 'UTC', input)
+    expect(m.prepare).toHaveBeenCalledWith(
+      db,
+      ctx.tenantId,
+      'UTC',
+      input,
+      expect.any(Number),
+      deps.service
+    )
     expect(m.rpc).toHaveBeenCalledOnce()
     expect(m.rpc.mock.calls[0]![1].prepared.plan.batches[0].plan).toMatchObject(
       { own: true, sample: false }
