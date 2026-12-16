@@ -37,6 +37,11 @@ import {
   replicaAgent,
   replicaRepairAgent
 } from '@/features/email-replica/agent'
+import {
+  referenceCopyInstructions,
+  referenceCopyOutput,
+  referenceCopyPromptVersion
+} from '@/features/email-replica/copy-prompt'
 import { promptGuides, type PromptGuide } from './prompt-guides'
 import { designInspectorAgent } from '@/features/email-replica/inspector'
 import {
@@ -283,6 +288,18 @@ const entries: AgentEntry[] = [
     'Corrects the saved replica while preserving its layout.',
     'Building an email'
   ),
+  {
+    key: 'reference-copy-rewrite',
+    label: 'Reference email copy rewrite',
+    does: 'Suggests revised copy for one line in a reference email draft.',
+    stage: 'Building an email',
+    codeVersion: referenceCopyPromptVersion,
+    purpose: 'copy',
+    instructions: referenceCopyInstructions,
+    schema: referenceCopyOutput,
+    locked: null,
+    tierFixed: true
+  },
   from(
     d(designInspectorAgent),
     'Design inspector',

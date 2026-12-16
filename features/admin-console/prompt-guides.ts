@@ -212,6 +212,17 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/email-replica/agent.ts',
     'features/email-replica/run.ts'
   ),
+  'reference-copy-rewrite': guide(
+    'When a workspace owner asks GROS to rewrite a selected line in an editable reference email draft.',
+    [
+      'The selected line and its role in the email',
+      'The owner’s rewrite instruction'
+    ],
+    'One plain-text line, proposed for the owner to review and save.',
+    'The current text and the instruction are passed for each request. The shared reference-email budget applies, and saving the suggestion runs the usual campaign copy checks.',
+    'features/email-replica/copy-prompt.ts',
+    'features/email-replica/campaign-actions.ts'
+  ),
   'reference-design-planner': guide(
     'Designer v2 (DES-V2-001), the first step of every Use this design campaign build from a library reference with measured sections (unless REFERENCE_DESIGNER=v1).',
     [
