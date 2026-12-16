@@ -73,16 +73,25 @@ function db(
       error: null
     })
   }
-  const rpc = vi.fn(async () => ({
-    data: {
-      ...(record as typeof row),
-      actor_id: options.claimChange ? other : id,
-      state: 'leased',
-      lease_token: other,
-      lease_until: new Date(Date.now() + 600000).toISOString()
-    },
-    error: null
-  }))
+  const rpc = vi.fn(
+    async (_name: string, args: { planned_document: unknown }) => ({
+      data: {
+        ...(record as typeof row),
+        actor_id: options.claimChange ? other : id,
+        request: {
+          ...(record as typeof row).request,
+          mode: 'document',
+          document: args.planned_document,
+          planOrigin: 'connected-mcp-agent',
+          exactPromptVersion: 'connected-mcp-agent/1'
+        },
+        state: _name === 'accept_figma_agent_plan' ? 'leased' : 'unknown',
+        lease_token: other,
+        lease_until: new Date(Date.now() + 600000).toISOString()
+      },
+      error: null
+    })
+  )
   return {
     client: { from: () => q, rpc } as unknown as SupabaseClient<Database>,
     rpc,
@@ -99,10 +108,14 @@ describe('trusted connected-agent plan intake', () => {
     const d = db()
     const result = await acceptAgentPlan(d.client, { job: id, document })
     expect(result.request.planOrigin).toBe('connected-mcp-agent')
-    expect(result.request.document.sections).toHaveLength(1)
-    expect(d.rpc).toHaveBeenCalledWith('claim_figma_design', { job: id })
-    expect(d.filters).toContainEqual(['tenant_id', id])
-    expect(d.filters).toContainEqual(['lease_token', other])
+    expect((result.request.document as typeof document).sections).toHaveLength(
+      1
+    )
+    expect(d.rpc).toHaveBeenCalledWith(
+      'accept_figma_agent_plan',
+      expect.objectContaining({ job: id, expected_request: row.request })
+    )
+    expect(d.update).not.toHaveBeenCalled()
   })
   it.each(['unknown', 'leased', 'ready'])(
     'does not implicitly reconcile a %s job',
@@ -110,10 +123,23 @@ describe('trusted connected-agent plan intake', () => {
       const d = db({ ...row, state })
       await expect(
         acceptAgentPlan(d.client, { job: id, document })
-      ).rejects.toThrow('reconciled queued')
+      ).rejects.toThrow('unstarted exact')
       expect(d.rpc).not.toHaveBeenCalled()
     }
   )
+  it('claims planner-only failures atomically without putting them in the paid model queue', async () => {
+    const d = db({
+      ...row,
+      state: 'unknown',
+      error: 'Exact reference planning failed: timeout'
+    })
+    await acceptAgentPlan(d.client, { job: id, document })
+    expect(d.rpc).toHaveBeenCalledWith(
+      'accept_figma_agent_plan',
+      expect.objectContaining({ job: id })
+    )
+    expect(d.update).not.toHaveBeenCalled()
+  })
   it('rejects changed geometry and foreign imagery before acquiring a lease', async () => {
     for (const changed of [
       { ...document, width: 700 },
@@ -147,15 +173,11 @@ describe('trusted connected-agent plan intake', () => {
     ).rejects.toThrow('inactive_actor')
     expect(denied.rpc).not.toHaveBeenCalled()
   })
-  it('does not overwrite a changed claim or a lost lease', async () => {
+  it('does not persist another write after the claim changes', async () => {
     const d = db(row, { claimChange: true })
     await expect(
       acceptAgentPlan(d.client, { job: id, document })
     ).rejects.toThrow('mismatch')
     expect(d.update).not.toHaveBeenCalled()
-    const lost = db(row, { save: false })
-    await expect(
-      acceptAgentPlan(lost.client, { job: id, document })
-    ).rejects.toThrow('lost its lease')
   })
 })

@@ -1,4 +1,5 @@
 import 'server-only'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
@@ -22,11 +23,20 @@ export async function acceptAgentPlan(
   if (read.error || !read.data) throw Error('Agent plan job unavailable')
   const job = figmaJobSchema.parse(read.data)
   if (
-    job.state !== 'queued' ||
+    (job.state !== 'queued' &&
+      !(
+        job.state === 'unknown' &&
+        [
+          'Exact reference planning failed: timeout',
+          'Exact reference planning failed: cap_reached'
+        ].includes(job.error ?? '')
+      )) ||
     job.request.document ||
     job.request.intent !== 'exact-clone'
   )
-    throw Error('Agent plan requires a reconciled queued exact job')
+    throw Error(
+      'Agent plan requires an unstarted exact job or a planner-only failure'
+    )
   await workerBrandContext(db, job.tenant_id, job.actor_id)
   if (
     !z
@@ -46,7 +56,12 @@ export async function acceptAgentPlan(
   const allowed = archive.assets.filter((a) => a.active).map((a) => a.url)
   const layers = checkArtworks(document, artworks, allowed)
   assertExactLayout(source, document, allowed)
-  const claimed = await figmaRpc(db)('claim_figma_design', { job: job.id })
+  const planned = { ...document, artworks: layers }
+  const claimed = await figmaRpc(db)('accept_figma_agent_plan', {
+    job: job.id,
+    expected_request: job.request as Json,
+    planned_document: JSON.parse(JSON.stringify(planned)) as Json
+  })
   if (claimed.error || !claimed.data) throw Error('Agent plan claim changed')
   const leased = figmaJobSchema.parse(claimed.data)
   if (
@@ -55,28 +70,11 @@ export async function acceptAgentPlan(
     leased.actor_id !== job.actor_id ||
     leased.consumer_id !== job.consumer_id ||
     leased.consumer_revision !== job.consumer_revision ||
-    JSON.stringify(leased.request) !== JSON.stringify(job.request) ||
+    leased.request.planOrigin !== 'connected-mcp-agent' ||
+    !isDeepStrictEqual(leased.request.document, planned) ||
     leased.state !== 'leased' ||
     !leased.lease_token
   )
     throw Error('Agent plan claim mismatch')
-  const request = {
-    ...leased.request,
-    mode: 'document',
-    document: { ...document, artworks: layers },
-    planOrigin: 'connected-mcp-agent',
-    exactPromptVersion: 'connected-mcp-agent/1'
-  }
-  const saved = await figmaTable(db)
-    .update({ request: JSON.parse(JSON.stringify(request)) as Json })
-    .eq('id', leased.id)
-    .eq('tenant_id', leased.tenant_id)
-    .eq('state', 'leased')
-    .eq('lease_token', leased.lease_token)
-    .gt('lease_until', new Date().toISOString())
-    .select('id')
-    .maybeSingle()
-  if (saved.error || !saved.data)
-    throw Error('Agent plan lost its lease; reconcile before retrying')
-  return { ...leased, request }
+  return leased
 }
