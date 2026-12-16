@@ -692,3 +692,41 @@ describe('Designer v2 steps in the campaign worker (DES-V2-001)', () => {
     expect(m.replicate).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('Figma-first clone routing', () => {
+  it('queues a native design without capture, Gemini or legacy replica calls', async () => {
+    const x = setup('capturing'),
+      nativeDesign = vi.fn(async () => ({
+        kind: 'waiting' as const,
+        job: id,
+        message: 'Designing in Figma'
+      }))
+    await runReferenceCampaign(x.db, id, { nativeDesign })
+    expect(nativeDesign).toHaveBeenCalledWith(
+      x.db,
+      expect.objectContaining({
+        kind: 'reference_campaign',
+        tenantId: tenant,
+        id
+      }),
+      expect.objectContaining({ referenceId: id })
+    )
+    expect(x.saves().some((p) => p.progress === 'Designing in Figma')).toBe(
+      true
+    )
+    expect(m.source).not.toHaveBeenCalled()
+    expect(m.ai).not.toHaveBeenCalled()
+    expect(m.replicate).not.toHaveBeenCalled()
+  })
+  it('blocks on a failed native job without falling back to a paid designer', async () => {
+    const x = setup('capturing'),
+      nativeDesign = vi.fn(async () => ({
+        kind: 'blocked' as const,
+        message: 'Figma needs reconciliation'
+      }))
+    await runReferenceCampaign(x.db, id, { nativeDesign })
+    expect(x.saves().some((p) => p.state === 'failed')).toBe(true)
+    expect(m.source).not.toHaveBeenCalled()
+    expect(m.ai).not.toHaveBeenCalled()
+  })
+})

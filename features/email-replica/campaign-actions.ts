@@ -85,20 +85,26 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
           .maybeSingle()
       : Promise.resolve({ data: null })
   ])
-  const sign = async (path: string | null) => {
-    if (!path || !path.startsWith(`${tenant}/${id}/`)) return null
+  const sign = async (path: string | null, native = false) => {
+    const figmaJob =
+      typeof row.checkpoint.figmaJob === 'string'
+        ? z.uuid().safeParse(row.checkpoint.figmaJob).data
+        : undefined
+    const prefix =
+      native && figmaJob ? `${tenant}/${figmaJob}/` : `${tenant}/${id}/`
+    if (!path || !path.startsWith(prefix)) return null
     return (
       (
         await source.storage
-          .from('reference-campaigns')
+          .from(native && figmaJob ? 'figma-designs' : 'reference-campaigns')
           .createSignedUrl(path, 600)
       ).data?.signedUrl ?? null
     )
   }
   const [referenceImage, image, phone] = await Promise.all([
     sign(original ? row.source_path : null),
-    sign(row.image_path),
-    sign(row.phone_path)
+    sign(row.image_path, !!row.checkpoint.figmaJob),
+    sign(row.phone_path, !!row.checkpoint.figmaJob)
   ])
   const edits: CampaignEdits = row.edits ?? {
     subject: row.draft?.subject ?? '',

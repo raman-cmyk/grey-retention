@@ -1,0 +1,98 @@
+import 'server-only'
+import { z } from 'zod'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database, Json } from '@/lib/supabase/database.types'
+import {
+  SupabaseMemoryStore,
+  SupabaseRunLog
+} from '@/features/agents/supabase-stores'
+import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
+import { runAi } from '@/features/ai/run'
+import { cappedAiEnv } from '@/features/ai/setup'
+import { blueprintSchema } from '@/features/design-engine/blueprint'
+import { workspaceSchema } from './workspace'
+import { brandArchiveSchema } from './archive'
+import { planExactClone } from './exact-clone'
+import { workerBrandContext } from './prepare'
+import { figmaTable, type FigmaJob } from './jobs'
+/** Runs once under the already-exclusive Figma job lease, never during click/poll packet preparation. */
+export async function planClaimedExactJob(
+  db: SupabaseClient<Database>,
+  job: FigmaJob
+): Promise<FigmaJob> {
+  if (job.request.intent !== 'exact-clone') {
+    if (job.consumer_kind === 'reference_campaign' || job.request.reference)
+      throw Error('Legacy reference remix requires a new exact-clone request')
+    return job
+  }
+  if (job.request.document) return job
+  if (
+    job.state !== 'leased' ||
+    !job.lease_token ||
+    !job.lease_until ||
+    Date.parse(job.lease_until) <= Date.now()
+  )
+    throw Error('Exact clone planning requires a live lease')
+  await workerBrandContext(db, job.tenant_id, job.actor_id)
+  const p = job.request,
+    original = z
+      .object({
+        mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+        base64: z.string().min(1).max(2000000)
+      })
+      .parse(p.referenceImage)
+  const source = blueprintSchema.parse(
+    z.object({ source: blueprintSchema }).parse(p.swap).source
+  )
+  const workspace = workspaceSchema.parse(p.workspace),
+    archive = brandArchiveSchema.parse(p.archive)
+  if (
+    workspace.tenantId !== job.tenant_id ||
+    archive.tenantId !== job.tenant_id
+  )
+    throw Error('Wrong exact clone tenant')
+  const inputs = z
+    .object({ rules: z.unknown(), copy: z.unknown() })
+    .parse(p.exactInputs)
+  const ledger = new SupabaseBudgetLedger(db)
+  const document = await planExactClone(
+    {
+      reference: source,
+      original,
+      workspace,
+      archive,
+      rules: inputs.rules,
+      copy: inputs.copy
+    },
+    {
+      tenantId: job.tenant_id,
+      industry: null,
+      callerKey: `figma-exact:${job.id}`,
+      memory: new SupabaseMemoryStore(db),
+      log: new SupabaseRunLog(db),
+      ai: (call) =>
+        runAi(
+          {
+            ...call,
+            budgetGroup: { kind: 'reference-email', id: job.consumer_id }
+          },
+          { ledger, env: cappedAiEnv(call.purpose, process.env, 60000) }
+        )
+    }
+  )
+  const request = { ...p, mode: 'document', document }
+  const saved = await figmaTable(db)
+    .update({ request: JSON.parse(JSON.stringify(request)) as Json })
+    .eq('id', job.id)
+    .eq('tenant_id', job.tenant_id)
+    .eq('state', 'leased')
+    .eq('lease_token', job.lease_token)
+    .gt('lease_until', new Date().toISOString())
+    .select('id')
+    .maybeSingle()
+  if (saved.error || !saved.data)
+    throw Error(
+      'Exact clone plan could not be committed; reconcile before retrying'
+    )
+  return { ...job, request }
+}
