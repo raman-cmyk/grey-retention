@@ -1,3 +1,4 @@
+import { storeNativeArtwork } from '@/features/figma-design/artwork-storage'
 import { NextResponse, type NextRequest, after } from 'next/server'
 import { figmaWorkerAccess } from '@/features/figma-design/runtime'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -66,6 +67,12 @@ export async function POST(request: NextRequest) {
     )
   try {
     const input = JSON.parse(body)
+    if (input.artifact) {
+      z.object({ artifact: z.unknown() }).strict().parse(input)
+      return NextResponse.json(await storeNativeArtwork(db, input.artifact), {
+        headers
+      })
+    }
     if (input.prepareCampaign) {
       const request = z
         .object({ prepareCampaign: z.uuid() })

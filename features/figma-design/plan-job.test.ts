@@ -4,7 +4,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({ plan: vi.fn(), access: vi.fn() }))
-vi.mock('./exact-clone', () => ({ planExactClone: m.plan }))
+vi.mock('./exact-clone', () => ({
+  planExactClone: m.plan,
+  exactCloneAgent: { version: '2026-12-16.3' }
+}))
 vi.mock('./prepare', () => ({ workerBrandContext: m.access }))
 import { planClaimedExactJob } from './plan-job'
 import type { FigmaJob } from './jobs'

@@ -22,13 +22,15 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'Original screenshot',
       'Complete reference geometry',
-      'Full brand workspace and asset inventory',
+      'Full brand workspace, asset inventory and actual image inspection sheets',
       'Verified facts and approved offers'
     ],
-    'A complete native Blueprint preserving every measured section, or an explicit blocked reason.',
+    'A complete Blueprint plus bounded editable artwork layers inside measured image slots, or an explicit blocked reason.',
     'Runs through the versioned agent runtime, budget ledger and brand memory before native MCP writes. The original image is mandatory. Code checks section count/order/geometry and owned image URLs. This is exact composition cloning with brand substitutions, not a generic remix. The model is the configured GROS planner; Claude Code remains the MCP transport until a Claude creative provider is separately connected.',
     'features/figma-design/exact-clone.ts',
     'features/figma-design/exact-layout.ts',
+    'features/figma-design/artwork.ts',
+    'features/figma-design/visual-assets.ts',
     'features/figma-design/prepare.ts',
     'features/figma-design/plan-job.ts',
     'workers/figma-proof/brand-workflow.mjs'

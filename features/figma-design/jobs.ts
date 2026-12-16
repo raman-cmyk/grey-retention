@@ -11,6 +11,7 @@ export const designConsumers = [
   'email_rewrite'
 ] as const
 export const figmaReceiptSchema = z.object({
+  artworkText: z.string().max(60000).optional(),
   draft: z.object({
     subject: z.string().min(1).max(120),
     preview: z.string().max(200),

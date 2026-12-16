@@ -1,12 +1,17 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { workspaceCode, workspaceRevision, workspaceSchema } from './workspace'
-import { referenceCanvasCode, referenceDesign } from './reference'
+import {
+  referenceCanvasCode,
+  referenceDesign,
+  documentDesign
+} from './reference'
 import {
   blueprint,
   text,
   section,
-  button
+  button,
+  image
 } from '@/features/design-engine/fixtures'
 import { forStorage } from '@/features/design-engine/stored'
 
@@ -72,6 +77,7 @@ function fakeFigma(owner = '') {
     height = 100
     name = ''
     fontSize = 16
+    fills: unknown[] = []
     private data = new Map<string, string>()
     private chars = ''
     constructor(readonly type: string) {
@@ -120,6 +126,7 @@ function fakeFigma(owner = '') {
     createFrame: () => new MockNode('FRAME'),
     createText: () => new MockNode('TEXT'),
     createRectangle: () => new MockNode('RECTANGLE'),
+    createEllipse: () => new MockNode('ELLIPSE'),
     loadFontAsync: async () => {},
     setCurrentPageAsync: async () => {},
     getNodeByIdAsync: async (id: string) => registry.get(id),
@@ -127,6 +134,73 @@ function fakeFigma(owner = '') {
   }
 }
 describe('brand workspace and competitor reference isolation', () => {
+  it('renders layered header, native graphics and a live footer without changing measured sections', async () => {
+    const figma = fakeFigma(tenantId),
+      page = figma.createPage()
+    const bp = blueprint({
+      margin: { top: 80, bottom: 140 },
+      sections: [section({ height: 300, bottom: 0, items: [image()] })]
+    })
+    const design = documentDesign(workspace, jobId, referenceId, bp, bp)
+    const asset = figma.createRectangle()
+    asset.fills = [{ type: 'IMAGE', imageHash: 'owned' }]
+    design.assetNodes = { 'https://example.com/a.png': asset.id }
+    design.exactLayout = true
+    const layer = {
+      type: 'text' as const,
+      x: 10,
+      y: 10,
+      width: 200,
+      height: 50,
+      rotation: 0,
+      text: 'Brand words',
+      font: text().font,
+      color: '#333333',
+      align: 'left' as const
+    }
+    design.artworks = [
+      { path: 'header', background: '#ffffff', layers: [layer] },
+      {
+        path: 's0.i0',
+        background: '#ffffff',
+        layers: [
+          layer,
+          {
+            type: 'ellipse',
+            x: 150,
+            y: 60,
+            width: 80,
+            height: 40,
+            rotation: 15,
+            color: '#123456',
+            radius: 0
+          }
+        ]
+      },
+      { path: 'footer', background: '#ffffff', layers: [layer] }
+    ]
+    const run = new AsyncFunction(
+      'figma',
+      referenceCanvasCode(design, page.id, 'campaign')
+    )
+    const evidence = await run(figma)
+    expect(evidence.frames).toHaveLength(2)
+    const desktop = await figma.getNodeByIdAsync(evidence.frames[0].id)
+    expect(
+      desktop?.children.filter((n) => n.getSharedPluginData('gros', 'section'))
+    ).toHaveLength(1)
+    expect(
+      desktop?.children.map((n) => n.getSharedPluginData('gros', 'chrome'))
+    ).toContain('header')
+    expect(
+      desktop?.children.map((n) => n.getSharedPluginData('gros', 'chrome'))
+    ).toContain('footer')
+    expect(
+      desktop?.children.some((n) => n.getSharedPluginData('gros', 'legal'))
+    ).toBe(true)
+    expect(desktop?.findAllWithCriteria({ types: ['ELLIPSE'] })).toHaveLength(1)
+  })
+
   it('binds three pages to one tenant and reuses the same guideline snapshot', async () => {
     const figma = fakeFigma()
     const run = new AsyncFunction('figma', workspaceCode(workspace))

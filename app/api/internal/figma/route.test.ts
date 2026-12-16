@@ -5,10 +5,14 @@ const m = vi.hoisted(() => ({
   client: null as unknown,
   claim: vi.fn(),
   prepare: vi.fn(),
-  accept: vi.fn()
+  accept: vi.fn(),
+  artifact: vi.fn()
 }))
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: () => m.client
+}))
+vi.mock('@/features/figma-design/artwork-storage', () => ({
+  storeNativeArtwork: m.artifact
 }))
 vi.mock('@/features/figma-design/service', () => ({
   claimNativeDesign: m.claim,
@@ -30,6 +34,23 @@ const req = (auth = true, body?: string) =>
     ...(body ? { body } : {})
   })
 describe('headless Figma worker endpoint', () => {
+  it('authenticates artwork uploads and delegates only the nested artifact', async () => {
+    vi.stubEnv('FIGMA_WORKER_SECRET', secret)
+    vi.stubEnv('FIGMA_DESIGN_BACKEND', 'mcp')
+    m.client = {}
+    const artifact = { job: '11111111-1111-4111-8111-111111111111' }
+    m.artifact.mockResolvedValue({ url: 'https://storage.example/panel' })
+    expect((await POST(req(false, JSON.stringify({ artifact })))).status).toBe(
+      401
+    )
+    expect(m.artifact).not.toHaveBeenCalled()
+    expect((await POST(req(true, JSON.stringify({ artifact })))).status).toBe(
+      200
+    )
+    expect(m.artifact).toHaveBeenCalledWith(m.client, artifact)
+    expect(m.accept).not.toHaveBeenCalled()
+  })
+
   it('lets an authenticated worker prepare the existing owner-requested campaign', async () => {
     vi.stubEnv('FIGMA_WORKER_SECRET', secret)
     vi.stubEnv('FIGMA_DESIGN_BACKEND', 'mcp')

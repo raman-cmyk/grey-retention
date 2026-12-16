@@ -90,7 +90,8 @@ function fixture() {
       width: 600,
       height: 550,
       fills: solid,
-      children: [outer]
+      children: [outer],
+      findAllWithCriteria: () => []
     }
   )
   const figma = {
@@ -102,14 +103,15 @@ function fixture() {
       getSizeAsync: async () => ({ width: 800, height: 400 })
     })
   }
-  const run = () =>
+  const run = (artworkUrls?: Record<string, string>) =>
     new AsyncFunction(
       'figma',
       nativeExportCode({
         tenantId,
         frameId,
         pageId,
-        allowedImages: [imagePart.src!]
+        allowedImages: [imagePart.src!],
+        artworkUrls
       })
     )(figma)
   return { run, t, pic, inner, figma }
@@ -136,6 +138,21 @@ describe('actual native Figma export', () => {
     expect(output.draft.html).toContain('Edited inside Figma')
     expect(output.draft.html).not.toContain('Before Figma')
     expect(output.draft.links).toContain('https://example.com/')
+  })
+  it('requires a captured native-panel asset and keeps the actual box and product link', async () => {
+    const f = fixture(),
+      get = f.pic.getSharedPluginData
+    f.pic.id = '1:9'
+    f.pic.getSharedPluginData = (n, k) =>
+      k === 'artwork' ? 's0.i1' : get(n, k)
+    await expect(f.run()).rejects.toThrow('native_artwork_export_required')
+    const r = await f.run({ '1:9': 'https://storage.example/native-panel.png' })
+    expect(r.blueprint.sections[0].items[1]).toMatchObject({
+      src: 'https://storage.example/native-panel.png',
+      width: 400,
+      height: 400,
+      href: 'https://example.com/'
+    })
   })
   it('refuses a replaced native image rather than exporting an obsolete URL', async () => {
     const f = fixture()
