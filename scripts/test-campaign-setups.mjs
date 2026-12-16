@@ -54,20 +54,20 @@ await db.exec(
 )
 await db.exec(
   await fs.readFile(
-    root + '/supabase/migrations/20261216013618_campaign_setups.sql',
+    root + '/supabase/migrations/20261216093948_campaign_setups.sql',
     'utf8'
   )
 )
 await db.exec(
   await fs.readFile(
-    root + '/supabase/migrations/20261216013621_campaign_sms_drafts.sql',
+    root + '/supabase/migrations/20261216093951_campaign_sms_drafts.sql',
     'utf8'
   )
 )
 await db.exec(
   await fs.readFile(
     root +
-      '/supabase/migrations/20261216013622_campaign_sms_klaviyo_drafts.sql',
+      '/supabase/migrations/20261216093952_campaign_sms_klaviyo_drafts.sql',
     'utf8'
   )
 )
@@ -536,7 +536,7 @@ await db.exec(
 )
 await db.exec(
   await fs.readFile(
-    root + '/supabase/migrations/20261216013619_campaign_pullback.sql',
+    root + '/supabase/migrations/20261216093949_campaign_pullback.sql',
     'utf8'
   )
 )
@@ -619,7 +619,7 @@ await db.exec(
 )
 await db.exec(
   await fs.readFile(
-    root + '/supabase/migrations/20261216013620_campaign_delivery_control.sql',
+    root + '/supabase/migrations/20261216093950_campaign_delivery_control.sql',
     'utf8'
   )
 )

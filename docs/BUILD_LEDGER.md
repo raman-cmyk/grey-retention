@@ -6594,7 +6594,7 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - Status is review. The owner confirmed per-brand country coverage through Klaviyo. The branch incorporates newer Figma work from main and preserves saved setup constraints in the native reference queue.
 - Global decisions for this task. The existing setup API adds owner-confirmed SMS draft export and a read-only provider status check. An explicit subscribed-SMS segment and approved brand sender are required. The provider owns delivery and per-recipient quiet hours through its campaign review.
-- Migrations `20261216013618` through `20261216013622` follow current main. Only service commands can reserve or confirm a provider draft. The application never resubmits a possibly accepted write.
+- Migrations `20261216093948` through `20261216093952` follow current main. Only service commands can reserve or confirm a provider draft. The application never resubmits a possibly accepted write.
 - Local PostgreSQL smoke passed 71 assertions, including stale and competing claims, tenant and role checks, and a confirmed receipt that cannot be reset or reassigned. See [CAMP-LIFECYCLE-001](handoffs/CAMP-LIFECYCLE-001.md) for remaining release checks.
 
 ### 2026-12-16 — CAMP-UX-001 — Campaigns design and workflow completion

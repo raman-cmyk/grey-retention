@@ -17,7 +17,7 @@ Owner request, 15 December 2026: implement the attached Campaigns workflows with
 
 `replicaRequestSchema.selection` is optional for backwards compatibility and carries selected product ids and an approved code or null. Existing requests retain their original behavior. Dynamic setup context feeds the existing registered reference agents; there is no new prompt base, model, runtime dependency, allowance or provider setting. `CampaignCard.setupId` optionally links planned SMS rows to their saved setup.
 
-Migration: `20261216013618_campaign_setups.sql`. Recheck current main and choose the next migration number at merge under D24. It also replaces the existing retry command with the same guards and adds preservation of the `setup` checkpoint key. The migration must precede application activation. Do not deploy the application without applying and verifying it.
+Migration: `20261216093948_campaign_setups.sql`. Recheck current main and choose the next migration number at merge under D24. It also replaces the existing retry command with the same guards and adds preservation of the `setup` checkpoint key. The migration must precede application activation. Do not deploy the application without applying and verifying it.
 
 An optional `scripts/test-campaign-setups.mjs` runs the actual migration and prerequisite table DDL in a separately installed PGlite, selected through `PGLITE_MODULE`. It adds no application/package/lockfile dependency. This is an isolated PostgreSQL smoke check, not a substitute for the complete Supabase migration graph, auth integration or pgTAP. Hosted pgTAP assertions are in `supabase/tests/campaign_setups.test.sql`.
 

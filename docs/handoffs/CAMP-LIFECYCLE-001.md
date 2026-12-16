@@ -9,7 +9,7 @@ Owner authorized pushing the existing campaign backend and continuing its remain
 - Durable delivery jobs for generated emails, with immutable source/provider snapshots, leases, persisted mutation intent, current-mode checks immediately before submitting a schedule, and a separate explicit owner reschedule time in the store timezone.
 - Pause stops new claims/schedules and queues confirmed schedules for pullback. Interrupted provider calls remain visibly pending until read back; pause is not represented as instant remote cancellation. The existing authorized internal sweep continues persisted work.
 - Calendar status prioritizes confirmed sent records, then newer local delivery states, over a stale provider sync. Pullback and uncertain state have specific labels.
-- Migrations `20261216013619_campaign_pullback.sql` and `20261216013620_campaign_delivery_control.sql` follow setup migration `20261216013618`; recheck main's migration allocation at merge. Private reads use RLS; browser writes use owner revision-checked commands; privileged claims and progress are service-only.
+- Migrations `20261216093949_campaign_pullback.sql` and `20261216093950_campaign_delivery_control.sql` follow setup migration `20261216093948`; recheck main's migration allocation at merge. Private reads use RLS; browser writes use owner revision-checked commands; privileged claims and progress are service-only.
 
 ## Verification
 
@@ -25,7 +25,7 @@ SMS is still planned-only: it needs its own consent, sender, quiet-hour and deli
 
 Fresh recipient binding now checks the exact provider campaign/message/audience before a schedule; remote recipient expansion cannot hide behind unchanged subject/HTML fingerprints. Build jobs store their timezone and refuse a changed workspace timezone. Sweeps rotate across workspaces, select eligible builds in SQL and back off failed checks. Selected-campaign controls remount before exposing actions, preventing stale pullback ids or dates.
 
-SMS slots now persist atomically in `campaign_sms_drafts` through migration `20261216013621_campaign_sms_drafts.sql`. Retried submissions cannot create extra slots, and malformed later rows roll the SMS inserts back with the whole batch. `smsDrafts` and `saveSms` setup operations are owner/session bound; copy edits use revisions and remain unscheduled. The calendar uses these canonical stored slots instead of recomputing an existing plan from a future playbook version. Submitted progress can reopen even if brand reads temporarily fail.
+SMS slots now persist atomically in `campaign_sms_drafts` through migration `20261216093951_campaign_sms_drafts.sql`. Retried submissions cannot create extra slots, and malformed later rows roll the SMS inserts back with the whole batch. `smsDrafts` and `saveSms` setup operations are owner/session bound; copy edits use revisions and remain unscheduled. The calendar uses these canonical stored slots instead of recomputing an existing plan from a future playbook version. Submitted progress can reopen even if brand reads temporarily fail.
 
 The optional SMS readiness check reads the stable 2026-10-15 text messaging API. It verifies active configuration, brand/opt-out fields, active senders and their matching approved carrier registrations with bounded, same-origin pagination. It does not provision numbers or change subscriptions. It is explicitly separate from recipient consent, exclusions and quiet hours. SMS scheduling remains unimplemented while the first-release country scope is pending.
 
@@ -51,4 +51,4 @@ Klaviyo's Campaign API revision 2026-10-15 does not expose the quiet-hour delay 
 
 The PR also incorporates main's Figma changes. Saved campaign products, offer, brief, and the workspace-local send instant feed the native reference design. The design planner receives only the selected product assets while the full brand archive remains available to the native workspace. Provider scheduling and pullback use the existing delivery branches.
 
-D24 migration order on this PR follows main through `20261216013617`. The campaign migrations are `20261216013618` to `20261216013622`. Recheck main before merge. No production provider operation or migration was performed.
+D24 release order follows the already-applied Figma agent intake migration `20261216093947`. The release matches that migration’s file to its recorded production version, with identical SQL. The Campaigns migrations follow as `20261216093948` through `20261216093952`. Recheck the migration order before merge.
