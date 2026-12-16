@@ -1,5 +1,10 @@
 import 'server-only'
+import { measuredFigmaDesigner } from '@/features/figma-design/clone-designer-agent'
 import { measuredReferenceAnalyst } from '@/features/figma-design/clone-reference-analysis'
+import {
+  measuredSlotMapper,
+  measuredCopyFitter
+} from '@/features/figma-design/clone-plan-agents'
 import {
   baselineSectionReviewer,
   baselineWholeReviewer
@@ -280,6 +285,24 @@ const entries: AgentEntry[] = [
     d(exactCloneAgent),
     'Figma exact reference clone',
     'Reproduces the complete original composition within measured geometry; blocks instead of substituting a remix.',
+    'Building an email'
+  ),
+  from(
+    d(measuredSlotMapper),
+    'Measured clone slot mapper',
+    'Maps owned products, colours, fonts and generated-art requests into measured reference slots.',
+    'Building an email'
+  ),
+  from(
+    d(measuredFigmaDesigner),
+    'Measured Figma section designer',
+    'Builds a source-grounded native section through the validated Figma tool adapter.',
+    'Building an email'
+  ),
+  from(
+    d(measuredCopyFitter),
+    'Measured clone copy fitter',
+    'Writes brand copy for fixed measured slots and revises it from native font measurements.',
     'Building an email'
   ),
   from(

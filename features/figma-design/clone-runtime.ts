@@ -1,5 +1,4 @@
 import 'server-only'
-import sharp from 'sharp'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
@@ -11,42 +10,32 @@ import {
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
 import { aiAvailability } from '@/features/ai/setup'
-import { blueprintSchema } from '@/features/design-engine/blueprint'
 import { workerBrandContext } from './prepare'
-import { figmaTable, figmaJobSchema, type FigmaJob } from './jobs'
-import { cloneBoxSchema, imageDigest } from './clone-quality'
-import { detectedSectionSchema } from './clone-detection'
-import {
-  verifyMeasuredReference,
-  type MeasuredReferenceSection
-} from './clone-measure-reference'
+import { figmaTable, figmaJobSchema } from './jobs'
 import {
   measuredReferenceAnalyst,
   validateMeasuredAnalysis
 } from './clone-reference-analysis'
 import { measuredReferenceAnalysisSchema } from './clone-reference-analysis-schema'
 import { CloneStageStore, readCloneRuntime } from './clone-stage-store'
+import {
+  storedMeasurementsSchema,
+  hydrated,
+  latestCloneMeasurements
+} from './clone-runtime-source'
+import {
+  clonePlanningCommands,
+  runClonePlanning
+} from './clone-planning-runtime'
 
-export const storedMeasurementsSchema = z.object({
-  sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
-  sections: z
-    .array(
-      z.strictObject({
-        index: z.int().nonnegative(),
-        id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
-        box: cloneBoxSchema,
-        measurement: detectedSectionSchema
-      })
-    )
-    .min(1)
-    .max(100)
-})
 const command = z.discriminatedUnion('action', [
+  ...clonePlanningCommands,
   z.strictObject({
     action: z.literal('measure'),
     job: z.uuid(),
     lease: z.uuid(),
-    measurements: storedMeasurementsSchema
+    measurements: storedMeasurementsSchema,
+    revision: z.int().min(0).max(3).default(0)
   }),
   z.strictObject({
     action: z.literal('analyse'),
@@ -82,51 +71,6 @@ async function leasedJob(
     throw Error('clone_v2_disabled')
   return job
 }
-function originalFor(job: FigmaJob) {
-  const source = z
-    .object({
-      referenceImage: z.object({ base64: z.string().min(1).max(2000000) }),
-      swap: z.object({ source: blueprintSchema })
-    })
-    .parse(job.request)
-  return {
-    source: Buffer.from(source.referenceImage.base64, 'base64'),
-    blueprint: source.swap.source
-  }
-}
-async function hydrated(
-  job: FigmaJob,
-  data: z.infer<typeof storedMeasurementsSchema>
-): Promise<MeasuredReferenceSection[]> {
-  const original = originalFor(job)
-  if (data.sourceDigest !== imageDigest(original.source))
-    throw Error('clone_measurement_source_changed')
-  const png = await sharp(original.source)
-    .flatten({ background: '#ffffff' })
-    .removeAlpha()
-    .png()
-    .toBuffer()
-  const sections = []
-  for (const section of data.sections) {
-    const top = Math.round(section.box.y),
-      height = Math.round(section.box.y + section.box.height) - top
-    sections.push({
-      ...section,
-      png: await sharp(png)
-        .extract({ left: 0, top, width: original.blueprint.width, height })
-        .png()
-        .toBuffer()
-    })
-  }
-  const verified = await verifyMeasuredReference(
-    original.source,
-    original.blueprint,
-    sections
-  )
-  if (!verified.geometryCertified)
-    throw Error('clone_source_requires_canonical_refresh')
-  return sections
-}
 /** Fixed stage actions only: never a public prompt proxy or a provider-key export. */
 export async function runCloneRuntime(
   db: SupabaseClient<Database>,
@@ -135,12 +79,27 @@ export async function runCloneRuntime(
   const input = command.parse(raw),
     job = await leasedJob(db, input.job, input.lease),
     store = new CloneStageStore(db, job)
+  if (
+    input.action === 'map' ||
+    input.action === 'fonts' ||
+    input.action === 'font-probes' ||
+    input.action === 'copy' ||
+    input.action === 'fit' ||
+    input.action === 'design' ||
+    input.action === 'flag'
+  )
+    return runClonePlanning(db, job, store, input)
   if (input.action === 'read')
     return { output: await store.read(input.key, z.unknown()) }
   if (input.action === 'measure') {
     await hydrated(job, input.measurements)
+    if (input.revision)
+      await store.read(
+        input.revision === 1 ? 'measure' : 'measure:' + (input.revision - 1),
+        storedMeasurementsSchema
+      )
     const output = await store.run(
-      'measure',
+      'measure' + (input.revision ? ':' + input.revision : ''),
       input.measurements,
       storedMeasurementsSchema,
       async () => input.measurements
@@ -153,7 +112,7 @@ export async function runCloneRuntime(
     !aiAvailability('plan', { ...process.env, AI_V2_PROVIDER: 'gemini' }).live
   )
     throw Error('clone_gemini_runtime_unavailable')
-  const data = await store.read('measure', storedMeasurementsSchema),
+  const { data, suffix } = await latestCloneMeasurements(store),
     sections = await hydrated(job, data),
     index = sections.findIndex((s) => s.id === input.sectionId)
   if (index < 0) throw Error('clone_unknown_section')
@@ -162,7 +121,7 @@ export async function runCloneRuntime(
     ledger = new SupabaseBudgetLedger(db),
     edit = await memory.promptEdit(measuredReferenceAnalyst.name)
   const answer = await store.run(
-    'analyse:' + section.id,
+    'analyse:' + section.id + suffix,
     {
       version: measuredReferenceAnalyst.version,
       measurement: section.measurement,
@@ -174,7 +133,7 @@ export async function runCloneRuntime(
         {
           ...measuredReferenceAnalyst,
           maxOutputTokens: Math.min(
-            24000,
+            48000,
             Math.max(6000, section.measurement.elements.length * 230)
           )
         },
@@ -212,7 +171,7 @@ export async function runCloneRuntime(
               {
                 ledger,
                 env: { ...process.env, AI_V2_PROVIDER: 'gemini' },
-                timeoutMs: 75000
+                timeoutMs: 180000
               }
             )
         }

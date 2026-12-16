@@ -283,7 +283,9 @@ export function checkClonePlan(
           [p.elementId],
           `Product ${p.productId} is absent from the active catalog.`
         )
-      if (!category || !allowed || !allowed.productIds.includes(p.productId))
+      // A verified null category means a general hero, not an unverified
+      // category. Missing/incomplete evidence and inactive products fail above.
+      if (category && (!allowed || !allowed.productIds.includes(p.productId)))
         fail(
           'G2',
           [s.sectionId],

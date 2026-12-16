@@ -67,6 +67,19 @@ export class CloneStageStore {
     private db: SupabaseClient<Database>,
     private job: FigmaJob
   ) {}
+  async optional<T>(key: string, schema: z.ZodType<T>): Promise<T | null> {
+    const r = await (this.db as unknown as SupabaseClient<StageDatabase>)
+      .from('figma_clone_stages')
+      .select('state,output')
+      .eq('job_id', this.job.id)
+      .eq('stage_key', key)
+      .maybeSingle()
+    if (r.error) throw Error('clone_stage_read_unavailable')
+    if (!r.data) return null
+    if (r.data.state !== 'complete')
+      throw Error('clone_stage_requires_reconciliation:' + key)
+    return schema.parse(r.data.output)
+  }
   async read<T>(key: string, schema: z.ZodType<T>) {
     const r = await (this.db as unknown as SupabaseClient<StageDatabase>)
       .from('figma_clone_stages')

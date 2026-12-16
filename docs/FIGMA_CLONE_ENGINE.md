@@ -26,6 +26,14 @@ The staged planner/reviewer is a tested internal engine with typed worker ports;
 
 Before enabling staged readiness, bind each quality report to the actual source, planned document and native render digests under the live tenant/job lease. Neither an elapsed repair budget, a model's `PASS`, a masked blank panel nor a standalone transport proof may mark a campaign ready. Any unresolved section remains visibly flagged with its defects. No new budget ceiling, provider purchase, seat or sending authority is introduced.
 
+### Runtime continuation, 16 December
+
+The secured production endpoint now uses GROS's existing Gemini configuration and budget ledger. The owner-requested draft reached the staged queue; all eighteen source regions matched the refreshed canonical capture. A small real Analyst call passed. Its first schema rejection was explicitly non-billable and reconciled before retry; uncertain historical calls remain held. A subsequent call exposed incomplete local OCR, so the source measurement now runs bounded 3× OCR and stores new measurements under an explicit revision rather than overwriting earlier receipts.
+
+The runtime adds owned-asset pixel inspection, measured canonical groups, whole-email mapping, factual copy checks, native font calibration and an actual Figma text-ink feedback loop. Button text stays separate from its background geometry. Native construction operations are selected by a vision Designer that sees the source crop, then executed through fixed validated Figma code in bounded batches. The Designer uses the existing Gemini provider; this is not a Claude creative-model call. Independent family separation remains an acceptance concern for the review adapter.
+
+Existing product cutouts are inspected and reused; opaque product photos cannot satisfy cutout slots. Mapper and copy failures are projected to the normal GROS section-gate report. Staged readiness additionally requires an acceptance receipt bound to the exact source, saved frame, native preview and HTML with export SSIM at least 0.95. The complete review, generated-scene, hybrid-export and persistent-worker integration are still being connected and verified. These modules are not a claim that the live draft or whole pipeline has passed acceptance.
+
 ## Container preparation
 
 The owner confirmed there is no existing host and requested this container setup. Deploy it to a Linux Docker host once one is available; no host or hosting subscription has been provisioned. The build excludes local credentials, OAuth, proof artifacts, private source images and dependency folders.
