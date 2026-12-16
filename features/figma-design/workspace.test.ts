@@ -134,6 +134,24 @@ function fakeFigma(owner = '') {
   }
 }
 describe('brand workspace and competitor reference isolation', () => {
+  it('interns repeated signed asset URLs before applying the native command size limit', () => {
+    const url = 'https://example.com/a.png?signature=' + 'x'.repeat(2500)
+    const bp = blueprint({
+      sections: [
+        section({
+          height: 500,
+          bottom: 0,
+          items: Array.from({ length: 50 }, () =>
+            image({ src: url, height: 10 })
+          )
+        })
+      ]
+    })
+    const design = documentDesign(workspace, jobId, referenceId, bp, bp)
+    const code = referenceCanvasCode(design, '1:2', 'campaign')
+    expect(code.length).toBeLessThan(60000)
+    expect(code).toContain('__grosAsset')
+  })
   it('renders layered header, native graphics and a live footer without changing measured sections', async () => {
     const figma = fakeFigma(tenantId),
       page = figma.createPage()

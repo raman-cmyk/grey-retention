@@ -171,7 +171,17 @@ export function referenceCanvasCode(
     pageId,
     mode
   }
-  const code = String.raw`const d=${JSON.stringify(d)};
+  const assetStrings: string[] = [],
+    assetIndexes = new Map<string, number>()
+  const packed = JSON.stringify(d, (_key, value) => {
+    if (typeof value !== 'string' || !value.startsWith('https://')) return value
+    if (!assetIndexes.has(value)) {
+      assetIndexes.set(value, assetStrings.length)
+      assetStrings.push(value)
+    }
+    return { __grosAsset: assetIndexes.get(value) }
+  })
+  const code = String.raw`const d=(()=>{const strings=${JSON.stringify(assetStrings)};const hydrate=v=>{if(!v||typeof v!=='object')return v;if(Object.keys(v).length===1&&Number.isInteger(v.__grosAsset))return strings[v.__grosAsset];if(Array.isArray(v))return v.map(hydrate);return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,hydrate(x)]));};return hydrate(${packed});})();
 if(figma.root.getSharedPluginData('gros','tenant')!==d.tenantId)throw new Error('wrong_brand_file');
 const page=await figma.getNodeByIdAsync(d.pageId);if(!page||page.type!=='PAGE')throw new Error('page_missing');await figma.setCurrentPageAsync(page);
 const key=d.mode+':'+d.jobId;const prior=page.children.filter(n=>n.getSharedPluginData('gros','job')===key);
