@@ -6,6 +6,8 @@ export const cloneNativeReadbackSchema = z
     z.strictObject({
       id: nativeId,
       index: z.int().nonnegative().max(100),
+      x: z.number().optional(),
+      y: z.number().optional(),
       width: z.number().positive().max(2000),
       height: z.number().positive().max(4000),
       nodes: z
@@ -42,6 +44,9 @@ export const cloneNativeReadbackSchema = z
               .optional(),
             imageHashes: z.array(z.string().max(200)).max(5),
             imageFit: z.string().nullable(),
+            imageGeometry: z
+              .object({ box: cloneBoxSchema, rotation: z.number() })
+              .optional(),
             gradients: z.array(z.json()).max(100)
           })
         )
@@ -53,5 +58,5 @@ export type CloneNativeReadback = z.infer<typeof cloneNativeReadbackSchema>
 /** Reads actual properties, including styled ranges; source-box metadata is deliberately excluded. */
 export const cloneNativeReadbackCode = String.raw`
 const hex=c=>'#'+[c.r,c.g,c.b].map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('');
-function readSection(section){return {id:section.id,index:Number(section.getSharedPluginData('gros','sectionIndex')),width:section.width,height:section.height,nodes:section.children.map(n=>{const paints=Array.isArray(n.fills)?n.fills:[],images=paints.filter(f=>f.type==='IMAGE'),descendants=n.type==='FRAME'?n.findAll():[];const allPaints=[...paints,...descendants.flatMap(c=>Array.isArray(c.fills)?c.fills:[])];const data={id:n.id,elementId:n.getSharedPluginData('gros','elementId'),logicalElementId:n.getSharedPluginData('gros','logicalElementId')||n.getSharedPluginData('gros','elementId'),role:n.getSharedPluginData('gros','role'),type:n.type,box:{x:n.x,y:n.y,width:n.width,height:n.height},rotation:-n.rotation,radius:typeof n.cornerRadius==='number'?n.cornerRadius:null,flag:n.getSharedPluginData('gros','flag'),link:n.getSharedPluginData('gros','link'),alt:n.getSharedPluginData('gros','alt'),visible:n.visible,opacity:n.opacity,imageHashes:images.map(f=>f.imageHash),imageFit:images[0]?.scaleMode??null,gradients:allPaints.filter(f=>f.type==='GRADIENT_LINEAR'||f.type==='GRADIENT_RADIAL')};if(n.type==='TEXT'){data.characters=n.characters;data.textDecoration=typeof n.textDecoration==='string'?n.textDecoration:'MIXED';data.fontRuns=n.getStyledTextSegments(['fontName','fontSize','lineHeight','letterSpacing','fills']).map(r=>({text:r.characters,family:r.fontName.family,style:r.fontName.style,size:r.fontSize,lineHeight:r.lineHeight.unit==='PIXELS'?r.lineHeight.value:null,tracking:r.letterSpacing.unit==='PIXELS'?r.letterSpacing.value:null,colour:Array.isArray(r.fills)&&r.fills.length===1&&r.fills[0].type==='SOLID'?hex(r.fills[0].color):null}));}return data;})};}
+function readSection(section){return {id:section.id,x:section.x,y:section.y,index:Number(section.getSharedPluginData('gros','sectionIndex')),width:section.width,height:section.height,nodes:section.children.map(n=>{const paints=Array.isArray(n.fills)?n.fills:[],images=paints.filter(f=>f.type==='IMAGE'),descendants=n.type==='FRAME'?n.findAll():[];const imageNode=images.length?n:descendants.find(c=>Array.isArray(c.fills)&&c.fills.some(f=>f.type==='IMAGE'));const actualImages=imageNode?.fills?.filter(f=>f.type==='IMAGE')??[];const allPaints=[...paints,...descendants.flatMap(c=>Array.isArray(c.fills)?c.fills:[])];const data={id:n.id,elementId:n.getSharedPluginData('gros','elementId'),logicalElementId:n.getSharedPluginData('gros','logicalElementId')||n.getSharedPluginData('gros','elementId'),role:n.getSharedPluginData('gros','role'),type:n.type,box:{x:n.x,y:n.y,width:n.width,height:n.height},rotation:-n.rotation,radius:typeof n.cornerRadius==='number'?n.cornerRadius:null,flag:n.getSharedPluginData('gros','flag'),link:n.getSharedPluginData('gros','link'),alt:n.getSharedPluginData('gros','alt'),visible:n.visible,opacity:n.opacity,imageHashes:actualImages.map(f=>f.imageHash),imageFit:actualImages[0]?.scaleMode??null,gradients:allPaints.filter(f=>f.type==='GRADIENT_LINEAR'||f.type==='GRADIENT_RADIAL')};if(imageNode)data.imageGeometry={box:{x:imageNode.x,y:imageNode.y,width:imageNode.width,height:imageNode.height},rotation:-imageNode.rotation};if(n.type==='TEXT'){data.characters=n.characters;data.textDecoration=typeof n.textDecoration==='string'?n.textDecoration:'MIXED';data.fontRuns=n.getStyledTextSegments(['fontName','fontSize','lineHeight','letterSpacing','fills']).map(r=>({text:r.characters,family:r.fontName.family,style:r.fontName.style,size:r.fontSize,lineHeight:r.lineHeight.unit==='PIXELS'?r.lineHeight.value:null,tracking:r.letterSpacing.unit==='PIXELS'?r.letterSpacing.value:null,colour:Array.isArray(r.fills)&&r.fills.length===1&&r.fills[0].type==='SOLID'?hex(r.fills[0].color):null}));}return data;})};}
 `

@@ -1,4 +1,5 @@
 import 'server-only'
+import { estimateCloneAgent } from './clone-agent-estimate'
 import { mergeCloneMappings } from './clone-map-batches'
 import { cloneTextGeometry } from './clone-text-geometry'
 import { bindMeasuredAnalysis } from './clone-reference-validation'
@@ -106,7 +107,8 @@ export const clonePlanningCommands = [
     job: z.uuid(),
     lease: z.uuid(),
     round: z.int().min(0).max(3),
-    batch: z.int().min(0).max(99).optional()
+    batch: z.int().min(0).max(99).optional(),
+    preflight: z.boolean().optional()
   }),
   z.strictObject({
     action: z.literal('copy'),
@@ -306,7 +308,7 @@ export async function runClonePlanning(
       const batches = await Promise.all(
         sections.map((_, i) =>
           store.optional(
-            'map:' + input.round + ':batch:' + i,
+            'map:' + input.round + ':batch:' + i + ':v2',
             measuredMappingSchema
           )
         )
@@ -353,95 +355,145 @@ export async function runClonePlanning(
     for (let i = 0; i < input.batch!; i++)
       locked.push(
         await store.read(
-          'map:' + input.round + ':batch:' + i,
+          'map:' + input.round + ':batch:' + i + ':v2',
           measuredMappingSchema
         )
       )
-    const mapping = await ask(
-      'map:' + input.round + ':batch:' + input.batch,
-      measuredSlotMapper,
-      {
-        data: {
-          ANALYSIS: sections
-            .filter((s) => s.index === batch.index)
-            .map((s) => {
-              const i = sections.findIndex((x) => x.id === s.id)
-              return {
-                section_index: s.index,
-                section_id: s.id,
-                purpose: analyses[i].purpose,
-                background: analyses[i].background,
-                edges: analyses[i].edges,
-                elements: elements.filter((e) => e.sectionIndex === s.index),
-                scene_briefs: analyses[i].scene_briefs,
-                distinctive_details: analyses[i].distinctive_details,
-                measured_background_hex: backdrops[i],
-                measured_shape_palette: [
-                  ...new Set(
-                    elements
-                      .filter(
-                        (e) =>
-                          e.sectionIndex === s.index &&
-                          !cloneImageRoles.has(e.role)
-                      )
-                      .flatMap((e) =>
-                        e.shapeIds.flatMap((id) => {
-                          const p = s.measurement.shapes.find(
-                            (p) => p.id === id
-                          )
-                          return p
-                            ? [
-                                p.colour,
-                                ...(p.gradient?.stops.map((x) => x.colour) ??
-                                  [])
-                              ]
-                            : []
-                        })
-                      )
-                  )
-                ]
-              }
-            }),
-          SOURCE_OVERVIEW: {
-            sections: sections.map((s, i) => ({
-              index: s.index,
-              id: s.id,
+    const data: ClonePlanInput = {
+      data: {
+        ANALYSIS: sections
+          .filter((s) => s.index === batch.index)
+          .map((s) => {
+            const i = sections.findIndex((x) => x.id === s.id)
+            return {
+              section_index: s.index,
+              section_id: s.id,
               purpose: analyses[i].purpose,
-              productPositions: elements
-                .filter(
-                  (e) =>
-                    e.sectionIndex === s.index && e.role === 'product_cutout'
+              background: analyses[i].background,
+              edges: analyses[i].edges,
+              elements: elements
+                .filter((e) => e.sectionIndex === s.index)
+                .map((e) => ({
+                  id: e.id,
+                  sectionIndex: e.sectionIndex,
+                  box: e.box,
+                  role: e.role,
+                  cornerStyle: e.cornerStyle,
+                  fill: e.fill,
+                  paintOrder: e.paintOrder,
+                  rotation: e.rotation,
+                  fontSize: e.fontSize,
+                  colours: e.colours,
+                  shapeIds: e.shapeIds,
+                  text: e.text
+                    ? {
+                        ...e.text,
+                        runs: e.text.runs.map((r) => ({
+                          text: r.text,
+                          font_category: r.font_category,
+                          weight: r.weight,
+                          italic: r.italic,
+                          colour: r.colour
+                        }))
+                      }
+                    : null
+                })),
+              scene_briefs: analyses[i].scene_briefs,
+              distinctive_details: analyses[i].distinctive_details,
+              measured_background_hex: backdrops[i],
+              measured_shape_palette: [
+                ...new Set(
+                  elements
+                    .filter(
+                      (e) =>
+                        e.sectionIndex === s.index &&
+                        !cloneImageRoles.has(e.role)
+                    )
+                    .flatMap((e) =>
+                      e.shapeIds.flatMap((id) => {
+                        const p = s.measurement.shapes.find((p) => p.id === id)
+                        return p
+                          ? [
+                              p.colour,
+                              ...(p.gradient?.stops.map((x) => x.colour) ?? [])
+                            ]
+                          : []
+                      })
+                    )
                 )
-                .map((e) => e.id)
-            })),
-            evidence: current.facts.evidence
-          },
-          LOCKED_ASSIGNMENTS: locked.map((m) => ({
-            products: m.products,
-            slots: m.slots
+              ]
+            }
+          }),
+        SOURCE_OVERVIEW: {
+          sections: sections.map((s, i) => ({
+            index: s.index,
+            id: s.id,
+            purpose: analyses[i].purpose,
+            productPositions: elements
+              .filter(
+                (e) => e.sectionIndex === s.index && e.role === 'product_cutout'
+              )
+              .map((e) => e.id)
           })),
-          ASSET_SHEETS: visuals.map((v) =>
-            v.assets.map((a) => ({
-              url: a.url,
-              label: a.label,
-              column: a.column,
-              row: a.row,
-              available: a.available
-            }))
-          ),
-          ASSET_META: inspectionArchive.assets,
-          BRAND: { ...workspace, available_fonts: availableFonts },
-          OFFERS: current,
-          CATEGORY_MAP: config.categories,
-          PREVIOUS: previous,
-          FAILED_GATES: feedback
+          evidence: current.facts.evidence
         },
-        images: [
-          { mediaType: 'image/png', base64: sourcePng.toString('base64') },
-          { mediaType: 'image/png', base64: batch.png.toString('base64') },
-          ...visuals.map((v) => v.image)
-        ]
-      }
+        LOCKED_ASSIGNMENTS: locked.map((m) => ({
+          products: m.products,
+          slots: m.slots
+        })),
+        ASSET_SHEETS: visuals.map((v) =>
+          v.assets.map((a) => ({
+            asset_id: inspectionArchive.assets.find(
+              (asset) => asset.url === a.url
+            )?.id,
+            column: a.column,
+            row: a.row,
+            available: a.available
+          }))
+        ),
+        ASSET_META: inspectionArchive.assets.map((a) => ({
+          asset_id: a.id,
+          kind: a.kind,
+          label: a.label,
+          url: a.url,
+          product_id: a.details.productId,
+          width: a.details.width,
+          height: a.details.height
+        })),
+        BRAND: {
+          name: workspace.name,
+          site: workspace.site,
+          colors: workspace.colors,
+          fonts: workspace.fonts,
+          available_fonts: availableFonts
+        },
+        OFFERS: {
+          products: current.products,
+          offer: current.facts.offer,
+          approvedClaims: current.approvedClaims,
+          socialUrls: current.socialUrls
+        },
+        CATEGORY_MAP: config.categories,
+        PREVIOUS: previous,
+        FAILED_GATES: feedback
+      },
+      images: [
+        { mediaType: 'image/png', base64: sourcePng.toString('base64') },
+        { mediaType: 'image/png', base64: batch.png.toString('base64') },
+        ...visuals.map((v) => v.image)
+      ]
+    }
+    if (input.preflight)
+      return estimateCloneAgent(measuredSlotMapper, data, {
+        tenantId: job.tenant_id,
+        industry: null,
+        callerKey: 'clone-map-preflight',
+        memory
+      })
+    const mapping = await ask(
+      'map:' + input.round + ':batch:' + input.batch + ':v2',
+      measuredSlotMapper,
+      data
     )
     mergeCloneMappings([batch.index], [mapping])
     return { batchComplete: true, batchCount: sections.length }
@@ -500,7 +552,12 @@ export async function runClonePlanning(
               OFFERS_AND_PRODUCTS: {
                 offers: mapping.offers,
                 products: mapping.products,
-                current
+                current: {
+                  products: current.products,
+                  offer: current.facts.offer,
+                  approvedClaims: current.approvedClaims,
+                  socialUrls: current.socialUrls
+                }
               },
               BRIEF: job.request.exactInputs ?? null,
               PREVIOUS: input.round
@@ -578,8 +635,24 @@ export async function runClonePlanning(
       {
         data: {
           section_index: section.index,
-          ANALYSIS: analyses[section.index],
-          ELEMENTS: local,
+          ANALYSIS: {
+            purpose: analyses[section.index].purpose,
+            background: analyses[section.index].background,
+            edges: analyses[section.index].edges,
+            distinctive_details: analyses[section.index].distinctive_details,
+            unsupported: analyses[section.index].unsupported
+          },
+          ELEMENTS: local.map((e) => ({
+            id: e.id,
+            box: e.box,
+            role: e.role,
+            cornerStyle: e.cornerStyle,
+            fill: e.fill,
+            paintOrder: e.paintOrder,
+            rotation: e.rotation,
+            shapeIds: e.shapeIds,
+            liveText: !!e.text
+          })),
           MAPPING: {
             ...mapping,
             sections: mapping.sections.filter(
