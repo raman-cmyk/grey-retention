@@ -1,3 +1,4 @@
+import { artworkCaptureCode } from '../../features/figma-design/artwork.ts'
 import { readFile, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -11,7 +12,8 @@ export async function exportNativeJob(
   directory,
   packet,
   result,
-  perform = runStage
+  perform = runStage,
+  uploadArtwork
 ) {
   const folder = join(directory, 'brands', packet.workspace.tenantId),
     binding = JSON.parse(await readFile(join(folder, 'workspace.json'), 'utf8'))
@@ -20,6 +22,69 @@ export async function exportNativeJob(
     return JSON.parse(await readFile(cached, 'utf8'))
   } catch (e) {
     if (e.code !== 'ENOENT') throw e
+  }
+  const artworkUrls = {}
+  if (packet.document?.artworks?.length) {
+    if (typeof uploadArtwork !== 'function')
+      throw Error('native_artwork_uploader_required')
+    const artifactCache = join(folder, packet.jobId + '.artwork.json')
+    let captured
+    try {
+      captured = JSON.parse(await readFile(artifactCache, 'utf8'))
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e
+      captured = { offset: 0, urls: {} }
+    }
+    for (let offset = captured.offset; offset < 80; offset += 4) {
+      const code = artworkCaptureCode({
+        tenantId: packet.workspace.tenantId,
+        frameId: result.campaign.frames[0].id,
+        pageId: binding.pages[2].id,
+        offset,
+        allowedImages: packet.archive.assets
+          .filter((a) => a.active)
+          .map((a) => a.url)
+      })
+      const tag = 'artwork-' + packet.jobId + '-' + offset
+      const { provider } = await perform(
+        directory,
+        tag,
+        {
+          tool: 'use_figma',
+          args: {
+            fileKey: binding.fileKey,
+            sessionId: result.sessionId,
+            code,
+            skillNames: 'figma-use',
+            description: 'Capture saved native graphic panels'
+          }
+        },
+        { fileKey: binding.fileKey, code }
+      )
+      const data = resultObject(provider),
+        images = inlineAssets(provider)
+      if (data.panels.length !== images.length)
+        throw Error('native_artwork_count_mismatch')
+      for (let i = 0; i < data.panels.length; i++) {
+        const id = data.panels[i].id
+        if (!captured.urls[id]) {
+          const saved = await uploadArtwork({
+            nodeId: id,
+            mediaType: images[i].mediaType,
+            base64: images[i].bytes.toString('base64')
+          })
+          if (saved.nodeId !== id || !saved.url?.startsWith('https://'))
+            throw Error('native_artwork_upload_invalid')
+          captured.urls[id] = saved.url
+          await atomicJson(artifactCache, captured)
+        }
+      }
+      captured.offset = offset + 4
+      await atomicJson(artifactCache, captured)
+      await unlink(join(directory, tag + '.intent.json'))
+      if (captured.offset >= data.total) break
+    }
+    Object.assign(artworkUrls, captured.urls)
   }
   const frameId = result.campaign.frames[0].id,
     stage = 'export-' + packet.jobId
@@ -32,6 +97,7 @@ export async function exportNativeJob(
       : Object.keys(
           JSON.parse(await readFile(join(folder, 'assets.json'), 'utf8')).images
         ),
+    artworkUrls,
     screenshots: result.campaign.frames.map((f) => f.id)
   })
   const { provider, execution } = await perform(
@@ -65,6 +131,7 @@ export async function exportNativeJob(
   }))
   const output = {
     receipt: {
+      ...(native.artworkText ? { artworkText: native.artworkText } : {}),
       draft: native.draft,
       figma: { ...native.figma, pages: binding.pages }
     },
