@@ -117,3 +117,92 @@ describe('saved campaign setup journey', () => {
     expect(call.mock.calls.some(([x]) => x.op === 'build')).toBe(false)
   })
 })
+
+describe('direct reference reuse', () => {
+  const reference = '00000000-0000-4000-8000-000000000002'
+  function open() {
+    render(
+      <CampaignSetupPanel
+        opening={{ mode: 'single', date: '2027-02-01', reference }}
+        today="2026-12-15"
+        references={[
+          {
+            id: reference,
+            subject: 'Our winter favorites',
+            html: '<p>Reference</p>'
+          }
+        ]}
+        editChat={(input) => (
+          <div data-testid="real-chat">Editing {input.reference}</div>
+        )}
+        onDone={vi.fn()}
+      />
+    )
+  }
+  it('prefills the setup and creates a draft from a single click without a brief or offer question', async () => {
+    open()
+    const steal = await screen.findByRole('button', { name: 'Steal design' })
+    await waitFor(() => expect(steal).toBeEnabled())
+    expect(screen.getByRole('combobox', { name: 'Who' })).toHaveValue(
+      'Engaged90'
+    )
+    expect(
+      screen.queryByRole('textbox', { name: 'Tell GROS what this is for' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('combobox', { name: 'Offer' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: 'Talk to GROS' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(steal)
+    await screen.findByRole('heading', { name: '2 messages set up' })
+    expect(call).toHaveBeenCalledWith(
+      expect.objectContaining({
+        op: 'save',
+        input: expect.objectContaining({
+          mode: 'steal',
+          title: 'Our winter favorites',
+          audience: 'Engaged90',
+          productIds: ['one'],
+          offerCode: null
+        })
+      })
+    )
+    expect(call.mock.calls.filter(([x]) => x.op === 'build')).toHaveLength(1)
+  })
+  it('opens real chat only for changes, preserves the selected design, and searches products', async () => {
+    open()
+    await screen.findByRole('button', { name: 'Make changes' })
+    fireEvent.click(screen.getByRole('button', { name: 'Make changes' }))
+    expect(
+      screen.getByRole('region', { name: 'Talk to GROS' })
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('real-chat')).toHaveTextContent(reference)
+    expect(call.mock.calls.some(([x]) => x.op === 'build')).toBe(false)
+    fireEvent.click(screen.getByText('1 product selected · Campaign details'))
+    const search = screen.getByRole('searchbox', { name: 'Search products' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Our product' }))
+    fireEvent.change(search, { target: { value: 'missing' } })
+    expect(screen.getByText('No matching products')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Steal design' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to original' }))
+    expect(screen.getByRole('button', { name: 'Steal design' })).toBeDisabled()
+  })
+  it('keeps the setup open and does not build if validation fails', async () => {
+    open()
+    const steal = await screen.findByRole('button', { name: 'Steal design' })
+    call.mockImplementation(async (x) => {
+      if (x.op === 'save') return { setup: row }
+      if (x.op === 'preview')
+        throw new Error('The selected product is no longer available.')
+      throw new Error('Unexpected request')
+    })
+    fireEvent.click(steal)
+    await screen.findByRole('alert')
+    expect(call.mock.calls.some(([x]) => x.op === 'build')).toBe(false)
+    expect(steal).toBeInTheDocument()
+  })
+})

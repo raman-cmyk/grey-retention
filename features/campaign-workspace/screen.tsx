@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { ArrowRight, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
 import { AppPage } from '@/components/gros/nav'
+import { setupEditContext } from './setup-defaults'
 import { Conversation } from '@/features/gros/conversation'
 import { ProposalsCard } from '@/features/gros/screen'
 import type { AskView } from '@/features/gros/read-model'
@@ -108,7 +109,9 @@ export function CampaignScreen({
 }) {
   const router = useRouter()
   const [opening, setOpening] = useState<Opening | null>(initial)
-  const [direct, setDirect] = useState(false)
+  const [direct, setDirect] = useState(
+    Boolean(initial?.reference && data.owner && !initial.chat)
+  )
   const [resumeSetup, setResumeSetup] = useState<string | undefined>()
   const [setupKey, setSetupKey] = useState(0)
   const [seed, setSeed] = useState<Partial<SetupInput>>()
@@ -703,6 +706,27 @@ export function CampaignScreen({
                           ...data.references
                         ]
                       : data.references
+                  }
+                  editChat={(choices) =>
+                    chat?.kind === 'ready' ? (
+                      <Conversation
+                        view={chat}
+                        assistant="GROS"
+                        proposals={null}
+                        embedded={{
+                          base: modalBase,
+                          context: setupEditContext(choices),
+                          compact: true,
+                          title: 'What would you like to change?'
+                        }}
+                      />
+                    ) : (
+                      <p role="alert">
+                        {chat?.kind === 'unread'
+                          ? chat.reason
+                          : 'Opening GROS…'}
+                      </p>
+                    )
                   }
                   resume={resumeSetup}
                   seed={seed}
