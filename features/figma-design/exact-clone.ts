@@ -28,7 +28,7 @@ REBRAND WITHIN THE EXISTING SLOTS
 Replace the source logo with the supplied brand logo in the same location and visual size. Use this brand's fonts and palette while retaining the reference's contrast hierarchy and color-area proportions. Replace products, photography, names, prices and links with supplied brand assets and verified catalog facts. Match the subject and crop type of each source image slot; preserve aspect ratios and do not crop words baked into supplied product artwork. Use the complete asset inventory, not just the first two products. Write fresh brand-specific copy with approximately the same line lengths, line counts and visual density as the corresponding source copy. Never repeat one generic paragraph to fill unrelated sections. Shorten copy to fit before changing geometry. Never inherit the competitor's discount, deadline, guarantee, testimonial, free gift or shipping claim. Use only explicitly approved offers and verified facts. Preserve required delivery footer tags within the source footer region.
 
 NATIVE OUTPUT CONTRACT
-Return JSON {blueprint, artworks} in documentJson. blueprint is the complete measured Blueprint. artworks is an array of editable layered reconstructions for its flattened image slots. Each artwork targets an existing image by path s0.i0, or s1.i0.c0.i0 for an image in a row column; indexes are zero based. The source margin.top is the header region: rebuild it with artwork path header. The source margin.bottom is the footer region: rebuild it with artwork path footer, height margin.bottom minus 60 pixels; the last 60 pixels are reserved by code for live delivery footer tags. These regions do not add measured sections. Include the source header logo/navigation and footer navigation in those regions. Keep artwork to at most 250 layers in total. Its layers are in paint order with absolute x/y/width/height relative to that image slot, rotation, native editable text/font, owned images with FIT/FILL, rectangles and ellipses. Rebuild embedded headlines, pills, price bubbles, rotated products and diagonal bands with these native layers. A slot covered by artwork still needs a truthful brand-only alt, link and an approved brand image URL as its placeholder src; that placeholder is not drawn. Keep category labels and CTAs as live native text/buttons where possible. Do not omit a source image panel merely because it contains complex artwork. Use editable text and button parts, real brand image URLs, rows and columns; never flatten the whole email into a screenshot. Preserve all measured section boxes and row/column geometry. Return status blocked with a precise reason and an empty documentJson if the original image is unavailable, facts/assets are insufficient, or required artwork needs a mask or effect outside the supported layered primitives. Do not approximate unsupported artwork silently. Do not invent a generic fallback.
+Return JSON {blueprint, artworks} in documentJson. For every image src, write asset:<inventory id> using its exact archive asset ID; GROS resolves that ID to the authoritative owned URL. Do not repeat long signed image URLs or invent IDs. This applies to both Blueprint image placeholders and artwork image layers. blueprint is the complete measured Blueprint. artworks is an array of editable layered reconstructions for its flattened image slots. Each artwork targets an existing image by path s0.i0, or s1.i0.c0.i0 for an image in a row column; indexes are zero based. The source margin.top is the header region: rebuild it with artwork path header. The source margin.bottom is the footer region: rebuild it with artwork path footer, height margin.bottom minus 60 pixels; the last 60 pixels are reserved by code for live delivery footer tags. These regions do not add measured sections. Include the source header logo/navigation and footer navigation in those regions. Keep artwork to at most 250 layers in total. Its layers are in paint order with absolute x/y/width/height relative to that image slot, rotation, native editable text/font, owned images with FIT/FILL, rectangles and ellipses. Rebuild embedded headlines, pills, price bubbles, rotated products and diagonal bands with these native layers. A slot covered by artwork still needs a truthful brand-only alt, link and an approved brand image URL as its placeholder src; that placeholder is not drawn. Keep category labels and CTAs as live native text/buttons where possible. Do not omit a source image panel merely because it contains complex artwork. Use editable text and button parts, real brand image URLs, rows and columns; never flatten the whole email into a screenshot. Preserve all measured section boxes and row/column geometry. Return status blocked with a precise reason and an empty documentJson if the original image is unavailable, facts/assets are insufficient, or required artwork needs a mask or effect outside the supported layered primitives. Do not approximate unsupported artwork silently. Do not invent a generic fallback.
 
 SELF-CHECK BEFORE RETURNING
 Compare your proposed design to the original at the SAME desktop width, top to bottom. Check every section, boundary, relative size, column, image slot, text block and CTA. Brand content may differ; the composition must remain recognizably the same email. Mobile must preserve the same content and order, adapting columns only where needed for readability. A different but attractive design is a failed result. Do not report ready if a section was omitted, merged, reordered, replaced with a generic block, or cannot be reproduced faithfully. When ready, reason must be empty. When blocked, reason must be a concise diagnosis under 1200 characters; do not return the full visual inventory in reason. Return only the requested JSON.`
@@ -57,7 +57,7 @@ export const exactCloneAgent: AgentDefinition<
   z.infer<typeof answer>
 > = {
   name: 'figma-exact-reference-clone',
-  version: '2026-12-16.3',
+  version: '2026-12-16.4',
   purpose: 'plan',
   usesBrandBook: true,
   completeBrandBook: true,
@@ -70,7 +70,13 @@ export const exactCloneAgent: AgentDefinition<
       operation: 'exact-reference-clone',
       reference,
       brandVisualIndex:
-        visuals?.map((v, i) => ({ imageIndex: i + 1, assets: v.assets })) ?? [],
+        visuals?.map((v, i) => ({
+          imageIndex: i + 1,
+          assets: v.assets.map((a) => ({
+            ...a,
+            assetId: archive.assets.find((b) => b.url === a.url)?.id
+          }))
+        })) ?? [],
       workspace,
       archive,
       approvedRules: rules,
@@ -120,7 +126,30 @@ export async function planExactClone(
   if (!result.ok) throw Error('Exact reference planning failed: ' + result.code)
   if (result.output.status !== 'ready')
     throw Error('Exact clone blocked: ' + result.output.reason)
-  const raw = JSON.parse(result.output.documentJson)
+  const assetUrls = new Map(input.archive.assets.map((a) => [a.id, a.url]))
+  const resolveAssets = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(resolveAssets)
+    if (value && typeof value === 'object')
+      return Object.fromEntries(
+        Object.entries(value).map(([key, v]) => {
+          if (
+            key === 'src' &&
+            typeof v === 'string' &&
+            v.startsWith('asset:')
+          ) {
+            const url = assetUrls.get(v.slice(6))
+            if (!url) throw Error('exact_clone_unknown_asset_id')
+            return [key, url]
+          }
+          return [key, resolveAssets(v)]
+        })
+      )
+    return value
+  }
+  const raw = resolveAssets(JSON.parse(result.output.documentJson)) as {
+    blueprint?: unknown
+    artworks?: unknown
+  }
   const document: ArtworkDocument = blueprintSchema.parse(raw.blueprint ?? raw)
   const inspected = input.visuals
     ? new Set(
