@@ -6613,3 +6613,19 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Calendar dates, campaigns, references and results come from the active workspace. Durable setups and Klaviyo actions keep the existing authorization and explicit confirmation paths. The route-specific presentation also preserves the shared chat and reference-editor entry points.
 - See [CAMP-UX-001](handoffs/CAMP-UX-001.md#campaigns-artboard-correction) for the comparison fixture and verification scope.
 - The hosted browser run exposed a Chromium Escape edge case in sequence search and an assertion still using the old pause label. The focused follow-up keeps the artboard's Paused control and closes the planner on the first Escape from its search field.
+
+### 2026-12-16 — CAMP-UX-003 — Direct design reuse
+
+- Owner: Codex. Status: review. Owned paths: campaign setup, screen chat composition, related styles and focused checks.
+- Approved: use a selected design immediately; reveal real GROS conversation for edits; prefer Engaged 90 Days; prefill products and title with searchable products; remove What and Offer controls from design reuse. Preserve server validation and draft-only creation.
+
+### 2026-12-16 — CAMP-UX-003 — Direct design reuse handoff
+
+- Status: review
+- Branch/worktree: fix/steal-design-flow
+- Commit(s): release commit pending
+- Changed contracts: no API or database changes; client composition supplies the existing GROS conversation to the setup panel. Immediate creation retains save, server preview validation and revision-bound submission.
+- Migrations: none
+- Verification run: 247 campaign workspace tests passed; five prompt inventory checks passed; TypeScript and changed-file ESLint passed. Production compilation passed; final build and hosted checks pending.
+- Known issues: a missing real Engaged 90 Days segment remains a visible setup prerequisite; no synthetic audience ID is used. Chat produces revised editable work through the existing GROS workflow; Back to original returns to the untouched reference setup. No live paid generation was used for verification.
+- Next consumer: hosted CI and production UI verification.

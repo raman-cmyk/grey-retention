@@ -2,7 +2,7 @@
 import { Check, Sparkles } from 'lucide-react'
 import { SmsDraftEditor } from './sms-draft-editor'
 import { SmsReadinessCheck } from './sms-readiness-check'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CampaignOpening } from './creation'
 import { formatLabel } from './contracts'
 import {
@@ -25,6 +25,12 @@ import { localTimeCandidates } from '@/lib/local-time'
 import { DesignFinder } from './design-finder'
 import type { CampaignDesign } from './design-model'
 import { CampaignPreview } from './preview'
+import {
+  defaultAudience,
+  defaultProducts,
+  referenceBrief,
+  setupProducts
+} from './setup-defaults'
 
 type Options = {
   timezone: string
@@ -40,6 +46,7 @@ export function CampaignSetupPanel({
   resume,
   seed,
   onBack,
+  editChat,
   onDone
 }: {
   opening: CampaignOpening
@@ -48,6 +55,7 @@ export function CampaignSetupPanel({
   resume?: string
   seed?: Partial<SetupInput>
   onBack?: () => void
+  editChat?: (input: SetupInput) => ReactNode
   onDone: () => void
 }) {
   const [options, setOptions] = useState<Options | null>(null)
@@ -80,6 +88,8 @@ export function CampaignSetupPanel({
       ...seed
     }
   })
+  const [editing, setEditing] = useState(false)
+  const [productSearch, setProductSearch] = useState('')
   const [preview, setPreview] = useState<SetupPreview | null>(null)
   const [result, setResult] = useState<SetupResult | null>(null)
   const [busy, setBusy] = useState(true)
@@ -87,6 +97,7 @@ export function CampaignSetupPanel({
   const [saved, setSaved] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [pickedDesign, setPickedDesign] = useState<CampaignDesign | null>(null)
+  const initialReferences = useRef(references)
   // Stable across a failed save response; retrying never creates another setup.
   const request = useRef<string | null>(null)
   useEffect(() => {
@@ -114,11 +125,26 @@ export function CampaignSetupPanel({
           setSaved(true)
           if (draft.setup.state === 'submitted')
             setResult(draft.setup.result as SetupResult)
-        } else if (!opening.audience && config.options?.audiences.length === 1)
+        } else if (config.options) {
+          const loaded = config.options
+          const subject =
+            initialReferences.current.find((r) => r.id === opening.reference)
+              ?.subject ?? 'Our products'
           setInput((i) => ({
             ...i,
-            audience: i.audience || config.options!.audiences[0]!.id
+            audience: i.audience || defaultAudience(loaded.audiences),
+            ...(i.mode === 'steal'
+              ? {
+                  title:
+                    i.title === 'One message' ? subject.slice(0, 120) : i.title,
+                  brief: i.brief || referenceBrief(subject),
+                  productIds: i.productIds.length
+                    ? i.productIds
+                    : defaultProducts(loaded.products, subject)
+                }
+              : {})
           }))
+        }
       } catch (e) {
         if (live)
           setError(e instanceof Error ? e.message : 'Setup unavailable.')
@@ -130,7 +156,7 @@ export function CampaignSetupPanel({
     return () => {
       live = false
     }
-  }, [resume, opening.audience])
+  }, [resume, opening.audience, opening.reference])
   const change = (patch: Partial<SetupInput>) => {
     setInput((i) => ({ ...i, ...patch }))
     setSaved(false)
@@ -138,7 +164,7 @@ export function CampaignSetupPanel({
     setError('')
   }
   const save = useCallback(
-    async (review: boolean) => {
+    async (review: boolean, create = false) => {
       if (busy) return
       setBusy(true)
       setError('')
@@ -159,7 +185,15 @@ export function CampaignSetupPanel({
             id: stored.setup.id,
             revision: stored.setup.revision
           })
-          setPreview(p.preview)
+          if (create) {
+            const answer = await setupCall<{ result: SetupResult }>({
+              op: 'build',
+              id: stored.setup.id,
+              revision: stored.setup.revision,
+              confirmed: true
+            })
+            setResult(answer.result)
+          } else setPreview(p.preview)
         }
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Could not save this setup.')
@@ -204,6 +238,12 @@ export function CampaignSetupPanel({
       setBusy(false)
     }
   }
+  const products = setupProducts(options?.products ?? [])
+  const visibleProducts = products.filter(
+    (p) =>
+      input.productIds.includes(p.id) ||
+      p.title.toLowerCase().includes(productSearch.trim().toLowerCase())
+  )
   const p = findPlaybook(input.playbook ?? '')
   const selectedDesign =
     pickedDesign?.id === input.reference
@@ -276,6 +316,7 @@ export function CampaignSetupPanel({
         </button>
       </section>
     )
+  const CompactContainer = input.mode === 'steal' ? 'div' : 'form'
   return (
     <section className="campaign-setup-body" aria-label="Campaign setup">
       {error ? (
@@ -326,11 +367,13 @@ export function CampaignSetupPanel({
           </div>
         </>
       ) : options && input.mode !== 'sequence' ? (
-        <form
+        <CompactContainer
           className={`campaign-compact-setup ${input.mode === 'steal' ? 'campaign-steal-questions' : ''}`}
           onSubmit={(event) => {
-            event.preventDefault()
-            void save(true)
+            if (input.mode !== 'steal') {
+              event.preventDefault()
+              void save(true)
+            }
           }}
         >
           {input.mode === 'single' && seed?.brief && onBack ? (
@@ -366,66 +409,52 @@ export function CampaignSetupPanel({
               ) : null}
               <div className="campaign-compact-fields">
                 {input.mode === 'steal' ? (
+                  <button
+                    type="button"
+                    className="campaign-text-button"
+                    aria-expanded={editing}
+                    onClick={() => setEditing((shown) => !shown)}
+                  >
+                    {editing ? 'Back to original' : 'Make changes'}
+                  </button>
+                ) : null}
+                {editing && input.mode === 'steal' ? (
                   <section
-                    className="campaign-steal-chat"
+                    className="campaign-steal-edit-chat"
                     aria-label="Talk to GROS"
                   >
                     <h3>Talk to GROS</h3>
-                    <p>Nice pick. What should this email do?</p>
-                    <div className="campaign-conversation-ideas">
-                      {[
-                        'Show a product',
-                        'Announce a sale',
-                        'Gift ideas',
-                        'Share a story'
-                      ].map((goal) => (
-                        <button
-                          type="button"
-                          key={goal}
-                          aria-pressed={input.brief === goal}
-                          onClick={() => change({ brief: goal })}
-                        >
-                          {goal}
-                        </button>
-                      ))}
-                    </div>
-                    <label>
-                      Offer
-                      <select
-                        value={input.offerCode ?? ''}
-                        onChange={(e) =>
-                          change({ offerCode: e.target.value || null })
-                        }
-                      >
-                        <option value="">No offer</option>
-                        {options.offers.map((o) => (
-                          <option key={o.code} value={o.code}>
-                            {o.percent}% · {o.code}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    {editChat ? (
+                      editChat(input)
+                    ) : (
+                      <p role="alert">
+                        GROS chat is unavailable. Reopen the campaign to
+                        reconnect.
+                      </p>
+                    )}
                   </section>
                 ) : null}
-                <label className="campaign-compact-row">
-                  <span>What</span>
-                  <textarea
-                    rows={1}
-                    maxLength={300}
-                    required
-                    minLength={2}
-                    aria-label="Tell GROS what this is for"
-                    value={input.brief}
-                    onChange={(e) =>
-                      change({
-                        brief: e.target.value,
-                        title:
-                          e.target.value.trim().slice(0, 120) || 'One message'
-                      })
-                    }
-                    placeholder="Describe your campaign"
-                  />
-                </label>
+                {input.mode !== 'steal' ? (
+                  <label className="campaign-compact-row">
+                    <span>What</span>
+                    <textarea
+                      rows={1}
+                      maxLength={300}
+                      required
+                      minLength={2}
+                      aria-label="Tell GROS what this is for"
+                      value={input.brief}
+                      onChange={(e) =>
+                        change({
+                          brief: e.target.value,
+                          title:
+                            e.target.value.trim().slice(0, 120) || 'One message'
+                        })
+                      }
+                      placeholder="Describe your campaign"
+                    />
+                  </label>
+                ) : null}
                 {hasEmail ? (
                   <label className="campaign-compact-row">
                     <span>Who</span>
@@ -434,7 +463,7 @@ export function CampaignSetupPanel({
                       value={input.audience}
                       onChange={(e) => change({ audience: e.target.value })}
                     >
-                      <option value="">Choose an audience</option>
+                      <option value="">Engaged 90 days · sync required</option>
                       {options.audiences.map((audience) => (
                         <option key={audience.id} value={audience.id}>
                           {audience.label}
@@ -468,6 +497,15 @@ export function CampaignSetupPanel({
                     />
                   </div>
                 </div>
+                {hasEmail && !options.audiences.length ? (
+                  <p role="alert">
+                    Engaged 90 days is unavailable.{' '}
+                    <a href="/audiences?tab=segments">
+                      Sync your Klaviyo audiences
+                    </a>{' '}
+                    to use it.
+                  </p>
+                ) : null}
                 {ambiguous ? (
                   <label className="campaign-compact-row">
                     <span>Clock change</span>
@@ -570,13 +608,25 @@ export function CampaignSetupPanel({
                 >
                   <summary>
                     {hasEmail
-                      ? 'Products and campaign details'
+                      ? input.mode === 'steal' && input.productIds.length
+                        ? `${input.productIds.length} ${input.productIds.length === 1 ? 'product' : 'products'} selected · Campaign details`
+                        : 'Products and campaign details'
                       : 'Campaign details'}
                   </summary>
                   {hasEmail ? (
                     <fieldset className="campaign-setup-products">
                       <legend>Products · choose up to 3</legend>
-                      {options.products.map((p) => (
+                      <input
+                        type="search"
+                        aria-label="Search products"
+                        placeholder="Search products"
+                        value={productSearch}
+                        onChange={(e) => setProductSearch(e.target.value)}
+                      />
+                      {!visibleProducts.length ? (
+                        <p>No matching products</p>
+                      ) : null}
+                      {visibleProducts.map((p) => (
                         <label key={p.id}>
                           <input
                             type="checkbox"
@@ -635,26 +685,33 @@ export function CampaignSetupPanel({
                 </details>
               </div>
             </div>
-            <div className="campaign-compact-footer">
-              <span role="status">
-                {saved
-                  ? 'Draft saved'
-                  : input.mode === 'steal'
-                    ? 'Review the choices before GROS makes your version.'
-                    : 'Review your message before creating a draft.'}
-              </span>
-              <button
-                type="submit"
-                className="campaign-button"
-                disabled={
-                  hasEmail && (!input.productIds.length || !input.audience)
-                }
-              >
-                {input.mode === 'steal' ? 'Make my version' : 'Set it up'}
-              </button>
-            </div>
+            {!(input.mode === 'steal' && editing) ? (
+              <div className="campaign-compact-footer">
+                <span role="status">
+                  {saved
+                    ? 'Draft saved'
+                    : input.mode === 'steal'
+                      ? 'Ready to make your version'
+                      : 'Review your message before creating a draft.'}
+                </span>
+                <button
+                  type={input.mode === 'steal' ? 'button' : 'submit'}
+                  onClick={
+                    input.mode === 'steal'
+                      ? () => void save(true, true)
+                      : undefined
+                  }
+                  className="campaign-button"
+                  disabled={
+                    hasEmail && (!input.productIds.length || !input.audience)
+                  }
+                >
+                  {input.mode === 'steal' ? 'Steal design' : 'Set it up'}
+                </button>
+              </div>
+            ) : null}
           </fieldset>
-        </form>
+        </CompactContainer>
       ) : options ? (
         <form
           onSubmit={(e) => {

@@ -419,3 +419,7 @@ Approved owner requirement: support a popup without a teaser and account for the
 - Campaigns follow-up approved by the owner. SMS uses the sender countries available in each brand's own Klaviyo account. GROS prepares the draft and the brand reviews consent and quiet hours in Klaviyo before scheduling. See [CAMP-LIFECYCLE-001](handoffs/CAMP-LIFECYCLE-001.md) for release checks.
 
 - Campaigns product pass approved. Implement the Calendar, List, campaign previews, New paths, opportunity finder, sequence and message handoffs, reference design selection and email section editing from the attachment. Review evidence and remaining provider boundaries are in [CAMP-UX-001](handoffs/CAMP-UX-001.md).
+
+### 16 December 2026 — Direct design reuse
+
+Approved: selected designs can become drafts immediately. Make changes opens the real GROS conversation. Default audience is the real Engaged 90 Days segment; products and title are prefilled, products searchable and deduplicated. No What or Offer selector in design reuse. Implemented under CAMP-UX-003; local campaign and prompt checks passed, release verification pending.

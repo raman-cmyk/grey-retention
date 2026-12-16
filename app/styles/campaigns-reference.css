@@ -1445,3 +1445,15 @@
     height: 330px;
   }
 }
+
+.campaign-steal-edit-chat {
+  margin: 24px 0 0;
+}
+.campaign-steal-edit-chat > h3 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.campaign-steal-edit-chat .campaign-conversation {
+  min-height: 0;
+}
