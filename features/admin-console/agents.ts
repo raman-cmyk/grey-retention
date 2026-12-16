@@ -1,4 +1,5 @@
 import 'server-only'
+import { measuredReferenceAnalyst } from '@/features/figma-design/clone-reference-analysis'
 import {
   baselineSectionReviewer,
   baselineWholeReviewer
@@ -285,6 +286,12 @@ const entries: AgentEntry[] = [
     d(cloneReferenceAnalyst),
     'Figma reference analyst',
     'Labels code-measured reference elements and records every distinctive detail.',
+    'Building an email'
+  ),
+  from(
+    d(measuredReferenceAnalyst),
+    'Measured reference analyst',
+    'Labels actual OCR/colour/contour evidence without inventing coordinates.',
     'Building an email'
   ),
   from(

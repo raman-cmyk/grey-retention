@@ -424,6 +424,7 @@ Approved owner requirement: support a popup without a teaser and account for the
 - 2026-12-16 owner confirmed there is no existing persistent Figma worker host and requested a container setup. Prepare persistent OAuth/receipt storage and queue polling; no additional hosting subscription or spending-limit increase is authorized. Implementation and acceptance state: [FIGMA_CLONE_ENGINE.md](FIGMA_CLONE_ENGINE.md).
 - 2026-12-16 owner supplied the replacement [clone pipeline handoff](clone-pipeline.md) and instructed implementation. Follow its seven phases in order, beginning with the baseline harness and plan gates behind `clone_v2`; category-map approval and real fixture evidence are required before advancing.
 - 2026-12-16 owner approved the proposed fixture-brand category map in chat. The exact tenant/product membership and approval receipt stay in the private run configuration; approval does not enable `clone_v2` or certify a fixture result.
+- 2026-12-16 owner instructed continuation using the existing skincare fixture pulled directly from GROS. Do not wait for the missing gift screenshot. Continue measurement/analysis and subsequent implementation with the existing real fixture; keep acceptance evidence explicit.
 
 ### 16 December 2026 — Direct design reuse
 

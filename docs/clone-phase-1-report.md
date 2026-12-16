@@ -1,6 +1,6 @@
 # Clone pipeline — Phase 1 checkpoint
 
-Status: **code implemented; real-fixture acceptance blocked**. `clone_v2` remains off. The existing planner prompt and Figma worker are unchanged by this phase. The owner-approved seven-phase handoff is [clone-pipeline.md](clone-pipeline.md).
+Status: **code implemented; original two-fixture acceptance unverified**. The owner subsequently instructed continuation with the existing skincare fixture from GROS; the missing gift screenshot no longer blocks implementation. `clone_v2` remains off. The existing planner prompt and Figma worker are unchanged by this phase. The owner-approved seven-phase handoff is [clone-pipeline.md](clone-pipeline.md).
 
 ## Implemented
 
@@ -64,6 +64,6 @@ Comparison processing took 1882 ms in the recorded local run. Historical end-to-
 
 ## Next acceptance requirements
 
-Recover the actual gift-reference screenshot and its canonical measurements. Run the current flow for both fixtures with the intended owner session, a connected worker and Gemini credentials in the secure environment, preserving existing spend caps. Reconcile missing product-cutout identities and obtain complete cost/time receipts. Do not advance to Phase 2 or call Phase 1 accepted until both real reports meet the handoff's gate.
+The owner's subsequent instruction overrides the original implementation pause: proceed using the skincare source already in GROS. Phase 2 measurement and Analyst implementation are tracked in [clone-phase-2-report.md](clone-phase-2-report.md). The historical two-fixture acceptance remains unverified. A live run still needs the intended owner session, connected worker and Gemini credentials in the secure environment, preserving existing spend caps. Reconcile missing product-cutout identities and obtain complete cost/time receipts before claiming real end-to-end acceptance.
 
 Reproduction and private manifest instructions: [tests/clone-fixtures](../tests/clone-fixtures/README.md). No migration, hosting purchase, budget increase, email send or production activation is included.

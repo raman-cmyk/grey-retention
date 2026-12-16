@@ -21,6 +21,8 @@ export const teamNames = {
   'reference-email-replicator': 'The reference email builder',
   'figma-exact-reference-clone': 'Rebuilding the reference in Figma',
   'figma-clone-reference-analyst': 'Reading the reference design',
+  'figma-clone-measured-reference-analyst':
+    'Reading the measured reference design',
   'figma-clone-slot-mapper': 'Matching your brand to the design',
   'figma-clone-copy-fitter': 'Fitting your email copy',
   'figma-clone-scene-planner': 'Planning the product artwork',

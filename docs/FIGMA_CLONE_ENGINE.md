@@ -1,6 +1,6 @@
 # Staged reference clone engine
 
-The replacement owner handoff is [clone-pipeline.md](clone-pipeline.md). It requires seven sequential phases behind `clone_v2`. [Phase 1 report](clone-phase-1-report.md) records the current acceptance blockers. The earlier foundations below are retained library work; they do not certify later phases or switch the production planner/worker.
+The replacement owner handoff is [clone-pipeline.md](clone-pipeline.md). It requires seven sequential phases behind `clone_v2`. The owner subsequently instructed continuation with the existing skincare fixture pulled from GROS; the missing gift screenshot does not block implementation. [Phase 1 report](clone-phase-1-report.md) preserves the historical baseline, and [Phase 2 report](clone-phase-2-report.md) records the new raster measurements and Analyst adapter. The earlier foundations below are retained library work; they do not certify later phases or switch the production planner/worker.
 
 GROS-FIGMA-010 implements the owner's staged-design specification. This is an implementation and rollout record, not a claim that automatic production generation has passed visual acceptance.
 
@@ -11,7 +11,7 @@ GROS-FIGMA-010 implements the owner's staged-design specification. This is an im
 - The internal planner has strict output types, owned-asset checks, complete element coverage, actual-font measurement receipts, measured-box validation, independent native-image review and bounded repair routing. Unknown external calls remain paused; successful stages replay from checkpoints. At most three independent stages run concurrently. Repair does not change passing sections or locked reference geometry.
 - Native artwork supports paths, gradient fills, per-corner radii, styled text runs and image masks. Existing native panel export flattens unsupported email-client graphics from the saved Figma layers; ordinary coded content and delivery tags remain live.
 - Product compositing uses generated backdrops plus real immutable cutout pixels, with source digests, visible-area checks and masked SSIM from the final composition. Opaque packshots and hidden or clipped products are rejected.
-- Offline English OCR uses pinned worker-only Tesseract and language packages. It reports actual boxes and explicit confidence. OCR glyph boxes still need the full region/contour and font-ink-to-native-frame adapter before they can be treated as a complete reconstruction measurement.
+- Offline English OCR uses pinned worker-only Tesseract and language packages. Phase 2 adds word boxes, ink colours, cap-height estimates, multi-pass/targeted OCR, region grouping, stroke/filled-contour tracing and linear-gradient sampling. Raw components remain recoverable through group membership. Font-ink-to-native-frame binding and independently verified complete element coverage remain required.
 - A persistent container runner polls the existing leased GROS Figma queue, retains private OAuth/receipts on a volume and exposes local health. It does not requeue unknown outcomes or change spend limits.
 
 ## Source-capture defect found by the real baseline

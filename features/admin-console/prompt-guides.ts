@@ -17,6 +17,21 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'figma-clone-measured-reference-analyst': guide(
+    'Phase 2, once per measured source region with adjacent image context.',
+    [
+      'Actual full-resolution section and neighbouring crops',
+      'Code OCR words, colour components, image candidates, contours and gradients',
+      'Section box and explicit confidence warnings'
+    ],
+    'Strict target JSON: semantic roles, text runs linked to measured words, scene briefs, edges, connectors, missed elements and distinctive details.',
+    'Uses the exact owner-supplied Analyst base through runAgent, existing prompt edits/history, tenant accounting and run logs. Paths/gradients use measured shape IDs resolved by code. Word coverage, rotation, image ratios and scene product boxes are validated against code evidence. Model-suggested missed boxes stay measured=false and never become geometry. Gemini only; unknown outcomes checkpoint and are not replayed. Brand book and brand copy are not supplied.',
+    'features/figma-design/clone-reference-analysis-prompt.ts',
+    'features/figma-design/clone-reference-analysis.ts',
+    'features/figma-design/clone-reference-analysis-schema.ts',
+    'scripts/clone-measure-reference.mjs',
+    'scripts/clone-analyse-reference.mjs'
+  ),
   'figma-clone-baseline-section-reviewer': guide(
     'Phase 1 fixture harness, on actual saved Figma section crops.',
     [
