@@ -594,6 +594,18 @@ export function CampaignScreen({
             e.preventDefault()
             close()
           }}
+          onKeyDown={(event) => {
+            // Chromium clears a focused search input before cancelling its dialog.
+            if (
+              event.key === 'Escape' &&
+              !event.nativeEvent.isComposing &&
+              event.target instanceof HTMLInputElement &&
+              event.target.type === 'search'
+            ) {
+              event.preventDefault()
+              close()
+            }
+          }}
           onClick={(e) => {
             if (e.target === e.currentTarget) close()
           }}

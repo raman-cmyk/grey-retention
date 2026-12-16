@@ -54,6 +54,7 @@ test('Campaigns follows the reference calendar, List and New flows', async ({
     sequence.getByRole('button', { name: /Black Friday and Cyber Monday/ })
   ).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(sequence).toBeHidden()
   for (const [purpose, anchor] of [
     ['Product drop', 'Drop day'],
     ['Restock', 'Restock day'],
