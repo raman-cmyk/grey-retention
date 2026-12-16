@@ -2,6 +2,8 @@
 
 ## Reference clone execution engine
 
+Active continuation: GROS-CLONE-RUNTIME (Codex, in progress). Owner explicitly requested the existing GROS Gemini runtime and continued implementation through the full pipeline and actual skincare Figma result, rather than another isolated checkpoint. Preserve the approved category map and current spend caps. Verified production already has the Gemini key; do not request a duplicate local key. Owned paths: staged clone runtime, worker, native exporter, scoped GROS status, tests and integration configuration. Shared contract: default-off service-only tenant settings and atomic per-job stage receipts, migration `20261216164748`; additive internal worker API reuses the existing authentication, job lease, tenant checks, provider setup and reference-email budget. Unknown outcomes remain held; no budget limit is raised.
+
 | Task           | Owner | Status      | Scope                                                                                                                             |
 | -------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | GROS-FIGMA-010 | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
@@ -6692,3 +6694,10 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Verification: 7,608 passing tests in the full attempt; its five missing-worker-dependency suites passed after installing their existing lockfile dependencies in the final 892-test focused run. TypeScript, production webpack build and changed-file ESLint/formatting passed. Forty-three full-suite and eight focused tests remain environment-gated. Live SQL confirmed the sync records and worker-only credential-read grants.
 - Known issues: production has not received this repair; the first recovered live sync and authenticated provider acceptance remain release checks.
 - Next consumer: release review; see [AUD-STATUS-001](handoffs/AUD-STATUS-001.md).
+
+### 2026-12-16 — GROS-CLONE-RUNTIME — Existing provider runtime
+
+- Added service-only rollout configuration and atomic per-stage intent/result receipts, with tenant, actor, digest and live-lease checks. The worker calls Gemini through GROS; no provider key is copied to the worker. All prior uncertain reservations and existing caps remain intact.
+- Verified the actual archived HTML measures 600 × 5415 with unchanged sixteen section heights; fresh outer spacing is 151px/569px. Historical completed job packets remain unchanged.
+- The existing Figma authorization was refreshed successfully. Preflight now clears one stale negative connection cache and preserves the OS account names needed for Keychain, while scrubbing all provider and hosting keys. Fresh SDK discovery is connected.
+- Validation: full suite 7,777 passed / 43 gated skips before the final connection-cache regression; focused connection regression 6/6; TypeScript, lint and production Webpack build pass. Actual migration SQL also passed isolated PostgreSQL lease/input/replay/revocation/grant assertions. Applied migration through the existing Supabase connection; the local filename matches remote version 20261216164748. Live RLS, private configuration, direct-update denial and RPC grants verified. Full pipeline/native acceptance still in progress.

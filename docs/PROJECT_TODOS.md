@@ -431,3 +431,5 @@ Approved owner requirement: support a popup without a teaser and account for the
 ### 16 December 2026 — Direct design reuse
 
 Approved: selected designs can become drafts immediately. Make changes opens the real GROS conversation. Default audience is the real Engaged 90 Days segment; products and title are prefilled, products searchable and deduplicated. No What or Offer selector in design reuse. Implemented under CAMP-UX-003; local campaign and prompt checks passed, release verification pending.
+
+- 2026-12-16 owner directed continuation through the full staged pipeline using the Gemini setup already in GROS, and an actual skincare steal test returning its saved Figma result in GROS. Do not stop at a local measurement checkpoint or request a duplicate provider key. Existing spend limits and uncertain past reservations stay intact.

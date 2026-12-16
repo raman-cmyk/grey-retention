@@ -7,6 +7,8 @@ export function options(directory) {
     [
       'PATH',
       'HOME',
+      'USER',
+      'LOGNAME',
       'NODE_EXTRA_CA_CERTS',
       'HTTPS_PROXY',
       'HTTP_PROXY',
@@ -16,6 +18,11 @@ export function options(directory) {
       .map((k) => [k, process.env[k]])
   )
   return {
+    // Keep login and transport on the same pinned CLI. USER/LOGNAME above
+    // select the existing macOS Keychain account; they are not provider keys.
+    pathToClaudeCodeExecutable: resolve(
+      'workers/figma-proof/node_modules/.bin/claude'
+    ),
     cwd: directory,
     env: {
       ...Object.fromEntries(
@@ -36,7 +43,7 @@ export function options(directory) {
     stderr: () => {}
   }
 }
-export async function discover(directory) {
+export async function discover(directory, queryFn = query) {
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const controller = new AbortController(),
     timer = setTimeout(() => controller.abort(), 30000)
@@ -45,15 +52,21 @@ export async function discover(directory) {
       controller.signal.addEventListener('abort', resolve, { once: true })
     )
   }
-  const session = query({
+  const session = queryFn({
     prompt: empty(),
     options: { ...options(directory), abortController: controller }
   })
   try {
+    let reconnected = false
     for (let i = 0; i < 100; i++) {
       const status = (await session.mcpServerStatus()).find(
         (s) => s.name === 'figma'
       )
+      if (status?.status === 'needs-auth' && !reconnected) {
+        reconnected = true
+        await session.reconnectMcpServer('figma')
+        continue
+      }
       if (status && status.status !== 'pending')
         return {
           status: status.status,

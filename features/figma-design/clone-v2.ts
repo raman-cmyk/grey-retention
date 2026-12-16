@@ -11,18 +11,17 @@ import {
 } from './clone-plan-gates'
 import { gatePlanFromDocument } from './clone-plan-adapter'
 
-const configSchema = z.record(
-  z.uuid(),
-  z.strictObject({
-    enabled: z.boolean(),
-    offerCode: z.string().min(1).max(100).optional(),
-    categories: categoryMapSchema,
-    references: z.record(
-      z.string().regex(/^[a-f0-9]{64}$/),
-      clonePlanEvidenceSchema
-    )
-  })
-)
+export const cloneTenantConfigSchema = z.strictObject({
+  enabled: z.boolean(),
+  offerCode: z.string().min(1).max(100).optional(),
+  categories: categoryMapSchema,
+  references: z.record(
+    z.string().regex(/^[a-f0-9]{64}$/),
+    clonePlanEvidenceSchema
+  )
+})
+const configSchema = z.record(z.uuid(), cloneTenantConfigSchema)
+export type CloneTenantConfig = z.infer<typeof cloneTenantConfigSchema>
 type CloneV2Environment = Record<string, string | undefined>
 /** clone_v2 is OFF unless the server explicitly enables this exact tenant. */
 export function cloneV2Config(
