@@ -44,6 +44,7 @@ describe('local OCR worker lifecycle', () => {
     expect(a).toHaveLength(1)
     expect(b).toHaveLength(1)
     expect(a[0].words).toHaveLength(1)
+    expect(a[0].words[0].box.width).toBeCloseTo(10 / 3)
     await worker.close()
     expect(state.terminate).toHaveBeenCalled()
     await expect(worker.measureDetailed('s3', png)).rejects.toThrow('closed')

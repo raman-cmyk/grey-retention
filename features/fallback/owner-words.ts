@@ -21,6 +21,12 @@ export const teamNames = {
   'reference-email-replicator': 'The reference email builder',
   'figma-exact-reference-clone': 'Rebuilding the reference in Figma',
   'figma-clone-reference-analyst': 'Reading the reference design',
+  'figma-clone-measured-figma-designer':
+    'GROS could not finish this native Figma section. Its saved progress remains available.',
+  'figma-clone-measured-slot-mapper':
+    'Choosing brand content for the measured design',
+  'figma-clone-measured-copy-fitter':
+    'Fitting brand copy to the measured design',
   'figma-clone-measured-reference-analyst':
     'Reading the measured reference design',
   'figma-clone-slot-mapper': 'Matching your brand to the design',

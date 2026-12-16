@@ -100,6 +100,16 @@ describe('Phase 1 hard plan gates', () => {
     const { plan, facts } = setup()
     expect(checkClonePlan(plan, facts)).toEqual([])
   })
+  it('allows a verified general hero while still refusing missing category evidence and inactive products', () => {
+    const { plan, facts } = setup()
+    facts.evidence!.sections[0].category = null
+    expect(checkClonePlan(plan, facts)).toEqual([])
+    facts.products[0].active = false
+    expect(gates(plan, facts)).toContain('G2')
+    facts.products[0].active = true
+    facts.evidence!.sections.splice(0, 1)
+    expect(gates(plan, facts)).toContain('G2')
+  })
   it('G1 reports every repeat location', () => {
     const { plan, facts } = setup()
     plan.sections[1].products.push({ elementId: 'p3', productId: 'balm' })

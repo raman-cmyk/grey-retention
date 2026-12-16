@@ -13,13 +13,15 @@ export type BrandVisual = {
     column: number
     row: number
     available?: boolean
+    metadata?: Record<string, unknown>
   }[]
 }
 /** Inspection sheets show every archived image to the planner, without changing source assets. */
 export async function brandVisualAssets(
   archive: BrandArchive,
   hosts: string[],
-  fetcher?: ImageFetcher
+  fetcher?: ImageFetcher,
+  inspect?: (bytes: Buffer) => Promise<Record<string, unknown>>
 ): Promise<BrandVisual[]> {
   const assets = [...new Map(archive.assets.map((a) => [a.url, a])).values()]
   if (assets.length > 112)
@@ -40,7 +42,8 @@ export async function brandVisualAssets(
   for (let at = 0; at < assets.length; at += 16) {
     const batch = assets.slice(at, at + 16),
       tiles = [],
-      available: boolean[] = []
+      available: boolean[] = [],
+      metadata: (Record<string, unknown> | undefined)[] = []
     if (Date.now() > deadline) throw Error('Brand visual inspection timed out')
     const fetched = await Promise.allSettled(
       batch.map((asset) =>
@@ -59,6 +62,7 @@ export async function brandVisualAssets(
         !sniffImage(candidate.value.bytes)
       ) {
         available.push(false)
+        metadata.push(undefined)
         tiles.push({
           input: Buffer.from(
             '<svg width="256" height="256"><rect width="256" height="256" fill="#dddddd"/><text x="35" y="130" font-size="24">Unavailable</text></svg>'
@@ -71,6 +75,9 @@ export async function brandVisualAssets(
       readable++
       available.push(true)
       const result = candidate.value
+      metadata.push(
+        inspect ? await inspect(Buffer.from(result.bytes)) : undefined
+      )
       used += result.bytes.length
       if (used > 128000000)
         throw Error('Brand visual archive exceeds inspection allowance')
@@ -104,7 +111,8 @@ export async function brandVisualAssets(
         label: a.label,
         column: i % 4,
         row: Math.floor(i / 4),
-        available: available[i]
+        available: available[i],
+        ...(metadata[i] ? { metadata: metadata[i] } : {})
       }))
     })
   }

@@ -80,6 +80,7 @@ export function SettingsWorkspace({
     )
       return
     event.preventDefault()
+    const navigationLink = event.currentTarget
     if (id === active && !window.location.hash) return
     const url = new URL(window.location.href)
     url.searchParams.set('section', id)
@@ -87,6 +88,7 @@ export function SettingsWorkspace({
     window.history.pushState(null, '', `${url.pathname}${url.search}`)
     setActive(id)
     requestAnimationFrame(() => {
+      if (document.activeElement !== navigationLink) return
       document
         .getElementById(`settings-title-${id}`)
         ?.focus({ preventScroll: true })

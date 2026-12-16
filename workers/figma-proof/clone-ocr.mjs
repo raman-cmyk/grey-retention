@@ -156,7 +156,33 @@ export async function referenceTextDetector() {
       return measuredTextFromTsv(await recognise(bytes), sectionId, slot)
     },
     async measureDetailed(sectionId, bytes, options = {}) {
-      const passes = []
+      const metadata = await sharp(bytes, {
+        limitInputPixels: 8000000
+      }).metadata()
+      if (!metadata.width || !metadata.height)
+        throw Error('clone_ocr_region_limit')
+      const scale = Math.max(
+          1,
+          Math.min(
+            3,
+            Math.floor(2000 / metadata.width),
+            Math.floor(4096 / metadata.height)
+          )
+        ),
+        input =
+          scale > 1
+            ? await sharp(bytes)
+                .resize(metadata.width * scale, metadata.height * scale)
+                .png()
+                .toBuffer()
+            : bytes,
+        unscale = (box) => ({
+          x: box.x / scale,
+          y: box.y / scale,
+          width: box.width / scale,
+          height: box.height / scale
+        }),
+        passes = []
       for (const [mode, invert] of [
         [options.singleLine ? PSM.SINGLE_LINE : PSM.AUTO, false],
         [PSM.SPARSE_TEXT, false],
@@ -164,9 +190,16 @@ export async function referenceTextDetector() {
       ])
         passes.push(
           detailedTextFromTsv(
-            await recognise(bytes, mode, invert),
+            await recognise(input, mode, invert),
             sectionId + ':' + passes.length
-          )
+          ).map((line) => ({
+            ...line,
+            box: unscale(line.box),
+            words: line.words.map((word) => ({
+              ...word,
+              box: unscale(word.box)
+            }))
+          }))
         )
       const lines = []
       const iou = (a, b) => {

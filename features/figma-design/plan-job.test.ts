@@ -86,6 +86,7 @@ function db(saved = true) {
           select: () => facts,
           eq: () => facts,
           order: () => facts,
+          maybeSingle: async () => ({ data: null, error: null }),
           range: async () => ({ data: rows, error: null }),
           then: (resolve: (value: unknown) => unknown) =>
             Promise.resolve({ data: rows, error: null }).then(resolve)

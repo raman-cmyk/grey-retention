@@ -95,7 +95,19 @@ function db(
     })
   )
   return {
-    client: { from: () => q, rpc } as unknown as SupabaseClient<Database>,
+    client: {
+      from: (table: string) =>
+        table === 'figma_clone_settings'
+          ? {
+              select: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({ data: null, error: null })
+                })
+              })
+            }
+          : q,
+      rpc
+    } as unknown as SupabaseClient<Database>,
     rpc,
     update,
     filters

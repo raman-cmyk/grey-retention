@@ -297,7 +297,7 @@ export async function analyseMeasuredReference(
           {
             ...measuredReferenceAnalyst,
             maxOutputTokens: Math.min(
-              24000,
+              48000,
               Math.max(6000, section.measurement.elements.length * 230)
             )
           },

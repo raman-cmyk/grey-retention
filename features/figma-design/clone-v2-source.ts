@@ -2,13 +2,14 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { SupabaseOfferSource } from '@/features/offers/source'
-import { cloneV2Config, enforceCloneV2Plan } from './clone-v2'
+import { enforceCloneV2Plan } from './clone-v2'
+import { readCloneRuntime } from './clone-stage-store'
 /** Read authoritative tenant facts at the gate, including an approved offer omitted by the old planner. */
 export async function enforceCurrentClonePlan(
   db: SupabaseClient<Database>,
   input: Parameters<typeof enforceCloneV2Plan>[0]
 ) {
-  const config = cloneV2Config(input.tenantId)
+  const config = await readCloneRuntime(db, input.tenantId)
   if (!config) return null
   const offers = await new SupabaseOfferSource(db).offers(input.tenantId)
   if (!offers)
@@ -45,16 +46,22 @@ export async function enforceCurrentClonePlan(
     catalog.push(...read.data)
     if (read.data.length < 500) break
   }
-  return enforceCloneV2Plan({
-    ...input,
-    catalog,
-    approvedOffer: selected
-      ? {
-          percent: selected.percent,
-          code: selected.code,
-          productIds: null,
-          automatic: false
-        }
-      : null
-  })
+  return enforceCloneV2Plan(
+    {
+      ...input,
+      catalog,
+      approvedOffer: selected
+        ? {
+            percent: selected.percent,
+            code: selected.code,
+            productIds: null,
+            automatic: false
+          }
+        : null
+    },
+    {
+      CLONE_V2: 'true',
+      CLONE_V2_CONFIG_JSON: JSON.stringify({ [input.tenantId]: config })
+    }
+  )
 }

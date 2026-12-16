@@ -17,6 +17,48 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'figma-clone-measured-figma-designer': guide(
+    'After measured mapping, factual copy and native font fitting pass, once per section.',
+    [
+      'Actual reference crop',
+      'Canonical geometry and traced paths',
+      'Owned assets and mapped brand styles',
+      'Actual fitted text and native font receipts'
+    ],
+    'Validated native construction operations and explicit unsupported-element flags.',
+    'The vision designer selects fixed native operations. Code supplies measured geometry, paths, colours, asset bytes and text. The worker executes through use_figma and captures the actual saved result for independent review. No model-authored code executes and no source email is flattened into the deliverable.',
+    'features/figma-design/clone-designer-agent.ts',
+    'features/figma-design/clone-native-build.ts',
+    'features/figma-design/clone-planning-runtime.ts'
+  ),
+  'figma-clone-measured-slot-mapper': guide(
+    'After all measured section analyses are stored.',
+    [
+      'Canonical measured groups and source images',
+      'Inspected owned assets and metadata',
+      'Current approved offer, catalog facts and owner-approved category map',
+      'Brand book and learned rules'
+    ],
+    'Target slot-map JSON with per-run fonts, per-section colours, asset sources, products, offers, icons, generation requests and explicit gaps.',
+    'Uses the owner-supplied Slot Mapper base through runAgent in the secured GROS runtime. IDs, category membership, source coverage, owned URLs, product repetition, prices, offers and icon types are independently validated. Prices use integer minor units. No competitor pixels become a brand asset.',
+    'features/figma-design/clone-plan-agents.ts',
+    'features/figma-design/clone-pipeline-prompts.ts',
+    'features/figma-design/clone-runtime.ts'
+  ),
+  'figma-clone-measured-copy-fitter': guide(
+    'After the measured slot map passes its checks; again only for native text-fit failures, up to four rounds.',
+    [
+      'Fixed text slots and mapped font runs',
+      'Current product names/prices and approved offers',
+      'Email story and locked brief',
+      'Actual native-font measure_text receipts and previous copy'
+    ],
+    'Target copy proposals with run text, hard lines, fact citations and explicit could-not-fit entries.',
+    'The exact owner-supplied base is followed by execution context explaining the native tool feedback loop. Model fits booleans are never evidence. The worker measures real Figma fonts between turns; only failing slots may change. No font shrinking or invented measurement is permitted.',
+    'features/figma-design/clone-plan-agents.ts',
+    'features/figma-design/clone-pipeline-prompts.ts',
+    'features/figma-design/clone-runtime.ts'
+  ),
   'figma-clone-measured-reference-analyst': guide(
     'Phase 2, once per measured source region with adjacent image context.',
     [

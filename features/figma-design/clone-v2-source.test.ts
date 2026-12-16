@@ -60,8 +60,9 @@ function enable() {
   }
   vi.stubEnv('CLONE_V2', 'true')
   vi.stubEnv('CLONE_V2_CONFIG_JSON', JSON.stringify(config))
+  return config[tenant]
 }
-function database() {
+function database(config?: unknown) {
   const filters: unknown[][] = []
   const q = {
     select: () => q,
@@ -70,6 +71,10 @@ function database() {
       return q
     },
     order: () => q,
+    maybeSingle: async () => ({
+      data: config ? { config } : null,
+      error: null
+    }),
     range: async () => ({ data: [], error: null })
   }
   return {
@@ -78,6 +83,18 @@ function database() {
   }
 }
 describe('authoritative Phase 1 gate facts', () => {
+  it('applies the same gates to a database-only rollout without the environment flag', async () => {
+    const config = enable()
+    vi.unstubAllEnvs()
+    m.offers.mockResolvedValue({
+      maxDiscountPercent: 20,
+      codes: [{ code: 'SAVE20', percent: 20, expiresAt: null }]
+    })
+    await expect(
+      enforceCurrentClonePlan(database(config).client, input())
+    ).rejects.toBeInstanceOf(ClonePlanBlocked)
+    expect(m.offers).toHaveBeenCalledWith(tenant)
+  })
   it('does not query providers while disabled', async () => {
     const d = database()
     expect(await enforceCurrentClonePlan(d.client, input())).toBeNull()

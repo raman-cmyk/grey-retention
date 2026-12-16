@@ -3,6 +3,7 @@ import { assertReferenceScreenshot } from './clone-images'
 import { blueprintSchema } from '@/features/design-engine/blueprint'
 import { planClaimedExactJob } from './plan-job'
 import { readCloneRuntime } from './clone-stage-store'
+import { requireCloneAcceptance } from './clone-acceptance'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
@@ -124,6 +125,7 @@ export async function acceptNativeDesign(
     )
       throw new Error('Native Figma receipt and both previews required')
     const receipt = figmaReceiptSchema.parse(input.receipt)
+    await requireCloneAcceptance(db, job, receipt, input.previews)
     if (receipt.figma.fileKey !== input.binding.fileKey)
       throw new Error('Wrong Figma file receipt')
     if (
