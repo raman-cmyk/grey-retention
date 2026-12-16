@@ -3,7 +3,7 @@ import { groupMeasuredComponents } from './clone-detection-groups'
 import { z } from 'zod'
 import { cloneBoxSchema, imageDigest, type CloneBox } from './clone-quality'
 
-export const cloneMeasurementVersion = '2026-12-16.3'
+export const cloneMeasurementVersion = '2026-12-17.1'
 const hex = z.string().regex(/^#[a-f0-9]{6}$/)
 export const ocrWordSchema = z.strictObject({
   id: z.string(),
@@ -78,7 +78,7 @@ export const tracedShapeSchema = z.strictObject({
 })
 export type TracedCloneShape = z.infer<typeof tracedShapeSchema>
 export const detectedSectionSchema = z.strictObject({
-  version: z.enum(['2026-12-16.2', cloneMeasurementVersion]),
+  version: z.enum(['2026-12-16.2', '2026-12-16.3', cloneMeasurementVersion]),
   section_id: z.string(),
   source_digest: z.string().regex(/^[a-f0-9]{64}$/),
   width: z.int().positive(),

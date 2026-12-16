@@ -329,3 +329,80 @@ describe('measured reference Analyst authority', () => {
     expect(ai).toHaveBeenCalledTimes(1)
   })
 })
+it('preserves measured watermark vectors without inventing OCR text', async () => {
+  const f = fixture(),
+    source = f.section.measurement.elements[0]
+  source.kind_guess = 'shape'
+  source.words = []
+  source.ocr_text = ''
+  source.shape_id = 'pattern-path'
+  f.section.measurement.shapes = [
+    {
+      id: 'pattern-path',
+      element_id: 'text',
+      bbox: box,
+      type: 'contour',
+      path: 'M10 10 H90 V30 H10 Z',
+      fill_rule: 'nonzero',
+      colour: '#777777',
+      rotation_deg: null,
+      gradient: null,
+      max_simplification_error_px: 1,
+      pixel_area: 400,
+      confidence: 1
+    }
+  ]
+  f.analysis.elements[0].role = 'watermark_text'
+  f.analysis.elements[0].text = null
+  f.analysis.elements[0].shape.path = 'pattern-path'
+  expect(validateMeasuredAnalysis(f.analysis, f.section).status).toBe(
+    'analysed'
+  )
+  const { canonicalCloneElements } = await import('./clone-canonical')
+  expect(canonicalCloneElements(f.section, f.analysis)[0]).toMatchObject({
+    text: null,
+    shapeIds: ['pattern-path'],
+    memberIds: ['text']
+  })
+  f.analysis.elements[0].shape.path = null
+  expect(validateMeasuredAnalysis(f.analysis, f.section).reasons).toContain(
+    'Unmeasured text runs: text'
+  )
+})
+it('keeps uncertain live OCR blocking, while retaining photo-packaging diagnostics without demanding a separate text rewrite', () => {
+  const f = fixture()
+  f.section.measurement.warnings = ['Low OCR confidence: text']
+  expect(validateMeasuredAnalysis(f.analysis, f.section).reasons).toContain(
+    'Low OCR confidence: text'
+  )
+  const source = f.section.measurement.elements[0]
+  source.kind_guess = 'image'
+  source.member_ids = ['label']
+  source.words = []
+  f.analysis.elements[0].role = 'product_cutout'
+  f.analysis.elements[0].text = null
+  f.section.measurement.warnings = ['Low OCR confidence: label']
+  const result = validateMeasuredAnalysis(f.analysis, f.section)
+  expect(result.status).toBe('analysed')
+  expect(result.diagnostics).toEqual(['Low OCR confidence: label'])
+})
+it('resolves a model-reported miss only to existing measured words or paths at the same geometry', () => {
+  const f = fixture()
+  f.analysis.missed = [
+    {
+      temp_id: 'duplicate-heading',
+      role: 'headline',
+      bbox: box,
+      measured: false,
+      why_missed: 'Known measured heading reported again'
+    }
+  ]
+  expect(validateMeasuredAnalysis(f.analysis, f.section)).toMatchObject({
+    status: 'analysed',
+    resolvedMisses: [{ temp_id: 'duplicate-heading', elementId: 'text' }]
+  })
+  f.analysis.missed[0].bbox = { x: 0, y: 50, width: 80, height: 20 }
+  expect(validateMeasuredAnalysis(f.analysis, f.section).status).toBe(
+    'needs-remeasurement'
+  )
+})

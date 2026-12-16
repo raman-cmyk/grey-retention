@@ -12,12 +12,13 @@ export async function analyseMeasuredClone({
   job,
   call,
   initial,
+  stopAfterAnalysis = false,
   log = () => {}
 }) {
   const folder = join(directory, 'clones', job.id)
   await mkdir(folder, { recursive: true, mode: 0o700 })
-  let state = initial
-  if (!state) {
+  let state
+  {
     try {
       state = JSON.parse(
         await readFile(join(folder, 'measurements.json'), 'utf8')
@@ -26,6 +27,7 @@ export async function analyseMeasuredClone({
       if (error.code !== 'ENOENT') throw error
     }
   }
+  state ??= initial
   if (!state) {
     const detector = await referenceTextDetector()
     try {
@@ -120,6 +122,15 @@ export async function analyseMeasuredClone({
       )
       results.push(result.output)
     }
+    if (stopAfterAnalysis)
+      return {
+        status: results.every((r) => r.status === 'analysed')
+          ? 'analysed'
+          : 'needs-remeasurement',
+        sections,
+        analyses: results,
+        revision: state.revision
+      }
     if (results.every((r) => r.status === 'analysed'))
       return { sections, analyses: results, revision: state.revision }
     if (state.revision === 3)
@@ -130,20 +141,26 @@ export async function analyseMeasuredClone({
         analyses: results
       }
     let changed = false
-    const next = []
-    for (const [i, section] of sections.entries()) {
-      const misses = results[i].analysis.missed
-      const measurement = misses.length
-        ? await refineCloneMeasurement({
-            png: section.png,
-            measurement: section.measurement,
-            missed: misses,
-            revision: state.revision + 1
-          })
-        : section.measurement
-      if (measurement.elements.length !== section.measurement.elements.length)
-        changed = true
-      next.push({ ...section, png: undefined, measurement })
+    const next = [],
+      detector = await referenceTextDetector()
+    try {
+      for (const [i, section] of sections.entries()) {
+        const misses = results[i].analysis.missed
+        const measurement = misses.length
+          ? await refineCloneMeasurement({
+              png: section.png,
+              measurement: section.measurement,
+              missed: misses,
+              revision: state.revision + 1,
+              ocr: (id, png) => detector.measureDetailed(id, png)
+            })
+          : section.measurement
+        if (JSON.stringify(measurement) !== JSON.stringify(section.measurement))
+          changed = true
+        next.push({ ...section, png: undefined, measurement })
+      }
+    } finally {
+      await detector.close()
     }
     if (!changed)
       return {

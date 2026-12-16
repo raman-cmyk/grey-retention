@@ -1,4 +1,5 @@
 import 'server-only'
+import { cloneObjectSegmenter } from '@/features/figma-design/clone-object-segmenter'
 import { measuredFigmaDesigner } from '@/features/figma-design/clone-designer-agent'
 import {
   measuredReferenceAnalyst,
@@ -312,6 +313,12 @@ const entries: AgentEntry[] = [
     d(cloneReferenceAnalyst),
     'Figma reference analyst',
     'Labels code-measured reference elements and records every distinctive detail.',
+    'Building an email'
+  ),
+  from(
+    d(cloneObjectSegmenter),
+    'Source product segmentation',
+    'Separates physical source products into masks for independent pixel measurement.',
     'Building an email'
   ),
   from(

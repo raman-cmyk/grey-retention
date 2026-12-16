@@ -67,7 +67,10 @@ export function canonicalCloneElements(
         !isImage &&
         siblings.some((s) => s.text) &&
         siblings.some((s) => !s.text),
-      key = (e.group_id ?? e.id) + (mixed ? (e.text ? ':text' : ':shape') : '')
+      key =
+        e.role === 'watermark_text'
+          ? section.id + ':measured-watermark'
+          : (e.group_id ?? e.id) + (mixed ? (e.text ? ':text' : ':shape') : '')
     groups.set(key, [...(groups.get(key) ?? []), e])
   }
   return [...groups].map(([id, semantic]) => {
@@ -93,19 +96,22 @@ export function canonicalCloneElements(
             right = members.find((m) => m.id === b.id)!.bbox
           return left.y - right.y || left.x - right.x
         }),
-      text = primary.text
-        ? {
-            ...primary.text,
-            runs: textual.flatMap((e) => e.text!.runs),
-            line_count:
-              measuredLineCount(
-                textual.flatMap((e) =>
-                  members.find((m) => m.id === e.id)!.words.map((w) => w.box)
-                ),
-                primary.rotation_deg
-              ) || primary.text.line_count
-          }
-        : null,
+      vectorWatermark =
+        primary.role === 'watermark_text' && semantic.some((e) => e.shape.path),
+      text =
+        primary.text && !vectorWatermark
+          ? {
+              ...primary.text,
+              runs: textual.flatMap((e) => e.text!.runs),
+              line_count:
+                measuredLineCount(
+                  textual.flatMap((e) =>
+                    members.find((m) => m.id === e.id)!.words.map((w) => w.box)
+                  ),
+                  primary.rotation_deg
+                ) || primary.text.line_count
+            }
+          : null,
       warnings: string[] = []
     if (semantic.some((e) => e.rotation_deg !== primary.rotation_deg))
       warnings.push('Grouped elements have different physical rotations')

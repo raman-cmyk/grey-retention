@@ -44,7 +44,15 @@ import {
   cloneAnalysisScopes,
   mergeCloneAnalyses
 } from './clone-analysis-batches'
+import { segmentCloneObjects } from './clone-object-runtime'
 const command = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('segment-objects'),
+    job: z.uuid(),
+    lease: z.uuid(),
+    sectionId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+    round: z.int().min(0).max(2)
+  }),
   z.strictObject({
     action: z.literal('assemble-analysis'),
     job: z.uuid(),
@@ -144,6 +152,8 @@ export async function runCloneRuntime(
     index = sections.findIndex((s) => s.id === input.sectionId)
   if (index < 0) throw Error('clone_unknown_section')
   const section = sections[index]
+  if (input.action === 'segment-objects')
+    return segmentCloneObjects(db, job, store, section, suffix, input.round)
   if (input.action === 'assemble-analysis') {
     const scopes = cloneAnalysisScopes(section)
     const batches = await Promise.all(

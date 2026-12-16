@@ -31,9 +31,11 @@ import {
 import {
   costMicro as openAiCostMicro,
   estimateMicro as openAiEstimateMicro,
-  maxRequestBytes as openAiMaxRequestBytes
+  maxRequestBytes as openAiMaxRequestBytes,
+  protocolOverheadTokens as openAiProtocolOverhead
 } from '@/lib/providers/openai-pricing'
 import { aiSetup, type AiSetup } from './setup'
+import { openAiVisionAllowance } from '@/lib/providers/openai-vision'
 import type {
   AiBudgetGroup,
   AiUsageReport,
@@ -163,6 +165,8 @@ export async function runAi(
     /** Server-owned long-running jobs may opt in to at most four minutes.
      * Ordinary callers retain the provider's configured timeout. */
     timeoutMs?: number
+    /** Fixed server workflows can opt in; ordinary callers retain text-only behavior. */
+    openAiVision?: true
     /** Override reader for isolated tests; production uses the service cache. */
     prompts?: PromptReader
   }
@@ -217,7 +221,31 @@ export async function runAi(
     request.system = resolved.instructions
     promptVersion = resolved.version
   }
-  const live = liveProvider(setup, request, deps.fetch, startedAt)
+  let visionTokens = 0
+  if (
+    setup.provider === 'openai' &&
+    request.images?.length &&
+    deps.openAiVision
+  ) {
+    if (setup.model !== 'gpt-6.1-terra')
+      return {
+        ok: false,
+        code: 'rejected_request',
+        diagnostic: 'vision_model_unsupported'
+      }
+    try {
+      visionTokens = await openAiVisionAllowance(request.images)
+    } catch (error) {
+      if (error instanceof AiProviderError)
+        return {
+          ok: false,
+          code: error.kind,
+          diagnostic: error.details.diagnostic
+        }
+      throw error
+    }
+  }
+  const live = liveProvider(setup, request, deps.fetch, startedAt, visionTokens)
   let body: string
   let estimate: number
   try {
@@ -408,7 +436,8 @@ function liveProvider(
   setup: Extract<AiSetup, { ready: true; provider: 'gemini' | 'openai' }>,
   request: AiProviderRequest,
   fetchImpl: typeof fetch | undefined,
-  startedAt: number
+  startedAt: number,
+  visionTokens = 0
 ): {
   /** The request as it is sent. */
   request: AiProviderRequest
@@ -419,7 +448,10 @@ function liveProvider(
   priceVersion: string
 } {
   if (setup.provider === 'openai') {
-    const model = setup.model
+    const model = setup.model,
+      options = visionTokens
+        ? { ...openAiOptions, imageDetail: 'high' as const }
+        : openAiOptions
     // OpenAI counts its thinking inside `max_output_tokens`: the answer room
     // asked for plus the same thinking room Gemini gets, so an answer is not
     // cut short by its own thinking. The body and the ceiling use it alike.
@@ -434,26 +466,52 @@ function liveProvider(
     return {
       request: sent,
       body: () => {
-        // Its adapter sends text only: a call with pictures stays on Gemini.
-        if (sent.images?.length)
+        // Ordinary calls remain text-only; only a fixed server workflow can opt into verified image inputs.
+        if (sent.images?.length && !visionTokens)
           throw new AiProviderError('rejected_request', 'none', {
             diagnostic: 'images_unsupported'
           })
-        const body = responsesRequestBody(sent, openAiOptions)
-        if (Buffer.byteLength(body, 'utf8') > openAiMaxRequestBytes)
+        const body = responsesRequestBody(sent, options)
+        if (
+          Buffer.byteLength(
+            visionTokens
+              ? responsesRequestBody({ ...sent, images: [] }, openAiOptions)
+              : body,
+            'utf8'
+          ) > openAiMaxRequestBytes ||
+          Buffer.byteLength(body, 'utf8') > 16000000
+        )
           throw new AiProviderError('rejected_request', 'none', {
             diagnostic: 'request_too_large'
           })
         return body
       },
-      estimate: (body) =>
-        openAiEstimateMicro(model, body, sent.maxOutputTokens),
+      estimate: (body) => {
+        if (!visionTokens)
+          return openAiEstimateMicro(model, body, sent.maxOutputTokens)
+        const text = responsesRequestBody(
+            { ...sent, images: [] },
+            openAiOptions
+          ),
+          inputTokens =
+            Buffer.byteLength(text, 'utf8') +
+            openAiProtocolOverhead +
+            visionTokens
+        if (inputTokens > 272000)
+          throw new AiProviderError('rejected_request', 'none', {
+            diagnostic: 'vision_context_limit'
+          })
+        return openAiCostMicro(model, {
+          inputTokens,
+          outputTokens: sent.maxOutputTokens
+        })
+      },
       provider: () =>
         new OpenAiResponsesProvider({
           apiKey: setup.apiKey,
           baseUrl: setup.baseUrl,
           fetch: fetchImpl,
-          options: openAiOptions
+          options
         }),
       cost: (usage) => openAiCostMicro(model, usage),
       priceVersion: 'openai-standard-2026-10-29'

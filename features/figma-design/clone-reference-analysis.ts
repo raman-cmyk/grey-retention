@@ -28,7 +28,7 @@ export const measuredReferenceAnalyst: AgentDefinition<
   MeasuredReferenceAnalysis
 > = {
   name: 'figma-clone-measured-reference-analyst',
-  version: cloneMeasurementVersion,
+  version: '2026-12-16.3',
   purpose: 'plan',
   instructions: measuredAnalystInstructions,
   instructionContext:

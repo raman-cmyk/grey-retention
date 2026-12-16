@@ -1,10 +1,13 @@
 import sharp from 'sharp'
+import { absorbCloneTextArtifacts } from './clone-text-artifacts'
 import type {
   DetectedCloneSection,
   DetectedCloneElement,
-  TracedCloneShape
+  TracedCloneShape,
+  CloneOcrLine
 } from './clone-detection'
 import {
+  cloneMeasurementVersion,
   detectCloneSection,
   pixelComponents,
   contourPath
@@ -14,8 +17,9 @@ import { boxIou, type CloneBox } from './clone-quality'
 export async function refineCloneMeasurement(input: {
   png: Buffer
   measurement: DetectedCloneSection
-  missed: { bbox: CloneBox }[]
+  missed: { bbox: CloneBox; role?: string }[]
   revision: number
+  ocr?: (id: string, png: Buffer) => Promise<CloneOcrLine[]>
 }) {
   const old = input.measurement
   if (
@@ -24,26 +28,87 @@ export async function refineCloneMeasurement(input: {
     input.revision > 3
   )
     throw Error('clone_refinement_limit')
-  const detected = await detectCloneSection(
-    old.section_id,
-    input.png,
-    old.elements
-      .filter((e) => e.kind_guess === 'text')
-      .map((e) => ({
-        id: e.id,
-        box: e.bbox,
-        text: e.ocr_text,
-        confidence: e.confidence,
-        words: e.words.map((w) => ({
-          id: w.id,
-          text: w.text,
-          confidence: w.confidence,
-          box: w.box
-        }))
+  const ocr = old.elements
+    .filter((e) => e.words.length)
+    .map((e) => ({
+      id: e.id,
+      box: e.bbox,
+      text: e.ocr_text,
+      confidence: e.confidence,
+      words: e.words.map((w) => ({
+        id: w.id,
+        text: w.text,
+        confidence: w.confidence,
+        box: w.box
       }))
-  )
+    }))
+  if (input.ocr)
+    for (const [i, missed] of input.missed.slice(0, 24).entries()) {
+      if (
+        ![
+          'headline',
+          'subheadline',
+          'body',
+          'price',
+          'compare_at_price',
+          'nav_link',
+          'footer_text',
+          'cta_button',
+          'cta_text_link',
+          'watermark_text'
+        ].includes(missed.role ?? '')
+      )
+        continue
+      const b = missed.bbox,
+        left = Math.max(0, Math.floor(b.x) - 8),
+        top = Math.max(0, Math.floor(b.y) - 8),
+        right = Math.min(old.width, Math.ceil(b.x + b.width) + 8),
+        bottom = Math.min(old.height, Math.ceil(b.y + b.height) + 8)
+      if (right <= left || bottom <= top) continue
+      const local = await input.ocr(
+        old.section_id + ':refine:' + input.revision + ':ocr:' + i,
+        await sharp(input.png)
+          .extract({ left, top, width: right - left, height: bottom - top })
+          .png()
+          .toBuffer()
+      )
+      for (const line of local) {
+        const words = line.words
+          .map((w) => ({
+            ...w,
+            box: { ...w.box, x: w.box.x + left, y: w.box.y + top }
+          }))
+          .filter(
+            (w) =>
+              w.confidence >= 0.7 &&
+              !ocr.some((o) => o.words.some((p) => boxIou(p.box, w.box) > 0.45))
+          )
+        if (!words.length) continue
+        const x = Math.min(...words.map((w) => w.box.x)),
+          y = Math.min(...words.map((w) => w.box.y))
+        ocr.push({
+          ...line,
+          words,
+          text: words.map((w) => w.text).join(' '),
+          confidence: Math.min(...words.map((w) => w.confidence)),
+          box: {
+            x,
+            y,
+            width: Math.max(...words.map((w) => w.box.x + w.box.width)) - x,
+            height: Math.max(...words.map((w) => w.box.y + w.box.height)) - y
+          }
+        })
+      }
+    }
+  const detected = await detectCloneSection(old.section_id, input.png, ocr)
   const close = (a: CloneBox, b: CloneBox) =>
     boxIou(a, b) >= 0.65 ||
+    (a.width >= 24 &&
+      a.height <= 3 &&
+      b.height <= 4 &&
+      Math.abs(a.y - b.y) <= 16 &&
+      Math.abs(a.x - b.x) <= 16 &&
+      Math.abs(a.width - b.width) <= Math.max(32, b.width * 0.2)) ||
     (Math.abs(a.x - b.x) <= 4 &&
       Math.abs(a.y - b.y) <= 4 &&
       Math.abs(a.width - b.width) <= 6 &&
@@ -55,17 +120,27 @@ export async function refineCloneMeasurement(input: {
     .toBuffer({ resolveWithObject: true })
   const preciseElements: DetectedCloneElement[] = [],
     preciseShapes: TracedCloneShape[] = []
-  for (const [regionIndex, missed] of input.missed.entries()) {
+  const regions = input.missed.slice(0, 24),
+    colourLimit = Math.max(
+      1,
+      Math.min(
+        8,
+        Math.floor(
+          64000000 / (info.width * info.height * Math.max(1, regions.length))
+        )
+      )
+    )
+  for (const [regionIndex, missed] of regions.entries()) {
     const counts = new Map<string, number>(),
       b = missed.bbox
     for (
-      let y = Math.max(0, Math.floor(b.y) - 4);
-      y < Math.min(info.height, Math.ceil(b.y + b.height) + 4);
+      let y = Math.max(0, Math.floor(b.y) - 16);
+      y < Math.min(info.height, Math.ceil(b.y + b.height) + 16);
       y++
     )
       for (
-        let x = Math.max(0, Math.floor(b.x) - 4);
-        x < Math.min(info.width, Math.ceil(b.x + b.width) + 4);
+        let x = Math.max(0, Math.floor(b.x) - 16);
+        x < Math.min(info.width, Math.ceil(b.x + b.width) + 16);
         x++
       ) {
         const at = (y * info.width + x) * 3,
@@ -74,7 +149,7 @@ export async function refineCloneMeasurement(input: {
       }
     for (const [colourIndex, [key]] of [...counts]
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
+      .slice(0, colourLimit)
       .entries()) {
       const rgb = key.split(',').map(Number),
         mask = new Uint8Array(info.width * info.height)
@@ -141,21 +216,70 @@ export async function refineCloneMeasurement(input: {
     candidateShapes = [...preciseShapes, ...detected.shapes]
   const additions = candidates.filter(
     (e) =>
-      input.missed.some((m) => close(e.bbox, m.bbox)) &&
-      !old.elements.some((o) => boxIou(o.bbox, e.bbox) >= 0.8)
+      input.missed.some(
+        (m) =>
+          close(e.bbox, m.bbox) ||
+          (e.words.length > 0 &&
+            e.bbox.x >= m.bbox.x - 8 &&
+            e.bbox.y >= m.bbox.y - 8 &&
+            e.bbox.x + e.bbox.width <= m.bbox.x + m.bbox.width + 8 &&
+            e.bbox.y + e.bbox.height <= m.bbox.y + m.bbox.height + 8)
+      ) &&
+      !old.elements.some(
+        (o) =>
+          (e.words.length ? o.words.length > 0 : !o.words.length) &&
+          boxIou(o.bbox, e.bbox) >= 0.8
+      )
   )
   const elements = [...old.elements],
     shapes = [...old.shapes]
   for (const [i, e] of additions.entries()) {
     const id = old.section_id + ':refine:' + input.revision + '-' + i
-    if (elements.some((o) => boxIou(o.bbox, e.bbox) >= 0.8)) continue
+    if (e.words.length) {
+      if (e.words.some((w) => w.ink_density < 0.01 || w.cap_height_px < 1))
+        continue
+      const existing = elements.findIndex(
+        (o) => !o.words.length && boxIou(o.bbox, e.bbox) >= 0.8
+      )
+      if (existing >= 0) {
+        const prior = elements[existing]
+        elements[existing] = {
+          ...prior,
+          bbox: e.bbox,
+          kind_guess: 'text',
+          words: e.words,
+          ocr_text: e.ocr_text,
+          est_font_px: e.est_font_px,
+          confidence: e.confidence,
+          provenance: 'ocr',
+          member_ids: [...(prior.member_ids ?? [prior.id]), e.id]
+        }
+        continue
+      }
+    }
+    if (
+      elements.some(
+        (o) =>
+          (e.words.length ? o.words.length > 0 : !o.words.length) &&
+          boxIou(o.bbox, e.bbox) >= 0.8
+      )
+    )
+      continue
     const shape = candidateShapes.find((s) => s.id === e.shape_id)
-    if (e.kind_guess !== 'text' && !shape?.path) continue
+    if (
+      e.words.length &&
+      e.words.some((w) => w.ink_density < 0.01 || w.cap_height_px < 1)
+    )
+      continue
+    if (!e.words.length && !shape?.path) continue
     elements.push({ ...e, id, member_ids: [id], shape_id: shape ? id : null })
     if (shape) shapes.push({ ...shape, id, element_id: id })
   }
-  return {
+  return absorbCloneTextArtifacts(input.png, {
     ...old,
+    ...(JSON.stringify(elements) !== JSON.stringify(old.elements)
+      ? { version: cloneMeasurementVersion }
+      : {}),
     elements,
     shapes,
     raw_elements: [
@@ -163,5 +287,5 @@ export async function refineCloneMeasurement(input: {
       ...elements.slice(old.elements.length)
     ],
     coverage_certified: false as const
-  }
+  })
 }

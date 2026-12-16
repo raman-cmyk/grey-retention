@@ -138,11 +138,84 @@ export function validateMeasuredAnalysis(
         throw Error('clone_analyst_invented_product_box')
     }
   }
+  const blockingWarnings = measurement.warnings.filter((warning) => {
+    const prefix = 'Low OCR confidence: '
+    if (!warning.startsWith(prefix)) return true
+    const id = warning.slice(prefix.length),
+      source = measurement.elements.find(
+        (e) => e.id === id || e.member_ids?.includes(id)
+      )
+    if (!source) return true
+    if (scopeIds && !expectedIds.has(source.id)) return false
+    // OCR inside a code-detected photo is packaging, not independently rewritten email copy.
+    if (source.kind_guess === 'image' && source.member_ids?.includes(id))
+      return false
+    const semantic = analysis.elements.find((e) => e.id === source.id)
+    if (!semantic) return true
+    const related = analysis.elements.filter(
+      (e) =>
+        e.id === semantic.id ||
+        (semantic.group_id && e.group_id === semantic.group_id)
+    )
+    const bounds = related.flatMap((e) => {
+      const measured = measurement.elements.find((m) => m.id === e.id)!
+      if (
+        ([
+          'product_cutout',
+          'styled_product_tile',
+          'lifestyle_photo',
+          'scene_artwork',
+          'logo'
+        ].includes(e.role) &&
+          measured.kind_guess === 'image') ||
+        (semantic.role === 'watermark_text' &&
+          e.role === 'watermark_text' &&
+          e.shape.path)
+      )
+        return [measured.bbox]
+      return []
+    })
+    const covered =
+      source.words.length &&
+      source.words.every((word) =>
+        bounds.some(
+          (b) =>
+            word.box.x >= b.x - 1 &&
+            word.box.y >= b.y - 1 &&
+            word.box.x + word.box.width <= b.x + b.width + 1 &&
+            word.box.y + word.box.height <= b.y + b.height + 1
+        )
+      )
+    return !covered
+  })
+  const resolvedMisses = analysis.missed.flatMap((m) => {
+    const known = measurement.elements.find((e) => {
+      const a = m.bbox,
+        b = e.bbox,
+        intersection =
+          Math.max(
+            0,
+            Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)
+          ) *
+          Math.max(
+            0,
+            Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+          )
+      return (
+        intersection /
+          (a.width * a.height + b.width * b.height - intersection) >=
+          0.85 &&
+        (e.words.length > 0 ||
+          !!measurement.shapes.find((s) => s.id === e.shape_id && s.path))
+      )
+    })
+    return known ? [{ temp_id: m.temp_id, elementId: known.id }] : []
+  })
   const reasons = [
-    ...measurement.warnings,
-    ...analysis.missed.map(
-      (m) => 'Unmeasured ' + m.temp_id + ': ' + m.why_missed
-    ),
+    ...blockingWarnings,
+    ...analysis.missed
+      .filter((m) => !resolvedMisses.some((r) => r.temp_id === m.temp_id))
+      .map((m) => 'Unmeasured ' + m.temp_id + ': ' + m.why_missed),
     ...analysis.unsupported.map(
       (u) => 'Unsupported ' + u.element_id + ': ' + u.effect
     )
@@ -181,7 +254,8 @@ export function validateMeasuredAnalysis(
         'footer_text',
         'cta_text_link'
       ].includes(element.role) &&
-      !element.text
+      !element.text &&
+      !(element.role === 'watermark_text' && element.shape.path)
     )
       reasons.push('Unmeasured text runs: ' + element.id)
   const groups = [
@@ -207,6 +281,8 @@ export function validateMeasuredAnalysis(
   })
   return {
     analysis,
+    diagnostics: measurement.warnings,
+    resolvedMisses,
     groups,
     resolved_shapes: measurement.shapes.filter(
       (shape) =>

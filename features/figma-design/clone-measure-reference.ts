@@ -3,6 +3,7 @@ import {
   blueprintSchema,
   type Blueprint
 } from '@/features/design-engine/blueprint'
+import { absorbCloneTextArtifacts } from './clone-text-artifacts'
 import { referenceRegions } from './clone-images'
 import { imageDigest, type CloneBox } from './clone-quality'
 import {
@@ -209,6 +210,7 @@ export async function measureCloneReference(
     }
     if (refined.length !== initialOcr.length)
       measurement = await detectCloneSection(region.sectionId, png, refined)
+    measurement = await absorbCloneTextArtifacts(png, measurement)
     const section = {
       index,
       id: region.sectionId,

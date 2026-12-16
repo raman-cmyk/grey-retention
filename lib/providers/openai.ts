@@ -43,7 +43,11 @@ type Usage = {
  * checks every answer itself; most v2 schemas are not written for strict
  * mode) and ask for the standard tier, whose prices the cost ceiling uses.
  */
-export type ResponsesOptions = { strict?: boolean; serviceTier?: 'default' }
+export type ResponsesOptions = {
+  strict?: boolean
+  serviceTier?: 'default'
+  imageDetail?: 'high'
+}
 
 /** The exact JSON body sent; also the input to the cost ceiling. */
 export function responsesRequestBody(
@@ -54,10 +58,29 @@ export function responsesRequestBody(
     throw new AiProviderError('rejected_request', 'none', {
       diagnostic: 'schema_required'
     })
+  if (request.images?.length && !options.imageDetail)
+    throw new AiProviderError('rejected_request', 'none', {
+      diagnostic: 'images_unsupported'
+    })
   return JSON.stringify({
     model: request.model,
     instructions: request.system,
-    input: request.user,
+    input: request.images?.length
+      ? [
+          {
+            role: 'user',
+            content: [
+              { type: 'input_text', text: request.user },
+              ...request.images.map((image) => ({
+                type: 'input_image',
+                image_url:
+                  'data:' + image.mediaType + ';base64,' + image.base64,
+                detail: options.imageDetail
+              }))
+            ]
+          }
+        ]
+      : request.user,
     max_output_tokens: request.maxOutputTokens,
     ...(request.reasoningEffort
       ? { reasoning: { effort: request.reasoningEffort } }

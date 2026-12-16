@@ -17,6 +17,14 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'figma-clone-source-object-segmenter': guide(
+    'When source product packages touch, overlap, or are absent from the raw colour-component inventory.',
+    ['Actual source crop', 'Optional audited product count'],
+    'Individual labelled probability masks and explicit unresolved objects.',
+    'Runs through the existing Gemini adapter, prompt history, tenant ledger and write-ahead stage receipts. Code decodes masks and independently checks pixel boundaries before computing geometry. Proposed boxes never become certified coordinates directly.',
+    'features/figma-design/clone-object-segmenter.ts',
+    'features/figma-design/clone-runtime.ts'
+  ),
   'figma-clone-measured-batch-analyst': guide(
     'For a large measured section, in disjoint batches of at most 25 measured elements.',
     [
