@@ -11,7 +11,8 @@ import {
   text,
   section,
   button,
-  image
+  image,
+  gridSection
 } from '@/features/design-engine/fixtures'
 import { forStorage } from '@/features/design-engine/stored'
 
@@ -148,9 +149,51 @@ describe('brand workspace and competitor reference isolation', () => {
       ]
     })
     const design = documentDesign(workspace, jobId, referenceId, bp, bp)
+    design.assetNodes = { [url]: '1:7' }
     const code = referenceCanvasCode(design, '1:2', 'campaign')
-    expect(code.length).toBeLessThan(60000)
-    expect(code).toContain('__grosAsset')
+    const unpacked = new Function(
+      code.slice(0, code.indexOf('if(figma.root')) + 'return d;'
+    )()
+    expect(unpacked.assetNodes).toEqual({ [url]: '1:7' })
+    expect(code.length).toBeLessThan(50000)
+    expect(code).toContain('$a')
+  })
+  it('fits a long editable email inside the provider code limit and hydrates its fonts and text exactly', async () => {
+    const bp = blueprint({
+      sections: [
+        section({
+          height: 1000,
+          items: Array.from({ length: 3 }, () => image({ height: 300 }))
+        })
+      ]
+    })
+    const design = documentDesign(workspace, jobId, referenceId, bp, bp)
+    const layers = Array.from({ length: 210 }, (_, i) => ({
+      type: 'text' as const,
+      x: 0,
+      y: (i % 70) * 2,
+      width: 200,
+      height: 40,
+      rotation: 0,
+      text: 'Brand words ' + i,
+      font: { ...text().font, family: 'Poppins' },
+      color: '#222222',
+      align: 'left' as const
+    }))
+    design.artworks = Array.from({ length: 3 }, (_, i) => ({
+      path: 's0.i' + i,
+      background: '#ffffff',
+      layers: layers.slice(i * 70, i * 70 + 70)
+    }))
+    const code = referenceCanvasCode(design, '1:2', 'campaign')
+    expect(code.length).toBeLessThanOrEqual(50000)
+    const unpacked = await new Function(
+      code.slice(0, code.indexOf('if(figma.root')) + 'return d;'
+    )()
+    expect(
+      unpacked.artworks.flatMap((a: { layers: unknown[] }) => a.layers)
+    ).toEqual(layers)
+    expect(unpacked.blueprint).toEqual(bp)
   })
   it('renders layered header, native graphics and a live footer without changing measured sections', async () => {
     const figma = fakeFigma(tenantId),
@@ -217,6 +260,66 @@ describe('brand workspace and competitor reference isolation', () => {
       desktop?.children.some((n) => n.getSharedPluginData('gros', 'legal'))
     ).toBe(true)
     expect(desktop?.findAllWithCriteria({ types: ['ELLIPSE'] })).toHaveLength(1)
+  })
+
+  it('keeps clipped paired artwork together on phone instead of stacking partial images', async () => {
+    const figma = fakeFigma(tenantId),
+      page = figma.createPage(),
+      s = gridSection(1)
+    const row = s.items[0]
+    if (row.type !== 'row') throw Error('fixture_row')
+    row.gapBefore = 0
+    row.height = 100
+    row.keepOnPhone = false
+    row.columns.forEach((c, i) =>
+      Object.assign(c, {
+        x: i * 300,
+        width: 300,
+        height: 100,
+        bottom: 0,
+        items: [image({ width: 300, height: 100 })]
+      })
+    )
+    s.height = 100
+    s.bottom = 0
+    const bp = blueprint({ sections: [s], margin: { top: 0, bottom: 0 } })
+    const design = documentDesign(workspace, jobId, referenceId, bp, bp)
+    design.exactLayout = true
+    design.artworks = [0, 1].map((i) => ({
+      path: 's0.i0.c' + i + '.i0',
+      background: '#ffffff',
+      layers: [
+        {
+          type: 'text' as const,
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 50,
+          rotation: 0,
+          text: 'Paired artwork',
+          font: text().font,
+          color: '#222222',
+          align: 'left' as const
+        }
+      ]
+    }))
+    const result = await new AsyncFunction(
+      'figma',
+      referenceCanvasCode(design, page.id, 'campaign')
+    )(figma)
+    const phone = await figma.getNodeByIdAsync(result.frames[1].id)
+    const nativeRow = phone
+      ?.findAllWithCriteria({ types: ['FRAME'] })
+      .find((n) => n.name === 'Columns')
+    expect(
+      nativeRow?.children.map((n) => ({ x: n.x, y: n.y, width: n.width }))
+    ).toEqual([
+      { x: 0, y: 0, width: 187.5 },
+      { x: 187.5, y: 0, width: 187.5 }
+    ])
+    expect(
+      JSON.parse(nativeRow!.getSharedPluginData('gros', 'row')).keepOnPhone
+    ).toBe(true)
   })
 
   it('binds three pages to one tenant and reuses the same guideline snapshot', async () => {

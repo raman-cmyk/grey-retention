@@ -1,0 +1,161 @@
+// @vitest-environment node
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/supabase/database.types'
+vi.mock('server-only', () => ({}))
+const m = vi.hoisted(() => ({ access: vi.fn() }))
+vi.mock('./prepare', () => ({ workerBrandContext: m.access }))
+import { acceptAgentPlan } from './agent-plan'
+import { blueprint, section, image } from '@/features/design-engine/fixtures'
+const id = '11111111-1111-4111-8111-111111111111',
+  other = '22222222-2222-4222-8222-222222222222',
+  url = 'https://brand.example/a.png'
+const document = blueprint({
+  sections: [section({ items: [image({ src: url })] })]
+})
+const row = {
+  id,
+  tenant_id: id,
+  actor_id: id,
+  consumer_kind: 'reference_campaign',
+  consumer_id: id,
+  consumer_revision: 1,
+  state: 'queued',
+  result: null,
+  error: null,
+  lease_token: null,
+  lease_until: null,
+  request: {
+    intent: 'exact-clone',
+    swap: { source: document },
+    referenceImage: { base64: 'original' },
+    archive: {
+      tenantId: id,
+      name: 'Example',
+      knowledge: {},
+      assets: [
+        {
+          id: 'photo',
+          kind: 'product',
+          label: 'Product',
+          url,
+          active: true,
+          details: {}
+        }
+      ]
+    }
+  }
+}
+function db(
+  record: unknown = row,
+  options: { claimChange?: boolean; save?: boolean } = {}
+) {
+  let updated = false
+  const update = vi.fn()
+  const filters: unknown[][] = []
+  const q = {
+    select: () => q,
+    eq: (...a: unknown[]) => {
+      filters.push(a)
+      return q
+    },
+    gt: (...a: unknown[]) => {
+      filters.push(a)
+      return q
+    },
+    update: (v: unknown) => {
+      updated = true
+      update(v)
+      return q
+    },
+    maybeSingle: async () => ({
+      data: updated ? (options.save === false ? null : { id }) : record,
+      error: null
+    })
+  }
+  const rpc = vi.fn(async () => ({
+    data: {
+      ...(record as typeof row),
+      actor_id: options.claimChange ? other : id,
+      state: 'leased',
+      lease_token: other,
+      lease_until: new Date(Date.now() + 600000).toISOString()
+    },
+    error: null
+  }))
+  return {
+    client: { from: () => q, rpc } as unknown as SupabaseClient<Database>,
+    rpc,
+    update,
+    filters
+  }
+}
+beforeEach(() => {
+  vi.clearAllMocks()
+  m.access.mockResolvedValue({})
+})
+describe('trusted connected-agent plan intake', () => {
+  it('validates and saves only under the claimed tenant/lease, without calling a creative provider', async () => {
+    const d = db()
+    const result = await acceptAgentPlan(d.client, { job: id, document })
+    expect(result.request.planOrigin).toBe('connected-mcp-agent')
+    expect(result.request.document.sections).toHaveLength(1)
+    expect(d.rpc).toHaveBeenCalledWith('claim_figma_design', { job: id })
+    expect(d.filters).toContainEqual(['tenant_id', id])
+    expect(d.filters).toContainEqual(['lease_token', other])
+  })
+  it.each(['unknown', 'leased', 'ready'])(
+    'does not implicitly reconcile a %s job',
+    async (state) => {
+      const d = db({ ...row, state })
+      await expect(
+        acceptAgentPlan(d.client, { job: id, document })
+      ).rejects.toThrow('reconciled queued')
+      expect(d.rpc).not.toHaveBeenCalled()
+    }
+  )
+  it('rejects changed geometry and foreign imagery before acquiring a lease', async () => {
+    for (const changed of [
+      { ...document, width: 700 },
+      {
+        ...document,
+        sections: [
+          {
+            ...document.sections[0],
+            items: [image({ src: 'https://foreign.example/x.png' })]
+          }
+        ]
+      }
+    ]) {
+      const d = db()
+      await expect(
+        acceptAgentPlan(d.client, { job: id, document: changed })
+      ).rejects.toThrow()
+      expect(d.rpc).not.toHaveBeenCalled()
+    }
+  })
+  it('requires the original and active actor access before a claim', async () => {
+    const d = db({ ...row, request: { ...row.request, referenceImage: null } })
+    await expect(
+      acceptAgentPlan(d.client, { job: id, document })
+    ).rejects.toThrow('Original')
+    expect(d.rpc).not.toHaveBeenCalled()
+    m.access.mockRejectedValue(Error('inactive_actor'))
+    const denied = db()
+    await expect(
+      acceptAgentPlan(denied.client, { job: id, document })
+    ).rejects.toThrow('inactive_actor')
+    expect(denied.rpc).not.toHaveBeenCalled()
+  })
+  it('does not overwrite a changed claim or a lost lease', async () => {
+    const d = db(row, { claimChange: true })
+    await expect(
+      acceptAgentPlan(d.client, { job: id, document })
+    ).rejects.toThrow('mismatch')
+    expect(d.update).not.toHaveBeenCalled()
+    const lost = db(row, { save: false })
+    await expect(
+      acceptAgentPlan(lost.client, { job: id, document })
+    ).rejects.toThrow('lost its lease')
+  })
+})
