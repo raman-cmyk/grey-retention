@@ -3,13 +3,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 vi.mock('server-only', () => ({}))
-const m = vi.hoisted(() => ({ plan: vi.fn(), access: vi.fn(), ai: vi.fn() }))
+const m = vi.hoisted(() => ({
+  plan: vi.fn(),
+  access: vi.fn(),
+  visuals: vi.fn(),
+  ai: vi.fn()
+}))
 vi.mock('./exact-clone', () => ({
   planExactClone: m.plan,
   exactCloneAgent: { version: '2026-12-16.3' }
 }))
 vi.mock('@/features/ai/run', () => ({ runAi: m.ai }))
 vi.mock('./prepare', () => ({ workerBrandContext: m.access }))
+vi.mock('./visual-assets', () => ({ brandVisualAssets: m.visuals }))
 import { planClaimedExactJob } from './plan-job'
 import type { FigmaJob } from './jobs'
 import { blueprint, section, text } from '@/features/design-engine/fixtures'
@@ -78,6 +84,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   m.plan.mockResolvedValue(source)
   m.access.mockResolvedValue({})
+  m.visuals.mockResolvedValue([])
 })
 describe('durable exact plan before MCP writes', () => {
   it('does not execute an older generic reference job', async () => {
@@ -126,5 +133,43 @@ describe('durable exact plan before MCP writes', () => {
     await expect(planClaimedExactJob(db(false).client, job)).rejects.toThrow(
       'lost its lease'
     )
+  })
+  it('limits setup designs to chosen product assets while preserving the full brand archive', async () => {
+    const assets = [
+      { id: 'selected', kind: 'product', details: {} },
+      { id: 'other', kind: 'product', details: {} },
+      {
+        id: 'selected-cutout',
+        kind: 'cutout',
+        details: { productId: 'selected' }
+      },
+      { id: 'other-cutout', kind: 'cutout', details: { productId: 'other' } },
+      { id: 'brand-photo', kind: 'brand_photo', details: {} }
+    ].map((asset) => ({
+      ...asset,
+      label: asset.id,
+      active: true,
+      url: `https://brand.example/${asset.id}.png`
+    }))
+    const archive = { tenantId: id, name: 'Example', assets, knowledge: {} }
+    const result = await planClaimedExactJob(db().client, {
+      ...job,
+      request: {
+        ...job.request,
+        archive,
+        exactInputs: {
+          rules: { maxDiscountPercent: 0 },
+          copy: null,
+          selectedProductIds: ['selected']
+        }
+      }
+    })
+    expect(
+      m.plan.mock.calls[0][0].archive.assets.map((a: { id: string }) => a.id)
+    ).toEqual(['selected', 'selected-cutout', 'brand-photo'])
+    expect(
+      m.visuals.mock.calls[0][0].assets.map((a: { id: string }) => a.id)
+    ).toEqual(['selected', 'selected-cutout', 'brand-photo'])
+    expect(result.request.archive).toEqual(archive)
   })
 })

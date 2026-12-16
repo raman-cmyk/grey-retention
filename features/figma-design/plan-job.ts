@@ -54,11 +54,32 @@ export async function planClaimedExactJob(
   )
     throw Error('Wrong exact clone tenant')
   const inputs = z
-    .object({ rules: z.unknown(), copy: z.unknown() })
+    .object({
+      rules: z.unknown(),
+      copy: z.unknown(),
+      selectedProductIds: z.array(z.string()).optional()
+    })
     .parse(p.exactInputs)
+  const selected = inputs.selectedProductIds
+    ? new Set(inputs.selectedProductIds)
+    : null
+  const designArchive = selected
+    ? {
+        ...archive,
+        assets: archive.assets.filter((asset) => {
+          if (asset.kind === 'product') return selected.has(asset.id)
+          if (asset.kind === 'cutout')
+            return (
+              typeof asset.details.productId === 'string' &&
+              selected.has(asset.details.productId)
+            )
+          return true
+        })
+      }
+    : archive
   const ledger = new SupabaseBudgetLedger(db)
   const visuals = await brandVisualAssets(
-    archive,
+    designArchive,
     z.array(z.string()).parse(p.assetHosts ?? [])
   )
   let progressRequest = { ...job.request }
@@ -68,7 +89,7 @@ export async function planClaimedExactJob(
       original,
       visuals,
       workspace,
-      archive,
+      archive: designArchive,
       rules: inputs.rules,
       copy: inputs.copy
     },

@@ -6,6 +6,7 @@ const m = vi.hoisted(() => ({
   original: vi.fn(),
   remote: vi.fn(),
   schedule: vi.fn(),
+  revert: vi.fn(),
   client: vi.fn(),
   replicate: vi.fn(),
   capture: vi.fn(),
@@ -693,7 +694,106 @@ describe('Designer v2 steps in the campaign worker (DES-V2-001)', () => {
   })
 })
 
+describe('provider-confirmed campaign pullback', () => {
+  const delivery = { campaignId: 'C01', messageId: 'M01' }
+  it('persists intent before one revert call and does not unlock on the response alone', async () => {
+    const s = setup('pulling_back', { delivery })
+    m.client.mockResolvedValue({ revertCampaign: m.revert })
+    m.remote.mockResolvedValue({ status: 'scheduled', campaignId: 'C01' })
+    await runReferenceCampaign(s.db, id)
+    expect(m.revert).toHaveBeenCalledWith('C01')
+    expect(s.saves()[0]).toMatchObject({
+      checkpoint: { pullbackStarted: true }
+    })
+    expect(
+      s.rpc.mock.calls.some(([name]) => name === 'finish_reference_pullback')
+    ).toBe(false)
+  })
+  it('reconciles an interrupted request without issuing another revert', async () => {
+    const s = setup('pulling_back', { delivery, pullbackStarted: true })
+    m.client.mockResolvedValue({ revertCampaign: m.revert })
+    m.remote.mockResolvedValue({ status: 'scheduled', campaignId: 'C01' })
+    await runReferenceCampaign(s.db, id)
+    expect(m.revert).not.toHaveBeenCalled()
+    expect(s.saves().at(-1)).toMatchObject({
+      checkpoint: { pullbackChecks: 1 }
+    })
+  })
+  it('unlocks only after a DRAFT read of the exact saved campaign', async () => {
+    const s = setup('pulling_back', { delivery, pullbackStarted: true })
+    m.client.mockResolvedValue({ revertCampaign: m.revert })
+    m.remote.mockResolvedValue({ status: 'draft', campaignId: 'C01' })
+    await runReferenceCampaign(s.db, id)
+    expect(s.rpc).toHaveBeenCalledWith('finish_reference_pullback', {
+      campaign: id,
+      lease: id,
+      remote_campaign: 'C01',
+      remote_message: 'M01'
+    })
+    expect(m.revert).not.toHaveBeenCalled()
+  })
+  it.each(['sending', 'sent', 'cancelled'])(
+    'refuses editing when the provider reports %s',
+    async (status) => {
+      const s = setup('pulling_back', { delivery })
+      m.client.mockResolvedValue({ revertCampaign: m.revert })
+      m.remote.mockResolvedValue({ status, campaignId: 'C01' })
+      await runReferenceCampaign(s.db, id)
+      expect(m.revert).not.toHaveBeenCalled()
+      expect(s.saves().at(-1)).toMatchObject({ state: 'unknown' })
+    }
+  )
+  it('keeps unknown outcomes locked and bounds read-back attempts', async () => {
+    const s = setup('pulling_back', {
+      delivery,
+      pullbackStarted: true,
+      pullbackChecks: 5
+    })
+    m.client.mockResolvedValue({ revertCampaign: m.revert })
+    m.remote.mockResolvedValue({ status: 'scheduled', campaignId: 'C01' })
+    await runReferenceCampaign(s.db, id)
+    expect(m.revert).not.toHaveBeenCalled()
+    expect(s.saves().at(-1)).toMatchObject({ state: 'unknown' })
+  })
+})
+
 describe('Figma-first clone routing', () => {
+  it('passes the saved brief, exact products and offer time for a campaign setup', async () => {
+    const x = setup('capturing', {
+      setup: {
+        id,
+        title: 'Spring launch',
+        brief: 'Introduce the spring collection.',
+        goal: 'Show the first product.',
+        products: [{ id: 'selected-product', title: 'Spring product' }],
+        date: '2027-04-01',
+        time: '09:45',
+        offer: { id: 'offer', code: 'SPRING10', percent: 10 },
+        audience: { id: 'engaged', label: 'Engaged' }
+      }
+    })
+    x.row.edits = null!
+    x.row.timezone = 'America/New_York'
+    const nativeDesign = vi.fn(async () => ({
+      kind: 'waiting' as const,
+      job: id,
+      message: 'Designing in Figma'
+    }))
+    await runReferenceCampaign(x.db, id, { nativeDesign })
+    expect(nativeDesign).toHaveBeenCalledWith(
+      x.db,
+      expect.objectContaining({ id, revision: 1 }),
+      expect.objectContaining({
+        sendAt: '2027-04-01T13:45:00.000Z',
+        campaignSetup: {
+          brief: 'Introduce the spring collection.',
+          goal: 'Show the first product.',
+          productIds: ['selected-product'],
+          offerCode: 'SPRING10'
+        }
+      })
+    )
+  })
   it('queues a native design without capture, Gemini or legacy replica calls', async () => {
     const x = setup('capturing'),
       nativeDesign = vi.fn(async () => ({

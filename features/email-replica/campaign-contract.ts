@@ -1,6 +1,75 @@
 import { z } from 'zod'
 import { localDateTime, resolveLocalTime } from '@/lib/local-time'
 
+export const sectionKinds = [
+  'Reviews',
+  'Products',
+  'Discount code',
+  'Founder note',
+  'Big image',
+  'Text',
+  'FAQ',
+  'Gift card',
+  'Custom'
+] as const
+const safeSectionText = (limit: number) =>
+  z
+    .string()
+    .trim()
+    .max(limit)
+    .refine((value) => !/\{[%{]/u.test(value), 'Use plain text in sections.')
+const sectionUrl = z
+  .url({ protocol: /^https$/ })
+  .max(2000)
+  .refine((value) => !/[{}]/u.test(value))
+export const campaignSectionSchema = z
+  .strictObject({
+    kind: z.enum(sectionKinds),
+    after: z.number().int().min(0).max(29),
+    heading: safeSectionText(120).refine(Boolean, 'Add a section heading.'),
+    body: safeSectionText(1000),
+    image: sectionUrl.optional(),
+    reviewLayout: z.enum(['quote', 'cards', 'photo', 'rating']).optional(),
+    rating: z.number().min(1).max(5).optional(),
+    link: sectionUrl.optional(),
+    cta: safeSectionText(48).optional()
+  })
+  .refine(
+    (section) => !!(section.body || section.image),
+    'Add copy or an image.'
+  )
+  .refine((section) => {
+    if (section.kind !== 'Reviews')
+      return !section.reviewLayout && section.rating == null
+    if (section.reviewLayout === 'rating') return section.rating != null
+    if (section.reviewLayout === 'photo') return !!section.image
+    if (section.reviewLayout === 'cards')
+      return (
+        section.body.split(/\n\s*\n/).filter((text) => text.trim()).length === 3
+      )
+    return true
+  }, 'Complete the fields for the chosen review layout.')
+export type CampaignSection = z.infer<typeof campaignSectionSchema>
+
+export const campaignCopyPosition = z.number().int().min(0).max(79)
+export const campaignCopyText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(400)
+  .refine(
+    (value) => !/\{[%{]|[\r\n]/u.test(value),
+    'Use one line of plain text.'
+  )
+const campaignCopyEditSchema = z.strictObject({
+  position: campaignCopyPosition,
+  text: campaignCopyText
+})
+export type CampaignCopyEdit = z.infer<typeof campaignCopyEditSchema>
+export type CampaignCopyField = CampaignCopyEdit & {
+  kind: 'Text' | 'Heading' | 'Link text'
+}
+
 export const campaignEditSchema = z
   .object({
     subject: z.string().trim().min(1).max(120),
@@ -21,7 +90,9 @@ export const campaignEditSchema = z
       .string()
       .regex(/^[A-Za-z0-9_-]{1,64}$/)
       .or(z.literal('')),
-    occurrence: z.enum(['earlier', 'later']).optional()
+    occurrence: z.enum(['earlier', 'later']).optional(),
+    sections: z.array(campaignSectionSchema).max(4).optional(),
+    copy: z.array(campaignCopyEditSchema).max(80).optional()
   })
   .strict()
 export type CampaignEdits = z.infer<typeof campaignEditSchema>
@@ -41,6 +112,7 @@ export const referenceCampaignSchema = z.object({
     'pushing',
     'scheduling',
     'scheduled',
+    'pulling_back',
     'failed',
     'unknown'
   ]),

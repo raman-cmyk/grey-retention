@@ -1,8 +1,11 @@
 'use client'
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import { ArrowRight, FileText, Mail, MessageSquare } from 'lucide-react'
 import type { z } from 'zod'
-import { campaignUiSchema, formatLabel } from './contracts'
+import { campaignUiSchema, formatLabel, type CampaignPlan } from './contracts'
+export const CampaignPlanReviewContext = createContext<
+  ((campaign: CampaignPlan['campaigns'][number]) => void) | null
+>(null)
 
 export const campaignIcon = {
   email_design: Mail,
@@ -17,6 +20,7 @@ export function CampaignChatUi({
   reply: (text: string) => void
 }) {
   const [values, setValues] = useState<Record<string, string>>({})
+  const review = useContext(CampaignPlanReviewContext)
   if (ui.type === 'choices')
     return (
       <form
@@ -74,17 +78,27 @@ export function CampaignChatUi({
                 <strong>{c.title}</strong>
                 <p>{c.goal}</p>
               </div>
-              <button
-                type="button"
-                className="campaign-text-button"
-                onClick={() =>
-                  reply(
-                    `Build this campaign with GROS: ${JSON.stringify(c)}. Find the real brand facts, products and assets first. ${c.reference ? `Use authorized reference ${c.reference} for layout only.` : 'Suggest authorized library references or create from our brand guidelines.'} Save the complete creative as editable work and show its design or message here. Do not schedule or send.`
-                  )
-                }
-              >
-                Create <ArrowRight size={16} />
-              </button>
+              {review ? (
+                <button
+                  type="button"
+                  className="campaign-text-button"
+                  onClick={() => review(c)}
+                >
+                  Review draft <ArrowRight size={16} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="campaign-text-button"
+                  onClick={() =>
+                    reply(
+                      `Build this campaign with GROS: ${JSON.stringify(c)}. Find the real brand facts, products and assets first. ${c.reference ? `Use authorized reference ${c.reference} for layout only.` : 'Suggest authorized library references or create from our brand guidelines.'} Save the complete creative as editable work and show its design or message here. Do not schedule or send.`
+                    )
+                  }
+                >
+                  Create <ArrowRight size={16} />
+                </button>
+              )}
             </li>
           )
         })}

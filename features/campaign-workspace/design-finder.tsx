@@ -9,14 +9,16 @@ import type { CampaignDesign, DesignSearchResult } from './design-model'
 
 export function DesignFinder({
   choose,
-  initialQuery = ''
+  initialQuery = '',
+  autoBrowse = false
 }: {
   initialQuery?: string
+  autoBrowse?: boolean
   choose: (design: CampaignDesign) => void
 }) {
   const [query, setQuery] = useState(initialQuery)
   const [result, setResult] = useState<DesignSearchResult | null>(null)
-  const [busy, setBusy] = useState(Boolean(initialQuery))
+  const [busy, setBusy] = useState(Boolean(initialQuery) || autoBrowse)
   const request = useRef(0)
   async function search(value: string) {
     const current = ++request.current
@@ -36,7 +38,7 @@ export function DesignFinder({
     }
   }
   useEffect(() => {
-    if (!initialQuery) return
+    if (!initialQuery && !autoBrowse) return
     const current = ++request.current
     let cancelled = false
     void searchCampaignDesigns(initialQuery).then(
@@ -59,7 +61,7 @@ export function DesignFinder({
     return () => {
       cancelled = true
     }
-  }, [initialQuery])
+  }, [initialQuery, autoBrowse])
   return (
     <section
       className="campaign-section campaign-design-finder"

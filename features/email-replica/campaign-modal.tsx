@@ -13,9 +13,13 @@ import {
   X
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
+import type { Route } from 'next'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { grosRoot } from '@/components/gros/font'
 import type { ReferenceCampaignView } from './campaign-actions'
 import { localTimeCandidates } from '@/lib/local-time'
+import { SectionEditor } from './section-editor'
+import { CampaignCopyEditor } from './copy-editor'
 import {
   campaignEditSchema,
   campaignIsActive,
@@ -111,10 +115,16 @@ function HtmlCampaignPreview({
 }
 
 type Reply = { campaign: ReferenceCampaignView } | { error: string }
+type CopySuggestion = { suggestion: string } | { error: string }
+export function campaignRequest(
+  op: 'suggest-copy',
+  input: unknown
+): Promise<CopySuggestion>
+export function campaignRequest(op: string, input: unknown): Promise<Reply>
 export async function campaignRequest(
   op: string,
   input: unknown
-): Promise<Reply> {
+): Promise<Reply | CopySuggestion> {
   const response = await fetch('/api/v1/reference-campaigns', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -124,7 +134,7 @@ export async function campaignRequest(
     throw new Error(
       'The campaign request could not finish. Your saved design is safe; try again.'
     )
-  return response.json() as Promise<Reply>
+  return response.json() as Promise<Reply | CopySuggestion>
 }
 const initialEdits: CampaignEdits = {
   subject: '',
@@ -137,11 +147,13 @@ const initialEdits: CampaignEdits = {
 export function ReferenceCampaignModal({
   referenceId,
   campaignId,
-  onClose
+  onClose,
+  onSwap
 }: {
   referenceId?: string
   campaignId?: string
   onClose: () => void
+  onSwap?: (edits: CampaignEdits) => void
 }) {
   const mounted = useSyncExternalStore(
     subscribeClient,
@@ -290,9 +302,11 @@ export function ReferenceCampaignModal({
   const ready = data?.state === 'ready'
   const locked =
     !!data &&
-    ['pushing', 'scheduling', 'scheduled', 'unknown'].includes(data.state)
-  async function save(schedule = false) {
-    if (!data) return
+    ['pushing', 'scheduling', 'scheduled', 'pulling_back', 'unknown'].includes(
+      data.state
+    )
+  async function save(schedule = false, next = edits) {
+    if (!data) return false
     setBusy(true)
     setError('')
     setNotice('')
@@ -300,22 +314,24 @@ export function ReferenceCampaignModal({
       const r = await campaignRequest('save', {
         id: data.id,
         revision: data.revision,
-        edits
+        edits: next
       })
       if ('error' in r) {
         setError(r.error)
-        return
+        return false
       }
       setData(r.campaign)
       setEdits(r.campaign.edits)
       if (schedule) setReview(true)
       else setNotice('Draft saved')
+      return true
     } catch (e) {
       setError(
         e instanceof Error
           ? e.message
           : 'Your edits could not be saved. They are still here.'
       )
+      return false
     } finally {
       setBusy(false)
     }
@@ -342,6 +358,30 @@ export function ReferenceCampaignModal({
         e instanceof Error
           ? e.message
           : 'The request could not be confirmed. Check the saved campaign before trying again.'
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function pullback() {
+    if (!data || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const r = await campaignRequest('pullback', {
+        id: data.id,
+        revision: data.revision,
+        confirmed: true
+      })
+      if ('error' in r) {
+        setError(r.error)
+        return
+      }
+      setData(r.campaign)
+      setAttempt((a) => a + 1)
+    } catch {
+      setError(
+        'The pullback status could not be checked. Your campaign remains locked.'
       )
     } finally {
       setBusy(false)
@@ -540,6 +580,16 @@ export function ReferenceCampaignModal({
             className="reference-campaign-settings"
             aria-label="Campaign settings"
           >
+            {state === 'unknown' && data?.canPullBack ? (
+              <button
+                type="button"
+                className="reference-primary"
+                disabled={busy}
+                onClick={() => void pullback()}
+              >
+                Check pullback status
+              </button>
+            ) : null}
             {state === 'scheduled' ? (
               <div className="reference-scheduled">
                 <Check size={30} />
@@ -549,6 +599,38 @@ export function ReferenceCampaignModal({
                 </p>
                 <p>{data?.timezone}</p>
                 <p>{edits.subject}</p>
+                {edits.preview ? <p>{edits.preview}</p> : null}
+                {data?.audiences.find(
+                  (audience) => audience.id === edits.audience
+                )?.label ? (
+                  <p>
+                    {
+                      data.audiences.find(
+                        (audience) => audience.id === edits.audience
+                      )?.label
+                    }
+                  </p>
+                ) : null}
+                {data?.klaviyoUrl ? (
+                  <a
+                    className="reference-secondary"
+                    href={data.klaviyoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Klaviyo
+                  </a>
+                ) : null}
+                {data?.canPullBack ? (
+                  <button
+                    type="button"
+                    className="reference-primary"
+                    disabled={busy}
+                    onClick={() => void pullback()}
+                  >
+                    Pull back to draft
+                  </button>
+                ) : null}
                 <button className="reference-primary" onClick={onClose}>
                   Done
                 </button>
@@ -660,6 +742,65 @@ export function ReferenceCampaignModal({
                     <p>Product and button links appear with your design.</p>
                   ) : null}
                 </details>
+                {ready && !locked ? (
+                  <SectionEditor
+                    key={data.id}
+                    locations={data.sectionLocations ?? []}
+                    sections={edits.sections ?? []}
+                    busy={busy}
+                    save={(sections) => save(false, { ...edits, sections })}
+                  />
+                ) : null}
+                {ready && onSwap ? (
+                  <button
+                    type="button"
+                    className="reference-secondary"
+                    disabled={busy}
+                    onClick={() => onSwap(edits)}
+                  >
+                    Swap design
+                  </button>
+                ) : null}
+                {ready ? (
+                  <details className="reference-links">
+                    <summary>Talk to GROS</summary>
+                    {data.copyFields?.length && !locked ? (
+                      <CampaignCopyEditor
+                        key={data.id}
+                        fields={data.copyFields}
+                        saved={edits.copy ?? []}
+                        busy={busy}
+                        suggest={(position, instruction) =>
+                          campaignRequest('suggest-copy', {
+                            id: data.id,
+                            revision: data.revision,
+                            position,
+                            instruction
+                          })
+                        }
+                        save={(copy) => save(false, { ...edits, copy })}
+                      />
+                    ) : null}
+                    <div className="reference-section-item">
+                      {[
+                        ['Shorter copy', 'shorten'],
+                        ['Swap a product', 'product'],
+                        ['Change the button', 'button'],
+                        ['Open full chat', '']
+                      ].map(([label, edit]) => (
+                        <Link
+                          className="reference-secondary"
+                          key={label}
+                          href={
+                            `/gros?campaign=${data.id}${edit ? `&edit=${edit}` : ''}` as Route
+                          }
+                        >
+                          {label}
+                        </Link>
+                      ))}
+                    </div>
+                  </details>
+                ) : null}
                 <div className="reference-send-settings">
                   <h3>When do you want to send it?</h3>
                   <div className="reference-date-time">

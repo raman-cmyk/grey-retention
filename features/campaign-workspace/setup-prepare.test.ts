@@ -1,0 +1,164 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
+const m = vi.hoisted(() => ({
+  store: vi.fn(),
+  offers: vi.fn(),
+  audiences: vi.fn(),
+  reference: vi.fn()
+}))
+vi.mock('@/features/onboarding/store-source', () => ({
+  ownStoreSource: () => ({ read: m.store })
+}))
+vi.mock('@/features/offers/source', () => ({
+  SupabaseOfferSource: class {
+    managed = m.offers
+  }
+}))
+vi.mock('@/features/email-replica/campaign-checks', () => ({
+  campaignAudiences: m.audiences
+}))
+vi.mock('./reference-layout', () => ({ readReferenceOriginal: m.reference }))
+import { prepareSetup } from './setup-prepare'
+import type { SetupDb } from './setup-store'
+import { setupFixture as input } from '@/tests/fixtures/campaign-setup'
+const db = {} as SetupDb,
+  now = Date.parse('2026-12-15T00:00:00Z')
+beforeEach(() => {
+  vi.clearAllMocks()
+  m.store.mockResolvedValue({
+    sample: false,
+    timezone: 'America/New_York',
+    products: [{ id: 'one', title: 'Our product', featurable: true }]
+  })
+  m.offers.mockResolvedValue({
+    maxDiscountPercent: 15,
+    codes: [
+      {
+        id: 'offer',
+        code: 'REAL10',
+        percent: 10,
+        ended: false,
+        expiresAt: '2027-03-01T00:00:00Z'
+      },
+      { code: 'TOOMUCH', percent: 30, ended: false }
+    ]
+  })
+  m.audiences.mockResolvedValue([{ id: 'Engaged90', label: 'Engaged 90 days' }])
+  m.reference.mockResolvedValue({ id: 'reference' })
+})
+describe('setup preparation uses current tenant sources', () => {
+  it('prepares SMS-only copy without substituting an email audience', async () => {
+    m.audiences.mockResolvedValue([])
+    const result = await prepareSetup(
+      db,
+      'tenant',
+      'America/New_York',
+      { ...input, channel: 'sms', productIds: [], audience: '' },
+      now
+    )
+    expect(result.audience.id).toBe('')
+    expect(result.products).toEqual([])
+    expect(result.messages).toMatchObject([{ channel: 'sms', skipped: false }])
+  })
+  it('keeps only the selected product and exact approved offer', async () => {
+    expect(
+      await prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, offerCode: 'REAL10' },
+        now
+      )
+    ).toMatchObject({
+      products: [{ id: 'one', title: 'Our product' }],
+      offer: { code: 'REAL10', percent: 10 },
+      audience: { id: 'Engaged90' }
+    })
+    expect(m.store).toHaveBeenCalledWith('tenant')
+  })
+  it.each(['FAKE', 'TOOMUCH'])(
+    'refuses the unapproved offer %s',
+    async (offerCode) => {
+      await expect(
+        prepareSetup(
+          db,
+          'tenant',
+          'America/New_York',
+          { ...input, offerCode },
+          now
+        )
+      ).rejects.toThrow('no longer approved')
+    }
+  )
+  it('refuses expired offers for the actual send date', async () => {
+    await expect(
+      prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, date: '2027-04-01', offerCode: 'REAL10' },
+        now
+      )
+    ).rejects.toThrow('expires')
+  })
+  it('never falls back to another audience, product or sample store', async () => {
+    await expect(
+      prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, audience: 'Everyone' },
+        now
+      )
+    ).rejects.toThrow('verified engaged')
+    await expect(
+      prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, productIds: ['foreign'] },
+        now
+      )
+    ).rejects.toThrow('product')
+    m.store.mockResolvedValue({ sample: true })
+    await expect(
+      prepareSetup(db, 'tenant', 'America/New_York', input, now)
+    ).rejects.toThrow('real brand')
+  })
+  it('revalidates references, timezone and explicit skips', async () => {
+    await expect(prepareSetup(db, 'tenant', 'UTC', input, now)).rejects.toThrow(
+      'timezone changed'
+    )
+    await expect(
+      prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, skipped: [0] },
+        now
+      )
+    ).rejects.toThrow('at least one')
+    m.reference.mockResolvedValue(null)
+    await expect(
+      prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, reference: '00000000-0000-4000-8000-000000000001' },
+        now
+      )
+    ).rejects.toThrow('reference')
+  })
+  it('refuses ambiguous generic-builder times even when an occurrence was chosen', async () => {
+    await expect(
+      prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, date: '2027-11-07', time: '01:30', occurrence: 'later' },
+        now
+      )
+    ).rejects.toThrow('unambiguous')
+  })
+})

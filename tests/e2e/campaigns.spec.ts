@@ -21,6 +21,28 @@ test('Campaigns offers launch choices, design search and selected-day planning',
   await expect(
     page.getByRole('button', { name: 'Plan a month', exact: true })
   ).toHaveCount(0)
+  const view = page.getByRole('group', { name: 'Campaign view' })
+  await view.getByRole('button', { name: 'List', exact: true }).click()
+  await expect(
+    view.getByRole('button', { name: 'List', exact: true })
+  ).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    page.getByRole('region', { name: 'Month calendar' })
+  ).toBeHidden()
+  await view.getByRole('button', { name: 'Calendar', exact: true }).click()
+  await expect(
+    page.getByRole('region', { name: 'Month calendar' })
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  const choices = page.getByRole('group', { name: 'New campaign options' })
+  await choices.getByRole('button', { name: 'One message' }).click()
+  const composer = page.getByRole('dialog', { name: 'Pick a campaign' })
+  await composer.getByRole('button', { name: 'Gift cards' }).click()
+  await expect(composer.getByLabel('What do you want to send?')).toHaveValue(
+    'Gift cards'
+  )
+  await page.keyboard.press('Escape')
+  await expect(composer).toBeHidden()
   const library = page.getByRole('region', { name: 'Launch a sequence' })
   await library
     .getByRole('searchbox', { name: 'Search sequences' })

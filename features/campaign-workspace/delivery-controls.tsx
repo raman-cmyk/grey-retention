@@ -1,0 +1,264 @@
+'use client'
+import { useEffect, useState } from 'react'
+async function call<T>(input: unknown): Promise<T> {
+  const r = await fetch('/api/v1/campaign-delivery', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+    cache: 'no-store'
+  })
+  const answer = await r.json().catch(() => null)
+  if (!r.ok || !answer || answer.error)
+    throw new Error(answer?.error ?? 'Campaign delivery is unavailable.')
+  return answer
+}
+type Mode = { mode: 'manual' | 'autopilot' | 'paused'; revision: number }
+export function CampaignModeControl() {
+  const [confirmAuto, setConfirmAuto] = useState(false)
+  const [mode, setMode] = useState<Mode | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  useEffect(() => {
+    let live = true
+    call<{ mode: Mode }>({ op: 'mode' })
+      .then((r) => {
+        if (live) setMode(r.mode)
+      })
+      .catch(() => {
+        if (live) setError('Campaign mode could not be read.')
+      })
+    return () => {
+      live = false
+    }
+  }, [])
+  async function choose(value: Mode['mode']) {
+    if (!mode || busy) return
+    if (value === 'autopilot' && !confirmAuto) {
+      setConfirmAuto(true)
+      return
+    }
+    setConfirmAuto(false)
+    setBusy(true)
+    setError('')
+    try {
+      const r = await call<{ mode: Mode }>({
+        op: 'setMode',
+        mode: value,
+        revision: mode.revision,
+        confirmed: true
+      })
+      setMode(r.mode)
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'The mode could not be changed.'
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section aria-label="Campaign mode">
+      <div className="campaign-setup-actions">
+        {(['autopilot', 'manual', 'paused'] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            className="campaign-text-button"
+            aria-pressed={mode?.mode === value}
+            disabled={!mode || busy}
+            onClick={() => void choose(value)}
+          >
+            {value === 'paused'
+              ? 'Pause campaigns'
+              : value === 'autopilot'
+                ? 'Autopilot'
+                : 'Manual'}
+          </button>
+        ))}
+      </div>
+      {confirmAuto ? (
+        <div role="group" aria-label="Confirm autopilot">
+          <p>
+            Enable automatic scheduling for your completed campaigns? GROS will
+            schedule saved drafts when the current delivery checks pass.
+          </p>
+          <button
+            type="button"
+            className="campaign-button"
+            disabled={busy}
+            onClick={() => void choose('autopilot')}
+          >
+            Enable autopilot
+          </button>
+          <button
+            type="button"
+            className="campaign-text-button"
+            onClick={() => setConfirmAuto(false)}
+          >
+            Keep current mode
+          </button>
+        </div>
+      ) : null}
+      {mode?.mode === 'autopilot' ? (
+        <p role="status">
+          Autopilot schedules your completed campaigns after the current
+          audience, offer and delivery checks pass.
+        </p>
+      ) : mode?.mode === 'paused' ? (
+        <p role="status">
+          New campaign work is paused. Confirmed schedules are being returned to
+          draft; interrupted provider requests still need confirmation.
+        </p>
+      ) : null}
+      {error ? <p role="alert">{error}</p> : null}
+    </section>
+  )
+}
+type Job = {
+  id: string
+  revision: number
+  intent: 'schedule' | 'pullback'
+  state: 'queued' | 'checking' | 'scheduled' | 'ready' | 'blocked' | 'unknown'
+  progress: string
+  error: string | null
+  send_at: string
+}
+export function BuildDeliveryControl({ build }: { build: string }) {
+  return <BuildDeliveryContent key={build} build={build} />
+}
+function BuildDeliveryContent({ build }: { build: string }) {
+  const [loadedBuild, setLoadedBuild] = useState<string | null>(null)
+  const [date, setDate] = useState(''),
+    [time, setTime] = useState(''),
+    [timezone, setTimezone] = useState('')
+  const [job, setJob] = useState<Job | null>(null),
+    [ready, setReady] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  useEffect(() => {
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    async function read() {
+      try {
+        const r = await call<{
+          job: Job | null
+          ready: boolean
+          date: string
+          time: string
+          timezone: string
+        }>({
+          op: 'read',
+          build
+        })
+        if (!live) return
+        setLoadedBuild(build)
+        setJob(r.job)
+        setReady(r.ready)
+        setDate((old) => old || r.date)
+        setTime((old) => old || r.time)
+        setTimezone(r.timezone)
+        if (r.job && ['queued', 'checking'].includes(r.job.state))
+          timer = setTimeout(() => void read(), 3000)
+      } catch (e) {
+        if (live)
+          setError(
+            e instanceof Error ? e.message : 'Delivery status unavailable.'
+          )
+      }
+    }
+    void read()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [build, busy])
+  async function change(op: 'schedule' | 'pullback' | 'reconcile') {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await call(
+        op === 'schedule'
+          ? { op, build, date, time, confirmed: true }
+          : { op, id: job!.id, revision: job!.revision, confirmed: true }
+      )
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'The delivery change could not be saved.'
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (loadedBuild !== build)
+    return (
+      <section aria-label="Campaign delivery">
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : (
+          <p role="status">Reading campaign delivery…</p>
+        )}
+      </section>
+    )
+  return (
+    <section aria-label="Campaign delivery">
+      {job ? <p role="status">{job.progress}</p> : null}
+      {job?.error ? <p role="alert">{job.error}</p> : null}
+      {error ? <p role="alert">{error}</p> : null}
+      {ready && (!job || ['ready', 'blocked'].includes(job.state)) ? (
+        <div className="campaign-setup-fields">
+          <label>
+            Date
+            <input
+              type="date"
+              className="campaign-input"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </label>
+          <label>
+            Time · {timezone}
+            <input
+              type="time"
+              className="campaign-input"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+            />
+          </label>
+        </div>
+      ) : null}
+      {ready && (!job || ['ready', 'blocked'].includes(job.state)) ? (
+        <button
+          type="button"
+          className="campaign-button"
+          disabled={busy}
+          onClick={() => void change('schedule')}
+        >
+          Schedule saved campaign
+        </button>
+      ) : null}
+      {job?.state === 'scheduled' ? (
+        <button
+          type="button"
+          className="campaign-text-button"
+          disabled={busy}
+          onClick={() => void change('pullback')}
+        >
+          Pull back to draft
+        </button>
+      ) : null}
+      {job?.state === 'unknown' ? (
+        <button
+          type="button"
+          className="campaign-text-button"
+          disabled={busy}
+          onClick={() => void change('reconcile')}
+        >
+          Check provider status
+        </button>
+      ) : null}
+    </section>
+  )
+}

@@ -5,6 +5,7 @@ import { BrandNote } from '@/features/gros/brand-note'
 import { validDraft, validMessageCursor } from '@/features/gros/params'
 import { askReadModel } from '@/features/gros/read-model'
 import { AskScreen } from '@/features/gros/screen'
+import { referenceCampaignQuestion } from '@/features/email-replica/assistant-context'
 
 export const metadata: Metadata = { title: `Ask ${defaultAssistant}` }
 export const maxDuration = 120
@@ -21,16 +22,23 @@ export default async function AskPage({
     before?: string | string[]
     ask?: string | string[]
     connection?: string
+    campaign?: string | string[]
+    edit?: string | string[]
   }>
 }) {
   const [context, params] = await Promise.all([
     requireRequestContext('client'),
     searchParams
   ])
-  const view = await askReadModel(context, {
-    chat: params.chat,
-    before: validMessageCursor(params.before)
-  })
+  const [view, campaignQuestion] = await Promise.all([
+    askReadModel(context, {
+      chat: params.chat,
+      before: validMessageCursor(params.before)
+    }),
+    !params.chat && params.campaign
+      ? referenceCampaignQuestion(context, params.campaign, params.edit)
+      : undefined
+  ])
   const connectionWords: Record<string, string> = {
     'mcp-connected':
       'Klaviyo MCP is connected. Your assistant can now use its account tools.',
@@ -46,7 +54,9 @@ export default async function AskPage({
   return (
     <AskScreen
       view={view}
-      draft={params.chat ? undefined : validDraft(params.ask)}
+      draft={
+        params.chat ? undefined : (campaignQuestion ?? validDraft(params.ask))
+      }
       brandNote={
         <>
           {params.connection && connectionWords[params.connection] ? (

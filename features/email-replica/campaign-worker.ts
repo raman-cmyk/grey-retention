@@ -1,6 +1,11 @@
+import {
+  setupReference,
+  setupReferenceBrief
+} from '@/features/campaign-workspace/setup-reference'
 import 'server-only'
 import { figmaBackendEnabled } from '@/features/figma-design/runtime'
 import { requestNativeDesign } from '@/features/figma-design/prepare'
+import { resolveLocalTime } from '@/lib/local-time'
 import {
   SupabaseMemoryStore,
   SupabaseRunLog
@@ -69,24 +74,103 @@ export async function runReferenceCampaign(
   const cp = { ...row.checkpoint }
   const save = (patch: Record<string, unknown>, release = false) =>
     saveCampaignProgress(db, row, { ...patch, checkpoint: cp }, release)
+  const setup = setupReference(cp)
   const request = {
     source: 'library' as const,
     id: row.reference_id,
-    title: 'Your campaign',
+    title: setup?.title ?? 'Your campaign',
     brief:
+      setupReferenceBrief(cp) ??
       'Rebuild the full selected reference composition for our brand using real products and brand DNA. Choose a suitable catalog product and truthful non-discount angle unless an approved offer is suitable.',
-    plannedDate: row.edits?.date || null
+    plannedDate: row.edits?.date || setup?.date || null,
+    ...(setup
+      ? {
+          selection: {
+            productIds: setup.products.map((p) => p.id),
+            offerCode: setup.offer?.code ?? null
+          }
+        }
+      : {})
   }
   try {
-    const native =
-      deps.nativeDesign ??
-      ((await figmaBackendEnabled(db, row.tenant_id))
-        ? requestNativeDesign
-        : null)
-    if (
-      native &&
-      ['capturing', 'generating', 'repairing', 'rendering'].includes(row.state)
-    ) {
+    if (row.state === 'pulling_back') {
+      const delivery = cp.delivery as PushProgress | undefined
+      if (!delivery?.campaignId || !delivery.messageId)
+        throw new Error('The saved Klaviyo campaign identity is unavailable.')
+      const client = await liveSource(db).client(row.tenant_id)
+      if (!client)
+        throw new Error('Reconnect Klaviyo before checking the pullback.')
+      const remote = await readDraft(client, delivery.messageId)
+      if (!remote || remote.campaignId !== delivery.campaignId)
+        throw new Error(
+          'The campaign identity changed in Klaviyo. Review it there.'
+        )
+      if (remote.status === 'draft') {
+        const done = await campaignRpc(db)('finish_reference_pullback', {
+          campaign: row.id,
+          lease: row.lease_token!,
+          remote_campaign: delivery.campaignId,
+          remote_message: delivery.messageId
+        })
+        if (done.error)
+          throw new Error(
+            'The campaign changed before pullback was saved. Reopen it to check the current state.'
+          )
+        return
+      }
+      if (remote.status !== 'scheduled')
+        throw new Error(
+          'This campaign is sending, sent, cancelled or changed. It cannot be reopened for editing.'
+        )
+      if (cp.pullbackStarted) {
+        const checks = Number(cp.pullbackChecks ?? 0) + 1
+        cp.pullbackChecks = checks
+        await save(
+          checks >= 6
+            ? {
+                state: 'unknown',
+                progress: 'Pullback needs a status check',
+                error:
+                  'Klaviyo has not confirmed that the campaign is a draft. No second request was sent.'
+              }
+            : {
+                progress:
+                  'Waiting for Klaviyo to return this campaign to draft',
+                available_at: new Date(Date.now() + 5000).toISOString()
+              },
+          true
+        )
+        return
+      }
+      if (!draftCreationEnabled() || !client.revertCampaign)
+        throw new Error(
+          'Klaviyo campaign changes are disabled. The scheduled campaign has not been changed.'
+        )
+      cp.pullbackStarted = true
+      await save({ progress: 'Requesting pullback in Klaviyo' })
+      await client.revertCampaign(delivery.campaignId)
+      await save(
+        {
+          progress: 'Checking the campaign is a draft in Klaviyo',
+          available_at: new Date(Date.now() + 5000).toISOString()
+        },
+        true
+      )
+      return
+    }
+    const designing = [
+      'capturing',
+      'generating',
+      'repairing',
+      'rendering'
+    ].includes(row.state)
+    const native = designing
+      ? (deps.nativeDesign ??
+        ((await figmaBackendEnabled(db, row.tenant_id))
+          ? requestNativeDesign
+          : null))
+      : null
+    if (native) {
       const status = await native(
         db,
         {
@@ -99,7 +183,22 @@ export async function runReferenceCampaign(
         {
           referenceId: row.reference_id,
           subject: row.edits?.subject || undefined,
-          preview: row.edits?.preview
+          preview: row.edits?.preview,
+          ...(setup
+            ? {
+                campaignSetup: {
+                  brief: setup.brief,
+                  goal: setup.goal,
+                  productIds: setup.products.map((product) => product.id),
+                  offerCode: setup.offer?.code ?? null
+                },
+                sendAt: resolveLocalTime(
+                  `${row.edits?.date || setup.date}T${row.edits?.time || setup.time}`,
+                  row.timezone,
+                  row.edits?.occurrence ?? setup.occurrence
+                )
+              }
+            : {})
         }
       )
       if (status.kind === 'blocked') throw new Error(status.message)

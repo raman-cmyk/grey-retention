@@ -15,7 +15,12 @@ vi.mock('@/components/gros/navigation-link', () => ({
 import { UseReferenceDesign } from './use-reference'
 const id = '00000000-0000-4000-8000-000000000001'
 const base: ReferenceCampaignView = {
+  sectionLocations: [],
+  copyFields: [
+    { position: 0, kind: 'Heading', text: 'Your everyday collection' }
+  ],
   canRetryGeneration: false,
+  canPullBack: false,
   notes: [],
   id,
   revision: 1,
@@ -64,6 +69,10 @@ beforeEach(() => {
   })
   m.fetch.mockImplementation(async (_url: string, init: RequestInit) => {
     const { op, input } = JSON.parse(init.body as string)
+    if (op === 'suggest-copy')
+      return new Response(
+        JSON.stringify({ suggestion: 'Feel at home in your routine' })
+      )
     if (op === 'save') {
       saved = { ...saved, revision: saved.revision + 1, edits: input.edits }
     }
@@ -82,6 +91,34 @@ function open() {
   fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
 }
 describe('dedicated reference campaign modal', () => {
+  it('asks GROS for a copy revision and requires explicit acceptance before saving it', async () => {
+    open()
+    fireEvent.click(await screen.findByText('Talk to GROS'))
+    fireEvent.change(screen.getByLabelText('What should GROS change?'), {
+      target: { value: 'Make the headline warmer' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest a rewrite' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText('Email copy')).toHaveValue(
+        'Feel at home in your routine'
+      )
+    )
+    expect(saved.edits.copy).toBeUndefined()
+    expect(JSON.parse(m.fetch.mock.calls.at(-1)![1].body)).toEqual({
+      op: 'suggest-copy',
+      input: {
+        id,
+        revision: 1,
+        position: 0,
+        instruction: 'Make the headline warmer'
+      }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save copy' }))
+    expect(await screen.findByText('Draft saved')).toBeVisible()
+    expect(saved.edits.copy).toEqual([
+      { position: 0, text: 'Feel at home in your routine' }
+    ])
+  })
   it('opens over Competitors, starts the exact selected design and never navigates to chat', async () => {
     render(<UseReferenceDesign id={id} href="/inspiration/use" />)
     expect(m.fetch).not.toHaveBeenCalled()

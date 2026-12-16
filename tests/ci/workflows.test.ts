@@ -307,6 +307,9 @@ describe('CI workflows', () => {
   it('keeps the scheduled-jobs workflow opt-in and at most twice an hour', () => {
     const text = read('scheduled-jobs.yml')
     expect(text).toContain("if: vars.SCHEDULED_JOBS_ENABLED == 'true'")
+    expect(text).toContain(
+      "call '/api/internal/campaign-delivery' delivery.json 170 || exit 1"
+    )
     expect(text).toContain("--proto '=https'")
     const crons = [...text.matchAll(/- cron: '([^']+)'/g)].map((m) => m[1]!)
     expect(crons).toEqual(['3,33 * * * *'])
@@ -480,7 +483,7 @@ describe('CI workflows', () => {
   })
   it('tries each scheduled call once more after 2 minutes and says the app’s error (CI-005)', () => {
     const scheduled = [
-      ['scheduled-jobs.yml', 30],
+      ['scheduled-jobs.yml', 35],
       ['onboarding-readers.yml', 10],
       ['inbox-tagging.yml', 6],
       ['inbox-screenshots.yml', 30],
@@ -572,6 +575,7 @@ describe('CI workflows', () => {
       const flaky = runWith([
         '500 {"error":"Job run failed"}',
         '200 {"live":false,"failed":0}',
+        '200 {"checked":2,"automation":{"queued":1,"blocked":0}}',
         '200 {"photos":{"checked":3,"failed":0,"mode":"model"}}',
         '200 {"popups":{"decided":1,"promoted":1,"started":0,"skipped":0}}',
         '200 {"processed":1}'
@@ -581,7 +585,11 @@ describe('CI workflows', () => {
         '::warning::The app returned HTTP 500 (Job run failed). Trying again in 2 minutes.'
       )
       expect(flaky.out).toContain('{"live":false,"failed":0}')
-      // POP-FIX-105: the photo checks run right after the sweep.
+      // Delivery recovery runs after the sweep, before slower photo/design work.
+      expect(flaky.out).toContain(
+        '{"checked":2,"automation":{"queued":1,"blocked":0}}'
+      )
+      // POP-FIX-105: the photo checks follow the independent delivery lane.
       expect(flaky.out).toContain('{"checked":3,"failed":0,"mode":"model"}')
       // POP-AUTO-103: the popup optimizer runs after the photo checks.
       expect(flaky.out).toContain(
@@ -601,14 +609,24 @@ describe('CI workflows', () => {
       )
       const fine = runWith([
         '200 {"live":false,"failed":0}',
+        '200 {"checked":2,"automation":{"queued":1,"blocked":0}}',
         '200 {"photos":{"state":"skipped","reason":"no_vision_model"}}',
         '200 {"popups":{"decided":0,"promoted":0,"started":0,"skipped":0}}',
         '200 {"processed":0}'
       ])
       expect(fine).toMatchObject({ code: 0, slept: '' })
+      const deliveryDown = runWith([
+        '200 {"live":false,"failed":0}',
+        '500 {"error":"Delivery unavailable"}',
+        '503 {"error":"Delivery unavailable"}'
+      ])
+      expect(deliveryDown.code).toBe(1)
+      expect(deliveryDown.slept).toBe('120')
+      expect(deliveryDown.out).toContain('on both tries.')
       // Photo checks that fail twice are a warning; the run goes on.
       const photosDown = runWith([
         '200 {"live":false,"failed":0}',
+        '200 {"checked":2,"automation":{"queued":1,"blocked":0}}',
         '500 {"error":"x"}',
         '500 {"error":"x"}',
         '200 {"popups":{}}',
@@ -621,6 +639,7 @@ describe('CI workflows', () => {
       // The optimizer failing twice is a warning too.
       const optimizerDown = runWith([
         '200 {"live":false,"failed":0}',
+        '200 {"checked":2,"automation":{"queued":1,"blocked":0}}',
         '200 {"photos":{}}',
         '500 {"error":"x"}',
         '500 {"error":"x"}',

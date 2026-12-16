@@ -6,9 +6,11 @@ import {
   startReferenceCampaign,
   getReferenceCampaign,
   saveReferenceCampaign,
+  suggestReferenceCampaignCopy,
   scheduleReferenceCampaign,
   retryReferenceCampaign,
-  downloadReferenceCampaign
+  downloadReferenceCampaign,
+  pullBackReferenceCampaign
 } from '@/features/email-replica/campaign-actions'
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -23,7 +25,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Sign in to continue.' }, { status: 401 })
   const parsed = z
     .object({
-      op: z.enum(['start', 'read', 'save', 'schedule', 'retry', 'download']),
+      op: z.enum([
+        'start',
+        'read',
+        'save',
+        'suggest-copy',
+        'schedule',
+        'retry',
+        'download',
+        'pullback'
+      ]),
       input: z.unknown()
     })
     .strict()
@@ -38,9 +49,11 @@ export async function POST(request: NextRequest) {
     start: startReferenceCampaign,
     read: getReferenceCampaign,
     save: saveReferenceCampaign,
+    'suggest-copy': suggestReferenceCampaignCopy,
     schedule: scheduleReferenceCampaign,
     retry: retryReferenceCampaign,
-    download: downloadReferenceCampaign
+    download: downloadReferenceCampaign,
+    pullback: pullBackReferenceCampaign
   }[op](input)
   return NextResponse.json(result, { headers: { 'cache-control': 'no-store' } })
 }

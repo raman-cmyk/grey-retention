@@ -1,15 +1,20 @@
 'use server'
+import { setupReference } from '@/features/campaign-workspace/setup-reference'
 import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
+import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
+import { runAi } from '@/features/ai/run'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
 import {
+  campaignCopyPosition,
+  campaignCopyText,
   campaignEditSchema,
   campaignIsActive,
   canRetryCampaignGeneration,
@@ -24,6 +29,15 @@ import {
 } from './campaign-store'
 import { runReferenceCampaign } from './campaign-worker'
 import { campaignDownloadName, editedCampaign } from './campaign-content'
+import {
+  referenceCopyInstructions,
+  referenceCopyOutput,
+  referenceCopyPromptVersion
+} from './copy-prompt'
+import {
+  campaignCopyFields,
+  campaignSectionLocations
+} from './campaign-sections'
 import { campaignAudiences, checkCampaignContent } from './campaign-checks'
 import {
   campaignHtmlPreview,
@@ -106,13 +120,16 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     sign(row.image_path, !!row.checkpoint.figmaJob),
     sign(row.phone_path, !!row.checkpoint.figmaJob)
   ])
+  const setup = setupReference(row.checkpoint)
   const edits: CampaignEdits = row.edits ?? {
     subject: row.draft?.subject ?? '',
     preview: row.draft?.preview ?? '',
     links: (row.draft?.links ?? []).map((url) => ({ from: url, to: url })),
-    date: '',
-    time: '10:00',
-    audience: audiences.length === 1 ? audiences[0]!.id : ''
+    date: setup?.date ?? '',
+    time: setup?.time ?? '10:00',
+    audience:
+      setup?.audience.id ?? (audiences.length === 1 ? audiences[0]!.id : ''),
+    ...(setup?.occurrence ? { occurrence: setup.occurrence } : {})
   }
   const preview: { html?: string; linkContexts?: CampaignLinkContexts } = {}
   if (row.draft) {
@@ -155,9 +172,21 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     phone,
     audiences,
     ready: !!row.draft,
+    sectionLocations: row.draft ? campaignSectionLocations(row.draft.html) : [],
+    copyFields:
+      row.draft && row.state === 'ready'
+        ? campaignCopyFields(row.draft.html)
+        : [],
     sendAt: row.send_at,
     schedulingEnabled: draftCreationEnabled(),
     canRetryGeneration: canRetryCampaignGeneration(row),
+    canPullBack:
+      row.state === 'scheduled' ||
+      (row.state === 'unknown' &&
+        (row.checkpoint.pullbackStarted === true ||
+          (row.checkpoint.scheduleStarted !== true &&
+            (row.checkpoint.delivery as { state?: string } | undefined)
+              ?.state === 'drafted'))),
     // PHOTO-TAG-001: what the phone check still noticed after the correction.
     notes: Array.isArray(row.checkpoint.limitations)
       ? (row.checkpoint.limitations as unknown[])
@@ -325,6 +354,74 @@ export async function saveReferenceCampaign(input: unknown) {
     return failure(e)
   }
 }
+
+export async function suggestReferenceCampaignCopy(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const { id, revision, position, instruction } = z
+      .strictObject({
+        id: z.uuid(),
+        revision: z.number().int().positive(),
+        position: campaignCopyPosition,
+        instruction: z.string().trim().min(1).max(400)
+      })
+      .parse(input)
+    const row = await ownReferenceCampaign(
+      db,
+      context.tenantId,
+      context.userId,
+      id
+    )
+    if (!row.draft || row.state !== 'ready' || row.revision !== revision)
+      throw new Error(
+        'The draft changed. Reopen it before requesting a rewrite.'
+      )
+    const field = campaignCopyFields(row.draft.html)[position]
+    if (!field) throw new Error('Choose a line from this draft.')
+    const service = createServiceClient()
+    if (!service)
+      throw new Error('GROS is unavailable. You can edit the line directly.')
+    const current =
+      row.edits?.copy?.find((edit) => edit.position === position)?.text ??
+      field.text
+    const result = await runAi(
+      {
+        tenantId: context.tenantId,
+        purpose: 'copy',
+        callerKey: `reference-copy:${id}`,
+        budgetGroup: { kind: 'reference-email', id },
+        request: {
+          prompt: {
+            key: 'reference-copy-rewrite',
+            version: referenceCopyPromptVersion
+          },
+          system: referenceCopyInstructions,
+          user: JSON.stringify({ kind: field.kind, current, instruction }),
+          maxOutputTokens: 256,
+          temperature: 0.4,
+          responseKind: 'json',
+          schema: referenceCopyOutput
+        }
+      },
+      { ledger: new SupabaseBudgetLedger(service), timeoutMs: 20000 }
+    )
+    if (!result.ok && result.code === 'cap_reached')
+      throw new Error(
+        'This workspace has reached its AI allowance. You can edit the line directly.'
+      )
+    const suggestion = z
+      .strictObject({ text: campaignCopyText })
+      .safeParse(result.ok ? result.content : null)
+    if (!suggestion.success)
+      throw new Error(
+        'GROS could not produce a rewrite. You can edit the line directly.'
+      )
+    return { suggestion: suggestion.data.text }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
 export async function scheduleReferenceCampaign(input: unknown) {
   try {
     const { context, db } = await session()
@@ -401,6 +498,36 @@ export async function retryReferenceCampaign(input: unknown) {
     if (r.error)
       throw new Error('This campaign needs a status check before retrying.')
     kick(x.id)
+    return { campaign: await view(db, context.tenantId, context.userId, x.id) }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
+/** An owner intent; editing remains locked until a worker reads back DRAFT. */
+export async function pullBackReferenceCampaign(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const x = z
+      .object({
+        id: z.uuid(),
+        revision: z.number().int().positive(),
+        confirmed: z.literal(true)
+      })
+      .strict()
+      .parse(input)
+    const r = await campaignRpc(db)('queue_reference_pullback', {
+      t: context.tenantId,
+      campaign: x.id,
+      expected: x.revision,
+      confirmed: true
+    })
+    if (r.error)
+      throw new Error(
+        'This campaign changed or cannot be pulled back. Reopen it before trying again.'
+      )
+    kick(x.id)
+    revalidatePath('/plan')
     return { campaign: await view(db, context.tenantId, context.userId, x.id) }
   } catch (e) {
     return failure(e)

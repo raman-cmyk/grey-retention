@@ -387,6 +387,12 @@ Approved owner requirement: support a popup without a teaser and account for the
 
 - 10 Dec 2026 (approved, GROS-AI-COST-001, in review): orchestrate independent reporting, runtime accounting, design-efficiency and QA work. Include every metered AI call and background job without double counting; distinguish token-derived costs, unknown billing estimates and unclassified historical records. Investigate high design costs and reduce avoidable AI work while preserving quality. Provider invoice accuracy requires reconciliation and is not inferred from budget reservations. Local implementation and focused checks are complete; hosted full-suite/database/browser checks and release verification remain pending. See [BUILD_LEDGER.md](BUILD_LEDGER.md) for evidence and limits.
 
+### 15 December 2026 — Campaigns attachment
+
+- Approved: build the attached campaign calendar, sequence, single-message and adapted-reference workflows, including durable backend behavior and quality checks (CAMP-SETUP-001). Implementation and release evidence belong in its handoff; a design screen is not proof of live delivery.
+- Owner approved pushing and completing the remaining backend. PR #838 is published; CAMP-LIFECYCLE-001 adds checked scheduling, provider-confirmed pullback and manual/autopilot/pause controls. Full release verification and independent SMS consent/delivery remain tracked in its handoff. Do not label a planned SMS as delivered.
+- CAMP-LIFECYCLE-001 follow-up: atomic canonical SMS drafts, owner copy editing and read-only sender readiness are implemented for review. SMS send eligibility, country-specific quiet hours and delivery remain gated on the first-release country decision; no automatic SMS sending has been enabled. Add the new authenticated setup/mode browser journey to release evidence.
+
 ### GROS-FIGMA-001 — Backend proof recovery
 
 - Continue the original Claude Code/Figma MCP proof. Workspace reset removed the earlier local branch, so restore from the implementation recorded in the conversation and retain a durable checkpoint.
@@ -407,3 +413,7 @@ Approved owner requirement: support a popup without a teaser and account for the
 - 2026-12-16 owner correction, GROS-FIGMA-004: the generated six-section remix does not resemble the selected reference and is rejected. Reference requests must clone the complete original composition with brand substitutions. Build an explicit exact-clone prompt; require original visual evidence; preserve every section, order, spacing, proportions and distinctive layout. Do not silently substitute a generic template.
 
 - 2026-12-16 explicitly approved GROS-FIGMA-005: publish to the public GROS repository, deploy, then clone the same selected reference for the connected test brand and show the actual design in GROS. Existing $20 Figma subscription ceiling remains; no added seat/subscription purchase.
+
+- Campaigns follow-up approved by the owner. SMS uses the sender countries available in each brand's own Klaviyo account. GROS prepares the draft and the brand reviews consent and quiet hours in Klaviyo before scheduling. See [CAMP-LIFECYCLE-001](handoffs/CAMP-LIFECYCLE-001.md) for release checks.
+
+- Campaigns product pass approved. Implement the Calendar, List, campaign previews, New paths, opportunity finder, sequence and message handoffs, reference design selection and email section editing from the attachment. Review evidence and remaining provider boundaries are in [CAMP-UX-001](handoffs/CAMP-UX-001.md).

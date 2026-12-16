@@ -72,6 +72,12 @@ export async function requestNativeDesign(
     copy?: { headline: string[]; body: string[]; button: string[] }
     productIds?: string[]
     blocks?: unknown[]
+    campaignSetup?: {
+      brief: string
+      goal: string
+      productIds: string[]
+      offerCode: string | null
+    }
   }
 ) {
   const job = await queueFigmaDesign(db, consumer, async () => {
@@ -208,24 +214,40 @@ export async function requestNativeDesign(
           }
         ]
       }
+    const setup = input.campaignSetup
+    if (setup && store.sample)
+      throw new Error('Reconnect the real catalog before building this setup.')
+    const sendAt = input.sendAt ?? new Date().toISOString()
     const offers = await offersAt(
       new SupabaseOfferSource(db),
       consumer.tenantId,
-      input.sendAt ?? new Date().toISOString()
+      setup && Date.parse(sendAt) < Date.now()
+        ? new Date().toISOString()
+        : sendAt
     )
-    const offer = input.offerCode
+    const offerCode = setup ? setup.offerCode : input.offerCode
+    const offer = offerCode
       ? offers.codes.find(
-          (c) => c.code.toLowerCase() === input.offerCode!.toLowerCase()
+          (c) =>
+            c.code.toLowerCase() === offerCode.toLowerCase() &&
+            c.percent <= offers.maxDiscountPercent
         )
       : null
-    if (input.offerCode && !offer)
+    if (offerCode && !offer)
       throw new Error('The campaign offer is no longer valid.')
+    const productIds = setup?.productIds ?? input.productIds
     const candidates = store.products.filter(
       (p) =>
         p.featurable &&
-        (!input.productIds || input.productIds.includes(p.id)) &&
-        !/package protection|shipping protection|gift card/i.test(p.title)
+        (!productIds || productIds.includes(p.id)) &&
+        (setup
+          ? !!p.url && !!p.image
+          : !/package protection|shipping protection|gift card/i.test(p.title))
     )
+    if (setup?.productIds.some((id) => !candidates.some((p) => p.id === id)))
+      throw new Error(
+        'A selected product is no longer available. Rebuild the setup with current products.'
+      )
     const chosen = original ? candidates : candidates.slice(0, 2)
     if (!chosen.length)
       throw new Error('A real catalog product is needed for this email design.')
@@ -253,7 +275,9 @@ export async function requestNativeDesign(
     }
     const rules = {
       offer: offer ? { code: offer.code, percent: offer.percent } : null,
-      maxDiscountPercent: offers.maxDiscountPercent
+      maxDiscountPercent: setup
+        ? (offer?.percent ?? 0)
+        : offers.maxDiscountPercent
     }
     let document = input.blocks
       ? blocksDocument(input.blocks, store.brand)
@@ -285,7 +309,10 @@ export async function requestNativeDesign(
             exactPromptVersion: exactCloneAgent.version,
             exactInputs: {
               rules: { ...rules, allowedProductIds: chosen.map((p) => p.id) },
-              copy: input.blocks ?? input.copy ?? null
+              copy: setup
+                ? { ownerBrief: setup.brief, messageGoal: setup.goal }
+                : (input.blocks ?? input.copy ?? null),
+              ...(setup ? { selectedProductIds: setup.productIds } : {})
             }
           }
         : {}),
@@ -341,10 +368,7 @@ export async function requestNativeDesign(
         },
         products,
         words,
-        rules: {
-          offer: offer ? { code: offer.code, percent: offer.percent } : null,
-          maxDiscountPercent: offers.maxDiscountPercent
-        }
+        rules
       }
     }
   })

@@ -35,8 +35,9 @@ jobs:
     runs-on: ubuntu-latest
     # Two tries, 2 minutes apart, for each call (CI-005): the sweep (90 s),
     # the photo checks (130 s) and the campaign jobs (290 s) take up to about
-    # 23 minutes when every call is tried twice.
-    timeout-minutes: 30
+    # 23 minutes before the separate delivery lane; allow up to 35 minutes
+    # when every lane needs both tries.
+    timeout-minutes: 35
     steps:
       - name: Run queued jobs
         env:
@@ -82,6 +83,11 @@ jobs:
           if [ "$failed" != "0" ]; then
             echo "::warning::$failed workspace visit(s) stopped on an error; their jobs stay queued. See the Vercel function logs."
           fi
+
+          # Campaign delivery has its own bounded lane so model generation
+          # cannot starve checked schedules, pullbacks or mode reconciliation.
+          call '/api/internal/campaign-delivery' delivery.json 170 || exit 1
+          jq -c '.' delivery.json
 
           # POP-FIX-105: one-time brand photo checks (no words, badges or
           # watermarks in popup photos), up to 100 s each run. A failure here
