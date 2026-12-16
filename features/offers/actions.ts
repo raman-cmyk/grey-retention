@@ -30,7 +30,11 @@ async function editorSession() {
   return { context, db: db as unknown as Rpc } as const
 }
 
-const refresh = () => revalidatePath('/settings')
+const refresh = () => {
+  revalidatePath('/settings')
+  // The Campaigns autopilot rules show the max discount too (AUD-AUTO-001).
+  revalidatePath('/plan')
+}
 
 /** "Save max discount" in Settings. */
 export async function saveMaxDiscount(

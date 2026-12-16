@@ -1,6 +1,6 @@
 'use client'
 import { audienceContext } from '@/features/audiences/campaign-intent'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CampaignReplyContext } from './reply-context'
 import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
@@ -65,9 +65,12 @@ export function CampaignScreen({
   data,
   chat,
   initial,
-  audienceProblem
+  audienceProblem,
+  autopilot
 }: {
   audienceProblem?: string
+  /** "Run my emails", its rules and Pause (AUD-AUTO-001), from the page. */
+  autopilot?: ReactNode
   data: CampaignPageData
   chat: AskView | null
   initial: Opening | null
@@ -149,6 +152,7 @@ export function CampaignScreen({
   return (
     <AppPage current="plan" title="Campaigns" hideHeading>
       <div className="campaign-workspace">
+        {autopilot}
         <section className="campaign-sequences" aria-label="Launch a sequence">
           <div className="campaign-section-heading">
             <div>

@@ -25,7 +25,11 @@ const reads = vi.hoisted(() => ({
   corrections: vi.fn(),
   sendTimes: vi.fn(),
   offerPercents: vi.fn(),
-  design: vi.fn()
+  design: vi.fn(),
+  autopilot: vi.fn()
+}))
+vi.mock('@/features/autopilot/read', () => ({
+  readAutopilot: reads.autopilot
 }))
 vi.mock('@/features/brand-data/design-store', () => ({
   readDesignPreferences: reads.design
@@ -191,6 +195,36 @@ const parts = (over = {}) => ({
     keyDate('2026-12-05', 'Winter sale', '2026-11-28')
   ],
   ...over
+})
+
+// AUD-AUTO-001: the owner's autopilot rules shape every plan.
+describe('strategyFrom: the owner’s autopilot rules', () => {
+  it('follows the store’s rhythm and plans no no-email days without rules', () => {
+    const own = strategyFrom(parts(), start, now)!
+    expect(own.plan.blackouts).toEqual([])
+  })
+
+  it('uses the owner’s emails per week and no-email days in the 15 days', () => {
+    const own = strategyFrom(
+      parts({
+        // Sundays (0), and one date inside and one outside the window.
+        rules: {
+          sendsPerWeek: 2,
+          weekdays: [0],
+          dates: ['2026-11-20', '2026-12-25']
+        }
+      }),
+      start,
+      now
+    )!
+    expect(own.plan.sendsPerWeek).toBe(2)
+    // 16 Nov 2026 is a Monday: Sundays 22 and 29 Nov, plus 20 Nov.
+    expect(own.plan.blackouts).toEqual([
+      '2026-11-20',
+      '2026-11-22',
+      '2026-11-29'
+    ])
+  })
 })
 
 describe('strategyFrom (ONB-057a)', () => {
@@ -569,6 +603,14 @@ describe('onboardedStrategyData (ONB-057a)', () => {
     reads.corrections.mockResolvedValue([])
     reads.sendTimes.mockResolvedValue(null)
     reads.offerPercents.mockResolvedValue(new Map())
+    reads.autopilot.mockResolvedValue({
+      enabled: false,
+      paused: false,
+      sendsPerWeek: null,
+      weekdays: [],
+      dates: [],
+      revision: 0
+    })
     reads.design.mockResolvedValue({
       prefs: { style: 'auto', photos: 'auto', textEmails: 'auto' },
       saved: false
