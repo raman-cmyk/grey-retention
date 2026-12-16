@@ -70,7 +70,8 @@ describe('campaign modal model recovery', () => {
                 audience: ''
               },
               reference: { title: 'Selected design', html: null, image: null },
-              image: null,
+              figmaUrl: 'https://www.figma.com/design/synthetic?node-id=1-2',
+              image: 'https://example.test/actual-native.png',
               phone: null,
               audiences: [],
               ready: false,
@@ -90,6 +91,11 @@ describe('campaign modal model recovery', () => {
     expect(
       screen.getByRole('list', { name: 'Design gate failures' })
     ).toHaveTextContent('G2 · s13: Balm does not belong in Sun care.')
+    expect(screen.getByRole('link', { name: 'Open in Figma' })).toHaveAttribute(
+      'href',
+      'https://www.figma.com/design/synthetic?node-id=1-2'
+    )
+    expect(screen.getByRole('button', { name: 'Phone preview' })).toBeDisabled()
     expect(operations.map((o) => o.op)).toEqual(['read'])
     fireEvent.click(retry)
     await waitFor(() =>

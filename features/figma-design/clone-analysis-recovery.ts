@@ -8,25 +8,48 @@ import {
   measuredReferenceAnalyst
 } from './clone-reference-analysis'
 /** Recover a recorded successful provider answer after local validation/checkpoint failure; never repeat its paid call. */
-export async function recoverMeasuredAnalysis(
+export async function recordedMeasuredAnalysis(
   db: SupabaseClient<Database>,
   job: FigmaJob,
   section: MeasuredReferenceSection,
-  callerKey: string
+  callerKey: string,
+  includeLegacy = true,
+  definition = measuredReferenceAnalyst
 ) {
   const legacy = 'clone:' + job.id + ':analyse:' + section.id
   const r = await db
     .from('agent_runs')
     .select('output')
     .eq('tenant_id', job.tenant_id)
-    .eq('agent', measuredReferenceAnalyst.name)
-    .eq('version', measuredReferenceAnalyst.version)
+    .eq('agent', definition.name)
+    .eq('version', definition.version)
     .eq('provider', 'gemini')
     .eq('verdict', 'ok')
-    .in('caller_key', [...new Set([callerKey, legacy])])
+    .in('caller_key', [
+      ...new Set(includeLegacy ? [callerKey, legacy] : [callerKey])
+    ])
     .order('created_at', { ascending: false })
     .limit(2)
   if (r.error) throw Error('clone_recorded_analysis_unavailable')
   if (r.data?.length !== 1) return null
-  return bindMeasuredAnalysis(r.data[0].output, section).analysis
+  return measuredReferenceAnalyst.output.parse(r.data[0].output)
+}
+
+export async function recoverMeasuredAnalysis(
+  db: SupabaseClient<Database>,
+  job: FigmaJob,
+  section: MeasuredReferenceSection,
+  callerKey: string,
+  definition = measuredReferenceAnalyst,
+  scopeIds?: string[]
+) {
+  const raw = await recordedMeasuredAnalysis(
+    db,
+    job,
+    section,
+    callerKey,
+    !callerKey.includes(':repair:') && !scopeIds,
+    definition
+  )
+  return raw ? bindMeasuredAnalysis(raw, section, scopeIds).analysis : null
 }

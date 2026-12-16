@@ -1,4 +1,3 @@
-import { recoverMeasuredAnalysis } from './clone-analysis-recovery'
 import 'server-only'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -15,12 +14,15 @@ import { workerBrandContext } from './prepare'
 import { figmaTable, figmaJobSchema } from './jobs'
 import {
   measuredReferenceAnalyst,
+  measuredReferenceBatchAnalyst,
   validateMeasuredAnalysis,
-  bindMeasuredAnalysis
+  bindMeasuredAnalysis,
+  type MeasuredAnalysisInput
 } from './clone-reference-analysis'
 import { measuredReferenceAnalysisSchema } from './clone-reference-analysis-schema'
 import { CloneStageStore, readCloneRuntime } from './clone-stage-store'
 import {
+  latestSectionAnalysis,
   storedMeasurementsSchema,
   hydrated,
   latestCloneMeasurements
@@ -29,8 +31,27 @@ import {
   clonePlanningCommands,
   runClonePlanning
 } from './clone-planning-runtime'
+import {
+  recoverMeasuredAnalysis,
+  recordedMeasuredAnalysis
+} from './clone-analysis-recovery'
+import {
+  nativeCloneEvidenceCommand,
+  recordNativeCloneEvidence
+} from './clone-native-evidence'
 
+import {
+  cloneAnalysisScopes,
+  mergeCloneAnalyses
+} from './clone-analysis-batches'
 const command = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('assemble-analysis'),
+    job: z.uuid(),
+    lease: z.uuid(),
+    sectionId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)
+  }),
+  nativeCloneEvidenceCommand,
   ...clonePlanningCommands,
   z.strictObject({
     action: z.literal('measure'),
@@ -43,7 +64,9 @@ const command = z.discriminatedUnion('action', [
     action: z.literal('analyse'),
     job: z.uuid(),
     lease: z.uuid(),
-    sectionId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)
+    sectionId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+    repairRound: z.int().min(0).max(3).default(0),
+    batch: z.int().min(0).max(60).optional()
   }),
   z.strictObject({
     action: z.literal('read'),
@@ -81,6 +104,8 @@ export async function runCloneRuntime(
   const input = command.parse(raw),
     job = await leasedJob(db, input.job, input.lease),
     store = new CloneStageStore(db, job)
+  if (input.action === 'native-result')
+    return recordNativeCloneEvidence(db, job, store, input)
   if (
     input.action === 'map' ||
     input.action === 'fonts' ||
@@ -114,36 +139,116 @@ export async function runCloneRuntime(
     !aiAvailability('plan', { ...process.env, AI_V2_PROVIDER: 'gemini' }).live
   )
     throw Error('clone_gemini_runtime_unavailable')
-  const { data, suffix } = await latestCloneMeasurements(store),
+  const { data, suffix, revision } = await latestCloneMeasurements(store),
     sections = await hydrated(job, data),
     index = sections.findIndex((s) => s.id === input.sectionId)
   if (index < 0) throw Error('clone_unknown_section')
-  const section = sections[index],
-    memory = new SupabaseMemoryStore(db),
+  const section = sections[index]
+  if (input.action === 'assemble-analysis') {
+    const scopes = cloneAnalysisScopes(section)
+    const batches = await Promise.all(
+      scopes.map((_, i) =>
+        latestSectionAnalysis(store, section.id, suffix + ':batch:' + i)
+      )
+    )
+    const merged = mergeCloneAnalyses(section, batches)
+    const answer = await store.run(
+      'analyse:' + section.id + suffix + ':batched',
+      { measurement: section.measurement, batches },
+      measuredReferenceAnalysisSchema,
+      async () => merged.analysis
+    )
+    return { output: validateMeasuredAnalysis(answer, section) }
+  }
+  const scopeIds =
+    input.batch === undefined
+      ? undefined
+      : cloneAnalysisScopes(section)[input.batch]
+  if (input.batch !== undefined && !scopeIds)
+    throw Error('clone_analysis_unknown_batch')
+  const definition = scopeIds
+    ? measuredReferenceBatchAnalyst
+    : measuredReferenceAnalyst
+  const memory = new SupabaseMemoryStore(db),
     ledger = new SupabaseBudgetLedger(db),
-    edit = await memory.promptEdit(measuredReferenceAnalyst.name),
-    callerKey = 'clone:' + job.id + ':analyse:' + section.id + suffix
-  const answer = await store.run(
-    'analyse:' + section.id + suffix,
-    {
-      version: measuredReferenceAnalyst.version,
+    edit = await memory.promptEdit(definition.name),
+    baseKey =
+      'analyse:' +
+      section.id +
+      suffix +
+      (scopeIds ? ':batch:' + input.batch : ''),
+    stageKey =
+      baseKey + (input.repairRound ? ':repair:' + input.repairRound : ''),
+    callerKey = 'clone:' + job.id + ':' + stageKey,
+    baseInput = {
+      version: definition.version,
       measurement: section.measurement,
       promptEdit: edit
-    },
+    }
+  let correction: MeasuredAnalysisInput['correction']
+  if (input.repairRound) {
+    const previousKey =
+      'clone:' +
+      job.id +
+      ':' +
+      baseKey +
+      (input.repairRound > 1 ? ':repair:' + (input.repairRound - 1) : '')
+    const previous = await recordedMeasuredAnalysis(
+      db,
+      job,
+      section,
+      previousKey,
+      false,
+      definition
+    )
+    if (!previous) throw Error('clone_semantic_repair_requires_known_answer')
+    let problems: string[]
+    try {
+      problems = bindMeasuredAnalysis(previous, section, scopeIds).reasons
+    } catch (error) {
+      problems = [
+        error instanceof Error ? error.message : 'clone_analysis_invalid'
+      ]
+    }
+    if (!problems.length)
+      throw Error('clone_semantic_repair_requires_failed_analysis')
+    correction = { previous, problems }
+  }
+  const stageInput = { ...baseInput, ...(correction ? { correction } : {}) }
+  const answer = await store.run(
+    stageKey,
+    stageInput,
     measuredReferenceAnalysisSchema,
     async () => {
+      for (let n = correction ? -1 : revision - 1; n >= 0; n--) {
+        const previous = await store.matching(
+          'analyse:' +
+            section.id +
+            (n ? ':' + n : '') +
+            (scopeIds ? ':batch:' + input.batch : ''),
+          stageInput,
+          measuredReferenceAnalysisSchema
+        )
+        if (previous)
+          return validateMeasuredAnalysis(previous, section, scopeIds).analysis
+      }
       const result = await runAgent(
         {
-          ...measuredReferenceAnalyst,
+          ...definition,
           maxOutputTokens: Math.min(
             48000,
-            Math.max(6000, section.measurement.elements.length * 230)
+            Math.max(
+              6000,
+              (scopeIds?.length ?? section.measurement.elements.length) * 230
+            )
           )
         },
         {
           section_index: section.index,
           section_box: section.box,
           measurement: section.measurement,
+          ...(scopeIds ? { focusIds: scopeIds } : {}),
+          ...(correction ? { correction } : {}),
           images: [
             section,
             ...[sections[index - 1], sections[index + 1]].filter(Boolean)
@@ -160,9 +265,7 @@ export async function runCloneRuntime(
             rulesFor: (i) => memory.rulesFor(i),
             brandBook: (id) => memory.brandBook(id),
             promptEdit: async (key) =>
-              key === measuredReferenceAnalyst.name
-                ? edit
-                : memory.promptEdit(key)
+              key === definition.name ? edit : memory.promptEdit(key)
           },
           log: new SupabaseRunLog(db),
           ai: (call) =>
@@ -182,9 +285,23 @@ export async function runCloneRuntime(
       if (!result.ok) throw Error('clone_analyst_unresolved:' + result.code)
       if (result.provider !== 'gemini')
         throw Error('clone_analyst_requires_gemini')
-      return bindMeasuredAnalysis(result.output, section).analysis
+      return bindMeasuredAnalysis(result.output, section, scopeIds).analysis
     },
-    () => recoverMeasuredAnalysis(db, job, section, callerKey)
+    () =>
+      recoverMeasuredAnalysis(db, job, section, callerKey, definition, scopeIds)
   )
-  return { output: validateMeasuredAnalysis(answer, section) }
+  if (
+    input.repairRound &&
+    !(await store.matching(baseKey, baseInput, measuredReferenceAnalysisSchema))
+  ) {
+    // A strictly validated corrective answer completes the original pending analysis; its own paid call has a separate receipt.
+    await store.run(
+      baseKey,
+      baseInput,
+      measuredReferenceAnalysisSchema,
+      async () => answer,
+      async () => answer
+    )
+  }
+  return { output: validateMeasuredAnalysis(answer, section, scopeIds) }
 }

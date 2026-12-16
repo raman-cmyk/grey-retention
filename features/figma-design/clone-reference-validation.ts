@@ -10,7 +10,8 @@ const sameBox = (
 /** Semantic labels come from vision; redundant geometry and OCR strings are always rebound to code evidence. */
 export function bindMeasuredAnalysis(
   raw: unknown,
-  section: MeasuredReferenceSection
+  section: MeasuredReferenceSection,
+  scopeIds?: string[]
 ) {
   const analysis = measuredReferenceAnalysisSchema.parse(raw)
   for (const e of analysis.elements) {
@@ -38,22 +39,26 @@ export function bindMeasuredAnalysis(
       slot.bbox = source.bbox
       slot.rotation_deg = source.rotation_deg
     }
-  return validateMeasuredAnalysis(analysis, section)
+  return validateMeasuredAnalysis(analysis, section, scopeIds)
 }
 /** Models label measurements; they cannot certify a made-up path, box, run or rotation. */
 export function validateMeasuredAnalysis(
   raw: unknown,
-  section: MeasuredReferenceSection
+  section: MeasuredReferenceSection,
+  scopeIds?: string[]
 ) {
   const analysis = measuredReferenceAnalysisSchema.parse(raw),
     measurement = section.measurement
   if (analysis.section_index !== section.index)
     throw Error('clone_analyst_wrong_section')
-  const ids = new Set(measurement.elements.map((e) => e.id))
+  const ids = new Set(measurement.elements.map((e) => e.id)),
+    expectedIds = scopeIds ? new Set(scopeIds) : ids
+  if ([...expectedIds].some((id) => !ids.has(id)))
+    throw Error('clone_analysis_unknown_scope')
   if (
-    analysis.elements.length !== ids.size ||
-    new Set(analysis.elements.map((e) => e.id)).size !== ids.size ||
-    analysis.elements.some((e) => !ids.has(e.id))
+    analysis.elements.length !== expectedIds.size ||
+    new Set(analysis.elements.map((e) => e.id)).size !== expectedIds.size ||
+    analysis.elements.some((e) => !expectedIds.has(e.id))
   )
     throw Error('clone_analyst_element_coverage')
   const path = (id: string | null, gradient = false) => {

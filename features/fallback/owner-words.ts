@@ -20,6 +20,7 @@ export const teamNames = {
   'popup-photo-ranker': 'The popup photo chooser',
   'reference-email-replicator': 'The reference email builder',
   'figma-exact-reference-clone': 'Rebuilding the reference in Figma',
+  'figma-clone-measured-batch-analyst': 'Reading a measured reference section',
   'figma-clone-reference-analyst': 'Reading the reference design',
   'figma-clone-measured-figma-designer':
     'GROS could not finish this native Figma section. Its saved progress remains available.',

@@ -15,8 +15,11 @@ import { workspaceSchema } from './workspace'
 import { brandVisualAssets } from './visual-assets'
 import type { FigmaJob } from './jobs'
 import { CloneStageStore, readCloneRuntime } from './clone-stage-store'
-import { hydrated, latestCloneMeasurements } from './clone-runtime-source'
-import { measuredReferenceAnalysisSchema } from './clone-reference-analysis-schema'
+import {
+  hydrated,
+  latestCloneMeasurements,
+  latestSectionAnalysis
+} from './clone-runtime-source'
 import { canonicalCloneElements } from './clone-canonical'
 import { measuredMappingSchema, measuredCopySchema } from './clone-plan-schema'
 import {
@@ -43,6 +46,7 @@ import { validateNativeSectionPlan } from './clone-native-build'
 import { measuredCloneBackdrop } from './clone-backdrop'
 import { cloneAssetMetadata } from './clone-asset-metadata'
 import { flagMeasuredClone } from './clone-flag'
+import { validateMeasuredAnalysis } from './clone-reference-validation'
 const inspectedAssetsSchema = z.array(
   z.object({
     image: z.object({ mediaType: z.literal('image/jpeg'), base64: z.string() }),
@@ -124,13 +128,13 @@ export async function runClonePlanning(
   const { data: measured, suffix } = await latestCloneMeasurements(store),
     sections = await hydrated(job, measured),
     analyses = await Promise.all(
-      sections.map((s) =>
-        store.read('analyse:' + s.id + suffix, measuredReferenceAnalysisSchema)
-      )
+      sections.map((s) => latestSectionAnalysis(store, s.id, suffix))
     ),
-    elements = sections.flatMap((s, i) =>
-      canonicalCloneElements(s, analyses[i])
-    ),
+    elements = sections.flatMap((s, i) => {
+      if (validateMeasuredAnalysis(analyses[i], s).status !== 'analysed')
+        throw Error('clone_reference_needs_remeasurement:' + s.id)
+      return canonicalCloneElements(s, analyses[i])
+    }),
     backdrops = await Promise.all(
       sections.map((s) => measuredCloneBackdrop(s.png))
     ),
@@ -447,6 +451,7 @@ export async function runClonePlanning(
       mapping,
       allowedLinks,
       analysis: analyses[section.index],
+      assetMetadata: common.assetMetadata,
       backgroundReference: backdrops[section.index]
     }
   }

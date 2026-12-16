@@ -1,6 +1,9 @@
 import 'server-only'
 import { measuredFigmaDesigner } from '@/features/figma-design/clone-designer-agent'
-import { measuredReferenceAnalyst } from '@/features/figma-design/clone-reference-analysis'
+import {
+  measuredReferenceAnalyst,
+  measuredReferenceBatchAnalyst
+} from '@/features/figma-design/clone-reference-analysis'
 import {
   measuredSlotMapper,
   measuredCopyFitter
@@ -309,6 +312,12 @@ const entries: AgentEntry[] = [
     d(cloneReferenceAnalyst),
     'Figma reference analyst',
     'Labels code-measured reference elements and records every distinctive detail.',
+    'Building an email'
+  ),
+  from(
+    d(measuredReferenceBatchAnalyst),
+    'Measured reference batch analyst',
+    'Labels bounded disjoint source measurements and preserves full-section coverage.',
     'Building an email'
   ),
   from(

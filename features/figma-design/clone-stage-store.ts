@@ -83,6 +83,27 @@ export class CloneStageStore {
     if (r.error) throw Error('clone_stage_read_unavailable')
     return r.data ? schema.parse(r.data.output) : null
   }
+  /** A new measurement revision may reuse only a completed stage with byte-identical inputs. */
+  async matching<T>(
+    key: string,
+    input: unknown,
+    schema: z.ZodType<T>
+  ): Promise<T | null> {
+    const r = await (this.db as unknown as SupabaseClient<StageDatabase>)
+      .from('figma_clone_stages')
+      .select('state,input_digest,output')
+      .eq('job_id', this.job.id)
+      .eq('stage_key', key)
+      .maybeSingle()
+    if (r.error) throw Error('clone_stage_read_unavailable')
+    if (
+      !r.data ||
+      r.data.state !== 'complete' ||
+      r.data.input_digest !== imageDigest(Buffer.from(JSON.stringify(input)))
+    )
+      return null
+    return schema.parse(r.data.output)
+  }
   async optional<T>(key: string, schema: z.ZodType<T>): Promise<T | null> {
     const r = await (this.db as unknown as SupabaseClient<StageDatabase>)
       .from('figma_clone_stages')

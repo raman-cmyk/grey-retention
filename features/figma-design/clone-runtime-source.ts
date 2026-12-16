@@ -9,6 +9,7 @@ import {
 } from './clone-measure-reference'
 import type { FigmaJob } from './jobs'
 import type { CloneStageStore } from './clone-stage-store'
+import { measuredReferenceAnalysisSchema } from './clone-reference-analysis-schema'
 export const storedMeasurementsSchema = z.object({
   sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
   sections: z
@@ -78,4 +79,25 @@ export async function hydrated(
   if (!verified.geometryCertified)
     throw Error('clone_source_requires_canonical_refresh')
   return sections
+}
+
+export async function latestSectionAnalysis(
+  store: CloneStageStore,
+  sectionId: string,
+  suffix: string
+) {
+  const key = 'analyse:' + sectionId + suffix
+  const batched = await store.optional(
+    key + ':batched',
+    measuredReferenceAnalysisSchema
+  )
+  if (batched) return batched
+  for (let n = 3; n >= 1; n--) {
+    const repaired = await store.optional(
+      key + ':repair:' + n,
+      measuredReferenceAnalysisSchema
+    )
+    if (repaired) return repaired
+  }
+  return store.read(key, measuredReferenceAnalysisSchema)
 }

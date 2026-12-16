@@ -13,5 +13,8 @@ export function syncAssets(input: {
 }): Promise<{
   fileKey: string
   failures: { url: string; reason: string }[]
-  images: Record<string, { nodeId: string; imageHash: string }>
+  images: Record<
+    string,
+    { nodeId: string; imageHash: string; sourceDigest?: string }
+  >
 }>
