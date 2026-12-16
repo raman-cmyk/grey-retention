@@ -1,4 +1,6 @@
 import 'server-only'
+import { assertReferenceScreenshot } from './clone-images'
+import { enforceCurrentClonePlan } from './clone-v2-source'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -49,6 +51,13 @@ export async function acceptAgentPlan(
   const source = z
     .object({ source: blueprintSchema })
     .parse(job.request.swap).source
+  const original = z
+    .object({ base64: z.string().min(1).max(2000000) })
+    .parse(job.request.referenceImage)
+  await assertReferenceScreenshot(
+    Buffer.from(original.base64, 'base64'),
+    source
+  )
   const { artworks, ...blueprint } = z
     .record(z.string(), z.unknown())
     .parse(input.document)
@@ -57,6 +66,13 @@ export async function acceptAgentPlan(
   const layers = checkArtworks(document, artworks, allowed)
   assertExactLayout(source, document, allowed)
   const planned = { ...document, artworks: layers }
+  await enforceCurrentClonePlan(db, {
+    tenantId: job.tenant_id,
+    original: Buffer.from(original.base64, 'base64'),
+    document: planned,
+    archive,
+    rules: (job.request.exactInputs as { rules?: unknown } | undefined)?.rules
+  })
   const claimed = await figmaRpc(db)('accept_figma_agent_plan', {
     job: job.id,
     expected_request: job.request as Json,

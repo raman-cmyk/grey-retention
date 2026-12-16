@@ -1,0 +1,66 @@
+# Staged reference clone engine
+
+The replacement owner handoff is [clone-pipeline.md](clone-pipeline.md). It requires seven sequential phases behind `clone_v2`. The owner subsequently instructed continuation with the existing skincare fixture pulled from GROS; the missing gift screenshot does not block implementation. [Phase 1 report](clone-phase-1-report.md) preserves the historical baseline, and [Phase 2 report](clone-phase-2-report.md) records the new raster measurements and Analyst adapter. The earlier foundations below are retained library work; they do not certify later phases or switch the production planner/worker.
+
+GROS-FIGMA-010 implements the owner's staged-design specification. This is an implementation and rollout record, not a claim that automatic production generation has passed visual acceptance.
+
+## Implemented
+
+- Code slices the actual source and native render without stretching away height differences. Header and footer regions participate in coverage. Local-window masked SSIM, full comparison images and difference heatmaps provide a reproducible baseline.
+- Separate registered prompts cover reference analysis, brand slot mapping, copy fitting, scene planning, artwork critique, section building, section review, whole-email review and targeted repair. Prompt history and the existing `runAgent` adapter apply. Brand book injection belongs to mapping and copy, rather than the structural analyst/builder.
+- The internal planner has strict output types, owned-asset checks, complete element coverage, actual-font measurement receipts, measured-box validation, independent native-image review and bounded repair routing. Unknown external calls remain paused; successful stages replay from checkpoints. At most three independent stages run concurrently. Repair does not change passing sections or locked reference geometry.
+- Native artwork supports paths, gradient fills, per-corner radii, styled text runs and image masks. Existing native panel export flattens unsupported email-client graphics from the saved Figma layers; ordinary coded content and delivery tags remain live.
+- Product compositing uses generated backdrops plus real immutable cutout pixels, with source digests, visible-area checks and masked SSIM from the final composition. Opaque packshots and hidden or clipped products are rejected.
+- Offline English OCR uses pinned worker-only Tesseract and language packages. Phase 2 adds word boxes, ink colours, cap-height estimates, multi-pass/targeted OCR, region grouping, stroke/filled-contour tracing and linear-gradient sampling. Raw components remain recoverable through group membership. Font-ink-to-native-frame binding and independently verified complete element coverage remain required.
+- A persistent container runner polls the existing leased GROS Figma queue, retains private OAuth/receipts on a volume and exposes local health. It does not requeue unknown outcomes or change spend limits.
+
+## Source-capture defect found by the real baseline
+
+The saved test source image is 600 × 5415. Its old blueprint and native draft total only 5250 px. The measurement implementation silently capped outer header/footer regions at 400 px. The missing 165 px agrees with a 565 px footer being reduced to 400 px. No automatic adjustment of the private campaign or speculative database geometry was made.
+
+Measurement now preserves outer regions up to 2000 px and rejects larger unsectioned regions explicitly. The measurement engine version is bumped so canonical captures can be refreshed. Planner intake, connected-agent intake and new native completion reject an inconsistent screenshot/blueprint pair before it can be called a verified result. Existing completed drafts are preserved as historical evidence.
+
+## Rollout still required
+
+The staged planner/reviewer is a tested internal engine with typed worker ports; the existing production button has not been silently switched to it. Complete the canonical capture refresh, full element/contour detection and native-font geometry binding, connect generation/review/targeted native repair to the persistent worker, and preserve feasible live headlines/prices/buttons during hybrid email export. Then run the owner's real-email test set. The supplied gift-reference case and nine additional real references are acceptance cases, not synthetic tests that may be reported as real proof.
+
+Before enabling staged readiness, bind each quality report to the actual source, planned document and native render digests under the live tenant/job lease. Neither an elapsed repair budget, a model's `PASS`, a masked blank panel nor a standalone transport proof may mark a campaign ready. Any unresolved section remains visibly flagged with its defects. No new budget ceiling, provider purchase, seat or sending authority is introduced.
+
+## Container preparation
+
+The owner confirmed there is no existing host and requested this container setup. Deploy it to a Linux Docker host once one is available; no host or hosting subscription has been provisioned. The build excludes local credentials, OAuth, proof artifacts, private source images and dependency folders.
+
+```sh
+# Run at the repository root. Supply FIGMA_WORKER_SECRET securely in this shell.
+docker compose -f workers/figma-proof/compose.yaml build
+docker compose -f workers/figma-proof/compose.yaml run --rm -it --entrypoint sh figma-worker
+```
+
+Inside that one-time operator container, authorize the persistent profile with the real Claude Code CLI:
+
+```sh
+export CLAUDE_CONFIG_DIR="$FIGMA_PROOF_STATE_DIR/claude"
+workers/figma-proof/node_modules/.bin/claude mcp add --transport http --scope user figma https://mcp.figma.com/mcp
+workers/figma-proof/node_modules/.bin/claude mcp login --no-browser figma
+```
+
+Use the intended official Figma account. Open the printed consent URL on the operator's device and paste the redirected URL back into that terminal if requested. OAuth and refresh credentials stay in the persistent volume, not the image or repository. This initial authorization is separate from ChatGPT's connected Figma account; routine designs use MCP without browser automation. No Claude creative model prompt or subscription login is required by the deterministic transport.
+
+After leaving the operator shell:
+
+```sh
+docker compose -f workers/figma-proof/compose.yaml up -d
+docker compose -f workers/figma-proof/compose.yaml ps
+```
+
+Health means the runner is connected and available; it is not a declaration that a campaign passed visual review. Back up the persistent volume securely. Never clear intent files or requeue an unknown write without reconciling its saved provider receipt.
+
+## Unbilled baseline command
+
+Private image files and blueprint stay outside the public checkout:
+
+```sh
+node --import ./scripts/ts-register.mjs scripts/clone-baseline.mjs /private/source.json /private/reference.png /private/native.png /private/report
+```
+
+The command saves diagnostic comparisons and a report. An unmasked baseline is never labelled a visual-quality pass. It makes no model call, purchase, account mutation or email send.

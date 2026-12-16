@@ -36,6 +36,8 @@ export const maxEmailWidth = 800
 export const maxBlueprintSections = 40
 /** Rows inside columns inside rows: deeper layouts are not kept. */
 export const maxNesting = 4
+/** Long logo/navigation and footer regions must be preserved, never silently truncated. */
+export const maxOuterSpacing = 2000
 
 /** What a part of the email is for, marked by code from where it sits and how it looks. */
 export const partRoles = [
@@ -317,8 +319,8 @@ export const blueprintSchema = z
     bottom: offset,
     /** The page's own space above and below the email (outside it). */
     margin: z.strictObject({
-      top: z.number().finite().min(0).max(400),
-      bottom: z.number().finite().min(0).max(400)
+      top: z.number().finite().min(0).max(maxOuterSpacing),
+      bottom: z.number().finite().min(0).max(maxOuterSpacing)
     })
   })
   .superRefine((bp, ctx) => {

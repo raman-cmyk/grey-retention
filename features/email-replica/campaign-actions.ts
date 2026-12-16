@@ -1,5 +1,10 @@
 'use server'
 import { setupReference } from '@/features/campaign-workspace/setup-reference'
+import { figmaTable } from '@/features/figma-design/jobs'
+import {
+  cloneGateReportSchema,
+  type CloneGateReport
+} from '@/features/figma-design/clone-gate-report'
 import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
@@ -121,6 +126,25 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     sign(row.phone_path, !!row.checkpoint.figmaJob)
   ])
   const setup = setupReference(row.checkpoint)
+  let clonePlanGates: CloneGateReport = []
+  if (
+    ['failed', 'unknown'].includes(row.state) &&
+    typeof row.checkpoint.figmaJob === 'string'
+  ) {
+    const gates = await figmaTable(source)
+      .select('request')
+      .eq('id', row.checkpoint.figmaJob)
+      .eq('tenant_id', tenant)
+      .eq('actor_id', actor)
+      .eq('consumer_kind', 'reference_campaign')
+      .eq('consumer_id', row.id)
+      .eq('consumer_revision', row.revision)
+      .maybeSingle()
+    if (!gates.error)
+      clonePlanGates =
+        cloneGateReportSchema.safeParse(gates.data?.request.clonePlanGates)
+          .data ?? []
+  }
   const edits: CampaignEdits = row.edits ?? {
     subject: row.draft?.subject ?? '',
     preview: row.draft?.preview ?? '',
@@ -161,6 +185,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     state: row.state,
     progress: row.progress,
     error: row.error,
+    ...(clonePlanGates.length ? { clonePlanGates } : {}),
     timezone: row.timezone,
     edits,
     reference: {

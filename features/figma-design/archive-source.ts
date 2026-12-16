@@ -92,7 +92,7 @@ export async function readBrandArchive(
     const r = await db
       .from('products')
       .select(
-        'id,title,image_url,url,price_minor,currency,featurable,retired_at'
+        'id,title,image_url,url,price_minor,compare_at_minor,currency,featurable,retired_at'
       )
       .eq('tenant_id', tenant)
       .order('id')

@@ -26,7 +26,7 @@ import { blueprintFrom } from './measure'
  * PICK-006 (.3): the brand's design tokens in the swap (button, picture and
  * card corners, the button's look) and in Scratch's layouts (spaces, type).
  */
-export const ENGINE_VERSION = '2026-11-27.3'
+export const ENGINE_VERSION = '2026-12-16.1'
 
 /** A web address written in words, blanked letter for letter (its length stays). */
 /**

@@ -422,6 +422,14 @@ Approved owner requirement: support a popup without a teaser and account for the
 
 - Campaigns product pass approved. Implement the Calendar, List, campaign previews, New paths, opportunity finder, sequence and message handoffs, reference design selection and email section editing from the attachment. Review evidence and remaining provider boundaries are in [CAMP-UX-001](handoffs/CAMP-UX-001.md).
 
+- 2026-12-16 owner approved the supplied staged reference-clone specification as GROS's internal design-engine direction: code measurements, separate reference/brand/copy/art/build/review stages, actual native-render review and at most three targeted repair rounds. Do not equate this decision with a verified automatic production rollout.
+- 2026-12-16 owner confirmed there is no existing persistent Figma worker host and requested a container setup. Prepare persistent OAuth/receipt storage and queue polling; no additional hosting subscription or spending-limit increase is authorized. Implementation and acceptance state: [FIGMA_CLONE_ENGINE.md](FIGMA_CLONE_ENGINE.md).
+- 2026-12-16 owner supplied the replacement [clone pipeline handoff](clone-pipeline.md) and instructed implementation. Follow its seven phases in order, beginning with the baseline harness and plan gates behind `clone_v2`; category-map approval and real fixture evidence are required before advancing.
+- 2026-12-16 owner approved the proposed fixture-brand category map in chat. The exact tenant/product membership and approval receipt stay in the private run configuration; approval does not enable `clone_v2` or certify a fixture result.
+- 2026-12-16 owner instructed continuation using the existing skincare fixture pulled directly from GROS. Do not wait for the missing gift screenshot. Continue measurement/analysis and subsequent implementation with the existing real fixture; keep acceptance evidence explicit.
+
 ### 16 December 2026 — Direct design reuse
 
 Approved: selected designs can become drafts immediately. Make changes opens the real GROS conversation. Default audience is the real Engaged 90 Days segment; products and title are prefilled, products searchable and deduplicated. No What or Offer selector in design reuse. Implemented under CAMP-UX-003; local campaign and prompt checks passed, release verification pending.
+
+- 2026-12-16 owner directed continuation through the full staged pipeline using the Gemini setup already in GROS, and an actual skincare steal test returning its saved Figma result in GROS. Do not stop at a local measurement checkpoint or request a duplicate provider key. Existing spend limits and uncertain past reservations stay intact.

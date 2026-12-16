@@ -1,5 +1,8 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import sharp from 'sharp'
+import { referenceRegions } from './clone-images'
+import { imageDigest } from './clone-quality'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 vi.mock('server-only', () => ({}))
@@ -73,20 +76,113 @@ function db(saved = true) {
   }
   return {
     client: {
-      from: () => q,
+      from: (table: string) => {
+        if (table === 'figma_design_jobs') return q
+        const rows =
+          table === 'brand_offers'
+            ? [{ max_discount_percent: 20, revision: 1 }]
+            : []
+        const facts = {
+          select: () => facts,
+          eq: () => facts,
+          order: () => facts,
+          range: async () => ({ data: rows, error: null }),
+          then: (resolve: (value: unknown) => unknown) =>
+            Promise.resolve({ data: rows, error: null }).then(resolve)
+        }
+        return facts
+      },
       rpc: vi.fn()
     } as unknown as SupabaseClient<Database>,
     update,
     filters
   }
 }
-beforeEach(() => {
+afterEach(() => vi.unstubAllEnvs())
+beforeEach(async () => {
   vi.clearAllMocks()
+  ;(job.request.referenceImage as { base64: string }).base64 = (
+    await sharp({
+      create: {
+        width: 600,
+        height: referenceRegions(source).height,
+        channels: 3,
+        background: '#ffffff'
+      }
+    })
+      .jpeg()
+      .toBuffer()
+  ).toString('base64')
   m.plan.mockResolvedValue(source)
   m.access.mockResolvedValue({})
   m.visuals.mockResolvedValue([])
 })
 describe('durable exact plan before MCP writes', () => {
+  it.each([false, true])(
+    'clone_v2 blocks a rejected plan before dispatch, cached=%s',
+    async (cached) => {
+      const changed = structuredClone(job)
+      ;(changed.request.archive as { knowledge: unknown }).knowledge = {
+        catalog: []
+      }
+      if (cached) changed.request.document = source
+      const hash = imageDigest(
+        Buffer.from(
+          (changed.request.referenceImage as { base64: string }).base64,
+          'base64'
+        )
+      )
+      vi.stubEnv('CLONE_V2', 'true')
+      vi.stubEnv(
+        'CLONE_V2_CONFIG_JSON',
+        JSON.stringify({
+          [id]: {
+            enabled: true,
+            categories: { tenantId: id, categories: [], approval: null },
+            references: {
+              [hash]: {
+                referenceDigest: hash,
+                complete: true,
+                sections: referenceRegions(source).regions.map((r) => ({
+                  sectionId: r.sectionId,
+                  category: null,
+                  offerRequired: false
+                })),
+                productRepeatLimits: {},
+                imageRepeatLimits: {}
+              }
+            }
+          }
+        })
+      )
+      const d = db()
+      await expect(planClaimedExactJob(d.client, changed)).rejects.toThrow('G2')
+      const saved = d.update.mock.calls.at(-1)?.[0] as {
+        request: Record<string, unknown>
+      }
+      expect(saved.request.clonePlanGates).toEqual(
+        expect.arrayContaining([expect.objectContaining({ gate: 'G2' })])
+      )
+      expect(saved.request.cloneRejectedDocument).toMatchObject(source)
+      if (!cached) expect(saved.request.document).toBeUndefined()
+      expect(m.plan).toHaveBeenCalledTimes(cached ? 0 : 1)
+      expect(d.filters).toContainEqual(['tenant_id', id])
+      expect(d.filters).toContainEqual(['lease_token', id])
+    }
+  )
+  it('stops a shortened source map before any creative call, including a cached plan', async () => {
+    const changed = structuredClone(job)
+    const reference = (changed.request.swap as { source: typeof source }).source
+    reference.sections[0].height += 165
+    for (const cached of [false, true]) {
+      if (cached) changed.request.document = source
+      await expect(planClaimedExactJob(db().client, changed)).rejects.toThrow(
+        'verified source pair'
+      )
+    }
+    expect(m.plan).not.toHaveBeenCalled()
+    expect(m.ai).not.toHaveBeenCalled()
+  })
   it('does not execute an older generic reference job', async () => {
     await expect(
       planClaimedExactJob(db().client, {

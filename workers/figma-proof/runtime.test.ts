@@ -1,18 +1,38 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { options } from './preflight.mjs'
+import { options, discover } from './preflight.mjs'
 import { invoke } from './run-stage.mjs'
 describe('zero-inference Claude Code command boundary', () => {
+  it('refreshes a stale negative connection cache once without a model call', async () => {
+    const reconnectMcpServer = vi.fn(async () => {}),
+      close = vi.fn(),
+      mcpServerStatus = vi
+        .fn()
+        .mockResolvedValueOnce([{ name: 'figma', status: 'needs-auth' }])
+        .mockResolvedValue([
+          { name: 'figma', status: 'connected', tools: [{ name: 'use_figma' }] }
+        ]),
+      queryFn = vi.fn(() => ({ reconnectMcpServer, close, mcpServerStatus }))
+    expect(
+      await discover('/tmp/gros-clone-preflight-test', queryFn)
+    ).toMatchObject({ status: 'connected', tools: ['use_figma'] })
+    expect(reconnectMcpServer).toHaveBeenCalledTimes(1)
+    expect(close).toHaveBeenCalled()
+  })
   it('clears provider and hosting secrets rather than inheriting the parent environment', () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'not-a-real-key')
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'not-a-real-secret')
     vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'not-a-real-token')
+    vi.stubEnv('USER', 'fixture-operator')
+    vi.stubEnv('LOGNAME', 'fixture-operator')
     try {
       const env = options('/private/proof').env
       expect(env.ANTHROPIC_API_KEY).toBeUndefined()
       expect(env.SUPABASE_SERVICE_ROLE_KEY).toBeUndefined()
       expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
       expect(env.CLAUDE_CONFIG_DIR).toBe('/private/proof/claude')
+      expect(env.USER).toBe('fixture-operator')
+      expect(env.LOGNAME).toBe('fixture-operator')
     } finally {
       vi.unstubAllEnvs()
     }

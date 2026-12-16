@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import sharp from 'sharp'
+import { referenceRegions } from './clone-images'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 vi.mock('server-only', () => ({}))
@@ -99,11 +101,32 @@ function db(
     filters
   }
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks()
+  row.request.referenceImage.base64 = (
+    await sharp({
+      create: {
+        width: 600,
+        height: referenceRegions(document).height,
+        channels: 3,
+        background: '#ffffff'
+      }
+    })
+      .jpeg()
+      .toBuffer()
+  ).toString('base64')
   m.access.mockResolvedValue({})
 })
 describe('trusted connected-agent plan intake', () => {
+  it('refuses a source-height mismatch before claiming an agent-supplied document', async () => {
+    const changed = structuredClone(row)
+    changed.request.swap.source.sections[0].height += 165
+    const d = db(changed)
+    await expect(
+      acceptAgentPlan(d.client, { job: id, document })
+    ).rejects.toThrow('height_mismatch')
+    expect(d.rpc).not.toHaveBeenCalled()
+  })
   it('validates and saves only under the claimed tenant/lease, without calling a creative provider', async () => {
     const d = db()
     const result = await acceptAgentPlan(d.client, { job: id, document })

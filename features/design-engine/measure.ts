@@ -3,6 +3,7 @@ import {
   maxBlueprintSections,
   maxEmailWidth,
   maxNesting,
+  maxOuterSpacing,
   minEmailWidth,
   parseBlueprint,
   type Blueprint,
@@ -1219,19 +1220,30 @@ function measureEmail(m: Measurement, options: MeasureOptions): MeasureResult {
     prev = Math.max(prev, sb)
   }
   const end = snap(lcaBox ? lcaBox.y + lcaBox.h : prev)
+  const trailing = Math.max(0, end - prev)
+  const outerTop = Math.max(0, top)
+  const outerBottom = Math.max(
+    0,
+    snap(body?.box ? body.box.y + body.box.h : end) - end
+  )
+  if (
+    [trailing, outerTop, outerBottom].some((value) => value > maxOuterSpacing)
+  )
+    return {
+      ok: false,
+      error:
+        'The unsectioned header or footer exceeds the measured-region limit. Split it into sections; no source content was truncated.'
+    }
   const draft: Blueprint = {
     version: BLUEPRINT_VERSION,
     width,
     page,
     body: emailFill,
     sections,
-    bottom: Math.max(0, Math.min(400, end - prev)),
+    bottom: trailing,
     margin: {
-      top: Math.max(0, Math.min(400, top)),
-      bottom: Math.max(
-        0,
-        Math.min(400, snap(body?.box ? body.box.y + body.box.h : end) - end)
-      )
+      top: outerTop,
+      bottom: outerBottom
     }
   }
   const parsed = parseBlueprint(markRoles(draft, options.roles))

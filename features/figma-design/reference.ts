@@ -223,7 +223,7 @@ const createdNodeIds=[],missingAssets=[],fontFallbacks=[],fontMap=new Map(),imag
 const color=hex=>({r:parseInt(hex.slice(1,3),16)/255,g:parseInt(hex.slice(3,5),16)/255,b:parseInt(hex.slice(5,7),16)/255});const paint=hex=>hex?[{type:'SOLID',color:color(hex)}]:[];
 const track=n=>(createdNodeIds.push(n.id),n);
 const collect=items=>{for(const p of items)if(p.type==='row')p.columns.forEach(c=>collect(c.items));else if(p.font){const family=p.font.family.split(',')[0].trim();fontMap.set(family+'|'+p.font.weight,{family,style:p.font.weight>=600?'Bold':'Regular'});}};d.blueprint.sections.forEach(s=>collect(s.items));
-for(const a of d.artworks)for(const l of a.layers)if(l.type==='text'){const family=l.font.family.split(',')[0].trim();fontMap.set(family+'|'+l.font.weight+'|'+l.font.italic,{family,style:l.font.italic?(l.font.weight>=600?'Bold Italic':'Italic'):(l.font.weight>=600?'Bold':'Regular')});}
+for(const a of d.artworks)for(const l of a.layers)if(l.type==='text')for(const f of [l.font,...(l.runs||[]).map(r=>r.font)]){const family=f.family.split(',')[0].trim();fontMap.set(family+'|'+f.weight+'|'+f.italic,{family,style:f.italic?(f.weight>=600?'Bold Italic':'Italic'):(f.weight>=600?'Bold':'Regular')});}
 await figma.loadFontAsync({family:'Inter',style:'Regular'});
 for(const [key,font] of fontMap){try{await figma.loadFontAsync(font);}catch{fontFallbacks.push(font);fontMap.set(key,{family:'Inter',style:'Regular'});}}
 if(d.mode==='campaign')for(const url of d.assetUrls){const id=d.assetNodes?.[url];const n=id?await figma.getNodeByIdAsync(id):null;const fill=n&&'fills' in n&&Array.isArray(n.fills)?n.fills.find(f=>f.type==='IMAGE'&&f.imageHash):null;if(fill)imageMap.set(url,fill.imageHash);else missingAssets.push(url);}

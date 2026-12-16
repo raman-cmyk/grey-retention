@@ -69,6 +69,9 @@ const noJourneyEffect = [
   'vercel.json',
   '.env.example',
   '.gitignore',
+  // The private Figma container build and manual clone-fixture storage do not alter browser journeys.
+  '.dockerignore',
+  'tests/clone-fixtures/.gitignore',
   '.prettierignore',
   '.prettierrc.json',
   '.vercelignore'

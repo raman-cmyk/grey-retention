@@ -17,6 +17,159 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'figma-clone-measured-reference-analyst': guide(
+    'Phase 2, once per measured source region with adjacent image context.',
+    [
+      'Actual full-resolution section and neighbouring crops',
+      'Code OCR words, colour components, image candidates, contours and gradients',
+      'Section box and explicit confidence warnings'
+    ],
+    'Strict target JSON: semantic roles, text runs linked to measured words, scene briefs, edges, connectors, missed elements and distinctive details.',
+    'Uses the exact owner-supplied Analyst base through runAgent, existing prompt edits/history, tenant accounting and run logs. Paths/gradients use measured shape IDs resolved by code. Word coverage, rotation, image ratios and scene product boxes are validated against code evidence. Model-suggested missed boxes stay measured=false and never become geometry. Gemini only; unknown outcomes checkpoint and are not replayed. Brand book and brand copy are not supplied.',
+    'features/figma-design/clone-reference-analysis-prompt.ts',
+    'features/figma-design/clone-reference-analysis.ts',
+    'features/figma-design/clone-reference-analysis-schema.ts',
+    'scripts/clone-measure-reference.mjs',
+    'scripts/clone-analyse-reference.mjs'
+  ),
+  'figma-clone-baseline-section-reviewer': guide(
+    'Phase 1 fixture harness, on actual saved Figma section crops.',
+    [
+      'Reference and native section crops, side-by-side, heatmap',
+      'Code scores, element matches when available, distinctive details, build notes and gaps'
+    ],
+    'Validated handoff JSON with section_index, detail_checklist, defects and verdict.',
+    'Owner-supplied reviewer base, editable through the versioned prompt library. Runs through runAgent with a Gemini-only adapter and the existing budget ledger and run log. Missing measurements stay unverified; failed gates override a model PASS. Private fixture content is injected per call.',
+    'features/figma-design/clone-baseline-prompts.ts',
+    'features/figma-design/clone-baseline-review.ts',
+    'scripts/clone-harness.mjs'
+  ),
+  'figma-clone-baseline-whole-reviewer': guide(
+    'Phase 1 fixture harness, after all section checks pass.',
+    [
+      'Both real full emails at 300px and full width',
+      'Existing section indices'
+    ],
+    'Validated handoff JSON with same_design, verdict and section issues.',
+    'Independent Gemini judgment through runAgent, editable prompt history, budget accounting and run logs. Not called when section checks fail. Critical or major issues cannot accompany PASS.',
+    'features/figma-design/clone-baseline-prompts.ts',
+    'features/figma-design/clone-baseline-review.ts',
+    'scripts/clone-harness.mjs'
+  ),
+  ...Object.fromEntries(
+    [
+      [
+        'figma-clone-reference-analyst',
+        'One call per measured source crop, before brand mapping.',
+        [
+          'Full-resolution reference section',
+          'Code OCR/segmentation boxes',
+          'Adjacent-section context'
+        ],
+        'Semantic roles, paint order, scenes, distinctive details and explicit measurement gaps.'
+      ],
+      [
+        'figma-clone-slot-mapper',
+        'Once the measured section analyses are complete.',
+        [
+          'Complete section analyses',
+          'Inspected owned asset sheets',
+          'Brand book, catalog facts and approved rules'
+        ],
+        'A disposition for every slot, brand colour/font maps, sourced facts and generation requests.'
+      ],
+      [
+        'figma-clone-copy-fitter',
+        'After brand mapping, with at most four actual-font measurement rounds.',
+        [
+          'Fixed text slots and source line counts',
+          'Verified facts, locked copy and brand voice',
+          'Actual measure_text feedback'
+        ],
+        'Fresh brand copy, subject and preview; code alone decides whether text fits.'
+      ],
+      [
+        'figma-clone-scene-planner',
+        'For a reference scene or styled tile without a suitable existing owned image.',
+        [
+          'Reference crop and scene concept',
+          'Real product cutout IDs',
+          'Mapped palette and measured placements'
+        ],
+        'Empty-backdrop prompt and real-product composition plan.'
+      ],
+      [
+        'figma-clone-art-critic',
+        'After actual backdrop generation and immutable product compositing.',
+        [
+          'Reference crop',
+          'Real composed variants',
+          'Code product-integrity receipts'
+        ],
+        'Variant choice only when every visual score is at least four and product integrity passes; otherwise bounded fixes or an explicit flag.'
+      ],
+      [
+        'figma-clone-section-builder',
+        'Once mapping, generated art and actual-font copy fit are verified.',
+        [
+          'One reference section and immutable measured boxes',
+          'Mapped owned assets, colours, fonts and fitted copy',
+          'Actual Blueprint/artworks schema and layer budget'
+        ],
+        'A typed section document and complete element-to-native-layer map.'
+      ]
+    ].map(([key, when, inputs, output]) => [
+      key,
+      guide(
+        when as string,
+        inputs as string[],
+        output as string,
+        'Runs through the staged internal planner and injected runAgent adapter, retaining versioned edits, existing model settings, tenant spend limits and run logs. Stage results checkpoint before dependent work. Started calls without saved answers pause for reconciliation. Missing code measurements, source assets, required layer support or factual content block the clone instead of silently omitting an element. Brand book is supplied to mapping and copy only. Activation requires the native worker stage adapters; the old monolithic planner is not labelled as this engine.',
+        'features/figma-design/clone-generation-agents.ts',
+        'features/figma-design/clone-generation.ts',
+        'features/figma-design/clone-loop.ts'
+      )
+    ])
+  ),
+  'figma-clone-visual-reviewer': guide(
+    'After a staged reference clone is built and exported from Figma, once per section.',
+    [
+      'Original section crop',
+      'Actual native render crop',
+      'Side-by-side and difference heatmap',
+      'Code measurements and distinctive details'
+    ],
+    'A strict section verdict and defects keyed to measured elements.',
+    'Separate versioned reviewer call through runAgent and the existing ledger. Real image digests bind checkpoints to output. Code quality gates override a model PASS when measurements, text fit, coverage or product integrity are missing. A started call with no saved answer requires reconciliation, never an automatic retry. This is an internal engine component; production activation requires the complete stage adapters.',
+    'features/figma-design/clone-review-agents.ts',
+    'features/figma-design/clone-review.ts',
+    'features/figma-design/clone-quality.ts'
+  ),
+  'figma-clone-whole-reviewer': guide(
+    'After native section reviews, before declaring the reference clone ready.',
+    [
+      'Reference and native full-email images',
+      'Small scrolling overviews',
+      'Complete expected section IDs'
+    ],
+    'Same-design decision and remaining whole-email issues.',
+    'Uses an independent runAgent call with editable prompt history and existing spend accounting. Native/source image digests bind the checkpoint. Unknown sections or fake-provider results are rejected; no unresolved critical/major issue can pass.',
+    'features/figma-design/clone-review-agents.ts',
+    'features/figma-design/clone-review.ts'
+  ),
+  'figma-clone-repair-planner': guide(
+    'When native visual review rejects a section, for at most three repair rounds.',
+    [
+      'Failed section defects',
+      'Previous build and stage inputs',
+      'Prior tickets and outcomes'
+    ],
+    'Tickets routed to the responsible stage, affected sections and explicit escalations.',
+    'Uses runAgent, prompt edits and the budget ledger through the caller context. Code validates actual failed section/element/defect IDs, complete defect coverage and non-repeating tickets. Locked geometry and passing sections cannot be changed; unresolved defects remain blocked.',
+    'features/figma-design/clone-review-agents.ts',
+    'features/figma-design/clone-review.ts',
+    'features/figma-design/clone-loop.ts'
+  ),
   'figma-exact-reference-clone': guide(
     'When a Figma reference clone has the original full-length screenshot and a complete measured layout.',
     [
