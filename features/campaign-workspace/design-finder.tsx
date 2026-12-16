@@ -94,6 +94,26 @@ export function DesignFinder({
           </header>
         ) : (
           <div className="campaign-design-gallery-controls">
+            <form
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void search(query)
+              }}
+            >
+              <input
+                aria-label="Search campaign designs"
+                placeholder={
+                  initialQuery ? 'Search any email design' : 'Search any email'
+                }
+                value={query}
+                maxLength={120}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <button type="submit" className="sr-only">
+                Find designs
+              </button>
+            </form>
             <button
               type="button"
               aria-pressed={!query}
@@ -104,25 +124,6 @@ export function DesignFinder({
             >
               Your niche
             </button>
-            <form
-              role="search"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void search(query)
-              }}
-            >
-              <Search size={16} aria-hidden="true" />
-              <input
-                aria-label="Search campaign designs"
-                placeholder="Search designs"
-                value={query}
-                maxLength={120}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <button type="submit" className="sr-only">
-                Find designs
-              </button>
-            </form>
             <Link href="/inspiration">All</Link>
           </div>
         )}

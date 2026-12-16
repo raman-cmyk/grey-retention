@@ -564,8 +564,16 @@
   color: var(--forest);
   font-weight: 600;
 }
+.campaign-design-gallery-controls form {
+  flex: 1;
+  min-width: min(200px, 100%);
+  min-height: 48px;
+  padding: 0 20px;
+}
 .campaign-design-gallery-controls input {
+  width: 100%;
   background: transparent;
+  font-size: 16px;
 }
 .campaign-design-gallery .campaign-reference-tiles {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1230,6 +1238,13 @@
   }
   .campaign-page .sequence-levels {
     grid-template-columns: 1fr;
+  }
+  .sequence-featured-grid,
+  .sequence-info-date {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sequence-featured-grid .campaign-sequence-track {
+    flex-wrap: wrap;
   }
   .campaign-page .sequence-levels button {
     min-height: 120px;
