@@ -11,7 +11,8 @@ import {
   blueprint,
   section,
   text,
-  gridSection
+  gridSection,
+  image
 } from '@/features/design-engine/fixtures'
 import { InMemoryMemoryStore } from '@/features/agents/memory'
 import { InMemoryRunLog, type AiCall } from '@/features/agents/runtime'
@@ -140,6 +141,37 @@ describe('exact reference prompt and fidelity contract', () => {
       'Exact clone blocked: ' + reason.slice(0, 1200)
     )
     expect(ctx.log.entries.at(-1)?.verdict).not.toBe('invalid_output')
+  })
+  it('resolves short owned asset IDs before validating the complete native plan', async () => {
+    const ref = blueprint({
+      sections: [section({ items: [image({ src: null })] })]
+    })
+    const planned = structuredClone(ref)
+    const part = planned.sections[0].items[0]
+    if (part.type !== 'image') throw Error('fixture')
+    part.src = 'asset:0'
+    const result = await planExactClone(
+      { ...input, reference: ref },
+      context({
+        status: 'ready',
+        documentJson: JSON.stringify({ blueprint: planned, artworks: [] }),
+        reason: ''
+      })
+    )
+    expect(result.sections[0].items[0]).toMatchObject({
+      src: input.archive.assets[0].url
+    })
+    part.src = 'asset:foreign'
+    await expect(
+      planExactClone(
+        { ...input, reference: ref },
+        context({
+          status: 'ready',
+          documentJson: JSON.stringify({ blueprint: planned, artworks: [] }),
+          reason: ''
+        })
+      )
+    ).rejects.toThrow('unknown_asset_id')
   })
   it('rejects altered native slots, lost columns and foreign image URLs', () => {
     const row = gridSection(1),
