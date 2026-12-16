@@ -1,4 +1,5 @@
 'use client'
+import { Check, Sparkles } from 'lucide-react'
 import { SmsDraftEditor } from './sms-draft-editor'
 import { SmsReadinessCheck } from './sms-readiness-check'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -38,6 +39,7 @@ export function CampaignSetupPanel({
   references,
   resume,
   seed,
+  onBack,
   onDone
 }: {
   opening: CampaignOpening
@@ -45,6 +47,7 @@ export function CampaignSetupPanel({
   references: Reference[]
   resume?: string
   seed?: Partial<SetupInput>
+  onBack?: () => void
   onDone: () => void
 }) {
   const [options, setOptions] = useState<Options | null>(null)
@@ -242,14 +245,19 @@ export function CampaignSetupPanel({
   if (result)
     return (
       <section
-        className="campaign-setup-body"
+        className="campaign-setup-body campaign-setup-done"
         aria-label="Campaign setup complete"
       >
         {error ? <p role="alert">{error}</p> : null}
+        <span className="campaign-setup-check">
+          <Check size={29} aria-hidden="true" />
+        </span>
         <h3>
-          {result.jobs.length
-            ? `${result.jobs.length} email ${result.jobs.length === 1 ? 'draft' : 'drafts'} queued`
-            : 'Plan saved'}
+          {result.jobs.length + result.plannedSms}{' '}
+          {result.jobs.length + result.plannedSms === 1
+            ? 'message'
+            : 'messages'}{' '}
+          set up
         </h3>
         {result.plannedSms ? (
           <div>
@@ -262,10 +270,7 @@ export function CampaignSetupPanel({
             <SmsReadinessCheck />
           </div>
         ) : null}
-        <p>
-          Open a campaign in the calendar to follow its progress and review it
-          before scheduling.
-        </p>
+        <p>Open the calendar to review your drafts.</p>
         <button className="campaign-button" type="button" onClick={onDone}>
           Open calendar
         </button>
@@ -320,6 +325,336 @@ export function CampaignSetupPanel({
             </button>
           </div>
         </>
+      ) : options && input.mode !== 'sequence' ? (
+        <form
+          className={`campaign-compact-setup ${input.mode === 'steal' ? 'campaign-steal-questions' : ''}`}
+          onSubmit={(event) => {
+            event.preventDefault()
+            void save(true)
+          }}
+        >
+          {input.mode === 'single' && seed?.brief && onBack ? (
+            <div className="campaign-setup-from-chat">
+              <Sparkles size={19} aria-hidden="true" />{' '}
+              <span>
+                GROS filled this in from your chat. Change anything below.
+              </span>
+              <button type="button" onClick={onBack}>
+                Back to chat
+              </button>
+            </div>
+          ) : null}
+          <fieldset disabled={busy}>
+            <div className="campaign-compact-setup-content">
+              {input.mode === 'steal' && selectedDesign?.html ? (
+                <div className="campaign-steal-visual">
+                  <CampaignPreview
+                    title={selectedDesign.subject ?? input.title}
+                    channel="email_design"
+                    html={selectedDesign.html}
+                    text={null}
+                  />
+                  <div>
+                    <span>You picked</span>
+                    {onBack ? (
+                      <button type="button" onClick={onBack}>
+                        Change
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              <div className="campaign-compact-fields">
+                {input.mode === 'steal' ? (
+                  <section
+                    className="campaign-steal-chat"
+                    aria-label="Talk to GROS"
+                  >
+                    <h3>Talk to GROS</h3>
+                    <p>Nice pick. What should this email do?</p>
+                    <div className="campaign-conversation-ideas">
+                      {[
+                        'Show a product',
+                        'Announce a sale',
+                        'Gift ideas',
+                        'Share a story'
+                      ].map((goal) => (
+                        <button
+                          type="button"
+                          key={goal}
+                          aria-pressed={input.brief === goal}
+                          onClick={() => change({ brief: goal })}
+                        >
+                          {goal}
+                        </button>
+                      ))}
+                    </div>
+                    <label>
+                      Offer
+                      <select
+                        value={input.offerCode ?? ''}
+                        onChange={(e) =>
+                          change({ offerCode: e.target.value || null })
+                        }
+                      >
+                        <option value="">No offer</option>
+                        {options.offers.map((o) => (
+                          <option key={o.code} value={o.code}>
+                            {o.percent}% · {o.code}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </section>
+                ) : null}
+                <label className="campaign-compact-row">
+                  <span>What</span>
+                  <textarea
+                    rows={1}
+                    maxLength={300}
+                    required
+                    minLength={2}
+                    aria-label="Tell GROS what this is for"
+                    value={input.brief}
+                    onChange={(e) =>
+                      change({
+                        brief: e.target.value,
+                        title:
+                          e.target.value.trim().slice(0, 120) || 'One message'
+                      })
+                    }
+                    placeholder="Describe your campaign"
+                  />
+                </label>
+                {hasEmail ? (
+                  <label className="campaign-compact-row">
+                    <span>Who</span>
+                    <select
+                      required
+                      value={input.audience}
+                      onChange={(e) => change({ audience: e.target.value })}
+                    >
+                      <option value="">Choose an audience</option>
+                      {options.audiences.map((audience) => (
+                        <option key={audience.id} value={audience.id}>
+                          {audience.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <p className="campaign-compact-row">
+                    Choose an opted-in SMS segment when preparing the draft in
+                    Klaviyo.
+                  </p>
+                )}
+                <div className="campaign-compact-row">
+                  <span>When</span>
+                  <div className="campaign-compact-date">
+                    <input
+                      type="date"
+                      aria-label="Date"
+                      min={today}
+                      required
+                      value={input.date}
+                      onChange={(e) => change({ date: e.target.value })}
+                    />
+                    <input
+                      type="time"
+                      aria-label={`Time · ${options.timezone}`}
+                      required
+                      value={input.time}
+                      onChange={(e) => change({ time: e.target.value })}
+                    />
+                  </div>
+                </div>
+                {ambiguous ? (
+                  <label className="campaign-compact-row">
+                    <span>Clock change</span>
+                    <select
+                      value={input.occurrence ?? ''}
+                      onChange={(e) =>
+                        change({
+                          occurrence: (e.target.value ||
+                            undefined) as SetupInput['occurrence']
+                        })
+                      }
+                    >
+                      <option value="">Choose which time</option>
+                      <option value="earlier">First occurrence</option>
+                      <option value="later">Second occurrence</option>
+                    </select>
+                  </label>
+                ) : null}
+                {input.mode === 'single' ? (
+                  <div className="campaign-compact-row">
+                    <span>How</span>
+                    <div
+                      className="campaign-conversation-ideas"
+                      role="group"
+                      aria-label="Format"
+                    >
+                      {Object.entries(formatLabel).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={input.channel === id}
+                          onClick={() =>
+                            change({ channel: id as SetupInput['channel'] })
+                          }
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {input.mode === 'single' && input.channel === 'email_design' ? (
+                  <div className="campaign-compact-row campaign-compact-design">
+                    <span>Steal</span>
+                    <div>
+                      <div className="campaign-compact-design-tiles">
+                        {references.slice(0, 3).map((ref, index) => (
+                          <button
+                            type="button"
+                            aria-pressed={input.reference === ref.id}
+                            key={ref.id}
+                            onClick={() => change({ reference: ref.id })}
+                          >
+                            <CampaignPreview
+                              title={ref.subject ?? 'Email design'}
+                              html={ref.html ?? null}
+                              text={null}
+                              channel="email_design"
+                            />
+                            {index === 0 && !input.reference ? (
+                              <small>GROS pick</small>
+                            ) : null}
+                            <span>{ref.subject ?? 'Email design'}</span>
+                          </button>
+                        ))}
+                        {selectedDesign &&
+                        !references
+                          .slice(0, 3)
+                          .some((ref) => ref.id === selectedDesign.id) ? (
+                          <button
+                            type="button"
+                            aria-pressed="true"
+                            onClick={() => setBrowsing(true)}
+                          >
+                            <CampaignPreview
+                              title={
+                                selectedDesign.subject ?? 'Selected design'
+                              }
+                              html={selectedDesign.html ?? null}
+                              text={null}
+                              channel="email_design"
+                            />
+                            <span>{selectedDesign.subject}</span>
+                          </button>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        className="campaign-shelf-link"
+                        onClick={() => setBrowsing(true)}
+                      >
+                        Search more designs
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+                <details
+                  className="campaign-compact-extras"
+                  open={hasEmail && !input.productIds.length}
+                >
+                  <summary>
+                    {hasEmail
+                      ? 'Products and campaign details'
+                      : 'Campaign details'}
+                  </summary>
+                  {hasEmail ? (
+                    <fieldset className="campaign-setup-products">
+                      <legend>Products · choose up to 3</legend>
+                      {options.products.map((p) => (
+                        <label key={p.id}>
+                          <input
+                            type="checkbox"
+                            checked={input.productIds.includes(p.id)}
+                            disabled={
+                              !input.productIds.includes(p.id) &&
+                              input.productIds.length >= 3
+                            }
+                            onChange={(e) =>
+                              change({
+                                productIds: e.target.checked
+                                  ? [...input.productIds, p.id]
+                                  : input.productIds.filter((id) => id !== p.id)
+                              })
+                            }
+                          />
+                          {p.title}
+                        </label>
+                      ))}
+                    </fieldset>
+                  ) : null}
+                  <label>
+                    Title
+                    <input
+                      value={input.title}
+                      required
+                      maxLength={120}
+                      onChange={(e) => change({ title: e.target.value })}
+                    />
+                  </label>
+                  {input.mode === 'single' ? (
+                    <label>
+                      Offer
+                      <select
+                        value={input.offerCode ?? ''}
+                        onChange={(e) =>
+                          change({ offerCode: e.target.value || null })
+                        }
+                      >
+                        <option value="">No offer</option>
+                        {options.offers.map((o) => (
+                          <option key={o.code} value={o.code}>
+                            {o.percent}% · {o.code}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="campaign-text-button"
+                    onClick={() => void save(false)}
+                  >
+                    Save draft
+                  </button>
+                </details>
+              </div>
+            </div>
+            <div className="campaign-compact-footer">
+              <span role="status">
+                {saved
+                  ? 'Draft saved'
+                  : input.mode === 'steal'
+                    ? 'Review the choices before GROS makes your version.'
+                    : 'Review your message before creating a draft.'}
+              </span>
+              <button
+                type="submit"
+                className="campaign-button"
+                disabled={
+                  hasEmail && (!input.productIds.length || !input.audience)
+                }
+              >
+                {input.mode === 'steal' ? 'Make my version' : 'Set it up'}
+              </button>
+            </div>
+          </fieldset>
+        </form>
       ) : options ? (
         <form
           onSubmit={(e) => {
@@ -330,94 +665,46 @@ export function CampaignSetupPanel({
           <fieldset disabled={busy}>
             <div className="campaign-setup-fields">
               <label>
-                What are you creating?
+                Sequence
                 <select
                   className="campaign-input"
-                  value={input.mode}
+                  value={input.playbook ?? ''}
                   onChange={(e) =>
                     change({
-                      mode: e.target.value as SetupInput['mode'],
-                      ...(e.target.value === 'steal'
-                        ? { channel: 'email_design' as const }
-                        : {}),
+                      playbook: e.target.value,
+                      title: findPlaybook(e.target.value)?.name ?? input.title,
                       skipped: [],
                       references: {}
                     })
                   }
                 >
-                  <option value="single">One message</option>
-                  <option value="sequence">A sequence</option>
-                  <option value="steal">Adapt an email</option>
+                  {playbooks.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
                 </select>
               </label>
-              {input.mode === 'sequence' ? (
-                <>
-                  <label>
-                    Sequence
-                    <select
-                      className="campaign-input"
-                      value={input.playbook ?? ''}
-                      onChange={(e) =>
-                        change({
-                          playbook: e.target.value,
-                          title:
-                            findPlaybook(e.target.value)?.name ?? input.title,
-                          skipped: [],
-                          references: {}
-                        })
-                      }
-                    >
-                      {playbooks.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Intensity
-                    <select
-                      className="campaign-input"
-                      value={input.intensity}
-                      onChange={(e) =>
-                        change({
-                          intensity: e.target.value as SetupInput['intensity'],
-                          skipped: [],
-                          references: {}
-                        })
-                      }
-                    >
-                      {intensities.map((i) => (
-                        <option key={i.id} value={i.id}>
-                          {i.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </>
-              ) : (
-                <label>
-                  Format
-                  <select
-                    className="campaign-input"
-                    disabled={input.mode === 'steal'}
-                    value={
-                      input.mode === 'steal' ? 'email_design' : input.channel
-                    }
-                    onChange={(e) =>
-                      change({
-                        channel: e.target.value as SetupInput['channel']
-                      })
-                    }
-                  >
-                    {Object.entries(formatLabel).map(([id, label]) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              <label>
+                Intensity
+                <select
+                  className="campaign-input"
+                  value={input.intensity}
+                  onChange={(e) =>
+                    change({
+                      intensity: e.target.value as SetupInput['intensity'],
+                      skipped: [],
+                      references: {}
+                    })
+                  }
+                >
+                  {intensities.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label>
                 Title
                 <input
@@ -429,9 +716,7 @@ export function CampaignSetupPanel({
                 />
               </label>
               <label>
-                {input.mode === 'sequence'
-                  ? (p?.anchor ?? 'Launch date')
-                  : 'Date'}
+                {p?.anchor ?? 'Launch date'}
                 <input
                   className="campaign-input"
                   type="date"
@@ -514,14 +799,10 @@ export function CampaignSetupPanel({
                 Design
                 <select
                   className="campaign-input"
-                  required={input.mode === 'steal'}
                   value={input.reference ?? ''}
                   onChange={(e) =>
                     change({
-                      reference: e.target.value || null,
-                      ...(input.mode === 'steal'
-                        ? { channel: 'email_design' as const }
-                        : {})
+                      reference: e.target.value || null
                     })
                   }
                 >
@@ -562,28 +843,6 @@ export function CampaignSetupPanel({
                       ? 'Change design'
                       : 'Browse designs'}
                 </button>
-              </div>
-            ) : null}
-            {input.mode === 'steal' ? (
-              <div className="campaign-setup-questions">
-                <strong>What should this email do?</strong>
-                <div className="campaign-search-suggestions">
-                  {[
-                    'Show a product',
-                    'Announce a sale',
-                    'Suggest gifts',
-                    'Share tips or a story'
-                  ].map((goal) => (
-                    <button
-                      type="button"
-                      key={goal}
-                      aria-pressed={input.brief === goal}
-                      onClick={() => change({ brief: goal })}
-                    >
-                      {goal}
-                    </button>
-                  ))}
-                </div>
               </div>
             ) : null}
             <label className="campaign-setup-brief">

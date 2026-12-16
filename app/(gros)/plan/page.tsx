@@ -11,6 +11,7 @@ import {
 } from '@/features/campaign-workspace/creation'
 import { askReadModel } from '@/features/gros/read-model'
 import '@/app/styles/campaigns.css'
+import '@/app/styles/campaigns-reference.css'
 
 export const metadata: Metadata = { title: 'Campaigns' }
 export const maxDuration = 120

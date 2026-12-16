@@ -21,3 +21,11 @@ The reference editor validates saved sections and copy before preview, download 
 The previous backend head passed GitHub CI, database and browser jobs. This pass adds authenticated browser coverage for the New menu and Calendar/List, plus focused tests for dated overflow, sent metrics, permitted design sources, added sections, SMS-only setup and exclusion of non-opener follow-ups from broad audiences. Live provider acceptance still uses a designated test workspace.
 
 Local verification passed 882 affected tests and 71 PostgreSQL smoke assertions. A Chromium smoke test opened the rendered `/plan` page in demo mode and exercised Calendar/List, all three New paths, Escape, and the unavailable-chat and library states. The authenticated browser workflow covers the saved workspace separately.
+
+## Campaigns artboard correction
+
+The owner supplied the same 24-screen export with a request to match its presentation point for point. Campaigns uses the artboard's Urbanist font, month toolbar, calendar cells, date-grouped list, recommendation and reference shelves, modal sizes, sequence step order, compact setup questions, status progress and reference section picker. The new CSS and component variants apply through `/plan`.
+
+At a 1440 px viewport, Chromium measured the month heading, calendar position and width, and the first in-month calendar cell at the reference coordinates. The demo build rendered the calendar without the attachment's sample campaigns. The build uses authenticated data for list rows, provider state, recommendations and email previews. Browser smoke covered Calendar/List, New and the sequence step controls. Hosted browser checks cover the saved, authenticated workspace.
+
+A populated local fixture matched the reference card positions and dimensions for a scheduled and a sent campaign. Chromium exercised the campaign previews, progress, cached results and resend guidance. The New dialog measured 800 × 292 px. On a large viewport, the four sequence steps measured 1200 px wide and 720, 720, 920 and 900 px tall respectively, matching the export. The dialogs stayed within the viewport at 1440, 1080 and 375 px widths.

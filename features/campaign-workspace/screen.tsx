@@ -8,17 +8,8 @@ import { CampaignReplyContext } from './reply-context'
 import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import {
-  ArrowRight,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  Sparkles,
-  X
-} from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
 import { AppPage } from '@/components/gros/nav'
-import { Mark } from '@/components/gros/mark'
 import { Conversation } from '@/features/gros/conversation'
 import { ProposalsCard } from '@/features/gros/screen'
 import type { AskView } from '@/features/gros/read-model'
@@ -26,7 +17,6 @@ import { CampaignPreview } from './preview'
 import { campaignIcon, CampaignPlanReviewContext } from './chat-ui'
 import {
   adjacentMonth,
-  campaignStateLabels as states,
   compareCampaigns,
   formatLabel,
   monthDays,
@@ -36,12 +26,13 @@ import type { CampaignPageData } from './data'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
 import type { CampaignDesign } from './design-model'
-import { findPlaybook } from './playbooks'
-import { PlaybookPicker, SequencePlanner } from './sequence-planner'
+import { findPlaybook, touchpointsFor } from './playbooks'
+import { SequencePlanner } from './sequence-planner'
 import type { SetupInput } from './setup-contract'
 import {
   CampaignList,
   CampaignProgress,
+  SentCampaignActions,
   SentCampaignDetails
 } from './campaign-list'
 import {
@@ -53,8 +44,48 @@ import {
 type Mode = Opening['mode']
 const titles: Record<Mode, string> = {
   sequence: 'Launch a campaign sequence',
-  single: 'Pick a campaign'
+  single: 'One message'
 }
+const newOptions = [
+  {
+    kind: 'single',
+    label: 'One message',
+    icon: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="3" />
+        <path d="m4 8 8 6 8-6" />
+      </>
+    )
+  },
+  {
+    kind: 'sequence',
+    label: 'A sequence',
+    icon: (
+      <>
+        <circle cx="5" cy="12" r="2" />
+        <circle cx="12" cy="12" r="2" />
+        <circle cx="19" cy="12" r="2" />
+        <path d="M7 12h3M14 12h3" />
+      </>
+    )
+  },
+  {
+    kind: 'steal',
+    label: 'Steal an email',
+    icon: (
+      <>
+        <rect x="8" y="8" width="12" height="12" rx="3" />
+        <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+      </>
+    )
+  }
+] as const
+const previewSequences = [
+  { id: 'product-drop', label: 'Product drop' },
+  { id: 'restock', label: 'Restock' },
+  { id: 'sale-event', label: 'Sale' },
+  { id: 'win-back', label: 'We miss you' }
+]
 const labelDate = (
   day: string,
   options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
@@ -88,7 +119,6 @@ export function CampaignScreen({
     month: string
     date: string
   } | null>(null)
-  const [filter, setFilter] = useState('all')
   const [selected, setSelected] = useState<CampaignCard | null>(null)
   const [referenceCampaign, setReferenceCampaign] = useState<string | null>(
     null
@@ -102,10 +132,20 @@ export function CampaignScreen({
     else setSelected(c)
   }
   const [chosenDesign, setChosenDesign] = useState<CampaignDesign | null>(null)
+  const isSteal = Boolean(
+    opening?.reference && (!seed || seed.mode === 'steal')
+  )
   const dialog = useRef<HTMLDialogElement>(null)
   const previewDialog = useRef<HTMLDialogElement>(null)
+  const newDialog = useRef<HTMLDialogElement>(null)
   const origin = useRef<HTMLElement | null>(null)
   const newCampaignButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const el = newDialog.current
+    if (!el) return
+    if (newChoices && !el.open) el.showModal()
+    if (!newChoices && el.open) el.close()
+  }, [newChoices])
   useEffect(() => {
     const el = dialog.current
     if (!el) return
@@ -165,19 +205,11 @@ export function CampaignScreen({
     setOpening(null)
     router.replace(base as Route, { scroll: false })
   }
-  const cards = data.cards.filter(
-    (c) => filter === 'all' || c.channel === filter
+  const cards = data.cards
+  const monthCards = cards.filter(
+    (card) => !card.date || card.date.startsWith(data.month)
   )
-  const monthCards = cards.filter((c) => c.date?.startsWith(data.month))
   const day = listDay?.month === data.month ? listDay.date : null
-  const scheduled = monthCards
-    .filter((c) => c.state === 'scheduled')
-    .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
-  const drafts = cards.filter(
-    (c) =>
-      !['scheduled', 'sent'].includes(c.state) &&
-      (!c.date || c.date.startsWith(data.month))
-  )
   const calendar = monthDays(data.month)
   const holidays =
     data.holidays?.dates.filter((d) => d.date.startsWith(data.month)) ?? []
@@ -215,6 +247,7 @@ export function CampaignScreen({
   const sequence =
     opening?.mode === 'sequence' ? (
       <SequencePlanner
+        onClose={close}
         purpose={opening.purpose}
         date={opening.date}
         today={data.today}
@@ -232,146 +265,97 @@ export function CampaignScreen({
       />
     ) : null
   return (
-    <AppPage current="plan" title="Campaigns" hideHeading>
-      <div className="campaign-workspace">
-        {data.error ? (
-          <p role="alert" className="campaign-error">
-            {data.error}
-          </p>
-        ) : null}
-        <section className="campaign-calendar" aria-label="Campaign dates">
-          <div className="campaign-section-heading">
-            <div className="campaign-month-control">
-              <h2 className="type-heading">
-                {labelDate(`${data.month}-01`, {
-                  month: 'long',
-                  year: 'numeric'
-                })}
-              </h2>
-              <Link
-                className="campaign-icon-button"
-                aria-label="Previous month"
-                href={`/plan?month=${adjacentMonth(data.month, -1)}` as Route}
-              >
-                <ChevronLeft size={20} />
-              </Link>
-              <Link
-                className="campaign-icon-button"
-                aria-label="Next month"
-                href={`/plan?month=${adjacentMonth(data.month, 1)}` as Route}
-              >
-                <ChevronRight size={20} />
-              </Link>
-              <Link
-                className="campaign-text-button"
-                href={`/plan?month=${data.today.slice(0, 7)}` as Route}
-              >
-                Today
-              </Link>
-            </div>
-            <div className="campaign-view-actions">
-              <div
-                className="campaign-filters"
-                role="group"
-                aria-label="Campaign view"
-              >
-                <button
-                  type="button"
-                  aria-pressed={!list}
-                  className={!list ? 'active' : ''}
-                  onClick={() => setList(false)}
+    <div className="campaign-page">
+      <AppPage current="plan" title="Campaigns" hideHeading>
+        <div className="campaign-workspace">
+          <section className="campaign-dates" aria-label="Campaign dates">
+            <div className="campaign-toolbar">
+              <div className="campaign-month-control">
+                <h2 className="campaign-month-name">
+                  {labelDate(`${data.month}-01`, { month: 'long' })}
+                </h2>
+                <div className="campaign-month-arrows">
+                  <Link
+                    className="campaign-icon-button"
+                    aria-label="Previous month"
+                    href={
+                      `/plan?month=${adjacentMonth(data.month, -1)}` as Route
+                    }
+                  >
+                    <ChevronLeft size={20} />
+                  </Link>
+                  <Link
+                    className="campaign-icon-button"
+                    aria-label="Next month"
+                    href={
+                      `/plan?month=${adjacentMonth(data.month, 1)}` as Route
+                    }
+                  >
+                    <ChevronRight size={20} />
+                  </Link>
+                </div>
+                <div
+                  className="campaign-view-toggle"
+                  role="group"
+                  aria-label="Campaign view"
                 >
-                  Calendar
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={list}
-                  className={list ? 'active' : ''}
-                  onClick={() => showList()}
-                >
-                  List
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={!list}
+                    onClick={() => setList(false)}
+                  >
+                    Calendar
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={list}
+                    onClick={() => showList()}
+                  >
+                    List
+                  </button>
+                </div>
               </div>
-              <div
-                className="campaign-new-choices"
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && newChoices) {
-                    setNewChoices(false)
-                    newCampaignButton.current?.focus()
-                  }
-                }}
-              >
+              <div className="campaign-toolbar-actions">
+                {data.owner ? <CampaignModeControl /> : null}
                 <button
                   ref={newCampaignButton}
                   type="button"
                   className="campaign-button"
+                  aria-haspopup="dialog"
                   aria-expanded={newChoices}
                   aria-controls="campaign-new-choices"
-                  onClick={() => setNewChoices((visible) => !visible)}
+                  onClick={() => setNewChoices(true)}
                 >
                   <Plus size={18} /> New
                 </button>
-                {newChoices ? (
-                  <div
-                    id="campaign-new-choices"
-                    role="group"
-                    aria-label="New campaign options"
-                  >
-                    <button type="button" onClick={() => startNew('single')}>
-                      One message
-                    </button>
-                    <button type="button" onClick={() => startNew('sequence')}>
-                      A sequence
-                    </button>
-                    <button type="button" onClick={() => startNew('steal')}>
-                      Steal an email
-                    </button>
-                  </div>
-                ) : null}
               </div>
             </div>
-          </div>
-          {data.owner ? <CampaignModeControl /> : null}
-          {list ? (
-            <CampaignList
-              cards={day ? cards : monthCards}
-              day={day}
-              clearDay={() => setListDay(null)}
-              onSelect={(c) => {
-                origin.current = document.activeElement as HTMLElement
-                selectCampaign(c)
-              }}
-            />
-          ) : (
-            <>
-              <div className="campaign-legend">
-                <span>
-                  <i className="scheduled-dot" />
-                  Scheduled
-                </span>
-                <span>
-                  <i className="draft-dot" />
-                  Draft
-                </span>
-                <span>
-                  <i className="holiday-dot" />
-                  Opportunity
-                </span>
-              </div>
+            {list ? (
+              <CampaignList
+                cards={day ? cards : monthCards}
+                holidays={holidays}
+                day={day}
+                clearDay={() => setListDay(null)}
+                onSelect={(c) => {
+                  origin.current = document.activeElement as HTMLElement
+                  selectCampaign(c)
+                }}
+              />
+            ) : (
               <div
-                className="campaign-calendar-scroll"
+                className="campaign-calendar campaign-calendar-scroll"
                 role="region"
                 aria-label="Month calendar"
                 tabIndex={0}
               >
-                <div className="campaign-weekdays">
+                <div className="campaign-calendar-grid">
                   {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(
-                    (d) => (
-                      <span key={d}>{d}</span>
+                    (name) => (
+                      <span className="campaign-weekday" key={name}>
+                        {name}
+                      </span>
                     )
                   )}
-                </div>
-                <div className="campaign-calendar-grid">
                   {calendar.map((day) => {
                     const daily = cards
                       .filter((c) => c.date === day.date)
@@ -380,44 +364,47 @@ export function CampaignScreen({
                     return (
                       <div
                         key={day.date}
-                        className={`campaign-day ${!day.current ? 'other-month' : ''} ${day.date === data.today ? 'is-today' : ''}`}
+                        className={`campaign-day ${!day.current ? 'other-month' : ''} ${day.date === data.today ? 'is-today' : day.date < data.today ? 'is-past' : ''}`}
                       >
-                        <button
-                          type="button"
-                          className="campaign-day-heading"
-                          aria-label={`Plan a campaign for ${labelDate(day.date, { month: 'long', day: 'numeric', year: 'numeric' })}`}
-                          onClick={() => open('single', day.date)}
-                          disabled={day.date < data.today}
-                        >
-                          <span>{Number(day.date.slice(-2))}</span>
-                          <Plus size={14} />
-                        </button>
-                        {dates.map((d) => (
+                        <div className="campaign-day-top">
                           <button
-                            className="campaign-holiday"
-                            key={d.name}
                             type="button"
-                            onClick={() => open('single', d.date)}
-                            disabled={d.date < data.today}
+                            className="campaign-day-heading"
+                            aria-label={`Plan a campaign for ${labelDate(day.date, { month: 'long', day: 'numeric', year: 'numeric' })}`}
+                            onClick={() => open('single', day.date)}
+                            disabled={day.date < data.today}
+                            aria-current={
+                              day.date === data.today ? 'date' : undefined
+                            }
                           >
-                            {d.name}
+                            <span>{Number(day.date.slice(-2))}</span>
                           </button>
-                        ))}
-                        {daily.slice(0, 2).map((c) => {
-                          const Icon = campaignIcon[c.channel]
+                          {dates.length ? (
+                            <button
+                              className="campaign-holiday"
+                              type="button"
+                              onClick={() => open('single', day.date)}
+                              disabled={day.date < data.today}
+                            >
+                              {dates.map((d) => d.name).join(', ')}
+                            </button>
+                          ) : null}
+                        </div>
+                        {daily.slice(0, 2).map((card) => {
+                          const Icon = campaignIcon[card.channel]
                           return (
                             <button
-                              key={c.id}
+                              key={card.id}
                               type="button"
-                              className={`campaign-calendar-event ${c.state === 'scheduled' || c.state === 'sent' ? 'is-scheduled' : ''}`}
+                              className={`campaign-calendar-event state-${card.state}`}
                               onClick={() => {
                                 origin.current =
                                   document.activeElement as HTMLElement
-                                selectCampaign(c)
+                                selectCampaign(card)
                               }}
                             >
-                              <Icon size={14} />
-                              <span>{c.title}</span>
+                              <Icon size={15} aria-hidden="true" />
+                              <span>{card.title}</span>
                             </button>
                           )
                         })}
@@ -435,527 +422,507 @@ export function CampaignScreen({
                   })}
                 </div>
               </div>
-            </>
-          )}
-          <div className="campaign-calendar-footer">
-            <span>
-              {data.timezone}
-              {data.holidays
-                ? ` · ${data.holidays.country}${data.holidays.countrySource === 'guess' ? ' (inferred market)' : ''} holidays`
-                : ' · Holiday calendar unavailable'}
-            </span>
-            <Link href="/holidays" className="campaign-text-button">
-              Manage dates
+            )}
+          </section>
+          <CampaignOpportunitiesPanel owner={data.owner} />
+          <section className="campaign-shelf" aria-label="Launch a sequence">
+            <header>
+              <h2>Launch a sequence</h2>
+              <button
+                className="campaign-shelf-link"
+                type="button"
+                onClick={() => startNew('sequence')}
+              >
+                See all <ArrowRight size={16} />
+              </button>
+            </header>
+            <div className="campaign-sequence-shelf">
+              {previewSequences.map(({ id, label }) => {
+                const playbook = findPlaybook(id)
+                if (!playbook) return null
+                const messages = touchpointsFor(playbook, 'balanced')
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className="campaign-sequence-tile"
+                    onClick={() =>
+                      open('sequence', data.today, undefined, { purpose: id })
+                    }
+                  >
+                    <strong>{label}</strong>
+                    <span
+                      className="campaign-sequence-track"
+                      aria-hidden="true"
+                    >
+                      {messages.map((message, index) => {
+                        const Icon = campaignIcon[message.channel]
+                        return <Icon key={index} size={20} />
+                      })}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+          <DesignFinder
+            shelf
+            autoBrowse
+            onBrowse={() => startNew('steal')}
+            choose={(design) => {
+              setChosenDesign(design)
+              setSeed({
+                mode: 'steal',
+                reference: design.id,
+                channel: 'email_design'
+              })
+              setDirect(data.owner)
+              open('single', data.today, undefined, { reference: design.id })
+            }}
+          />
+          {data.error ? (
+            <p role="alert" className="campaign-error">
+              {data.error}
+            </p>
+          ) : null}
+          {data.owner ? (
+            <SavedCampaignSetups
+              key={setupKey}
+              onResume={(id) => {
+                setResumeSetup(id)
+                setDirect(true)
+                open('single')
+              }}
+            />
+          ) : null}
+          <div>
+            <Link href="/plan/strategy" className="campaign-text-button">
+              Existing strategy <ArrowRight size={16} />
             </Link>
           </div>
-        </section>
-        {data.owner ? (
-          <SavedCampaignSetups
-            key={setupKey}
-            onResume={(id) => {
-              setResumeSetup(id)
-              setDirect(true)
-              open('single')
+        </div>
+        <dialog
+          ref={newDialog}
+          id="campaign-new-choices"
+          aria-labelledby="campaign-new-title"
+          className="campaign-dialog campaign-new-dialog"
+          onCancel={(event) => {
+            event.preventDefault()
+            setNewChoices(false)
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setNewChoices(false)
+          }}
+        >
+          {newChoices ? (
+            <>
+              <header className="campaign-dialog-header">
+                <h2 id="campaign-new-title">New</h2>
+                <button
+                  type="button"
+                  className="campaign-icon-button"
+                  aria-label="Close"
+                  onClick={() => setNewChoices(false)}
+                >
+                  <X size={22} />
+                </button>
+              </header>
+              <div
+                className="campaign-new-grid"
+                role="group"
+                aria-label="New campaign options"
+              >
+                {newOptions.map(({ kind, label, icon }) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => startNew(kind)}
+                  >
+                    <span className="campaign-new-icon">
+                      <svg
+                        aria-hidden="true"
+                        width="24"
+                        height="24"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        {icon}
+                      </svg>
+                    </span>
+                    <strong>{label}</strong>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+        </dialog>
+        {referenceCampaign ? (
+          <ReferenceCampaignModal
+            campaignId={referenceCampaign}
+            appearance="campaigns"
+            onSwap={
+              data.owner
+                ? (edits) => {
+                    setReferenceCampaign(null)
+                    setSeed({
+                      title: edits.subject,
+                      brief: edits.preview || edits.subject,
+                      time: edits.time,
+                      audience: edits.audience
+                    })
+                    setPickReference(true)
+                    setDirect(false)
+                    open('single', edits.date || data.today)
+                  }
+                : undefined
+            }
+            onClose={() => {
+              setReferenceCampaign(null)
+              router.refresh()
             }}
           />
         ) : null}
-        <div className="campaign-section-heading campaign-list-controls">
-          <div className="campaign-filters" aria-label="Campaign format">
-            {(['all', 'email_design', 'email_text', 'sms'] as const).map(
-              (f) => (
-                <button
-                  type="button"
-                  aria-pressed={filter === f}
-                  key={f}
-                  className={filter === f ? 'active' : ''}
-                  onClick={() => setFilter(f)}
-                >
-                  {f === 'all' ? 'All campaigns' : formatLabel[f]}
-                </button>
-              )
-            )}
-          </div>
-          <Link href="/plan/strategy" className="campaign-text-button">
-            Existing strategy <ArrowRight size={16} />
-          </Link>
-        </div>
-        {!list ? (
-          <>
-            <CampaignSection
-              title="Scheduled campaigns"
-              cards={scheduled}
-              empty="No campaigns scheduled yet."
-              onSelect={(c) => {
-                origin.current = document.activeElement as HTMLElement
-                selectCampaign(c)
-              }}
-            />
-            <CampaignSection
-              title="Draft campaigns"
-              cards={drafts}
-              empty="Your next campaign starts with GROS."
-              onSelect={(c) => {
-                origin.current = document.activeElement as HTMLElement
-                selectCampaign(c)
-              }}
-              create={() => open('single', data.today)}
-            />
-            <CampaignSection
-              title="Sent campaigns"
-              cards={monthCards
-                .filter((c) => c.state === 'sent')
-                .sort(compareCampaigns)
-                .reverse()}
-              empty="No sent campaigns for this month."
-              onSelect={(c) => {
-                origin.current = document.activeElement as HTMLElement
-                selectCampaign(c)
-              }}
-            />
-          </>
-        ) : null}
-        <p className="campaign-reading-note">
-          Latest saved work and GROS campaigns. Scheduled status comes from the
-          last Klaviyo sync.
-        </p>
-        <CampaignOpportunitiesPanel owner={data.owner} />
-        <section className="campaign-sequences" aria-label="Launch a sequence">
-          <div className="campaign-section-heading">
-            <h2 className="type-heading">Launch a sequence</h2>
-          </div>
-          <PlaybookPicker
-            onPick={(p) =>
-              open('sequence', data.today, undefined, { purpose: p.id })
-            }
-          />
-        </section>
-        <DesignFinder
-          choose={(design) => {
-            setChosenDesign(design)
-            open('single', data.today, undefined, { reference: design.id })
+        <dialog
+          ref={dialog}
+          className={`campaign-dialog ${pickReference || isSteal ? 'campaign-library-dialog' : opening?.mode === 'sequence' && !direct ? 'campaign-sequence-dialog' : 'campaign-single-dialog'}`}
+          aria-labelledby="campaign-dialog-title"
+          onCancel={(e) => {
+            e.preventDefault()
+            close()
           }}
-        />
-      </div>
-      {referenceCampaign ? (
-        <ReferenceCampaignModal
-          campaignId={referenceCampaign}
-          onSwap={
-            data.owner
-              ? (edits) => {
-                  setReferenceCampaign(null)
-                  setSeed({
-                    title: edits.subject,
-                    brief: edits.preview || edits.subject,
-                    time: edits.time,
-                    audience: edits.audience
-                  })
-                  setPickReference(true)
-                  setDirect(false)
-                  open('single', edits.date || data.today)
-                }
-              : undefined
-          }
-          onClose={() => {
-            setReferenceCampaign(null)
-            router.refresh()
+          onClick={(e) => {
+            if (e.target === e.currentTarget) close()
           }}
-        />
-      ) : null}
-      <dialog
-        ref={dialog}
-        className="campaign-dialog"
-        aria-labelledby="campaign-dialog-title"
-        onCancel={(e) => {
-          e.preventDefault()
-          close()
-        }}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) close()
-        }}
-      >
-        {opening ? (
-          <>
-            <header className="campaign-dialog-header">
-              <div>
-                <Mark size={36} />
-                <h2 id="campaign-dialog-title" className="type-heading">
-                  {pickReference ? 'Steal an email' : titles[opening.mode]}
-                </h2>
-              </div>
-              <button
-                type="button"
-                className="campaign-icon-button"
-                aria-label="Close campaign planner"
-                onClick={close}
-              >
-                <X size={22} />
-              </button>
-            </header>
-            {data.owner && !direct && !pickReference ? (
-              <button
-                type="button"
-                className="campaign-text-button"
-                onClick={() => setDirect(true)}
-              >
-                Set up from your choices
-              </button>
-            ) : null}
-            {opening.audience ? (
-              <div className="campaign-audience-selection">
-                <strong>{opening.audience.name}</strong>
-                <span>
-                  {opening.audience.sample
-                    ? 'Sample audience'
-                    : opening.audience.segmentId
-                      ? 'Selected Klaviyo segment'
-                      : 'Audience idea · Verify rules before sending'}
-                </span>
-              </div>
-            ) : null}
-            {audienceProblem ? (
-              <p role="alert" className="campaign-modal-error">
-                {audienceProblem}{' '}
-                <Link href="/audiences?tab=segments">Back to Audiences</Link>
-              </p>
-            ) : pickReference ? (
-              <DesignFinder
-                autoBrowse
-                choose={(design) => {
-                  setChosenDesign(design)
-                  setSeed((existing) =>
-                    existing
-                      ? {
-                          ...existing,
-                          mode: 'steal',
-                          reference: design.id,
-                          channel: 'email_design'
-                        }
-                      : undefined
-                  )
-                  setPickReference(false)
-                  setDirect(data.owner)
-                  open('single', opening.date, undefined, {
-                    reference: design.id
-                  })
-                }}
-              />
-            ) : direct ? (
-              <CampaignSetupPanel
-                key={resumeSetup ?? openingQuery(opening)}
-                opening={opening}
-                today={data.today}
-                references={
-                  chosenDesign &&
-                  chosenDesign.id === opening.reference &&
-                  !data.references.some((r) => r.id === chosenDesign.id)
-                    ? [
-                        {
-                          id: chosenDesign.id,
-                          subject: chosenDesign.subject,
-                          html: chosenDesign.html ?? ''
-                        },
-                        ...data.references
-                      ]
-                    : data.references
-                }
-                resume={resumeSetup}
-                seed={seed}
-                onDone={() => {
-                  close()
-                  router.refresh()
-                }}
-              />
-            ) : chat?.kind === 'unread' ? (
-              <>
-                <p role="alert" className="campaign-modal-error">
-                  {chat.reason}
-                </p>
-                {data.owner ? sequence : null}
-              </>
-            ) : chat?.kind === 'ready' ? (
-              <CampaignPlanReviewContext.Provider
-                value={
-                  data.owner
-                    ? (planned) => {
-                        setSeed({
-                          mode: 'single',
-                          title: planned.title,
-                          brief: planned.goal,
-                          channel: planned.channel,
-                          date:
-                            planned.date < data.today
-                              ? data.today
-                              : planned.date,
-                          reference: planned.reference
-                        })
-                        setDirect(true)
-                        open('single', planned.date, opening.chat, {
-                          reference: planned.reference ?? undefined,
-                          audience: opening.audience
-                        })
-                      }
-                    : null
-                }
-              >
-                <Conversation
-                  key={chat.open?.id ?? openingQuery(opening)}
-                  view={chat}
-                  assistant="GROS"
-                  embedded={{
-                    base: modalBase,
-                    context: openingContext(opening),
-                    title:
-                      opening.mode === 'sequence'
-                        ? `Let’s plan your ${findPlaybook(opening.purpose)?.name.toLowerCase() ?? 'launch'}.`
-                        : 'What should we send?'
-                  }}
-                  intro={
-                    !chat.open && sequence ? (
-                      sequence
-                    ) : !chat.open ? (
-                      <PlanningIntro
-                        opening={opening}
-                        references={
-                          chosenDesign &&
-                          chosenDesign.id === opening.reference &&
-                          !data.references.some((r) => r.id === chosenDesign.id)
-                            ? [
-                                {
-                                  id: chosenDesign.id,
-                                  subject: chosenDesign.subject,
-                                  html: chosenDesign.html ?? ''
-                                },
-                                ...data.references
-                              ]
-                            : data.references
-                        }
-                        holidays={upcomingHolidays}
-                      />
-                    ) : undefined
-                  }
-                  proposals={
-                    chat.open?.proposals.length ? (
-                      <ProposalsCard proposals={chat.open.proposals} />
-                    ) : null
-                  }
-                />
-              </CampaignPlanReviewContext.Provider>
-            ) : (
-              <p role="status" className="campaign-modal-error">
-                Opening GROS…
-              </p>
-            )}
-          </>
-        ) : null}
-      </dialog>
-      <dialog
-        ref={previewDialog}
-        className="campaign-dialog campaign-preview-dialog"
-        aria-labelledby="campaign-preview-title"
-        onCancel={(e) => {
-          e.preventDefault()
-          setSelected(null)
-          origin.current?.focus()
-        }}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setSelected(null)
-        }}
-      >
-        {selected ? (
-          <>
-            <header className="campaign-dialog-header">
-              <div>
-                <h2 id="campaign-preview-title" className="type-heading">
-                  {selected.title}
-                </h2>
-              </div>
-              <button
-                type="button"
-                className="campaign-icon-button"
-                aria-label="Close campaign preview"
-                onClick={() => {
-                  setSelected(null)
-                  origin.current?.focus()
-                }}
-              >
-                <X size={22} />
-              </button>
-            </header>
-            <div className="campaign-full-preview">
-              <p>
-                {formatLabel[selected.channel]} ·{' '}
-                {selected.statusLabel ?? states[selected.state]}
-                {selected.date ? ` · ${labelDate(selected.date)}` : ''}
-              </p>
-              <CampaignProgress card={selected} />
-              {selected.subject ? (
-                <h3 className="type-body-strong">{selected.subject}</h3>
-              ) : null}
-              {selected.previewText ? <p>{selected.previewText}</p> : null}
-              <dl className="campaign-results-metrics">
-                {selected.audienceLabel ? (
-                  <div>
-                    <dt>Who</dt>
-                    <dd>{selected.audienceLabel}</dd>
-                  </div>
-                ) : null}
-                {selected.date ? (
-                  <div>
-                    <dt>When</dt>
-                    <dd>
-                      {labelDate(selected.date)}
-                      {selected.time ? ` · ${selected.time}` : ''}
-                    </dd>
-                  </div>
-                ) : null}
-                <div>
-                  <dt>How</dt>
-                  <dd>{formatLabel[selected.channel]}</dd>
-                </div>
-              </dl>
-              <CampaignPreview
-                {...selected}
-                scheduled={selected.state === 'scheduled'}
-                large
-              />
-              {selected.state === 'sent' ? (
-                <SentCampaignDetails
-                  card={selected}
-                  reuse={data.owner ? () => reuse(selected) : undefined}
-                />
-              ) : null}
-              {data.owner &&
-              selected.state !== 'sent' &&
-              selected.href.startsWith('/plan/email/') ? (
-                <BuildDeliveryControl build={selected.id} />
-              ) : null}
-              {selected.state === 'sent' ? null : selected.chat ? (
-                <button
-                  type="button"
-                  className="campaign-button"
-                  onClick={() => {
-                    const c = selected
-                    setSelected(null)
-                    open('single', c.date ?? data.today, c.chat)
-                  }}
-                >
-                  Continue with GROS <ArrowRight size={18} />
-                </button>
-              ) : selected.href.startsWith('https://www.klaviyo.com/') ? (
-                <a
-                  className="campaign-button"
-                  href={selected.href}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open in Klaviyo <ArrowRight size={18} />
-                </a>
-              ) : (
-                <Link className="campaign-button" href={selected.href as Route}>
-                  Open campaign <ArrowRight size={18} />
-                </Link>
-              )}
-            </div>
-          </>
-        ) : null}
-      </dialog>
-    </AppPage>
-  )
-}
-
-function CampaignSection({
-  title,
-  cards,
-  empty,
-  onSelect,
-  create
-}: {
-  title: string
-  cards: CampaignCard[]
-  empty: string
-  onSelect: (card: CampaignCard) => void
-  create?: () => void
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const shown = expanded ? cards : cards.slice(0, 6)
-  return (
-    <section className="campaign-section" aria-label={title}>
-      <div className="campaign-section-heading">
-        <h2 className="type-heading">
-          {title} <span className="campaign-count">{cards.length}</span>
-        </h2>
-        {create ? (
-          <button
-            type="button"
-            className="campaign-text-button"
-            onClick={create}
-          >
-            <Plus size={18} /> New campaign
-          </button>
-        ) : null}
-      </div>
-      {cards.length ? (
-        <div className="campaign-card-grid">
-          {shown.map((c) => {
-            const Icon = campaignIcon[c.channel]
-            return (
-              <button
-                type="button"
-                key={c.id}
-                className={`campaign-card state-${c.state}`}
-                onClick={() => onSelect(c)}
-              >
-                <div className="campaign-card-info">
-                  <div className="campaign-card-type">
-                    <Icon size={18} />
-                    <span>{formatLabel[c.channel]}</span>
-                  </div>
-                  <span className={`campaign-status status-${c.state}`}>
-                    {c.statusLabel ?? states[c.state]}
-                  </span>
-                  <h3>{c.title}</h3>
-                  <span className="campaign-card-date">
-                    {c.date
-                      ? `${labelDate(c.date)}${c.time ? ` · ${c.time}` : ''}`
-                      : 'No date selected'}
-                  </span>
-                  {c.subject ? <p>{c.subject}</p> : null}
-                </div>
-                <CampaignPreview
-                  title={c.title}
-                  channel={c.channel}
-                  html={c.html}
-                  text={c.text}
-                  scheduled={c.state === 'scheduled'}
-                />
-              </button>
-            )
-          })}
-        </div>
-      ) : (
-        <div className="campaign-empty">
-          <CalendarDays size={24} />
-          <p>{empty}</p>
-          {create ? (
-            <button className="campaign-button" type="button" onClick={create}>
-              Create with GROS <Sparkles size={18} />
-            </button>
-          ) : (
-            <span>Approved schedules will appear here.</span>
-          )}
-        </div>
-      )}
-      {cards.length > 6 ? (
-        <button
-          type="button"
-          className="campaign-text-button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
         >
-          {expanded ? 'Show fewer' : `Show ${cards.length - 6} more`}
-        </button>
-      ) : null}
-    </section>
+          {opening ? (
+            <>
+              {opening.mode === 'sequence' && !direct ? (
+                <h2 className="sr-only" id="campaign-dialog-title">
+                  {titles.sequence}
+                </h2>
+              ) : (
+                <header className="campaign-dialog-header">
+                  <h2 id="campaign-dialog-title">
+                    {pickReference
+                      ? 'Steal an email'
+                      : isSteal && direct
+                        ? 'Steal this email'
+                        : titles[opening.mode]}
+                  </h2>
+                  <button
+                    type="button"
+                    className="campaign-icon-button"
+                    aria-label="Close campaign planner"
+                    onClick={close}
+                  >
+                    <X size={22} />
+                  </button>
+                </header>
+              )}
+              {data.owner &&
+              chat?.kind === 'unread' &&
+              opening.mode === 'single' &&
+              !direct &&
+              !pickReference ? (
+                <button
+                  type="button"
+                  className="campaign-text-button"
+                  onClick={() => setDirect(true)}
+                >
+                  Set up from your choices
+                </button>
+              ) : null}
+              {opening.audience ? (
+                <div className="campaign-audience-selection">
+                  <strong>{opening.audience.name}</strong>
+                  <span>
+                    {opening.audience.sample
+                      ? 'Sample audience'
+                      : opening.audience.segmentId
+                        ? 'Selected Klaviyo segment'
+                        : 'Audience idea · Verify rules before sending'}
+                  </span>
+                </div>
+              ) : null}
+              {audienceProblem ? (
+                <p role="alert" className="campaign-modal-error">
+                  {audienceProblem}{' '}
+                  <Link href="/audiences?tab=segments">Back to Audiences</Link>
+                </p>
+              ) : pickReference ? (
+                <DesignFinder
+                  gallery
+                  autoBrowse
+                  choose={(design) => {
+                    setChosenDesign(design)
+                    setSeed((existing) => ({
+                      ...existing,
+                      mode: 'steal',
+                      reference: design.id,
+                      channel: 'email_design',
+                      title: existing?.title ?? design.subject.slice(0, 120)
+                    }))
+                    setPickReference(false)
+                    setDirect(data.owner)
+                    open('single', opening.date, undefined, {
+                      reference: design.id
+                    })
+                  }}
+                />
+              ) : direct ? (
+                <CampaignSetupPanel
+                  key={resumeSetup ?? openingQuery(opening)}
+                  opening={opening}
+                  today={data.today}
+                  references={
+                    chosenDesign &&
+                    chosenDesign.id === opening.reference &&
+                    !data.references.some((r) => r.id === chosenDesign.id)
+                      ? [
+                          {
+                            id: chosenDesign.id,
+                            subject: chosenDesign.subject,
+                            html: chosenDesign.html ?? ''
+                          },
+                          ...data.references
+                        ]
+                      : data.references
+                  }
+                  resume={resumeSetup}
+                  seed={seed}
+                  onBack={
+                    resumeSetup
+                      ? undefined
+                      : () => {
+                          setDirect(false)
+                          setPickReference(isSteal)
+                        }
+                  }
+                  onDone={() => {
+                    close()
+                    router.refresh()
+                  }}
+                />
+              ) : sequence && data.owner ? (
+                sequence
+              ) : chat?.kind === 'unread' ? (
+                <>
+                  <p role="alert" className="campaign-modal-error">
+                    {chat.reason}
+                  </p>
+                  {data.owner ? sequence : null}
+                </>
+              ) : chat?.kind === 'ready' ? (
+                <CampaignPlanReviewContext.Provider
+                  value={
+                    data.owner
+                      ? (planned) => {
+                          setSeed({
+                            mode: 'single',
+                            title: planned.title,
+                            brief: planned.goal,
+                            channel: planned.channel,
+                            date:
+                              planned.date < data.today
+                                ? data.today
+                                : planned.date,
+                            reference: planned.reference
+                          })
+                          setDirect(true)
+                          open('single', planned.date, opening.chat, {
+                            reference: planned.reference ?? undefined,
+                            audience: opening.audience
+                          })
+                        }
+                      : null
+                  }
+                >
+                  <Conversation
+                    key={chat.open?.id ?? openingQuery(opening)}
+                    view={chat}
+                    assistant="GROS"
+                    embedded={{
+                      base: modalBase,
+                      context: openingContext(opening),
+                      compact: opening.mode === 'single' && !opening.reference,
+                      title:
+                        opening.mode === 'sequence'
+                          ? `Let’s plan your ${findPlaybook(opening.purpose)?.name.toLowerCase() ?? 'launch'}.`
+                          : 'What should we send?'
+                    }}
+                    intro={
+                      !chat.open && sequence ? (
+                        sequence
+                      ) : !chat.open && opening.reference ? (
+                        <PlanningIntro
+                          opening={opening}
+                          references={
+                            chosenDesign &&
+                            chosenDesign.id === opening.reference &&
+                            !data.references.some(
+                              (r) => r.id === chosenDesign.id
+                            )
+                              ? [
+                                  {
+                                    id: chosenDesign.id,
+                                    subject: chosenDesign.subject,
+                                    html: chosenDesign.html ?? ''
+                                  },
+                                  ...data.references
+                                ]
+                              : data.references
+                          }
+                          holidays={upcomingHolidays}
+                        />
+                      ) : undefined
+                    }
+                    proposals={
+                      chat.open?.proposals.length ? (
+                        <ProposalsCard proposals={chat.open.proposals} />
+                      ) : null
+                    }
+                  />
+                </CampaignPlanReviewContext.Provider>
+              ) : (
+                <p role="status" className="campaign-modal-error">
+                  Opening GROS…
+                </p>
+              )}
+            </>
+          ) : null}
+        </dialog>
+        <dialog
+          ref={previewDialog}
+          className="campaign-dialog campaign-preview-dialog"
+          aria-labelledby="campaign-preview-title"
+          onCancel={(e) => {
+            e.preventDefault()
+            setSelected(null)
+            origin.current?.focus()
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelected(null)
+          }}
+        >
+          {selected ? (
+            <>
+              <header className="campaign-dialog-header">
+                <div>
+                  <h2 id="campaign-preview-title" className="type-heading">
+                    {selected.title}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  className="campaign-icon-button"
+                  aria-label="Close campaign preview"
+                  onClick={() => {
+                    setSelected(null)
+                    origin.current?.focus()
+                  }}
+                >
+                  <X size={22} />
+                </button>
+              </header>
+              <div className="campaign-full-preview">
+                <div className="campaign-panel-preview">
+                  <CampaignPreview
+                    {...selected}
+                    scheduled={selected.state === 'scheduled'}
+                    large
+                  />
+                  <p>Your version</p>
+                </div>
+                <div className="campaign-panel-details">
+                  <dl className="campaign-panel-fields">
+                    {selected.subject ? (
+                      <div>
+                        <dt>Subject</dt>
+                        <dd>{selected.subject}</dd>
+                      </div>
+                    ) : null}
+                    {selected.previewText ? (
+                      <div>
+                        <dt>Preview text</dt>
+                        <dd>{selected.previewText}</dd>
+                      </div>
+                    ) : null}
+                    {selected.audienceLabel ? (
+                      <div>
+                        <dt>Who</dt>
+                        <dd>{selected.audienceLabel}</dd>
+                      </div>
+                    ) : null}
+                    {selected.date ? (
+                      <div>
+                        <dt>{selected.state === 'sent' ? 'Sent' : 'When'}</dt>
+                        <dd>
+                          {labelDate(selected.date)}
+                          {selected.time ? ` · ${selected.time}` : ''}
+                        </dd>
+                      </div>
+                    ) : null}
+                    <div>
+                      <dt>How</dt>
+                      <dd>{formatLabel[selected.channel]}</dd>
+                    </div>
+                  </dl>
+                  {selected.state === 'sent' ? (
+                    <SentCampaignDetails card={selected} />
+                  ) : null}
+                  {data.owner &&
+                  selected.state !== 'sent' &&
+                  selected.href.startsWith('/plan/email/') ? (
+                    <BuildDeliveryControl build={selected.id} />
+                  ) : null}
+                </div>
+              </div>
+              <footer className="campaign-panel-footer">
+                <CampaignProgress card={selected} />
+                {selected.state === 'sent' ? (
+                  <SentCampaignActions
+                    card={selected}
+                    reuse={data.owner ? () => reuse(selected) : undefined}
+                  />
+                ) : selected.chat ? (
+                  <button
+                    type="button"
+                    className="campaign-button"
+                    onClick={() => {
+                      const c = selected
+                      setSelected(null)
+                      open('single', c.date ?? data.today, c.chat)
+                    }}
+                  >
+                    Continue with GROS <ArrowRight size={18} />
+                  </button>
+                ) : selected.href.startsWith('https://www.klaviyo.com/') ? (
+                  <a
+                    className="campaign-button"
+                    href={selected.href}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Klaviyo <ArrowRight size={18} />
+                  </a>
+                ) : (
+                  <Link
+                    className="campaign-button"
+                    href={selected.href as Route}
+                  >
+                    Open campaign <ArrowRight size={18} />
+                  </Link>
+                )}
+              </footer>
+            </>
+          ) : null}
+        </dialog>
+      </AppPage>
+    </div>
   )
 }
 

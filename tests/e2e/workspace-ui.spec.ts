@@ -85,9 +85,11 @@ test('core workspace surfaces render without overflow', async ({
     ['/settings', 'Settings']
   ] as [string, string | RegExp][]) {
     await page.goto(path)
-    await expect(
-      page.getByRole('heading', { name: heading, exact: true })
-    ).toBeVisible()
+    const content =
+      path === '/plan'
+        ? page.getByRole('region', { name: 'Month calendar' })
+        : page.getByRole('heading', { name: heading, exact: true })
+    await expect(content).toBeVisible()
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth

@@ -128,7 +128,12 @@ export function Conversation({
   home?: boolean
   draft?: string
   /** Retain the same durable chat and uploads inside the Campaigns dialog. */
-  embedded?: { base: string; title: string; context?: string }
+  embedded?: {
+    base: string
+    title: string
+    context?: string
+    compact?: boolean
+  }
   intro?: ReactNode
 }) {
   const basePath = home ? '/home' : '/gros'
@@ -413,7 +418,7 @@ export function Conversation({
 
   return (
     <div
-      className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${home ? 'min-h-[430px]' : embedded ? 'min-h-[520px]' : 'min-h-[calc(100dvh-155px)]'}`}
+      className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${embedded?.compact ? 'campaign-conversation' : home ? 'min-h-[430px]' : embedded ? 'min-h-[520px]' : 'min-h-[calc(100dvh-155px)]'}`}
     >
       <Modal
         open={pendingBrief !== null}
@@ -585,12 +590,53 @@ export function Conversation({
         ) : (
           <>
             {!hasMessages ? (
-              <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-center px-6 pt-10 pb-12 sm:px-10">
-                <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
-                  {embedded ? embedded.title : 'What can I help you do?'}
-                </h2>
-                <div className="mb-7" />
+              <div
+                className={
+                  embedded?.compact
+                    ? 'campaign-conversation-opening'
+                    : 'mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-center px-6 pt-10 pb-12 sm:px-10'
+                }
+              >
+                {embedded?.compact ? (
+                  <>
+                    <p className="campaign-conversation-bubble">
+                      What do you want to send? Tell me in your own words. I’ll
+                      suggest who gets it, when, and a design to steal.
+                    </p>
+                    <div
+                      className="campaign-conversation-ideas"
+                      aria-label="Message ideas"
+                    >
+                      {[
+                        'Gift cards',
+                        'A sale',
+                        'New product',
+                        'Back in stock',
+                        'Holiday message'
+                      ].map((idea) => (
+                        <button
+                          type="button"
+                          key={idea}
+                          onClick={() => {
+                            setQuestion(idea)
+                            focusComposer()
+                          }}
+                        >
+                          {idea}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
+                      {embedded ? embedded.title : 'What can I help you do?'}
+                    </h2>
+                    <div className="mb-7" />
+                  </>
+                )}
                 <Composer
+                  compact={embedded?.compact}
                   question={question}
                   onQuestion={setQuestion}
                   onSend={send}
@@ -635,7 +681,13 @@ export function Conversation({
               </div>
             ) : (
               <>
-                <div className="mx-auto w-full max-w-[840px] flex-1 px-6 pt-8 pb-6 sm:px-10">
+                <div
+                  className={
+                    embedded?.compact
+                      ? 'campaign-conversation-history'
+                      : 'mx-auto w-full max-w-[840px] flex-1 px-6 pt-8 pb-6 sm:px-10'
+                  }
+                >
                   {chat?.earlier !== null && chat?.earlier !== undefined ? (
                     <Link
                       href={
@@ -646,19 +698,36 @@ export function Conversation({
                       Show earlier messages
                     </Link>
                   ) : null}
-                  <ol aria-label="Messages" className="space-y-9">
+                  <ol
+                    aria-label="Messages"
+                    className={
+                      embedded?.compact
+                        ? 'campaign-conversation-messages'
+                        : 'space-y-9'
+                    }
+                  >
                     {chat?.messages.map((m) => (
                       <li
                         key={m.id}
                         className={
                           m.fromGros
-                            ? 'min-w-0'
-                            : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
+                            ? embedded?.compact
+                              ? 'campaign-conversation-bubble campaign-conversation-answer'
+                              : 'min-w-0'
+                            : embedded?.compact
+                              ? 'campaign-conversation-user'
+                              : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
                         }
                       >
                         {m.fromGros ? (
                           <>
-                            <p className="mb-3 text-xs font-semibold text-[var(--forest)]">
+                            <p
+                              className={
+                                embedded?.compact
+                                  ? 'sr-only'
+                                  : 'mb-3 text-xs font-semibold text-[var(--forest)]'
+                              }
+                            >
                               {assistant}
                             </p>
                             {m.turn === turnId &&
@@ -719,14 +788,32 @@ export function Conversation({
                     {optimistic &&
                     (chat?.messages.length ?? 0) <= optimistic.baseCount ? (
                       <>
-                        <li className="ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white">
+                        <li
+                          className={
+                            embedded?.compact
+                              ? 'campaign-conversation-user'
+                              : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
+                          }
+                        >
                           <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
                             {optimistic.question}
                           </p>
                           <MessageFiles files={optimistic.files} />
                         </li>
-                        <li className="min-w-0">
-                          <p className="mb-3 text-xs font-semibold text-[var(--forest)]">
+                        <li
+                          className={
+                            embedded?.compact
+                              ? 'campaign-conversation-bubble campaign-conversation-answer'
+                              : 'min-w-0'
+                          }
+                        >
+                          <p
+                            className={
+                              embedded?.compact
+                                ? 'sr-only'
+                                : 'mb-3 text-xs font-semibold text-[var(--forest)]'
+                            }
+                          >
                             {assistant}
                           </p>
                           {optimistic.body ? (
@@ -772,9 +859,16 @@ export function Conversation({
                   ) : null}
                   {proposals}
                 </div>
-                <div className="sticky bottom-0 z-10 bg-white px-6 pt-3 pb-5 sm:px-10">
+                <div
+                  className={
+                    embedded?.compact
+                      ? 'campaign-conversation-input'
+                      : 'sticky bottom-0 z-10 bg-white px-6 pt-3 pb-5 sm:px-10'
+                  }
+                >
                   <div className="mx-auto w-full max-w-[760px]">
                     <Composer
+                      compact={embedded?.compact}
                       question={question}
                       onQuestion={setQuestion}
                       onSend={send}

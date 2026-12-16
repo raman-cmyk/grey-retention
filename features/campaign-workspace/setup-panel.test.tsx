@@ -70,7 +70,7 @@ describe('saved campaign setup journey', () => {
       />
     )
     await screen.findByDisplayValue('Introduce our new product.')
-    fireEvent.click(screen.getByRole('button', { name: 'Review' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Set it up' }))
     await screen.findByText('Emails are created as drafts.')
     expect(call).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -82,7 +82,7 @@ describe('saved campaign setup journey', () => {
     )
     expect(call.mock.calls.some(([x]) => x.op === 'build')).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Create drafts' }))
-    await screen.findByRole('heading', { name: '1 email draft queued' })
+    await screen.findByRole('heading', { name: '2 messages set up' })
     expect(call).toHaveBeenCalledWith({
       op: 'build',
       id,
@@ -108,6 +108,7 @@ describe('saved campaign setup journey', () => {
     const brief = await screen.findByDisplayValue('Introduce our new product.')
     fireEvent.change(brief, { target: { value: 'Keep this local edit.' } })
     call.mockRejectedValueOnce(new Error('The setup changed. Reopen it.'))
+    fireEvent.click(screen.getByText('Products and campaign details'))
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('setup changed')

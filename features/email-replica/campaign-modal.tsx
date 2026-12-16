@@ -148,12 +148,14 @@ export function ReferenceCampaignModal({
   referenceId,
   campaignId,
   onClose,
-  onSwap
+  onSwap,
+  appearance
 }: {
   referenceId?: string
   campaignId?: string
   onClose: () => void
   onSwap?: (edits: CampaignEdits) => void
+  appearance?: 'campaigns'
 }) {
   const mounted = useSyncExternalStore(
     subscribeClient,
@@ -427,6 +429,7 @@ export function ReferenceCampaignModal({
     }
   }
   const state = data?.state
+  const campaignArtboard = appearance === 'campaigns'
   const canDownload = !!data?.ready && !active
   const steps = [
     { label: 'Capture reference', done: !!data?.reference.image },
@@ -439,10 +442,86 @@ export function ReferenceCampaignModal({
     !!edits.date &&
     localTimeCandidates(`${edits.date}T${edits.time}`, data.timezone).length > 1
   if (!portalHost) return null
+  const sectionEditor =
+    ready && data && !locked ? (
+      <SectionEditor
+        key={data.id}
+        locations={data.sectionLocations ?? []}
+        sections={edits.sections ?? []}
+        busy={busy}
+        appearance={appearance}
+        save={(sections) => save(false, { ...edits, sections })}
+      />
+    ) : null
+  const campaignChat =
+    ready && data ? (
+      <details className="reference-links reference-brand-chat">
+        <summary>Talk to GROS</summary>
+        {campaignArtboard ? (
+          <p>
+            Your version uses your products and voice. Tell GROS what to change.
+          </p>
+        ) : null}
+        {data.copyFields?.length && !locked ? (
+          <CampaignCopyEditor
+            key={data.id}
+            fields={data.copyFields}
+            saved={edits.copy ?? []}
+            busy={busy}
+            suggest={(position, instruction) =>
+              campaignRequest('suggest-copy', {
+                id: data.id,
+                revision: data.revision,
+                position,
+                instruction
+              })
+            }
+            save={(copy) => save(false, { ...edits, copy })}
+          />
+        ) : null}
+        <div className="reference-section-item">
+          {[
+            ['Shorter copy', 'shorten'],
+            ['Swap a product', 'product'],
+            ['Change the button', 'button'],
+            ['Open full chat', '']
+          ].map(([label, edit]) => (
+            <Link
+              className="reference-secondary"
+              key={label}
+              href={
+                `/gros?campaign=${data.id}${edit ? `&edit=${edit}` : ''}` as Route
+              }
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+      </details>
+    ) : null
+  const downloadButton = canDownload ? (
+    <button
+      type="button"
+      className="reference-download"
+      onClick={() => void download()}
+      disabled={downloading}
+    >
+      <Download size={16} />{' '}
+      {downloading
+        ? 'Preparing…'
+        : campaignArtboard
+          ? 'Download'
+          : 'Download email'}
+    </button>
+  ) : null
   return createPortal(
     <dialog
       ref={dialog}
-      className={grosRoot('reference-campaign-modal')}
+      className={grosRoot(
+        campaignArtboard
+          ? 'reference-campaign-modal reference-campaign-artboard'
+          : 'reference-campaign-modal'
+      )}
       aria-labelledby="reference-campaign-title"
       onCancel={(e) => {
         e.preventDefault()
@@ -456,24 +535,20 @@ export function ReferenceCampaignModal({
         <header className="reference-campaign-header">
           <div>
             <h2 id="reference-campaign-title">
-              {state === 'scheduled'
-                ? 'Your campaign is scheduled'
-                : 'Make this design yours'}
+              {campaignArtboard
+                ? state === 'scheduled'
+                  ? edits.subject || 'In Klaviyo'
+                  : 'Your stolen email'
+                : state === 'scheduled'
+                  ? 'Your campaign is scheduled'
+                  : 'Make this design yours'}
             </h2>
-            <p>{data?.reference.title ?? 'Opening your selected design…'}</p>
+            {!campaignArtboard ? (
+              <p>{data?.reference.title ?? 'Opening your selected design…'}</p>
+            ) : null}
           </div>
           <div className="reference-header-actions">
-            {canDownload ? (
-              <button
-                type="button"
-                className="reference-download"
-                onClick={() => void download()}
-                disabled={downloading}
-              >
-                <Download size={16} />
-                {downloading ? 'Preparing…' : 'Download email'}
-              </button>
-            ) : null}
+            {!campaignArtboard ? downloadButton : null}
             <button
               type="button"
               className="reference-icon-button"
@@ -486,7 +561,7 @@ export function ReferenceCampaignModal({
         </header>
         <div className="reference-campaign-body">
           <section className="reference-source" aria-label="Selected design">
-            <h3>Selected design</h3>
+            {!campaignArtboard ? <h3>Selected design</h3> : null}
             <div className="reference-design-scroll">
               {data?.reference.image ? (
                 <img
@@ -504,10 +579,15 @@ export function ReferenceCampaignModal({
                 <p className="reference-preview-message">Opening reference…</p>
               )}
             </div>
+            {campaignArtboard ? (
+              <p className="reference-artboard-caption">
+                {data?.reference.title ?? 'Original design'}
+              </p>
+            ) : null}
           </section>
           <section className="reference-result" aria-label="Your brand design">
             <div className="reference-result-heading">
-              <h3>Your design</h3>
+              <h3>{campaignArtboard ? 'Your version' : 'Your design'}</h3>
               <div
                 className="reference-preview-controls"
                 aria-label="Preview size"
@@ -570,6 +650,12 @@ export function ReferenceCampaignModal({
                 </div>
               )}
             </div>
+            {campaignArtboard ? (
+              <div className="reference-artboard-edit">
+                {sectionEditor}
+                {downloadButton}
+              </div>
+            ) : null}
             {(resultImage || data?.html) && active && !locked ? (
               <p className="reference-live-status" role="status">
                 {data?.progress}
@@ -673,6 +759,7 @@ export function ReferenceCampaignModal({
               </div>
             ) : (
               <>
+                {campaignArtboard ? campaignChat : null}
                 <label>
                   Subject line
                   <input
@@ -742,15 +829,7 @@ export function ReferenceCampaignModal({
                     <p>Product and button links appear with your design.</p>
                   ) : null}
                 </details>
-                {ready && !locked ? (
-                  <SectionEditor
-                    key={data.id}
-                    locations={data.sectionLocations ?? []}
-                    sections={edits.sections ?? []}
-                    busy={busy}
-                    save={(sections) => save(false, { ...edits, sections })}
-                  />
-                ) : null}
+                {!campaignArtboard ? sectionEditor : null}
                 {ready && onSwap ? (
                   <button
                     type="button"
@@ -761,46 +840,7 @@ export function ReferenceCampaignModal({
                     Swap design
                   </button>
                 ) : null}
-                {ready ? (
-                  <details className="reference-links">
-                    <summary>Talk to GROS</summary>
-                    {data.copyFields?.length && !locked ? (
-                      <CampaignCopyEditor
-                        key={data.id}
-                        fields={data.copyFields}
-                        saved={edits.copy ?? []}
-                        busy={busy}
-                        suggest={(position, instruction) =>
-                          campaignRequest('suggest-copy', {
-                            id: data.id,
-                            revision: data.revision,
-                            position,
-                            instruction
-                          })
-                        }
-                        save={(copy) => save(false, { ...edits, copy })}
-                      />
-                    ) : null}
-                    <div className="reference-section-item">
-                      {[
-                        ['Shorter copy', 'shorten'],
-                        ['Swap a product', 'product'],
-                        ['Change the button', 'button'],
-                        ['Open full chat', '']
-                      ].map(([label, edit]) => (
-                        <Link
-                          className="reference-secondary"
-                          key={label}
-                          href={
-                            `/gros?campaign=${data.id}${edit ? `&edit=${edit}` : ''}` as Route
-                          }
-                        >
-                          {label}
-                        </Link>
-                      ))}
-                    </div>
-                  </details>
-                ) : null}
+                {!campaignArtboard ? campaignChat : null}
                 <div className="reference-send-settings">
                   <h3>When do you want to send it?</h3>
                   <div className="reference-date-time">

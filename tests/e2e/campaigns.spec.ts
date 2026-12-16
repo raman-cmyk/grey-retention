@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { newOwner } from './new-owner'
 
-test('Campaigns offers launch choices, design search and selected-day planning', async ({
+test('Campaigns follows the reference calendar, List and New flows', async ({
   page
 }) => {
   await newOwner(page, { prefix: 'campaigns', name: 'Campaign studio' })
@@ -11,83 +11,92 @@ test('Campaigns offers launch choices, design search and selected-day planning',
     .click()
   await expect(
     page.getByRole('heading', { name: 'Campaigns', level: 1 })
-  ).toBeVisible()
-  await expect(
-    page.getByRole('region', { name: 'Scheduled campaigns' })
-  ).toBeVisible()
-  await expect(
-    page.getByRole('region', { name: 'Draft campaigns' })
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Plan a month', exact: true })
-  ).toHaveCount(0)
+  ).toBeAttached()
   const view = page.getByRole('group', { name: 'Campaign view' })
-  await view.getByRole('button', { name: 'List', exact: true }).click()
-  await expect(
-    view.getByRole('button', { name: 'List', exact: true })
-  ).toHaveAttribute('aria-pressed', 'true')
   await expect(
     page.getByRole('region', { name: 'Month calendar' })
-  ).toBeHidden()
+  ).toBeVisible()
+  await view.getByRole('button', { name: 'List', exact: true }).click()
+  await expect(
+    page.getByRole('region', { name: 'Campaign list' })
+  ).toBeVisible()
   await view.getByRole('button', { name: 'Calendar', exact: true }).click()
   await expect(
     page.getByRole('region', { name: 'Month calendar' })
   ).toBeVisible()
+
   await page.getByRole('button', { name: 'New', exact: true }).click()
-  const choices = page.getByRole('group', { name: 'New campaign options' })
-  await choices.getByRole('button', { name: 'One message' }).click()
-  const composer = page.getByRole('dialog', { name: 'Pick a campaign' })
+  await page
+    .getByRole('dialog', { name: 'New', exact: true })
+    .getByRole('button', { name: 'One message' })
+    .click()
+  const composer = page.getByRole('dialog', {
+    name: 'One message',
+    exact: true
+  })
   await composer.getByRole('button', { name: 'Gift cards' }).click()
   await expect(composer.getByLabel('What do you want to send?')).toHaveValue(
     'Gift cards'
   )
   await page.keyboard.press('Escape')
   await expect(composer).toBeHidden()
+
   const library = page.getByRole('region', { name: 'Launch a sequence' })
-  await library
+  await library.getByRole('button', { name: 'See all' }).click()
+  const sequence = page.getByRole('dialog', {
+    name: 'Launch a campaign sequence'
+  })
+  await sequence.getByRole('button', { name: 'See all' }).click()
+  await sequence
     .getByRole('searchbox', { name: 'Search sequences' })
     .fill('black friday')
   await expect(
-    library.getByRole('button', { name: /Black Friday and Cyber Monday/ })
+    sequence.getByRole('button', { name: /Black Friday and Cyber Monday/ })
   ).toBeVisible()
-  await library.getByRole('button', { name: 'Popular', exact: true }).click()
+  await page.keyboard.press('Escape')
   for (const [purpose, anchor] of [
     ['Product drop', 'Drop day'],
     ['Restock', 'Restock day'],
-    ['Collection launch', 'Launch day'],
-    ['Sale or event', 'Sale starts']
+    ['Sale', 'Sale starts']
   ]) {
-    await library.getByRole('button', { name: new RegExp(purpose) }).click()
-    const dialog = page.getByRole('dialog', {
-      name: 'Launch a campaign sequence',
-      exact: true
-    })
-    await dialog.getByRole('radio', { name: /Light/ }).click()
-    await expect(dialog.getByRole('radio', { name: /Light/ })).toHaveAttribute(
-      'aria-checked',
-      'true'
+    await library.getByRole('button', { name: purpose, exact: true }).click()
+    await expect(
+      sequence.getByRole('heading', { name: 'Pick a sequence' })
+    ).toBeVisible()
+    await sequence.getByRole('button', { name: 'Next', exact: true }).click()
+    await sequence.getByRole('radio', { name: /Light/ }).click()
+    await expect(
+      sequence.getByRole('radio', { name: /Light/ })
+    ).toHaveAttribute('aria-checked', 'true')
+    await sequence.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect(sequence.getByLabel(anchor, { exact: true })).not.toHaveValue(
+      ''
     )
-    await dialog.getByRole('button', { name: /Continue/ }).click()
-    await expect(dialog.getByLabel(anchor, { exact: true })).not.toHaveValue('')
     await page.keyboard.press('Escape')
-    await expect(dialog).not.toBeVisible()
+    await expect(sequence).toBeHidden()
   }
-  const finder = page.getByRole('region', { name: 'Find a campaign design' })
-  await finder
-    .getByRole('textbox', { name: 'Search campaign designs' })
-    .fill('no-matching-fixture-campaign')
-  await finder.getByRole('button', { name: 'Find designs' }).click()
-  await expect(finder.getByText(/No matching designs yet/)).toBeVisible()
+
+  await page
+    .getByRole('region', { name: 'Find a campaign design' })
+    .getByRole('button', { name: 'See all' })
+    .click()
+  const gallery = page.getByRole('dialog', { name: 'Steal an email' })
+  const search = gallery.getByRole('textbox', {
+    name: 'Search campaign designs'
+  })
+  await search.fill('no-matching-fixture-campaign')
+  await search.press('Enter')
+  await expect(gallery.getByText(/No matching designs yet/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(gallery).toBeHidden()
+
   const day = page
     .getByRole('button', { name: /^Plan a campaign for/ })
     .and(page.locator('button:not(:disabled)'))
     .first()
   await day.click()
-  await expect(
-    page
-      .getByRole('dialog', { name: 'Pick a campaign' })
-      .getByLabel('Send date')
-  ).not.toHaveValue('')
+  await expect(composer).toBeVisible()
+  await expect(page).toHaveURL(/mode=single&date=\d{4}-\d{2}-\d{2}/)
   await page.keyboard.press('Escape')
   expect(
     await page.evaluate(

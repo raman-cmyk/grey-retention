@@ -497,3 +497,287 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* The Campaigns artboards use a phone-width original and editable preview,
+   with controls beside them. Other reference entry points use their own shell. */
+.reference-campaign-artboard {
+  width: min(960px, calc(100vw - 48px));
+  max-height: calc(100dvh - 80px);
+  border-radius: 28px;
+  color: var(--ink);
+  font-family:
+    'Campaigns Urbanist', var(--font-urbanist), system-ui, sans-serif;
+  font-size: 16px;
+  line-height: normal;
+  box-shadow: none;
+}
+.reference-campaign-artboard::backdrop,
+.reference-artboard-section-dialog::backdrop {
+  background: rgb(30 45 28 / 29%);
+}
+.reference-campaign-artboard .reference-campaign-shell {
+  padding: 28px;
+}
+.reference-campaign-artboard .reference-campaign-header {
+  align-items: center;
+}
+.reference-campaign-artboard .reference-campaign-header h2 {
+  padding-left: 4px;
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.reference-campaign-artboard .reference-icon-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--mist);
+}
+.reference-campaign-artboard .reference-campaign-body {
+  grid-template-columns: minmax(0, 176px) minmax(0, 200px) minmax(0, 1fr);
+  column-gap: 16px;
+  min-height: 0;
+  padding-left: 4px;
+}
+.reference-campaign-artboard .reference-source,
+.reference-campaign-artboard .reference-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reference-campaign-artboard .reference-result-heading {
+  order: 1;
+  height: auto;
+  align-items: center;
+  padding: 0 2px;
+}
+.reference-campaign-artboard .reference-artboard-edit {
+  order: 2;
+}
+.reference-campaign-artboard .reference-design-scroll {
+  height: 500px;
+  min-height: 0;
+  border-radius: 12px;
+}
+.reference-campaign-artboard .reference-source .reference-design-scroll {
+  height: 440px;
+}
+.reference-artboard-caption {
+  padding: 0 2px;
+  color: var(--stone);
+  font-size: 14px;
+}
+.reference-campaign-artboard .reference-campaign-settings {
+  padding-left: 12px;
+}
+.reference-artboard-edit {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reference-campaign-artboard
+  :is(.reference-secondary, .reference-download, .reference-primary) {
+  border-radius: 999px;
+}
+.reference-campaign-artboard .reference-brand-chat {
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--mist);
+}
+.reference-campaign-artboard .reference-brand-chat > p {
+  padding: 12px 14px;
+  margin-top: 10px;
+  border-radius: 14px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 15px;
+}
+.reference-artboard-section-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(1200px, calc(100vw - 48px));
+  max-height: calc(100dvh - 80px);
+  margin: auto;
+  padding: 28px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--white);
+  color: var(--ink);
+  font-family: inherit;
+}
+.reference-section-editor .reference-artboard-section-dialog > form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.reference-artboard-section-dialog :is(header, footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.reference-artboard-section-dialog h2 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.reference-artboard-section-dialog h3 {
+  font-size: 22px;
+  font-weight: 600;
+}
+.reference-artboard-section-grid {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 236px;
+  gap: 24px;
+}
+.reference-artboard-section-grid nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: start;
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--mist);
+}
+.reference-artboard-section-grid nav button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  text-align: left;
+  font-size: 16px;
+  cursor: pointer;
+}
+.reference-artboard-section-grid nav button[aria-pressed='true'] {
+  background: var(--lime);
+  color: var(--forest);
+  font-weight: 600;
+}
+.reference-artboard-section-content,
+.reference-artboard-places {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+.reference-artboard-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-inline: 4px;
+}
+.reference-artboard-section-heading span,
+.reference-artboard-section-dialog footer span {
+  font-size: 15px;
+  color: var(--stone);
+}
+.reference-artboard-layouts,
+.reference-artboard-section-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.reference-artboard-layouts button {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--mist);
+  text-align: left;
+}
+.reference-artboard-layouts button[aria-pressed='true'] {
+  outline: 2px solid var(--forest);
+  outline-offset: 1px;
+}
+.reference-review-example {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  min-height: 75px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fbf6ec;
+  color: #826131;
+}
+.reference-review-example span {
+  display: flex;
+  justify-content: center;
+}
+.reference-review-example i {
+  width: 68%;
+  height: 3px;
+  justify-self: center;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.28;
+}
+.reference-review-example i:last-child {
+  width: 46%;
+}
+.reference-artboard-section-fields label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.reference-artboard-section-fields :is(input, textarea) {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--mist);
+  font-size: 15px;
+}
+.reference-artboard-places > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 465px;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 18px;
+  background: #fbf6ec;
+  color: #2b2118;
+}
+.reference-artboard-places button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--white);
+  text-align: left;
+  font-size: 14px;
+}
+.reference-artboard-places button[aria-pressed='true'] {
+  background: var(--lime-soft);
+  color: var(--forest);
+}
+.reference-artboard-places small {
+  font-size: 12px;
+  color: var(--stone);
+}
+@media (max-width: 800px) {
+  .reference-campaign-artboard .reference-campaign-body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reference-campaign-artboard .reference-campaign-settings {
+    padding-left: 0;
+  }
+  .reference-artboard-section-grid {
+    grid-template-columns: minmax(125px, 0.6fr) minmax(0, 1fr);
+  }
+  .reference-artboard-places {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 520px) {
+  .reference-artboard-section-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reference-campaign-artboard
+    :is(.reference-source, .reference-result)
+    .reference-design-scroll {
+    height: 310px;
+  }
+}
