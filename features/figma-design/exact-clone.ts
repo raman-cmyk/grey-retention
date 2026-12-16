@@ -29,7 +29,7 @@ NATIVE OUTPUT CONTRACT
 Return a complete Blueprint JSON document in documentJson. Use editable text and button parts, real brand image URLs, rows and columns; never flatten the whole email into a screenshot. Preserve all measured section boxes and row/column geometry. Return status blocked with a precise reason and an empty documentJson if the original image is unavailable, facts/assets are insufficient, or this native document format cannot reproduce a required overlap, mask, background or artwork. Do not approximate unsupported artwork silently. Do not invent a generic fallback.
 
 SELF-CHECK BEFORE RETURNING
-Compare your proposed design to the original at the SAME desktop width, top to bottom. Check every section, boundary, relative size, column, image slot, text block and CTA. Brand content may differ; the composition must remain recognizably the same email. Mobile must preserve the same content and order, adapting columns only where needed for readability. A different but attractive design is a failed result. Do not report ready if a section was omitted, merged, reordered, replaced with a generic block, or cannot be reproduced faithfully. Return only the requested JSON.`
+Compare your proposed design to the original at the SAME desktop width, top to bottom. Check every section, boundary, relative size, column, image slot, text block and CTA. Brand content may differ; the composition must remain recognizably the same email. Mobile must preserve the same content and order, adapting columns only where needed for readability. A different but attractive design is a failed result. Do not report ready if a section was omitted, merged, reordered, replaced with a generic block, or cannot be reproduced faithfully. When ready, reason must be empty. When blocked, reason must be a concise diagnosis under 1200 characters; do not return the full visual inventory in reason. Return only the requested JSON.`
 
 export type ExactCloneInput = {
   reference: Blueprint
@@ -43,7 +43,10 @@ const answer = z
   .object({
     status: z.enum(['ready', 'blocked']),
     documentJson: z.string().max(200000),
-    reason: z.string().max(1200)
+    reason: z
+      .string()
+      .max(20000)
+      .transform((value) => value.slice(0, 1200))
   })
   .strict()
 export const exactCloneAgent: AgentDefinition<
@@ -51,7 +54,7 @@ export const exactCloneAgent: AgentDefinition<
   z.infer<typeof answer>
 > = {
   name: 'figma-exact-reference-clone',
-  version: '2026-12-16.1',
+  version: '2026-12-16.2',
   purpose: 'plan',
   usesBrandBook: true,
   completeBrandBook: true,
