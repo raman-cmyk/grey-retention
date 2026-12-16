@@ -133,6 +133,14 @@ describe('exact reference prompt and fidelity contract', () => {
       )
     ).rejects.toThrow('Required overlap is unsupported')
   })
+  it('retains a bounded diagnosis when the provider returns a verbose blocked reason', async () => {
+    const reason = 'Required overlap is unsupported. '.repeat(80)
+    const ctx = context({ status: 'blocked', documentJson: '', reason })
+    await expect(planExactClone(input, ctx)).rejects.toThrow(
+      'Exact clone blocked: ' + reason.slice(0, 1200)
+    )
+    expect(ctx.log.entries.at(-1)?.verdict).not.toBe('invalid_output')
+  })
   it('rejects altered native slots, lost columns and foreign image URLs', () => {
     const row = gridSection(1),
       bp = blueprint({ sections: [row] })

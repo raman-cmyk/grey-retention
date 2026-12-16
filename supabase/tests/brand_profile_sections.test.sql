@@ -21,7 +21,7 @@ select set_config('test.rev', revision::text, true) from public.brand_profiles
 select ok(not has_table_privilege('anon','public.brand_profile_sections','select'),'anon cannot read sections');
 select ok(not has_table_privilege('authenticated','public.brand_profile_sections','insert,update,delete,truncate'),'members cannot write the table directly');
 select ok(not has_table_privilege('anon','public.brand_profile_sections','truncate'),'anon cannot truncate');
-select ok(not has_table_privilege('service_role','public.brand_profile_sections','select,insert,update,delete'),'service role has no table access');
+select ok(has_table_privilege('service_role','public.brand_profile_sections','select') and not has_table_privilege('service_role','public.brand_profile_sections','insert,update,delete'),'service role can read collected guidelines without writing the table');
 select ok(not has_function_privilege('anon','public.save_brand_section(uuid,text,integer,jsonb,text[],jsonb,integer)','execute'),'anon cannot save');
 select ok(not has_function_privilege('service_role','public.apply_brand_suggestion(uuid,text,integer,jsonb)','execute'),'service role cannot redo');
 select ok(not has_function_privilege('authenticated','private.save_brand_facts(uuid,text,jsonb,integer)','execute'),'helpers stay private');

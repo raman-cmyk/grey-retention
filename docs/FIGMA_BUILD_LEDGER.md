@@ -82,3 +82,13 @@ Global decision GROS-FIGMA-004: the owner rejected the prior proof's generic six
 | GROS-FIGMA-005 | Codex | in progress | Publish prepared code to the public repository, deploy, activate the selected brand and run the original reference through the real exact pipeline. |
 
 Owner explicitly authorized public code publication and deployment on 16 December. This supersedes the earlier publication approval block. No browser or additional subscription/seat purchase is authorized or needed. Tenant activation uses a service-only database configuration through the existing GROS connection: a per-workspace enabled flag and a global worker-secret hash, not a new exposed credential or a bypass of authentication. Other tenants remain disabled. Worker package dependencies are installed separately in CI with scripts disabled; the existing root lockfile remains unchanged. CI uses a 4 GB heap for the full TypeScript check. The worker credential and OAuth state stay private and are not committed.
+
+### Production validation — guideline source permission
+
+The first live preparation stopped before model work because the service role could not SELECT the existing brand_profile_sections table. Added a SELECT grant only for service_role, preserving browser grants and RLS; recorded it as migration 20261216013617_figma_profile_section_read.sql and added a database privilege regression test. After that specific fix, the real request entered the exact Figma queue with its full original screenshot and current brand context. No generic fallback or paid retry occurred during the failed read.
+
+### Production validation — exact planner response
+
+PR #840 was merged and production deployed. The real exact-reference request reached the configured planner with the original image and complete archive, but its answer failed validation (`too_big`) before any campaign Figma write. The run recorded approximately $0.068336 of existing provider usage. A verbose diagnostic must no longer discard otherwise valid output: the response now permits a bounded 20,000-character diagnosis and clips the returned explanation to 1,200 characters. The prompt explicitly requests an empty explanation for ready output and a concise blocked diagnosis. Version incremented to 2026-12-16.2. No speculative paid retry was made: the original includes layered graphic compositions the flow-only native document cannot represent. Publication/deployment is verified; the corrected exact clone remains unverified and must not be presented as a ready design.
+
+The earlier database test asserting zero service-role reads is updated to match the narrowly approved SELECT grant while continuing to prohibit service-role table writes. Anonymous access and RLS remain unchanged.
