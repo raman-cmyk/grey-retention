@@ -112,7 +112,7 @@
 .campaign-mode-toggle button:disabled {
   cursor: default;
 }
-.campaign-mode {
+.campaign-toolbar-actions {
   position: relative;
 }
 .campaign-mode > [role='alert'] {
@@ -127,6 +127,7 @@
   background: var(--white);
   color: var(--signal-ink);
   font-size: 14px;
+  pointer-events: none;
 }
 .campaign-mode-confirmation {
   position: absolute;

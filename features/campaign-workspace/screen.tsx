@@ -495,6 +495,11 @@ export function CampaignScreen({
               }}
             />
           ) : null}
+          <div>
+            <Link href="/plan/strategy" className="campaign-text-button">
+              Existing strategy <ArrowRight size={16} />
+            </Link>
+          </div>
         </div>
         <dialog
           ref={newDialog}
