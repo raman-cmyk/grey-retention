@@ -34,6 +34,43 @@ it('derives subject geometry from decoded masks and rejects mask edges that do n
     coverage: 1,
     edgeMatch: 1
   })
+  const polygon = {
+    objects: [
+      {
+        ...raw.objects[0],
+        mask: [
+          [(20 / 150) * 1000, 100],
+          [(50 / 150) * 1000, 100],
+          [(50 / 150) * 1000, 800],
+          [(20 / 150) * 1000, 800]
+        ]
+      }
+    ],
+    unresolved: []
+  }
+  expect(
+    (await measureCloneObjectMasks(source, polygon)).objects[0]
+  ).toMatchObject({
+    box: { x: 20, y: 10, width: 30, height: 70 },
+    edgeMatch: 1
+  })
+  const badPolygon = {
+    ...polygon,
+    objects: [
+      {
+        ...polygon.objects[0],
+        mask: [
+          [(30 / 150) * 1000, 100],
+          [(60 / 150) * 1000, 100],
+          [(60 / 150) * 1000, 800],
+          [(30 / 150) * 1000, 800]
+        ]
+      }
+    ]
+  }
+  expect(
+    (await measureCloneObjectMasks(source, badPolygon)).problems.length
+  ).toBeGreaterThan(0)
   raw.objects[0].box_2d = [100, (30 / 150) * 1000, 800, (60 / 150) * 1000]
   expect((await measureCloneObjectMasks(source, raw)).problems).not.toEqual([])
   raw.objects[0].mask =
