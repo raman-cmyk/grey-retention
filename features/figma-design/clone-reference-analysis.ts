@@ -12,6 +12,7 @@ import {
   type MeasuredReferenceAnalysis
 } from './clone-reference-analysis-schema'
 import { measuredAnalystInstructions } from './clone-reference-analysis-prompt'
+import { cloneProviderSchema } from './clone-provider-schema'
 
 export type MeasuredAnalysisInput = {
   section_index: number
@@ -44,7 +45,9 @@ export const measuredReferenceAnalyst: AgentDefinition<
   images: (input) => input.images,
   schema: {
     name: 'gros_measured_reference_analysis',
-    definition: measuredReferenceAnalysisSchema.toJSONSchema()
+    definition: cloneProviderSchema(
+      measuredReferenceAnalysisSchema.toJSONSchema()
+    )
   },
   output: measuredReferenceAnalysisSchema,
   maxOutputTokens: 6000,
