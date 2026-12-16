@@ -23,7 +23,7 @@ async function call(init = {}) {
       authorization: 'Bearer ' + secret.trim(),
       'content-type': 'application/json'
     },
-    signal: AbortSignal.timeout(120000)
+    signal: AbortSignal.timeout(300000)
   })
   if (!r.ok) throw new Error('gros_worker_http_' + r.status)
   return r.json()
