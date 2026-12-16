@@ -76,7 +76,7 @@ export function cloneFontProbes(
           elementId: e.id,
           runIndex: i,
           sourceWordId: word.id,
-          sourceInkHeight: word.box.height,
+          sourceInkHeight: word.cap_height_px,
           spec: nativeTextSpecSchema.parse({
             id,
             sectionIndex: e.sectionIndex,

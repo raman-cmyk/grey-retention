@@ -30,7 +30,18 @@ export async function planMeasuredClone({
   })
   let mapped
   for (let round = 0; round <= 3; round++) {
-    const result = await stage('map-' + round, { action: 'map', round })
+    let result = await stage('map-' + round, { action: 'map', round })
+    if (result.batchCount) {
+      for (const batch of result.pending) {
+        await stage('map-' + round + '-batch-' + batch, {
+          action: 'map',
+          round,
+          batch
+        })
+        log({ stage: 'map-batch', round, batch, total: result.batchCount })
+      }
+      result = await stage('map-' + round, { action: 'map', round })
+    }
     log({ stage: 'map', round, problems: result.problems.length })
     if (!result.problems.length) {
       mapped = { round, mapping: result.output }

@@ -1,4 +1,7 @@
 import 'server-only'
+import { mergeCloneMappings } from './clone-map-batches'
+import { cloneTextGeometry } from './clone-text-geometry'
+import { bindMeasuredAnalysis } from './clone-reference-validation'
 import { measureClonePriceParts } from './clone-price-pixels'
 import { cloneFontInventorySchema } from './clone-font-inventory'
 import { preparedCloneSourceSchema } from './clone-source-runtime'
@@ -102,7 +105,8 @@ export const clonePlanningCommands = [
     action: z.literal('map'),
     job: z.uuid(),
     lease: z.uuid(),
-    round: z.int().min(0).max(3)
+    round: z.int().min(0).max(3),
+    batch: z.int().min(0).max(99).optional()
   }),
   z.strictObject({
     action: z.literal('copy'),
@@ -163,13 +167,20 @@ export async function runClonePlanning(
       sections[i].measurement = p.measurement
       return p.analysis
     }),
+    textGeometry = await Promise.all(
+      sections.map((s, i) => cloneTextGeometry(s, analyses[i]))
+    ),
+    reboundAnalyses = textGeometry.map(
+      (s, i) => bindMeasuredAnalysis(analyses[i], s).analysis
+    ),
     priceMeasurements = await Promise.all(
-      sections.map((s, i) =>
-        measureClonePriceParts(s.png, s.measurement, analyses[i])
+      textGeometry.map((s, i) =>
+        measureClonePriceParts(s.png, s.measurement, reboundAnalyses[i])
       )
     ),
     elements = sections.flatMap((s, i) => {
       s.measurement = priceMeasurements[i]
+      analyses[i] = reboundAnalyses[i]
       if (validateMeasuredAnalysis(analyses[i], s).status !== 'analysed')
         throw Error('clone_reference_needs_remeasurement:' + s.id)
       return canonicalCloneElements(s, analyses[i])
@@ -224,16 +235,31 @@ export async function runClonePlanning(
       }
     )
   }
+  const needsPhotography = elements.some((e) =>
+    [
+      'lifestyle_photo',
+      'scene_artwork',
+      'styled_product_tile',
+      'texture_background'
+    ].includes(e.role)
+  )
+  const inspectionArchive = {
+    ...archive,
+    assets: archive.assets.filter(
+      (a) =>
+        a.active && (needsPhotography || ['cutout', 'logo'].includes(a.kind))
+    )
+  }
   const visuals =
     input.action === 'map'
       ? await store.run(
           'asset-inspection',
-          { assets: archive.assets, hosts: job.request.assetHosts },
+          { assets: inspectionArchive.assets, hosts: job.request.assetHosts },
           inspectedAssetsSchema,
           async () =>
             inspectedAssetsSchema.parse(
               await brandVisualAssets(
-                archive,
+                inspectionArchive,
                 z.array(z.string()).parse(job.request.assetHosts ?? []),
                 undefined,
                 cloneAssetMetadata
@@ -273,41 +299,137 @@ export async function runClonePlanning(
       feedback = previous
         ? checkMeasuredMapping({ ...common, mapping: previous })
         : [],
-      mapping = await ask('map:' + input.round, measuredSlotMapper, {
-        data: {
-          ANALYSIS: sections.map((s, i) => ({
-            section_index: s.index,
-            section_id: s.id,
-            purpose: analyses[i].purpose,
-            background: analyses[i].background,
-            edges: analyses[i].edges,
-            elements: elements.filter((e) => e.sectionIndex === s.index),
-            scene_briefs: analyses[i].scene_briefs,
-            distinctive_details: analyses[i].distinctive_details,
-            measured_background_hex: backdrops[i],
-            measured_shape_palette: [
-              ...new Set(
-                elements
-                  .filter(
-                    (e) =>
-                      e.sectionIndex === s.index && !cloneImageRoles.has(e.role)
-                  )
-                  .flatMap((e) =>
-                    e.shapeIds.flatMap((id) => {
-                      const p = s.measurement.shapes.find((p) => p.id === id)
-                      return p
-                        ? [
-                            p.colour,
-                            ...(p.gradient?.stops.map((x) => x.colour) ?? [])
-                          ]
-                        : []
-                    })
-                  )
+      batch = input.batch === undefined ? null : sections[input.batch]
+    if (input.batch !== undefined && !batch)
+      throw Error('clone_map_unknown_batch')
+    if (!batch) {
+      const batches = await Promise.all(
+        sections.map((_, i) =>
+          store.optional(
+            'map:' + input.round + ':batch:' + i,
+            measuredMappingSchema
+          )
+        )
+      )
+      if (batches.some((b) => !b))
+        return {
+          batchCount: sections.length,
+          pending: batches.flatMap((b, i) => (b ? [] : [i]))
+        }
+      const mapping = mergeCloneMappings(
+        sections.map((s) => s.index),
+        batches as z.infer<typeof measuredMappingSchema>[]
+      )
+      if (previous) {
+        const failed = new Set(feedback.map((f) => f.sectionIndex))
+        for (const s of previous.sections)
+          if (
+            !failed.has(s.reference_index) &&
+            JSON.stringify(
+              previous.slots.filter(
+                (x) => x.section_index === s.reference_index
               )
-            ]
+            ) !==
+              JSON.stringify(
+                mapping.slots.filter(
+                  (x) => x.section_index === s.reference_index
+                )
+              )
+          )
+            throw Error('clone_repair_changed_passing_section')
+      }
+      await store.run(
+        'map:' + input.round,
+        { version: measuredSlotMapper.version, batches },
+        measuredMappingSchema,
+        async () => mapping
+      )
+      return {
+        output: mapping,
+        problems: checkMeasuredMapping({ ...common, mapping })
+      }
+    }
+    const locked = []
+    for (let i = 0; i < input.batch!; i++)
+      locked.push(
+        await store.read(
+          'map:' + input.round + ':batch:' + i,
+          measuredMappingSchema
+        )
+      )
+    const mapping = await ask(
+      'map:' + input.round + ':batch:' + input.batch,
+      measuredSlotMapper,
+      {
+        data: {
+          ANALYSIS: sections
+            .filter((s) => s.index === batch.index)
+            .map((s) => {
+              const i = sections.findIndex((x) => x.id === s.id)
+              return {
+                section_index: s.index,
+                section_id: s.id,
+                purpose: analyses[i].purpose,
+                background: analyses[i].background,
+                edges: analyses[i].edges,
+                elements: elements.filter((e) => e.sectionIndex === s.index),
+                scene_briefs: analyses[i].scene_briefs,
+                distinctive_details: analyses[i].distinctive_details,
+                measured_background_hex: backdrops[i],
+                measured_shape_palette: [
+                  ...new Set(
+                    elements
+                      .filter(
+                        (e) =>
+                          e.sectionIndex === s.index &&
+                          !cloneImageRoles.has(e.role)
+                      )
+                      .flatMap((e) =>
+                        e.shapeIds.flatMap((id) => {
+                          const p = s.measurement.shapes.find(
+                            (p) => p.id === id
+                          )
+                          return p
+                            ? [
+                                p.colour,
+                                ...(p.gradient?.stops.map((x) => x.colour) ??
+                                  [])
+                              ]
+                            : []
+                        })
+                      )
+                  )
+                ]
+              }
+            }),
+          SOURCE_OVERVIEW: {
+            sections: sections.map((s, i) => ({
+              index: s.index,
+              id: s.id,
+              purpose: analyses[i].purpose,
+              productPositions: elements
+                .filter(
+                  (e) =>
+                    e.sectionIndex === s.index && e.role === 'product_cutout'
+                )
+                .map((e) => e.id)
+            })),
+            evidence: current.facts.evidence
+          },
+          LOCKED_ASSIGNMENTS: locked.map((m) => ({
+            products: m.products,
+            slots: m.slots
           })),
-          ASSET_SHEETS: visuals.map((v) => v.assets),
-          ASSET_META: archive.assets,
+          ASSET_SHEETS: visuals.map((v) =>
+            v.assets.map((a) => ({
+              url: a.url,
+              label: a.label,
+              column: a.column,
+              row: a.row,
+              available: a.available
+            }))
+          ),
+          ASSET_META: inspectionArchive.assets,
           BRAND: { ...workspace, available_fonts: availableFonts },
           OFFERS: current,
           CATEGORY_MAP: config.categories,
@@ -316,27 +438,13 @@ export async function runClonePlanning(
         },
         images: [
           { mediaType: 'image/png', base64: sourcePng.toString('base64') },
+          { mediaType: 'image/png', base64: batch.png.toString('base64') },
           ...visuals.map((v) => v.image)
         ]
-      })
-    if (previous) {
-      const failed = new Set(feedback.map((f) => f.sectionIndex))
-      for (const s of previous.sections)
-        if (
-          !failed.has(s.reference_index) &&
-          JSON.stringify(
-            previous.slots.filter((x) => x.section_index === s.reference_index)
-          ) !==
-            JSON.stringify(
-              mapping.slots.filter((x) => x.section_index === s.reference_index)
-            )
-        )
-          throw Error('clone_repair_changed_passing_section')
-    }
-    return {
-      output: mapping,
-      problems: checkMeasuredMapping({ ...common, mapping })
-    }
+      }
+    )
+    mergeCloneMappings([batch.index], [mapping])
+    return { batchComplete: true, batchCount: sections.length }
   }
   const mapping = await store.read(
       'map:' + input.mapRound,

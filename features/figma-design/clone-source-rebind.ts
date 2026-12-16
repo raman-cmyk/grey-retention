@@ -117,11 +117,22 @@ export function rebindCloneSource(
   for (const semantic of analysis.elements) {
     const measured = newElements.find((e) => e.id === semantic.id)
     if (!measured) {
+      const sourceMembers = old.measurement.elements.find(
+        (e) => e.id === semantic.id
+      )?.member_ids ?? [semantic.id]
       const owners = newElements.filter(
         (e) =>
-          e.split_from === semantic.id || e.member_ids?.includes(semantic.id)
+          e.split_from === semantic.id ||
+          e.member_ids?.includes(semantic.id) ||
+          e.member_ids?.some((id) => sourceMembers.includes(id))
       )
-      if (owners.length) {
+      if (
+        owners.length &&
+        (owners.some((e) => e.split_from === semantic.id) ||
+          sourceMembers.every((id) =>
+            owners.some((e) => e.member_ids?.includes(id))
+          ))
+      ) {
         removed.add(semantic.id)
         retired.set(
           semantic.id,
@@ -322,11 +333,13 @@ export function rebindCloneSource(
       resolvedMisses.add(miss.temp_id)
       continue
     }
-    const anchors = raw.elements
+    const anchors = [...raw.elements, ...patches]
       .filter((e) => e.role === miss.role && e.text)
       .map((e) => ({
         semantic: e,
-        measured: old.measurement.elements.find((m) => m.id === e.id)!
+        measured:
+          section.measurement.elements.find((m) => m.id === e.id) ??
+          old.measurement.elements.find((m) => m.id === e.id)!
       }))
       .sort(
         (a, b) =>
@@ -455,6 +468,20 @@ export function rebindCloneSource(
     .forEach((e, i) => {
       e.paint_order = i
     })
+  const expected = section.measurement.elements.map((e) => e.id),
+    actual = analysis.elements.map((e) => e.id),
+    missing = expected.filter((id) => !actual.includes(id)),
+    extra = actual.filter((id) => !expected.includes(id)),
+    duplicate = actual.filter((id, i) => actual.indexOf(id) !== i)
+  if (missing.length || extra.length || duplicate.length)
+    throw Error(
+      'clone_rebind_coverage:missing:' +
+        missing.join('_') +
+        ':extra:' +
+        extra.join('_') +
+        ':duplicate:' +
+        duplicate.join('_')
+    )
   const bound = bindMeasuredAnalysis(analysis, section)
   return {
     section,

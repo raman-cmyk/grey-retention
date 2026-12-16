@@ -148,3 +148,42 @@ it('does not inherit a badge label onto a disconnected amount or certify an empt
       .some((e) => e.text_geometry_verified)
   ).toBe(false)
 })
+it('retires an old group only when every raw member is owned by the new measured text', async () => {
+  const { section, analysis } = await fixture()
+  section.measurement.warnings = []
+  const line = section.measurement.elements.find((e) => e.id === 'line')!
+  line.text_geometry_verified = true
+  const group = {
+    ...structuredClone(line),
+    id: 'old-group',
+    words: [],
+    ocr_text: '',
+    kind_guess: 'shape' as const,
+    member_ids: ['raw-a', 'raw-b']
+  }
+  section.measurement.elements.push(group)
+  const label = structuredClone(analysis.elements.find((e) => e.id === 'line')!)
+  analysis.elements.push({
+    ...label,
+    id: 'old-group',
+    role: 'decorative_shape',
+    text: null
+  })
+  const next = { ...section, measurement: structuredClone(section.measurement) }
+  next.measurement.elements = next.measurement.elements.filter(
+    (e) => e.id !== group.id
+  )
+  next.measurement.elements.find((e) => e.id === 'line')!.member_ids = [
+    'line',
+    'raw-a',
+    'raw-b'
+  ]
+  expect(rebindCloneSource(section, next, analysis, []).status).toBe('analysed')
+  next.measurement.elements.find((e) => e.id === 'line')!.member_ids = [
+    'line',
+    'raw-a'
+  ]
+  expect(() => rebindCloneSource(section, next, analysis, [])).toThrow(
+    'clone_rebind_coverage'
+  )
+})

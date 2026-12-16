@@ -378,7 +378,12 @@ export async function recoverCloneSourcePixels(
         bbox: m.bbox
       })),
     ...analysis.elements
-      .filter((e) => e.role === 'connector_arrow' && !e.shape.path)
+      .filter(
+        (e) =>
+          e.role === 'connector_arrow' &&
+          (!e.shape.path ||
+            measurement.elements.find((m) => m.id === e.id)?.words.length)
+      )
       .map((e) => ({
         id: e.id,
         bbox: measurement.elements.find((m) => m.id === e.id)!.bbox
@@ -456,7 +461,11 @@ export async function recoverCloneSourcePixels(
         path_space: 'section',
         path_transform_rotation_deg: 0
       })
+      const priorElement = measurement.elements.find((e) => e.id === region.id)
       const e = {
+        ...(priorElement?.split_from
+          ? { split_from: priorElement.split_from }
+          : {}),
         id: region.id,
         bbox: box,
         kind_guess: 'line' as const,
