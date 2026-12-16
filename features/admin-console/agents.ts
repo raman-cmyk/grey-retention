@@ -1,5 +1,9 @@
 import 'server-only'
 import {
+  baselineSectionReviewer,
+  baselineWholeReviewer
+} from '@/features/figma-design/clone-baseline-review'
+import {
   cloneReferenceAnalyst,
   cloneSlotMapper,
   cloneCopyFitter,
@@ -317,6 +321,18 @@ const entries: AgentEntry[] = [
     d(cloneVisualReviewer),
     'Figma section visual reviewer',
     'Checks actual native renders against measured reference sections.',
+    'Building an email'
+  ),
+  from(
+    d(baselineSectionReviewer),
+    'Clone baseline section reviewer',
+    'Reviews actual fixture section images through Gemini for the phase report.',
+    'Building an email'
+  ),
+  from(
+    d(baselineWholeReviewer),
+    'Clone baseline whole-email reviewer',
+    'Checks the full baseline after every section passes.',
     'Building an email'
   ),
   from(

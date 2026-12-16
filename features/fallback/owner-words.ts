@@ -28,6 +28,10 @@ export const teamNames = {
   'figma-clone-section-builder': 'Building the email section',
   'figma-clone-visual-reviewer': 'Comparing the finished section',
   'figma-clone-whole-reviewer': 'Checking the complete email',
+  'figma-clone-baseline-section-reviewer':
+    'Reviewing the reference test section',
+  'figma-clone-baseline-whole-reviewer':
+    'Reviewing the complete reference test',
   'figma-clone-repair-planner': 'Planning the design corrections',
   'reference-design-inspector': 'The design inspector',
   'reference-design-planner': 'The design planner',

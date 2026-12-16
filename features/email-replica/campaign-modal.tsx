@@ -961,6 +961,19 @@ export function ReferenceCampaignModal({
             {error || data?.error ? (
               <div role="alert" className="reference-error">
                 <p>{error || data?.error}</p>
+                {data?.clonePlanGates?.length ? (
+                  <ul aria-label="Design gate failures">
+                    {data.clonePlanGates.map((gate, index) => (
+                      <li key={gate.gate + ':' + index}>
+                        <strong>{gate.gate}</strong>
+                        {gate.sectionIds.length
+                          ? ' · ' + gate.sectionIds.join(', ')
+                          : ''}
+                        : {gate.reason}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {!data || active ? (
                   <button
                     type="button"

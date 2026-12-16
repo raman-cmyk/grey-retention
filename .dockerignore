@@ -12,5 +12,7 @@
 **/*.tsbuildinfo
 outputs
 sources
+tests/clone-fixtures/private
+tests/clone-fixtures/runs
 .vercel
 supabase/.temp

@@ -1,5 +1,7 @@
 # Staged reference clone engine
 
+The replacement owner handoff is [clone-pipeline.md](clone-pipeline.md). It requires seven sequential phases behind `clone_v2`. [Phase 1 report](clone-phase-1-report.md) records the current acceptance blockers. The earlier foundations below are retained library work; they do not certify later phases or switch the production planner/worker.
+
 GROS-FIGMA-010 implements the owner's staged-design specification. This is an implementation and rollout record, not a claim that automatic production generation has passed visual acceptance.
 
 ## Implemented

@@ -422,6 +422,8 @@ Approved owner requirement: support a popup without a teaser and account for the
 
 - 2026-12-16 owner approved the supplied staged reference-clone specification as GROS's internal design-engine direction: code measurements, separate reference/brand/copy/art/build/review stages, actual native-render review and at most three targeted repair rounds. Do not equate this decision with a verified automatic production rollout.
 - 2026-12-16 owner confirmed there is no existing persistent Figma worker host and requested a container setup. Prepare persistent OAuth/receipt storage and queue polling; no additional hosting subscription or spending-limit increase is authorized. Implementation and acceptance state: [FIGMA_CLONE_ENGINE.md](FIGMA_CLONE_ENGINE.md).
+- 2026-12-16 owner supplied the replacement [clone pipeline handoff](clone-pipeline.md) and instructed implementation. Follow its seven phases in order, beginning with the baseline harness and plan gates behind `clone_v2`; category-map approval and real fixture evidence are required before advancing.
+- 2026-12-16 owner approved the proposed fixture-brand category map in chat. The exact tenant/product membership and approval receipt stay in the private run configuration; approval does not enable `clone_v2` or certify a fixture result.
 
 ### 16 December 2026 — Direct design reuse
 

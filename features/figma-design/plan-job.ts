@@ -1,5 +1,8 @@
 import { planExactSections } from './section-plan'
 import { assertReferenceScreenshot } from './clone-images'
+import { enforceCurrentClonePlan } from './clone-v2-source'
+import { ClonePlanBlocked } from './clone-plan-gates'
+import type { ArtworkDocument } from './artwork'
 import { brandVisualAssets } from './visual-assets'
 import 'server-only'
 import { z } from 'zod'
@@ -56,7 +59,6 @@ export async function planClaimedExactJob(
       'Exact clone blocked: the original screenshot and saved layout do not form a verified source pair. Refresh the reference measurements before designing. No model call was made.'
     )
   }
-  if (job.request.document) return job
   const workspace = workspaceSchema.parse(p.workspace),
     archive = brandArchiveSchema.parse(p.archive)
   if (
@@ -71,6 +73,45 @@ export async function planClaimedExactJob(
       selectedProductIds: z.array(z.string()).optional()
     })
     .parse(p.exactInputs)
+  let progressRequest = { ...job.request }
+  const gate = async (document: ArtworkDocument) => {
+    try {
+      await enforceCurrentClonePlan(db, {
+        tenantId: job.tenant_id,
+        original: Buffer.from(original.base64, 'base64'),
+        document,
+        archive,
+        rules: inputs.rules
+      })
+    } catch (error) {
+      if (error instanceof ClonePlanBlocked) {
+        const saved = await figmaTable(db)
+          .update({
+            request: JSON.parse(
+              JSON.stringify({
+                ...progressRequest,
+                clonePlanGates: error.failures,
+                cloneRejectedDocument: document
+              })
+            ) as Json
+          })
+          .eq('id', job.id)
+          .eq('tenant_id', job.tenant_id)
+          .eq('state', 'leased')
+          .eq('lease_token', lease)
+          .gt('lease_until', new Date().toISOString())
+          .select('id')
+          .maybeSingle()
+        if (saved.error || !saved.data)
+          throw Error('Exact clone blocked: gate report lost its lease.')
+      }
+      throw error
+    }
+  }
+  if (job.request.document) {
+    await gate(job.request.document as ArtworkDocument)
+    return job
+  }
   const selected = inputs.selectedProductIds
     ? new Set(inputs.selectedProductIds)
     : null
@@ -93,7 +134,6 @@ export async function planClaimedExactJob(
     designArchive,
     z.array(z.string()).parse(p.assetHosts ?? [])
   )
-  let progressRequest = { ...job.request }
   const document = await planExactSections(
     {
       reference: source,
@@ -144,6 +184,7 @@ export async function planClaimedExactJob(
         })
     }
   )
+  await gate(document)
   const request = {
     ...progressRequest,
     mode: 'document',

@@ -17,6 +17,30 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'figma-clone-baseline-section-reviewer': guide(
+    'Phase 1 fixture harness, on actual saved Figma section crops.',
+    [
+      'Reference and native section crops, side-by-side, heatmap',
+      'Code scores, element matches when available, distinctive details, build notes and gaps'
+    ],
+    'Validated handoff JSON with section_index, detail_checklist, defects and verdict.',
+    'Owner-supplied reviewer base, editable through the versioned prompt library. Runs through runAgent with a Gemini-only adapter and the existing budget ledger and run log. Missing measurements stay unverified; failed gates override a model PASS. Private fixture content is injected per call.',
+    'features/figma-design/clone-baseline-prompts.ts',
+    'features/figma-design/clone-baseline-review.ts',
+    'scripts/clone-harness.mjs'
+  ),
+  'figma-clone-baseline-whole-reviewer': guide(
+    'Phase 1 fixture harness, after all section checks pass.',
+    [
+      'Both real full emails at 300px and full width',
+      'Existing section indices'
+    ],
+    'Validated handoff JSON with same_design, verdict and section issues.',
+    'Independent Gemini judgment through runAgent, editable prompt history, budget accounting and run logs. Not called when section checks fail. Critical or major issues cannot accompany PASS.',
+    'features/figma-design/clone-baseline-prompts.ts',
+    'features/figma-design/clone-baseline-review.ts',
+    'scripts/clone-harness.mjs'
+  ),
   ...Object.fromEntries(
     [
       [

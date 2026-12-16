@@ -48,6 +48,18 @@ describe('campaign modal model recovery', () => {
                 state === 'unknown'
                   ? 'The model did not return a confirmed result.'
                   : null,
+              clonePlanGates:
+                state === 'unknown'
+                  ? [
+                      {
+                        gate: 'G2',
+                        sectionIds: ['s13'],
+                        elementIds: ['balm'],
+                        reason: 'Balm does not belong in Sun care.',
+                        step: 'SLOT_MAPPER'
+                      }
+                    ]
+                  : [],
               timezone: 'UTC',
               edits: {
                 subject: '',
@@ -75,6 +87,9 @@ describe('campaign modal model recovery', () => {
     const retry = await screen.findByRole('button', {
       name: 'Try again · uses AI allowance'
     })
+    expect(
+      screen.getByRole('list', { name: 'Design gate failures' })
+    ).toHaveTextContent('G2 · s13: Balm does not belong in Sun care.')
     expect(operations.map((o) => o.op)).toEqual(['read'])
     fireEvent.click(retry)
     await waitFor(() =>
