@@ -93,7 +93,10 @@ describe('durable bounded section planning', () => {
     ).rejects.toThrow('provider_timeout')
     expect(failed).toHaveBeenCalledTimes(3)
     expect(saved?.documents.map(Boolean)).toEqual([true, false, true, false])
-    const resumed = vi.fn((p: ExactCloneInput, _index: number) => plan(p))
+    const resumed = vi.fn((p: ExactCloneInput, index: number) => {
+      expect(index).toBeGreaterThanOrEqual(0)
+      return plan(p)
+    })
     await planExactSections(input, {
       version: 'v1',
       previous: saved,
