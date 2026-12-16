@@ -21,6 +21,9 @@ import type {
 } from './setup-contract'
 import { setupCall } from './setup-client'
 import { localTimeCandidates } from '@/lib/local-time'
+import { DesignFinder } from './design-finder'
+import type { CampaignDesign } from './design-model'
+import { CampaignPreview } from './preview'
 
 type Options = {
   timezone: string
@@ -28,18 +31,20 @@ type Options = {
   audiences: { id: string; label: string }[]
   offers: { code: string; percent: number }[]
 }
-type Reference = { id: string; subject: string | null }
+type Reference = { id: string; subject: string | null; html?: string }
 export function CampaignSetupPanel({
   opening,
   today,
   references,
   resume,
+  seed,
   onDone
 }: {
   opening: CampaignOpening
   today: string
   references: Reference[]
   resume?: string
+  seed?: Partial<SetupInput>
   onDone: () => void
 }) {
   const [options, setOptions] = useState<Options | null>(null)
@@ -68,7 +73,8 @@ export function CampaignSetupPanel({
       offerCode: null,
       reference: opening.reference ?? null,
       references: {},
-      skipped: []
+      skipped: [],
+      ...seed
     }
   })
   const [preview, setPreview] = useState<SetupPreview | null>(null)
@@ -76,6 +82,8 @@ export function CampaignSetupPanel({
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
+  const [pickedDesign, setPickedDesign] = useState<CampaignDesign | null>(null)
   // Stable across a failed save response; retrying never creates another setup.
   const request = useRef<string | null>(null)
   useEffect(() => {
@@ -106,7 +114,7 @@ export function CampaignSetupPanel({
         } else if (!opening.audience && config.options?.audiences.length === 1)
           setInput((i) => ({
             ...i,
-            audience: config.options!.audiences[0]!.id
+            audience: i.audience || config.options!.audiences[0]!.id
           }))
       } catch (e) {
         if (live)
@@ -194,10 +202,27 @@ export function CampaignSetupPanel({
     }
   }
   const p = findPlaybook(input.playbook ?? '')
+  const selectedDesign =
+    pickedDesign?.id === input.reference
+      ? pickedDesign
+      : references.find((r) => r.id === input.reference)
   const points =
     input.mode === 'sequence' && p
       ? touchpointsFor(p, input.intensity)
-      : [{ title: input.title, day: 0, channel: input.channel }]
+      : [
+          {
+            title: input.title,
+            day: 0,
+            channel: input.channel,
+            needsNonOpeners: false
+          }
+        ]
+  const hasEmail = points.some(
+    (point, index) =>
+      point.channel !== 'sms' &&
+      !point.needsNonOpeners &&
+      !input.skipped.includes(index)
+  )
   const pointDate = (day: number) => {
     try {
       return addDays(input.date, day)
@@ -445,22 +470,29 @@ export function CampaignSetupPanel({
                   </select>
                 </label>
               ) : null}
-              <label>
-                Who
-                <select
-                  className="campaign-input"
-                  required
-                  value={input.audience}
-                  onChange={(e) => change({ audience: e.target.value })}
-                >
-                  <option value="">Choose an audience</option>
-                  {options.audiences.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {hasEmail ? (
+                <label>
+                  Who
+                  <select
+                    className="campaign-input"
+                    required
+                    value={input.audience}
+                    onChange={(e) => change({ audience: e.target.value })}
+                  >
+                    <option value="">Choose an audience</option>
+                    {options.audiences.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p>
+                  Choose an opted-in SMS segment when you prepare this draft in
+                  Klaviyo.
+                </p>
+              )}
               <label>
                 Offer
                 <select
@@ -496,7 +528,9 @@ export function CampaignSetupPanel({
                   <option value="">GROS builds from your brand</option>
                   {input.reference &&
                   !references.some((r) => r.id === input.reference) ? (
-                    <option value={input.reference}>Saved design</option>
+                    <option value={input.reference}>
+                      {selectedDesign?.subject ?? 'Saved design'}
+                    </option>
                   ) : null}
                   {references.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -506,6 +540,52 @@ export function CampaignSetupPanel({
                 </select>
               </label>
             </div>
+            {input.channel === 'email_design' || input.mode === 'sequence' ? (
+              <div className="campaign-setup-design">
+                {selectedDesign?.html ? (
+                  <CampaignPreview
+                    title={selectedDesign.subject ?? 'Selected email'}
+                    channel="email_design"
+                    html={selectedDesign.html}
+                    text={null}
+                  />
+                ) : null}
+                <button
+                  type="button"
+                  className="campaign-text-button"
+                  aria-expanded={browsing}
+                  onClick={() => setBrowsing((shown) => !shown)}
+                >
+                  {browsing
+                    ? 'Close design search'
+                    : selectedDesign
+                      ? 'Change design'
+                      : 'Browse designs'}
+                </button>
+              </div>
+            ) : null}
+            {input.mode === 'steal' ? (
+              <div className="campaign-setup-questions">
+                <strong>What should this email do?</strong>
+                <div className="campaign-search-suggestions">
+                  {[
+                    'Show a product',
+                    'Announce a sale',
+                    'Suggest gifts',
+                    'Share tips or a story'
+                  ].map((goal) => (
+                    <button
+                      type="button"
+                      key={goal}
+                      aria-pressed={input.brief === goal}
+                      onClick={() => change({ brief: goal })}
+                    >
+                      {goal}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <label className="campaign-setup-brief">
               Tell GROS what this is for
               <textarea
@@ -549,7 +629,10 @@ export function CampaignSetupPanel({
                     <label>
                       <input
                         type="checkbox"
-                        checked={!input.skipped.includes(index)}
+                        checked={
+                          !m.needsNonOpeners && !input.skipped.includes(index)
+                        }
+                        disabled={m.needsNonOpeners}
                         onChange={(e) =>
                           change({
                             skipped: e.target.checked
@@ -559,6 +642,9 @@ export function CampaignSetupPanel({
                         }
                       />
                       {m.title} · {pointDate(m.day)} · {formatLabel[m.channel]}
+                      {m.needsNonOpeners
+                        ? ' · Set up after sending in Klaviyo'
+                        : ''}
                     </label>
                     {m.channel === 'email_design' ? (
                       <select
@@ -585,12 +671,12 @@ export function CampaignSetupPanel({
                 ))}
               </fieldset>
             ) : null}
-            {!options.products.length ? (
+            {hasEmail && !options.products.length ? (
               <p role="alert">
                 Choose featurable products on Brand before creating a campaign.
               </p>
             ) : null}
-            {!options.audiences.length ? (
+            {hasEmail && !options.audiences.length ? (
               <p role="alert">
                 Refresh Klaviyo history and verify an engaged audience before
                 creating a campaign.
@@ -608,13 +694,25 @@ export function CampaignSetupPanel({
               <button
                 className="campaign-button"
                 type="submit"
-                disabled={!input.productIds.length || !input.audience}
+                disabled={
+                  hasEmail && (!input.productIds.length || !input.audience)
+                }
               >
                 Review
               </button>
             </div>
           </fieldset>
         </form>
+      ) : null}
+      {browsing && !preview && options ? (
+        <DesignFinder
+          autoBrowse
+          choose={(design) => {
+            setPickedDesign(design)
+            change({ reference: design.id })
+            setBrowsing(false)
+          }}
+        />
       ) : null}
     </section>
   )

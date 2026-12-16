@@ -471,3 +471,15 @@
     gap: 12px;
   }
 }
+
+.reference-section-editor,
+.reference-section-editor form {
+  display: grid;
+  gap: 12px;
+}
+.reference-section-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

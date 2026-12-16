@@ -55,6 +55,7 @@ beforeEach(() => {
         'eq',
         'is',
         'in',
+        'gte',
         'like',
         'order',
         'limit',
@@ -176,6 +177,55 @@ describe('real campaign workspace reads', () => {
       })
     )
   })
+  it('shows the selected month’s confirmed sends and ignores stale schedules for those campaigns', async () => {
+    const sent = {
+      id: 'sent-one',
+      campaignId: 'Campaign01',
+      name: 'Holiday launch',
+      subject: 'Winter is here',
+      preview: 'A new collection',
+      sentAt: '2027-01-01T01:00:00Z',
+      strategy: 'static',
+      revenue: 1284,
+      orders: 19,
+      recipients: 4120,
+      openRate: 0.412,
+      clickRate: null
+    }
+    mocks.history.mockResolvedValue({
+      live: true,
+      readAt: '2027-01-02T13:00:00Z',
+      history: {
+        currency: 'USD',
+        audiences: [],
+        sent: [
+          sent,
+          {
+            ...sent,
+            id: 'sent-two',
+            campaignId: 'Campaign02',
+            sentAt: '2027-01-02T15:00:00Z'
+          }
+        ],
+        scheduled: [
+          {
+            id: 'old',
+            campaignId: 'Campaign01',
+            sendAt: '2026-12-31T21:00:00Z'
+          }
+        ]
+      }
+    })
+    expect((await campaignPageData(context, '2026-12')).cards).toEqual([
+      expect.objectContaining({
+        title: 'Holiday launch',
+        state: 'sent',
+        date: '2026-12-31',
+        time: '20:00',
+        results: expect.objectContaining({ revenue: 1284, clickRate: null })
+      })
+    ])
+  })
   it('loads reference images only for the modal, after follow and observer selection checks', async () => {
     mocks.rows.competitor_subscriptions = [{ capture_id: 'followed-capture' }]
     mocks.rows.competitor_emails = [
@@ -206,5 +256,13 @@ describe('real campaign workspace reads', () => {
     const result = await campaignPageData(context, '2026-12')
     expect(result.error).toContain('could not be read')
     expect(result.cards).toHaveLength(0)
+  })
+  it('keeps hidden followed brands out of the design picker', async () => {
+    mocks.rows.competitor_subscriptions = [{ capture_id: 'hidden-capture' }]
+    mocks.rows.competitor_hidden = [{ capture_id: 'hidden-capture' }]
+    expect(
+      (await campaignPageData(context, '2026-12', true)).references
+    ).toEqual([])
+    expect(mocks.calls.some((c) => c.table === 'competitor_emails')).toBe(false)
   })
 })

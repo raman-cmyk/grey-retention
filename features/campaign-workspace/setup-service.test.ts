@@ -167,7 +167,7 @@ describe('durable campaign setup service', () => {
     expect(deps.kick).not.toHaveBeenCalled()
   })
   it.each(playbooks.map((p) => [p.id] as const))(
-    'keeps every email of %s in compatible 15-day, 10-slot batches',
+    'batches the selected emails of %s and excludes provider follow-ups',
     (playbook) => {
       const messages = setupMessages(
         { ...input, mode: 'sequence', playbook, intensity: 'aggressive' },
@@ -177,8 +177,9 @@ describe('durable campaign setup service', () => {
       const plan = setupPlan({ ...preview, messages }, input.brief)
       const indexes = plan.batches.flatMap((b) => b.indexes)
       expect(indexes.length).toBe(
-        messages.filter((m) => m.channel !== 'sms').length
+        messages.filter((m) => m.channel !== 'sms' && !m.skipped).length
       )
+      expect(indexes.every((index) => !messages[index]?.skipped)).toBe(true)
       expect(new Set(indexes).size).toBe(indexes.length)
       for (const b of plan.batches) {
         expect(b.plan.slots.length).toBeLessThanOrEqual(10)

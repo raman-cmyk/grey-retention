@@ -415,3 +415,5 @@ Approved owner requirement: support a popup without a teaser and account for the
 - 2026-12-16 explicitly approved GROS-FIGMA-005: publish to the public GROS repository, deploy, then clone the same selected reference for the connected test brand and show the actual design in GROS. Existing $20 Figma subscription ceiling remains; no added seat/subscription purchase.
 
 - Campaigns follow-up approved by the owner. SMS uses the sender countries available in each brand's own Klaviyo account. GROS prepares the draft and the brand reviews consent and quiet hours in Klaviyo before scheduling. See [CAMP-LIFECYCLE-001](handoffs/CAMP-LIFECYCLE-001.md) for release checks.
+
+- Campaigns product pass approved. Implement the Calendar, List, campaign previews, New paths, opportunity finder, sequence and message handoffs, reference design selection and email section editing from the attachment. Review evidence and remaining provider boundaries are in [CAMP-UX-001](handoffs/CAMP-UX-001.md).

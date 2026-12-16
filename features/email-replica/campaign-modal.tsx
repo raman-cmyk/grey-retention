@@ -13,9 +13,12 @@ import {
   X
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
+import type { Route } from 'next'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { grosRoot } from '@/components/gros/font'
 import type { ReferenceCampaignView } from './campaign-actions'
 import { localTimeCandidates } from '@/lib/local-time'
+import { SectionEditor } from './section-editor'
 import {
   campaignEditSchema,
   campaignIsActive,
@@ -137,11 +140,13 @@ const initialEdits: CampaignEdits = {
 export function ReferenceCampaignModal({
   referenceId,
   campaignId,
-  onClose
+  onClose,
+  onSwap
 }: {
   referenceId?: string
   campaignId?: string
   onClose: () => void
+  onSwap?: (edits: CampaignEdits) => void
 }) {
   const mounted = useSyncExternalStore(
     subscribeClient,
@@ -293,8 +298,8 @@ export function ReferenceCampaignModal({
     ['pushing', 'scheduling', 'scheduled', 'pulling_back', 'unknown'].includes(
       data.state
     )
-  async function save(schedule = false) {
-    if (!data) return
+  async function save(schedule = false, next = edits) {
+    if (!data) return false
     setBusy(true)
     setError('')
     setNotice('')
@@ -302,22 +307,24 @@ export function ReferenceCampaignModal({
       const r = await campaignRequest('save', {
         id: data.id,
         revision: data.revision,
-        edits
+        edits: next
       })
       if ('error' in r) {
         setError(r.error)
-        return
+        return false
       }
       setData(r.campaign)
       setEdits(r.campaign.edits)
       if (schedule) setReview(true)
       else setNotice('Draft saved')
+      return true
     } catch (e) {
       setError(
         e instanceof Error
           ? e.message
           : 'Your edits could not be saved. They are still here.'
       )
+      return false
     } finally {
       setBusy(false)
     }
@@ -585,6 +592,28 @@ export function ReferenceCampaignModal({
                 </p>
                 <p>{data?.timezone}</p>
                 <p>{edits.subject}</p>
+                {edits.preview ? <p>{edits.preview}</p> : null}
+                {data?.audiences.find(
+                  (audience) => audience.id === edits.audience
+                )?.label ? (
+                  <p>
+                    {
+                      data.audiences.find(
+                        (audience) => audience.id === edits.audience
+                      )?.label
+                    }
+                  </p>
+                ) : null}
+                {data?.klaviyoUrl ? (
+                  <a
+                    className="reference-secondary"
+                    href={data.klaviyoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Klaviyo
+                  </a>
+                ) : null}
                 {data?.canPullBack ? (
                   <button
                     type="button"
@@ -706,6 +735,48 @@ export function ReferenceCampaignModal({
                     <p>Product and button links appear with your design.</p>
                   ) : null}
                 </details>
+                {ready && !locked ? (
+                  <SectionEditor
+                    key={data.id}
+                    locations={data.sectionLocations ?? []}
+                    sections={edits.sections ?? []}
+                    busy={busy}
+                    save={(sections) => save(false, { ...edits, sections })}
+                  />
+                ) : null}
+                {ready && onSwap ? (
+                  <button
+                    type="button"
+                    className="reference-secondary"
+                    disabled={busy}
+                    onClick={() => onSwap(edits)}
+                  >
+                    Swap design
+                  </button>
+                ) : null}
+                {ready ? (
+                  <details className="reference-links">
+                    <summary>Talk to GROS</summary>
+                    <div className="reference-section-item">
+                      {[
+                        ['Shorter copy', 'shorten'],
+                        ['Swap a product', 'product'],
+                        ['Change the button', 'button'],
+                        ['Open full chat', '']
+                      ].map(([label, edit]) => (
+                        <Link
+                          className="reference-secondary"
+                          key={label}
+                          href={
+                            `/gros?campaign=${data.id}${edit ? `&edit=${edit}` : ''}` as Route
+                          }
+                        >
+                          {label}
+                        </Link>
+                      ))}
+                    </div>
+                  </details>
+                ) : null}
                 <div className="reference-send-settings">
                   <h3>When do you want to send it?</h3>
                   <div className="reference-date-time">

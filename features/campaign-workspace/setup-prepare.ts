@@ -54,10 +54,7 @@ export async function prepareSetup(
   input: SetupInput,
   now = Date.now()
 ): Promise<SetupPreview> {
-  if (input.brief.length < 2 || !input.productIds.length || !input.audience)
-    throw new Error(
-      'Add a brief, at least one product and an audience before reviewing.'
-    )
+  if (input.brief.length < 2) throw new Error('Add a brief before reviewing.')
   if (input.mode === 'steal' && !input.reference)
     throw new Error('Choose a reference design before reviewing.')
   const options = await setupOptions(db, tenant)
@@ -68,6 +65,11 @@ export async function prepareSetup(
   const messages = setupMessages(input, timezone, now)
   if (!messages.some((m) => !m.skipped))
     throw new Error('Keep at least one message.')
+  const hasEmail = messages.some((m) => !m.skipped && m.channel !== 'sms')
+  if (hasEmail && (!input.productIds.length || !input.audience))
+    throw new Error(
+      'Choose at least one product and an audience for your email.'
+    )
   if (
     messages.some(
       (m) =>
@@ -88,7 +90,9 @@ export async function prepareSetup(
       )
     return product
   })
-  const audience = options.audiences.find((a) => a.id === input.audience)
+  const audience = hasEmail
+    ? options.audiences.find((a) => a.id === input.audience)
+    : { id: '', label: 'Choose a verified SMS segment before Klaviyo export' }
   if (!audience)
     throw new Error(
       'Choose a verified engaged audience. Other segments need eligibility and exposure checks before delivery.'
@@ -139,7 +143,9 @@ export async function prepareSetup(
       : null,
     warnings: [
       ...(messages.some((m) => !m.skipped && m.channel === 'sms')
-        ? ['SMS messages stay planned until consent and delivery are verified.']
+        ? [
+            'Save SMS copy and an opted-in segment, then review and schedule in Klaviyo.'
+          ]
         : []),
       'Emails are created as drafts. Scheduling requires the finished content, current audience and calendar checks.'
     ]

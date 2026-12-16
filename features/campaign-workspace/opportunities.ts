@@ -57,7 +57,7 @@ export function campaignOpportunities(view: AudiencesView, now = Date.now()) {
           : idea.key === 'next_product'
             ? 'Cross-sell'
             : 'Loyalty',
-      canBuild: !stale && i.window.complete
+      canBuild: !view.stale && !stale && i.window.complete
     }))
   }
 }

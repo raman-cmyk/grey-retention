@@ -48,6 +48,19 @@ beforeEach(() => {
   m.reference.mockResolvedValue({ id: 'reference' })
 })
 describe('setup preparation uses current tenant sources', () => {
+  it('prepares SMS-only copy without substituting an email audience', async () => {
+    m.audiences.mockResolvedValue([])
+    const result = await prepareSetup(
+      db,
+      'tenant',
+      'America/New_York',
+      { ...input, channel: 'sms', productIds: [], audience: '' },
+      now
+    )
+    expect(result.audience.id).toBe('')
+    expect(result.products).toEqual([])
+    expect(result.messages).toMatchObject([{ channel: 'sms', skipped: false }])
+  })
   it('keeps only the selected product and exact approved offer', async () => {
     expect(
       await prepareSetup(

@@ -50,6 +50,42 @@ export type CampaignCard = {
   chat?: string
   setupId?: string
   referenceCampaign?: string
+  referenceDesign?: string
+  klaviyoCampaignId?: string
+  audienceLabel?: string
+  previewText?: string
+  reuse?: {
+    productIds: string[]
+    audience: string
+    offerCode: string | null
+  }
+  results?: {
+    currency: string | null
+    revenue: number | null
+    orders: number | null
+    openRate: number | null
+    clickRate: number | null
+    recipients: number | null
+    readAt: string | null
+    topSection?: string
+  }
+}
+export const campaignStateLabels: Record<CampaignCard['state'], string> = {
+  scheduled: 'Scheduled',
+  sent: 'Sent',
+  ready: 'Ready · unscheduled',
+  draft: 'Draft',
+  working: 'Creating',
+  failed: 'Needs attention'
+}
+
+export function compareCampaigns(a: CampaignCard, b: CampaignCard) {
+  return (
+    (a.date ?? '9999').localeCompare(b.date ?? '9999') ||
+    (a.time ?? '99:99').localeCompare(b.time ?? '99:99') ||
+    a.title.localeCompare(b.title) ||
+    a.id.localeCompare(b.id)
+  )
 }
 export const formatLabel: Record<CampaignFormat, string> = {
   email_design: 'Designed email',

@@ -124,6 +124,77 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 describe('Campaigns workspace', () => {
+  it('opens the full date from calendar overflow and shows sent results in the list', () => {
+    const scheduled = data.cards[0]!
+    const sameDay = {
+      ...data,
+      cards: [
+        scheduled,
+        { ...scheduled, id: 'second', title: 'Afternoon offer', time: '14:00' },
+        {
+          ...scheduled,
+          id: 'sent-email',
+          title: 'Morning email',
+          state: 'sent' as const,
+          time: '09:00',
+          klaviyoCampaignId: 'Campaign01',
+          results: {
+            currency: 'USD',
+            revenue: 1284,
+            orders: 19,
+            openRate: 0.412,
+            clickRate: 0.031,
+            recipients: 4086,
+            readAt: null
+          }
+        }
+      ]
+    }
+    render(<CampaignScreen data={sameDay} chat={chat} initial={null} />)
+    fireEvent.click(screen.getByRole('button', { name: '+1 campaigns' }))
+    expect(screen.queryByRole('region', { name: 'Month calendar' })).toBeNull()
+    const table = screen.getByRole('table', { name: 'Campaign list' })
+    const rows = within(table).getAllByRole('row')
+    expect(
+      rows.slice(1).map((row) => within(row).getByRole('button').textContent)
+    ).toEqual(['Morning email', scheduled.title, 'Afternoon offer'])
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Morning email' })
+    )
+    const detail = screen.getByRole('dialog', { name: 'Morning email' })
+    expect(within(detail).getByText('$1,284.00')).toBeInTheDocument()
+    expect(
+      within(detail).getByRole('link', { name: 'View full results' })
+    ).toHaveAttribute('href', '/results/campaigns/Campaign01')
+    expect(
+      within(detail).queryByRole('button', { name: 'Schedule campaign' })
+    ).toBeNull()
+  })
+  it('opens a one-message conversation from New and keeps the chosen brief', () => {
+    render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
+    const choices = screen.getByRole('group', { name: 'New campaign options' })
+    expect(
+      within(choices).getByRole('button', { name: 'A sequence' })
+    ).toBeInTheDocument()
+    expect(
+      within(choices).getByRole('button', { name: 'Steal an email' })
+    ).toBeInTheDocument()
+    fireEvent.click(
+      within(choices).getByRole('button', { name: 'One message' })
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Pick a campaign' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Gift cards' }))
+    expect(
+      within(dialog).getByLabelText('What do you want to send?')
+    ).toHaveValue('Gift cards')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Plan with GROS' })
+    )
+    expect(mocks.reply).toHaveBeenCalledWith(
+      expect.stringContaining('My brief: Gift cards')
+    )
+  })
   it('separates scheduled, ready unscheduled and draft campaigns and shows real message/design previews', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     expect(

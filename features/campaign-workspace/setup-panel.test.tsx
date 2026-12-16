@@ -6,6 +6,9 @@ import {
   waitFor
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+vi.mock('./design-search', () => ({
+  searchCampaignDesigns: vi.fn().mockResolvedValue({ items: [], error: null })
+}))
 import { CampaignSetupPanel } from './setup-panel'
 import { setupFixture } from '@/tests/fixtures/campaign-setup'
 const call = vi.hoisted(() => vi.fn())

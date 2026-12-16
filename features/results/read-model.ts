@@ -2,7 +2,12 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { listEmailResults, type EmailResult } from './read'
-import { pullsAfterSend, type EmailStatus, type StoredResult } from './sync'
+import {
+  pullsAfterSend,
+  type EmailStatus,
+  type StoredClick,
+  type StoredResult
+} from './sync'
 import { minClicks, minRecipients } from './thresholds'
 
 type Db = SupabaseClient<Database>
@@ -136,12 +141,16 @@ export function abResult(email: EmailResult): AbResult | null {
   return { a, b, verdict }
 }
 
-/** One stored email as a Results line. */
-export function resultLine(email: EmailResult): ResultLine {
+export function mostClickedSection(clicks: StoredClick[]) {
   const sections = new Map<string, number>()
-  for (const c of email.clicks)
+  for (const c of clicks)
     if (c.block) sections.set(c.block, (sections.get(c.block) ?? 0) + c.clicks)
   const top = [...sections.entries()].sort((x, y) => y[1] - x[1])[0]
+  return top ? { block: top[0], clicks: top[1] } : null
+}
+
+/** One stored email as a Results line. */
+export function resultLine(email: EmailResult): ResultLine {
   return {
     buildId: email.buildId,
     subject: text(email.planned.subject),
@@ -161,7 +170,7 @@ export function resultLine(email: EmailResult): ResultLine {
     sample: email.sample,
     totals: numbers(email.results),
     ab: abResult(email),
-    topSection: top ? { block: top[0], clicks: top[1] } : null
+    topSection: mostClickedSection(email.clicks)
   }
 }
 

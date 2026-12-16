@@ -25,6 +25,7 @@ import {
 } from './campaign-store'
 import { runReferenceCampaign } from './campaign-worker'
 import { campaignDownloadName, editedCampaign } from './campaign-content'
+import { campaignSectionLocations } from './campaign-sections'
 import { campaignAudiences, checkCampaignContent } from './campaign-checks'
 import {
   campaignHtmlPreview,
@@ -159,6 +160,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     phone,
     audiences,
     ready: !!row.draft,
+    sectionLocations: row.draft ? campaignSectionLocations(row.draft.html) : [],
     sendAt: row.send_at,
     schedulingEnabled: draftCreationEnabled(),
     canRetryGeneration: canRetryCampaignGeneration(row),

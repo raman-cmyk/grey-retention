@@ -102,7 +102,8 @@ export function setupMessages(
     )
   return points.map((tp, index) => {
     const date = addDays(input.date, tp.day)
-    const skipped = input.skipped.includes(index)
+    const followUp = 'needsNonOpeners' in tp && tp.needsNonOpeners
+    const skipped = !!followUp || input.skipped.includes(index)
     // Explicitly skipped rows need not resolve a nonexistent DST wall time.
     const instant = skipped
       ? ''
@@ -124,11 +125,13 @@ export function setupMessages(
           ? (input.references[String(index)] ?? input.reference)
           : null,
       skipped,
-      reason: skipped
-        ? 'Skipped by you'
-        : tp.channel === 'sms'
-          ? 'SMS delivery needs a verified consent and delivery adapter. Saved for planning only.'
-          : null
+      reason: followUp
+        ? 'After the original sends, create this follow-up for non-openers in Klaviyo.'
+        : skipped
+          ? 'Skipped by you'
+          : tp.channel === 'sms'
+            ? 'Review SMS consent and schedule this draft in Klaviyo.'
+            : null
     }
   })
 }

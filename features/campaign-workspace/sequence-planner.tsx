@@ -5,6 +5,7 @@ import type { AudienceIntent } from '@/features/audiences/campaign-intent'
 import { campaignIcon } from './chat-ui'
 import { formatLabel } from './contracts'
 import type { CampaignPageData } from './data'
+import { designScore } from './design-model'
 import { CampaignPreview } from './preview'
 import { CampaignReplyContext } from './reply-context'
 import {
@@ -119,6 +120,10 @@ export function PlaybookPicker({
 }
 
 type Step = 'sequence' | 'intensity' | 'dates' | 'designs' | 'review'
+export type SequenceSetupChoices = Pick<
+  import('./setup-contract').SetupInput,
+  'title' | 'date' | 'playbook' | 'intensity' | 'references' | 'skipped'
+>
 const stepNames: Record<Step, string> = {
   sequence: 'Sequence',
   intensity: 'Intensity',
@@ -133,7 +138,8 @@ export function SequencePlanner({
   today,
   references,
   holidays,
-  audience
+  audience,
+  onSetup
 }: {
   purpose?: string
   date: string
@@ -141,6 +147,7 @@ export function SequencePlanner({
   references: CampaignPageData['references']
   holidays: string[]
   audience?: AudienceIntent
+  onSetup?: (choices: SequenceSetupChoices) => void
 }) {
   const reply = useContext(CampaignReplyContext)
   const initial = findPlaybook(purpose)
@@ -158,11 +165,29 @@ export function SequencePlanner({
 
   const touchpoints = touchpointsFor(playbook, intensity)
   const plan = datePlan(touchpoints, anchor, today)
-  const live = plan.filter((tp) => !tp.past)
+  const live = plan.filter((tp) => !tp.past && !tp.needsNonOpeners)
   const counts = mix(live)
   const designed = plan
     .map((tp, i) => ({ tp, i }))
     .filter(({ tp }) => tp.channel === 'email_design' && !tp.past)
+  const appliedPicks = { ...picks }
+  const used = new Set(Object.values(picks))
+  for (const { i, tp } of designed) {
+    if (appliedPicks[i]) continue
+    const ranked = references
+      .filter((r) => r.html)
+      .map((r) => ({
+        id: r.id,
+        score: designScore(`${playbook.name} ${tp.title}`, r.subject ?? '', '')
+      }))
+      .sort((a, b) => b.score - a.score)
+    const next = ranked.find((r) => !used.has(r.id)) ?? ranked[0]
+    if (next) {
+      appliedPicks[i] = next.id
+      used.add(next.id)
+    }
+  }
+  const pastCount = plan.filter((tp) => tp.past).length
   const hasDesigns = designed.length > 0
   const order: Step[] = [
     'sequence',
@@ -206,7 +231,7 @@ export function SequencePlanner({
         intensity,
         anchorDate: anchor,
         touchpoints: plan,
-        references: picks,
+        references: appliedPicks,
         holidays,
         audience
       })
@@ -329,11 +354,11 @@ export function SequencePlanner({
                 ))}
               </div>
               <Legend />
-              {plan.length > live.length ? (
+              {pastCount ? (
                 <p className="sequence-warning" role="status">
-                  {plural(plan.length - live.length, 'touchpoint')} would land
-                  before today and will be skipped. Pick a later date to keep{' '}
-                  {plan.length - live.length === 1 ? 'it' : 'them'}.
+                  {plural(pastCount, 'touchpoint')} would land before today and
+                  will be skipped. Pick a later date to keep{' '}
+                  {pastCount === 1 ? 'it' : 'them'}.
                 </p>
               ) : null}
             </>
@@ -361,7 +386,11 @@ export function SequencePlanner({
                         </span>
                       </span>
                       <span className="sequence-design-choice">
-                        {referenceName(picks[i]) ?? 'GROS picks'}
+                        {picks[i]
+                          ? referenceName(picks[i])
+                          : referenceName(appliedPicks[i])
+                            ? `GROS pick · ${referenceName(appliedPicks[i])}`
+                            : 'Build from your brand'}
                       </span>
                     </button>
                   </li>
@@ -480,14 +509,45 @@ export function SequencePlanner({
               <span />
             )}
             {step === 'review' ? (
-              <button
-                type="button"
-                className="campaign-button"
-                disabled={!live.length}
-                onClick={submit}
-              >
-                Set up with GROS <ArrowRight size={18} />
-              </button>
+              <div className="campaign-view-actions">
+                <button
+                  type="button"
+                  className={
+                    onSetup ? 'campaign-text-button' : 'campaign-button'
+                  }
+                  disabled={!live.length || !reply}
+                  onClick={submit}
+                >
+                  Set up with GROS <ArrowRight size={18} />
+                </button>
+                {onSetup ? (
+                  <button
+                    type="button"
+                    className="campaign-button"
+                    disabled={!live.length}
+                    onClick={() =>
+                      onSetup({
+                        title: playbook.name,
+                        date: anchor,
+                        playbook: playbook.id,
+                        intensity,
+                        references: Object.fromEntries(
+                          designed.flatMap(({ i }) =>
+                            appliedPicks[i]
+                              ? [[String(i), appliedPicks[i]!]]
+                              : []
+                          )
+                        ),
+                        skipped: plan.flatMap((tp, index) =>
+                          tp.past || tp.needsNonOpeners ? [index] : []
+                        )
+                      })
+                    }
+                  >
+                    Review drafts
+                  </button>
+                ) : null}
+              </div>
             ) : step !== 'sequence' ? (
               <button
                 type="button"

@@ -6,6 +6,7 @@
 | ------------------ | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | CAMP-SETUP-001     | Codex | review | Implement the attached Campaigns workflows with versioned setup persistence, validated server preparation and atomic existing build jobs. |
 | CAMP-LIFECYCLE-001 | Codex | review | Integrate campaign delivery with current main and hand SMS drafts to each brand's connected Klaviyo account.                              |
+| CAMP-UX-001        | Codex | review | Connect the attached Campaigns journeys to the authenticated GROS workspace, including list, sent, setup and reference editing.           |
 
 Global decisions (CAMP-SETUP-001): additive `campaign_setups` table and `/api/v1/campaign-setups`. Only the application server submits normalized plans; existing build/reference workers own generation and provider mutation. SMS remains explicitly planned until a verified consent/delivery adapter exists. Creating drafts never claims they are scheduled. No new model or dependency.
 
@@ -6595,3 +6596,11 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Global decisions for this task. The existing setup API adds owner-confirmed SMS draft export and a read-only provider status check. An explicit subscribed-SMS segment and approved brand sender are required. The provider owns delivery and per-recipient quiet hours through its campaign review.
 - Migrations `20261216013618` through `20261216013622` follow current main. Only service commands can reserve or confirm a provider draft. The application never resubmits a possibly accepted write.
 - Local PostgreSQL smoke passed 71 assertions, including stale and competing claims, tenant and role checks, and a confirmed receipt that cannot be reset or reassigned. See [CAMP-LIFECYCLE-001](handoffs/CAMP-LIFECYCLE-001.md) for remaining release checks.
+
+### 2026-12-16 — CAMP-UX-001 — Campaigns design and workflow completion
+
+- Owner asked to implement and test the full attached Campaigns page in GROS. Continued PR #838 and incorporated the newer editable Figma design work from main.
+- The month list opens the same campaigns as Calendar, with explicit states and a day view for calendar overflow. Confirmed sent campaigns use available Klaviyo results and stay outside scheduling controls.
+- The New menu, sequence wizard, GROS suggestions and reference search lead to reviewable saved setups. SMS-only setups choose their verified SMS audience at Klaviyo draft preparation. Non-opener actions use the original campaign in Klaviyo and are excluded from broad-audience batches.
+- Reference campaigns now support revision-checked section additions, preview and download of those edits, swapping into a new design setup, and draft-specific GROS chat. Figma visual sheets honor selected product assets.
+- This UI pass adds no migration. It uses the existing provider settings and release process. The new reference edit schema adds optional section data read safely by older campaign records. See [CAMP-UX-001](handoffs/CAMP-UX-001.md) for the screen audit and verification.

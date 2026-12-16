@@ -78,7 +78,7 @@ export async function planClaimedExactJob(
     : archive
   const ledger = new SupabaseBudgetLedger(db)
   const visuals = await brandVisualAssets(
-    archive,
+    designArchive,
     z.array(z.string()).parse(p.assetHosts ?? [])
   )
   const document = await planExactClone(

@@ -1,0 +1,23 @@
+# Campaigns workspace
+
+Continues PR #838. The owner supplied a 24-screen Campaigns HTML with calendar, creation and delivery examples. The authenticated Campaigns path is `/plan`.
+
+| Attachment screens                                          | GROS behavior                                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Calendar, List, campaign panels and New                     | Switch between the month calendar and a chronological list. Open any campaign shown, including campaigns hidden behind a crowded date. Use New to start one message, a sequence or a reference-based email.                                                                                 |
+| Designed, scheduled and sent panels                         | Preview available saved content and dates. Existing owned scheduling and pullback commands retain provider confirmation. Sent cards use real cached Klaviyo results and open the provider report. Use again starts a new setup with the available campaign choices.                         |
+| Opportunity finder                                          | Request a current customer read, filter real findings, see each audience rule and open its campaign planning path. Counts use the available history. Stale or incomplete findings require refresh before building.                                                                          |
+| Sequence pick, intensity, info, designs and done            | Choose a playbook, cadence and anchor date, then review the actual message mix. Designs come from permitted library references and can be replaced. Pass choices into the durable setup for products, audience and approval. Persisted plan indexes remain compatible with existing setups. |
+| One-message chat, suggestion, setup, design browse and done | Enter a brief or select an idea. Review a suggested message in the saved setup. Confirm the format, audience, dates, products and any chosen reference before creating a draft.                                                                                                             |
+| Reference pick, questions, setup, section picker and done   | Open actual followed-brand content, choose a purpose and an approved offer, then build an adapted draft. Add or remove sections at measured positions. Review edits in the preview and download the same version. Swap opens a new setup using an alternative design.                       |
+| SMS and resend                                              | SMS drafts are exported to the brand's own Klaviyo. The brand reviews consent and quiet hours and schedules there. Resending to non-openers uses Klaviyo's original-campaign follow-up workflow. Sequence slots that require non-opener data stay out of general email batches.             |
+
+The attachment's store names, dates, audience counts and revenue are illustrative. GROS uses connected account and library data. Campaign playbook dates are relative to the selected anchor and the store timezone. Drafts become scheduled only after the current delivery controls accept them.
+
+The reference editor validates saved sections before preview, download and scheduling. Images must pass the existing brand-asset checks and CTA links stay on the brand website. A reference draft can pass its subject and excerpt into editable Ask GROS input. The conversation can propose revisions for review.
+
+## Verification
+
+The previous backend head passed GitHub CI, database and browser jobs. This pass adds authenticated browser coverage for the New menu and Calendar/List, plus focused tests for dated overflow, sent metrics, permitted design sources, added sections, SMS-only setup and exclusion of non-opener follow-ups from broad audiences. Live provider acceptance still uses a designated test workspace.
+
+Local verification passed 882 affected tests and 71 PostgreSQL smoke assertions. A Chromium smoke test opened the rendered `/plan` page in demo mode and exercised Calendar/List, all three New paths, Escape, and the unavailable-chat and library states. The authenticated browser workflow covers the saved workspace separately.
