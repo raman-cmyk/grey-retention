@@ -9,6 +9,8 @@ import { figmaRpc } from '@/features/figma-design/jobs'
 import { runEmailBuilds } from '@/features/email-build/worker'
 import { draftPusherFor } from '@/features/klaviyo-push/live'
 import { runGrosTurn } from '@/features/gros/worker'
+import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
+import { z } from 'zod'
 export const maxDuration = 120
 const headers = { 'Cache-Control': 'no-store' }
 export async function GET(request: NextRequest) {
@@ -64,6 +66,14 @@ export async function POST(request: NextRequest) {
     )
   try {
     const input = JSON.parse(body)
+    if (input.prepareCampaign) {
+      const request = z
+        .object({ prepareCampaign: z.uuid() })
+        .strict()
+        .parse(input)
+      await runReferenceCampaign(db, request.prepareCampaign)
+      return NextResponse.json({ prepared: true }, { headers })
+    }
     if (input.heartbeat) {
       const parsed = await import('zod')
       const x = parsed.z

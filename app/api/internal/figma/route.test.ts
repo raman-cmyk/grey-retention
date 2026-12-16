@@ -4,6 +4,7 @@ vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({
   client: null as unknown,
   claim: vi.fn(),
+  prepare: vi.fn(),
   accept: vi.fn()
 }))
 vi.mock('@/lib/supabase/service', () => ({
@@ -16,6 +17,9 @@ vi.mock('@/features/figma-design/service', () => ({
 vi.mock('@/features/email-build/worker', () => ({ runEmailBuilds: vi.fn() }))
 vi.mock('@/features/klaviyo-push/live', () => ({ draftPusherFor: vi.fn() }))
 vi.mock('@/features/gros/worker', () => ({ runGrosTurn: vi.fn() }))
+vi.mock('@/features/email-replica/campaign-worker', () => ({
+  runReferenceCampaign: m.prepare
+}))
 import { NextRequest } from 'next/server'
 import { GET, POST } from './route'
 const secret = 'f'.repeat(40)
@@ -26,6 +30,36 @@ const req = (auth = true, body?: string) =>
     ...(body ? { body } : {})
   })
 describe('headless Figma worker endpoint', () => {
+  it('lets an authenticated worker prepare the existing owner-requested campaign', async () => {
+    vi.stubEnv('FIGMA_WORKER_SECRET', secret)
+    vi.stubEnv('FIGMA_DESIGN_BACKEND', 'mcp')
+    m.client = {}
+    const id = '11111111-1111-4111-8111-111111111111'
+    const response = await POST(
+      req(true, JSON.stringify({ prepareCampaign: id }))
+    )
+    expect(response.status).toBe(200)
+    expect(m.prepare).toHaveBeenCalledWith(m.client, id)
+    expect(m.claim).not.toHaveBeenCalled()
+  })
+  it('does not prepare a campaign from an unauthenticated request', async () => {
+    vi.stubEnv('FIGMA_WORKER_SECRET', secret)
+    vi.stubEnv('FIGMA_DESIGN_BACKEND', 'mcp')
+    m.client = {}
+    expect(
+      (
+        await POST(
+          req(
+            false,
+            JSON.stringify({
+              prepareCampaign: '11111111-1111-4111-8111-111111111111'
+            })
+          )
+        )
+      ).status
+    ).toBe(401)
+    expect(m.prepare).not.toHaveBeenCalled()
+  })
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.clearAllMocks()
