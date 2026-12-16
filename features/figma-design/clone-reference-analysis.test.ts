@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   validateMeasuredAnalysis,
+  bindMeasuredAnalysis,
   analyseMeasuredReference
 } from './clone-reference-analysis'
 import type { MeasuredReferenceAnalysis } from './clone-reference-analysis-schema'
@@ -138,6 +139,20 @@ describe('measured reference Analyst authority', () => {
     f.analysis.elements[0].rotation_deg = -4
     expect(() => validateMeasuredAnalysis(f.analysis, f.section)).toThrow(
       'changed_rotation'
+    )
+  })
+  it('binds redundant model fields to code evidence before strict validation', () => {
+    const f = fixture()
+    f.analysis.elements[0].rotation_deg = -4
+    f.analysis.elements[0].text!.runs[0].text = 'Invented'
+    const result = bindMeasuredAnalysis(f.analysis, f.section)
+    expect(result.analysis.elements[0].rotation_deg).toBeNull()
+    expect(result.analysis.elements[0].text!.runs[0].text).toBe('Hello')
+    expect(f.analysis.elements[0].rotation_deg).toBe(-4)
+    expect(result.status).toBe('analysed')
+    f.analysis.elements[0].text!.runs[0].word_ids = ['invented']
+    expect(() => bindMeasuredAnalysis(f.analysis, f.section)).toThrow(
+      'unmeasured_text_run'
     )
   })
   it('rejects a made-up path', () => {

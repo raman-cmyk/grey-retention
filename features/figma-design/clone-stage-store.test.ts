@@ -13,6 +13,30 @@ const job = {
 const db = (rpc: ReturnType<typeof vi.fn>) =>
   ({ rpc }) as unknown as SupabaseClient<Database>
 describe('durable clone stage receipts', () => {
+  it('checkpoints a recovered known result without repeating its external call', async () => {
+    const rpc = vi
+        .fn()
+        .mockResolvedValueOnce({
+          data: { fresh: false, state: 'started', output: null },
+          error: null
+        })
+        .mockResolvedValueOnce({ data: true, error: null }),
+      execute = vi.fn(),
+      recover = vi.fn(async () => ({ ok: true })),
+      store = new CloneStageStore(db(rpc), job)
+    expect(
+      await store.run(
+        'analyse:s1',
+        {},
+        z.object({ ok: z.boolean() }),
+        execute,
+        recover
+      )
+    ).toEqual({ ok: true })
+    expect(execute).not.toHaveBeenCalled()
+    expect(recover).toHaveBeenCalledOnce()
+    expect(rpc.mock.calls[1][0]).toBe('finish_figma_clone_stage')
+  })
   it('writes intent before work and reuses a completed result without another charge', async () => {
     const rpc = vi
         .fn()
