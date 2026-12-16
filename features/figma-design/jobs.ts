@@ -92,6 +92,7 @@ export const figmaRpc = (db: Db) =>
     name:
       | 'request_figma_design'
       | 'claim_figma_design'
+      | 'accept_figma_agent_plan'
       | 'heartbeat_figma_design'
       | 'register_figma_workspace'
       | 'finish_figma_design',
