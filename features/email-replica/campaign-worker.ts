@@ -1,4 +1,6 @@
 import 'server-only'
+import { figmaBackendEnabled } from '@/features/figma-design/runtime'
+import { requestNativeDesign } from '@/features/figma-design/prepare'
 import {
   SupabaseMemoryStore,
   SupabaseRunLog
@@ -49,6 +51,7 @@ export async function runReferenceCampaign(
   db: CampaignDb,
   id: string | null,
   deps: {
+    nativeDesign?: typeof requestNativeDesign
     capture?: CaptureDesign
     replicate?: typeof runCampaignReplica
     preflight?: typeof schedulePreflight
@@ -75,6 +78,43 @@ export async function runReferenceCampaign(
     plannedDate: row.edits?.date || null
   }
   try {
+    const native =
+      deps.nativeDesign ??
+      ((await figmaBackendEnabled(db, row.tenant_id))
+        ? requestNativeDesign
+        : null)
+    if (
+      native &&
+      ['capturing', 'generating', 'repairing', 'rendering'].includes(row.state)
+    ) {
+      const status = await native(
+        db,
+        {
+          tenantId: row.tenant_id,
+          actorId: row.actor_id,
+          kind: 'reference_campaign',
+          id: row.id,
+          revision: row.revision
+        },
+        {
+          referenceId: row.reference_id,
+          subject: row.edits?.subject || undefined,
+          preview: row.edits?.preview
+        }
+      )
+      if (status.kind === 'blocked') throw new Error(status.message)
+      if (status.kind === 'waiting') {
+        cp.figmaJob = status.job
+        await save(
+          {
+            progress: status.message,
+            available_at: new Date(Date.now() + 60000).toISOString()
+          },
+          true
+        )
+      }
+      return
+    }
     if (row.state === 'capturing') {
       const source = await readReplicaSource(db, row.tenant_id, row.id, request)
       const image = source.images[0]!

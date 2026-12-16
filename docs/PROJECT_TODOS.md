@@ -386,3 +386,24 @@ Approved owner requirement: support a popup without a teaser and account for the
 ## AI cost accuracy and design efficiency
 
 - 10 Dec 2026 (approved, GROS-AI-COST-001, in review): orchestrate independent reporting, runtime accounting, design-efficiency and QA work. Include every metered AI call and background job without double counting; distinguish token-derived costs, unknown billing estimates and unclassified historical records. Investigate high design costs and reduce avoidable AI work while preserving quality. Provider invoice accuracy requires reconciliation and is not inferred from budget reservations. Local implementation and focused checks are complete; hosted full-suite/database/browser checks and release verification remain pending. See [BUILD_LEDGER.md](BUILD_LEDGER.md) for evidence and limits.
+
+### GROS-FIGMA-001 — Backend proof recovery
+
+- Continue the original Claude Code/Figma MCP proof. Workspace reset removed the earlier local branch, so restore from the implementation recorded in the conversation and retain a durable checkpoint.
+- Verified externally: one paid Full seat, two free View seats; paid invoice $20. No extra seats or paid credits authorized.
+- Initial OAuth reconnection completed for the real Claude Code worker. Capability discovery and a fresh-process check follow; no live design quality result is claimed.
+
+- Verified 16 December: the genuine headless worker now creates and reads editable desktop/phone Figma emails, generates one concept image from included credits and retrieves actual previews through inline MCP. No additional Claude cost. Native frame readback and visual inspection passed.
+- Ready for review: synthetic editorial sample and saved preview files. Full customer automation, reference-driven generation and email HTML delivery remain unimplemented; do not switch the production pipeline on the strength of this transport proof alone.
+
+- 2026-12-16 owner decision: each brand needs its own Figma workspace with guidelines, fonts, colors and rules. Selecting a competitor email should start a design in that workspace. Implementation fallback: per-brand files with Guidelines, References and Campaigns pages while automatic folder creation is unavailable on Professional; actual project folders remain the requested eventual organization.
+
+- 2026-12-16 verified GROS-FIGMA-002: real per-brand file with three pages and a native desktop/phone visual-reference remix, source readback and replay. Poor initial typography-only adaptation was rejected; brand image uploads, structural quality gates and phone refinements were tested. This is a private worker proof; the deployed GROS action and autonomous Claude design stage are still pending.
+
+- 2026-12-16 owner request: every email design, reference clone and steal action should design in Figma and return its output to GROS. The brand board must contain all collected logos, colors, imagery and brand knowledge. Test another the connected test brand design with the full archive.
+
+- 2026-12-16 verified GROS-FIGMA-003: complete current brand image archive (65 records / 61 unique images), fourth Assets page, source-reference archive, native desktop/phone design and native-to-email HTML round trip saved as an unsent GROS draft. Common queue routing is implemented for clone/planned/chat-library designs but remains disabled in production pending publication/deployment and persistent worker configuration. Autonomous Claude art direction, automatic Professional project folders and unmeasured chat attachments remain outstanding. No additional purchase or sending occurred. Detailed checks and limits: FIGMA_BUILD_LEDGER.md.
+
+- 2026-12-16 owner correction, GROS-FIGMA-004: the generated six-section remix does not resemble the selected reference and is rejected. Reference requests must clone the complete original composition with brand substitutions. Build an explicit exact-clone prompt; require original visual evidence; preserve every section, order, spacing, proportions and distinctive layout. Do not silently substitute a generic template.
+
+- 2026-12-16 explicitly approved GROS-FIGMA-005: publish to the public GROS repository, deploy, then clone the same selected reference for the connected test brand and show the actual design in GROS. Existing $20 Figma subscription ceiling remains; no added seat/subscription purchase.

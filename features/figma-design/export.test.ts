@@ -1,0 +1,175 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import { nativeExportCode, nativeEmailResult } from './export'
+import {
+  blueprint,
+  section,
+  text,
+  image
+} from '@/features/design-engine/fixtures'
+const tenantId = '11111111-1111-4111-8111-111111111111',
+  frameId = '1:2',
+  pageId = '1:1'
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
+type FixtureNode = {
+  visible: boolean
+  children: FixtureNode[]
+  getSharedPluginData: (namespace: string, key: string) => string
+  [key: string]: unknown
+}
+function fixture() {
+  const textPart = text({ runs: [{ text: 'Before Figma' }] })
+  const imagePart = image({ width: 400, height: 400, x: 40, gapBefore: 30 })
+  const bp = blueprint({
+    sections: [section({ items: [textPart, imagePart] })]
+  })
+  const node = (
+    data: Record<string, string>,
+    props: Record<string, unknown> = {}
+  ): FixtureNode => ({
+    visible: true,
+    children: [],
+    getSharedPluginData: (_n: string, k: string) => data[k] || '',
+    ...props
+  })
+  const solid = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }]
+  const t = node(
+    { part: JSON.stringify(textPart) },
+    {
+      type: 'TEXT',
+      x: 40,
+      y: 20,
+      width: 520,
+      height: 48,
+      characters: 'Edited inside Figma',
+      fontName: { family: 'Inter', style: 'Regular' },
+      fontSize: 16,
+      lineHeight: { unit: 'PIXELS', value: 24 },
+      letterSpacing: { unit: 'PIXELS', value: 0 },
+      textAlignHorizontal: 'CENTER',
+      fills: [{ type: 'SOLID', color: { r: 0.2, g: 0.2, b: 0.2 } }]
+    }
+  )
+  const pic = node(
+    {
+      part: JSON.stringify(imagePart),
+      asset: imagePart.src!,
+      imageHash: 'original'
+    },
+    {
+      type: 'RECTANGLE',
+      x: 40,
+      y: 98,
+      width: 400,
+      height: 400,
+      cornerRadius: 0,
+      fills: [{ type: 'IMAGE', imageHash: 'original', scaleMode: 'FIT' }]
+    }
+  )
+  const inner = node(
+    {},
+    {
+      type: 'FRAME',
+      x: 0,
+      y: 0,
+      width: 600,
+      height: 550,
+      fills: solid,
+      children: [t, pic]
+    }
+  )
+  const outer = node(
+    { section: JSON.stringify({ ...bp.sections[0], items: [] }) },
+    { type: 'FRAME', fills: solid, children: [inner] }
+  )
+  const root = node(
+    { blueprint: JSON.stringify(bp) },
+    {
+      id: frameId,
+      type: 'FRAME',
+      width: 600,
+      height: 550,
+      fills: solid,
+      children: [outer]
+    }
+  )
+  const figma = {
+    root: node({ tenant: tenantId }),
+    getNodeByIdAsync: async (id: string) =>
+      id === frameId ? root : { id: pageId },
+    setCurrentPageAsync: async () => {},
+    getImageByHash: () => ({
+      getSizeAsync: async () => ({ width: 800, height: 400 })
+    })
+  }
+  const run = () =>
+    new AsyncFunction(
+      'figma',
+      nativeExportCode({
+        tenantId,
+        frameId,
+        pageId,
+        allowedImages: [imagePart.src!]
+      })
+    )(figma)
+  return { run, t, pic, inner, figma }
+}
+describe('actual native Figma export', () => {
+  it('exports edited native copy and fits the actual image aspect ratio', async () => {
+    const f = fixture(),
+      r = await f.run(),
+      parts = r.blueprint.sections[0].items
+    expect(parts[0].runs[0].text).toBe('Edited inside Figma')
+    expect(parts[1]).toMatchObject({
+      x: 40,
+      width: 400,
+      height: 200,
+      gapBefore: 130
+    })
+    const output = nativeEmailResult(r, {
+      tenantId,
+      frameId,
+      fileKey: 'fixture',
+      subject: 'Your daily care',
+      preview: 'Explore'
+    })
+    expect(output.draft.html).toContain('Edited inside Figma')
+    expect(output.draft.html).not.toContain('Before Figma')
+    expect(output.draft.links).toContain('https://example.com/')
+  })
+  it('refuses a replaced native image rather than exporting an obsolete URL', async () => {
+    const f = fixture()
+    f.pic.fills = [{ type: 'IMAGE', imageHash: 'changed', scaleMode: 'FIT' }]
+    await expect(f.run()).rejects.toThrow(
+      'changed_image_requires_hosted_export'
+    )
+  })
+  it('refuses unknown native layers and mixed fonts', async () => {
+    const f = fixture()
+    f.inner.children.push({
+      visible: true,
+      children: [],
+      getSharedPluginData: () => ''
+    })
+    await expect(f.run()).rejects.toThrow('unmanaged_design_part')
+    const g = fixture()
+    g.t.fontName = Symbol('mixed')
+    await expect(g.run()).rejects.toThrow('mixed_text_requires_review')
+  })
+  it('rejects another tenant and a wrong output frame', async () => {
+    const f = fixture()
+    f.figma.root.getSharedPluginData = () => 'different'
+    await expect(f.run()).rejects.toThrow('wrong_brand_file')
+    const g = fixture(),
+      e = await g.run()
+    expect(() =>
+      nativeEmailResult(e, {
+        tenantId,
+        frameId: '2:2',
+        fileKey: 'fixture',
+        subject: 'Test',
+        preview: ''
+      })
+    ).toThrow('wrong_native_export')
+  })
+})

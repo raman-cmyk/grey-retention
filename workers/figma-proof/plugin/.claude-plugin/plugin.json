@@ -1,0 +1,5 @@
+{
+  "name": "gros-figma-proof",
+  "version": "0.1.0",
+  "description": "Deterministic Figma MCP proof commands; no model calls."
+}

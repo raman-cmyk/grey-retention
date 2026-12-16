@@ -19,6 +19,7 @@ export const teamNames = {
   'popup-challenger': 'The popup test writer',
   'popup-photo-ranker': 'The popup photo chooser',
   'reference-email-replicator': 'The reference email builder',
+  'figma-exact-reference-clone': 'Rebuilding the reference in Figma',
   'reference-design-inspector': 'The design inspector',
   'reference-design-planner': 'The design planner',
   'reference-section-builder': 'The section builder',

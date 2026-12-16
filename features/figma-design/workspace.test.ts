@@ -1,0 +1,241 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { workspaceCode, workspaceRevision, workspaceSchema } from './workspace'
+import { referenceCanvasCode, referenceDesign } from './reference'
+import {
+  blueprint,
+  text,
+  section,
+  button
+} from '@/features/design-engine/fixtures'
+import { forStorage } from '@/features/design-engine/stored'
+
+const tenantId = '11111111-1111-4111-8111-111111111111',
+  jobId = '22222222-2222-4222-8222-222222222222',
+  referenceId = '33333333-3333-4333-8333-333333333333'
+const workspace = workspaceSchema.parse({
+  tenantId,
+  name: 'Example Brand',
+  site: 'https://brand.example',
+  bookVersion: 1,
+  book: '{"sample":true}',
+  colors: { ink: '#222222', paper: '#ffffff', accent: '#123456' },
+  fonts: ['Inter'],
+  logos: [],
+  guidelines: []
+})
+const swap = {
+  source: forStorage(
+    blueprint({
+      sections: [
+        section({
+          items: [
+            text({ runs: [{ text: 'Competitor headline' }], role: 'headline' }),
+            button()
+          ]
+        })
+      ]
+    })
+  ),
+  brand: {
+    name: workspace.name,
+    site: workspace.site,
+    ink: '#222222',
+    background: '#ffffff',
+    accent: '#123456',
+    dark: '#222222',
+    headingFont: 'Inter',
+    bodyFont: 'Inter',
+    logo: null
+  },
+  products: [],
+  words: {
+    headline: ['Your new everyday'],
+    body: ['Made for your routine.'],
+    button: ['Explore']
+  },
+  rules: { offer: null, maxDiscountPercent: 0 }
+}
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
+
+/** Minimal Plugin API fixture executes generated code, including page binding and replay. */
+function fakeFigma(owner = '') {
+  let sequence = 0
+  const registry = new Map<string, MockNode>()
+  class MockNode {
+    id: string
+    children: MockNode[] = []
+    parent?: MockNode
+    x = 0
+    y = 0
+    width = 100
+    height = 100
+    name = ''
+    fontSize = 16
+    private data = new Map<string, string>()
+    private chars = ''
+    constructor(readonly type: string) {
+      this.id = '1:' + ++sequence
+      registry.set(this.id, this)
+    }
+    getSharedPluginData(_namespace: string, k: string) {
+      return this.data.get(k) || ''
+    }
+    setSharedPluginData(_namespace: string, k: string, v: string) {
+      this.data.set(k, v)
+    }
+    resize(w: number, h: number) {
+      this.width = w
+      this.height = h
+    }
+    appendChild(child: MockNode) {
+      if (child.parent)
+        child.parent.children = child.parent.children.filter((n) => n !== child)
+      child.parent = this
+      this.children.push(child)
+    }
+    findAllWithCriteria({ types }: { types: string[] }): MockNode[] {
+      return this.children.flatMap((c) => [
+        ...(types.includes(c.type) ? [c] : []),
+        ...c.findAllWithCriteria({ types })
+      ])
+    }
+    get characters() {
+      return this.chars
+    }
+    set characters(value: string) {
+      this.chars = value
+      this.height = Math.max(20, Math.ceil(value.length / 50) * 20)
+    }
+  }
+  const root = new MockNode('DOCUMENT')
+  root.setSharedPluginData('gros', 'tenant', owner)
+  return {
+    root,
+    createPage: () => {
+      const n = new MockNode('PAGE')
+      root.appendChild(n)
+      return n
+    },
+    createFrame: () => new MockNode('FRAME'),
+    createText: () => new MockNode('TEXT'),
+    createRectangle: () => new MockNode('RECTANGLE'),
+    loadFontAsync: async () => {},
+    setCurrentPageAsync: async () => {},
+    getNodeByIdAsync: async (id: string) => registry.get(id),
+    createImageAsync: async () => ({ hash: 'test-image' })
+  }
+}
+describe('brand workspace and competitor reference isolation', () => {
+  it('binds three pages to one tenant and reuses the same guideline snapshot', async () => {
+    const figma = fakeFigma()
+    const run = new AsyncFunction('figma', workspaceCode(workspace))
+    const first = await run(figma),
+      second = await run(figma)
+    expect(first.pages.map((p: { name: string }) => p.name)).toEqual([
+      '01 Brand Guidelines',
+      '02 References',
+      '03 Campaigns'
+    ])
+    expect(second.unchanged).toBe(true)
+    expect(second.createdNodeIds).toEqual([])
+    expect(first.revision).toBe(workspaceRevision(workspace))
+  })
+  it('refuses another brand file before writing', async () => {
+    const figma = fakeFigma('other-tenant')
+    await expect(
+      new AsyncFunction('figma', workspaceCode(workspace))(figma)
+    ).rejects.toThrow('wrong_brand_file')
+    expect(figma.root.children).toHaveLength(0)
+  })
+  it('treats hostile guideline text as data', () => {
+    const code = workspaceCode({
+      ...workspace,
+      book: '");throw new Error("injected"); //\n</script>'
+    })
+    expect(() => new AsyncFunction('figma', code)).not.toThrow()
+  })
+  it('replaces competitor copy and records immutable brand/reference revisions', () => {
+    const design = referenceDesign(workspace, jobId, referenceId, swap)
+    expect(JSON.stringify(design.blueprint)).not.toContain(
+      'Competitor headline'
+    )
+    expect(JSON.stringify(design.structure)).not.toContain(
+      'Competitor headline'
+    )
+    expect(design.brandRevision).toBe(workspaceRevision(workspace))
+    expect(design.referenceRevision).toMatch(/^[a-f0-9]{64}$/)
+    expect(design.assetUrls).toEqual([])
+  })
+  it('builds both editable layouts and replays without duplicate frames', async () => {
+    const figma = fakeFigma()
+    const setup = await new AsyncFunction('figma', workspaceCode(workspace))(
+      figma
+    )
+    const design = referenceDesign(workspace, jobId, referenceId, swap)
+    const code = referenceCanvasCode(design, setup.pages[2].id, 'campaign')
+    const run = new AsyncFunction('figma', code)
+    const first = await run(figma),
+      second = await run(figma)
+    expect(
+      first.frames.map((f: { width: number; textCount: number }) => f.width)
+    ).toEqual([600, 375])
+    expect(
+      first.frames.every(
+        (f: { width: number; textCount: number }) => f.textCount >= 2
+      )
+    ).toBe(true)
+    expect(second.existing).toBe(true)
+    expect(second.createdNodeIds).toEqual([])
+  })
+  it('refuses unstripped competitor assets and mismatched brand contexts', () => {
+    expect(() =>
+      referenceDesign(workspace, jobId, referenceId, {
+        ...swap,
+        source: blueprint()
+      })
+    ).toThrow('bare_reference_required')
+    expect(() =>
+      referenceDesign(
+        { ...workspace, name: 'Another Brand' },
+        jobId,
+        referenceId,
+        swap
+      )
+    ).toThrow('wrong_brand_context')
+  })
+})
+
+describe('exact desktop native geometry', () => {
+  it('keeps measured section height instead of collapsing the reference into a compact template', async () => {
+    const figma = fakeFigma()
+    const pages = await new AsyncFunction('figma', workspaceCode(workspace))(
+      figma
+    )
+    const design = referenceDesign(workspace, jobId, referenceId, swap)
+    design.exactLayout = true
+    const result = await new AsyncFunction(
+      'figma',
+      referenceCanvasCode(design, pages.pages[2].id, 'campaign')
+    )(figma)
+    const desktop = await figma.getNodeByIdAsync(result.frames[0].id)
+    expect(desktop?.children[0].children[0].height).toBe(
+      design.blueprint.sections[0].height
+    )
+  })
+  it('blocks overflowing reference geometry instead of silently enlarging it', async () => {
+    const figma = fakeFigma()
+    const pages = await new AsyncFunction('figma', workspaceCode(workspace))(
+      figma
+    )
+    const design = referenceDesign(workspace, jobId, referenceId, swap)
+    design.exactLayout = true
+    design.blueprint.sections[0].height = 1
+    await expect(
+      new AsyncFunction(
+        'figma',
+        referenceCanvasCode(design, pages.pages[2].id, 'campaign')
+      )(figma)
+    ).rejects.toThrow('exact_clone_section_overflow')
+  })
+})
