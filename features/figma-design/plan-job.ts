@@ -9,7 +9,6 @@ import {
 } from '@/features/agents/supabase-stores'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
-import { cappedAiEnv } from '@/features/ai/setup'
 import { blueprintSchema } from '@/features/design-engine/blueprint'
 import { workspaceSchema } from './workspace'
 import { brandArchiveSchema } from './archive'
@@ -82,7 +81,7 @@ export async function planClaimedExactJob(
             ...call,
             budgetGroup: { kind: 'reference-email', id: job.consumer_id }
           },
-          { ledger, env: cappedAiEnv(call.purpose, process.env, 60000) }
+          { ledger, env: process.env, timeoutMs: 180000 }
         )
     }
   )

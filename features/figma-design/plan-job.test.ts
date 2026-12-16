@@ -3,11 +3,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 vi.mock('server-only', () => ({}))
-const m = vi.hoisted(() => ({ plan: vi.fn(), access: vi.fn() }))
+const m = vi.hoisted(() => ({ plan: vi.fn(), access: vi.fn(), ai: vi.fn() }))
 vi.mock('./exact-clone', () => ({
   planExactClone: m.plan,
   exactCloneAgent: { version: '2026-12-16.3' }
 }))
+vi.mock('@/features/ai/run', () => ({ runAi: m.ai }))
 vi.mock('./prepare', () => ({ workerBrandContext: m.access }))
 import { planClaimedExactJob } from './plan-job'
 import type { FigmaJob } from './jobs'
@@ -109,6 +110,17 @@ describe('durable exact plan before MCP writes', () => {
     expect(m.plan).toHaveBeenCalledTimes(1)
     await planClaimedExactJob(d.client, result)
     expect(m.plan).toHaveBeenCalledTimes(1)
+  })
+  it('gives the long exact planner three minutes without changing global provider settings', async () => {
+    m.plan.mockImplementationOnce(async (_input, context) => {
+      await context.ai({ purpose: 'plan' })
+      return source
+    })
+    await planClaimedExactJob(db().client, job)
+    expect(m.ai).toHaveBeenCalledWith(
+      expect.objectContaining({ purpose: 'plan' }),
+      expect.objectContaining({ env: process.env, timeoutMs: 180000 })
+    )
   })
   it('does not hand an uncommitted plan to the native worker after losing a lease', async () => {
     await expect(planClaimedExactJob(db(false).client, job)).rejects.toThrow(
