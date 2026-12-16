@@ -12,7 +12,7 @@ import { draftPusherFor } from '@/features/klaviyo-push/live'
 import { runGrosTurn } from '@/features/gros/worker'
 import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
 import { z } from 'zod'
-export const maxDuration = 120
+export const maxDuration = 300
 const headers = { 'Cache-Control': 'no-store' }
 export async function GET(request: NextRequest) {
   const db = createServiceClient()
