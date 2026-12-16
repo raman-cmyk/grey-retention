@@ -91,6 +91,12 @@ describe('exact reference prompt and fidelity contract', () => {
     expect(call.request.system).toContain(
       'Do not replace sixteen sections with six'
     )
+    expect(call.request.system).toContain(
+      'A smaller catalog may deliberately repeat a real product'
+    )
+    expect(call.request.system).toContain(
+      'Adjacent clipped artwork slots CAN share'
+    )
     expect(call.request.images).toEqual([input.original])
     const task = JSON.parse(call.request.user)
     expect(task.archive.assets).toHaveLength(65)
