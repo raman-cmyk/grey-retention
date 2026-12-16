@@ -36,7 +36,7 @@ export async function brandVisualAssets(
   const sheets: BrandVisual[] = []
   let used = 0,
     readable = 0
-  const deadline = Date.now() + 35000
+  const deadline = Date.now() + 45000
   for (let at = 0; at < assets.length; at += 16) {
     const batch = assets.slice(at, at + 16),
       tiles = [],
@@ -44,7 +44,11 @@ export async function brandVisualAssets(
     if (Date.now() > deadline) throw Error('Brand visual inspection timed out')
     const fetched = await Promise.allSettled(
       batch.map((asset) =>
-        reader.fetch(asset.url, { maxBytes: 8000000, timeoutMs: 3000 })
+        reader.fetch(asset.url, {
+          maxBytes: 8000000,
+          timeoutMs:
+            asset.kind === 'logo' || asset.kind === 'product' ? 8000 : 3000
+        })
       )
     )
     for (let i = 0; i < batch.length; i++) {
