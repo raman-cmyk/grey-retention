@@ -14,7 +14,7 @@ Continues PR #838. The owner supplied a 24-screen Campaigns HTML with calendar, 
 
 The attachment's store names, dates, audience counts and revenue are illustrative. GROS uses connected account and library data. Campaign playbook dates are relative to the selected anchor and the store timezone. Drafts become scheduled only after the current delivery controls accept them.
 
-The reference editor validates saved sections before preview, download and scheduling. Images must pass the existing brand-asset checks and CTA links stay on the brand website. A reference draft can pass its subject and excerpt into editable Ask GROS input. The conversation can propose revisions for review.
+The reference editor validates saved sections and copy before preview, download and scheduling. Images must pass the existing brand-asset checks and CTA links stay on the brand website. Owners can edit an existing line of email copy or ask GROS for a rewrite. A suggestion becomes part of the draft after the owner saves it. The full chat can also start with the draft subject and excerpt.
 
 ## Verification
 

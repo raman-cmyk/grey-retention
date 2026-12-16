@@ -4,7 +4,12 @@ import {
   parseFragment,
   type DefaultTreeAdapterTypes as T
 } from 'parse5'
-import type { CampaignSection } from './campaign-contract'
+import {
+  campaignCopyText,
+  type CampaignCopyEdit,
+  type CampaignCopyField,
+  type CampaignSection
+} from './campaign-contract'
 
 const anchorAttrs = ['data-gr-section', 'data-replica-section']
 const escape = (s: string) =>
@@ -55,6 +60,72 @@ export function campaignSectionLocations(html: string) {
       firstWords(row).replace(/\s+/g, ' ').trim().slice(0, 64) ||
       `Image section ${position + 1}`
   }))
+}
+
+const protectedCopyTags = new Set([
+  'footer',
+  'head',
+  'noscript',
+  'script',
+  'style',
+  'template'
+])
+const headingTags = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+type CopyKind = CampaignCopyField['kind']
+
+function copyNodes(doc: T.Document) {
+  const fields: { node: T.TextNode; text: string; kind: CopyKind }[] = []
+  function walk(parent: T.ParentNode, kind: CopyKind = 'Text') {
+    for (const child of parent.childNodes) {
+      if (fields.length === 80) return
+      if (child.nodeName === '#text' && 'value' in child) {
+        const copy = campaignCopyText.safeParse(child.value)
+        if (copy.success && /[\p{L}\p{N}]/u.test(copy.data))
+          fields.push({ node: child, text: copy.data, kind })
+      } else if ('tagName' in child) {
+        if (
+          protectedCopyTags.has(child.tagName) ||
+          child.attrs.some(
+            ({ name, value }) =>
+              name === 'hidden' ||
+              name === 'data-replica-preview' ||
+              (name === 'style' && /(?:^|;)\s*display:\s*none\b/i.test(value))
+          )
+        )
+          continue
+        walk(
+          child,
+          child.tagName === 'a'
+            ? 'Link text'
+            : headingTags.has(child.tagName)
+              ? 'Heading'
+              : kind
+        )
+      }
+    }
+  }
+  anchors(doc).forEach((row) => walk(row))
+  return fields
+}
+
+export function campaignCopyFields(html: string): CampaignCopyField[] {
+  return copyNodes(parse(html)).map(({ text, kind }, position) => ({
+    text,
+    kind,
+    position
+  }))
+}
+
+export function replaceCampaignCopy(doc: T.Document, copy: CampaignCopyEdit[]) {
+  const fields = copyNodes(doc)
+  const seen = new Set<number>()
+  for (const { position, text } of copy) {
+    const field = fields[position]
+    if (!field || seen.has(position))
+      throw new Error('The selected copy changed. Reopen the draft to edit it.')
+    seen.add(position)
+    field.node.value = field.node.value.replace(/\S[\s\S]*\S|\S/u, () => text)
+  }
 }
 
 function sameBrandLink(value: string, site: URL) {

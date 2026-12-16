@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import { campaignEditSchema, type CampaignEdits } from './campaign-contract'
 import { editedCampaign } from './campaign-content'
-import { campaignSectionLocations } from './campaign-sections'
+import {
+  campaignCopyFields,
+  campaignSectionLocations
+} from './campaign-sections'
 
 const draft = {
   subject: 'Daily routine',
@@ -28,6 +31,51 @@ const edits: CampaignEdits = {
     }
   ]
 }
+describe('reference email copy edits', () => {
+  it('revises only the selected plain-text line and keeps the link and delivery footer', () => {
+    expect(campaignCopyFields(draft.html)).toEqual([
+      { position: 0, kind: 'Text', text: 'A gentle routine' },
+      { position: 1, kind: 'Text', text: 'Shop the collection' },
+      { position: 2, kind: 'Link text', text: 'Shop now' }
+    ])
+    const edited = editedCampaign(
+      draft,
+      {
+        ...edits,
+        copy: [{ position: 2, text: 'Shop <your> routine' }]
+      },
+      'https://brand.example'
+    )
+    expect(edited.html).toContain(
+      '<a href="https://brand.example/shop">Shop &lt;your&gt; routine</a>'
+    )
+    expect(edited.html).toContain('{% unsubscribe %}')
+    expect(edited.html).toContain('Shop the collection ')
+  })
+  it('rejects missing or repeated copy positions and template variables', () => {
+    const change = { position: 0, text: 'Take it easy' }
+    expect(() =>
+      editedCampaign(
+        draft,
+        { ...edits, copy: [change, change] },
+        'https://brand.example'
+      )
+    ).toThrow('The selected copy changed')
+    expect(() =>
+      editedCampaign(
+        draft,
+        { ...edits, copy: [{ ...change, position: 3 }] },
+        'https://brand.example'
+      )
+    ).toThrow('The selected copy changed')
+    expect(
+      campaignEditSchema.safeParse({
+        ...edits,
+        copy: [{ ...change, text: '{{ first_name }}' }]
+      }).success
+    ).toBe(false)
+  })
+})
 describe('reference email section edits', () => {
   it('inserts sections at the selected table row without replacing source content or footer', () => {
     expect(campaignSectionLocations(draft.html)).toEqual([

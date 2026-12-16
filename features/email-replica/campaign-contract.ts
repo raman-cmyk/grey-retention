@@ -51,6 +51,25 @@ export const campaignSectionSchema = z
   }, 'Complete the fields for the chosen review layout.')
 export type CampaignSection = z.infer<typeof campaignSectionSchema>
 
+export const campaignCopyPosition = z.number().int().min(0).max(79)
+export const campaignCopyText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(400)
+  .refine(
+    (value) => !/\{[%{]|[\r\n]/u.test(value),
+    'Use one line of plain text.'
+  )
+const campaignCopyEditSchema = z.strictObject({
+  position: campaignCopyPosition,
+  text: campaignCopyText
+})
+export type CampaignCopyEdit = z.infer<typeof campaignCopyEditSchema>
+export type CampaignCopyField = CampaignCopyEdit & {
+  kind: 'Text' | 'Heading' | 'Link text'
+}
+
 export const campaignEditSchema = z
   .object({
     subject: z.string().trim().min(1).max(120),
@@ -72,7 +91,8 @@ export const campaignEditSchema = z
       .regex(/^[A-Za-z0-9_-]{1,64}$/)
       .or(z.literal('')),
     occurrence: z.enum(['earlier', 'later']).optional(),
-    sections: z.array(campaignSectionSchema).max(4).optional()
+    sections: z.array(campaignSectionSchema).max(4).optional(),
+    copy: z.array(campaignCopyEditSchema).max(80).optional()
   })
   .strict()
 export type CampaignEdits = z.infer<typeof campaignEditSchema>

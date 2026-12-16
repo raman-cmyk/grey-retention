@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { htmlToText } from '@/features/email-generation/html'
+import { campaignCopyFields } from './campaign-sections'
 import { ownReferenceCampaign } from './campaign-store'
 
 const questions = {
@@ -35,7 +36,14 @@ export async function referenceCampaignQuestion(
       ? questions[question.data]
       : 'Suggest improvements to this campaign draft.'
     const subject = row.edits?.subject ?? row.draft.subject
-    const copy = htmlToText(row.draft.html).replace(/\s+/g, ' ').trim()
+    const savedCopy = new Map(
+      row.edits?.copy?.map(({ position, text }) => [position, text])
+    )
+    const copy = savedCopy.size
+      ? campaignCopyFields(row.draft.html)
+          .map(({ position, text }) => savedCopy.get(position) ?? text)
+          .join(' ')
+      : htmlToText(row.draft.html).replace(/\s+/g, ' ').trim()
     return Array.from(`${request}\nSubject: ${subject}\nExcerpt: ${copy}`)
       .slice(0, 500)
       .join('')

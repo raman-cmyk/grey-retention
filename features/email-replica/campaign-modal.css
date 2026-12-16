@@ -473,9 +473,23 @@
 }
 
 .reference-section-editor,
-.reference-section-editor form {
+.reference-section-editor form,
+.reference-copy-editor {
   display: grid;
   gap: 12px;
+}
+.reference-copy-editor {
+  margin-bottom: 12px;
+}
+.reference-copy-editor label {
+  min-width: 0;
+  margin-top: 0;
+}
+.reference-copy-editor label:first-child {
+  margin-top: 12px;
+}
+.reference-copy-editor button {
+  justify-self: start;
 }
 .reference-section-item {
   display: flex;

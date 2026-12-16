@@ -19,6 +19,7 @@ import { grosRoot } from '@/components/gros/font'
 import type { ReferenceCampaignView } from './campaign-actions'
 import { localTimeCandidates } from '@/lib/local-time'
 import { SectionEditor } from './section-editor'
+import { CampaignCopyEditor } from './copy-editor'
 import {
   campaignEditSchema,
   campaignIsActive,
@@ -114,10 +115,16 @@ function HtmlCampaignPreview({
 }
 
 type Reply = { campaign: ReferenceCampaignView } | { error: string }
+type CopySuggestion = { suggestion: string } | { error: string }
+export function campaignRequest(
+  op: 'suggest-copy',
+  input: unknown
+): Promise<CopySuggestion>
+export function campaignRequest(op: string, input: unknown): Promise<Reply>
 export async function campaignRequest(
   op: string,
   input: unknown
-): Promise<Reply> {
+): Promise<Reply | CopySuggestion> {
   const response = await fetch('/api/v1/reference-campaigns', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -127,7 +134,7 @@ export async function campaignRequest(
     throw new Error(
       'The campaign request could not finish. Your saved design is safe; try again.'
     )
-  return response.json() as Promise<Reply>
+  return response.json() as Promise<Reply | CopySuggestion>
 }
 const initialEdits: CampaignEdits = {
   subject: '',
@@ -757,6 +764,23 @@ export function ReferenceCampaignModal({
                 {ready ? (
                   <details className="reference-links">
                     <summary>Talk to GROS</summary>
+                    {data.copyFields?.length && !locked ? (
+                      <CampaignCopyEditor
+                        key={data.id}
+                        fields={data.copyFields}
+                        saved={edits.copy ?? []}
+                        busy={busy}
+                        suggest={(position, instruction) =>
+                          campaignRequest('suggest-copy', {
+                            id: data.id,
+                            revision: data.revision,
+                            position,
+                            instruction
+                          })
+                        }
+                        save={(copy) => save(false, { ...edits, copy })}
+                      />
+                    ) : null}
                     <div className="reference-section-item">
                       {[
                         ['Shorter copy', 'shorten'],
