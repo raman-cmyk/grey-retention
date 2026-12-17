@@ -7,6 +7,7 @@ Active continuation: GROS-CLONE-RUNTIME (Codex, in progress). Owner explicitly r
 | Task                | Owner | Status      | Scope                                                                                                                             |
 | ------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | GROS-REF-V9         | Codex | in progress | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
+| GROS-V9-PROOF-TYPE  | Codex | review      | Use measured reference typography in the v9 redraw and preserve already billed proof receipts.                                    |
 | GROS-V9-SONNET      | Codex | review      | Keep the staged HTML engine and reduce the cost of mapping, building and reviewing new v9 drafts.                                 |
 | GROS-V9-RELIABILITY | Codex | review      | Validate request readiness early, protect the finishing allowance and dispatch one v9 model request per lease.                    |
 | GROS-V9-STATUS      | Codex | review      | Recover interrupted campaign status reads and display a stopped v9 allowance accurately.                                          |
@@ -6868,3 +6869,10 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Focused section calls receive measured crops and the already completed master map. They avoid paying to resend the uncropped reference on every section call. Screenshots, redraw proof, approved product photography and independent HTML review still gate readiness.
 - The existing HTML builder can make one bounded correction using a safe section-specific CSS diagnostic. The compiler validates the repaired result and rejects unsupported markup as before. Focused tests cover model selection, proof inputs, one compiler repair and continued rejection after the repair.
 - The owner approved live deployment and one price-free test scoped to the previously approved photos. Older paid drafts and their receipts are excluded from replay.
+
+### 2026-12-18 — GROS-V9-PROOF-TYPE — Restore measured reference type in the redraw
+
+- The live Sonnet test completed the master map, first section map and two first-section proof calls. The redraw stalled after feedback changed the font family. The original capture can embed reference fonts, while the redraw previously received only family names supplied by the model.
+- Reference-only redraws now use the actual captured typography for uniquely matching text and the source font declarations through the existing guarded capture path. The measured section geometry, pixel comparison threshold and product checks still apply.
+- New preparations use measured typography from the first proof. Existing Sonnet preparations preserve their original proof artifacts and fingerprints and try the measured redraw locally if an existing proof stalls. Paid decisions remain on the same design and allowance.
+- Focused tests verify quote escaping and measured type, a proof retry that reaches the passing redraw, and the existing fail-closed paths.

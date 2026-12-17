@@ -13,7 +13,7 @@ import type { ReplicaDesign } from '../contracts'
 import { referenceDesignBudgetGroup } from '../budget'
 import { cropV9Asset, rasterizeV9Vector } from './asset-raster'
 import { guardedV9Ledger } from './budget'
-import { captureV9Html } from './browser'
+import { captureV9Html, type V9Element } from './browser'
 import { compileV9Email } from './compile'
 import { positionIssues } from './geometry'
 import {
@@ -23,7 +23,11 @@ import {
 } from './nano-banana'
 import { v9ProofImages } from './proof-images'
 import { cutV9Section } from './raster'
-import { redrawV9Section } from './redraw'
+import {
+  measuredV9Typography,
+  redrawV9Section,
+  referenceV9FontFaces
+} from './redraw'
 import {
   v9ImageBytes,
   verifiedV9ProductPhoto,
@@ -250,11 +254,14 @@ export function createV9CampaignBackend(
       if (guarded) await storage.write(key, result)
       return result
     },
-    prove: async (section) => {
+    prove: async (section, measuredTypography = false) => {
       const y = sectionTops.get(section.ordinal)
       if (y === undefined)
         throw new Error('The section has no captured position.')
-      const key = `proofs/${jsonHash([y, section])}.json`
+      const measured =
+        ref.reference_type === 'html' &&
+        (measuredTypography || input.measuredProofTypography === true)
+      const key = `proofs/${jsonHash([y, section, ...(measured ? ['source-typography-v1'] : [])])}.json`
       const saved =
         await storage.read<Awaited<ReturnType<V9Backend['prove']>>>(key)
       if (saved) return saved
@@ -282,7 +289,15 @@ export function createV9CampaignBackend(
           vector.vector_id,
           await rasterizeV9Vector(vector.svg, vector.box_px.w, vector.box_px.h)
         )
-      const redraw = await redrawV9Section(section, slots)
+      const source = ref.evidence as { html?: string; elements?: V9Element[] }
+      const redraw = await redrawV9Section(
+        measured
+          ? measuredV9Typography(section, source.elements ?? [], y)
+          : section,
+        slots,
+        undefined,
+        measured && source.html ? referenceV9FontFaces(source.html) : undefined
+      )
       const original = await sourceCrop(
         0,
         y,

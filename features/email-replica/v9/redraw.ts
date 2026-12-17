@@ -2,7 +2,8 @@ import 'server-only'
 import type { Browser } from 'playwright-core'
 import type { V9Section } from './contracts'
 import type { CanvasBox } from './geometry'
-import { captureV9Html } from './browser'
+import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { captureV9Html, type V9Element } from './browser'
 
 const escape = (s: string) =>
   s.replace(
@@ -19,7 +20,8 @@ const allowed =
  * as a local PNG by the capture worker; model text cannot supply a URL. */
 export function v9RedrawHtml(
   section: V9Section,
-  images: ReadonlyMap<string, Buffer>
+  images: ReadonlyMap<string, Buffer>,
+  referenceFonts = ''
 ) {
   const output: string[] = []
   const position = (box: CanvasBox, z: number) =>
@@ -32,7 +34,12 @@ export function v9RedrawHtml(
       )
         return []
       const raw = String(value)
-      if (/[;{}<>"\\]|url\s*\(|expression\s*\(|var\s*\(|@/i.test(raw)) return []
+      if (/[;{}<>\\]|url\s*\(|expression\s*\(|var\s*\(|@/i.test(raw)) return []
+      if (
+        /["']/.test(raw) &&
+        (key !== 'font-family' || !/^[\p{L}\p{N} ,"'_-]+$/u.test(raw))
+      )
+        return []
       return [`${key}:${raw}`]
     })
   const png = (slot: string | undefined) => {
@@ -99,7 +106,7 @@ export function v9RedrawHtml(
         `The redraw has no measured source or paint for layer ${layer.id}.`
       )
     output.push(
-      `<div style="${position(layer.reach_px, index)};${declarations.join(';')}">${art}</div>`
+      `<div style="${position(layer.reach_px, index)};${escape(declarations.join(';'))}">${art}</div>`
     )
   }
   const paintNode = (nodes: V9Section['nodes']) => {
@@ -116,15 +123,92 @@ export function v9RedrawHtml(
   }
   paintNode(section.nodes)
   const { canvas_width_px: width, height_px: height } = section
-  return `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><div style="position:relative;width:${width}px;height:${height}px;overflow:hidden">${output.join('')}</div></body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8">${referenceFonts ? `<style>${referenceFonts}</style>` : ''}</head><body style="margin:0"><div style="position:relative;width:${width}px;height:${height}px;overflow:hidden">${output.join('')}</div></body></html>`
+}
+
+const typography = [
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'line-height',
+  'letter-spacing',
+  'text-transform',
+  'white-space',
+  'text-align'
+]
+const normalizeText = (text: string) => text.trim().replace(/\s+/g, ' ')
+
+/** Borrow captured typography for the reference redraw only. Geometry remains
+ * model-owned and is still compared with the original pixels. */
+export function measuredV9Typography(
+  section: V9Section,
+  elements: readonly V9Element[],
+  top: number
+): V9Section {
+  const textInSection = elements
+    .filter(
+      (node) =>
+        node.visible &&
+        node.lines.length &&
+        node.box.y < top + section.height_px &&
+        node.box.y + node.box.h > top
+    )
+    .map((node) => ({
+      node,
+      text: normalizeText(node.lines.map((line) => line.text).join(' '))
+    }))
+  const paint = (nodes: V9Section['nodes']): V9Section['nodes'] =>
+    nodes.map((node) => {
+      const text = normalizeText(node.ref_text ?? '')
+      const bounds = node.box_px
+      const y = bounds.y + top
+      const matches =
+        text && !node.slot_id && !node.vector_id
+          ? textInSection.filter((candidate) => {
+              const b = candidate.node.box
+              return (
+                candidate.text === text &&
+                b.x < bounds.x + bounds.w &&
+                b.x + b.w > bounds.x &&
+                b.y < y + bounds.h &&
+                b.y + b.h > y
+              )
+            })
+          : []
+      const measured = matches.length === 1 ? matches[0]?.node.style : undefined
+      const style = measured
+        ? {
+            ...node.style,
+            ...Object.fromEntries(
+              typography.flatMap((property) =>
+                measured[property] ? [[property, measured[property]]] : []
+              )
+            )
+          }
+        : node.style
+      return {
+        ...node,
+        style,
+        ...(node.children ? { children: paint(node.children) } : {})
+      }
+    })
+  return { ...section, nodes: paint(section.nodes) }
+}
+
+export function referenceV9FontFaces(html: string) {
+  return (
+    originalPreviewHtml(html).match(/@font-face\s*\{[^{}<>]*\}/gi) ?? []
+  ).join('\n')
 }
 
 export async function redrawV9Section(
   section: V9Section,
   images: ReadonlyMap<string, Buffer>,
-  launch?: () => Promise<Browser>
+  launch?: () => Promise<Browser>,
+  referenceFonts?: string
 ) {
-  return captureV9Html(v9RedrawHtml(section, images), {
+  return captureV9Html(v9RedrawHtml(section, images, referenceFonts), {
     width: section.canvas_width_px,
     height: Math.ceil(section.height_px),
     markedOnly: true,
