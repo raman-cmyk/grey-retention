@@ -12,7 +12,7 @@ import type { ReferenceCampaign } from '../campaign-contract'
 import type { ReplicaDesign } from '../contracts'
 import { referenceDesignBudgetGroup } from '../budget'
 import { cropV9Asset, rasterizeV9Vector } from './asset-raster'
-import { guardedV9Ledger, guardedV9Policy } from './budget'
+import { guardedV9Ledger } from './budget'
 import { captureV9Html } from './browser'
 import { compileV9Email } from './compile'
 import { positionIssues } from './geometry'
@@ -108,7 +108,7 @@ export function createV9CampaignBackend(
 ): V9Backend & { artifact: () => Artifact | undefined } {
   const source = Buffer.from(input.source, 'base64')
   const ref = input.reference
-  const guarded = input.executionPolicy === guardedV9Policy
+  const guarded = !!input.executionPolicy
   const ledger = new SupabaseBudgetLedger(db)
   const group = referenceDesignBudgetGroup(row.id)!
   const photos = new Map(input.brand.evidence.photos.map((p) => [p.id, p]))

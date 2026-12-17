@@ -12,7 +12,11 @@ import {
   type CampaignDb
 } from '../campaign-store'
 import type { ReferenceCampaign } from '../campaign-contract'
-import { guardedV9Policy } from './budget'
+import { sonnetV9Policy } from './budget'
+import {
+  claudeDesignModel,
+  claudePreparationModel
+} from '@/lib/providers/anthropic'
 import { createV9CampaignBackend } from './campaign-backend'
 import { prepareV9Campaign, type V9PreparedCampaign } from './campaign-input'
 import { V9CampaignStorage, V9Yield } from './campaign-storage'
@@ -120,7 +124,7 @@ export async function runV9Campaign(
     const prep = await storage.read<V9PreparedCampaign>('prepared.json')
     if (!prep) throw new Error('The v9 reference package is unavailable.')
     await checkCatalog(db, row, prep, config)
-    storage.singleDispatch = prep.executionPolicy === guardedV9Policy
+    storage.singleDispatch = !!prep.executionPolicy
     const backend = createV9CampaignBackend(db, row, prep, storage)
     // One stable identity per design. Reopening a campaign does not reissue an
     // interrupted call or create a new budget for its saved inputs.
@@ -190,7 +194,10 @@ export async function runV9Campaign(
       },
       limitations: artifact.limitations,
       modelProvider: 'anthropic',
-      modelName: 'claude-opus-5-5'
+      modelName:
+        prep.executionPolicy === sonnetV9Policy
+          ? claudePreparationModel
+          : claudeDesignModel
     })
     await save(
       {

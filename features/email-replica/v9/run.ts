@@ -8,7 +8,12 @@ import {
 } from '@/features/agents/runtime'
 import type { MemoryStore } from '@/features/agents/memory'
 import type { AiImage } from '@/lib/providers/contracts'
-import { estimateV9Call, guardedV9Policy } from './budget'
+import {
+  estimateV9Call,
+  sonnetV9Policy,
+  type V9ExecutionPolicy
+} from './budget'
+import { V9CompileError } from './compile'
 import { referenceDesignBudgetGroup } from '../budget'
 import {
   mapAnswer,
@@ -126,7 +131,7 @@ export type V9Context = {
   memory: MemoryStore
   backend: V9Backend
   referenceEvidence?: 'bounded' | 'legacy'
-  executionPolicy?: typeof guardedV9Policy
+  executionPolicy?: V9ExecutionPolicy
 }
 
 const guardedLimits: Readonly<Record<string, number>> = {
@@ -149,9 +154,10 @@ async function runPrompt<O>(
 ) {
   const budgetGroup = referenceDesignBudgetGroup(ctx.design)
   if (!budgetGroup) throw new Error('The design has no valid budget identity.')
-  const guarded = ctx.executionPolicy === guardedV9Policy
+  const guarded = !!ctx.executionPolicy
   const preparation =
     options.preparation ||
+    ctx.executionPolicy === sonnetV9Policy ||
     (guarded &&
       def.name !== v9BuildAgent.name &&
       def.name !== v9ReviewAgent.name)
@@ -179,30 +185,43 @@ async function runPrompt<O>(
     if (receipt.state === 'blocked') throw new Error(receipt.reason)
     if (receipt.state === 'invalid') continue
     let settled = false
-    const result = await runAgent({ ...def, maxOutputTokens }, input, {
-      tenantId: ctx.tenant,
-      industry: null,
-      callerKey:
-        key.length <= 88
-          ? key
-          : `${ctx.design}:${ctx.revision}:${createHash('sha256').update(key).digest('hex').slice(0, 24)}`,
-      memory: options.reusable
-        ? {
-            rulesFor: async () => [],
-            brandBook: async () => null,
-            promptEdit: ctx.memory.promptEdit?.bind(ctx.memory)
-          }
-        : ctx.memory,
-      log: ctx.log,
-      ai: async (call) => {
-        const answer = await ai(
-          { ...call, budgetGroup },
-          options.finishingMicro
-        )
-        settled = answer.settled === true
-        return answer
+    const focusedContext =
+      ctx.executionPolicy === sonnetV9Policy &&
+      (stageKey.startsWith('1B-') || stageKey.startsWith('1C-'))
+        ? 'Use the section crop, focused measurements and master map. The uncropped screenshot was used by the master mapper and is not attached here.'
+        : undefined
+    const result = await runAgent(
+      {
+        ...def,
+        maxOutputTokens,
+        ...(focusedContext ? { instructionContext: focusedContext } : {})
+      },
+      input,
+      {
+        tenantId: ctx.tenant,
+        industry: null,
+        callerKey:
+          key.length <= 88
+            ? key
+            : `${ctx.design}:${ctx.revision}:${createHash('sha256').update(key).digest('hex').slice(0, 24)}`,
+        memory: options.reusable
+          ? {
+              rulesFor: async () => [],
+              brandBook: async () => null,
+              promptEdit: ctx.memory.promptEdit?.bind(ctx.memory)
+            }
+          : ctx.memory,
+        log: ctx.log,
+        ai: async (call) => {
+          const answer = await ai(
+            { ...call, budgetGroup },
+            options.finishingMicro
+          )
+          settled = answer.settled === true
+          return answer
+        }
       }
-    })
+    )
     if (result.ok) {
       await ctx.backend.receipts.finish(key, {
         state: 'complete',
@@ -314,6 +333,8 @@ export async function runV9Design(
 }> {
   checkV9Inputs(reference, brand, task)
   const bounded = ctx.referenceEvidence !== 'legacy'
+  const sonnet = ctx.executionPolicy === sonnetV9Policy
+  const preparation = sonnet ? true : undefined
   const referencePackage = {
     ...(bounded ? boundedV9ReferenceEvidence(reference) : reference.evidence),
     reference_type: reference.reference_type,
@@ -331,7 +352,14 @@ export async function runV9Design(
     bundles: {
       reference_package: focused
         ? {
-            ...referencePackage,
+            ...(sonnet && reference.reference_type === 'html'
+              ? {
+                  reference_type: reference.reference_type,
+                  canvas_width_px: reference.canvas_width_px,
+                  total_height_px: reference.total_height_px,
+                  capture_scale: reference.capture_scale
+                }
+              : referencePackage),
             focus: {
               ...focused,
               ...(bounded &&
@@ -348,13 +376,26 @@ export async function runV9Design(
       ...(!reusable ? { brand_package: brand.evidence } : {}),
       work_so_far: work,
       task: reusable
-        ? { canvas_width_px: reference.canvas_width_px, ...promptTask }
+        ? {
+            canvas_width_px: reference.canvas_width_px,
+            ...promptTask,
+            ...(sonnet && focused
+              ? {
+                  visual_scope:
+                    'The images show this section and its proof, if present. Use the master map for the whole email.'
+                }
+              : {})
+          }
         : { ...task, ...promptTask }
     },
-    images: [...extra, ...reference.images, ...(!reusable ? brand.images : [])]
+    images: [
+      ...extra,
+      ...(sonnet && focused ? [] : reference.images),
+      ...(!reusable ? brand.images : [])
+    ]
   })
   const backend = ctx.backend
-  const guarded = ctx.executionPolicy === guardedV9Policy
+  const guarded = !!ctx.executionPolicy
   // Verify the known finishing request envelope before mapping. The render
   // adds one picture of the same format as the reference; the eventual maps
   // and HTML add text that is naturally unavailable at this point.
@@ -366,17 +407,24 @@ export async function runV9Design(
   }
   const [baseBuildMicro, baseReviewMicro] = guarded
     ? await Promise.all([
-        estimateV9Call(v9BuildAgent, input({}, { round: 1 }), estimateContext),
+        estimateV9Call(
+          v9BuildAgent,
+          input({}, { round: 1 }),
+          estimateContext,
+          undefined,
+          preparation
+        ),
         estimateV9Call(
           v9ReviewAgent,
           input({}, { round: 1, pass_score: 90 }, [reference.images[0]!]),
           estimateContext,
-          guardedLimits[v9ReviewAgent.name]
+          guardedLimits[v9ReviewAgent.name],
+          preparation
         )
       ])
     : [0, 0]
   const preBuildMicro = baseBuildMicro + baseReviewMicro
-  const cacheKey = `${guarded ? guardedV9Policy + ':' : ''}${bounded ? 'bounded:' : ''}${v9MapAgent.version}:${reference.digest}:${reference.canvas_width_px}:${reference.capture_scale}`
+  const cacheKey = `${guarded ? ctx.executionPolicy + ':' : ''}${bounded ? 'bounded:' : ''}${v9MapAgent.version}:${reference.digest}:${reference.canvas_width_px}:${reference.capture_scale}`
   const saved = await backend.readProvenMap(cacheKey)
   let proven: V9ProvenMap
   if (saved) proven = checkedMap(saved, reference)
@@ -569,6 +617,8 @@ export async function runV9Design(
   }
   let assetMap = await backend.assets(proven, assignments, generated)
   let prior: { build: V9Build; review: V9Review } | null = null
+  let rejectedBuild: { build: V9Build; issue: string } | null = null
+  let repairedCompilation = false
   let best: {
     build: V9Build
     rendered: V9BuildEvidence
@@ -583,20 +633,30 @@ export async function runV9Design(
       art,
       asset_map: assetMap,
       limitations,
-      prior
+      prior,
+      ...(rejectedBuild ? { rejected_build: rejectedBuild } : {})
     }
     const build: V9Build = await runPrompt(
       v9BuildAgent,
       `4-${round}`,
       ctx,
-      input(work, { round }),
+      input(work, {
+        round,
+        ...(rejectedBuild
+          ? {
+              repair:
+                'Correct the compiler issue in rejected_build and keep the approved content, assets and layout. Return the full email.'
+            }
+          : {})
+      }),
       {
         finishingMicro: guarded
           ? await estimateV9Call(
               v9ReviewAgent,
               input(work, { round, pass_score: 90 }, [reference.images[0]!]),
               estimateContext,
-              guardedLimits[v9ReviewAgent.name]
+              guardedLimits[v9ReviewAgent.name],
+              preparation
             )
           : 0
       }
@@ -629,7 +689,17 @@ export async function runV9Design(
             )
         }
     }
-    const rendered = await backend.render(build, proven, assetMap)
+    let rendered: V9BuildEvidence
+    try {
+      rendered = await backend.render(build, proven, assetMap)
+    } catch (error) {
+      if (!sonnet || repairedCompilation || !(error instanceof V9CompileError))
+        throw error
+      repairedCompilation = true
+      rejectedBuild = { build, issue: error.message }
+      continue
+    }
+    rejectedBuild = null
     const reviewed: V9Review = await runPrompt(
       v9ReviewAgent,
       `5-${round}`,

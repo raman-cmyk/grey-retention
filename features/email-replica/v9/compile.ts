@@ -75,6 +75,8 @@ function https(value: string) {
   }
 }
 
+export class V9CompileError extends Error {}
+
 export function compileV9Email(raw: V9Build, options: V9CompileOptions) {
   const build = buildAnswer.parse(raw)
   const { canvasWidth: width, brand } = options
@@ -100,7 +102,9 @@ export function compileV9Email(raw: V9Build, options: V9CompileOptions) {
         css
       )
     )
-      throw new Error('The email includes unsupported inline CSS.')
+      throw new V9CompileError(
+        'Remove unsupported inline CSS syntax and keep the styles supported by email clients.'
+      )
     for (const rule of css.split(';').filter((s) => s.trim())) {
       const colon = rule.indexOf(':')
       const key = rule.slice(0, colon).trim().toLowerCase()
@@ -109,7 +113,11 @@ export function compileV9Email(raw: V9Build, options: V9CompileOptions) {
         colon < 1 ||
         (!replicaCssProperty.test(key) && !additionalStyles.test(key))
       )
-        throw new Error('The email includes an unsupported CSS property.')
+        throw new V9CompileError(
+          /^[a-z-]{1,40}$/.test(key)
+            ? `Replace the unsupported CSS property "${key}" with email-safe layout styles.`
+            : 'Fix an invalid inline CSS declaration.'
+        )
       const other = value.replace(
         /url\s*\(\s*(?:"([^"]+)"|'([^']+)'|([^\s)"']+))\s*\)/gi,
         (_match, a, b, c) => {
@@ -245,7 +253,15 @@ export function compileV9Email(raw: V9Build, options: V9CompileOptions) {
     .map(({ ordinal, html }, i) => {
       if (ordinal !== i + 1)
         throw new Error('The v9 draft sections must be in map order.')
-      return `<tr data-replica-section="${ordinal}"><td>${compileSection(html)}</td></tr>`
+      let content: string
+      try {
+        content = compileSection(html)
+      } catch (error) {
+        if (error instanceof V9CompileError)
+          throw new V9CompileError(`Section ${ordinal}. ${error.message}`)
+        throw error
+      }
+      return `<tr data-replica-section="${ordinal}"><td>${content}</td></tr>`
     })
     .join('')
   const fonts = (options.fonts ?? [])

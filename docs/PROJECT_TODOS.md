@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 18 Dec 2026 (GROS-V9-SONNET, release and one live test approved). Keep v9 as the reference workflow. Use Sonnet for the build and review as well as preparation. The price-free test uses the same three individually approved photos and the existing design allowance.
+
 - 18 Dec 2026 (GROS-V9-RELIABILITY, release approved). Prevent recurring Steal this design retries and allowance failures. Validate the Claude finishing requests early, protect budget for completion, and serialize paid stages. Leave the saved test campaigns held during deployment.
 
 - 17 Dec 2026 (GROS-FIGMA-011, implementation in review): owner requested Claude via the Anthropic API for reference design. The new provider is opt-in for new Figma reference jobs. Live validation still requires an Anthropic connection and a measurable source.

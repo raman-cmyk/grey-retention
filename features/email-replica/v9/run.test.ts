@@ -16,7 +16,8 @@ import {
   claudeDesignModel
 } from '@/lib/providers/anthropic'
 import { v9MapAgent } from './prompts'
-import { guardedV9Policy } from './budget'
+import { guardedV9Policy, sonnetV9Policy } from './budget'
+import { V9CompileError } from './compile'
 import { V9FileReceipts } from './file-receipts'
 import { positionIssues } from './geometry'
 import { v9ProofImages } from './proof-images'
@@ -323,6 +324,74 @@ describe('GROS v9 prompt sequence', () => {
     await runV9Design(reference, brand, task, guarded)
     expect(preparationAi).toHaveBeenCalledTimes(4)
     expect(ctx.ai).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs the staged build and review on Sonnet and submits compiler feedback once', async () => {
+    const ctx = await setup()
+    const preparationAi = vi.fn<V9Context['preparationAi']>(
+      ctx.ai.getMockImplementation()!
+    )
+    ctx.backend.render.mockRejectedValueOnce(
+      new V9CompileError(
+        'Section 1. Replace the unsupported CSS property "grid".'
+      )
+    )
+    const guarded: V9Context = {
+      ...ctx,
+      preparationAi,
+      executionPolicy: sonnetV9Policy
+    }
+    await expect(
+      runV9Design(reference, brand, task, guarded)
+    ).resolves.toMatchObject({
+      passed: true
+    })
+    expect(ctx.ai).not.toHaveBeenCalled()
+    expect(preparationAi.mock.calls.map(([call]) => call.promptKey)).toEqual([
+      'reference-v9-map',
+      'reference-v9-section',
+      'reference-v9-proof',
+      'reference-v9-photos',
+      'reference-v9-build',
+      'reference-v9-build',
+      'reference-v9-review'
+    ])
+    const calls = preparationAi.mock.calls
+    expect(calls[1]![0].request.images).toHaveLength(1)
+    expect(calls[2]![0].request.images).toHaveLength(2)
+    expect(
+      JSON.parse(calls[5]![0].request.user).work_so_far.rejected_build
+    ).toEqual({
+      build,
+      issue: 'Section 1. Replace the unsupported CSS property "grid".'
+    })
+    expect(calls[4]![1]).toBeGreaterThan(100000)
+    expect(calls[4]![1]).toBeLessThan(200000)
+  })
+
+  it('keeps the compiler gate closed if the single Sonnet repair still fails', async () => {
+    const ctx = await setup()
+    const preparationAi = vi.fn<V9Context['preparationAi']>(
+      ctx.ai.getMockImplementation()!
+    )
+    ctx.backend.render.mockRejectedValue(new V9CompileError('Unsupported CSS'))
+    await expect(
+      runV9Design(reference, brand, task, {
+        ...ctx,
+        preparationAi,
+        executionPolicy: sonnetV9Policy
+      })
+    ).rejects.toThrow('Unsupported CSS')
+    expect(
+      preparationAi.mock.calls.filter(
+        ([call]) => call.promptKey === 'reference-v9-build'
+      )
+    ).toHaveLength(2)
+    expect(
+      preparationAi.mock.calls.some(
+        ([call]) => call.promptKey === 'reference-v9-review'
+      )
+    ).toBe(false)
   })
 
   it('stops before mapping later sections when the first section fails its redraw', async () => {
