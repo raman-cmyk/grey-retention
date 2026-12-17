@@ -197,7 +197,9 @@ export async function runReferenceCampaign(
     ].includes(row.state)
     const savedReplica = replicaCheckpointSchema.safeParse(cp.replica)
     const settings =
-      !cp.figmaJob && row.state === 'capturing'
+      !cp.figmaJob &&
+      (row.state === 'capturing' ||
+        (designing && cp.referenceEngine === 'v9_html'))
         ? await readCloneRuntime(db, row.tenant_id)
         : null
     const v9Setting = settings?.referenceOutput === 'v9_html'

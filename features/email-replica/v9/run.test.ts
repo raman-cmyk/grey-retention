@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { InMemoryRunLog, type AiCall } from '@/features/agents/runtime'
 import { runV9Design, type V9Backend, type V9Reference } from './run'
+import type { V9Brand } from './preflight'
 import { V9FileReceipts } from './file-receipts'
 import { positionIssues } from './geometry'
 import { v9ProofImages } from './proof-images'
@@ -26,7 +27,7 @@ const reference: V9Reference = {
   images: [image]
 }
 const site = 'https://brand.example'
-const brand = {
+const brand: V9Brand = {
   evidence: {
     fonts: [{ role: 'body', value: 'Arial' }],
     palette: [{ role: 'ink', hex: '#222222' }],
@@ -41,6 +42,7 @@ const brand = {
         url: site + '/balm',
         price: '$20',
         photos: [site + '/p.png'],
+        photo_sha256: 'a'.repeat(64),
         label_text: ['Balm']
       }
     ],
@@ -99,7 +101,16 @@ const section = {
       style: {}
     }
   ],
-  image_slots: [],
+  image_slots: [
+    {
+      slot_id: 'hero',
+      node_id: 's1-card',
+      box_px: { w: 175, h: 162 },
+      design: {},
+      reference_shows: 'Catalog product',
+      needs: { packshot: true }
+    }
+  ],
   vectors: [],
   unresolved: []
 }
@@ -116,7 +127,12 @@ const passes = {
   defining_details_check: [],
   sections: [{ ordinal: 1, score: 92, issues: [] }],
   asset_actions: [],
-  content_flags: []
+  content_flags: [],
+  product_audit: ['subject', 'preview', 'section:1'].map((surface) => ({
+    surface,
+    problems: [],
+    claims: []
+  }))
 }
 const replies: Record<string, unknown> = {
   'reference-v9-map': map,
@@ -128,7 +144,20 @@ const replies: Record<string, unknown> = {
     ignored: []
   },
   'reference-v9-photos': {
-    assignments: [],
+    assignments: [
+      {
+        slot_id: 'hero',
+        decision: 'use',
+        photo_id: null,
+        product_id: 'p1',
+        treatment: '',
+        crop: null,
+        score: 95,
+        why: 'Verified catalog packshot.',
+        gaps: '',
+        alternatives: []
+      }
+    ],
     product_swaps: [],
     tag_corrections: [],
     missing_photo_types: []
@@ -318,6 +347,58 @@ describe('GROS v9 prompt sequence', () => {
       'reference-v9-build',
       'reference-v9-review'
     ])
+  })
+
+  it('stops before artwork and build if the matcher substitutes the product', async () => {
+    const ctx = await setup()
+    ctx.backend.readProvenMap.mockResolvedValueOnce({
+      map,
+      sections: [section]
+    })
+    ctx.ai.mockResolvedValueOnce({
+      ok: true,
+      provider: 'gemini',
+      model: 'test',
+      inputTokens: 20,
+      outputTokens: 10,
+      costMicro: 100,
+      settled: true,
+      content: {
+        ...(replies['reference-v9-photos'] as object),
+        product_swaps: [{ from: 'p1', to: 'p2' }]
+      }
+    })
+    await expect(runV9Design(reference, brand, task, ctx)).rejects.toThrow(
+      'cannot substitute'
+    )
+    expect(ctx.backend.generate).not.toHaveBeenCalled()
+    expect(ctx.backend.render).not.toHaveBeenCalled()
+  })
+
+  it('does not mark a strong layout ready when the product audit is incomplete', async () => {
+    const ctx = await setup()
+    ctx.backend.readProvenMap.mockResolvedValueOnce({
+      map,
+      sections: [section]
+    })
+    ctx.ai.mockImplementation(async (call) => ({
+      ok: true,
+      provider: 'anthropic',
+      model: 'test',
+      inputTokens: 20,
+      outputTokens: 10,
+      costMicro: 100,
+      settled: true,
+      content:
+        call.promptKey === 'reference-v9-review'
+          ? { ...passes, product_audit: [] }
+          : replies[call.promptKey!]
+    }))
+    const result = await runV9Design(reference, brand, task, ctx)
+    expect(result.passed).toBe(false)
+    expect(result.rendered.product_issues).toContain(
+      'Product review is missing the subject, preview or a section.'
+    )
   })
 
   it('reports the actual 199px card at 24px wider than the map', () => {

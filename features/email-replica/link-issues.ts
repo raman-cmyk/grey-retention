@@ -40,7 +40,7 @@ const genericWords = new Set(
   )
 )
 
-function intendedProducts(text: string, catalog: LinkCatalog) {
+export function intendedProducts(text: string, catalog: LinkCatalog) {
   const label = ` ${phrase(text)} `
   const products = catalog.products.filter((p) => p.featurable)
   const exact = products.filter((p) => {

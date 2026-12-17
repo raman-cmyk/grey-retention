@@ -1,4 +1,6 @@
 import 'server-only'
+import { createHash } from 'node:crypto'
+import { photoKey } from '@/features/onboarding/site/photos'
 import sharp, { type OverlayOptions } from 'sharp'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import { setupReference } from '@/features/campaign-workspace/setup-reference'
@@ -14,11 +16,17 @@ import type { ReferenceCampaign } from '../campaign-contract'
 import type { CampaignDb } from '../campaign-store'
 import type { AiImage } from '@/lib/providers/contracts'
 import { captureV9Html } from './browser'
-import { checkV9Inputs, type V9Brand, type V9Task } from './preflight'
+import {
+  checkV9Inputs,
+  type V9Brand,
+  type V9Product,
+  type V9Task
+} from './preflight'
 import type { V9Reference } from './run'
 import { V9CampaignStorage } from './campaign-storage'
 import { v9ImageFixture } from './fixture'
 import { captureV9Image } from './raster'
+import { catalogProductsForV9, v9ProductProofVersion } from './product-catalog'
 
 const fetcher = createImageFetcher({
   accept: 'image/jpeg,image/png,image/webp,image/gif',
@@ -35,9 +43,18 @@ export async function v9ImageBytes(url: string) {
   return Buffer.from(result.bytes)
 }
 
+export async function verifiedV9ProductPhoto(product: V9Product) {
+  const bytes = await v9ImageBytes(product.photos[0])
+  if (createHash('sha256').update(bytes).digest('hex') !== product.photo_sha256)
+    throw new Error(
+      `The catalog photo for ${product.name} differs from its packaging approval. Confirm the current photo before continuing.`
+    )
+  return bytes
+}
+
 /** Keep every tagged photo represented within the adapter's visual envelope. */
 async function photoSheets(
-  photos: readonly { url: string }[]
+  photos: readonly { url: string; bytes?: Buffer; label: string }[]
 ): Promise<AiImage[]> {
   const columns = 5,
     width = 196,
@@ -51,8 +68,7 @@ async function photoSheets(
     for (let row = 0; row < sheet.length; row += columns) {
       await Promise.all(
         sheet.slice(row, row + columns).map(async (photo, column) => {
-          const index = start + row + column + 1
-          const data = await v9ImageBytes(photo.url)
+          const data = photo.bytes ?? (await v9ImageBytes(photo.url))
           const thumbnail = await sharp(data, { limitInputPixels: 60000000 })
             .autoOrient()
             .resize(width - 8, height - 24, {
@@ -66,7 +82,7 @@ async function photoSheets(
           const top = Math.floor(row / columns) * height
           composite.push({ input: thumbnail, left: left + 4, top: top + 4 })
           const label = Buffer.from(
-            `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><text x="6" y="15" font-size="13" fill="#111">Photo ${index}</text></svg>`
+            `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><text x="6" y="15" font-size="13" fill="#111">${photo.label}</text></svg>`
           )
           composite.push({ input: label, left, top: top + height - 20 })
         })
@@ -89,6 +105,7 @@ async function photoSheets(
 }
 
 export type V9PreparedCampaign = {
+  productProofVersion: typeof v9ProductProofVersion
   reference: V9Reference
   source: string
   brand: V9Brand
@@ -146,6 +163,11 @@ export async function prepareV9Campaign(
   if (store.sample || (!original && !fixture))
     throw new Error('The live brand or reference is unavailable for v9.')
   const { brand: identity } = store
+  const products = catalogProductsForV9(
+    store,
+    setup.products.map((p) => p.id),
+    config?.productLabels
+  )
   if (!store.fonts?.length)
     throw new Error(
       'Brand fonts missing. Save font files for the brand before running v9.'
@@ -154,34 +176,21 @@ export async function prepareV9Campaign(
     throw new Error(
       'Save brand logos for light and dark backgrounds before running v9.'
     )
-  const selected = new Set(setup.products.map((p) => p.id))
-  const available = store.products.filter(
-    (p) => p.featurable && p.image && p.url
-  )
-  const products = available
-    .filter((p) => selected.has(p.id))
-    .map((p) => ({
-      ...p,
-      name: p.title,
-      photos: [p.image],
-      label_text: config?.productLabels[p.id] ?? []
-    }))
-  if (products.length !== selected.size)
-    throw new Error('A featured product has left the live catalog.')
-  const unconfirmed = products
-    .filter((p) => !p.label_text.length)
-    .map((p) => p.title)
-  if (unconfirmed.length)
-    throw new Error(
-      `Confirm the exact product label text before v9 can run: ${unconfirmed.join(', ')}.`
-    )
+  const productPhotoKeys = new Set(store.products.map((p) => photoKey(p.image)))
   const photos = tagged
     .filter(
       (photo) =>
-        photo.state === 'tagged' && photo.kind && photo.width && photo.height
+        photo.state === 'tagged' &&
+        photo.kind &&
+        photo.width &&
+        photo.height &&
+        !photo.product_id &&
+        !productPhotoKeys.has(photo.url_key) &&
+        ['lifestyle', 'texture', 'other'].includes(photo.kind) &&
+        photo.text_amount === 'none'
     )
-    .map((photo) => ({
-      id: photo.id,
+    .map((photo, index) => ({
+      id: `photo-${index + 1}`,
       url: photo.url,
       kind: photo.kind!,
       text: photo.text_amount ?? 'unknown',
@@ -189,11 +198,15 @@ export async function prepareV9Campaign(
       background: photo.plain_background ? 'plain' : 'busy',
       crop: cropSafe(photo) ? ('any' as const) : ('whole' as const),
       aspect: photo.width! / photo.height!,
-      product_id: photo.product_id,
       about: photo.about
     }))
-  if (!photos.length)
-    throw new Error('Save tagged brand photos before running v9.')
+  const approvedPhotos = await Promise.all(
+    products.map(async (product, index) => ({
+      url: product.photos[0],
+      bytes: await verifiedV9ProductPhoto(product),
+      label: `Product ${index + 1}`
+    }))
+  )
   const at =
     endOfLocalDay(setup.date, store.timezone) ?? new Date().toISOString()
   const current = await offersAt(new SupabaseOfferSource(db), row.tenant_id, at)
@@ -241,19 +254,12 @@ export async function prepareV9Campaign(
         dark_background: identity.logoOnDark
       },
       products,
-      catalog: available.map(({ id, title, price, url, image }) => ({
-        id,
-        title,
-        price,
-        url,
-        image
-      })),
       photos: photos.map((photo, index) => ({
         ...photo,
         visual_number: index + 1
       })),
       photo_visual_guide:
-        'Each photo is shown on a contact sheet labelled with its visual number. The inventory contains its exact original URL.',
+        'Product numbers on the contact sheets match the featured product list in order. Other photos have their own Photo numbers. Product pictures and printed text come from the confirmed catalog photo.',
       pages: [identity.site, ...(config?.verifiedPages ?? [])],
       approved_offers: offers.codes,
       max_discount: offers.maxDiscountPercent,
@@ -274,8 +280,15 @@ export async function prepareV9Campaign(
     canvas_width_px: reference.canvas_width_px
   }
   checkV9Inputs(reference, brand, task)
-  brand.images = await photoSheets(photos)
+  brand.images = await photoSheets([
+    ...approvedPhotos,
+    ...photos.map((photo, index) => ({
+      url: photo.url,
+      label: `Photo ${index + 1}`
+    }))
+  ])
   return {
+    productProofVersion: v9ProductProofVersion,
     reference,
     source: captured.bytes.toString('base64'),
     brand,

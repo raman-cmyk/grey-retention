@@ -62,3 +62,15 @@ it('rejects unsupported asset locations in CSS or Outlook comments and unknown t
   ])
     expect(() => compileV9Email(build(html), opts)).toThrow()
 })
+
+it('keeps product bindings for inspection and strips them from delivery HTML', () => {
+  const html = `<a data-product="balm" href="https://brand.example/p"><span data-product-price="balm">$29.00</span></a>
+  <!--[if mso]><v:roundrect data-product="balm" href="https://brand.example/p">Shop the balm</v:roundrect><![endif]-->`
+  expect(compileV9Email(build(html), opts)).toContain(
+    'data-product-price="balm"'
+  )
+  const delivery = compileV9Email(build(html), { ...opts, forDelivery: true })
+  expect(delivery).not.toContain('data-product')
+  expect(delivery).toContain('href="https://brand.example/p"')
+  expect(delivery).toContain('Shop the balm')
+})

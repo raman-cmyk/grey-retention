@@ -45,15 +45,15 @@ export const promptGuides: Record<string, PromptGuide> = {
     'After every section map is proven.',
     ['Reference package', 'Earlier work and the stage task'],
     'One assignment per image slot and asset gaps.',
-    'Receives the proven maps and the current brand inventory.',
+    'Binds each mapped packshot to an exact featured product. The worker uses the whole verified catalog photo.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),
   'reference-v9-art': guide(
     'For slots the matcher marks for generation.',
     ['Reference package', 'Earlier work and the stage task'],
-    'Asset generation instructions, known label text and crop plans.',
-    'Images from the reference are for the art direction call. Real product photos and confirmed label text are required for product image edits.',
+    'Product-free scene generation instructions and crop plans.',
+    'Reference images inform composition only. The worker refuses generation requests containing product photo references or label text.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),
@@ -61,7 +61,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'After an asset is generated and cropped.',
     ['Reference package', 'Earlier work and the stage task'],
     'Pass or failure with a targeted edit instruction.',
-    'Evaluates the cropped asset at its display size. The next generation attempt edits the previous image.',
+    'Evaluates the scene at its display size and rejects product packaging. The next attempt edits the previous scene.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),
@@ -69,15 +69,15 @@ export const promptGuides: Record<string, PromptGuide> = {
     'After the proven layout and asset map are available or after a review calls for repairs.',
     ['Reference package', 'Earlier work and the stage task'],
     'Subject, preview, section HTML, visual bakes and limitations.',
-    'Receives the full reference, brand package and preceding work. The requested canvas determines the email width.',
+    'Receives the proven map and verified brand inventory. Product images, CTAs and prices bind to exact catalog IDs.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),
   'reference-v9-review': guide(
     'After the email is rendered beside the reference.',
     ['Reference package', 'Earlier work and the stage task'],
-    'Section scores, concrete fixes, asset actions and content flags.',
-    'Uses measurements from the browser and a fresh model request. Asset actions precede any rebuild.',
+    'Section scores, concrete fixes, asset actions, content flags and a product audit for every surface.',
+    'Uses the mobile render and verified packaging evidence. Code checks product audit coverage and the cited sources.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),

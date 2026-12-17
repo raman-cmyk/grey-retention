@@ -154,6 +154,8 @@ export function compileV9Email(raw: V9Build, options: V9CompileOptions) {
           )
         const parsed = parseFragment(vml[1]!)
         parsed.childNodes.forEach((child) => check(child, true))
+        if (options.forDelivery && /\sdata-product(?:-price)?=/i.test(vml[1]!))
+          comment.data = comment.data.replace(vml[1]!, serialize(parsed))
         return
       }
       if (!('tagName' in node)) return
@@ -165,6 +167,13 @@ export function compileV9Email(raw: V9Build, options: V9CompileOptions) {
         throw new Error('The email contains unsupported or active HTML.')
       node.attrs = node.attrs.filter((attribute) => {
         const { name, value } = attribute
+        if (name === 'data-product' || name === 'data-product-price') {
+          if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(value))
+            throw new Error(
+              'The email includes an invalid product identity marker.'
+            )
+          return !options.forDelivery
+        }
         if (name === 'data-node') {
           if (
             insideMso ||

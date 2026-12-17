@@ -185,6 +185,10 @@ describe('durable campaign design and schedule worker', () => {
       {},
       opts
     )
+    m.cloneRuntime.mockResolvedValueOnce({
+      referenceOutput: 'v9_html',
+      referenceV9: opts
+    })
     const saved = setup('generating', {
       referenceEngine: 'v9_html',
       v9: { completed: 3 }
@@ -194,7 +198,7 @@ describe('durable campaign design and schedule worker', () => {
       saved.db,
       expect.objectContaining({ id, state: 'generating' }),
       expect.objectContaining({ v9: { completed: 3 } }),
-      undefined
+      opts
     )
     expect(nativeDesign).not.toHaveBeenCalled()
     expect(m.replicate).not.toHaveBeenCalled()

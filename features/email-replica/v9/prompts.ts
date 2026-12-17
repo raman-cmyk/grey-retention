@@ -27,7 +27,7 @@ export type V9PromptInput = {
 
 const task = (input: V9PromptInput) => JSON.stringify(input.bundles)
 const images = (input: V9PromptInput) => input.images
-const version = '2026-12-17.v9'
+const version = '2026-12-17.v9.1'
 const defaults = {
   task,
   images,
