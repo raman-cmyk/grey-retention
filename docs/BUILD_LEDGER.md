@@ -7,6 +7,7 @@ Active continuation: GROS-CLONE-RUNTIME (Codex, in progress). Owner explicitly r
 | Task             | Owner | Status      | Scope                                                                                                                             |
 | ---------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | GROS-REF-V9      | Codex | in progress | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
+| GROS-V9-FONTS    | Codex | review      | Accept the saved brand font faces that the v9 campaign input already supplies.                                                    |
 | GROS-REF-V9-QA   | Codex | review      | Require catalog and packaging proof before any v9 product design is marked ready.                                                 |
 | GROS-CLAUDE-HTML | Codex | review      | Generate and render the full reference email with one Claude request.                                                             |
 | GROS-FIGMA-010   | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
@@ -6834,3 +6835,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Tests cover product substitutions, variant changes, stale catalog values, link and image mismatches, invented prices, incorrect label evidence and missing review coverage. The owner approved deploying the checks, and the staged live fixture remains held for a separate acceptance run.
 - The v9 download route checks the original product evidence against the current catalog and returns the verified HTML. Preview edits that have not passed the v9 review do not enter that download.
 - Campaign-specific packaging confirmations use the campaign ID and product ID together in the existing private approval inventory. Other campaigns can only use their own confirmations or separately approved workspace evidence. An approved price-free setup also blocks catalog prices and reference price thresholds in the compiled draft.
+
+### 2026-12-18 — GROS-V9-FONTS — Accept saved font faces during preparation
+
+- The worker was supplying each saved font role with its face files, while the strict v9 validator accepted only the role and family. The validator now checks the existing studio face shape and HTTPS file URLs. Empty file lists and inputs saved without files remain valid.
+- The v9 runner regression includes saved faces with different weights, a system font, and an older font entry. The stopped draft reached validation before any paid dispatch.

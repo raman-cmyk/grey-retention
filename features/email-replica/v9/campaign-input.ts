@@ -243,7 +243,7 @@ export async function prepareV9Campaign(
         font.roles.map((role) => ({
           role,
           value: font.family,
-          files: font.faces
+          files: [...font.faces]
         }))
       ),
       palette: ['ink', 'dark', 'accent', 'background'].map((role) => ({

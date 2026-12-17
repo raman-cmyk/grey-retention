@@ -27,9 +27,31 @@ const reference: V9Reference = {
   images: [image]
 }
 const site = 'https://brand.example'
+const fonts = [
+  {
+    role: 'heading',
+    value: 'Test Serif',
+    files: [
+      {
+        family: 'Test Serif',
+        url: site + '/heading.woff2',
+        weight: 400,
+        italic: false
+      },
+      {
+        family: 'Test Serif',
+        url: site + '/heading-bold.woff2',
+        weight: 700,
+        italic: false
+      }
+    ]
+  },
+  { role: 'body', value: 'Arial', files: [] },
+  { role: 'accent', value: 'Georgia' }
+]
 const brand: V9Brand = {
   evidence: {
-    fonts: [{ role: 'body', value: 'Arial' }],
+    fonts,
     palette: [{ role: 'ink', hex: '#222222' }],
     logos: {
       light_background: site + '/dark.png',
