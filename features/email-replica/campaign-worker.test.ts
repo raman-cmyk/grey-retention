@@ -12,12 +12,14 @@ const m = vi.hoisted(() => ({
   capture: vi.fn(),
   preflight: vi.fn(),
   ai: vi.fn(),
-  cloneRuntime: vi.fn()
+  cloneRuntime: vi.fn(),
+  v9: vi.fn()
 }))
 vi.mock('@/features/ai/run', () => ({ runAi: m.ai }))
 vi.mock('@/features/figma-design/clone-stage-store', () => ({
   readCloneRuntime: m.cloneRuntime
 }))
+vi.mock('./v9/campaign', () => ({ runV9Campaign: m.v9 }))
 vi.mock('./source', () => ({ readReplicaSource: m.source }))
 vi.mock('./run', () => ({ runCampaignReplica: m.replicate }))
 vi.mock('@/features/campaign-workspace/reference-layout', () => ({
@@ -166,6 +168,35 @@ describe('durable campaign design and schedule worker', () => {
       state: 'generating',
       source_path: `${tenant}/${id}/reference.jpg`
     })
+    expect(m.replicate).not.toHaveBeenCalled()
+  })
+  it('routes a new opted-in campaign to v9 and keeps that engine on resume', async () => {
+    const nativeDesign = vi.fn()
+    const opts = { colourMode: 'brand', productLabels: {}, verifiedPages: [] }
+    m.cloneRuntime.mockResolvedValueOnce({
+      referenceOutput: 'v9_html',
+      referenceV9: opts
+    })
+    const first = setup('capturing')
+    await runReferenceCampaign(first.db, id, { nativeDesign })
+    expect(m.v9).toHaveBeenCalledWith(
+      first.db,
+      expect.objectContaining({ id, state: 'capturing' }),
+      {},
+      opts
+    )
+    const saved = setup('generating', {
+      referenceEngine: 'v9_html',
+      v9: { completed: 3 }
+    })
+    await runReferenceCampaign(saved.db, id, { nativeDesign })
+    expect(m.v9).toHaveBeenLastCalledWith(
+      saved.db,
+      expect.objectContaining({ id, state: 'generating' }),
+      expect.objectContaining({ v9: { completed: 3 } }),
+      undefined
+    )
+    expect(nativeDesign).not.toHaveBeenCalled()
     expect(m.replicate).not.toHaveBeenCalled()
   })
   it('pins HTML on capture for an opted-in workspace and bypasses Figma', async () => {

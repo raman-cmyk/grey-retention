@@ -33,6 +33,7 @@ export const campaignRpc = (db: CampaignDb) =>
       | 'begin_reference_campaign'
       | 'claim_reference_campaign'
       | 'save_reference_campaign_progress'
+      | 'save_reference_v9_progress'
       | 'edit_reference_campaign'
       | 'queue_reference_campaign'
       | 'retry_reference_campaign'

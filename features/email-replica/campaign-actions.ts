@@ -128,7 +128,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     )
   }
   const [referenceImage, recordedImage, recordedPhone] = await Promise.all([
-    sign(original ? row.source_path : null),
+    sign(original || row.checkpoint.v9Image === true ? row.source_path : null),
     sign(row.image_path, !!row.checkpoint.figmaJob),
     sign(row.phone_path, !!row.checkpoint.figmaJob)
   ])
@@ -223,13 +223,17 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     phone,
     audiences,
     ready: !!row.draft,
+    ...(row.checkpoint.referenceEngine === 'v9_html'
+      ? { mobileOnly: true }
+      : {}),
     sectionLocations: row.draft ? campaignSectionLocations(row.draft.html) : [],
     copyFields:
       row.draft && row.state === 'ready'
         ? campaignCopyFields(row.draft.html)
         : [],
     sendAt: row.send_at,
-    schedulingEnabled: draftCreationEnabled(),
+    schedulingEnabled:
+      draftCreationEnabled() && row.checkpoint.referenceEngine !== 'v9_html',
     canRetryGeneration: canRetryCampaignGeneration(row),
     canPullBack:
       row.state === 'scheduled' ||
@@ -244,7 +248,8 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
           .filter(
             (v): v is string =>
               typeof v === 'string' &&
-              v.startsWith('Still noticed on the phone')
+              (row.checkpoint.referenceEngine === 'v9_html' ||
+                v.startsWith('Still noticed on the phone'))
           )
           .slice(0, 3)
       : [],

@@ -35,7 +35,8 @@ const minTile = 900
  * receives only sanitized markup and embedded pixels, and cannot make requests. */
 export async function captureDocument(
   html: string,
-  fetcher: ImageFetcher = captureImageFetcher
+  fetcher: ImageFetcher = captureImageFetcher,
+  options: { highDensity?: boolean } = {}
 ) {
   if (Buffer.byteLength(html) > 2_000_000)
     throw new Error('This email exceeds the full-design capture limit.')
@@ -159,7 +160,9 @@ export async function captureDocument(
         const result = inline
           ? { ok: true as const, bytes: inline }
           : await fetcher.fetch(ref.target, {
-              maxBytes: 3_000_000,
+              // A 3× reference may use larger source artwork. The same
+              // aggregate capture budget still applies across all pictures.
+              maxBytes: options.highDensity ? 12_000_000 : 3_000_000,
               timeoutMs: Math.min(7000, remainingMs())
             })
         if (!result.ok)

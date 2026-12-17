@@ -14,7 +14,17 @@ import { gatePlanFromDocument } from './clone-plan-adapter'
 export const cloneTenantConfigSchema = z.strictObject({
   enabled: z.boolean(),
   designProvider: z.enum(['gemini', 'anthropic']).optional(),
-  referenceOutput: z.literal('claude_html').optional(),
+  referenceOutput: z.enum(['claude_html', 'v9_html']).optional(),
+  referenceV9: z
+    .strictObject({
+      colourMode: z.enum(['brand', 'reference']).default('brand'),
+      enabledSince: z.iso.datetime().optional(),
+      productLabels: z
+        .record(z.string(), z.array(z.string().trim().min(1)).min(1))
+        .default({}),
+      verifiedPages: z.array(z.url({ protocol: /^https$/ })).default([])
+    })
+    .optional(),
   offerCode: z.string().min(1).max(100).optional(),
   categories: categoryMapSchema,
   references: z.record(

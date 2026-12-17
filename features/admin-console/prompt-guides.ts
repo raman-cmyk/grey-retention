@@ -17,6 +17,70 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'reference-v9-map': guide(
+    'After capturing the complete reference at its mobile presentation width.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Ordered sections, design-system values and defining details.',
+    'Receives reference evidence and the canvas width. The map must cover the entire height.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-section': guide(
+    'For each section from the master map.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Node geometry, background layers, rows, image slots, vectors and unresolved details.',
+    'Receives the entire reference and the section crop. Code checks the section scope and exact row coverage.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-proof': guide(
+    'After the backend redraws a section from its map.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Corrections and the full updated map.',
+    'The backend supplies the redraw, overlay, differences and labelled boxes. This call receives reference data without brand inputs.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-photos': guide(
+    'After every section map is proven.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'One assignment per image slot and asset gaps.',
+    'Receives the proven maps and the current brand inventory.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-art': guide(
+    'For slots the matcher marks for generation.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Asset generation instructions, known label text and crop plans.',
+    'Images from the reference are for the art direction call. Real product photos and confirmed label text are required for product image edits.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-image-check': guide(
+    'After an asset is generated and cropped.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Pass or failure with a targeted edit instruction.',
+    'Evaluates the cropped asset at its display size. The next generation attempt edits the previous image.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-build': guide(
+    'After the proven layout and asset map are available or after a review calls for repairs.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Subject, preview, section HTML, visual bakes and limitations.',
+    'Receives the full reference, brand package and preceding work. The requested canvas determines the email width.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-review': guide(
+    'After the email is rendered beside the reference.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Section scores, concrete fixes, asset actions and content flags.',
+    'Uses measurements from the browser and a fresh model request. Asset actions precede any rebuild.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
   'figma-clone-source-object-segmenter': guide(
     'When source product packages touch, overlap, or are absent from the raw colour-component inventory.',
     ['Actual source crop', 'Optional audited product count'],

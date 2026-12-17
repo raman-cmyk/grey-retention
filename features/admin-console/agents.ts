@@ -1,4 +1,14 @@
 import 'server-only'
+import {
+  v9MapAgent,
+  v9SectionAgent,
+  v9ProofAgent,
+  v9PhotosAgent,
+  v9ArtAgent,
+  v9ImageCheckAgent,
+  v9BuildAgent,
+  v9ReviewAgent
+} from '@/features/email-replica/v9/prompts'
 import { cloneObjectSegmenter } from '@/features/figma-design/clone-object-segmenter'
 import { measuredFigmaDesigner } from '@/features/figma-design/clone-designer-agent'
 import {
@@ -177,6 +187,55 @@ const from = (
 const d = (def: unknown) => def as AnyDef
 
 const entries: AgentEntry[] = [
+  from(
+    d(v9MapAgent),
+    'Reference master map',
+    'Maps the reference across the full canvas.',
+    'Building an email'
+  ),
+  from(
+    d(v9SectionAgent),
+    'Reference section dissection',
+    'Dissects one section from its measured evidence.',
+    'Building an email'
+  ),
+  from(
+    d(v9ProofAgent),
+    'Reference section map proof',
+    'Corrects one section against its redraw.',
+    'Building an email'
+  ),
+  from(
+    d(v9PhotosAgent),
+    'Reference photo matcher',
+    'Selects an owned asset or generation request for every slot.',
+    'Building an email'
+  ),
+  from(
+    d(v9ArtAgent),
+    'Reference asset art director',
+    'Prepares composition and label-preserving generation requests.',
+    'Building an email'
+  ),
+  from(
+    d(v9ImageCheckAgent),
+    'Reference image checker',
+    'Evaluates one generated image at its cropped email size.',
+    'Building an email'
+  ),
+  from(
+    d(v9BuildAgent),
+    'Reference HTML builder',
+    'Writes complete HTML and visual effects for the proven layout.',
+    'Building an email'
+  ),
+  from(
+    d(v9ReviewAgent),
+    'Reference email reviewer',
+    'Reviews a rendered draft against the original and returns repairs.',
+    'Building an email'
+  ),
+
   from(
     d(popupChallengerAgent),
     'Popup test writer',

@@ -101,6 +101,7 @@ export const referenceCampaignSchema = z.object({
   tenant_id: z.uuid(),
   actor_id: z.uuid(),
   reference_id: z.uuid(),
+  created_at: z.string().optional(),
   revision: z.number().int().positive(),
   timezone: z.string(),
   state: z.enum([

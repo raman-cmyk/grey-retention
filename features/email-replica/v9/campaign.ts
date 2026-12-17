@@ -1,0 +1,160 @@
+import 'server-only'
+import type { Json } from '@/lib/supabase/database.types'
+import type { CloneTenantConfig } from '@/features/figma-design/clone-v2'
+import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
+import {
+  campaignRpc,
+  saveCampaignProgress,
+  storeCampaignFile,
+  type CampaignDb
+} from '../campaign-store'
+import type { ReferenceCampaign } from '../campaign-contract'
+import { createV9CampaignBackend } from './campaign-backend'
+import { prepareV9Campaign, type V9PreparedCampaign } from './campaign-input'
+import { V9CampaignStorage, V9Yield } from './campaign-storage'
+import { v9GrosRuntime } from './gros'
+import { runV9Design } from './run'
+
+type SavedV9 = { completed?: number }
+export async function runV9Campaign(
+  db: CampaignDb,
+  row: ReferenceCampaign,
+  checkpoint: Record<string, unknown>,
+  config?: CloneTenantConfig['referenceV9']
+) {
+  const cp = { ...checkpoint, referenceEngine: 'v9_html', autopilotHold: true }
+  const storage = new V9CampaignStorage(db, row)
+  const save = (patch: Record<string, unknown>, release = false) =>
+    saveCampaignProgress(db, row, { ...patch, checkpoint: cp }, release)
+  const count = (checkpoint.v9 as SavedV9 | undefined)?.completed ?? 0
+  try {
+    if (row.state === 'capturing') {
+      await save({
+        progress: 'Checking the campaign brief, brand and reference for v9'
+      })
+      const cached = await storage.read<V9PreparedCampaign>('prepared.json')
+      const prep = cached ?? (await prepareV9Campaign(db, row, config))
+      if (!cached) await storage.write('prepared.json', prep)
+      const sourcePath = await storeCampaignFile(
+        db,
+        row,
+        'v9-reference.jpg',
+        Buffer.from(prep.reference.images[0]!.base64, 'base64'),
+        'image/jpeg'
+      )
+      await save(
+        {
+          state: 'generating',
+          source_path: sourcePath,
+          progress: 'Preparing the v9 reference map'
+        },
+        true
+      )
+      return
+    }
+    if (row.state !== 'generating')
+      throw new Error('This saved v9 campaign has an unexpected design state.')
+    if (
+      row.checkpoint.v9Image !== true &&
+      !(await readReferenceOriginal(db, row.tenant_id, row.reference_id))
+    )
+      throw new Error('The reference is no longer available to this workspace.')
+    const prep = await storage.read<V9PreparedCampaign>('prepared.json')
+    if (!prep) throw new Error('The v9 reference package is unavailable.')
+    const backend = createV9CampaignBackend(db, row, prep, storage)
+    // One stable identity per design. Reopening a campaign does not reissue an
+    // interrupted call or create a new budget for its saved inputs.
+    const result = await runV9Design(
+      prep.reference,
+      prep.brand,
+      prep.task,
+      v9GrosRuntime(db, {
+        tenant: row.tenant_id,
+        design: row.id,
+        revision: 1,
+        backend
+      })
+    )
+    const artifact = backend.artifact()
+    if (!artifact || Buffer.byteLength(JSON.stringify(artifact.draft)) > 58000)
+      throw new Error(
+        'The v9 draft is unavailable or exceeds the campaign draft size limit.'
+      )
+    const image = await storeCampaignFile(
+      db,
+      row,
+      'v9-phone.jpg',
+      Buffer.from(artifact.preview, 'base64'),
+      'image/jpeg'
+    )
+    if (!result.passed) {
+      await save(
+        {
+          state: 'failed',
+          phone_path: image,
+          image_path: null,
+          progress: 'V9 review stopped with a saved preview',
+          error:
+            'The review stopped improving. The phone preview and review are saved for inspection.'
+        },
+        true
+      )
+      return
+    }
+    Object.assign(cp, {
+      v9: {
+        completed: count + storage.completed,
+        reviewScore: result.review.overall_score
+      },
+      limitations: artifact.limitations,
+      modelProvider: 'anthropic',
+      modelName: 'claude-opus-5-5'
+    })
+    await save(
+      {
+        state: 'ready',
+        draft: artifact.draft,
+        phone_path: image,
+        image_path: null,
+        progress: 'Your v9 mobile HTML draft is ready',
+        error: null
+      },
+      true
+    )
+  } catch (error) {
+    if (error instanceof V9Yield && storage.completed > 0) {
+      const done = await campaignRpc(db)('save_reference_v9_progress', {
+        campaign: row.id,
+        lease: row.lease_token!,
+        patch: {
+          state: 'generating',
+          progress: `GROS v9 · next ${error.stage}`,
+          checkpoint: { ...cp, v9: { completed: count + storage.completed } }
+        } as Json
+      })
+      if (done.error)
+        throw new Error('The v9 lease changed while saving progress.')
+      return
+    }
+    if (error instanceof V9Yield) {
+      await save({ progress: 'The next v9 step is queued' }, true)
+      return
+    }
+    const detail =
+      error instanceof Error ? error.message : 'The v9 draft could not finish.'
+    const unknown =
+      /needs a status check|requires a status check|usage reservation stays held|unconfirmed usage/i.test(
+        detail
+      )
+    await save(
+      {
+        state: unknown ? 'unknown' : 'failed',
+        progress: unknown
+          ? 'A v9 model request needs a status check'
+          : 'V9 saved its progress',
+        error: detail.slice(0, 760)
+      },
+      true
+    )
+  }
+}
