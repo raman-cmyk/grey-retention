@@ -106,6 +106,7 @@ async function photoSheets(
 }
 
 export type V9PreparedCampaign = {
+  measuredProofTypography?: true
   executionPolicy?: V9ExecutionPolicy
   productProofVersion: typeof v9ProductProofVersion
   reference: V9Reference
@@ -293,6 +294,7 @@ export async function prepareV9Campaign(
   ])
   return {
     executionPolicy: sonnetV9Policy,
+    measuredProofTypography: true,
     productProofVersion: v9ProductProofVersion,
     reference,
     source: captured.bytes.toString('base64'),

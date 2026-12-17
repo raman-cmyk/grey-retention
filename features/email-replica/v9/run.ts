@@ -92,7 +92,10 @@ export type V9Backend = {
   readProvenMap(referenceKey: string): Promise<V9ProvenMap | null>
   saveProvenMap(referenceKey: string, proven: V9ProvenMap): Promise<void>
   cut(section: V9Map['sections'][number]): Promise<V9PictureEvidence>
-  prove(section: V9Section): Promise<V9ProofEvidence>
+  prove(
+    section: V9Section,
+    measuredTypography?: boolean
+  ): Promise<V9ProofEvidence>
   generate(
     input: V9ImageRequest,
     previous?: V9Asset,
@@ -462,9 +465,19 @@ export async function runV9Design(
       const ordinal = expected.ordinal
       let section = first
       let highestSimilarity = -1
+      let measuredTypography = false
       const changes: object[] = []
       for (let round = 1; ; round++) {
-        const check = await backend.prove(section)
+        let check = await backend.prove(section, measuredTypography)
+        if (
+          sonnet &&
+          reference.reference_type === 'html' &&
+          !measuredTypography &&
+          check.similarity <= highestSimilarity
+        ) {
+          measuredTypography = true
+          check = await backend.prove(section, true)
+        }
         const score = check.similarity
         if (!Number.isFinite(score) || score < 0 || score > 100)
           throw new Error(`Section ${ordinal} has an invalid proof score.`)

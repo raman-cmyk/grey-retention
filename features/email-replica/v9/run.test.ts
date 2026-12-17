@@ -22,6 +22,11 @@ import { V9FileReceipts } from './file-receipts'
 import { positionIssues } from './geometry'
 import { v9ProofImages } from './proof-images'
 import { captureV9Image, cutV9Section } from './raster'
+import {
+  measuredV9Typography,
+  referenceV9FontFaces,
+  v9RedrawHtml
+} from './redraw'
 import sharp from 'sharp'
 
 vi.mock('server-only', () => ({}))
@@ -392,6 +397,97 @@ describe('GROS v9 prompt sequence', () => {
         ([call]) => call.promptKey === 'reference-v9-review'
       )
     ).toBe(false)
+  })
+
+  it('keeps scored proof receipts and tries measured typography on a stalled HTML redraw', async () => {
+    const ctx = await setup()
+    const updated = { ...section, defining_details: ['A checked photo'] }
+    const current = ctx.ai.getMockImplementation()!
+    const preparationAi = vi.fn<V9Context['preparationAi']>(async (call) =>
+      call.promptKey === 'reference-v9-proof'
+        ? {
+            ok: true,
+            provider: 'anthropic',
+            model: 'test',
+            content: {
+              clean: call.callerKey.endsWith('1C-1-2:1'),
+              section_map: updated,
+              changes: [],
+              ignored: []
+            },
+            costMicro: 0,
+            inputTokens: 1,
+            outputTokens: 1,
+            settled: true
+          }
+        : current(call)
+    )
+    const proofImages = { evidence: {}, images: [image] }
+    ctx.backend.prove
+      .mockResolvedValueOnce({ ...proofImages, similarity: 98, matches: false })
+      .mockResolvedValueOnce({ ...proofImages, similarity: 98, matches: false })
+      .mockResolvedValueOnce({ ...proofImages, similarity: 100, matches: true })
+    await expect(
+      runV9Design({ ...reference, reference_type: 'html' }, brand, task, {
+        ...ctx,
+        preparationAi,
+        executionPolicy: sonnetV9Policy
+      })
+    ).resolves.toMatchObject({ passed: true })
+    expect(
+      ctx.backend.prove.mock.calls.map(([, measured]) => measured)
+    ).toEqual([false, false, true])
+    expect(
+      preparationAi.mock.calls.filter(
+        ([call]) => call.promptKey === 'reference-v9-proof'
+      )
+    ).toHaveLength(2)
+  })
+
+  it('uses measured fallback fonts for matching text and keeps the mapped box', () => {
+    const box = { x: 18, y: 20, w: 175, h: 162 }
+    const mapped = {
+      ...section,
+      nodes: [
+        {
+          ...section.nodes[0]!,
+          ref_text: 'Shop gifts',
+          style: { 'font-family': 'Missing Font' }
+        }
+      ]
+    }
+    const measured = measuredV9Typography(
+      mapped,
+      [
+        {
+          id: 'dom-1',
+          kind: 'a',
+          parent: null,
+          visible: true,
+          box: { ...box, y: 120 },
+          style: {
+            'font-family': '"Fixture Font", Arial, sans-serif',
+            'font-size': '12px'
+          },
+          lines: [{ text: 'Shop gifts', box: { ...box, y: 120 } }],
+          pseudo: { before: null, after: null }
+        }
+      ],
+      100
+    )
+    expect(measured.nodes[0]).toMatchObject({ box_px: box })
+    const font =
+      '@font-face {font-family: Fixture Font; src:url(https://example.com/font.woff2)}'
+    const faces = referenceV9FontFaces(
+      `<style>${font} a{font-size:30px}</style><p>Test</p>`
+    )
+    const html = v9RedrawHtml(measured, new Map(), faces)
+    expect(html).toContain(
+      'font-family:&quot;Fixture Font&quot;, Arial, sans-serif'
+    )
+    expect(html).not.toContain('Missing Font')
+    expect(html).toMatch(/@font-face/)
+    expect(html).not.toContain('font-size:30px')
   })
 
   it('stops before mapping later sections when the first section fails its redraw', async () => {
