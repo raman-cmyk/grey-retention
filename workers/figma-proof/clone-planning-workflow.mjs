@@ -32,6 +32,9 @@ export async function planMeasuredClone({
   for (let round = 0; round <= 3; round++) {
     let result = await stage('map-' + round, { action: 'map', round })
     if (result.batchCount) {
+      // The inventory call inspects the owned assets before a recheck can use them.
+      if (round === 0)
+        await stage('asset-rechecks', { action: 'refresh-assets', round })
       for (const batch of result.pending) {
         await stage('map-' + round + '-batch-' + batch, {
           action: 'map',

@@ -106,9 +106,23 @@ it('measures actual font-probe specs and stops after four failed copy rounds wit
           return []
         }
       ),
-      call = vi.fn(async (body: { action: string }) => {
-        if (body.action === 'map')
+      requests: { action: string; batch?: number }[] = [],
+      call = vi.fn(async (body: { action: string; batch?: number }) => {
+        requests.push(body)
+        if (body.action === 'map') {
+          if (body.batch === 0) {
+            expect(requests.slice(0, 4)).toMatchObject([
+              { action: 'font-inventory' },
+              { action: 'map', round: 0 },
+              { action: 'refresh-assets', round: 0 },
+              { action: 'map', round: 0, batch: 0 }
+            ])
+            return { batchComplete: true }
+          }
+          if (!requests.some((request) => request.batch === 0))
+            return { batchCount: 1, pending: [0] }
           return { output: { slots: [] }, problems: [] }
+        }
         if (body.action === 'fonts') return { probes: [{ spec }] }
         if (body.action === 'copy') return { output: { copy: [] }, specs: [] }
         if (body.action === 'fit')
