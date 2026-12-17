@@ -14,6 +14,9 @@ import { runGrosTurn } from '@/features/gros/worker'
 import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
 import { z } from 'zod'
 import { checkClaudeDesignConnection } from '@/lib/providers/anthropic'
+import { checkNanoBanana } from '@/features/email-replica/v9/nano-banana'
+import { readCloneRuntime } from '@/features/figma-design/clone-stage-store'
+import { stageV9ImageFixture } from '@/features/email-replica/v9/fixture'
 export const maxDuration = 300
 const headers = { 'Cache-Control': 'no-store' }
 export async function GET(request: NextRequest) {
@@ -36,6 +39,37 @@ export async function GET(request: NextRequest) {
     )
   if (request.nextUrl.searchParams.get('check') === 'claude')
     return NextResponse.json(await checkClaudeDesignConnection(), { headers })
+  if (request.nextUrl.searchParams.get('check') === 'reference-v9') {
+    const tenant = z
+      .uuid()
+      .safeParse(request.nextUrl.searchParams.get('tenant'))
+    if (!tenant.success)
+      return NextResponse.json(
+        { error: 'Invalid workspace.' },
+        { status: 400, headers }
+      )
+    try {
+      const [settings, storage, image] = await Promise.all([
+        readCloneRuntime(db, tenant.data),
+        db.storage.getBucket('reference-v9-data'),
+        checkNanoBanana()
+      ])
+      return NextResponse.json(
+        {
+          worker: 'reference-v9',
+          enabled: settings?.referenceOutput === 'v9_html',
+          storage: storage.data?.public === false && !storage.error,
+          image
+        },
+        { headers }
+      )
+    } catch {
+      return NextResponse.json(
+        { error: 'Reference v9 readiness unavailable.' },
+        { status: 503, headers }
+      )
+    }
+  }
   try {
     const wanted = z
       .uuid()
@@ -90,6 +124,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(await storeNativeArtwork(db, input.artifact), {
         headers
       })
+    }
+    if (input.stageV9Image) {
+      z.strictObject({ stageV9Image: z.unknown() }).parse(input)
+      return NextResponse.json(
+        await stageV9ImageFixture(db, input.stageV9Image),
+        { headers }
+      )
     }
     if (input.prepareCampaign) {
       const request = z

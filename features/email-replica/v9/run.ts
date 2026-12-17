@@ -138,7 +138,10 @@ async function runPrompt<O>(
     const result = await runAgent(def, input, {
       tenantId: ctx.tenant,
       industry: null,
-      callerKey: key,
+      callerKey:
+        key.length <= 88
+          ? key
+          : `${ctx.design}:${ctx.revision}:${createHash('sha256').update(key).digest('hex').slice(0, 24)}`,
       memory: options.reusable
         ? {
             rulesFor: async () => [],
@@ -319,63 +322,60 @@ export async function runV9Design(
       if (result.status === 'rejected') throw result.reason
       return result.value
     })
-    const sections = await Promise.allSettled(
-      plans.map(async ({ expected, crop, section: first }) => {
-        const ordinal = expected.ordinal
-        let section = first
-        let highestSimilarity = -1
-        const changes: object[] = []
-        for (let round = 1; ; round++) {
-          const check = await backend.prove(section)
-          const score = check.similarity
-          if (!Number.isFinite(score) || score < 0 || score > 100)
-            throw new Error(`Section ${ordinal} has an invalid proof score.`)
-          if (score <= highestSimilarity)
-            throw new Error(`Section ${ordinal}'s map proof stopped improving.`)
-          highestSimilarity = score
-          const proof = await runPrompt(
-            v9ProofAgent,
-            `1C-${ordinal}-${round}`,
-            ctx,
-            input(
-              {
-                map,
-                section,
-                check: check.evidence,
-                similarity: score,
-                changes
-              },
-              { section: ordinal, round },
-              [...crop.images, ...check.images],
-              true,
-              crop.evidence
-            ),
-            { reusable: true }
-          )
-          verifySection(proof.section_map, expected, reference)
-          if (
-            proof.clean &&
-            check.matches &&
-            JSON.stringify(proof.section_map) === JSON.stringify(section)
-          )
-            return section
-          if (JSON.stringify(proof.section_map) === JSON.stringify(section))
-            throw new Error(
-              `Section ${ordinal}'s redraw has differences and no map correction.`
-            )
-          changes.push({
-            changes: proof.changes,
-            ignored: proof.ignored,
-            similarity: score
-          })
-          section = proof.section_map
+    const verified: V9Section[] = []
+    for (const { expected, crop, section: first } of plans) {
+      const ordinal = expected.ordinal
+      let section = first
+      let highestSimilarity = -1
+      const changes: object[] = []
+      for (let round = 1; ; round++) {
+        const check = await backend.prove(section)
+        const score = check.similarity
+        if (!Number.isFinite(score) || score < 0 || score > 100)
+          throw new Error(`Section ${ordinal} has an invalid proof score.`)
+        if (score <= highestSimilarity)
+          throw new Error(`Section ${ordinal}'s map proof stopped improving.`)
+        highestSimilarity = score
+        const proof = await runPrompt(
+          v9ProofAgent,
+          `1C-${ordinal}-${round}`,
+          ctx,
+          input(
+            {
+              map,
+              section,
+              check: check.evidence,
+              similarity: score,
+              changes
+            },
+            { section: ordinal, round },
+            [...crop.images, ...check.images],
+            true,
+            crop.evidence
+          ),
+          { reusable: true }
+        )
+        verifySection(proof.section_map, expected, reference)
+        if (
+          proof.clean &&
+          check.matches &&
+          JSON.stringify(proof.section_map) === JSON.stringify(section)
+        ) {
+          verified.push(section)
+          break
         }
-      })
-    )
-    const verified = sections.map((result) => {
-      if (result.status === 'rejected') throw result.reason
-      return result.value
-    })
+        if (JSON.stringify(proof.section_map) === JSON.stringify(section))
+          throw new Error(
+            `Section ${ordinal}'s redraw has differences and no map correction.`
+          )
+        changes.push({
+          changes: proof.changes,
+          ignored: proof.ignored,
+          similarity: score
+        })
+        section = proof.section_map
+      }
+    }
     proven = checkedMap({ map, sections: verified }, reference)
     await backend.saveProvenMap(cacheKey, proven)
   }

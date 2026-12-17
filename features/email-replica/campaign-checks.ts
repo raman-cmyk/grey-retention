@@ -122,6 +122,10 @@ export async function schedulePreflight(
   db: CampaignDb,
   row: ReferenceCampaign
 ) {
+  if (row.checkpoint.referenceEngine === 'v9_html')
+    throw new Error(
+      'Review the v9 HTML draft in your inbox before creating a send.'
+    )
   const checked = await checkCampaignContent(db, row)
   const { store, content, at } = checked
   if (

@@ -173,7 +173,7 @@ export function ReferenceCampaignModal({
     [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false),
     [review, setReview] = useState(false),
-    [phone, setPhone] = useState(false)
+    [selectedPhone, setPhone] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [downloading, setDownloading] = useState(false)
   useEffect(() => {
@@ -429,12 +429,16 @@ export function ReferenceCampaignModal({
     }
   }
   const state = data?.state
+  const phone = data?.mobileOnly === true || selectedPhone
   const campaignArtboard = appearance === 'campaigns'
   const canDownload = !!data?.ready && !active
   const steps = [
     { label: 'Capture reference', done: !!data?.reference.image },
     { label: 'Apply your brand', done: !!data?.ready },
-    { label: 'Render previews', done: !!data?.image && !!data?.phone }
+    {
+      label: data?.mobileOnly ? 'Render phone preview' : 'Render previews',
+      done: !!data?.phone && (!!data?.image || data?.mobileOnly === true)
+    }
   ]
   const resultImage = phone ? data?.phone : data?.image
   const ambiguous =
@@ -598,34 +602,36 @@ export function ReferenceCampaignModal({
                   Open in Figma
                 </a>
               ) : null}
-              <div
-                className="reference-preview-controls"
-                aria-label="Preview size"
-              >
-                <button
-                  type="button"
-                  aria-label="Desktop preview"
-                  aria-pressed={!phone}
-                  onClick={() => setPhone(false)}
+              {!data?.mobileOnly ? (
+                <div
+                  className="reference-preview-controls"
+                  aria-label="Preview size"
                 >
-                  <Monitor size={16} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Phone preview"
-                  disabled={!data?.html && !data?.phone}
-                  aria-pressed={phone}
-                  onClick={() => setPhone(true)}
-                >
-                  <Smartphone size={16} />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    aria-label="Desktop preview"
+                    aria-pressed={!phone}
+                    onClick={() => setPhone(false)}
+                  >
+                    <Monitor size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Phone preview"
+                    disabled={!data?.html && !data?.phone}
+                    aria-pressed={phone}
+                    onClick={() => setPhone(true)}
+                  >
+                    <Smartphone size={16} />
+                  </button>
+                </div>
+              ) : null}
             </div>
             <div
               className="reference-design-scroll reference-brand-canvas"
               aria-busy={active && !data?.cloneBudgetPaused}
             >
-              {data?.html ? (
+              {data?.html && !(data.mobileOnly && resultImage) ? (
                 <HtmlCampaignPreview html={data.html} phone={phone} />
               ) : resultImage ? (
                 <img

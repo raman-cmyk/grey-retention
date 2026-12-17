@@ -181,6 +181,7 @@ export async function captureV9Html(
   options: {
     width?: number
     height?: number
+    transparent?: boolean
     markedOnly?: boolean
     launch?: () => Promise<Browser>
   } = {}
@@ -218,6 +219,7 @@ export async function captureV9Html(
     )
     const bytes = await page.screenshot({
       type: 'png',
+      omitBackground: options.transparent === true,
       ...(options.height
         ? { clip: { x: 0, y: 0, width, height: options.height } }
         : { fullPage: true }),

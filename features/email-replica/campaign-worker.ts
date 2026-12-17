@@ -34,6 +34,7 @@ import {
 import { replicaCheckpointSchema } from './contracts'
 import { readReplicaSource, type ReplicaSource } from './source'
 import { runCampaignReplica } from './run'
+import { runV9Campaign } from './v9/campaign'
 import { captureCrops, captureDesign, type CaptureDesign } from './capture'
 import { schedulePreflight } from './campaign-checks'
 import { replicaAgent, replicaRepairAgent } from './agent'
@@ -195,14 +196,25 @@ export async function runReferenceCampaign(
       'rendering'
     ].includes(row.state)
     const savedReplica = replicaCheckpointSchema.safeParse(cp.replica)
-    // Pin the engine in the checkpoint that survives explicit retries.
-    // A render retry can clear that checkpoint, but the saved source records its engine.
+    const settings =
+      !cp.figmaJob && row.state === 'capturing'
+        ? await readCloneRuntime(db, row.tenant_id)
+        : null
+    const v9Setting = settings?.referenceOutput === 'v9_html'
+    const since = settings?.referenceV9?.enabledSince
+    const v9ForNewCampaign =
+      v9Setting &&
+      (!since ||
+        (!!row.created_at && Date.parse(row.created_at) >= Date.parse(since)))
+    if (designing && (cp.referenceEngine === 'v9_html' || v9ForNewCampaign)) {
+      await runV9Campaign(db, row, cp, settings?.referenceV9)
+      return
+    }
+    // The previous HTML engine remains pinned for in-progress campaigns.
     const claudeHtml =
       savedReplica.data?.engine === 'claude_html' ||
-      (!cp.figmaJob &&
-        row.state === 'capturing' &&
-        (await readCloneRuntime(db, row.tenant_id))?.referenceOutput ===
-          'claude_html')
+      settings?.referenceOutput === 'claude_html' ||
+      (v9Setting && !v9ForNewCampaign)
     const native =
       designing &&
       !claudeHtml &&
