@@ -23,6 +23,49 @@ import {
 } from './product-catalog'
 
 type SavedV9 = { completed?: number }
+async function checkCatalog(
+  db: CampaignDb,
+  row: ReferenceCampaign,
+  prep: V9PreparedCampaign,
+  config: CloneTenantConfig['referenceV9']
+) {
+  if (prep.productProofVersion !== v9ProductProofVersion)
+    throw new Error(
+      'This saved design predates product verification. Start a new design to check the featured products.'
+    )
+  const store = await ownStoreSource(db).read(row.tenant_id)
+  const current = catalogProductsForV9(
+    store,
+    prep.task.featured_products,
+    config?.productLabels
+  )
+  assertV9CatalogUnchanged(prep.brand.evidence.products, current)
+}
+
+/** Called only after the server has authorized this exact tenant and owner. */
+export async function verifiedV9Draft(db: CampaignDb, row: ReferenceCampaign) {
+  const proof = row.checkpoint.v9 as
+    { productProofVersion?: number } | undefined
+  if (
+    row.state !== 'ready' ||
+    !row.draft ||
+    proof?.productProofVersion !== v9ProductProofVersion
+  )
+    throw new Error(
+      'Finish product verification before downloading this design.'
+    )
+  const [prep, active] = await Promise.all([
+    new V9CampaignStorage(db, row).read<V9PreparedCampaign>('prepared.json'),
+    readCloneRuntime(db, row.tenant_id)
+  ])
+  if (!prep)
+    throw new Error(
+      'This draft has no saved product evidence. Create a verified design before downloading.'
+    )
+  await checkCatalog(db, row, prep, active?.referenceV9)
+  return row.draft
+}
+
 export async function runV9Campaign(
   db: CampaignDb,
   row: ReferenceCampaign,
@@ -34,22 +77,6 @@ export async function runV9Campaign(
   const save = (patch: Record<string, unknown>, release = false) =>
     saveCampaignProgress(db, row, { ...patch, checkpoint: cp }, release)
   const count = (checkpoint.v9 as SavedV9 | undefined)?.completed ?? 0
-  const checkCatalog = async (
-    prep: V9PreparedCampaign,
-    currentConfig: CloneTenantConfig['referenceV9'] | null = config
-  ) => {
-    if (prep.productProofVersion !== v9ProductProofVersion)
-      throw new Error(
-        'This saved design predates product verification. Start a new design to check the featured products.'
-      )
-    const store = await ownStoreSource(db).read(row.tenant_id)
-    const current = catalogProductsForV9(
-      store,
-      prep.task.featured_products,
-      currentConfig?.productLabels
-    )
-    assertV9CatalogUnchanged(prep.brand.evidence.products, current)
-  }
   try {
     if (row.state === 'capturing') {
       await save({
@@ -57,7 +84,7 @@ export async function runV9Campaign(
       })
       const cached = await storage.read<V9PreparedCampaign>('prepared.json')
       const prep = cached ?? (await prepareV9Campaign(db, row, config))
-      if (cached) await checkCatalog(cached)
+      if (cached) await checkCatalog(db, row, cached, config)
       else await storage.write('prepared.json', prep)
       const sourcePath = await storeCampaignFile(
         db,
@@ -85,7 +112,7 @@ export async function runV9Campaign(
       throw new Error('The reference is no longer available to this workspace.')
     const prep = await storage.read<V9PreparedCampaign>('prepared.json')
     if (!prep) throw new Error('The v9 reference package is unavailable.')
-    await checkCatalog(prep)
+    await checkCatalog(db, row, prep, config)
     const backend = createV9CampaignBackend(db, row, prep, storage)
     // One stable identity per design. Reopening a campaign does not reissue an
     // interrupted call or create a new budget for its saved inputs.
@@ -144,7 +171,7 @@ export async function runV9Campaign(
       return
     }
     const active = await readCloneRuntime(db, row.tenant_id)
-    await checkCatalog(prep, active?.referenceV9 ?? null)
+    await checkCatalog(db, row, prep, active?.referenceV9)
     Object.assign(cp, {
       v9: {
         completed: count + storage.completed,

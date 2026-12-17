@@ -401,7 +401,9 @@ export function ReferenceCampaignModal({
           op: 'download',
           input: {
             id: data.id,
-            ...(campaignEditSchema.safeParse(edits).success ? { edits } : {})
+            ...(!data.mobileOnly && campaignEditSchema.safeParse(edits).success
+              ? { edits }
+              : {})
           }
         })
       })
@@ -513,9 +515,11 @@ export function ReferenceCampaignModal({
       <Download size={16} />{' '}
       {downloading
         ? 'Preparing…'
-        : campaignArtboard
-          ? 'Download'
-          : 'Download email'}
+        : data?.mobileOnly
+          ? 'Download verified HTML'
+          : campaignArtboard
+            ? 'Download'
+            : 'Download email'}
     </button>
   ) : null
   return createPortal(
