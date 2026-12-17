@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-const m = vi.hoisted(() => ({ auth: vi.fn(), own: vi.fn(), rpc: vi.fn() }))
+const m = vi.hoisted(() => ({
+  auth: vi.fn(),
+  own: vi.fn(),
+  rpc: vi.fn(),
+  service: vi.fn(),
+  verified: vi.fn()
+}))
 vi.mock('next/server', () => ({ after: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/features/auth/application/request-context', () => ({
@@ -15,7 +21,8 @@ vi.mock('@/lib/supabase/server', () => ({
     })
   })
 }))
-vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => null }))
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: m.service }))
+vi.mock('./v9/campaign', () => ({ verifiedV9Draft: m.verified }))
 vi.mock('@/features/campaign-workspace/reference-layout', () => ({
   readReferenceOriginal: async () => null
 }))
@@ -50,7 +57,14 @@ const saved = {
   time: '10:00',
   audience: ''
 }
-const row = { id, state: 'ready', draft, edits: saved, tenant_id: id }
+const row = {
+  id,
+  state: 'ready',
+  draft,
+  edits: saved,
+  tenant_id: id,
+  checkpoint: {}
+}
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubEnv('AUTH_MODE', 'supabase')
@@ -92,6 +106,33 @@ describe('download finished email', () => {
     if (!('download' in r)) throw new Error(r.error)
     expect(r.download.html).toContain('href="https://brand.example/saved"')
     expect(r.download.html).not.toContain('foreign.example')
+  })
+  it('exports only verified v9 content even with saved or unsaved product edits', async () => {
+    const checked = { ...row, checkpoint: { referenceEngine: 'v9_html' } }
+    m.own.mockResolvedValue(checked)
+    const worker = {}
+    m.service.mockReturnValue(worker)
+    m.verified.mockResolvedValue(draft)
+    const result = await downloadReferenceCampaign({
+      id,
+      edits: { ...saved, subject: 'A different product' }
+    })
+    expect(result).toEqual({
+      download: { filename: 'original-subject.html', html: draft.html }
+    })
+    expect(m.verified).toHaveBeenCalledWith(worker, checked)
+    expect(m.rpc).not.toHaveBeenCalled()
+  })
+  it('refuses v9 export when the catalog no longer matches its product evidence', async () => {
+    m.own.mockResolvedValue({
+      ...row,
+      checkpoint: { referenceEngine: 'v9_html' }
+    })
+    m.service.mockReturnValue({})
+    m.verified.mockRejectedValue(new Error('The catalog price changed.'))
+    expect(await downloadReferenceCampaign({ id })).toEqual({
+      error: 'The catalog price changed.'
+    })
   })
   it('refuses while the design is still being made', async () => {
     m.own.mockResolvedValue({ ...row, state: 'generating' })

@@ -40,6 +40,7 @@ import {
   type CampaignDb
 } from './campaign-store'
 import { runReferenceCampaign } from './campaign-worker'
+import { verifiedV9Draft } from './v9/campaign'
 import { campaignDownloadName, editedCampaign } from './campaign-content'
 import {
   referenceCopyInstructions,
@@ -270,6 +271,7 @@ const failure = (e: unknown) => ({
 /** The finished email as the HTML that Klaviyo would receive: real links,
  * Klaviyo tags kept. Uses the owner's current (maybe unsaved) edits when
  * they are valid, else the saved edits, else the checked design as is.
+ * V9 exports the exact reviewed content after checking its current catalog.
  * Read-only: nothing is saved, scheduled or sent. */
 export async function downloadReferenceCampaign(input: unknown) {
   try {
@@ -286,6 +288,20 @@ export async function downloadReferenceCampaign(input: unknown) {
     )
     if (!row.draft || campaignIsActive(row.state))
       throw new Error('Wait for the design to finish before downloading.')
+    if (row.checkpoint.referenceEngine === 'v9_html') {
+      const worker = createServiceClient()
+      if (!worker)
+        throw new Error(
+          'Product verification is unavailable. Try downloading again.'
+        )
+      const verified = await verifiedV9Draft(worker, row)
+      return {
+        download: {
+          html: verified.html,
+          filename: campaignDownloadName(verified.subject)
+        }
+      }
+    }
     const brand = await db
       .from('brand_profiles')
       .select('domain')
