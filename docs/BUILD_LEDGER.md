@@ -6786,6 +6786,6 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 ### 2026-12-17 — GROS-FIGMA-011 — Claude reference design provider
 
-- Owner requested Claude for email design through the Anthropic API. New Figma reference jobs can pin Claude as the designer at creation time. Existing jobs keep their provider and checkpoints.
+- Owner requested Claude for email design through the Anthropic API. New Figma reference jobs pin Claude at creation time for the workspace that explicitly enables it. The server key alone cannot enable Claude for any workspace. Existing jobs keep their provider and checkpoints.
 - The Messages adapter preserves source images and measured-layout contracts and uses the existing atomic reservation and accounting flow. Independent review and actual Figma construction retain their separate responsibilities. Apply the accounting migration before enabling the server setting.
 - Status: review. No production secret, live Claude dispatch, approval, or budget change is part of local integration.

@@ -1,5 +1,5 @@
 import 'server-only'
-import { cloneDesignProvider } from './clone-design-provider'
+import { readCloneRuntime } from './clone-stage-store'
 import { aiAvailability } from '@/features/ai/setup'
 import { exactCloneAgent } from './exact-clone'
 import { blocksDocument } from './blocks'
@@ -105,11 +105,8 @@ export async function requestNativeDesign(
       )
     const designProvider =
       input.referenceId || input.uploadId
-        ? cloneDesignProvider({
-            cloneDesignProvider:
-              process.env.FIGMA_CLONE_PROVIDER?.trim() || undefined
-          })
-        : null
+        ? (await readCloneRuntime(db, consumer.tenantId))?.designProvider
+        : undefined
     if (
       designProvider === 'anthropic' &&
       !aiAvailability('plan', {
