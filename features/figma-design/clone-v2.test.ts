@@ -20,6 +20,20 @@ describe('default-off clone_v2 rollout', () => {
         CLONE_V2_CONFIG_JSON: JSON.stringify({ [tenant]: config })
       })
     ).toBeNull())
+  it('selects Claude only for the workspace that opted in', () => {
+    const env = {
+      CLONE_V2: 'true',
+      CLONE_V2_CONFIG_JSON: JSON.stringify({
+        [tenant]: { ...config, designProvider: 'anthropic' },
+        [other]: {
+          ...config,
+          categories: { ...config.categories, tenantId: other }
+        }
+      })
+    }
+    expect(cloneV2Config(tenant, env)?.designProvider).toBe('anthropic')
+    expect(cloneV2Config(other, env)?.designProvider).toBeUndefined()
+  })
   it('does not enable a disabled entry', () =>
     expect(
       cloneV2Config(tenant, {

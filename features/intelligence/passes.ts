@@ -1,3 +1,4 @@
+import type { AiRunResult } from '@/features/ai/run'
 import type { MemoryStore } from '@/features/agents/memory'
 import {
   runAgent,
@@ -12,7 +13,7 @@ export type AiRun =
   | {
       ok: true
       content: unknown
-      provider: 'gemini' | 'openai' | 'fake'
+      provider: Extract<AiRunResult, { ok: true }>['provider']
       model: string
     }
   | { ok: false; code: string; retryAfterSeconds?: number }
@@ -190,7 +191,10 @@ export function agentAsk(ctx: {
   tenantId?: string | null
 }): Ask {
   return async (def, input, call) => {
-    const seen: { provider?: 'gemini' | 'openai' | 'fake'; model?: string } = {}
+    const seen: {
+      provider?: Extract<AiRunResult, { ok: true }>['provider']
+      model?: string
+    } = {}
     const ai: AiCall = async (request) => {
       const result = await ctx.ai(request)
       if (result.ok) {

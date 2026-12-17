@@ -25,6 +25,7 @@ import {
   SupabaseRunLog
 } from '@/features/agents/supabase-stores'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
+import { cloneDesignProvider } from './clone-design-provider'
 import { runAi } from '@/features/ai/run'
 import { aiAvailability } from '@/features/ai/setup'
 import { workerBrandContext } from './prepare'
@@ -208,10 +209,11 @@ export async function runCloneRuntime(
   }
   if (job.consumer_kind !== 'reference_campaign')
     throw Error('clone_reference_budget_identity_required')
+  const provider = cloneDesignProvider(job.request)
   if (
-    !aiAvailability('plan', { ...process.env, AI_V2_PROVIDER: 'gemini' }).live
+    !aiAvailability('plan', { ...process.env, AI_V2_PROVIDER: provider }).live
   )
-    throw Error('clone_gemini_runtime_unavailable')
+    throw Error('clone_' + provider + '_runtime_unavailable')
   const { data, suffix, revision } = await latestCloneMeasurements(store),
     sections = await hydrated(job, data),
     index = sections.findIndex((s) => s.id === input.sectionId)
@@ -361,15 +363,15 @@ export async function runCloneRuntime(
               },
               {
                 ledger,
-                env: { ...process.env, AI_V2_PROVIDER: 'gemini' },
+                env: { ...process.env, AI_V2_PROVIDER: provider },
                 timeoutMs: 180000
               }
             )
         }
       )
       if (!result.ok) throw Error('clone_analyst_unresolved:' + result.code)
-      if (result.provider !== 'gemini')
-        throw Error('clone_analyst_requires_gemini')
+      if (result.provider !== provider)
+        throw Error('clone_analyst_provider_mismatch')
       return bindMeasuredAnalysis(result.output, section, scopeIds).analysis
     },
     () =>

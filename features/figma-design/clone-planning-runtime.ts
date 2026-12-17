@@ -7,6 +7,7 @@ import {
 } from './clone-design-budget'
 import { recoverCloneAgent } from './clone-agent-recovery'
 import { nativeCloneProofSchema } from './clone-native-proof'
+import { cloneDesignProvider } from './clone-design-provider'
 import { estimateCloneAgent } from './clone-agent-estimate'
 import { mergeCloneMappings } from './clone-map-batches'
 import { cloneTextGeometry } from './clone-text-geometry'
@@ -189,7 +190,8 @@ export async function runClonePlanning(
     workspace = workspaceSchema.parse(job.request.workspace),
     current = await currentCloneFacts(db, job, config),
     memory = new SupabaseMemoryStore(db),
-    ledger = new SupabaseBudgetLedger(db)
+    ledger = new SupabaseBudgetLedger(db),
+    provider = cloneDesignProvider(job.request)
   const ask = async <T>(
     key: string,
     definition: AgentDefinition<ClonePlanInput, T>,
@@ -202,12 +204,17 @@ export async function runClonePlanning(
       definition.output
     )
     if (saved) return saved
-    const ceiling = await estimateCloneAgent(definition, data, {
-        tenantId: job.tenant_id,
-        industry: null,
-        callerKey: 'clone-preflight',
-        memory
-      }),
+    const ceiling = await estimateCloneAgent(
+        definition,
+        data,
+        {
+          tenantId: job.tenant_id,
+          industry: null,
+          callerKey: 'clone-preflight',
+          memory
+        },
+        provider
+      ),
       budget = await ensureCloneDesignBudget(db, job, ceiling.estimateMicro)
     void budget
     const execute = async () => {
@@ -230,13 +237,13 @@ export async function runClonePlanning(
             },
             {
               ledger,
-              env: { ...process.env, AI_V2_PROVIDER: 'gemini' },
+              env: { ...process.env, AI_V2_PROVIDER: provider },
               timeoutMs: definition.purpose === 'plan' ? 240000 : 120000
             }
           )
       })
       if (!r.ok) throw Error('clone_model_unresolved:' + r.code)
-      if (r.provider !== 'gemini') throw Error('clone_runtime_requires_gemini')
+      if (r.provider !== provider) throw Error('clone_design_provider_mismatch')
       return r.output
     }
     return store.run(
@@ -250,7 +257,7 @@ export async function runClonePlanning(
           job,
           definition,
           'clone:' + job.id + ':' + key,
-          'gemini',
+          provider,
           execute
         )
     )
@@ -517,12 +524,17 @@ export async function runClonePlanning(
       ]
     }
     if (input.preflight) {
-      const estimate = await estimateCloneAgent(measuredSlotMapper, data, {
-          tenantId: job.tenant_id,
-          industry: null,
-          callerKey: 'clone-map-preflight',
-          memory
-        }),
+      const estimate = await estimateCloneAgent(
+          measuredSlotMapper,
+          data,
+          {
+            tenantId: job.tenant_id,
+            industry: null,
+            callerKey: 'clone-map-preflight',
+            memory
+          },
+          provider
+        ),
         budget = await readCloneDesignBudget(db, job)
       return {
         ...estimate,

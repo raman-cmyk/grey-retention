@@ -63,7 +63,7 @@ function db(rows: unknown[]) {
   return { client: { from: () => q } as never, filters }
 }
 it('recovers one recorded successful Gemini answer and refuses absent or ambiguous receipts', async () => {
-  const job = { id: 'job', tenant_id: 'tenant' } as FigmaJob,
+  const job = { id: 'job', tenant_id: 'tenant', request: {} } as FigmaJob,
     known = db([{ output }])
   expect(
     await recoverMeasuredAnalysis(

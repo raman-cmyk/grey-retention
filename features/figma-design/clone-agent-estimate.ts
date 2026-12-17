@@ -5,13 +5,14 @@ import {
   type AiCall
 } from '@/features/agents/runtime'
 import { aiSetup } from '@/features/ai/setup'
+import type { CloneDesignProvider } from './clone-design-provider'
 import { runAi } from '@/features/ai/run'
 /** The real adapter computes its exact reservation against a rejecting in-memory ledger. No provider dispatch, held spend or persistent run log is possible. */
 export async function estimateCloneAgent<I, O>(
   definition: AgentDefinition<I, O>,
   input: I,
   context: Omit<Parameters<typeof runAgent>[2], 'ai' | 'log'>,
-  provider: 'gemini' | 'openai' = 'gemini'
+  provider: CloneDesignProvider | 'openai' = 'gemini'
 ) {
   let call: Parameters<AiCall>[0] | undefined, estimateMicro: number | undefined
   await runAgent(definition, input, {

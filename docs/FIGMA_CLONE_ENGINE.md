@@ -94,3 +94,9 @@ The final server export gate renders HTML itself at desktop and phone widths. Re
 An insufficient design allowance now pauses the same queue job with saved receipts. It becomes claimable only when actual remaining headroom covers the next request. An optional service-only owner approval can change one design's ceiling without changing defaults, other designs, unknown holds or stricter tenant/package caps. No ceiling is increased merely by deploying this mechanism. The proposed five-dollar skincare test approval is still pending.
 
 The real footer's semantic row is now split into four physical icon slots by measured component overlap. Icon OCR stays diagnostic. Six pinned local platform vectors are available only with a matching verified owned destination; unsupported or missing links remain flags. A disposable real-Figma proof verified editable vectors, scaling and cleanup without creative-model spend. It is not the new skincare email.
+
+## Claude for new reference designs
+
+After applying the Anthropic accounting migration, set the GROS server's `ANTHROPIC_API_KEY` and select `designProvider: anthropic` in the intended workspace's existing clone configuration (`figma_clone_settings.config`). Only new reference jobs for that workspace use Claude Opus 5.5. Existing jobs retain their saved provider. The Figma worker receives its prepared instructions through the leased GROS API.
+
+Claude handles reference analysis, brand mapping, copy, and native layer planning. The reference blueprint, original screenshot, code checks, and independent visual review still apply. Every Claude request reserves its estimated cost against the existing design and workspace budgets before it is sent. Missing credentials prevent a Claude run from starting. A provider timeout with uncertain charges keeps its reservation and is never blindly retried.

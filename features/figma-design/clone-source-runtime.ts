@@ -7,6 +7,7 @@ import {
   SupabaseMemoryStore,
   SupabaseRunLog
 } from '@/features/agents/supabase-stores'
+import { cloneDesignProvider } from './clone-design-provider'
 import { runAi } from '@/features/ai/run'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { type CloneStageStore, readCloneRuntime } from './clone-stage-store'
@@ -192,6 +193,7 @@ export async function prepareCloneSourceSection(
       )
     })
     .map((e) => e.id)
+  const provider = cloneDesignProvider(job.request)
   for (let offset = 0; offset < focus.length; offset += 20) {
     const ids = focus.slice(offset, offset + 20),
       memory = new SupabaseMemoryStore(db),
@@ -235,7 +237,7 @@ export async function prepareCloneSourceSection(
                 },
                 {
                   ledger: new SupabaseBudgetLedger(db),
-                  env: { ...process.env, AI_V2_PROVIDER: 'gemini' },
+                  env: { ...process.env, AI_V2_PROVIDER: provider },
                   timeoutMs: 180000
                 }
               )
@@ -243,8 +245,8 @@ export async function prepareCloneSourceSection(
         )
         if (!result.ok)
           throw Error('clone_source_labels_unresolved:' + result.code)
-        if (result.provider !== 'gemini')
-          throw Error('clone_source_labels_require_gemini')
+        if (result.provider !== provider)
+          throw Error('clone_source_labels_provider_mismatch')
         return result.output
       },
       () =>

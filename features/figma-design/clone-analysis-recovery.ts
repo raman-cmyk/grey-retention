@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
+import { cloneDesignProvider } from './clone-design-provider'
 import type { FigmaJob } from './jobs'
 import type { MeasuredReferenceSection } from './clone-measure-reference'
 import {
@@ -23,7 +24,7 @@ export async function recordedMeasuredAnalysis(
     .eq('tenant_id', job.tenant_id)
     .eq('agent', definition.name)
     .eq('version', definition.version)
-    .eq('provider', 'gemini')
+    .eq('provider', cloneDesignProvider(job.request))
     .eq('verdict', 'ok')
     .in('caller_key', [
       ...new Set(includeLegacy ? [callerKey, legacy] : [callerKey])

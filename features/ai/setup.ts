@@ -10,6 +10,7 @@ import {
   isRewriteModel,
   type RewriteModel
 } from '@/lib/providers/openai-pricing'
+import { claudeDesignModel } from '@/lib/providers/anthropic'
 import { modelRetirements } from '@/lib/providers/model-retirements'
 
 /**
@@ -73,6 +74,14 @@ export type AiSetup =
       baseUrl: string
       timeoutMs: number
     }
+  | {
+      ready: true
+      provider: 'anthropic'
+      model: typeof claudeDesignModel
+      apiKey: string
+      timeoutMs: number
+    }
+  | { ready: false; provider: 'anthropic'; reason: 'setup_required' }
   | { ready: false; provider: 'gemini' | 'openai'; reason: 'unsupported_model' }
 
 const settings = z.object({
@@ -84,6 +93,13 @@ const settings = z.object({
   GEMINI_PLAN_MODEL: z.string().trim().optional(),
   GEMINI_REVIEW_MODEL: z.string().trim().optional(),
   GEMINI_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(5_000)
+    .max(120_000)
+    .catch(60_000),
+  ANTHROPIC_API_KEY: z.string().trim().optional(),
+  ANTHROPIC_TIMEOUT_MS: z.coerce
     .number()
     .int()
     .min(5_000)
@@ -125,6 +141,8 @@ export function aiSetup(
     GEMINI_PLAN_MODEL: env.GEMINI_PLAN_MODEL,
     GEMINI_REVIEW_MODEL: env.GEMINI_REVIEW_MODEL,
     GEMINI_TIMEOUT_MS: env.GEMINI_TIMEOUT_MS,
+    ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
+    ANTHROPIC_TIMEOUT_MS: env.ANTHROPIC_TIMEOUT_MS,
     OPENAI_API_KEY: env.OPENAI_API_KEY,
     OPENAI_LABEL_MODEL: env.OPENAI_LABEL_MODEL,
     OPENAI_COPY_MODEL: env.OPENAI_COPY_MODEL,
@@ -140,6 +158,18 @@ export function aiSetup(
       reason: 'fake_selected',
       timeoutMs: s.GEMINI_TIMEOUT_MS
     }
+  if (s.AI_V2_PROVIDER?.toLowerCase() === 'anthropic') {
+    const apiKey = s.ANTHROPIC_API_KEY
+    return apiKey
+      ? {
+          ready: true,
+          provider: 'anthropic',
+          model: claudeDesignModel,
+          apiKey,
+          timeoutMs: s.ANTHROPIC_TIMEOUT_MS
+        }
+      : { ready: false, provider: 'anthropic', reason: 'setup_required' }
+  }
   // REL-PRV: the second provider only when chosen by its own new switch
   // (AI_V2_PROVIDER=openai). An OpenAI key alone (the older email rewriting
   // uses one) or a value of AI_DEFAULT_PROVIDER left from older work never
@@ -202,13 +232,19 @@ export function aiSetup(
 
 /**
  * Whether this purpose's provider takes pictures (REL-PRV: the second
- * provider's adapter sends text only). Callers that would send pictures
+ * provider's adapter sends text only). Gemini and Claude accept pictures. Callers that would send pictures
  * leave them out when it does not.
  */
 export const aiTakesPictures = (
   purpose: AiPurpose,
   env: NodeJS.ProcessEnv = process.env
-) => aiSetup(purpose, env).provider === 'gemini'
+) => {
+  const setup = aiSetup(purpose, env)
+  return (
+    setup.ready &&
+    (setup.provider === 'gemini' || setup.provider === 'anthropic')
+  )
+}
 
 /**
  * The environment with every provider's call capped at `ms` (REL-PRV:
@@ -227,7 +263,12 @@ export function cappedAiEnv(
   const used = String(
     Math.min('timeoutMs' in setup ? setup.timeoutMs : cap, cap)
   )
-  return { ...env, GEMINI_TIMEOUT_MS: used, OPENAI_TIMEOUT_MS: used }
+  return {
+    ...env,
+    GEMINI_TIMEOUT_MS: used,
+    OPENAI_TIMEOUT_MS: used,
+    ANTHROPIC_TIMEOUT_MS: used
+  }
 }
 
 /** Safe to render: no key material. `live` false means the fake answers. */
