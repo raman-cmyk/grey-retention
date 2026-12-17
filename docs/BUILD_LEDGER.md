@@ -4,17 +4,18 @@
 
 Active continuation: GROS-CLONE-RUNTIME (Codex, in progress). Owner explicitly requested the existing GROS Gemini runtime and continued implementation through the full pipeline and actual skincare Figma result, rather than another isolated checkpoint. Preserve the approved category map and current spend caps. Verified production already has the Gemini key; do not request a duplicate local key. Owned paths: staged clone runtime, worker, native exporter, scoped GROS status, tests and integration configuration. Shared contract: default-off service-only tenant settings and atomic per-job stage receipts, migration `20261216164748`; additive internal worker API reuses the existing authentication, job lease, tenant checks, provider setup and reference-email budget. Unknown outcomes remain held; no budget limit is raised.
 
-| Task             | Owner | Status      | Scope                                                                                                                             |
-| ---------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-REF-V9      | Codex | in progress | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
-| GROS-V9-STATUS   | Codex | review      | Recover interrupted campaign status reads and display a stopped v9 allowance accurately.                                          |
-| GROS-V9-MAP      | Codex | review      | Bound mapper evidence and recover the original mapper only from a verified local rejection.                                       |
-| GROS-V9-FONTS    | Codex | review      | Accept the saved brand font faces that the v9 campaign input already supplies.                                                    |
-| GROS-REF-V9-QA   | Codex | review      | Require catalog and packaging proof before any v9 product design is marked ready.                                                 |
-| GROS-CLAUDE-HTML | Codex | review      | Generate and render the full reference email with one Claude request.                                                             |
-| GROS-FIGMA-010   | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
-| GROS-CLONE-P1    | Codex | in progress | Follow the replacement seven-phase handoff: baseline harness and G1/G2/G3/G9 behind clone_v2; no planner prompt or worker change. |
-| GROS-CLONE-P2    | Codex | in progress | Measure the existing skincare fixture from GROS: C2 elements, C7 shapes, Gemini reference analysis and debug overlays.            |
+| Task                | Owner | Status      | Scope                                                                                                                             |
+| ------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| GROS-REF-V9         | Codex | in progress | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
+| GROS-V9-RELIABILITY | Codex | review      | Validate request readiness early, protect the finishing allowance and dispatch one v9 model request per lease.                    |
+| GROS-V9-STATUS      | Codex | review      | Recover interrupted campaign status reads and display a stopped v9 allowance accurately.                                          |
+| GROS-V9-MAP         | Codex | review      | Bound mapper evidence and recover the original mapper only from a verified local rejection.                                       |
+| GROS-V9-FONTS       | Codex | review      | Accept the saved brand font faces that the v9 campaign input already supplies.                                                    |
+| GROS-REF-V9-QA      | Codex | review      | Require catalog and packaging proof before any v9 product design is marked ready.                                                 |
+| GROS-CLAUDE-HTML    | Codex | review      | Generate and render the full reference email with one Claude request.                                                             |
+| GROS-FIGMA-010      | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
+| GROS-CLONE-P1       | Codex | in progress | Follow the replacement seven-phase handoff: baseline harness and G1/G2/G3/G9 behind clone_v2; no planner prompt or worker change. |
+| GROS-CLONE-P2       | Codex | in progress | Measure the existing skincare fixture from GROS: C2 elements, C7 shapes, Gemini reference analysis and debug overlays.            |
 
 Global decisions (GROS-CLONE-RUNTIME): worker batch inventory may inspect pending stages without executing them; the unchanged atomic lease/input/recovery checks still govern execution. Final acceptance now also binds the actual phone preview digest. The shared capture adapter has an optional fixed attribute marker for checking visible live text; normal captures are unchanged. New CLI-generated migrations `20261216213312` and `20261216213321` add explicit owner-approved single-design ceilings and durable budget pauses. Preparing this mechanism does not approve or create any override.
 
@@ -6853,3 +6854,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - A temporary network error previously stopped the campaign modal from reading status. Retry transient reads with bounded backoff and clear the temporary message on the next successful read. A stored v9 budget rejection appears as an allowance stop with its saved work and has no ineffective generation retry.
 - The regression follows a running campaign through a disconnected status read to its actual terminal result. The verification uses fake read responses and does not dispatch a model request.
+
+### 2026-12-18 — GROS-V9-RELIABILITY — Guard the v9 campaign before and between paid stages
+
+- New v9 campaign preparations pin the budget-v1 execution policy. Sonnet handles prep and Opus handles the HTML build and final review. Stage-specific output limits bound short replies. One lease admits one new provider request, and each section must pass the existing redraw proof before the next starts. Crops and completed receipts are reused on worker handoffs.
+- Global contract addition. Before mapping, the existing Claude request estimator validates the known finishing envelope without contacting a model or making a persistent reservation. Preparation, image generation and the HTML build each check that their own reservation leaves headroom for the finishing stages that follow. Estimates cover the evidence available at that point. The exact request still goes through the atomic ledger, including tenant caps. Known image reservation refusals are saved as stopped outcomes. Prior preparations and their fingerprints stay compatible.
+- Existing product assignment, catalog and packaging checks, redraw thresholds and final review still gate readiness. Verification covers the finishing request envelope, one dispatch per lease, fail-fast section proof, spend refusal and receipt reuse. The owner approved the release. Saved test campaigns are held and no paid fixture call is part of this release.

@@ -8,6 +8,7 @@ import {
 } from '@/features/agents/runtime'
 import type { MemoryStore } from '@/features/agents/memory'
 import type { AiImage } from '@/lib/providers/contracts'
+import { estimateV9Call, guardedV9Policy } from './budget'
 import { referenceDesignBudgetGroup } from '../budget'
 import {
   mapAnswer,
@@ -57,7 +58,7 @@ type V9ProofEvidence = V9PictureEvidence & {
   similarity: number
   matches: boolean
 }
-type V9Asset = { image: AiImage; evidence: object }
+type V9Asset = { image: AiImage; reviewImage?: AiImage; evidence: object }
 type V9ImageRequest = V9Art['images'][number]
 
 export interface V9Receipts {
@@ -90,7 +91,8 @@ export type V9Backend = {
   generate(
     input: V9ImageRequest,
     previous?: V9Asset,
-    retry?: string
+    retry?: string,
+    finishingMicro?: number
   ): Promise<V9Asset>
   fallback(
     input: V9ImageRequest,
@@ -109,16 +111,29 @@ export type V9Backend = {
   repairAssets(review: V9Review, assetMap: object): Promise<object>
 }
 
+type V9AiCall = (
+  call: Parameters<AiCall>[0],
+  finishingMicro?: number
+) => ReturnType<AiCall>
+
 export type V9Context = {
   tenant: string
   design: string
   revision: number
-  ai: AiCall
-  preparationAi: AiCall
+  ai: V9AiCall
+  preparationAi: V9AiCall
   log: RunLog
   memory: MemoryStore
   backend: V9Backend
   referenceEvidence?: 'bounded' | 'legacy'
+  executionPolicy?: typeof guardedV9Policy
+}
+
+const guardedLimits: Readonly<Record<string, number>> = {
+  [v9MapAgent.name]: 8192,
+  [v9ArtAgent.name]: 8192,
+  [v9ImageCheckAgent.name]: 4096,
+  [v9ReviewAgent.name]: 10000
 }
 
 async function runPrompt<O>(
@@ -126,13 +141,32 @@ async function runPrompt<O>(
   stageKey: string,
   ctx: V9Context,
   input: V9PromptInput,
-  options: { reusable?: boolean; preparation?: boolean } = {}
+  options: {
+    reusable?: boolean
+    preparation?: boolean
+    finishingMicro?: number
+  } = {}
 ) {
   const budgetGroup = referenceDesignBudgetGroup(ctx.design)
   if (!budgetGroup) throw new Error('The design has no valid budget identity.')
-  const ai = options.preparation ? ctx.preparationAi : ctx.ai
+  const guarded = ctx.executionPolicy === guardedV9Policy
+  const preparation =
+    options.preparation ||
+    (guarded &&
+      def.name !== v9BuildAgent.name &&
+      def.name !== v9ReviewAgent.name)
+  const ai = preparation ? ctx.preparationAi : ctx.ai
+  const maxOutputTokens =
+    (guarded ? guardedLimits[def.name] : undefined) ?? def.maxOutputTokens
   const fingerprint = createHash('sha256')
-    .update(JSON.stringify([def.name, def.version, input]))
+    .update(
+      JSON.stringify([
+        def.name,
+        def.version,
+        input,
+        ...(guarded ? [ctx.executionPolicy, preparation, maxOutputTokens] : [])
+      ])
+    )
     .digest('hex')
   for (const attempt of [1, 2]) {
     const key = `${ctx.design}:${ctx.revision}:${stageKey}:${attempt}`
@@ -145,7 +179,7 @@ async function runPrompt<O>(
     if (receipt.state === 'blocked') throw new Error(receipt.reason)
     if (receipt.state === 'invalid') continue
     let settled = false
-    const result = await runAgent(def, input, {
+    const result = await runAgent({ ...def, maxOutputTokens }, input, {
       tenantId: ctx.tenant,
       industry: null,
       callerKey:
@@ -161,7 +195,10 @@ async function runPrompt<O>(
         : ctx.memory,
       log: ctx.log,
       ai: async (call) => {
-        const answer = await ai({ ...call, budgetGroup })
+        const answer = await ai(
+          { ...call, budgetGroup },
+          options.finishingMicro
+        )
         settled = answer.settled === true
         return answer
       }
@@ -184,7 +221,12 @@ async function runPrompt<O>(
       })
       continue
     }
-    const reason = `${stageKey} stopped (${result.code}). Its saved status must be checked before another request.`
+    const reason =
+      guarded && result.billing === 'unknown'
+        ? `${stageKey} needs a status check before another request.`
+        : guarded && result.code === 'rejected_request'
+          ? `${stageKey} stopped (rejected_request). GROS could not use this saved model request.`
+          : `${stageKey} stopped (${result.code}). Its saved status must be checked before another request.`
     await ctx.backend.receipts.finish(key, {
       state: 'blocked',
       reason,
@@ -312,7 +354,29 @@ export async function runV9Design(
     images: [...extra, ...reference.images, ...(!reusable ? brand.images : [])]
   })
   const backend = ctx.backend
-  const cacheKey = `${bounded ? 'bounded:' : ''}${v9MapAgent.version}:${reference.digest}:${reference.canvas_width_px}:${reference.capture_scale}`
+  const guarded = ctx.executionPolicy === guardedV9Policy
+  // Verify the known finishing request envelope before mapping. The render
+  // adds one picture of the same format as the reference; the eventual maps
+  // and HTML add text that is naturally unavailable at this point.
+  const estimateContext = {
+    tenantId: ctx.tenant,
+    industry: null,
+    callerKey: 'v9-finish-estimate',
+    memory: ctx.memory
+  }
+  const [baseBuildMicro, baseReviewMicro] = guarded
+    ? await Promise.all([
+        estimateV9Call(v9BuildAgent, input({}, { round: 1 }), estimateContext),
+        estimateV9Call(
+          v9ReviewAgent,
+          input({}, { round: 1, pass_score: 90 }, [reference.images[0]!]),
+          estimateContext,
+          guardedLimits[v9ReviewAgent.name]
+        )
+      ])
+    : [0, 0]
+  const preBuildMicro = baseBuildMicro + baseReviewMicro
+  const cacheKey = `${guarded ? guardedV9Policy + ':' : ''}${bounded ? 'bounded:' : ''}${v9MapAgent.version}:${reference.digest}:${reference.canvas_width_px}:${reference.capture_scale}`
   const saved = await backend.readProvenMap(cacheKey)
   let proven: V9ProvenMap
   if (saved) proven = checkedMap(saved, reference)
@@ -322,40 +386,31 @@ export async function runV9Design(
       '1A',
       ctx,
       input({}, {}, [], true),
-      { reusable: true }
+      { reusable: true, finishingMicro: preBuildMicro }
     )
     if (
       map.canvas_width_px !== reference.canvas_width_px ||
       map.total_height_px !== reference.total_height_px
     )
       throw new Error('The master map changed the measured canvas.')
-    const dissections = await Promise.allSettled(
-      map.sections.map(async (expected) => {
-        const crop = await backend.cut(expected)
-        const ordinal = expected.ordinal
-        const section = await runPrompt(
-          v9SectionAgent,
-          `1B-${ordinal}`,
-          ctx,
-          input(
-            { map },
-            { section: ordinal },
-            crop.images,
-            true,
-            crop.evidence
-          ),
-          { reusable: true }
-        )
-        verifySection(section, expected, reference)
-        return { expected, crop, section }
-      })
-    )
-    const plans = dissections.map((result) => {
-      if (result.status === 'rejected') throw result.reason
-      return result.value
-    })
-    const verified: V9Section[] = []
-    for (const { expected, crop, section: first } of plans) {
+    const dissect = async (expected: V9Map['sections'][number]) => {
+      const crop = await backend.cut(expected)
+      const ordinal = expected.ordinal
+      const section = await runPrompt(
+        v9SectionAgent,
+        `1B-${ordinal}`,
+        ctx,
+        input({ map }, { section: ordinal }, crop.images, true, crop.evidence),
+        { reusable: true, finishingMicro: preBuildMicro }
+      )
+      verifySection(section, expected, reference)
+      return { expected, crop, section }
+    }
+    const prove = async ({
+      expected,
+      crop,
+      section: first
+    }: Awaited<ReturnType<typeof dissect>>) => {
       const ordinal = expected.ordinal
       let section = first
       let highestSimilarity = -1
@@ -385,17 +440,15 @@ export async function runV9Design(
             true,
             crop.evidence
           ),
-          { reusable: true }
+          { reusable: true, finishingMicro: preBuildMicro }
         )
         verifySection(proof.section_map, expected, reference)
         if (
           proof.clean &&
           check.matches &&
           JSON.stringify(proof.section_map) === JSON.stringify(section)
-        ) {
-          verified.push(section)
-          break
-        }
+        )
+          return section
         if (JSON.stringify(proof.section_map) === JSON.stringify(section))
           throw new Error(
             `Section ${ordinal}'s redraw has differences and no map correction.`
@@ -407,6 +460,18 @@ export async function runV9Design(
         })
         section = proof.section_map
       }
+    }
+    const verified: V9Section[] = []
+    if (guarded) {
+      for (const expected of map.sections)
+        verified.push(await prove(await dissect(expected)))
+    } else {
+      const dissections = await Promise.allSettled(map.sections.map(dissect))
+      const plans = dissections.map((result) => {
+        if (result.status === 'rejected') throw result.reason
+        return result.value
+      })
+      for (const plan of plans) verified.push(await prove(plan))
     }
     proven = checkedMap({ map, sections: verified }, reference)
     await backend.saveProvenMap(cacheKey, proven)
@@ -420,7 +485,7 @@ export async function runV9Design(
     '2',
     ctx,
     input({ proven }, { minimum_score: 70 }),
-    { preparation: true }
+    { preparation: true, finishingMicro: preBuildMicro }
   )
   if (
     !covers(
@@ -440,7 +505,8 @@ export async function runV9Design(
         v9ArtAgent,
         '3A',
         ctx,
-        input({ proven, assignments }, { slots: missing })
+        input({ proven, assignments }, { slots: missing }),
+        { finishingMicro: preBuildMicro }
       )
     : { images: [] }
   if (
@@ -459,7 +525,7 @@ export async function runV9Design(
     let asset: V9Asset | undefined
     let edit: string | undefined
     for (let attempt = 1; attempt <= 3; attempt++) {
-      asset = await backend.generate(request, asset, edit)
+      asset = await backend.generate(request, asset, edit, preBuildMicro)
       const check = await runPrompt(
         v9ImageCheckAgent,
         `3C-${request.slot_id}-${attempt}`,
@@ -481,9 +547,9 @@ export async function runV9Design(
               : asset.evidence,
             attempt
           },
-          [asset.image]
+          [asset.reviewImage ?? asset.image]
         ),
-        { preparation: true }
+        { preparation: true, finishingMicro: preBuildMicro }
       )
       if (check.pass) {
         generated.set(request.slot_id, asset)
@@ -523,7 +589,17 @@ export async function runV9Design(
       v9BuildAgent,
       `4-${round}`,
       ctx,
-      input(work, { round })
+      input(work, { round }),
+      {
+        finishingMicro: guarded
+          ? await estimateV9Call(
+              v9ReviewAgent,
+              input(work, { round, pass_score: 90 }, [reference.images[0]!]),
+              estimateContext,
+              guardedLimits[v9ReviewAgent.name]
+            )
+          : 0
+      }
     )
     if (
       JSON.stringify(build.sections.map((s) => s.ordinal)) !==

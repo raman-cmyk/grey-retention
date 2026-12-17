@@ -12,6 +12,7 @@ import {
   type CampaignDb
 } from '../campaign-store'
 import type { ReferenceCampaign } from '../campaign-contract'
+import { guardedV9Policy } from './budget'
 import { createV9CampaignBackend } from './campaign-backend'
 import { prepareV9Campaign, type V9PreparedCampaign } from './campaign-input'
 import { V9CampaignStorage, V9Yield } from './campaign-storage'
@@ -119,6 +120,7 @@ export async function runV9Campaign(
     const prep = await storage.read<V9PreparedCampaign>('prepared.json')
     if (!prep) throw new Error('The v9 reference package is unavailable.')
     await checkCatalog(db, row, prep, config)
+    storage.singleDispatch = prep.executionPolicy === guardedV9Policy
     const backend = createV9CampaignBackend(db, row, prep, storage)
     // One stable identity per design. Reopening a campaign does not reissue an
     // interrupted call or create a new budget for its saved inputs.
@@ -130,6 +132,7 @@ export async function runV9Campaign(
         tenant: row.tenant_id,
         design: row.id,
         revision: 1,
+        executionPolicy: prep.executionPolicy,
         referenceEvidence: await storage.referenceEvidence(),
         backend
       })
@@ -219,6 +222,8 @@ export async function runV9Campaign(
       await save({ progress: 'The next v9 step is queued' }, true)
       return
     }
+    if (storage.completed > 0)
+      Object.assign(cp, { v9: { completed: count + storage.completed } })
     const detail =
       error instanceof Error ? error.message : 'The v9 draft could not finish.'
     const unknown =

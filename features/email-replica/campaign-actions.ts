@@ -216,7 +216,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
         ? 'Stopped at the design allowance'
         : row.progress,
     error: v9BudgetStopped
-      ? 'The next step exceeded the remaining design allowance. Your completed work is saved.'
+      ? 'The next step could not fit within the available allowance. Your completed work is saved.'
       : row.error,
     ...(clonePlanGates.length ? { clonePlanGates } : {}),
     ...(cloneBudgetPaused ? { cloneBudgetPaused: true } : {}),

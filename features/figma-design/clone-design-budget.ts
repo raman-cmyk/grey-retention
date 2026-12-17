@@ -10,7 +10,7 @@ import { figmaRpc } from './jobs'
 import type { FigmaJob } from './jobs'
 export async function readCloneDesignBudget(
   db: SupabaseClient<Database>,
-  job: FigmaJob
+  job: Pick<FigmaJob, 'tenant_id' | 'consumer_id'>
 ) {
   const rpc = db.rpc.bind(db) as unknown as (
       name: 'reference_design_usage_status',

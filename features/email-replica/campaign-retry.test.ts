@@ -36,6 +36,27 @@ describe('explicit generation recovery eligibility', () => {
       })
     ).toBe(true)
   })
+  it('offers recovery for legacy mapper evidence, but blocks a rejected saved guarded request', () => {
+    const stopped = {
+      ...model,
+      state: 'failed' as const,
+      checkpoint: { referenceEngine: 'v9_html' }
+    }
+    expect(
+      canRetryCampaignGeneration({
+        ...stopped,
+        error:
+          '1A stopped (rejected_request). Its saved status must be checked before another request.'
+      })
+    ).toBe(true)
+    expect(
+      canRetryCampaignGeneration({
+        ...stopped,
+        error:
+          '1A stopped (rejected_request). GROS could not use this saved model request.'
+      })
+    ).toBe(false)
+  })
   it('does not recapture an unknown model request whose saved source is unavailable', () => {
     expect(canRetryCampaignGeneration({ ...model, source_path: null })).toBe(
       false
