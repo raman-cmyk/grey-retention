@@ -51,6 +51,17 @@ describe('isolated automatic full-design capture', () => {
     expect((result.match(/src="data:image\/png;base64/g) ?? []).length).toBe(74)
     expect(result).not.toContain('src="https:')
   })
+  it('allows high-density source artwork while keeping the ordinary fetch limit', async () => {
+    const fetch = vi.fn<
+      import('@/lib/providers/image-fetch').ImageFetcher['fetch']
+    >(async () => ({ ok: true as const, bytes: png }))
+    const html = '<img src="https://cdn.example/art.png">'
+    await captureDocument(html, { fetch })
+    await captureDocument(html, { fetch }, { highDensity: true })
+    expect(fetch.mock.calls.map(([, request]) => request.maxBytes)).toEqual([
+      3_000_000, 12_000_000
+    ])
+  })
   it('removes active code and external CSS without executing or fetching them', async () => {
     const fetch = vi.fn<
       import('@/lib/providers/image-fetch').ImageFetcher['fetch']
