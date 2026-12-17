@@ -29,7 +29,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'For each section from the master map.',
     ['Reference package', 'Earlier work and the stage task'],
     'Node geometry, background layers, rows, image slots, vectors and unresolved details.',
-    'Sonnet receives the entire reference and the section crop. New v9 runs prove each section before starting the next.',
+    'Sonnet receives the master map, section crop and focused measurements. New v9 runs prove each section before starting the next.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),
@@ -69,7 +69,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'After the proven layout and asset map are available or after a review calls for repairs.',
     ['Reference package', 'Earlier work and the stage task'],
     'Subject, preview, section HTML, visual bakes and limitations.',
-    'Opus receives the proven map and verified brand inventory. Product images, CTAs and prices bind to exact catalog IDs. The call must leave room for review.',
+    'Sonnet receives the proven map and verified brand inventory on new v9 runs. A single compiler repair can use the rejected candidate and exact CSS issue. Product images, CTAs and prices bind to exact catalog IDs.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),

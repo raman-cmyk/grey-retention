@@ -8,6 +8,8 @@ import type { CampaignDb } from '../campaign-store'
 import type { V9PromptInput } from './prompts'
 
 export const guardedV9Policy = 'budget-v1'
+export const sonnetV9Policy = 'sonnet-v2'
+export type V9ExecutionPolicy = typeof guardedV9Policy | typeof sonnetV9Policy
 
 /** Estimate the known part of a later call using the same prices, image
  * overhead and response cap as dispatch. Work produced later can add input. */
@@ -15,7 +17,8 @@ export async function estimateV9Call(
   definition: AgentDefinition<V9PromptInput, unknown>,
   input: V9PromptInput,
   context: Parameters<typeof estimateCloneAgent>[2],
-  maxOutputTokens = definition.maxOutputTokens
+  maxOutputTokens = definition.maxOutputTokens,
+  preparation?: true
 ) {
   const { images } = input
   if (
@@ -28,7 +31,8 @@ export async function estimateV9Call(
       { ...definition, maxOutputTokens },
       input,
       context,
-      'anthropic'
+      'anthropic',
+      preparation
     )
     return estimateMicro
   } catch (error) {

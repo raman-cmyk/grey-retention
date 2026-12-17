@@ -16,7 +16,7 @@ import type { ReferenceCampaign } from '../campaign-contract'
 import type { CampaignDb } from '../campaign-store'
 import type { AiImage } from '@/lib/providers/contracts'
 import { captureV9Html } from './browser'
-import { guardedV9Policy } from './budget'
+import { sonnetV9Policy, type V9ExecutionPolicy } from './budget'
 import {
   checkV9Inputs,
   type V9Brand,
@@ -106,7 +106,7 @@ async function photoSheets(
 }
 
 export type V9PreparedCampaign = {
-  executionPolicy?: typeof guardedV9Policy
+  executionPolicy?: V9ExecutionPolicy
   productProofVersion: typeof v9ProductProofVersion
   reference: V9Reference
   source: string
@@ -292,7 +292,7 @@ export async function prepareV9Campaign(
     }))
   ])
   return {
-    executionPolicy: guardedV9Policy,
+    executionPolicy: sonnetV9Policy,
     productProofVersion: v9ProductProofVersion,
     reference,
     source: captured.bytes.toString('base64'),
