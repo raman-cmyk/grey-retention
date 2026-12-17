@@ -13,6 +13,7 @@ import { draftPusherFor } from '@/features/klaviyo-push/live'
 import { runGrosTurn } from '@/features/gros/worker'
 import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
 import { z } from 'zod'
+import { checkClaudeDesignConnection } from '@/lib/providers/anthropic'
 export const maxDuration = 300
 const headers = { 'Cache-Control': 'no-store' }
 export async function GET(request: NextRequest) {
@@ -33,6 +34,8 @@ export async function GET(request: NextRequest) {
       { error: 'Server configuration unavailable' },
       { status: 503, headers }
     )
+  if (request.nextUrl.searchParams.get('check') === 'claude')
+    return NextResponse.json(await checkClaudeDesignConnection(), { headers })
   try {
     const wanted = z
       .uuid()

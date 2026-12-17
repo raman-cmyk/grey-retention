@@ -33,7 +33,7 @@ const input = {
 const response = (stop_reason = 'end_turn') =>
   Response.json({
     id: 'msg_example',
-    model: 'claude-sonnet-5-5',
+    model: 'claude-opus-5-5',
     stop_reason,
     content: [
       { type: 'thinking' },
@@ -98,12 +98,12 @@ describe('Claude reference design dispatch', () => {
       ok: true,
       content: { section: 'header' },
       provider: 'anthropic',
-      costMicro: 2030,
+      costMicro: 4040,
       settled: true
     })
     expect(budget.settle).toHaveBeenCalledWith(
       expect.objectContaining({
-        actualMicro: 2030,
+        actualMicro: 4040,
         budgetGroup: input.budgetGroup,
         report: expect.objectContaining({
           provider: 'anthropic',
@@ -144,7 +144,7 @@ describe('Claude reference design dispatch', () => {
       ok: false,
       code: 'incomplete',
       billing: 'usage',
-      costMicro: 2030,
+      costMicro: 4040,
       settled: true
     })
     expect(await runAi(input, { ledger: budget, env, fetch })).toMatchObject({

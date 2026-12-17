@@ -8,9 +8,10 @@ import {
   type AiProviderResponse
 } from './contracts'
 
-export const claudeDesignModel = 'claude-sonnet-5-5'
-export const anthropicPriceVersion = 'anthropic-sonnet-5-5-standard-v1'
-const endpoint = 'https://api.anthropic.com/v1/messages'
+export const claudeDesignModel = 'claude-opus-5-5'
+export const anthropicPriceVersion = 'anthropic-opus-5-5-standard-v1'
+const api = 'https://api.anthropic.com/v1'
+const apiVersion = '2026-10-21'
 const maxResponseBytes = 2_000_000
 const maxRequestBytes = 24_000_000
 
@@ -22,7 +23,7 @@ export function anthropicCostMicro(usage: {
 }) {
   const cached = usage.cachedInputTokens ?? 0
   return Math.ceil(
-    2 * (usage.inputTokens - cached) + 0.2 * cached + 10 * usage.outputTokens
+    4 * (usage.inputTokens - cached) + 0.2 * cached + 20 * usage.outputTokens
   )
 }
 
@@ -45,7 +46,7 @@ export function anthropicRequestBody(request: AiProviderRequest) {
     system,
     max_tokens: request.maxOutputTokens,
     thinking: { type: 'adaptive', display: 'omitted' },
-    output_config: { effort: 'low' },
+    output_config: { effort: 'medium' },
     messages: [
       {
         role: 'user',
@@ -111,14 +112,14 @@ export class AnthropicMessagesProvider implements AiProvider {
     const signal = AbortSignal.timeout(request.timeoutMs ?? 60_000)
     let raw: unknown
     try {
-      const response = await (this.options.fetch ?? fetch)(endpoint, {
+      const response = await (this.options.fetch ?? fetch)(api + '/messages', {
         method: 'POST',
         redirect: 'error',
         signal,
         headers: {
           'content-type': 'application/json',
           'x-api-key': this.options.apiKey,
-          'anthropic-version': '2026-10-21'
+          'anthropic-version': apiVersion
         },
         body
       })
@@ -187,5 +188,33 @@ export class AnthropicMessagesProvider implements AiProvider {
       providerResponseId: safeToken(answer.id, 200) || undefined,
       latencyMs: Date.now() - start
     }
+  }
+}
+
+/** Verify API access using model metadata. This never calls Messages. */
+export async function checkClaudeDesignConnection(
+  key = process.env.ANTHROPIC_API_KEY,
+  fetchImpl: typeof fetch = fetch
+) {
+  if (!key?.trim()) return { ready: false, reason: 'missing_key' }
+  try {
+    const response = await fetchImpl(api + '/models/' + claudeDesignModel, {
+      headers: { 'x-api-key': key.trim(), 'anthropic-version': apiVersion },
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8_000)
+    })
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      return { ready: false, reason: 'http_' + response.status }
+    }
+    const model = z
+      .object({ id: z.literal(claudeDesignModel) })
+      .safeParse(JSON.parse(await readBounded(response, 50_000)))
+    return model.success
+      ? { ready: true, model: claudeDesignModel }
+      : { ready: false, reason: 'unrecognized_model' }
+  } catch {
+    return { ready: false, reason: 'connection_failed' }
   }
 }

@@ -127,6 +127,37 @@ describe('headless Figma worker endpoint', () => {
     expect((await GET(req())).status).toBe(503)
     expect(m.claim).not.toHaveBeenCalled()
   })
+  it('checks Claude access without claiming work or sending a generation request', async () => {
+    vi.stubEnv('FIGMA_WORKER_SECRET', secret)
+    vi.stubEnv('FIGMA_DESIGN_BACKEND', 'mcp')
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-secret')
+    m.client = {}
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ id: 'claude-opus-5-5' }))
+    const url = 'https://app.test/api/internal/figma?check=claude'
+    try {
+      expect((await GET(new NextRequest(url))).status).toBe(401)
+      expect(fetch).not.toHaveBeenCalled()
+      const response = await GET(
+        new NextRequest(url, {
+          headers: { authorization: 'Bearer ' + secret }
+        })
+      )
+      expect(await response.json()).toEqual({
+        ready: true,
+        model: 'claude-opus-5-5'
+      })
+      expect(fetch).toHaveBeenCalledOnce()
+      expect(fetch).toHaveBeenCalledWith(
+        'https://api.anthropic.com/v1/models/claude-opus-5-5',
+        expect.not.objectContaining({ method: 'POST' })
+      )
+      expect(m.claim).not.toHaveBeenCalled()
+    } finally {
+      fetch.mockRestore()
+    }
+  })
   it('returns only the claimed job, uncached', async () => {
     vi.stubEnv('FIGMA_WORKER_SECRET', secret)
     vi.stubEnv('FIGMA_DESIGN_BACKEND', 'mcp')
