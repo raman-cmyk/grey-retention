@@ -166,7 +166,8 @@ export async function prepareV9Campaign(
   const products = catalogProductsForV9(
     store,
     setup.products.map((p) => p.id),
-    config?.productLabels
+    config?.productLabels,
+    row.id
   )
   if (!store.fonts?.length)
     throw new Error(
@@ -275,6 +276,7 @@ export async function prepareV9Campaign(
   }
   const task: V9Task = {
     brief: setup.brief,
+    ...(setup.omitPrices ? { omit_prices: true } : {}),
     featured_products: setup.products.map(({ id }) => id),
     colour_mode: config?.colourMode ?? 'brand',
     canvas_width_px: reference.canvas_width_px

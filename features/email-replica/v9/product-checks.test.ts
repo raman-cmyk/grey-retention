@@ -108,6 +108,29 @@ describe('v9 product proof', () => {
     ).toThrow('live catalog')
   })
 
+  it('uses packaging approved for this campaign only when its exact ID matches', () => {
+    const scoped = { 'campaign-1:balm': labels.balm }
+    expect(catalogProductsForV9(store, ['balm'], scoped, 'campaign-1')).toEqual(
+      [products[0]]
+    )
+    expect(() =>
+      catalogProductsForV9(store, ['balm'], scoped, 'campaign-2')
+    ).toThrow('Confirm the exact packaging text and current catalog photo')
+  })
+
+  it('blocks even an exact catalog price when the campaign omits prices', () => {
+    const correctPrice = `<a data-product="balm" href="${products[0]!.url}"><span data-product-price="balm">$29.00</span></a>`
+    const html = `<div data-replica-section="1">${first}${second}${correctPrice}</div>`
+    expect(
+      v9ProductHtmlIssues(html, header, products, packshots, brand.name, true)
+    ).toContain(
+      'This campaign must omit prices, including verified catalog prices and reference price thresholds.'
+    )
+    expect(
+      v9ProductHtmlIssues(html, header, products, packshots, brand.name)
+    ).toEqual([])
+  })
+
   it('keeps old settings readable while requiring new packaging evidence to run', () => {
     const shape = cloneTenantConfigSchema.shape.referenceV9
     expect(

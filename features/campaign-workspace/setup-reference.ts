@@ -18,6 +18,7 @@ export const setupReferenceSchema = z.object({
       percent: z.number().int().min(1).max(100)
     })
     .nullable(),
+  omitPrices: z.literal(true).optional(),
   audience: z.object({ id: z.string().max(120), label: z.string() })
 })
 export function setupReference(checkpoint: Record<string, unknown>) {

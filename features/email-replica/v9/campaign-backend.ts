@@ -442,7 +442,8 @@ export function createV9CampaignBackend(
         build,
         input.brand.evidence.products,
         packshots,
-        input.brandStyle.name
+        input.brandStyle.name,
+        input.task.omit_prices
       )
       const html = compileV9Email(build, { ...options, forDelivery: true })
       const previewHtml = previewFooterTags(marked, input.brandStyle.name)

@@ -41,7 +41,8 @@ export function v9ProductHtmlIssues(
   build: Pick<V9Build, 'subject' | 'preview'>,
   products: readonly V9Product[],
   packshots: readonly V9Packshot[],
-  brandName: string
+  brandName: string,
+  omitPrices = false
 ) {
   const problems = new Set<string>()
   const expected = new Map(packshots.map((p) => [p.node, p]))
@@ -71,9 +72,11 @@ export function v9ProductHtmlIssues(
         )
       if (conditional) {
         const fragment = parseFragment(conditional[1]!)
-        if (money.test(normalize(readable(fragment, true))))
+        if (money.test(normalize(readable(fragment, !omitPrices))))
           problems.add(
-            `Section ${section} shows an unbound price in the Outlook fallback.`
+            omitPrices
+              ? `Section ${section} must omit prices in its Outlook fallback.`
+              : `Section ${section} shows an unbound price in the Outlook fallback.`
           )
         walk(fragment, link, section, true)
       }
@@ -159,12 +162,14 @@ export function v9ProductHtmlIssues(
         `Section ${p.section} must show the assigned ${p.product.name} photo exactly once in slot ${p.node}.`
       )
   if (
-    [build.subject, build.preview, readable(document, true)].some((value) =>
-      money.test(normalize(value))
+    [build.subject, build.preview, readable(document, !omitPrices)].some(
+      (value) => money.test(normalize(value))
     )
   )
     problems.add(
-      'Bind every displayed product price to its verified catalog item. Keep prices out of the subject, preview and image alt text.'
+      omitPrices
+        ? 'This campaign must omit prices, including verified catalog prices and reference price thresholds.'
+        : 'Bind every displayed product price to its verified catalog item. Keep prices out of the subject, preview and image alt text.'
     )
   return [...problems]
 }
