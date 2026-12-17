@@ -6796,3 +6796,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - The focused worker tests reproduce a new mapping run and verify the order before its first model call.
 
 - Live baseline: Opus completed the first mapping request. The hero stopped at its output ceiling and recorded measured usage. The recovery keeps Opus for editable layer planning and uses Sonnet for mapping and copy. Mapping receives the current crop and the full measured overview, without sending the tall source image on every request. The same design identity and reservations carry forward. A saved, known billed Opus truncation can have one compact recovery; unknown outcomes still require reconciliation.
+
+### 2026-12-17 — GROS-FIGMA-013 — Share reference mapping context through Claude prompt caching
+
+- Status: review. The live Claude test had seven saved mapping sections when the runner stopped dispatching. GROS reconciled $1.545212 and no request remained outstanding. Repeated brand data and asset sheets dominated the next estimate.
+- Claude mapping now separates the same verified asset sheets and workspace data from the section being mapped. The budget reserves for a miss and records five-minute cache writes and reads at the provider's distinct rates. The existing source measurements, accepted mapping results, lease and design budget carry forward.

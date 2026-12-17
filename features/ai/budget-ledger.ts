@@ -34,6 +34,7 @@ export type AiUsageReport = {
   inputTokens?: number
   outputTokens?: number
   cachedInputTokens?: number
+  cacheWriteInputTokens?: number
   outcome: 'ok' | 'failed'
   priceVersion?: string
 }
