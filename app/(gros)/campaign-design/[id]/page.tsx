@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { ownReferenceCampaign } from '@/features/email-replica/campaign-store'
 import { ReferenceCampaignPage } from '@/features/email-replica/campaign-page'
 export const metadata: Metadata = { title: 'Campaign design' }
-export const maxDuration = 120
+export const maxDuration = 300
 export default async function CampaignDesignPage({
   params
 }: {

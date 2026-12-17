@@ -14,7 +14,7 @@ import '@/app/styles/campaigns.css'
 import '@/app/styles/campaigns-reference.css'
 
 export const metadata: Metadata = { title: 'Campaigns' }
-export const maxDuration = 120
+export const maxDuration = 300
 export default async function CampaignPage({
   searchParams
 }: {

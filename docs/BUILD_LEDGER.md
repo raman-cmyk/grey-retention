@@ -4,11 +4,12 @@
 
 Active continuation: GROS-CLONE-RUNTIME (Codex, in progress). Owner explicitly requested the existing GROS Gemini runtime and continued implementation through the full pipeline and actual skincare Figma result, rather than another isolated checkpoint. Preserve the approved category map and current spend caps. Verified production already has the Gemini key; do not request a duplicate local key. Owned paths: staged clone runtime, worker, native exporter, scoped GROS status, tests and integration configuration. Shared contract: default-off service-only tenant settings and atomic per-job stage receipts, migration `20261216164748`; additive internal worker API reuses the existing authentication, job lease, tenant checks, provider setup and reference-email budget. Unknown outcomes remain held; no budget limit is raised.
 
-| Task           | Owner | Status      | Scope                                                                                                                             |
-| -------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-FIGMA-010 | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
-| GROS-CLONE-P1  | Codex | in progress | Follow the replacement seven-phase handoff: baseline harness and G1/G2/G3/G9 behind clone_v2; no planner prompt or worker change. |
-| GROS-CLONE-P2  | Codex | in progress | Measure the existing skincare fixture from GROS: C2 elements, C7 shapes, Gemini reference analysis and debug overlays.            |
+| Task             | Owner | Status      | Scope                                                                                                                             |
+| ---------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| GROS-CLAUDE-HTML | Codex | review      | Generate and render the full reference email with one Claude request.                                                             |
+| GROS-FIGMA-010   | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
+| GROS-CLONE-P1    | Codex | in progress | Follow the replacement seven-phase handoff: baseline harness and G1/G2/G3/G9 behind clone_v2; no planner prompt or worker change. |
+| GROS-CLONE-P2    | Codex | in progress | Measure the existing skincare fixture from GROS: C2 elements, C7 shapes, Gemini reference analysis and debug overlays.            |
 
 Global decisions (GROS-CLONE-RUNTIME): worker batch inventory may inspect pending stages without executing them; the unchanged atomic lease/input/recovery checks still govern execution. Final acceptance now also binds the actual phone preview digest. The shared capture adapter has an optional fixed attribute marker for checking visible live text; normal captures are unchanged. New CLI-generated migrations `20261216213312` and `20261216213321` add explicit owner-approved single-design ceilings and durable budget pauses. Preparing this mechanism does not approve or create any override.
 
@@ -6801,3 +6802,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - Status: review. The live Claude test had seven saved mapping sections when the runner stopped dispatching. GROS reconciled $1.545212 and no request remained outstanding. Repeated brand data and asset sheets dominated the next estimate.
 - Claude mapping now separates the same verified asset sheets and workspace data from the section being mapped. The budget reserves for a miss and records five-minute cache writes and reads at the provider's distinct rates. The existing source measurements, accepted mapping results, lease and design budget carry forward.
+
+### 2026-12-17 — GROS-CLAUDE-HTML — Direct reference email generation
+
+- The workspace can opt into Claude Opus for new reference campaigns. The existing HTML prompt receives the full reference, detail crops, brand assets, catalog and verified offers.
+- The campaign saves the generation attempt before dispatch under its existing design allowance. The captured source and generated result drive the desktop and phone previews. Link, asset and copy checks still apply. Layout findings are visible during draft review.
+- Global contract addition: the workspace clone settings can select `referenceOutput: "claude_html"`. The existing reference campaign checkpoint pins this choice and prevents reuse of the model call.

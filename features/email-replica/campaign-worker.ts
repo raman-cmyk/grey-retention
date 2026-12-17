@@ -4,6 +4,7 @@ import {
 } from '@/features/campaign-workspace/setup-reference'
 import 'server-only'
 import { figmaBackendEnabled } from '@/features/figma-design/runtime'
+import { readCloneRuntime } from '@/features/figma-design/clone-stage-store'
 import { requestNativeDesign } from '@/features/figma-design/prepare'
 import { resolveLocalTime } from '@/lib/local-time'
 import {
@@ -51,6 +52,35 @@ import {
   type DesignerShots,
   type DesignerStep
 } from './designer/run'
+
+/** Claude sees an overview and readable slices of the same source, in one call. */
+async function addClaudeReferenceDetails(source: ReplicaSource) {
+  const image = source.images[0]
+  const layout = source.layout
+  if (!image || !layout || layout.height <= 1600) return
+  const height = Math.max(1200, Math.ceil(layout.height / 5))
+  const boxes = Array.from(
+    { length: Math.ceil(layout.height / height) },
+    (_, i) => {
+      const y = i * height
+      return { y, height: Math.min(height, layout.height - y) }
+    }
+  )
+  const crops = await captureCrops(
+    Buffer.from(image.base64, 'base64'),
+    layout.width,
+    boxes
+  )
+  for (const [i, bytes] of crops.entries()) {
+    source.images.push({
+      mediaType: 'image/jpeg',
+      base64: Buffer.from(bytes).toString('base64')
+    })
+    source.visualMap.push(
+      `Visual ${i + 2}: detail from y=${boxes[i]!.y} of visual 1. Read the crops in order; they are parts of the same email.`
+    )
+  }
+}
 
 export async function runReferenceCampaign(
   db: CampaignDb,
@@ -164,12 +194,25 @@ export async function runReferenceCampaign(
       'repairing',
       'rendering'
     ].includes(row.state)
-    const native = designing
-      ? (deps.nativeDesign ??
-        ((await figmaBackendEnabled(db, row.tenant_id))
-          ? requestNativeDesign
-          : null))
-      : null
+    const savedReplica = replicaCheckpointSchema.safeParse(cp.replica)
+    // Pin the engine in the checkpoint that survives explicit retries.
+    // A render retry can clear that checkpoint, but the saved source records its engine.
+    const claudeHtml =
+      savedReplica.data?.engine === 'claude_html' ||
+      (!cp.figmaJob &&
+        row.state === 'capturing' &&
+        (await readCloneRuntime(db, row.tenant_id))?.referenceOutput ===
+          'claude_html')
+    const native =
+      designing &&
+      !claudeHtml &&
+      !savedReplica.success &&
+      !(row.state === 'rendering' && row.draft)
+        ? (deps.nativeDesign ??
+          ((await figmaBackendEnabled(db, row.tenant_id))
+            ? requestNativeDesign
+            : null))
+        : null
     if (native) {
       const status = await native(
         db,
@@ -228,11 +271,12 @@ export async function runReferenceCampaign(
         db,
         row,
         'source.json',
-        Buffer.from(JSON.stringify(source)),
+        Buffer.from(JSON.stringify({ ...source, claudeHtml: !!claudeHtml })),
         'application/json'
       )
       cp.replica = replicaCheckpointSchema.parse({
         request,
+        ...(claudeHtml ? { engine: 'claude_html' } : {}),
         digest: source.digest
       })
       await save(
@@ -251,6 +295,11 @@ export async function runReferenceCampaign(
           'This reference is no longer available. Choose another design.'
         )
       let progress = replicaCheckpointSchema.parse(cp.replica)
+      if (claudeHtml && progress.claudeStarted && !progress.inFlight) {
+        throw new Error(
+          'Claude already attempted this HTML draft. Start a new design to run Claude again.'
+        )
+      }
       if (progress.inFlight) {
         await save(
           {
@@ -269,15 +318,19 @@ export async function runReferenceCampaign(
       const purpose = (correction ? replicaRepairAgent : replicaAgent).purpose
       // PHOTO-TAG-001: the admin's model and thinking level for this step
       // (AI page, Design models); else the deployment setting or default.
-      const choice = (await readDesignChoices(db))[
-        correction ? 'reference_repair' : 'reference_design'
-      ]
-      const env = replicaProviderEnv(
-        purpose,
-        correction,
-        process.env,
-        choice.source === 'admin' ? choice : undefined
-      )
+      const choice = claudeHtml
+        ? null
+        : (await readDesignChoices(db))[
+            correction ? 'reference_repair' : 'reference_design'
+          ]
+      const env = claudeHtml
+        ? { ...process.env, AI_V2_PROVIDER: 'anthropic' }
+        : replicaProviderEnv(
+            purpose,
+            correction,
+            process.env,
+            choice?.source === 'admin' ? choice : undefined
+          )
       const setup = aiSetup(purpose, env)
       if (!setup.ready || setup.provider === 'fake')
         throw new Error(
@@ -292,13 +345,18 @@ export async function runReferenceCampaign(
         )
       const reference = JSON.parse(await cached.data.text()) as ReplicaSource
       // DES-V2-001: plan first, then build section by section.
-      const designer = designerApplies(progress, reference)
+      const designer = !claudeHtml && designerApplies(progress, reference)
+      if (claudeHtml) {
+        await addClaudeReferenceDetails(reference)
+        progress = { ...progress, claudeStarted: true }
+      }
       cp.replica = { ...progress, inFlight: true }
       cp.modelProvider = setup.provider
       cp.modelName = setup.model
       await save({
-        progress:
-          row.state === 'repairing'
+        progress: claudeHtml
+          ? 'Claude is writing the complete HTML email'
+          : row.state === 'repairing'
             ? 'Refining the layout after brand and email checks'
             : !designer
               ? 'Designing your email from the full reference'
@@ -325,7 +383,7 @@ export async function runReferenceCampaign(
           }),
         memory: new SupabaseMemoryStore(db),
         log: new SupabaseRunLog(db),
-        reasoning: choice.reasoning
+        reasoning: choice?.reasoning ?? ('low' as const)
       }
       let result: Awaited<ReturnType<typeof runCampaignReplica>>
       if (designer) {
@@ -402,6 +460,7 @@ export async function runReferenceCampaign(
         )
       if (result.kind === 'blocked') {
         if (
+          !claudeHtml &&
           result.billing === 'none' &&
           result.settled === true &&
           !result.uncertain &&
@@ -452,6 +511,11 @@ export async function runReferenceCampaign(
       }
       if (result.kind === 'repair') {
         cp.replica = result.progress
+        if (claudeHtml)
+          throw new Error(
+            'Claude’s HTML needs changes before it can be used. ' +
+              result.progress.issues.slice(0, 3).join(' ')
+          )
         await save(
           {
             state: 'repairing',
@@ -492,7 +556,10 @@ export async function runReferenceCampaign(
         throw new Error(
           'The captured reference could not be read for layout checks. Retry the render.'
         )
-      const source = JSON.parse(await cached.data.text()) as ReplicaSource
+      const source = JSON.parse(await cached.data.text()) as ReplicaSource & {
+        claudeHtml?: boolean
+      }
+      const reviewHtml = claudeHtml || source.claudeHtml === true
       if (
         progress.success &&
         progress.data.digest &&
@@ -508,14 +575,22 @@ export async function runReferenceCampaign(
       const prior = cp.inspection as
         { attempt?: number; inFlight?: boolean } | undefined
       let visual: PhoneInspection
-      const inspectorChoice = (await readDesignChoices(db)).design_inspector
-      const inspectorEnv = stepProviderEnv(
-        'review',
-        inspectorChoice,
-        process.env
-      )
-      const inspectorSetup = aiSetup('review', inspectorEnv)
-      if (prior?.inFlight && prior.attempt === attempt)
+      const inspectorChoice = reviewHtml
+        ? null
+        : (await readDesignChoices(db)).design_inspector
+      const inspectorEnv = inspectorChoice
+        ? stepProviderEnv('review', inspectorChoice, process.env)
+        : null
+      const inspectorSetup = inspectorEnv
+        ? aiSetup('review', inspectorEnv)
+        : null
+      if (reviewHtml)
+        visual = {
+          state: 'unscored',
+          reason: 'Claude HTML uses browser checks and owner review.',
+          issues: []
+        }
+      else if (prior?.inFlight && prior.attempt === attempt)
         visual = {
           state: 'unscored',
           reason:
@@ -530,7 +605,12 @@ export async function runReferenceCampaign(
           reason: 'The phone version overflows the screen.',
           issues: []
         }
-      else if (!inspectorSetup.ready || inspectorSetup.provider === 'fake')
+      else if (
+        !inspectorChoice ||
+        !inspectorEnv ||
+        !inspectorSetup?.ready ||
+        inspectorSetup.provider === 'fake'
+      )
         visual = {
           state: 'unscored',
           reason: 'The design inspector model is not connected.',
@@ -614,7 +694,12 @@ export async function runReferenceCampaign(
           phoneWidth: phone.width,
           visual: visualQuality
         }
-        if (issues.length) {
+        if (issues.length && reviewHtml) {
+          cp.limitations = [
+            ...((cp.limitations as string[] | undefined) ?? []),
+            ...geometry.slice(0, 3)
+          ]
+        } else if (issues.length) {
           if (
             progress.success &&
             progress.data.candidate &&
