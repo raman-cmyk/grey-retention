@@ -1,5 +1,7 @@
 import 'server-only'
 import type { Browser } from 'playwright-core'
+import type { ImageFetcher } from '@/lib/providers/image-fetch'
+import { createHash } from 'node:crypto'
 import type { V9Section } from './contracts'
 import type { CanvasBox } from './geometry'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
@@ -21,7 +23,9 @@ const allowed =
 export function v9RedrawHtml(
   section: V9Section,
   images: ReadonlyMap<string, Buffer>,
-  referenceFonts = ''
+  referenceFonts = '',
+  sourceUrl = (bytes: Buffer) =>
+    `data:image/png;base64,${bytes.toString('base64')}`
 ) {
   const output: string[] = []
   const position = (box: CanvasBox, z: number) =>
@@ -52,7 +56,7 @@ export function v9RedrawHtml(
         .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
     )
       throw new Error(`The redraw is missing a verified local PNG for ${slot}.`)
-    return `<img alt="" src="data:image/png;base64,${bytes.toString('base64')}" style="display:block;width:100%;height:100%">`
+    return `<img alt="" src="${sourceUrl(bytes)}" style="display:block;width:100%;height:100%">`
   }
   for (const [index, layer] of section.layers.entries()) {
     const declarations: string[] = []
@@ -202,13 +206,43 @@ export function referenceV9FontFaces(html: string) {
   ).join('\n')
 }
 
+/** Use the normal capture limits with only worker-owned, verified local PNGs. */
+export function prepareV9Redraw(
+  section: V9Section,
+  images: ReadonlyMap<string, Buffer>,
+  referenceFonts?: string
+) {
+  const assets = new Map<string, Buffer>()
+  const html = v9RedrawHtml(section, images, referenceFonts, (bytes) => {
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    const url = `https://v9-redraw.invalid/${digest}.png`
+    assets.set(url, bytes)
+    return url
+  })
+  const imageFetcher: ImageFetcher = {
+    async fetch(url, { maxBytes }) {
+      const bytes = assets.get(url)
+      if (!bytes) return { ok: false, failure: 'blocked' }
+      if (bytes.length > maxBytes) return { ok: false, failure: 'too_large' }
+      return { ok: true, bytes }
+    }
+  }
+  return { html, imageFetcher }
+}
+
 export async function redrawV9Section(
   section: V9Section,
   images: ReadonlyMap<string, Buffer>,
   launch?: () => Promise<Browser>,
   referenceFonts?: string
 ) {
-  return captureV9Html(v9RedrawHtml(section, images, referenceFonts), {
+  const { html, imageFetcher } = prepareV9Redraw(
+    section,
+    images,
+    referenceFonts
+  )
+  return captureV9Html(html, {
+    imageFetcher,
     width: section.canvas_width_px,
     height: Math.ceil(section.height_px),
     markedOnly: true,
