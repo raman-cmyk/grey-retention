@@ -50,6 +50,7 @@ export type V9Brand = {
 export type V9Task = {
   brief: string
   featured_products: string[]
+  omit_prices?: true
   colour_mode: 'brand' | 'reference'
   canvas_width_px: number
 }

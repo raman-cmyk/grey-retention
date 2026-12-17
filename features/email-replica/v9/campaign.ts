@@ -3,6 +3,7 @@ import type { Json } from '@/lib/supabase/database.types'
 import { readCloneRuntime } from '@/features/figma-design/clone-stage-store'
 import type { CloneTenantConfig } from '@/features/figma-design/clone-v2'
 import { ownStoreSource } from '@/features/onboarding/store-source'
+import { setupReference } from '@/features/campaign-workspace/setup-reference'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import {
   campaignRpc,
@@ -33,11 +34,16 @@ async function checkCatalog(
     throw new Error(
       'This saved design predates product verification. Start a new design to check the featured products.'
     )
+  if (setupReference(row.checkpoint)?.omitPrices !== prep.task.omit_prices)
+    throw new Error(
+      'The approved pricing instructions changed. Start a new design to apply them.'
+    )
   const store = await ownStoreSource(db).read(row.tenant_id)
   const current = catalogProductsForV9(
     store,
     prep.task.featured_products,
-    config?.productLabels
+    config?.productLabels,
+    row.id
   )
   assertV9CatalogUnchanged(prep.brand.evidence.products, current)
 }

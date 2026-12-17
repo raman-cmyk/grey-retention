@@ -20,7 +20,8 @@ const ownedLink = (value: string, site: string) => {
 export function catalogProductsForV9(
   store: Pick<Store, 'sample' | 'brand' | 'products'>,
   selected: readonly string[],
-  labels: NonNullable<CloneTenantConfig['referenceV9']>['productLabels'] = {}
+  labels: NonNullable<CloneTenantConfig['referenceV9']>['productLabels'] = {},
+  campaignId?: string
 ): V9Product[] {
   if (
     store.sample ||
@@ -58,7 +59,8 @@ export function catalogProductsForV9(
         `${title} needs a valid store product page and catalog photo.`
       )
     }
-    const label = labels[id]
+    // A campaign-specific confirmation cannot satisfy another campaign.
+    const label = (campaignId && labels[`${campaignId}:${id}`]) || labels[id]
     if (!label || Array.isArray(label) || label.title !== title)
       throw new Error(
         `Confirm the exact packaging text and current catalog photo for ${title} before running v9.`
