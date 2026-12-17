@@ -158,3 +158,21 @@ describe('Claude reference design dispatch', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
+
+it('prices mapping preparation at Sonnet rates and reserves no up-front thinking for it', async () => {
+  const budget = ledger()
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+    const sent = JSON.parse(String(init?.body))
+    expect(sent.model).toBe('claude-sonnet-5-5')
+    expect(sent.thinking).toEqual({ type: 'between_tools' })
+    return Response.json({ ...(await response().json()), model: sent.model })
+  })
+  expect(
+    await runAi(input, { ledger: budget, env, fetch, claudePreparation: true })
+  ).toMatchObject({
+    ok: true,
+    model: 'claude-sonnet-5-5',
+    costMicro: 2030,
+    settled: true
+  })
+})

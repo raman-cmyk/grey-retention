@@ -12,7 +12,8 @@ export async function estimateCloneAgent<I, O>(
   definition: AgentDefinition<I, O>,
   input: I,
   context: Omit<Parameters<typeof runAgent>[2], 'ai' | 'log'>,
-  provider: CloneDesignProvider | 'openai' = 'gemini'
+  provider: CloneDesignProvider | 'openai' = 'gemini',
+  claudePreparation?: true
 ) {
   let call: Parameters<AiCall>[0] | undefined, estimateMicro: number | undefined
   await runAgent(definition, input, {
@@ -30,6 +31,7 @@ export async function estimateCloneAgent<I, O>(
           }
         },
         env: { ...process.env, AI_V2_PROVIDER: provider },
+        claudePreparation,
         ...(provider === 'openai' ? { openAiVision: true as const } : {}),
         fetch: async () => {
           throw Error('clone_preflight_network_forbidden')
@@ -40,10 +42,14 @@ export async function estimateCloneAgent<I, O>(
   })
   if (!call || estimateMicro === undefined)
     throw Error('clone_estimate_request_rejected')
-  const setup = aiSetup(call.purpose, {
-    ...process.env,
-    AI_V2_PROVIDER: provider
-  })
+  const setup = aiSetup(
+    call.purpose,
+    {
+      ...process.env,
+      AI_V2_PROVIDER: provider
+    },
+    claudePreparation
+  )
   if (!setup.ready || setup.provider !== provider)
     throw Error('clone_estimate_requires_configured_provider')
   return {

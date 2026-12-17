@@ -192,36 +192,57 @@ export async function runClonePlanning(
     memory = new SupabaseMemoryStore(db),
     ledger = new SupabaseBudgetLedger(db),
     provider = cloneDesignProvider(job.request)
+  const mapperData = (data: ClonePlanInput): ClonePlanInput =>
+    provider === 'anthropic'
+      ? // Mapping has all section positions in SOURCE_OVERVIEW and the exact
+        // section crop. The full-length image is repeated in every prior call.
+        { ...data, images: data.images.slice(1) }
+      : data
   const ask = async <T>(
     key: string,
     definition: AgentDefinition<ClonePlanInput, T>,
     data: ClonePlanInput
   ) => {
     const edit = await memory.promptEdit(definition.name)
-    const saved = await store.matching(
-      key,
-      { version: definition.version, promptEdit: edit, data },
-      definition.output
-    )
+    const identity = { version: definition.version, promptEdit: edit, data }
+    const saved = await store.matching(key, identity, definition.output)
     if (saved) return saved
+    const isMapping = definition.name === measuredSlotMapper.name
+    const preparation =
+      provider === 'anthropic' &&
+      (isMapping || definition.name === measuredCopyFitter.name)
+        ? true
+        : undefined
+    const scopedData = isMapping ? mapperData(data) : data
+    // Construction already receives approved, measured text, owned images,
+    // colour, links and shapes. The full Brand Book belongs in mapping/copy.
+    const selectedDefinition =
+      provider === 'anthropic' && definition.name === measuredFigmaDesigner.name
+        ? {
+            ...definition,
+            usesBrandBook: false,
+            reasoningEffort: 'medium' as const
+          }
+        : definition
     const ceiling = await estimateCloneAgent(
-        definition,
-        data,
-        {
-          tenantId: job.tenant_id,
-          industry: null,
-          callerKey: 'clone-preflight',
-          memory
-        },
-        provider
-      ),
-      budget = await ensureCloneDesignBudget(db, job, ceiling.estimateMicro)
-    void budget
-    const execute = async () => {
-      const r = await runAgent(definition, data, {
+      selectedDefinition,
+      scopedData,
+      {
         tenantId: job.tenant_id,
         industry: null,
-        callerKey: 'clone:' + job.id + ':' + key,
+        callerKey: 'clone-preflight',
+        memory
+      },
+      provider,
+      preparation
+    )
+    await ensureCloneDesignBudget(db, job, ceiling.estimateMicro)
+    const callKey = (stage: string) => 'clone:' + job.id + ':' + stage
+    const execute = async (stage: string) => {
+      const r = await runAgent(selectedDefinition, scopedData, {
+        tenantId: job.tenant_id,
+        industry: null,
+        callerKey: callKey(stage),
         memory: {
           rulesFor: (i) => memory.rulesFor(i),
           brandBook: (id) => memory.brandBook(id),
@@ -238,6 +259,7 @@ export async function runClonePlanning(
             {
               ledger,
               env: { ...process.env, AI_V2_PROVIDER: provider },
+              claudePreparation: preparation,
               timeoutMs: definition.purpose === 'plan' ? 240000 : 120000
             }
           )
@@ -246,19 +268,38 @@ export async function runClonePlanning(
       if (r.provider !== provider) throw Error('clone_design_provider_mismatch')
       return r.output
     }
+    const recoveryKey = key + ':compact'
     return store.run(
       key,
-      { version: definition.version, promptEdit: edit, data },
+      identity,
       definition.output,
-      execute,
+      () => execute(key),
       () =>
         recoverCloneAgent(
           db,
           job,
           definition,
-          'clone:' + job.id + ':' + key,
+          callKey(key),
           provider,
-          execute
+          () => execute(key),
+          preparation && isMapping
+            ? () =>
+                store.run(
+                  recoveryKey,
+                  { ...identity, compact: scopedData },
+                  definition.output,
+                  () => execute(recoveryKey),
+                  () =>
+                    recoverCloneAgent(
+                      db,
+                      job,
+                      definition,
+                      callKey(recoveryKey),
+                      provider,
+                      () => execute(recoveryKey)
+                    )
+                )
+            : undefined
         )
     )
   }
@@ -533,7 +574,8 @@ export async function runClonePlanning(
             callerKey: 'clone-map-preflight',
             memory
           },
-          provider
+          provider,
+          provider === 'anthropic' ? true : undefined
         ),
         budget = await readCloneDesignBudget(db, job)
       return {

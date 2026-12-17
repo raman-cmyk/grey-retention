@@ -10,7 +10,11 @@ import {
   isRewriteModel,
   type RewriteModel
 } from '@/lib/providers/openai-pricing'
-import { claudeDesignModel } from '@/lib/providers/anthropic'
+import {
+  claudeDesignModel,
+  claudePreparationModel,
+  type ClaudeModel
+} from '@/lib/providers/anthropic'
 import { modelRetirements } from '@/lib/providers/model-retirements'
 
 /**
@@ -77,7 +81,7 @@ export type AiSetup =
   | {
       ready: true
       provider: 'anthropic'
-      model: typeof claudeDesignModel
+      model: ClaudeModel
       apiKey: string
       timeoutMs: number
     }
@@ -130,7 +134,8 @@ const settings = z.object({
  */
 export function aiSetup(
   purpose: AiPurpose,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  claudePreparation = false
 ): AiSetup {
   const s = settings.parse({
     AI_DEFAULT_PROVIDER: env.AI_DEFAULT_PROVIDER,
@@ -164,7 +169,7 @@ export function aiSetup(
       ? {
           ready: true,
           provider: 'anthropic',
-          model: claudeDesignModel,
+          model: claudePreparation ? claudePreparationModel : claudeDesignModel,
           apiKey,
           timeoutMs: s.ANTHROPIC_TIMEOUT_MS
         }

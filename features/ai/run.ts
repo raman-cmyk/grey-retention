@@ -14,7 +14,6 @@ import {
   AnthropicMessagesProvider,
   anthropicCostMicro,
   anthropicEstimateMicro,
-  anthropicPriceVersion,
   anthropicRequestBody
 } from '@/lib/providers/anthropic'
 import { FakeAiProvider } from '@/lib/providers/fake'
@@ -174,6 +173,8 @@ export async function runAi(
     timeoutMs?: number
     /** Fixed server workflows can opt in; ordinary callers retain text-only behavior. */
     openAiVision?: true
+    /** Use the priced Claude model for mapping and copy preparation. */
+    claudePreparation?: true
     /** Override reader for isolated tests; production uses the service cache. */
     prompts?: PromptReader
   }
@@ -198,7 +199,7 @@ export async function runAi(
     .optional()
     .safeParse(deps.timeoutMs)
   if (!deadline.success) return { ok: false, code: 'rejected_request' }
-  const setup = aiSetup(input.purpose, deps.env)
+  const setup = aiSetup(input.purpose, deps.env, deps.claudePreparation)
   if (!setup.ready) return { ok: false, code: setup.reason }
   const request: AiProviderRequest = {
     ...input.request,
@@ -461,14 +462,14 @@ function liveProvider(
     return {
       request,
       body: () => anthropicRequestBody(request),
-      estimate: () => anthropicEstimateMicro(request),
+      estimate: () => anthropicEstimateMicro(setup.model, request),
       provider: () =>
         new AnthropicMessagesProvider({
           apiKey: setup.apiKey,
           fetch: fetchImpl
         }),
-      cost: anthropicCostMicro,
-      priceVersion: anthropicPriceVersion
+      cost: (usage) => anthropicCostMicro(setup.model, usage),
+      priceVersion: 'anthropic-' + setup.model + '-standard-v1'
     }
   }
   if (setup.provider === 'openai') {

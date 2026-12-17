@@ -95,3 +95,44 @@ it('stops on unknown dispatch, ambiguous successes, absent receipts and repeated
     ).toBeNull()
   expect(execute).not.toHaveBeenCalled()
 })
+
+it('only offers the compact recovery for one confirmed Opus truncation', async () => {
+  const execute = vi.fn(async () => ({ value: 2 }))
+  const compact = vi.fn(async () => ({ value: 1 }))
+  const truncated = {
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    verdict: 'failed',
+    detail: 'incomplete:billing_usage',
+    cost_micro: 369956
+  }
+  for (const rows of [
+    [{ ...truncated, detail: 'timeout:billing_unknown' }],
+    [{ ...truncated, model: 'claude-sonnet-5-5' }],
+    [truncated, truncated]
+  ])
+    expect(
+      await recoverCloneAgent(
+        db(rows),
+        job,
+        agent,
+        'test',
+        'anthropic',
+        execute,
+        compact
+      )
+    ).toBeNull()
+  expect(
+    await recoverCloneAgent(
+      db([truncated]),
+      job,
+      agent,
+      'test',
+      'anthropic',
+      execute,
+      compact
+    )
+  ).toEqual({ value: 1 })
+  expect(compact).toHaveBeenCalledOnce()
+  expect(execute).not.toHaveBeenCalled()
+})
