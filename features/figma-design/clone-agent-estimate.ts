@@ -13,14 +13,15 @@ export async function estimateCloneAgent<I, O>(
   input: I,
   context: Omit<Parameters<typeof runAgent>[2], 'ai' | 'log'>,
   provider: CloneDesignProvider | 'openai' = 'gemini',
-  claudePreparation?: true
+  claudePreparation?: true,
+  transport?: (request: Parameters<AiCall>[0]) => Parameters<AiCall>[0]
 ) {
   let call: Parameters<AiCall>[0] | undefined, estimateMicro: number | undefined
   await runAgent(definition, input, {
     ...context,
     ai: async (c) => {
-      call = c
-      return runAi(c, {
+      call = transport ? transport(c) : c
+      return runAi(call, {
         ledger: {
           reserve: async (reservation) => {
             estimateMicro = reservation.estimateMicro
@@ -56,8 +57,11 @@ export async function estimateCloneAgent<I, O>(
     model: setup.model,
     promptBytes:
       Buffer.byteLength(call.request.system) +
-      Buffer.byteLength(call.request.user),
-    images: call.request.images?.length ?? 0,
+      Buffer.byteLength(call.request.user) +
+      Buffer.byteLength(call.request.claudeSharedContext?.text ?? ''),
+    images:
+      (call.request.images?.length ?? 0) +
+      (call.request.claudeSharedContext?.images.length ?? 0),
     estimateMicro
   }
 }

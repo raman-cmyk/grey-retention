@@ -172,7 +172,50 @@ it('prices mapping preparation at Sonnet rates and reserves no up-front thinking
   ).toMatchObject({
     ok: true,
     model: 'claude-sonnet-5-5',
-    costMicro: 2030,
+    costMicro: 2020,
     settled: true
+  })
+})
+
+it('reserves for a cache miss and settles Claude cache writes at the measured rate', async () => {
+  const budget = ledger()
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+    const body = JSON.parse(String(init?.body))
+    expect(body.messages[0].content).toMatchObject([
+      { type: 'text', text: 'Stable catalog' },
+      { type: 'image', cache_control: { type: 'ephemeral', ttl: '5m' } },
+      { type: 'text', text: input.request.user },
+      { type: 'image' }
+    ])
+    expect(budget.reserve.mock.calls[0][0].estimateMicro).toBeGreaterThan(2_000)
+    return Response.json({
+      ...(await response().json()),
+      model: 'claude-sonnet-5-5',
+      usage: {
+        input_tokens: 80,
+        output_tokens: 10,
+        cache_creation_input_tokens: 800,
+        cache_read_input_tokens: 20
+      }
+    })
+  })
+  const result = await runAi(
+    {
+      ...input,
+      request: {
+        ...input.request,
+        claudeSharedContext: {
+          text: 'Stable catalog',
+          images: input.request.images
+        }
+      }
+    },
+    { ledger: budget, env, fetch, claudePreparation: true }
+  )
+  expect(result).toMatchObject({
+    ok: true,
+    costMicro: 2262,
+    inputTokens: 900,
+    accounting: { cachedInputTokens: 20, cacheWriteInputTokens: 800 }
   })
 })

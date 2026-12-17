@@ -61,6 +61,8 @@ export interface AiProviderRequest {
    * JPEG, PNG and WebP; the adapter sends them after the task text.
    */
   images?: AiImage[]
+  /** Stable Anthropic-only reference context, before the per-section task. */
+  claudeSharedContext?: { text: string; images: AiImage[] }
 }
 
 export interface AiProviderResponse {
@@ -69,6 +71,7 @@ export interface AiProviderResponse {
   outputTokens: number
   latencyMs: number
   cachedInputTokens?: number
+  cacheWriteInputTokens?: number
   providerResponseId?: string
   model?: string
 }
@@ -104,6 +107,7 @@ export class AiProviderError extends Error {
         inputTokens: number
         outputTokens: number
         cachedInputTokens?: number
+        cacheWriteInputTokens?: number
       }
       retryAfterSeconds?: number
       /** Redacted diagnostic: status/code only, never prompt or output text. */

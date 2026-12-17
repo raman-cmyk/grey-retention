@@ -19,7 +19,11 @@ import { z } from 'zod'
 import sharp from 'sharp'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
-import { runAgent, type AgentDefinition } from '@/features/agents/runtime'
+import {
+  runAgent,
+  type AgentDefinition,
+  type AiCall
+} from '@/features/agents/runtime'
 import {
   SupabaseMemoryStore,
   SupabaseRunLog
@@ -198,6 +202,30 @@ export async function runClonePlanning(
         // section crop. The full-length image is repeated in every prior call.
         { ...data, images: data.images.slice(1) }
       : data
+  const mapTransport: (call: Parameters<AiCall>[0]) => Parameters<AiCall>[0] = (
+    call
+  ) => {
+    const { ANALYSIS, LOCKED_ASSIGNMENTS, PREVIOUS, FAILED_GATES, ...stable } =
+      JSON.parse(call.request.user)
+    const [section, ...assetSheets] = call.request.images ?? []
+    return {
+      ...call,
+      request: {
+        ...call.request,
+        user: JSON.stringify({
+          ANALYSIS,
+          LOCKED_ASSIGNMENTS,
+          PREVIOUS,
+          FAILED_GATES
+        }),
+        images: section ? [section] : [],
+        claudeSharedContext: {
+          text: JSON.stringify({ workspace: job.tenant_id, ...stable }),
+          images: assetSheets
+        }
+      }
+    }
+  }
   const ask = async <T>(
     key: string,
     definition: AgentDefinition<ClonePlanInput, T>,
@@ -234,7 +262,8 @@ export async function runClonePlanning(
         memory
       },
       provider,
-      preparation
+      preparation,
+      preparation && isMapping ? mapTransport : undefined
     )
     await ensureCloneDesignBudget(db, job, ceiling.estimateMicro)
     const callKey = (stage: string) => 'clone:' + job.id + ':' + stage
@@ -253,7 +282,7 @@ export async function runClonePlanning(
         ai: (call) =>
           runAi(
             {
-              ...call,
+              ...(preparation && isMapping ? mapTransport(call) : call),
               budgetGroup: { kind: 'reference-email', id: job.consumer_id }
             },
             {
@@ -575,7 +604,8 @@ export async function runClonePlanning(
             memory
           },
           provider,
-          provider === 'anthropic' ? true : undefined
+          provider === 'anthropic' ? true : undefined,
+          provider === 'anthropic' ? mapTransport : undefined
         ),
         budget = await readCloneDesignBudget(db, job)
       return {

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { readBounded, retryAfterSeconds, safeToken } from './bounded-read'
 import {
   AiProviderError,
+  type AiImage,
   type AiProvider,
   type AiProviderRequest,
   type AiProviderResponse
@@ -13,8 +14,8 @@ export const claudePreparationModel = 'claude-sonnet-5-5'
 export const claudeModels = [claudeDesignModel, claudePreparationModel] as const
 export type ClaudeModel = (typeof claudeModels)[number]
 const prices = {
-  [claudeDesignModel]: { input: 4, output: 20 },
-  [claudePreparationModel]: { input: 2, output: 10 }
+  [claudeDesignModel]: { input: 4, output: 20, cacheRead: 0.2 },
+  [claudePreparationModel]: { input: 2, output: 10, cacheRead: 0.1 }
 }
 const api = 'https://api.anthropic.com/v1'
 const apiVersion = '2026-10-21'
@@ -28,21 +29,27 @@ export function anthropicCostMicro(
     inputTokens: number
     outputTokens: number
     cachedInputTokens?: number
+    cacheWriteInputTokens?: number
   }
 ) {
-  const cached = usage.cachedInputTokens ?? 0
+  const read = usage.cachedInputTokens ?? 0
+  const written = usage.cacheWriteInputTokens ?? 0
+  const rates = prices[model]
   return Math.ceil(
-    prices[model].input * (usage.inputTokens - cached) +
-      0.2 * cached +
-      prices[model].output * usage.outputTokens
+    rates.input * (usage.inputTokens - read - written) +
+      rates.cacheRead * read +
+      1.25 * rates.input * written +
+      rates.output * usage.outputTokens
   )
 }
 
 export function anthropicRequestBody(request: AiProviderRequest) {
+  const shared = request.claudeSharedContext
+  const images = [...(shared?.images ?? []), ...(request.images ?? [])]
   if (
     !claudeModels.some((model) => model === request.model) ||
     (request.responseKind === 'json' && !request.schema) ||
-    request.images?.some(({ mediaType }) => mediaType === 'application/pdf')
+    images.some(({ mediaType }) => mediaType === 'application/pdf')
   )
     throw new AiProviderError('rejected_request', 'none')
 
@@ -52,6 +59,19 @@ export function anthropicRequestBody(request: AiProviderRequest) {
     request.schema && request.responseKind === 'json'
       ? `${request.system}\n\nReturn one JSON value matching this schema with no surrounding text:\n${JSON.stringify(request.schema.definition)}`
       : request.system
+  const imageBlock = ({ mediaType, base64 }: AiImage) => ({
+    type: 'image',
+    source: { type: 'base64', media_type: mediaType, data: base64 }
+  })
+  const sharedBlocks = shared
+    ? [{ type: 'text', text: shared.text }, ...shared.images.map(imageBlock)]
+    : []
+  // Cache ends before the current section and its previously locked assignments.
+  const prefix = sharedBlocks.map((block, i) =>
+    i === sharedBlocks.length - 1
+      ? { ...block, cache_control: { type: 'ephemeral', ttl: '5m' } }
+      : block
+  )
   const body = JSON.stringify({
     model: request.model,
     system,
@@ -70,14 +90,12 @@ export function anthropicRequestBody(request: AiProviderRequest) {
       {
         role: 'user',
         content: [
+          ...prefix,
           {
             type: 'text',
             text: request.user || 'Follow the design instructions.'
           },
-          ...(request.images ?? []).map(({ mediaType, base64 }) => ({
-            type: 'image',
-            source: { type: 'base64', media_type: mediaType, data: base64 }
-          }))
+          ...(request.images ?? []).map(imageBlock)
         ]
       }
     ]
@@ -95,17 +113,25 @@ export function anthropicEstimateMicro(
 ) {
   // A byte per text token, a full high-resolution allowance per image, and
   // protocol headroom. max_tokens includes any reasoning and answer alike.
+  const shared = request.claudeSharedContext
   const textBytes = Buffer.byteLength(
-    anthropicRequestBody({ ...request, images: [] })
+    anthropicRequestBody({
+      ...request,
+      images: [],
+      claudeSharedContext: shared ? { ...shared, images: [] } : undefined
+    })
   )
-  const inputTokens = textBytes + (request.images?.length ?? 0) * 4_784 + 1_024
+  const imageCount =
+    (request.images?.length ?? 0) + (shared?.images.length ?? 0)
+  const inputTokens = textBytes + imageCount * 4_784 + 1_024
   if (inputTokens + request.maxOutputTokens > 1_000_000)
     throw new AiProviderError('rejected_request', 'none', {
       diagnostic: 'context_limit'
     })
   return anthropicCostMicro(model, {
     inputTokens,
-    outputTokens: request.maxOutputTokens
+    outputTokens: request.maxOutputTokens,
+    ...(shared ? { cacheWriteInputTokens: inputTokens } : {})
   })
 }
 
@@ -119,6 +145,9 @@ const message = z.object({
     input_tokens: tokens,
     output_tokens: tokens,
     cache_creation_input_tokens: tokens.nullish(),
+    cache_creation: z
+      .object({ ephemeral_1h_input_tokens: tokens.nullish() })
+      .nullish(),
     cache_read_input_tokens: tokens.nullish()
   })
 })
@@ -172,17 +201,21 @@ export class AnthropicMessagesProvider implements AiProvider {
     if (!parsed.success || parsed.data.model !== request.model)
       throw new AiProviderError('invalid_output', 'unknown')
     const answer = parsed.data
-    // No cache creation is requested. Unexpected cache writes have a
-    // different price schedule, so retain the reservation for reconciliation.
-    if (answer.usage.cache_creation_input_tokens)
+    const cacheWriteInputTokens = answer.usage.cache_creation_input_tokens ?? 0
+    if (
+      (cacheWriteInputTokens && !request.claudeSharedContext) ||
+      answer.usage.cache_creation?.ephemeral_1h_input_tokens
+    )
       throw new AiProviderError('unavailable', 'unknown', {
         diagnostic: 'unexpected_cache_write'
       })
     const cachedInputTokens = answer.usage.cache_read_input_tokens ?? 0
     const usage = {
-      inputTokens: answer.usage.input_tokens + cachedInputTokens,
+      inputTokens:
+        answer.usage.input_tokens + cachedInputTokens + cacheWriteInputTokens,
       outputTokens: answer.usage.output_tokens,
-      cachedInputTokens
+      cachedInputTokens,
+      ...(cacheWriteInputTokens ? { cacheWriteInputTokens } : {})
     }
     if (answer.stop_reason === 'refusal')
       throw new AiProviderError('refused', 'usage', { usage })

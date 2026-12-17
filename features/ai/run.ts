@@ -188,7 +188,10 @@ export async function runAi(
     purpose: input.purpose,
     budgetGroup: input.budgetGroup,
     maxOutputTokens: input.request.maxOutputTokens,
-    images: input.request.images
+    images: [
+      ...(input.request.claudeSharedContext?.images ?? []),
+      ...(input.request.images ?? [])
+    ]
   })
   if (!valid.success) return { ok: false, code: 'rejected_request' }
   const deadline = z
@@ -347,6 +350,9 @@ export async function runAi(
           outputTokens: usage.outputTokens,
           ...(usage.cachedInputTokens !== undefined
             ? { cachedInputTokens: usage.cachedInputTokens }
+            : {}),
+          ...(usage.cacheWriteInputTokens !== undefined
+            ? { cacheWriteInputTokens: usage.cacheWriteInputTokens }
             : {})
         }
       : {}),
@@ -433,6 +439,7 @@ type Usage = {
   inputTokens: number
   outputTokens: number
   cachedInputTokens?: number
+  cacheWriteInputTokens?: number
 }
 
 /**
@@ -469,7 +476,7 @@ function liveProvider(
           fetch: fetchImpl
         }),
       cost: (usage) => anthropicCostMicro(setup.model, usage),
-      priceVersion: 'anthropic-' + setup.model + '-standard-v1'
+      priceVersion: 'anthropic-' + setup.model + '-standard-v2'
     }
   }
   if (setup.provider === 'openai') {
