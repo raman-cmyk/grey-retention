@@ -62,5 +62,7 @@ export const replicaCheckpointSchema = z.object({
   /** DES-V2-001: the plan and the sections built so far. */
   designer: designerProgressSchema.nullable().optional(),
   /** DES-V2-001: Designer v2 was refused; this build uses one call. */
-  designerOff: z.boolean().optional()
+  designerOff: z.boolean().optional(),
+  engine: z.literal('claude_html').optional(),
+  claudeStarted: z.boolean().optional()
 })

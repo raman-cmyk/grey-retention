@@ -361,9 +361,10 @@ export function checkCandidate(
   p: ReplicaProgress
 ): BuiltReplica {
   const { reference, designStore, offers, at, storeDigest } = prep
+  const fidelity = sectionFidelityIssues(output, reference)
   const findings = [
     ...replicaIssues(output, reference, designStore, offers, at),
-    ...sectionFidelityIssues(output, reference)
+    ...(p.engine === 'claude_html' ? [] : fidelity)
   ]
   const artifactFindings: string[] = []
   if (!replicaOutputSchema.safeParse(output).success)
@@ -412,6 +413,7 @@ export function checkCandidate(
   }
   const limitations = [
     ...output.limitations,
+    ...(p.engine === 'claude_html' ? fidelity.slice(0, 2) : []),
     'Rendered geometry checks do not score aesthetics or pixel similarity. Review the desktop and phone previews before export.'
   ]
   if (p.request.source === 'attachment' && !reference.html)

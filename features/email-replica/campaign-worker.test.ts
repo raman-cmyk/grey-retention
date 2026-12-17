@@ -11,9 +11,13 @@ const m = vi.hoisted(() => ({
   replicate: vi.fn(),
   capture: vi.fn(),
   preflight: vi.fn(),
-  ai: vi.fn()
+  ai: vi.fn(),
+  cloneRuntime: vi.fn()
 }))
 vi.mock('@/features/ai/run', () => ({ runAi: m.ai }))
+vi.mock('@/features/figma-design/clone-stage-store', () => ({
+  readCloneRuntime: m.cloneRuntime
+}))
 vi.mock('./source', () => ({ readReplicaSource: m.source }))
 vi.mock('./run', () => ({ runCampaignReplica: m.replicate }))
 vi.mock('@/features/campaign-workspace/reference-layout', () => ({
@@ -128,6 +132,7 @@ function setup(
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  m.cloneRuntime.mockResolvedValue(null)
   m.original.mockResolvedValue({ html: '<p>Reference</p>' })
   m.source.mockResolvedValue({
     html: '<p>Full reference</p>',
@@ -162,6 +167,68 @@ describe('durable campaign design and schedule worker', () => {
       source_path: `${tenant}/${id}/reference.jpg`
     })
     expect(m.replicate).not.toHaveBeenCalled()
+  })
+  it('pins HTML on capture for an opted-in workspace and bypasses Figma', async () => {
+    const s = setup('capturing')
+    m.cloneRuntime.mockResolvedValue({ referenceOutput: 'claude_html' })
+    const nativeDesign = vi.fn()
+    await runReferenceCampaign(s.db, id, { nativeDesign })
+    expect(nativeDesign).not.toHaveBeenCalled()
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'generating',
+      checkpoint: { replica: { engine: 'claude_html' } }
+    })
+  })
+  it('dispatches Claude once and retains a failed candidate without entering repair', async () => {
+    const replica = { request, engine: 'claude_html', digest: 'digest' }
+    const s = setup('generating', { replica })
+    const design = vi.fn()
+    m.replicate.mockImplementationOnce(async (_db, input, context) => {
+      expect(s.saves().at(-1)).toMatchObject({
+        checkpoint: { replica: { claudeStarted: true, inFlight: true } }
+      })
+      await context.ai({ request: {} })
+      return {
+        kind: 'repair',
+        progress: {
+          ...input.progress,
+          inFlight: false,
+          issues: ['Use an approved image.']
+        }
+      }
+    })
+    await runReferenceCampaign(s.db, id, { design })
+    expect(design).not.toHaveBeenCalled()
+    expect(m.ai).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        env: expect.objectContaining({ AI_V2_PROVIDER: 'anthropic' })
+      })
+    )
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'failed',
+      error: expect.stringContaining('Use an approved image.')
+    })
+    const retried = setup('generating', {
+      replica: { ...replica, claudeStarted: true }
+    })
+    await runReferenceCampaign(retried.db, id, { design })
+    expect(m.ai).toHaveBeenCalledTimes(1)
+    expect(retried.saves().at(-1)).toMatchObject({ state: 'failed' })
+  })
+  it('renders Claude HTML in both sizes without a paid inspection', async () => {
+    const s = setup('rendering', {
+      replica: { request, engine: 'claude_html' }
+    })
+    const inspect = vi.fn()
+    await runReferenceCampaign(s.db, id, { capture: m.capture, inspect })
+    expect(inspect).not.toHaveBeenCalled()
+    expect(m.capture).toHaveBeenCalledTimes(2)
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'ready',
+      image_path: `${tenant}/${id}/design.jpg`,
+      phone_path: `${tenant}/${id}/phone.jpg`
+    })
   })
   it('does not replay a generation whose outcome is unknown', async () => {
     const s = setup('generating', {
