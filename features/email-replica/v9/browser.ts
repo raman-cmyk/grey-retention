@@ -1,6 +1,7 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import type { Browser } from 'playwright-core'
+import type { ImageFetcher } from '@/lib/providers/image-fetch'
 import { captureDocument } from '../capture'
 import { measureRenderedLayout } from '../rendered-fidelity'
 import type { CanvasBox, RenderedNode } from './geometry'
@@ -183,10 +184,13 @@ export async function captureV9Html(
     height?: number
     transparent?: boolean
     markedOnly?: boolean
+    imageFetcher?: ImageFetcher
     launch?: () => Promise<Browser>
   } = {}
 ) {
-  const safe = await captureDocument(html, undefined, { highDensity: true })
+  const safe = await captureDocument(html, options.imageFetcher, {
+    highDensity: true
+  })
   const browser = await (options.launch ?? openBrowser)()
   try {
     const context = await browser.newContext({

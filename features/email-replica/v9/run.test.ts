@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { InMemoryRunLog } from '@/features/agents/runtime'
+import { captureDocument } from '../capture'
 import {
   runV9Design,
   type V9Backend,
@@ -24,6 +25,7 @@ import { v9ProofImages } from './proof-images'
 import { captureV9Image, cutV9Section } from './raster'
 import {
   measuredV9Typography,
+  prepareV9Redraw,
   referenceV9FontFaces,
   v9RedrawHtml
 } from './redraw'
@@ -442,6 +444,45 @@ describe('GROS v9 prompt sequence', () => {
         ([call]) => call.promptKey === 'reference-v9-proof'
       )
     ).toHaveLength(2)
+  })
+
+  it('passes large verified redraw crops through the bounded image loader instead of the markup', async () => {
+    const sectionWithImage = {
+      ...section,
+      nodes: [{ ...section.nodes[0]!, slot_id: 'hero' }]
+    }
+    const png = Buffer.concat([
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      Buffer.alloc(2_100_000)
+    ])
+    const result = prepareV9Redraw(sectionWithImage, new Map([['hero', png]]))
+    expect(result.html.length).toBeLessThan(1000)
+    const ready = await captureDocument(result.html, result.imageFetcher, {
+      highDensity: true
+    })
+    expect(ready.includes('src="data:image/png;base64,')).toBe(true)
+    expect(ready.includes('v9-redraw.invalid')).toBe(false)
+    const url = result.html.match(
+      /https:\/\/v9-redraw\.invalid\/[a-f0-9]+\.png/
+    )?.[0]
+    expect(url).toBeTruthy()
+    const fetched = await result.imageFetcher.fetch(url!, {
+      maxBytes: 3_000_000,
+      timeoutMs: 1000
+    })
+    expect(fetched.ok && fetched.bytes === png).toBe(true)
+    await expect(
+      result.imageFetcher.fetch(url!, {
+        maxBytes: 1_000_000,
+        timeoutMs: 1000
+      })
+    ).resolves.toEqual({ ok: false, failure: 'too_large' })
+    await expect(
+      result.imageFetcher.fetch('https://unowned.example/photo.png', {
+        maxBytes: 3_000_000,
+        timeoutMs: 1000
+      })
+    ).resolves.toEqual({ ok: false, failure: 'blocked' })
   })
 
   it('uses measured fallback fonts for matching text and keeps the mapped box', () => {

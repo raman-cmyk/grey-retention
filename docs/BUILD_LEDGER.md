@@ -7,6 +7,7 @@ Active continuation: GROS-CLONE-RUNTIME (Codex, in progress). Owner explicitly r
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | GROS-REF-V9            | Codex | in progress | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
+| GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
 | GROS-V9-PROOF-TYPE     | Codex | review      | Use measured reference typography in the v9 redraw and preserve already billed proof receipts.                                    |
 | GROS-V9-SONNET         | Codex | review      | Keep the staged HTML engine and reduce the cost of mapping, building and reviewing new v9 drafts.                                 |
@@ -6883,3 +6884,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - New Sonnet v9 runs can continue with a structurally valid map after a stalled pixel comparison. Each flagged section is recorded and its map is excluded from the proven cache. Reference fidelity still gates draft readiness.
 - The worker keeps the exact catalog-photo, current catalog, compiler and product-audit checks. A product-clean render with unresolved reference fidelity is stored only as a phone preview. The saved state has no delivery draft or download and does not offer an identical generation retry.
 - Covered with a redraw-stall preview regression and the existing product, receipt and campaign checks. The authorized price-free Cocokind test retained its initial four settled calls and original allowance across the follow-up.
+
+### 2026-12-18 — GROS-V9-REDRAW-ASSETS — Keep local redraw resources outside the markup limit
+
+- The live Sonnet run progressed past the first section but embedded enough section two PNG bytes to exceed the HTML capture limit. Redraws now hand the existing bounded image loader verified local PNGs under digest-keyed URLs.
+- The loader cannot request other assets or make network requests. Existing per-image and aggregate image limits, raster type checking, browser network isolation and the original HTML limit apply.
+- The regression verifies a large asset stays outside the source markup, the local loader returns the original bytes, and oversize or unknown images are rejected.
