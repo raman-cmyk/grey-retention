@@ -158,6 +158,8 @@ export async function runV9Campaign(
       )
       return
     }
+    const active = await readCloneRuntime(db, row.tenant_id)
+    await checkCatalog(db, row, prep, active?.referenceV9)
     const artifact = backend.artifact()
     if (!artifact || Buffer.byteLength(JSON.stringify(artifact.draft)) > 58000)
       throw new Error(
@@ -171,21 +173,28 @@ export async function runV9Campaign(
       'image/jpeg'
     )
     if (!result.passed) {
+      const sections = result.unprovenSections ?? []
+      if (sections.length)
+        Object.assign(cp, {
+          v9: { completed: count + storage.completed, layoutPreview: true }
+        })
       await save(
         {
           state: 'failed',
+          draft: null,
           phone_path: image,
           image_path: null,
-          progress: 'V9 review stopped with a saved preview',
-          error:
-            'The review stopped improving. The phone preview and review are saved for inspection.'
+          progress: sections.length
+            ? 'Phone preview ready for review'
+            : 'V9 review stopped with a saved preview',
+          error: sections.length
+            ? `The phone preview is ready. The reference redraw still differs in ${sections.length === 1 ? 'section' : 'sections'} ${sections.join(', ')}. A closer match is required before export.`
+            : 'The review stopped improving. The phone preview and review are saved for inspection.'
         },
         true
       )
       return
     }
-    const active = await readCloneRuntime(db, row.tenant_id)
-    await checkCatalog(db, row, prep, active?.referenceV9)
     Object.assign(cp, {
       v9: {
         completed: count + storage.completed,

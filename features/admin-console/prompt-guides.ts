@@ -29,7 +29,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'For each section from the master map.',
     ['Reference package', 'Earlier work and the stage task'],
     'Node geometry, background layers, rows, image slots, vectors and unresolved details.',
-    'Sonnet receives the master map, section crop and focused measurements. New v9 runs prove each section before starting the next.',
+    'Sonnet receives the master map, section crop and focused measurements. A stalled redraw can carry a layout warning into a review-only preview. Full readiness still requires a proven map.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),

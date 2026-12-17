@@ -261,7 +261,7 @@ async function runPrompt<O>(
   )
 }
 
-function checkedMap(proven: V9ProvenMap, ref: V9Reference) {
+function checkedMap(proven: V9ProvenMap, ref: V9Reference, reviewOnly = false) {
   mapAnswer.parse(proven.map)
   if (
     proven.map.canvas_width_px !== ref.canvas_width_px ||
@@ -274,7 +274,7 @@ function checkedMap(proven: V9ProvenMap, ref: V9Reference) {
     const expected = proven.map.sections[index]!
     sectionAnswer.parse(section)
     verifySection(section, expected, ref)
-    if (section.unresolved.length)
+    if (!reviewOnly && section.unresolved.length)
       throw new Error(
         `Section ${section.ordinal} still has unresolved reference elements.`
       )
@@ -333,6 +333,7 @@ export async function runV9Design(
   rendered: V9BuildEvidence
   review: V9Review
   passed: boolean
+  unprovenSections?: number[]
 }> {
   checkV9Inputs(reference, brand, task)
   const bounded = ctx.referenceEvidence !== 'legacy'
@@ -429,6 +430,7 @@ export async function runV9Design(
   const preBuildMicro = baseBuildMicro + baseReviewMicro
   const cacheKey = `${guarded ? ctx.executionPolicy + ':' : ''}${bounded ? 'bounded:' : ''}${v9MapAgent.version}:${reference.digest}:${reference.canvas_width_px}:${reference.capture_scale}`
   const saved = await backend.readProvenMap(cacheKey)
+  const unprovenSections: number[] = []
   let proven: V9ProvenMap
   if (saved) proven = checkedMap(saved, reference)
   else {
@@ -466,6 +468,13 @@ export async function runV9Design(
       let section = first
       let highestSimilarity = -1
       let measuredTypography = false
+      let closestResolved: V9Section | undefined
+      let closestResolvedScore = -1
+      const previewOnly = (message: string) => {
+        if (!sonnet) throw new Error(message)
+        unprovenSections.push(ordinal)
+        return closestResolved ?? section
+      }
       const changes: object[] = []
       for (let round = 1; ; round++) {
         let check = await backend.prove(section, measuredTypography)
@@ -481,8 +490,18 @@ export async function runV9Design(
         const score = check.similarity
         if (!Number.isFinite(score) || score < 0 || score > 100)
           throw new Error(`Section ${ordinal} has an invalid proof score.`)
+        if (!section.unresolved.length && score > closestResolvedScore) {
+          closestResolved = section
+          closestResolvedScore = score
+        }
         if (score <= highestSimilarity)
-          throw new Error(`Section ${ordinal}'s map proof stopped improving.`)
+          return previewOnly(
+            `Section ${ordinal}'s map proof stopped improving.`
+          )
+        if (sonnet && round > 2 && !check.matches)
+          return previewOnly(
+            `Section ${ordinal}'s redraw still differs from the reference.`
+          )
         highestSimilarity = score
         const proof = await runPrompt(
           v9ProofAgent,
@@ -509,9 +528,13 @@ export async function runV9Design(
           check.matches &&
           JSON.stringify(proof.section_map) === JSON.stringify(section)
         )
-          return section
+          return section.unresolved.length
+            ? previewOnly(
+                `Section ${ordinal} still has unresolved reference elements.`
+              )
+            : section
         if (JSON.stringify(proof.section_map) === JSON.stringify(section))
-          throw new Error(
+          return previewOnly(
             `Section ${ordinal}'s redraw has differences and no map correction.`
           )
         changes.push({
@@ -534,8 +557,12 @@ export async function runV9Design(
       })
       for (const plan of plans) verified.push(await prove(plan))
     }
-    proven = checkedMap({ map, sections: verified }, reference)
-    await backend.saveProvenMap(cacheKey, proven)
+    proven = checkedMap(
+      { map, sections: verified },
+      reference,
+      unprovenSections.length > 0
+    )
+    if (!unprovenSections.length) await backend.saveProvenMap(cacheKey, proven)
   }
 
   const slots = proven.sections.flatMap((section) =>
@@ -580,7 +607,10 @@ export async function runV9Design(
 
   checkV9SceneRequests(art)
   const generated = new Map<string, V9Asset>()
-  const limitations: string[] = []
+  const limitations = unprovenSections.map(
+    (section) =>
+      `Section ${section} has unverified reference details. Keep its measured layout for the review preview.`
+  )
   for (const request of art.images) {
     if (request.mode === 'skip_css') continue
     let asset: V9Asset | undefined
@@ -758,6 +788,14 @@ export async function runV9Design(
         (s) =>
           s.score >= 90 && s.issues.every((issue) => issue.severity === 'minor')
       )
+    if (unprovenSections.length)
+      return {
+        build,
+        rendered: checked,
+        review,
+        passed: false,
+        unprovenSections
+      }
     if (passed) return { build, rendered: checked, review, passed }
     if (best && review.overall_score <= best.review.overall_score) return best
     best = { build, rendered: checked, review, passed }
