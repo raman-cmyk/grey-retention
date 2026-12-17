@@ -131,8 +131,11 @@ export async function campaignRequest(
     body: JSON.stringify({ op, input })
   })
   if (!response.ok)
-    throw new Error(
-      'The campaign request could not finish. Your saved design is safe; try again.'
+    throw Object.assign(
+      new Error(
+        'The campaign request could not finish. Your saved design is safe.'
+      ),
+      { retryable: response.status === 429 || response.status >= 500 }
     )
   return response.json() as Promise<Reply | CopySuggestion>
 }
@@ -169,6 +172,7 @@ export function ReferenceCampaignModal({
   const draftCache = useRef<string | null>(null)
   const [data, setData] = useState<ReferenceCampaignView | null>(null)
   const [edits, setEdits] = useState<CampaignEdits>(initialEdits)
+  const [statusError, setStatusError] = useState('')
   const [error, setError] = useState(''),
     [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false),
@@ -192,8 +196,11 @@ export function ReferenceCampaignModal({
   useEffect(() => {
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    let droppedReads = 0
     const accept = (next: ReferenceCampaignView) => {
       if (cancelled) return
+      droppedReads = 0
+      setStatusError('')
       setData(next)
       if (!draftCache.current) {
         draftCache.current = `gros-reference-edits:${next.id}`
@@ -237,19 +244,28 @@ export function ReferenceCampaignModal({
       try {
         const result = await campaignRequest('read', id)
         if (cancelled) return
-        if ('error' in result) setError(result.error)
+        if ('error' in result) setStatusError(result.error)
         else accept(result.campaign)
       } catch (e) {
-        if (!cancelled)
-          setError(
-            e instanceof Error
-              ? e.message
-              : 'The design status could not be read.'
-          )
+        if (cancelled) return
+        const transient =
+          e instanceof TypeError ||
+          e instanceof SyntaxError ||
+          (e instanceof Error && 'retryable' in e && e.retryable === true)
+        const delay = transient
+          ? [2500, 5000, 10000][droppedReads++]
+          : undefined
+        setStatusError(
+          delay === undefined
+            ? 'Could not refresh the design status.'
+            : 'Connection lost. Rechecking design status…'
+        )
+        if (delay !== undefined) timer = setTimeout(() => void poll(id), delay)
       }
     }
     async function start() {
       setError('')
+      setStatusError('')
       try {
         if (campaignId) {
           await poll(campaignId)
@@ -981,9 +997,9 @@ export function ReferenceCampaignModal({
                 {notice}
               </p>
             ) : null}
-            {error || data?.error ? (
+            {error || statusError || data?.error ? (
               <div role="alert" className="reference-error">
-                <p>{error || data?.error}</p>
+                <p>{error || statusError || data?.error}</p>
                 {data?.clonePlanGates?.length ? (
                   <ul aria-label="Design gate failures">
                     {data.clonePlanGates.map((gate, index) => (
@@ -997,7 +1013,7 @@ export function ReferenceCampaignModal({
                     ))}
                   </ul>
                 ) : null}
-                {!data || active ? (
+                {!data || active || statusError ? (
                   <button
                     type="button"
                     onClick={() => setAttempt((a) => a + 1)}

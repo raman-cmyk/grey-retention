@@ -139,12 +139,32 @@ export const referenceCampaignSchema = z.object({
   lease_until: z.string().nullable()
 })
 export type ReferenceCampaign = z.infer<typeof referenceCampaignSchema>
+export function v9DesignBudgetStopped(
+  row: Pick<ReferenceCampaign, 'state' | 'checkpoint'> & {
+    error?: string | null
+  }
+) {
+  return (
+    row.state === 'failed' &&
+    row.checkpoint.referenceEngine === 'v9_html' &&
+    / stopped \(cap_reached\)\./.test(row.error ?? '')
+  )
+}
 /** Only explicit owner actions can restart an unconfirmed model attempt.
  * Provider delivery or scheduling intent always requires reconciliation. */
 export function canRetryCampaignGeneration(
-  row: Pick<ReferenceCampaign, 'state' | 'checkpoint' | 'draft' | 'source_path'>
+  row: Pick<
+    ReferenceCampaign,
+    'state' | 'checkpoint' | 'draft' | 'source_path'
+  > & {
+    error?: string | null
+  }
 ) {
-  if ('delivery' in row.checkpoint || row.checkpoint.scheduleStarted)
+  if (
+    v9DesignBudgetStopped(row) ||
+    'delivery' in row.checkpoint ||
+    row.checkpoint.scheduleStarted
+  )
     return false
   if (row.state === 'failed') return true
   return (
