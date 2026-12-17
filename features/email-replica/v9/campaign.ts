@@ -130,6 +130,7 @@ export async function runV9Campaign(
         tenant: row.tenant_id,
         design: row.id,
         revision: 1,
+        referenceEvidence: await storage.referenceEvidence(),
         backend
       })
     )

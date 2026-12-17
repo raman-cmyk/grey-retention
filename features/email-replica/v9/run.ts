@@ -36,6 +36,7 @@ import {
   checkV9SceneRequests
 } from './product-assignments'
 import { v9ProductAuditIssues } from './product-html'
+import { boundedV9ReferenceEvidence } from './reference-evidence'
 
 export type V9Reference = {
   digest: string
@@ -117,6 +118,7 @@ export type V9Context = {
   log: RunLog
   memory: MemoryStore
   backend: V9Backend
+  referenceEvidence?: 'bounded' | 'legacy'
 }
 
 async function runPrompt<O>(
@@ -269,8 +271,9 @@ export async function runV9Design(
   passed: boolean
 }> {
   checkV9Inputs(reference, brand, task)
+  const bounded = ctx.referenceEvidence !== 'legacy'
   const referencePackage = {
-    ...reference.evidence,
+    ...(bounded ? boundedV9ReferenceEvidence(reference) : reference.evidence),
     reference_type: reference.reference_type,
     canvas_width_px: reference.canvas_width_px,
     total_height_px: reference.total_height_px,
@@ -281,11 +284,24 @@ export async function runV9Design(
     promptTask: object,
     extra: AiImage[] = [],
     reusable = false,
-    focused?: object
+    focused?: { top_px?: number; bottom_px?: number }
   ): V9PromptInput => ({
     bundles: {
       reference_package: focused
-        ? { focus: focused, ...referencePackage }
+        ? {
+            ...referencePackage,
+            focus: {
+              ...focused,
+              ...(bounded &&
+              focused.top_px !== undefined &&
+              focused.bottom_px !== undefined
+                ? boundedV9ReferenceEvidence(reference, {
+                    top_px: focused.top_px,
+                    bottom_px: focused.bottom_px
+                  })
+                : {})
+            }
+          }
         : referencePackage,
       ...(!reusable ? { brand_package: brand.evidence } : {}),
       work_so_far: work,
@@ -296,7 +312,7 @@ export async function runV9Design(
     images: [...extra, ...reference.images, ...(!reusable ? brand.images : [])]
   })
   const backend = ctx.backend
-  const cacheKey = `${v9MapAgent.version}:${reference.digest}:${reference.canvas_width_px}:${reference.capture_scale}`
+  const cacheKey = `${bounded ? 'bounded:' : ''}${v9MapAgent.version}:${reference.digest}:${reference.canvas_width_px}:${reference.capture_scale}`
   const saved = await backend.readProvenMap(cacheKey)
   let proven: V9ProvenMap
   if (saved) proven = checkedMap(saved, reference)
@@ -454,7 +470,17 @@ export async function runV9Design(
             assignments,
             art
           },
-          { request, crop: asset.evidence, attempt },
+          {
+            request,
+            crop: bounded
+              ? Object.fromEntries(
+                  Object.entries(asset.evidence).filter(
+                    ([key]) => key !== 'raw'
+                  )
+                )
+              : asset.evidence,
+            attempt
+          },
           [asset.image]
         ),
         { preparation: true }

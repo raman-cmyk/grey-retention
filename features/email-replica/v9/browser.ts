@@ -6,7 +6,7 @@ import { measureRenderedLayout } from '../rendered-fidelity'
 import type { CanvasBox, RenderedNode } from './geometry'
 import type { V9Reference } from './run'
 
-type V9Element = RenderedNode & {
+export type V9Element = RenderedNode & {
   kind: string
   parent: string | null
   style: Record<string, string>

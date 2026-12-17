@@ -13,7 +13,10 @@ import type { V9Context } from './run'
  * caller must come from a workspace-authorized campaign lease. */
 export function v9GrosRuntime(
   db: SupabaseClient<Database>,
-  design: Pick<V9Context, 'tenant' | 'design' | 'revision' | 'backend'>
+  design: Pick<
+    V9Context,
+    'tenant' | 'design' | 'revision' | 'referenceEvidence' | 'backend'
+  >
 ): V9Context {
   const ledger = new SupabaseBudgetLedger(db)
   const env = { ...process.env, AI_V2_PROVIDER: 'anthropic' }
