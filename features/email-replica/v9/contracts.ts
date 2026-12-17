@@ -100,7 +100,7 @@ export const sectionAnswer = z
         box_px: dimensions,
         design: details,
         reference_shows: text,
-        needs: details
+        needs: z.looseObject({ packshot: z.boolean() })
       })
     ),
     vectors: z.array(
@@ -316,7 +316,21 @@ export const reviewAnswer = z.strictObject({
       instruction: text
     })
   ),
-  content_flags: z.array(z.json())
+  content_flags: z.array(z.json()),
+  product_audit: z.array(
+    z.strictObject({
+      surface: text,
+      problems: z.array(text),
+      claims: z.array(
+        z.strictObject({
+          product_id: id,
+          quote: text,
+          source: z.enum(['name', 'price', 'label']),
+          evidence: text
+        })
+      )
+    })
+  )
 })
 
 export type V9Map = z.infer<typeof mapAnswer>

@@ -5,7 +5,7 @@ import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { checkCopy } from '@/features/copy-qa/check'
 import { hardProblems } from '@/features/email-build/hard-checks'
 import { emailLinks } from '@/features/release-qa/checks'
-import { imageRefs } from '@/features/inbox/images'
+import { imageRefs, maxImages } from '@/features/inbox/images'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import type { CampaignDb } from '../campaign-store'
 import type { ReferenceCampaign } from '../campaign-contract'
@@ -21,12 +21,19 @@ import { cutV9Section } from './raster'
 import { redrawV9Section } from './redraw'
 import {
   v9ImageBytes,
+  verifiedV9ProductPhoto,
   visionImage,
   type V9PreparedCampaign
 } from './campaign-input'
 import { V9CampaignStorage } from './campaign-storage'
 import type { V9Backend, V9ProvenMap } from './run'
 import type { V9Section } from './contracts'
+import { checkV9SceneRequests } from './product-assignments'
+import {
+  v9BakeHasText,
+  v9ProductHtmlIssues,
+  type V9Packshot
+} from './product-html'
 
 const jsonHash = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -148,7 +155,7 @@ export function createV9CampaignBackend(
       { image: { base64: string }; evidence: object }
     >
   ): Promise<AssetMap> => {
-    const key = `assets/${jsonHash([proven, decisions, [...generated].map(([id, a]) => [id, a.image.base64])])}.json`
+    const key = `assets/${jsonHash([input.productProofVersion, input.brand.evidence.products, proven, decisions, [...generated].map(([id, a]) => [id, a.image.base64])])}.json`
     const saved = await storage.read<AssetMap>(key)
     if (saved) return saved
     const result: AssetMap = { slots: {}, vectors: {} }
@@ -161,28 +168,33 @@ export function createV9CampaignBackend(
         const decision = decisions.find(
           (item) => item.slot_id === slot.slot_id
         )!
-        if (decision.decision === 'css') continue
+        if (
+          decision.decision === 'css' ||
+          (decision.decision === 'rethink' &&
+            !decision.photo_id &&
+            !decision.alternatives.length)
+        )
+          continue
         const generatedAsset = generated.get(slot.slot_id)
         let png: Buffer
-        if (generatedAsset)
+        const product = decision.product_id
+          ? products.get(decision.product_id)
+          : undefined
+        if (product) {
+          png = await prepareOwnedPhoto(await verifiedV9ProductPhoto(product), {
+            box: slot.box_px
+          })
+        } else if (generatedAsset) {
           png = Buffer.from(generatedAsset.image.base64, 'base64')
-        else {
+        } else {
           const candidates = [
             decision.photo_id,
             ...decision.alternatives.map((alt) => alt.photo_id)
           ]
           const photo = candidates
             .map((id) => id && photos.get(id))
-            .find(
-              (p) =>
-                p &&
-                (!decision.product_id || p.product_id === decision.product_id)
-            )
-          const product = decision.product_id
-            ? products.get(decision.product_id)
-            : undefined
-          const url = photo ? photo.url : product?.photos[0]
-          if (!url)
+            .find((candidate) => !!candidate)
+          if (!photo)
             throw new Error(
               `No verified brand photo is available for slot ${slot.slot_id}.`
             )
@@ -190,19 +202,19 @@ export function createV9CampaignBackend(
             typeof slot.design.mask_svg_path === 'string'
               ? slot.design.mask_svg_path
               : null
-          png = await prepareOwnedPhoto(await v9ImageBytes(url), {
+          png = await prepareOwnedPhoto(await v9ImageBytes(photo.url), {
             box: slot.box_px,
-            crop: photo && photo.crop === 'any' ? decision.crop : null,
-            ...(path && photo && photo.crop === 'any'
+            crop: photo.crop === 'any' ? decision.crop : null,
+            ...(path && photo.crop === 'any'
               ? { mask: { kind: 'path', d: path } }
               : {})
           })
         }
         result.slots[slot.slot_id] = {
           url: await publish(png),
-          width: slot.box_px.w,
-          height: slot.box_px.h,
-          ...(decision.product_id ? { product: decision.product_id } : {})
+          width: Math.max(1, Math.round(slot.box_px.w)),
+          height: Math.max(1, Math.round(slot.box_px.h)),
+          ...(product ? { product: product.id } : {})
         }
       }
     }
@@ -285,36 +297,21 @@ export function createV9CampaignBackend(
       return result
     },
     generate: async (request, previous, edit) => {
+      checkV9SceneRequests({ images: [request] })
       const prior = previous?.evidence as
         { attempt?: number; raw?: NanoBananaImage } | undefined
       const attempt = (prior?.attempt ?? 0) + 1
       const stage = `${row.id}:1:3B-${request.slot_id}-${attempt}:1`
-      const owned = new Map<string, NanoBananaImage>()
-      for (const id of request.reference_photo_ids) {
-        const photo = photos.get(id)
-        if (
-          !photo ||
-          typeof photo.product_id !== 'string' ||
-          !products.has(photo.product_id)
-        )
-          throw new Error(
-            'A generated scene requested imagery outside the selected brand products.'
-          )
-        owned.set(
-          id,
-          (await visionImage(await v9ImageBytes(photo.url))) as NanoBananaImage
-        )
-      }
       const receipt = await storage.begin(
         stage,
-        jsonHash([request, [...owned], prior?.raw, edit]),
+        jsonHash([request, prior?.raw, edit]),
         {
           bundles: {
             reference_package: {},
             work_so_far: {},
             task: { request, edit }
           },
-          images: [...(prior?.raw ? [prior.raw] : []), ...owned.values()]
+          images: prior?.raw ? [prior.raw] : []
         }
       )
       if (receipt.state === 'complete')
@@ -330,8 +327,13 @@ export function createV9CampaignBackend(
           tenant: row.tenant_id,
           group,
           operationId: stage,
-          art: request,
-          owned,
+          art: {
+            ...request,
+            prompt:
+              request.prompt +
+              '\nKeep the scene entirely free of products, product packaging, lettering and logos.'
+          },
+          owned: new Map(),
           previous: prior?.raw,
           edit
         },
@@ -363,7 +365,7 @@ export function createV9CampaignBackend(
       return storedMap
     },
     render: async (build, proven, inventory) => {
-      const key = `renders/${jsonHash([build, inventory])}.json`
+      const key = `renders/${jsonHash([input.productProofVersion, build, inventory])}.json`
       const saved = await storage.read<Artifact>(key)
       if (saved) {
         artifact = saved
@@ -373,21 +375,55 @@ export function createV9CampaignBackend(
       const assetUrls = new Set([
         ...Object.values(map.slots).map((s) => s.url),
         ...Object.values(map.vectors),
-        ...input.brand.evidence.photos.map((p) => p.url),
         input.brand.evidence.logos.light_background,
         input.brand.evidence.logos.dark_background
       ])
+      const packshots: V9Packshot[] = proven.sections.flatMap((section) =>
+        section.image_slots.flatMap((slot) => {
+          const asset = map.slots[slot.slot_id]
+          if (!slot.needs.packshot) return []
+          const product = asset?.product && products.get(asset.product)
+          if (!product)
+            throw new Error(
+              `Slot ${slot.slot_id} has no verified product image.`
+            )
+          return [
+            { ...asset, node: slot.node_id, section: section.ordinal, product }
+          ]
+        })
+      )
+      const decorativeUrls = new Set(
+        [...assetUrls].filter(
+          (url) => !packshots.some((packshot) => packshot.url === url)
+        )
+      )
       const bakes = new Map<string, string>()
       for (const bake of build.bakes) {
-        if (imageRefs(bake.html).some((pic) => !assetUrls.has(pic.target)))
+        const refs = imageRefs(bake.html)
+        if (
+          v9BakeHasText(bake.html) ||
+          refs.length === maxImages ||
+          refs.some((pic) => !decorativeUrls.has(pic.target))
+        )
           throw new Error(
-            'A v9 bake uses an image outside the owned asset map.'
+            'Raster effects may only contain approved decoration. Keep product photos, copy and prices in live HTML.'
           )
         const photo = await captureV9Html(bake.html, {
           width: bake.width_px,
           height: bake.height_px,
           transparent: bake.transparent
         })
+        if (
+          photo.elements.some((element) =>
+            Object.values(element.pseudo).some(
+              (pseudo) =>
+                pseudo?.content && !['""', "''"].includes(pseudo.content)
+            )
+          )
+        )
+          throw new Error(
+            'Raster effects cannot contain generated text. Keep product copy and prices in live HTML.'
+          )
         bakes.set(bake.id, await publish(Buffer.from(photo.bytes)))
       }
       const options = {
@@ -401,12 +437,37 @@ export function createV9CampaignBackend(
         ])
       }
       const marked = compileV9Email(build, options)
+      const productChecks = v9ProductHtmlIssues(
+        marked,
+        build,
+        input.brand.evidence.products,
+        packshots,
+        input.brandStyle.name
+      )
       const html = compileV9Email(build, { ...options, forDelivery: true })
       const previewHtml = previewFooterTags(marked, input.brandStyle.name)
       const capture = await captureV9Html(previewHtml, {
         width: ref.canvas_width_px,
         markedOnly: true
       })
+      for (const packshot of packshots) {
+        const element = capture.elements.find(
+          (item) => item.id === packshot.node
+        )
+        if (
+          !element?.visible ||
+          !element.image?.width ||
+          !element.image.height ||
+          Math.abs(
+            element.box.w / element.box.h / (packshot.width / packshot.height) -
+              1
+          ) > 0.02 ||
+          ['cover', 'none'].includes(element.image.objectFit)
+        )
+          productChecks.push(
+            `${packshot.product.name} did not load as a whole, proportional product image in section ${packshot.section}.`
+          )
+      }
       const geometry = positionIssues(proven, capture.elements)
       const names = input.brand.evidence.products.map((p) => p.name)
       const checks = hardProblems(html, {
@@ -431,14 +492,20 @@ export function createV9CampaignBackend(
         sendAt: input.at
       })
       const rendered = {
+        product_issues: productChecks,
         evidence: {
           geometry,
           checks,
           copy: copy.failures,
+          products: productChecks,
           canvas_width_px: ref.canvas_width_px
         },
         images: [await visionImage(Buffer.from(capture.bytes))],
-        checks_pass: !geometry.length && !checks.length && !copy.failures.length
+        checks_pass:
+          !geometry.length &&
+          !checks.length &&
+          !copy.failures.length &&
+          !productChecks.length
       }
       artifact = {
         draft: {
@@ -459,10 +526,8 @@ export function createV9CampaignBackend(
         return inventory
       // Preserve the reviewed repair instructions. Only explicitly supplied
       // measured crop coordinates can drive an automatic recrop.
-      const revised = {
-        ...(inventory as AssetMap),
-        slots: { ...storedMap.slots }
-      }
+      const assets = inventory as AssetMap
+      const revised = { ...assets, slots: { ...assets.slots } }
       for (const action of review.asset_actions) {
         if (action.action !== 'recrop' || !action.crop || !action.photo_id)
           throw new Error(
@@ -488,8 +553,10 @@ export function createV9CampaignBackend(
             `The reviewer did not supply a valid owned-photo crop for ${action.slot_id}.`
           )
         const previous = revised.slots[action.slot_id]
-        if (previous?.product && previous.product !== photo.product_id)
-          throw new Error('An asset repair would change the featured product.')
+        if (!previous || previous.product || slot.needs.packshot)
+          throw new Error(
+            'An asset repair cannot replace or crop a verified packshot.'
+          )
         const png = await prepareOwnedPhoto(await v9ImageBytes(photo.url), {
           box: slot.box_px,
           crop

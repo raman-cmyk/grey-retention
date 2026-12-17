@@ -31,6 +31,11 @@ import {
   type V9PromptInput
 } from './prompts'
 import { checkV9Inputs, type V9Brand, type V9Task } from './preflight'
+import {
+  checkV9ProductAssignments,
+  checkV9SceneRequests
+} from './product-assignments'
+import { v9ProductAuditIssues } from './product-html'
 
 export type V9Reference = {
   digest: string
@@ -43,7 +48,10 @@ export type V9Reference = {
 }
 
 type V9PictureEvidence = { evidence: object; images: AiImage[] }
-type V9BuildEvidence = V9PictureEvidence & { checks_pass: boolean }
+type V9BuildEvidence = V9PictureEvidence & {
+  checks_pass: boolean
+  product_issues?: string[]
+}
 type V9ProofEvidence = V9PictureEvidence & {
   similarity: number
   matches: boolean
@@ -210,6 +218,14 @@ function checkedMap(proven: V9ProvenMap, ref: V9Reference) {
   )
   if (new Set(slotIds).size !== slotIds.length)
     throw new Error('The proven reference has duplicate image slot ids.')
+  const packshotNodes = proven.sections.flatMap((section) =>
+    section.image_slots
+      .filter((slot) => slot.needs.packshot)
+      .map((slot) => slot.node_id)
+  )
+  if (new Set(packshotNodes).size !== packshotNodes.length)
+    throw new Error('Every mapped packshot needs its own verified image node.')
+
   return proven
 }
 
@@ -399,6 +415,7 @@ export async function runV9Design(
     throw new Error(
       'The photo matcher must assign every mapped image slot once.'
     )
+  checkV9ProductAssignments(proven, assignments, brand)
   const missing = assignments.assignments
     .filter((a) => a.decision === 'generate')
     .map((a) => a.slot_id)
@@ -418,6 +435,7 @@ export async function runV9Design(
   )
     throw new Error('The art direction must cover exactly the requested slots.')
 
+  checkV9SceneRequests(art)
   const generated = new Map<string, V9Asset>()
   const limitations: string[] = []
   for (const request of art.images) {
@@ -510,7 +528,7 @@ export async function runV9Design(
         }
     }
     const rendered = await backend.render(build, proven, assetMap)
-    const review: V9Review = await runPrompt(
+    const reviewed: V9Review = await runPrompt(
       v9ReviewAgent,
       `5-${round}`,
       ctx,
@@ -527,12 +545,26 @@ export async function runV9Design(
     if (
       !covers(
         ordinals,
-        review.sections.map((s) => s.ordinal)
+        reviewed.sections.map((s) => s.ordinal)
       )
     )
       throw new Error('The review must score every built section exactly once.')
+    const productAudit = v9ProductAuditIssues(
+      build,
+      reviewed,
+      brand.evidence.products
+    )
+    const review: V9Review = {
+      ...reviewed,
+      content_flags: [...reviewed.content_flags, ...productAudit]
+    }
+    const checked = {
+      ...rendered,
+      product_issues: [...(rendered.product_issues ?? []), ...productAudit]
+    }
     const passed =
       rendered.checks_pass &&
+      checked.product_issues.length === 0 &&
       review.pass &&
       !review.asset_actions.length &&
       !review.content_flags.length &&
@@ -541,9 +573,9 @@ export async function runV9Design(
         (s) =>
           s.score >= 90 && s.issues.every((issue) => issue.severity === 'minor')
       )
-    if (passed) return { build, rendered, review, passed }
+    if (passed) return { build, rendered: checked, review, passed }
     if (best && review.overall_score <= best.review.overall_score) return best
-    best = { build, rendered, review, passed }
+    best = { build, rendered: checked, review, passed }
     if (review.asset_actions.length)
       assetMap = await backend.repairAssets(review, assetMap)
     prior = { build, review }

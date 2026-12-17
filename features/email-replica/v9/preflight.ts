@@ -5,12 +5,13 @@ import type { V9Reference } from './run'
 const text = z.string().trim().min(1)
 const url = z.url({ protocol: /^https$/ })
 const pair = z.strictObject({ role: text, value: text })
-const product = z.looseObject({
+const product = z.strictObject({
   id: text,
   name: text,
   url,
   price: text,
-  photos: z.array(url).min(1),
+  photos: z.tuple([url]),
+  photo_sha256: z.string().regex(/^[a-f0-9]{64}$/),
   label_text: z.array(text).min(1)
 })
 const brandSchema = z.looseObject({
@@ -22,24 +23,25 @@ const brandSchema = z.looseObject({
     .min(1, 'brand colours missing'),
   logos: z.strictObject({ light_background: url, dark_background: url }),
   products: z.array(product).min(1),
-  photos: z
-    .array(
-      z.looseObject({
-        id: text,
-        url,
-        kind: text,
-        text: text,
-        people: text,
-        background: text,
-        crop: z.enum(['whole', 'any']),
-        aspect: z.number().positive()
-      })
-    )
-    .min(1),
+  photos: z.array(
+    z.looseObject({
+      id: text,
+      url,
+      kind: text,
+      text: text,
+      people: text,
+      background: text,
+      product_id: text.nullable().optional(),
+      crop: z.enum(['whole', 'any']),
+      aspect: z.number().positive()
+    })
+  ),
   pages: z.array(url).min(1),
   approved_offers: z.array(z.json()),
   colour_rules: z.array(text)
 })
+
+export type V9Product = z.infer<typeof product>
 
 export type V9Brand = {
   evidence: z.input<typeof brandSchema>
@@ -86,9 +88,10 @@ export function checkV9Inputs(
     )
   if (
     !task.featured_products.length ||
+    parsed.data.products.length !== task.featured_products.length ||
     new Set(task.featured_products).size !== task.featured_products.length ||
     task.featured_products.some(
-      (id) => !parsed.data.products.some((p) => p.id === id)
+      (id, index) => parsed.data.products[index]?.id !== id
     )
   )
     throw new Error('Select the campaign’s featured products in order.')

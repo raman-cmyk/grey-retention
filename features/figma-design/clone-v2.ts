@@ -20,7 +20,17 @@ export const cloneTenantConfigSchema = z.strictObject({
       colourMode: z.enum(['brand', 'reference']).default('brand'),
       enabledSince: z.iso.datetime().optional(),
       productLabels: z
-        .record(z.string(), z.array(z.string().trim().min(1)).min(1))
+        .record(
+          z.string(),
+          z.union([
+            z.array(z.string().trim().min(1)).min(1),
+            z.strictObject({
+              title: z.string().trim().min(1),
+              photoSha256: z.string().regex(/^[a-f0-9]{64}$/),
+              lines: z.array(z.string().trim().min(1)).min(1)
+            })
+          ])
+        )
         .default({}),
       verifiedPages: z.array(z.url({ protocol: /^https$/ })).default([])
     })
