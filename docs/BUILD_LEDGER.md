@@ -6789,3 +6789,10 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Owner requested Claude for email design through the Anthropic API. New Figma reference jobs pin Claude at creation time for the workspace that explicitly enables it. The server key alone cannot enable Claude for any workspace. Existing jobs keep their provider and checkpoints.
 - The Messages adapter preserves source images and measured-layout contracts and uses the existing atomic reservation and accounting flow. Independent review and actual Figma construction retain their separate responsibilities. Apply the accounting migration before enabling the server setting.
 - Status: review. No production secret, live Claude dispatch, approval, or budget change is part of local integration.
+
+### 2026-12-17 — GROS-FIGMA-012 — First reference run inspects assets before refreshing them
+
+- Status: review. The live Opus test reached its saved source but stopped before model dispatch because the worker requested an asset refresh before it had an inspection receipt. The planner now initializes that receipt through its mapping inventory, refreshes unavailable assets, and then starts the first paid batch. The existing lease, provider selection, and budget controls apply throughout.
+- The focused worker tests reproduce a new mapping run and verify the order before its first model call.
+
+- Live baseline: Opus completed the first mapping request. The hero stopped at its output ceiling and recorded measured usage. The recovery keeps Opus for editable layer planning and uses Sonnet for mapping and copy. Mapping receives the current crop and the full measured overview, without sending the tall source image on every request. The same design identity and reservations carry forward. A saved, known billed Opus truncation can have one compact recovery; unknown outcomes still require reconciliation.

@@ -72,7 +72,6 @@ export async function runMeasuredClone({
   })
   const prepared = await source({ directory, job, call, log })
   if (prepared.status !== 'prepared') return prepared
-  await call({ action: 'refresh-assets', round: 0 })
   sessionId ??= await connect({ directory, job, binding })
   const planned = await plan({
     directory,

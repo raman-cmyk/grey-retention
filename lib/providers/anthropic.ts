@@ -9,27 +9,38 @@ import {
 } from './contracts'
 
 export const claudeDesignModel = 'claude-opus-5-5'
-export const anthropicPriceVersion = 'anthropic-opus-5-5-standard-v1'
+export const claudePreparationModel = 'claude-sonnet-5-5'
+export const claudeModels = [claudeDesignModel, claudePreparationModel] as const
+export type ClaudeModel = (typeof claudeModels)[number]
+const prices = {
+  [claudeDesignModel]: { input: 4, output: 20 },
+  [claudePreparationModel]: { input: 2, output: 10 }
+}
 const api = 'https://api.anthropic.com/v1'
 const apiVersion = '2026-10-21'
 const maxResponseBytes = 2_000_000
 const maxRequestBytes = 24_000_000
 
 // Bill ordinary input, cache reads and output at their respective rates.
-export function anthropicCostMicro(usage: {
-  inputTokens: number
-  outputTokens: number
-  cachedInputTokens?: number
-}) {
+export function anthropicCostMicro(
+  model: ClaudeModel,
+  usage: {
+    inputTokens: number
+    outputTokens: number
+    cachedInputTokens?: number
+  }
+) {
   const cached = usage.cachedInputTokens ?? 0
   return Math.ceil(
-    4 * (usage.inputTokens - cached) + 0.2 * cached + 20 * usage.outputTokens
+    prices[model].input * (usage.inputTokens - cached) +
+      0.2 * cached +
+      prices[model].output * usage.outputTokens
   )
 }
 
 export function anthropicRequestBody(request: AiProviderRequest) {
   if (
-    request.model !== claudeDesignModel ||
+    !claudeModels.some((model) => model === request.model) ||
     (request.responseKind === 'json' && !request.schema) ||
     request.images?.some(({ mediaType }) => mediaType === 'application/pdf')
   )
@@ -45,8 +56,16 @@ export function anthropicRequestBody(request: AiProviderRequest) {
     model: request.model,
     system,
     max_tokens: request.maxOutputTokens,
-    thinking: { type: 'adaptive', display: 'omitted' },
-    output_config: { effort: 'medium' },
+    thinking:
+      request.model === claudePreparationModel
+        ? { type: 'between_tools' }
+        : { type: 'adaptive', display: 'omitted' },
+    output_config: {
+      effort:
+        request.reasoningEffort === 'none'
+          ? 'low'
+          : (request.reasoningEffort ?? 'medium')
+    },
     messages: [
       {
         role: 'user',
@@ -70,7 +89,10 @@ export function anthropicRequestBody(request: AiProviderRequest) {
   return body
 }
 
-export function anthropicEstimateMicro(request: AiProviderRequest) {
+export function anthropicEstimateMicro(
+  model: ClaudeModel,
+  request: AiProviderRequest
+) {
   // A byte per text token, a full high-resolution allowance per image, and
   // protocol headroom. max_tokens includes any reasoning and answer alike.
   const textBytes = Buffer.byteLength(
@@ -81,7 +103,7 @@ export function anthropicEstimateMicro(request: AiProviderRequest) {
     throw new AiProviderError('rejected_request', 'none', {
       diagnostic: 'context_limit'
     })
-  return anthropicCostMicro({
+  return anthropicCostMicro(model, {
     inputTokens,
     outputTokens: request.maxOutputTokens
   })
@@ -90,7 +112,7 @@ export function anthropicEstimateMicro(request: AiProviderRequest) {
 const tokens = z.number().int().nonnegative().max(2_000_000)
 const message = z.object({
   id: z.string(),
-  model: z.literal(claudeDesignModel),
+  model: z.enum(claudeModels),
   stop_reason: z.string(),
   content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
   usage: z.object({
@@ -147,7 +169,8 @@ export class AnthropicMessagesProvider implements AiProvider {
     }
 
     const parsed = message.safeParse(raw)
-    if (!parsed.success) throw new AiProviderError('invalid_output', 'unknown')
+    if (!parsed.success || parsed.data.model !== request.model)
+      throw new AiProviderError('invalid_output', 'unknown')
     const answer = parsed.data
     // No cache creation is requested. Unexpected cache writes have a
     // different price schedule, so retain the reservation for reconciliation.
