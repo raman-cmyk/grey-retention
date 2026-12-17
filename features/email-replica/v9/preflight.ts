@@ -1,10 +1,19 @@
 import { z } from 'zod'
+import { designedSection } from '@/features/studio/section'
 import type { AiImage } from '@/lib/providers/contracts'
 import type { V9Reference } from './run'
 
 const text = z.string().trim().min(1)
 const url = z.url({ protocol: /^https$/ })
-const pair = z.strictObject({ role: text, value: text })
+const fontFace = designedSection.shape.fonts
+  .unwrap()
+  .element.extend({ family: text, url })
+  .strict()
+const brandFont = z.strictObject({
+  role: text,
+  value: text,
+  files: z.array(fontFace).optional()
+})
 const product = z.strictObject({
   id: text,
   name: text,
@@ -15,7 +24,7 @@ const product = z.strictObject({
   label_text: z.array(text).min(1)
 })
 const brandSchema = z.looseObject({
-  fonts: z.array(pair).min(1, 'brand fonts missing'),
+  fonts: z.array(brandFont).min(1, 'brand fonts missing'),
   palette: z
     .array(
       z.strictObject({ role: text, hex: z.string().regex(/^#[\da-f]{6}$/i) })
