@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -11,6 +12,7 @@ import { ReferenceCampaignModal } from './campaign-modal'
 const id = '00000000-0000-4000-8000-000000000001'
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -81,6 +83,86 @@ describe('campaign modal model recovery', () => {
     ).toBeNull()
     expect(operations).toEqual(['read'])
   })
+  it('reconnects after a dropped status read and shows the eventual budget stop', async () => {
+    vi.useFakeTimers()
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = true
+      }
+    })
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = false
+      }
+    })
+    const campaign = {
+      id,
+      revision: 1,
+      state: 'generating',
+      progress: 'Mapping the reference',
+      error: null,
+      timezone: 'UTC',
+      edits: {
+        subject: '',
+        preview: '',
+        links: [],
+        date: '',
+        time: '10:00',
+        audience: ''
+      },
+      reference: { title: 'Selected design', html: null, image: null },
+      image: null,
+      phone: null,
+      audiences: [],
+      ready: false,
+      sendAt: null,
+      schedulingEnabled: false,
+      canRetryGeneration: false,
+      klaviyoUrl: null
+    }
+    const stopped =
+      'The next step exceeded the remaining design allowance. Your completed work is saved.'
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ campaign })))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            campaign: {
+              ...campaign,
+              state: 'failed',
+              progress: 'Stopped at the design allowance',
+              error: stopped
+            }
+          })
+        )
+      )
+    vi.stubGlobal('fetch', fetch)
+    render(<ReferenceCampaignModal campaignId={id} onClose={() => {}} />)
+    await act(async () => {})
+    expect(screen.getByText('Mapping the reference')).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500)
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Rechecking design status'
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500)
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent(stopped)
+    expect(screen.queryByText(/Rechecking design status/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Retry design' })).toBeNull()
+    expect(
+      fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).op)
+    ).toEqual(['read', 'read', 'read'])
+  })
+
   it('reads a stopped job without repeating AI and acknowledges a new attempt only on the retry click', async () => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
       configurable: true,

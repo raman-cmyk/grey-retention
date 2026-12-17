@@ -16,6 +16,26 @@ describe('explicit generation recovery eligibility', () => {
       expect(canRetryCampaignGeneration({ ...model, checkpoint })).toBe(false)
     }
   )
+  it('keeps a v9 budget-rejected receipt from starting another attempt', () => {
+    const stopped = {
+      ...model,
+      state: 'failed' as const,
+      checkpoint: { referenceEngine: 'v9_html' }
+    }
+    expect(
+      canRetryCampaignGeneration({
+        ...stopped,
+        error:
+          '1B-5 stopped (cap_reached). Its saved status must be checked before another request.'
+      })
+    ).toBe(false)
+    expect(
+      canRetryCampaignGeneration({
+        ...stopped,
+        error: 'Check the saved font files.'
+      })
+    ).toBe(true)
+  })
   it('does not recapture an unknown model request whose saved source is unavailable', () => {
     expect(canRetryCampaignGeneration({ ...model, source_path: null })).toBe(
       false

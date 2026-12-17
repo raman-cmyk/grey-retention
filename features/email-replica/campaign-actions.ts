@@ -31,6 +31,7 @@ import {
   campaignIsActive,
   canRetryCampaignGeneration,
   sendInstant,
+  v9DesignBudgetStopped,
   type CampaignEdits
 } from './campaign-contract'
 import {
@@ -203,13 +204,20 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
       previewFooterTags(row.draft.html, brand.data?.brand_name ?? null)
     )
   }
+  const v9BudgetStopped = v9DesignBudgetStopped(row)
   return {
     ...preview,
     id: row.id,
     revision: row.revision,
     state: row.state,
-    progress: cloneBudgetPaused ? cloneBudgetPauseMessage : row.progress,
-    error: row.error,
+    progress: cloneBudgetPaused
+      ? cloneBudgetPauseMessage
+      : v9BudgetStopped
+        ? 'Stopped at the design allowance'
+        : row.progress,
+    error: v9BudgetStopped
+      ? 'The next step exceeded the remaining design allowance. Your completed work is saved.'
+      : row.error,
     ...(clonePlanGates.length ? { clonePlanGates } : {}),
     ...(cloneBudgetPaused ? { cloneBudgetPaused: true } : {}),
     ...(figmaUrl ? { figmaUrl } : {}),
