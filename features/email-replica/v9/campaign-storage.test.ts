@@ -15,11 +15,21 @@ const row = {
   lease_token: '00000000-0000-4000-8000-000000000003'
 } as ReferenceCampaign
 
-function storage() {
+function storage(verifiedRejection = false) {
   const files = new Map<string, string>()
   const rpc = vi.fn(async () => ({ error: null }))
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn(async () => ({
+      data: verifiedRejection ? { id: 'run' } : null,
+      error: null
+    }))
+  }
   const db = {
     rpc,
+    from: () => query,
     storage: {
       from: () => ({
         download: async (path: string) =>
@@ -34,7 +44,7 @@ function storage() {
       })
     }
   } as unknown as CampaignDb
-  return { db, rpc, files }
+  return { db, rpc, files, query }
 }
 
 it('uses one dispatch receipt across workers and loads the saved result without making another call', async () => {
@@ -82,3 +92,32 @@ it('hands off a new stage to the next lease and keeps the proven map separate fr
   await expect(store.readMap('shared-map')).resolves.toEqual({ sections: 2 })
   expect([...files.keys()].some((key) => key.startsWith('proven/'))).toBe(true)
 })
+
+it.each([true, false])(
+  'recovers an old mapper only with a local rejection receipt (%s)',
+  async (verifiedRejection) => {
+    const { db, rpc, query } = storage(verifiedRejection)
+    const key = row.id + ':1:1A:1'
+    const initial = new V9CampaignStorage(db, row)
+    await initial.begin(key, 'old-format', input)
+    await initial.finish(key, {
+      state: 'blocked',
+      reason: 'Old request stopped',
+      runId: 'run'
+    })
+    const next = new V9CampaignStorage(db, row)
+    await expect(next.referenceEvidence()).resolves.toBe(
+      verifiedRejection ? 'bounded' : 'legacy'
+    )
+    expect(query.eq).toHaveBeenCalledWith('caller_key', key)
+    expect(query.eq).toHaveBeenCalledWith('cost_micro', 0)
+    expect(query.is).toHaveBeenCalledWith('provider', null)
+    expect(query.is).toHaveBeenCalledWith('model', null)
+    await expect(
+      next.begin(key, 'bounded-format', input)
+    ).resolves.toMatchObject({
+      state: verifiedRejection ? 'invalid' : 'blocked'
+    })
+    expect(rpc).toHaveBeenCalledTimes(1)
+  }
+)

@@ -5,6 +5,7 @@ import { saveCampaignProgress } from '../campaign-store'
 import type { ReferenceCampaign } from '../campaign-contract'
 import type { V9PromptInput } from './prompts'
 import type { V9Receipts } from './run'
+import { boundedEvidenceFormat } from './reference-evidence'
 
 export class V9Yield extends Error {
   constructor(public readonly stage: string) {
@@ -38,6 +39,7 @@ export class V9CampaignStorage implements V9Receipts {
   private readonly prefix
   private batch: string | null = null
   private admitted = 0
+  private recoverInitialMap = false
   completed = 0
 
   constructor(
@@ -97,6 +99,41 @@ export class V9CampaignStorage implements V9Receipts {
     return signed.data.signedUrl
   }
 
+  async referenceEvidence(): Promise<'bounded' | 'legacy'> {
+    const key = `${this.row.id}:1:1A:1`
+    const path = `calls/${hash(key)}`
+    const intent = await this.read<{ input?: V9PromptInput }>(
+      `${path}/intent.json`
+    )
+    if (!intent) return 'bounded'
+
+    const evidence = intent.input?.bundles.reference_package as
+      { evidence_format?: string } | undefined
+    if (evidence?.evidence_format === boundedEvidenceFormat) return 'bounded'
+
+    // Only the original mapper request can switch formats, and only if
+    // runAi rejected it locally, before recording any provider or charge.
+    const result = await this.read<Result>(`${path}/result.json`)
+    if (result?.state !== 'blocked' || !result.runId) return 'legacy'
+    const rejected = await this.db
+      .from('agent_runs')
+      .select('id')
+      .eq('id', result.runId)
+      .eq('tenant_id', this.row.tenant_id)
+      .eq('agent', 'reference-v9-map')
+      .eq('caller_key', key)
+      .eq('verdict', 'failed')
+      .eq('detail', 'rejected_request')
+      .eq('cost_micro', 0)
+      .is('provider', null)
+      .is('model', null)
+      .maybeSingle()
+    if (rejected.error)
+      throw new Error('The v9 mapping attempt could not be verified.')
+    this.recoverInitialMap = !!rejected.data
+    return this.recoverInitialMap ? 'bounded' : 'legacy'
+  }
+
   async begin(
     key: string,
     digest: string,
@@ -106,12 +143,15 @@ export class V9CampaignStorage implements V9Receipts {
     const intent = `calls/${id}/intent.json`
     const previous = await this.read<{ digest: string }>(intent)
     if (previous) {
-      if (previous.digest !== digest)
+      if (previous.digest !== digest) {
+        if (this.recoverInitialMap && key === `${this.row.id}:1:1A:1`)
+          return { state: 'invalid' }
         return {
           state: 'blocked',
           reason:
             'The saved v9 inputs changed. Start a new design to use the new inputs.'
         }
+      }
       return (
         (await this.read<Result>(`calls/${id}/result.json`)) ?? {
           state: 'started'

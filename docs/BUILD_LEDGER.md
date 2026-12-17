@@ -7,6 +7,7 @@ Active continuation: GROS-CLONE-RUNTIME (Codex, in progress). Owner explicitly r
 | Task             | Owner | Status      | Scope                                                                                                                             |
 | ---------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | GROS-REF-V9      | Codex | in progress | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
+| GROS-V9-MAP      | Codex | review      | Bound mapper evidence and recover the original mapper only from a verified local rejection.                                       |
 | GROS-V9-FONTS    | Codex | review      | Accept the saved brand font faces that the v9 campaign input already supplies.                                                    |
 | GROS-REF-V9-QA   | Codex | review      | Require catalog and packaging proof before any v9 product design is marked ready.                                                 |
 | GROS-CLAUDE-HTML | Codex | review      | Generate and render the full reference email with one Claude request.                                                             |
@@ -6840,3 +6841,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - The worker was supplying each saved font role with its face files, while the strict v9 validator accepted only the role and family. The validator now checks the existing studio face shape and HTTPS file URLs. Empty file lists and inputs saved without files remain valid.
 - The v9 runner regression includes saved faces with different weights, a system font, and an older font entry. The stopped draft reached validation before any paid dispatch.
+
+### 2026-12-18 — GROS-V9-MAP — Bound reference evidence before Claude dispatch
+
+- The initial HTML mapper exceeded the local request estimate before reserving usage or calling the provider. Keep the full capture private. Send the whole screenshot, representative measurements for the overview and bounded local CSS measurements with each section crop.
+- New inputs use versioned bounded evidence. Legacy progress retains its original format. A user retry can advance a blocked initial mapper to its next receipt only after matching the original attempt to the failed agent run with zero cost and no assigned provider.
+- The regression exercises the Claude adapter limits on dense HTML measurements and checks receipt recovery for both verified and unverified outcomes.

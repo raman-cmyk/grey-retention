@@ -6,6 +6,11 @@ import { join } from 'node:path'
 import { InMemoryRunLog, type AiCall } from '@/features/agents/runtime'
 import { runV9Design, type V9Backend, type V9Reference } from './run'
 import type { V9Brand } from './preflight'
+import {
+  anthropicEstimateMicro,
+  claudeDesignModel
+} from '@/lib/providers/anthropic'
+import { v9MapAgent } from './prompts'
 import { V9FileReceipts } from './file-receipts'
 import { positionIssues } from './geometry'
 import { v9ProofImages } from './proof-images'
@@ -196,7 +201,10 @@ async function setup() {
     receipts,
     readProvenMap: vi.fn<V9Backend['readProvenMap']>(async () => null),
     saveProvenMap: vi.fn<V9Backend['saveProvenMap']>(async () => {}),
-    cut: vi.fn(async () => ({ evidence: { y: 0 }, images: [image] })),
+    cut: vi.fn(async () => ({
+      evidence: { top_px: 0, bottom_px: 200 },
+      images: [image]
+    })),
     prove: vi.fn<V9Backend['prove']>(async () => ({
       evidence: {},
       images: [image],
@@ -265,6 +273,76 @@ describe('GROS v9 prompt sequence', () => {
     }
     await runV9Design(reference, brand, task, ctx)
     expect(ctx.ai).toHaveBeenCalledTimes(6)
+  })
+
+  it('fits a dense HTML capture into the real Claude envelope and retains focused measurements', async () => {
+    const context = await setup()
+    const elements = Array.from({ length: 1000 }, (_, i) => ({
+      id: `dom-${i}`,
+      kind: 'tr',
+      parent: null,
+      visible: true,
+      box: { x: 0, y: i / 5, w: 600, h: 1 },
+      lines: [],
+      pseudo: { before: null, after: null },
+      style: Object.fromEntries(
+        Array.from({ length: 50 }, (_, key) => [
+          `property-${key}`,
+          'a repeated measured browser CSS value'
+        ])
+      )
+    }))
+    const ref = {
+      ...reference,
+      reference_type: 'html' as const,
+      evidence: { html: '<table>Full private source</table>', elements }
+    }
+    const request = {
+      model: claudeDesignModel,
+      system: v9MapAgent.instructions,
+      user: JSON.stringify(ref.evidence),
+      maxOutputTokens: v9MapAgent.maxOutputTokens,
+      temperature: v9MapAgent.temperature,
+      responseKind: 'json' as const,
+      schema: v9MapAgent.schema
+    }
+    expect(() => anthropicEstimateMicro(claudeDesignModel, request)).toThrow()
+    context.backend.cut.mockResolvedValue({
+      evidence: { top_px: 0, bottom_px: 80 },
+      images: [image]
+    })
+    context.ai.mockImplementation(async (call) => {
+      const packet = JSON.parse(call.request.user).reference_package
+      expect(packet.html).toBeUndefined()
+      expect(packet.evidence_format).toBe('bounded-v1')
+      expect(() =>
+        anthropicEstimateMicro(claudeDesignModel, {
+          ...call.request,
+          model: claudeDesignModel
+        })
+      ).not.toThrow()
+      if (call.promptKey === 'reference-v9-section') {
+        expect(packet.focus.measured_elements.length).toBeGreaterThan(0)
+        expect(
+          packet.focus.measured_elements.every(
+            (node: { box: { y: number } }) => node.box.y < 80
+          )
+        ).toBe(true)
+      }
+      return {
+        ok: true,
+        content: replies[call.promptKey!],
+        provider: 'anthropic',
+        model: claudeDesignModel,
+        costMicro: 0,
+        inputTokens: 1,
+        outputTokens: 1,
+        settled: true
+      }
+    })
+    await expect(runV9Design(ref, brand, task, context)).resolves.toMatchObject(
+      { passed: true }
+    )
   })
 
   it('retries one confirmed incomplete response and stops after the second bad JSON response', async () => {
