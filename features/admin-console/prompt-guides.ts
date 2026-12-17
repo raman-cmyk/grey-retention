@@ -21,7 +21,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'After capturing the complete reference at its mobile presentation width.',
     ['Reference package', 'Earlier work and the stage task'],
     'Ordered sections, design-system values and defining details.',
-    'Receives reference evidence and the canvas width. The map must cover the entire height.',
+    'Sonnet maps the full canvas on new v9 runs. This request must leave allowance for the HTML build and review.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),
@@ -29,7 +29,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'For each section from the master map.',
     ['Reference package', 'Earlier work and the stage task'],
     'Node geometry, background layers, rows, image slots, vectors and unresolved details.',
-    'Receives the entire reference and the section crop. Code checks the section scope and exact row coverage.',
+    'Sonnet receives the entire reference and the section crop. New v9 runs prove each section before starting the next.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),
@@ -53,7 +53,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'For slots the matcher marks for generation.',
     ['Reference package', 'Earlier work and the stage task'],
     'Product-free scene generation instructions and crop plans.',
-    'Reference images inform composition only. The worker refuses generation requests containing product photo references or label text.',
+    'Sonnet plans scenes using the reference for composition. The worker refuses generation requests containing product photo references or label text.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),
@@ -69,7 +69,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'After the proven layout and asset map are available or after a review calls for repairs.',
     ['Reference package', 'Earlier work and the stage task'],
     'Subject, preview, section HTML, visual bakes and limitations.',
-    'Receives the proven map and verified brand inventory. Product images, CTAs and prices bind to exact catalog IDs.',
+    'Opus receives the proven map and verified brand inventory. Product images, CTAs and prices bind to exact catalog IDs. The call must leave room for review.',
     'features/email-replica/v9/prompts.ts',
     'features/email-replica/v9/run.ts'
   ),

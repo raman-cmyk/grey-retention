@@ -1,6 +1,10 @@
 import 'server-only'
 import { z } from 'zod'
-import type { AiBudgetGroup, BudgetLedger } from '@/features/ai/budget-ledger'
+import type {
+  AiBudgetGroup,
+  BudgetLedger,
+  Reservation
+} from '@/features/ai/budget-ledger'
 import { readBounded } from '@/lib/providers/bounded-read'
 import { geminiBaseUrl } from '@/lib/providers/gemini'
 import type { V9Art } from './contracts'
@@ -66,6 +70,12 @@ const ratios = new Set([
 // Use the documented maximum token exposure, including a full image-priced
 // output window. Settled calls use modality-specific rates from Google's usage.
 const estimateMicro = Math.ceil(131_072 * 1.5 + 32_768 * 30)
+
+export class V9ImageReservationError extends Error {
+  constructor(readonly code: Extract<Reservation, { ok: false }>['code']) {
+    super(`Nano Banana request stopped before dispatch (${code}).`)
+  }
+}
 
 export async function checkNanoBanana(
   key = process.env.GEMINI_API_KEY,
@@ -181,10 +191,7 @@ export async function generateV9Image(
     feature: 'assets',
     estimateMicro
   })
-  if (!reservation.ok)
-    throw new Error(
-      `Nano Banana request stopped before dispatch (${reservation.code}).`
-    )
+  if (!reservation.ok) throw new V9ImageReservationError(reservation.code)
 
   let response: Response
   try {

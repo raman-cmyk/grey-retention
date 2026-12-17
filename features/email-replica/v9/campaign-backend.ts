@@ -12,10 +12,15 @@ import type { ReferenceCampaign } from '../campaign-contract'
 import type { ReplicaDesign } from '../contracts'
 import { referenceDesignBudgetGroup } from '../budget'
 import { cropV9Asset, rasterizeV9Vector } from './asset-raster'
+import { guardedV9Ledger, guardedV9Policy } from './budget'
 import { captureV9Html } from './browser'
 import { compileV9Email } from './compile'
 import { positionIssues } from './geometry'
-import { generateV9Image, type NanoBananaImage } from './nano-banana'
+import {
+  generateV9Image,
+  V9ImageReservationError,
+  type NanoBananaImage
+} from './nano-banana'
 import { v9ProofImages } from './proof-images'
 import { cutV9Section } from './raster'
 import { redrawV9Section } from './redraw'
@@ -103,6 +108,7 @@ export function createV9CampaignBackend(
 ): V9Backend & { artifact: () => Artifact | undefined } {
   const source = Buffer.from(input.source, 'base64')
   const ref = input.reference
+  const guarded = input.executionPolicy === guardedV9Policy
   const ledger = new SupabaseBudgetLedger(db)
   const group = referenceDesignBudgetGroup(row.id)!
   const photos = new Map(input.brand.evidence.photos.map((p) => [p.id, p]))
@@ -230,9 +236,19 @@ export function createV9CampaignBackend(
     saveProvenMap: (key, data) => storage.writeMap(key, data),
     cut: async (bounds) => {
       sectionTops.set(bounds.ordinal, bounds.top_px)
+      const key = `crops/${bounds.ordinal}-${jsonHash([bounds.top_px, bounds.bottom_px])}.json`
+      const cached = guarded
+        ? await storage.read<Awaited<ReturnType<V9Backend['cut']>>>(key)
+        : null
+      if (cached) return cached
       const crop = await cutV9Section(source, bounds, ref.capture_scale)
       const png = Buffer.from(crop.images[0]!.base64, 'base64')
-      return { evidence: crop.evidence, images: [await visionImage(png)] }
+      const result = {
+        evidence: crop.evidence,
+        images: [await visionImage(png)]
+      }
+      if (guarded) await storage.write(key, result)
+      return result
     },
     prove: async (section) => {
       const y = sectionTops.get(section.ordinal)
@@ -296,7 +312,7 @@ export function createV9CampaignBackend(
       await storage.write(key, result)
       return result
     },
-    generate: async (request, previous, edit) => {
+    generate: async (request, previous, edit, finishingMicro = 0) => {
       checkV9SceneRequests({ images: [request] })
       const prior = previous?.evidence as
         { attempt?: number; raw?: NanoBananaImage } | undefined
@@ -337,8 +353,27 @@ export function createV9CampaignBackend(
           previous: prior?.raw,
           edit
         },
-        { ledger }
-      )
+        {
+          ledger: guardedV9Ledger(
+            ledger,
+            db,
+            row.tenant_id,
+            row.id,
+            finishingMicro
+          )
+        }
+      ).catch(async (error: unknown) => {
+        if (guarded && error instanceof V9ImageReservationError) {
+          const reason = `3B-${request.slot_id} stopped (${error.code}).`
+          await storage.finish(stage, {
+            state: 'blocked',
+            reason,
+            runId: stage
+          })
+          throw new Error(reason)
+        }
+        throw error
+      })
       const png = await cropV9Asset(
         Buffer.from(result.image.base64, 'base64'),
         request.crop_plan
@@ -349,6 +384,7 @@ export function createV9CampaignBackend(
       }
       const output = {
         image,
+        ...(guarded ? { reviewImage: await visionImage(png) } : {}),
         evidence: { attempt, raw: result.image, costMicro: result.costMicro }
       }
       await storage.finish(stage, { state: 'complete', output, runId: stage })

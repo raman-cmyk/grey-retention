@@ -41,6 +41,7 @@ export class V9CampaignStorage implements V9Receipts {
   private admitted = 0
   private recoverInitialMap = false
   completed = 0
+  singleDispatch = false
 
   constructor(
     private readonly db: CampaignDb,
@@ -159,9 +160,13 @@ export class V9CampaignStorage implements V9Receipts {
       )
     }
     const stage = key.split(':')[2] ?? 'v9'
-    // Only independent dissections run concurrently and share the lease's first wave.
+    // Older preparations retain their section batching. New leases admit one
+    // paid request so its hold and deadline cannot interfere with the next.
     const batch = stage.startsWith('1B-') ? '1B' : key
-    if (this.batch && (this.batch !== batch || this.admitted >= 3))
+    if (
+      this.batch &&
+      (this.singleDispatch || this.batch !== batch || this.admitted >= 3)
+    )
       throw new V9Yield(stage)
     this.batch = batch
     this.admitted++

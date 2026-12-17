@@ -121,3 +121,27 @@ it.each([true, false])(
     expect(rpc).toHaveBeenCalledTimes(1)
   }
 )
+
+it('admits only one unpaid-or-paid dispatch intent per guarded lease and resumes the saved answer', async () => {
+  const { db } = storage()
+  const first = new V9CampaignStorage(db, row)
+  first.singleDispatch = true
+  const a = row.id + ':1:1B-1:1'
+  const b = row.id + ':1:1B-2:1'
+  await expect(first.begin(a, 'a', input)).resolves.toEqual({
+    state: 'claimed'
+  })
+  await first.finish(a, {
+    state: 'complete',
+    output: { ordinal: 1 },
+    runId: 'a'
+  })
+  await expect(first.begin(b, 'b', input)).rejects.toBeInstanceOf(V9Yield)
+
+  const next = new V9CampaignStorage(db, row)
+  next.singleDispatch = true
+  await expect(next.begin(a, 'a', input)).resolves.toMatchObject({
+    state: 'complete'
+  })
+  await expect(next.begin(b, 'b', input)).resolves.toEqual({ state: 'claimed' })
+})

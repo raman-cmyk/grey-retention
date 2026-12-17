@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 18 Dec 2026 (GROS-V9-RELIABILITY, release approved). Prevent recurring Steal this design retries and allowance failures. Validate the Claude finishing requests early, protect budget for completion, and serialize paid stages. Leave the saved test campaigns held during deployment.
+
 - 17 Dec 2026 (GROS-FIGMA-011, implementation in review): owner requested Claude via the Anthropic API for reference design. The new provider is opt-in for new Figma reference jobs. Live validation still requires an Anthropic connection and a measurable source.
 
 - 16 Dec 2026 (approved, AUD-STATUS-001, implemented for review): a connected live Klaviyo account must show audience sync progress or failure, never sample data or a reconnect prompt merely because audience data is missing. Live read-only diagnosis and the source repair are verified; deployment and the first recovered live sync remain pending. See [AUD-STATUS-001](handoffs/AUD-STATUS-001.md).

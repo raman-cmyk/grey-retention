@@ -1,16 +1,22 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { InMemoryRunLog, type AiCall } from '@/features/agents/runtime'
-import { runV9Design, type V9Backend, type V9Reference } from './run'
+import { InMemoryRunLog } from '@/features/agents/runtime'
+import {
+  runV9Design,
+  type V9Backend,
+  type V9Context,
+  type V9Reference
+} from './run'
 import type { V9Brand } from './preflight'
 import {
   anthropicEstimateMicro,
   claudeDesignModel
 } from '@/lib/providers/anthropic'
 import { v9MapAgent } from './prompts'
+import { guardedV9Policy } from './budget'
 import { V9FileReceipts } from './file-receipts'
 import { positionIssues } from './geometry'
 import { v9ProofImages } from './proof-images'
@@ -21,7 +27,10 @@ vi.mock('server-only', () => ({}))
 
 const tenant = '00000000-0000-4000-8000-000000000001'
 const design = '00000000-0000-4000-8000-000000000002'
-const image = { base64: 'iVBORw0KGgo=', mediaType: 'image/png' as const }
+const image = {
+  base64: 'iVBORw0KGgoAAAANSUhEUg==',
+  mediaType: 'image/png' as const
+}
 const reference: V9Reference = {
   digest: 'fixture-digest',
   reference_type: 'image',
@@ -221,7 +230,7 @@ async function setup() {
       checks_pass: true
     }))
   } satisfies V9Backend
-  const ai = vi.fn<AiCall>(async (call) => ({
+  const ai = vi.fn<V9Context['ai']>(async (call) => ({
     ok: true,
     content: replies[call.promptKey!],
     provider: 'anthropic',
@@ -243,7 +252,13 @@ async function setup() {
   }
 }
 
+beforeEach(() => {
+  vi.stubEnv('AI_DEFAULT_PROVIDER', '')
+  vi.stubEnv('ANTHROPIC_API_KEY', 'fixture-key-never-dispatched')
+})
+
 afterEach(async () => {
+  vi.unstubAllEnvs()
   for (const folder of folders.splice(0))
     await rm(folder, { recursive: true, force: true })
 })
@@ -273,6 +288,125 @@ describe('GROS v9 prompt sequence', () => {
     }
     await runV9Design(reference, brand, task, ctx)
     expect(ctx.ai).toHaveBeenCalledTimes(6)
+  })
+
+  it('uses Sonnet for prep and preserves allowance for the Opus build and review', async () => {
+    const ctx = await setup()
+    const preparationAi = vi.fn<V9Context['preparationAi']>(
+      ctx.ai.getMockImplementation()!
+    )
+    const guarded: V9Context = {
+      ...ctx,
+      preparationAi,
+      executionPolicy: guardedV9Policy
+    }
+    await expect(
+      runV9Design(reference, brand, task, guarded)
+    ).resolves.toMatchObject({
+      passed: true
+    })
+    expect(preparationAi.mock.calls.map(([call]) => call.promptKey)).toEqual([
+      'reference-v9-map',
+      'reference-v9-section',
+      'reference-v9-proof',
+      'reference-v9-photos'
+    ])
+    expect(preparationAi.mock.calls[0]?.[0].request.maxOutputTokens).toBe(8192)
+    for (const [, finishingMicro] of preparationAi.mock.calls)
+      expect(finishingMicro).toBeGreaterThan(680000)
+    expect(ctx.ai.mock.calls.map(([call]) => call.promptKey)).toEqual([
+      'reference-v9-build',
+      'reference-v9-review'
+    ])
+    expect(ctx.ai.mock.calls[0]?.[1]).toBeGreaterThan(200000)
+    // A status refresh reads the same receipts rather than buying a second run.
+    await runV9Design(reference, brand, task, guarded)
+    expect(preparationAi).toHaveBeenCalledTimes(4)
+    expect(ctx.ai).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops before mapping later sections when the first section fails its redraw', async () => {
+    const ctx = await setup()
+    const preparationAi = vi.fn<V9Context['preparationAi']>(
+      ctx.ai.getMockImplementation()!
+    )
+    preparationAi.mockResolvedValueOnce({
+      ok: true,
+      content: {
+        ...map,
+        total_height_px: 400,
+        sections: [
+          map.sections[0],
+          {
+            ordinal: 2,
+            top_px: 200,
+            bottom_px: 400,
+            name: 'Footer',
+            summary: 'Links'
+          }
+        ]
+      },
+      provider: 'anthropic',
+      model: 'test',
+      costMicro: 0,
+      inputTokens: 1,
+      outputTokens: 1,
+      settled: true
+    })
+    ctx.backend.prove.mockResolvedValueOnce({
+      evidence: {},
+      images: [image],
+      similarity: 80,
+      matches: false
+    })
+    await expect(
+      runV9Design({ ...reference, total_height_px: 400 }, brand, task, {
+        ...ctx,
+        preparationAi,
+        executionPolicy: guardedV9Policy
+      })
+    ).rejects.toThrow('has differences and no map correction')
+    expect(ctx.backend.cut).toHaveBeenCalledTimes(1)
+    expect(preparationAi).toHaveBeenCalledTimes(3)
+    expect(ctx.ai).not.toHaveBeenCalled()
+  })
+
+  it('records an allowance refusal once and keeps the same design stopped on replay', async () => {
+    const ctx = await setup()
+    const preparationAi = vi.fn<V9Context['preparationAi']>(
+      ctx.ai.getMockImplementation()!
+    )
+    preparationAi.mockResolvedValueOnce({
+      ok: false,
+      code: 'cap_reached',
+      billing: 'none',
+      settled: true
+    })
+    const guarded: V9Context = {
+      ...ctx,
+      preparationAi,
+      executionPolicy: guardedV9Policy
+    }
+    await expect(runV9Design(reference, brand, task, guarded)).rejects.toThrow(
+      '1A stopped (cap_reached)'
+    )
+    await expect(runV9Design(reference, brand, task, guarded)).rejects.toThrow(
+      '1A stopped (cap_reached)'
+    )
+    expect(preparationAi).toHaveBeenCalledTimes(1)
+    expect(ctx.backend.cut).not.toHaveBeenCalled()
+    expect(ctx.ai).not.toHaveBeenCalled()
+  })
+
+  it('checks the finishing image envelope before spending on the map', async () => {
+    const ctx = await setup()
+    await expect(
+      runV9Design(reference, { ...brand, images: Array(7).fill(image) }, task, {
+        ...ctx,
+        executionPolicy: guardedV9Policy
+      })
+    ).rejects.toThrow('exceed the v9 image allowance')
+    expect(ctx.ai).not.toHaveBeenCalled()
   })
 
   it('fits a dense HTML capture into the real Claude envelope and retains focused measurements', async () => {
