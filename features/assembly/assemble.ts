@@ -1,3 +1,4 @@
+import type { AiRunResult } from '@/features/ai/run'
 import type { AiProviderRequest } from '@/lib/providers/contracts'
 import { amount } from './amount'
 import {
@@ -117,7 +118,7 @@ export type AiRun =
   | {
       ok: true
       content: unknown
-      provider: 'gemini' | 'openai' | 'fake'
+      provider: Extract<AiRunResult, { ok: true }>['provider']
       model: string
     }
   | {

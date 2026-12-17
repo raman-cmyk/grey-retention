@@ -102,7 +102,7 @@ export type AgentResult<O> =
       runId: string
       rules: MemoryRule[]
       /** Which provider answered (REL-PRV). */
-      provider: 'gemini' | 'openai' | 'fake'
+      provider: Extract<AiRunResult, { ok: true }>['provider']
     }
   | {
       ok: false

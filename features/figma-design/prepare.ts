@@ -1,4 +1,6 @@
 import 'server-only'
+import { cloneDesignProvider } from './clone-design-provider'
+import { aiAvailability } from '@/features/ai/setup'
 import { exactCloneAgent } from './exact-clone'
 import { blocksDocument } from './blocks'
 import { z } from 'zod'
@@ -100,6 +102,23 @@ export async function requestNativeDesign(
     if (!planKey)
       throw new Error(
         'The Figma backend needs its team connection before it can design.'
+      )
+    const designProvider =
+      input.referenceId || input.uploadId
+        ? cloneDesignProvider({
+            cloneDesignProvider:
+              process.env.FIGMA_CLONE_PROVIDER?.trim() || undefined
+          })
+        : null
+    if (
+      designProvider === 'anthropic' &&
+      !aiAvailability('plan', {
+        ...process.env,
+        AI_V2_PROVIDER: designProvider
+      }).live
+    )
+      throw new Error(
+        'Connect the Anthropic API in GROS before starting a Claude reference design.'
       )
     let reference: unknown,
       original: null | { id: string; subject: string; html: string } = null,
@@ -306,6 +325,9 @@ export async function requestNativeDesign(
       ...(original
         ? {
             intent: 'exact-clone',
+            ...(designProvider === 'anthropic'
+              ? { cloneDesignProvider: designProvider }
+              : {}),
             exactPromptVersion: exactCloneAgent.version,
             exactInputs: {
               rules: { ...rules, allowedProductIds: chosen.map((p) => p.id) },

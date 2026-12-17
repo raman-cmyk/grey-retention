@@ -11,6 +11,7 @@ import {
   SupabaseRunLog
 } from '@/features/agents/supabase-stores'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
+import { cloneDesignProvider } from './clone-design-provider'
 import { runAi } from '@/features/ai/run'
 import type { FigmaJob } from './jobs'
 import type { CloneStageStore } from './clone-stage-store'
@@ -103,7 +104,8 @@ export async function segmentCloneObjects(
   suffix: string,
   round: number
 ) {
-  const config = await readCloneRuntime(db, job.tenant_id),
+  const provider = cloneDesignProvider(job.request),
+    config = await readCloneRuntime(db, job.tenant_id),
     expectedCount =
       config?.references[imageDigest(originalFor(job).source)]?.productCounts?.[
         section.id
@@ -139,7 +141,7 @@ export async function segmentCloneObjects(
         known.error ||
         known.data?.length !== 1 ||
         known.data[0].verdict !== 'invalid_output' ||
-        known.data[0].provider !== 'gemini' ||
+        known.data[0].provider !== provider ||
         !known.data[0].detail?.includes('mask: too_small')
       )
         throw Error('clone_segmentation_previous_outcome_unknown')
@@ -216,7 +218,7 @@ export async function segmentCloneObjects(
               },
               {
                 ledger: new SupabaseBudgetLedger(db),
-                env: { ...process.env, AI_V2_PROVIDER: 'gemini' },
+                env: { ...process.env, AI_V2_PROVIDER: provider },
                 timeoutMs: 180000
               }
             )
@@ -224,8 +226,8 @@ export async function segmentCloneObjects(
       )
       if (!result.ok)
         throw Error('clone_segmentation_unresolved:' + result.code)
-      if (result.provider !== 'gemini')
-        throw Error('clone_segmentation_requires_gemini')
+      if (result.provider !== provider)
+        throw Error('clone_segmentation_provider_mismatch')
       return result.output
     },
     async () => {
@@ -235,7 +237,7 @@ export async function segmentCloneObjects(
         .eq('tenant_id', job.tenant_id)
         .eq('agent', cloneObjectSegmenter.name)
         .eq('version', cloneObjectSegmenter.version)
-        .eq('provider', 'gemini')
+        .eq('provider', provider)
         .eq('verdict', 'ok')
         .eq('caller_key', callerKey)
         .limit(2)

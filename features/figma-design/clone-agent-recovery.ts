@@ -2,6 +2,7 @@ import 'server-only'
 import type { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
+import type { CloneDesignProvider } from './clone-design-provider'
 import type { FigmaJob } from './jobs'
 /** Only recorded success or a proven pre-dispatch budget rejection can resume an existing intent. Unknown dispatched calls never replay. */
 export async function recoverCloneAgent<O>(
@@ -9,7 +10,7 @@ export async function recoverCloneAgent<O>(
   job: FigmaJob,
   agent: { name: string; version: string; output: z.ZodType<O> },
   callerKey: string,
-  provider: 'gemini' | 'openai',
+  provider: CloneDesignProvider | 'openai',
   retryUnbilled: () => Promise<O>
 ) {
   const result = await db

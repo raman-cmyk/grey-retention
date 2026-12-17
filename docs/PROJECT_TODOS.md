@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 17 Dec 2026 (GROS-FIGMA-011, implementation in review): owner requested Claude via the Anthropic API for reference design. The new provider is opt-in for new Figma reference jobs. Live validation still requires an Anthropic connection and a measurable source.
+
 - 16 Dec 2026 (approved, AUD-STATUS-001, implemented for review): a connected live Klaviyo account must show audience sync progress or failure, never sample data or a reconnect prompt merely because audience data is missing. Live read-only diagnosis and the source repair are verified; deployment and the first recovered live sync remain pending. See [AUD-STATUS-001](handoffs/AUD-STATUS-001.md).
 
 - 16 Dec 2026 (owner correction, CAMP-UX-002, implemented for review): reproduce the supplied 24-screen Campaigns design point for point in `/plan`, with the installed brand's campaigns and Klaviyo workflows. The attached HTML supplies measurements and styling for the implementation. Evidence is in [CAMP-UX-001](handoffs/CAMP-UX-001.md#campaigns-artboard-correction).

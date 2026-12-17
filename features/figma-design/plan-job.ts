@@ -1,3 +1,4 @@
+import { cloneDesignProvider } from './clone-design-provider'
 import { planExactSections } from './section-plan'
 import { assertReferenceScreenshot } from './clone-images'
 import { enforceCurrentClonePlan } from './clone-v2-source'
@@ -130,6 +131,7 @@ export async function planClaimedExactJob(
       }
     : archive
   const ledger = new SupabaseBudgetLedger(db)
+  const provider = cloneDesignProvider(job.request)
   const visuals = await brandVisualAssets(
     designArchive,
     z.array(z.string()).parse(p.assetHosts ?? [])
@@ -179,7 +181,14 @@ export async function planClaimedExactJob(
                 ...call,
                 budgetGroup: { kind: 'reference-email', id: job.consumer_id }
               },
-              { ledger, env: process.env, timeoutMs: 75000 }
+              {
+                ledger,
+                env:
+                  provider === 'anthropic'
+                    ? { ...process.env, AI_V2_PROVIDER: provider }
+                    : process.env,
+                timeoutMs: 75000
+              }
             )
         })
     }

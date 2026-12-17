@@ -10,6 +10,13 @@ import {
   type AiProviderRequest,
   type AiProviderResponse
 } from '@/lib/providers/contracts'
+import {
+  AnthropicMessagesProvider,
+  anthropicCostMicro,
+  anthropicEstimateMicro,
+  anthropicPriceVersion,
+  anthropicRequestBody
+} from '@/lib/providers/anthropic'
 import { FakeAiProvider } from '@/lib/providers/fake'
 import {
   GeminiProvider,
@@ -61,7 +68,7 @@ export type AiRunResult =
   | {
       ok: true
       content: unknown
-      provider: 'gemini' | 'openai' | 'fake'
+      provider: 'gemini' | 'openai' | 'anthropic' | 'fake'
       model: string
       costMicro: number
       inputTokens: number
@@ -82,7 +89,7 @@ export type AiRunResult =
       diagnostic?: string
       /** Billing evidence from a dispatched call; unknown keeps its hold. */
       billing?: AiProviderError['billing']
-      provider?: 'gemini' | 'openai'
+      provider?: 'gemini' | 'openai' | 'anthropic'
       model?: string
       /** Measured cost only, never the held estimate. */
       costMicro?: number
@@ -433,7 +440,10 @@ type Usage = {
  * behind the same `AiProvider` contract and metered the same way.
  */
 function liveProvider(
-  setup: Extract<AiSetup, { ready: true; provider: 'gemini' | 'openai' }>,
+  setup: Extract<
+    AiSetup,
+    { ready: true; provider: 'gemini' | 'openai' | 'anthropic' }
+  >,
   request: AiProviderRequest,
   fetchImpl: typeof fetch | undefined,
   startedAt: number,
@@ -447,6 +457,20 @@ function liveProvider(
   cost: (usage: Usage) => number
   priceVersion: string
 } {
+  if (setup.provider === 'anthropic') {
+    return {
+      request,
+      body: () => anthropicRequestBody(request),
+      estimate: () => anthropicEstimateMicro(request),
+      provider: () =>
+        new AnthropicMessagesProvider({
+          apiKey: setup.apiKey,
+          fetch: fetchImpl
+        }),
+      cost: anthropicCostMicro,
+      priceVersion: anthropicPriceVersion
+    }
+  }
   if (setup.provider === 'openai') {
     const model = setup.model,
       options = visionTokens
