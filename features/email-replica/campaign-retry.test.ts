@@ -57,6 +57,15 @@ describe('explicit generation recovery eligibility', () => {
       })
     ).toBe(false)
   })
+  it('keeps the review-only layout preview from restarting identical paid stages', () => {
+    expect(
+      canRetryCampaignGeneration({
+        ...model,
+        state: 'failed',
+        checkpoint: { referenceEngine: 'v9_html', v9: { layoutPreview: true } }
+      })
+    ).toBe(false)
+  })
   it('does not recapture an unknown model request whose saved source is unavailable', () => {
     expect(canRetryCampaignGeneration({ ...model, source_path: null })).toBe(
       false

@@ -490,6 +490,35 @@ describe('GROS v9 prompt sequence', () => {
     expect(html).not.toContain('font-size:30px')
   })
 
+  it('renders an inspection preview after a stalled Sonnet map without accepting or caching the map', async () => {
+    const ctx = await setup()
+    const preparationAi = vi.fn<V9Context['preparationAi']>(
+      ctx.ai.getMockImplementation()!
+    )
+    ctx.backend.prove.mockResolvedValue({
+      evidence: {},
+      images: [image],
+      similarity: 97,
+      matches: false
+    })
+    await expect(
+      runV9Design(reference, brand, task, {
+        ...ctx,
+        preparationAi,
+        executionPolicy: sonnetV9Policy
+      })
+    ).resolves.toMatchObject({
+      passed: false,
+      unprovenSections: [1],
+      rendered: { checks_pass: true, product_issues: [] }
+    })
+    expect(ctx.backend.saveProvenMap).not.toHaveBeenCalled()
+    expect(ctx.backend.render).toHaveBeenCalledOnce()
+    expect(preparationAi.mock.lastCall?.[0].promptKey).toBe(
+      'reference-v9-review'
+    )
+  })
+
   it('stops before mapping later sections when the first section fails its redraw', async () => {
     const ctx = await setup()
     const preparationAi = vi.fn<V9Context['preparationAi']>(

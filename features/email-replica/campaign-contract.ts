@@ -164,7 +164,10 @@ export function canRetryCampaignGeneration(
     v9DesignBudgetStopped(row) ||
     (row.state === 'failed' &&
       row.checkpoint.referenceEngine === 'v9_html' &&
-      /GROS could not use this saved model request\.$/.test(row.error ?? '')) ||
+      (/GROS could not use this saved model request\.$/.test(row.error ?? '') ||
+        z
+          .object({ layoutPreview: z.literal(true) })
+          .safeParse(row.checkpoint.v9).success)) ||
     'delivery' in row.checkpoint ||
     row.checkpoint.scheduleStarted
   )

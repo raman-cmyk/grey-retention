@@ -4,20 +4,21 @@
 
 Active continuation: GROS-CLONE-RUNTIME (Codex, in progress). Owner explicitly requested the existing GROS Gemini runtime and continued implementation through the full pipeline and actual skincare Figma result, rather than another isolated checkpoint. Preserve the approved category map and current spend caps. Verified production already has the Gemini key; do not request a duplicate local key. Owned paths: staged clone runtime, worker, native exporter, scoped GROS status, tests and integration configuration. Shared contract: default-off service-only tenant settings and atomic per-job stage receipts, migration `20261216164748`; additive internal worker API reuses the existing authentication, job lease, tenant checks, provider setup and reference-email budget. Unknown outcomes remain held; no budget limit is raised.
 
-| Task                | Owner | Status      | Scope                                                                                                                             |
-| ------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-REF-V9         | Codex | in progress | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
-| GROS-V9-PROOF-TYPE  | Codex | review      | Use measured reference typography in the v9 redraw and preserve already billed proof receipts.                                    |
-| GROS-V9-SONNET      | Codex | review      | Keep the staged HTML engine and reduce the cost of mapping, building and reviewing new v9 drafts.                                 |
-| GROS-V9-RELIABILITY | Codex | review      | Validate request readiness early, protect the finishing allowance and dispatch one v9 model request per lease.                    |
-| GROS-V9-STATUS      | Codex | review      | Recover interrupted campaign status reads and display a stopped v9 allowance accurately.                                          |
-| GROS-V9-MAP         | Codex | review      | Bound mapper evidence and recover the original mapper only from a verified local rejection.                                       |
-| GROS-V9-FONTS       | Codex | review      | Accept the saved brand font faces that the v9 campaign input already supplies.                                                    |
-| GROS-REF-V9-QA      | Codex | review      | Require catalog and packaging proof before any v9 product design is marked ready.                                                 |
-| GROS-CLAUDE-HTML    | Codex | review      | Generate and render the full reference email with one Claude request.                                                             |
-| GROS-FIGMA-010      | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
-| GROS-CLONE-P1       | Codex | in progress | Follow the replacement seven-phase handoff: baseline harness and G1/G2/G3/G9 behind clone_v2; no planner prompt or worker change. |
-| GROS-CLONE-P2       | Codex | in progress | Measure the existing skincare fixture from GROS: C2 elements, C7 shapes, Gemini reference analysis and debug overlays.            |
+| Task                   | Owner | Status      | Scope                                                                                                                             |
+| ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| GROS-REF-V9            | Codex | in progress | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
+| GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
+| GROS-V9-PROOF-TYPE     | Codex | review      | Use measured reference typography in the v9 redraw and preserve already billed proof receipts.                                    |
+| GROS-V9-SONNET         | Codex | review      | Keep the staged HTML engine and reduce the cost of mapping, building and reviewing new v9 drafts.                                 |
+| GROS-V9-RELIABILITY    | Codex | review      | Validate request readiness early, protect the finishing allowance and dispatch one v9 model request per lease.                    |
+| GROS-V9-STATUS         | Codex | review      | Recover interrupted campaign status reads and display a stopped v9 allowance accurately.                                          |
+| GROS-V9-MAP            | Codex | review      | Bound mapper evidence and recover the original mapper only from a verified local rejection.                                       |
+| GROS-V9-FONTS          | Codex | review      | Accept the saved brand font faces that the v9 campaign input already supplies.                                                    |
+| GROS-REF-V9-QA         | Codex | review      | Require catalog and packaging proof before any v9 product design is marked ready.                                                 |
+| GROS-CLAUDE-HTML       | Codex | review      | Generate and render the full reference email with one Claude request.                                                             |
+| GROS-FIGMA-010         | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
+| GROS-CLONE-P1          | Codex | in progress | Follow the replacement seven-phase handoff: baseline harness and G1/G2/G3/G9 behind clone_v2; no planner prompt or worker change. |
+| GROS-CLONE-P2          | Codex | in progress | Measure the existing skincare fixture from GROS: C2 elements, C7 shapes, Gemini reference analysis and debug overlays.            |
 
 Global decisions (GROS-CLONE-RUNTIME): worker batch inventory may inspect pending stages without executing them; the unchanged atomic lease/input/recovery checks still govern execution. Final acceptance now also binds the actual phone preview digest. The shared capture adapter has an optional fixed attribute marker for checking visible live text; normal captures are unchanged. New CLI-generated migrations `20261216213312` and `20261216213321` add explicit owner-approved single-design ceilings and durable budget pauses. Preparing this mechanism does not approve or create any override.
 
@@ -6876,3 +6877,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Reference-only redraws now use the actual captured typography for uniquely matching text and the source font declarations through the existing guarded capture path. The measured section geometry, pixel comparison threshold and product checks still apply.
 - New preparations use measured typography from the first proof. Existing Sonnet preparations preserve their original proof artifacts and fingerprints and try the measured redraw locally if an existing proof stalls. Paid decisions remain on the same design and allowance.
 - Focused tests verify quote escaping and measured type, a proof retry that reaches the passing redraw, and the existing fail-closed paths.
+
+### 2026-12-18 — GROS-V9-REVIEW-PREVIEW — Show the checked render when a reference redraw stalls
+
+- New Sonnet v9 runs can continue with a structurally valid map after a stalled pixel comparison. Each flagged section is recorded and its map is excluded from the proven cache. Reference fidelity still gates draft readiness.
+- The worker keeps the exact catalog-photo, current catalog, compiler and product-audit checks. A product-clean render with unresolved reference fidelity is stored only as a phone preview. The saved state has no delivery draft or download and does not offer an identical generation retry.
+- Covered with a redraw-stall preview regression and the existing product, receipt and campaign checks. The authorized price-free Cocokind test retained its initial four settled calls and original allowance across the follow-up.
