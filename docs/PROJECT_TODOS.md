@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE backgrounds). The owner approved GROS Gemini for decorative backgrounds in HeavenTallow and kept Higgsfield available for sourced product artwork. The owner will start the Cocokind retry.
+
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE reliability). Owner requested ordered recovery, preview, Shopify photo provenance, artwork uploads, price and footer checks, precise QA, high-resolution reference capture, brand facts and social profiles. The next live sync and design run will verify the results with current brand assets.
 
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE full reference). Send one complete reference screenshot and let Claude plan from that composition. Aim for at least 80/100 in the scored whole-email review. Validate the visual target on the owner's next live design run.

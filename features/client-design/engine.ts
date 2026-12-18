@@ -610,7 +610,7 @@ export function clientDesignTools(
           productPhotos,
           socials
         } = await campaignAndBrand(db, actor, job)
-        const [visual, logos, hostedSocials] = await Promise.all([
+        const assets = await Promise.all([
           readReferenceVisual(
             db,
             campaign,
@@ -658,8 +658,10 @@ export function clientDesignTools(
                 icon_dark_asset_id: dark?.asset_id ?? null
               }
             })
-          )
+          ),
+          canGenerateClientBackground(db, actor.tenant_id)
         ])
+        const [visual, logos, hostedSocials, geminiBackgroundAvailable] = assets
         const recordings = db.storage.from('reference-campaigns')
         const htmlPath = await storeCampaignFile(
           db,
@@ -717,9 +719,7 @@ export function clientDesignTools(
             },
             facts,
             approved_claims: store.facts.approvedClaims,
-            gros_gemini_background_available: canGenerateClientBackground(
-              actor.tenant_id
-            ),
+            gros_gemini_background_available: geminiBackgroundAvailable,
             products: products.map((p) => {
               const inventory = productPhotos.find(
                 (item) => item.product_id === p.id

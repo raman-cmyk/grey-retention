@@ -6,7 +6,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Verify the Claude connector, recover drafts, and support sourced imagery and brand facts.                                         |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Enable opt-in Gemini backgrounds for the Claude connector and verify workspace isolation.                                         |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -6934,3 +6934,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Diagnostic preview captures use the same isolated browser on either QA outcome. Registered media is read from private Storage. Unavailable media is called out in the preview result. New HTML reference captures use 2× density, and a signed HTML download accompanies the complete screenshot.
 - Artwork uploads use a job-scoped signed staging path and a rasterized public asset endpoint. Large URLs are compressed server-side. Catalog price and compare-at values are checked by section. Legal tag forms, actionable QA evidence, an owner-approved facts sheet and the brand social kit are available through the same connector.
 - Database changes are additive migrations numbered 20261218124500 through 20261218125800. No provider credentials, paid design generation, Klaviyo send, or production database changes are required to verify this branch.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Workspace Gemini backgrounds
+
+- The owner requested Gemini backgrounds for HeavenTallow and will start the Cocokind retry. The app can read a server-only workspace opt-in alongside its deployment allowlist. Both require the existing Gemini credential.
+- The connector directs Claude to the existing budgeted background tool when the workspace is enabled and the design needs new scenery. Product artwork still comes from catalog photos or a client tool with a synced source photo. The owner's connector settings show background availability.
+- Migration 20261218135918 adds the workspace opt-in. The rollout requires no Claude reauthorization or paid test.
