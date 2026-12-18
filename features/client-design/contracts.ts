@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { stealEmailDesignSkillName } from './skill'
 
 export const designJobType = z.enum([
   'steal',
@@ -14,7 +15,49 @@ export const designSection = z.strictObject({
   link: z.string().max(1500).nullable(),
   alt: z.string().max(240).nullable()
 })
-export const designSubmission = z.strictObject({
+const digest = z.string().regex(/^[0-9a-f]{64}$/)
+export const stealSkillReview = z.strictObject({
+  skill: z.literal(stealEmailDesignSkillName),
+  skill_entry_sha256: digest,
+  skill_revision: digest,
+  reference_sha256: digest,
+  preview_sha256: digest,
+  canvas_width_px: z.int().positive().max(1200),
+  total_height_px: z.int().positive().max(20000),
+  sections: z
+    .array(
+      z.strictObject({
+        ordinal: z.int().min(1).max(40),
+        top_px: z.int().nonnegative().max(20000),
+        bottom_px: z.int().positive().max(20000),
+        map_check_passed: z.boolean(),
+        score: z.int().min(0).max(100),
+        major_or_critical_issues: z.array(z.string().max(280)).max(10)
+      })
+    )
+    .min(1)
+    .max(40),
+  defining_details: z
+    .array(
+      z.strictObject({
+        detail: z.string().trim().min(8).max(300),
+        present: z.boolean()
+      })
+    )
+    .min(1)
+    .max(16),
+  images: z
+    .array(
+      z.strictObject({
+        asset_id: z.uuid(),
+        inspected_at_render_size: z.boolean(),
+        promotional_text: z.array(z.string().trim().min(1).max(260)).max(12)
+      })
+    )
+    .max(30),
+  content_flags: z.array(z.string().trim().min(1).max(300)).max(20)
+})
+export const designCandidate = z.strictObject({
   job_id: z.uuid(),
   lease_token: z.uuid(),
   version: z.int().min(1).max(9),
@@ -24,6 +67,9 @@ export const designSubmission = z.strictObject({
   subject: z.string().trim().min(1).max(90),
   preview_text: z.string().trim().min(1).max(160),
   notes: z.string().max(2000).default('')
+})
+export const designSubmission = designCandidate.extend({
+  skill_review: stealSkillReview.optional()
 })
 export const addDesignAsset = z.strictObject({
   job_id: z.uuid(),

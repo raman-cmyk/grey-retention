@@ -80,4 +80,48 @@ describe('client Claude deterministic review', () => {
       checkClientDesign(takedown, context).issues.map((item) => item.check)
     ).toEqual(expect.arrayContaining(['links', 'prices']))
   })
+  it('accepts the hosted logo, registered hero art, and two priced cards side by side', () => {
+    const serum = {
+      ...product,
+      id: 'serum',
+      title: 'Serum',
+      price: '$18.00',
+      url: 'https://store.example/serum'
+    }
+    const serumImg = 'https://gros.example/api/client-design/assets/serum'
+    const logo = 'https://gros.example/api/client-design/assets/logo'
+    const artwork = 'https://gros.example/api/client-design/assets/background'
+    const first = `<td width="175">${fragment}</td>`
+    const second = `<td width="175"><img src="${serumImg}" alt="Serum bottle"><p>$18.00</p><p><a href="${link.replace(product.url, serum.url)}">Shop serum</a></p></td>`
+    const html = `<img src="${logo}" alt="Fixture Store"><table role="presentation" style="background-image:url('${artwork}')"><tr>${first}${second}</tr></table>`
+    const design = make(html)
+    design.asset_ids.push('logo', 'background', 'serum')
+    design.sections = [first, second].map((part, index) => ({
+      id: 'card_' + index,
+      kind: 'live_text',
+      html: part,
+      link: null,
+      alt: null
+    }))
+    const approved = {
+      ...context,
+      requireBrandLogo: true,
+      brandLogoIds: ['logo'],
+      products: [product, serum],
+      assets: [
+        ...context.assets,
+        { id: 'logo', role: 'lifestyle', product_id: null, url: logo },
+        { id: 'background', role: 'generated', product_id: null, url: artwork },
+        { id: 'serum', role: 'catalog', product_id: serum.id, url: serumImg }
+      ]
+    }
+    expect(checkClientDesign(design, approved).issues).toEqual([])
+    design.html = design.html.replace(
+      artwork,
+      'https://outside.example/art.jpg'
+    )
+    expect(
+      checkClientDesign(design, approved).issues.map((issue) => issue.check)
+    ).toContain('images')
+  })
 })

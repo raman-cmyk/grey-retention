@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { createServiceClient } from '@/lib/supabase/service'
 import { isConnectorHost } from './config'
 import { clientDesignTools } from './engine'
+import { DesignToolVisual } from './visual'
+import { stealEmailDesignSkillName } from './skill'
 import {
   authenticateClaude,
   connectorOrigin,
@@ -72,8 +74,7 @@ export async function handleDesignMcp(request: Request) {
         : '2025-11-25',
       capabilities: { tools: {} },
       serverInfo: { name: 'GROS email design', version: '1.0.0' },
-      instructions:
-        'List pending designs, claim one, read its brief and playbook, register image URLs, and submit your design. Fix QA feedback at most twice. Use the delivery tool only after QA passes.'
+      instructions: `Use the owner's installed ${stealEmailDesignSkillName} skill and its v9 prompt pack for GROS Steal jobs. Claim a job, look at its reference images, and follow the skill's map, artwork and build steps. Render with preview_design, compare those images with the reference, and submit the skill's visual review with the candidate. Report a problem if the skill or reference is unavailable.`
     })
   if (method === 'ping') return respond(id, {})
   const tools = clientDesignTools(db, actor, origin)
@@ -93,10 +94,15 @@ export async function handleDesignMcp(request: Request) {
       const result = await tools[name as keyof typeof tools].call(
         params?.arguments ?? {}
       )
-      const serialized = JSON.stringify(result)
+      const visual = result instanceof DesignToolVisual ? result : null
+      const brief = visual?.brief ?? result
+      const serialized = JSON.stringify(brief)
       return respond(id, {
-        content: [{ type: 'text', text: serialized }],
-        ...(serialized.length < 128000 ? { structuredContent: result } : {})
+        content: [
+          { type: 'text', text: serialized },
+          ...(visual?.images ?? [])
+        ],
+        ...(serialized.length < 128000 ? { structuredContent: brief } : {})
       })
     } catch (cause) {
       const message =

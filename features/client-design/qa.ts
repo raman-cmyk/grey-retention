@@ -14,7 +14,7 @@ const safeElements = new Set(
 const safeAttribute =
   /^(?:alt|href|src|lang|name|content|charset|style|title|height|width|align|valign|cellspacing|cellpadding|role|border|colspan|rowspan|bgcolor|class|data-[a-z0-9-]+)$/
 const safeStyles =
-  /^(?:background(?:-color|-size|-position|-repeat)?|box-shadow|mso-line-height-rule)$/
+  /^(?:background(?:-color|-image|-size|-position|-repeat)?|box-shadow|mso-line-height-rule)$/
 const utilityLink = /^\{%\s*(?:unsubscribe|manage_preferences|web_view)\s*%\}$/
 const storeHost = (host: string) => host.toLowerCase().replace(/^www\./, '')
 const url = (raw: string) => {
@@ -44,6 +44,8 @@ export type DesignQaContext = {
   sendAt: string
   offer: { code: string; percent: number; expiresAt: string | null } | null
   omitPrices?: boolean
+  requireBrandLogo?: boolean
+  brandLogoIds?: string[]
 }
 
 export function checkClientDesign(
@@ -65,6 +67,23 @@ export function checkClientDesign(
   const usedAssets = new Set<string>(),
     productsShown = new Set<string>(),
     links = new Set<string>()
+  let hasBrandLogo = false
+  const recordAsset = (address: string, background: boolean) => {
+    const asset = assetByUrl.get(address)
+    if (
+      !asset ||
+      !draft.asset_ids.includes(asset.id) ||
+      (background && asset.role === 'catalog')
+    ) {
+      add(
+        'images',
+        'Use registered, listed GROS images. Decorative backgrounds may not replace a catalog product image.'
+      )
+      return null
+    }
+    usedAssets.add(asset.id)
+    return asset
+  }
   if (Buffer.byteLength(html) > 100000)
     add('size', 'Keep the HTML under 100 KB.')
   if (!own) add('links', 'The store domain is unavailable.')
@@ -99,12 +118,25 @@ export function checkClientDesign(
       if (!safeAttribute.test(attr.name))
         add('markup', 'Remove active or unsupported HTML attributes.')
       if (attr.name === 'style') {
-        if (/(?:url|expression|image-set|var)\s*\(|[\\{}<>@]/i.test(attr.value))
+        if (/(?:expression|image-set|var)\s*\(|[\\{}<>@]/i.test(attr.value))
           add('markup', 'Use static inline CSS and registered image elements.')
         for (const part of attr.value.split(';').filter((s) => s.trim())) {
           const key = part.split(':')[0]?.trim().toLowerCase() ?? ''
           if (!replicaCssProperty.test(key) && !safeStyles.test(key))
             add('markup', 'Use only email-compatible inline CSS properties.')
+          if (/url\s*\(/i.test(part)) {
+            const address = part
+              .slice(part.indexOf(':') + 1)
+              .trim()
+              .match(/^url\(\s*(["']?)(https:\/\/[^"'()\s]+)\1\s*\)$/i)?.[2]
+            if (key === 'background-image' && address)
+              recordAsset(address, true)
+            else
+              add(
+                'markup',
+                'Use background-image with one registered GROS artwork URL.'
+              )
+          }
         }
       }
     }
@@ -135,16 +167,11 @@ export function checkClientDesign(
       }
     }
     if (el.tagName === 'img') {
-      const asset = assetByUrl.get(attr('src') ?? '')
-      if (!asset || !draft.asset_ids.includes(asset.id))
-        add(
-          'images',
-          'Use only GROS-hosted images registered and listed on this design.'
-        )
-      else {
-        usedAssets.add(asset.id)
+      const asset = recordAsset(attr('src') ?? '', false)
+      if (asset) {
         if (asset.role === 'catalog' && asset.product_id)
           productsShown.add(asset.product_id)
+        if (context.brandLogoIds?.includes(asset.id)) hasBrandLogo = true
         if (!attr('alt')?.trim())
           add('images', 'Write descriptive alt text for every image.')
       }
@@ -153,6 +180,11 @@ export function checkClientDesign(
   }
   if (draft.asset_ids.some((id) => !usedAssets.has(id)))
     add('images', 'Remove unused asset IDs.')
+  if (context.requireBrandLogo && !hasBrandLogo)
+    add(
+      'brand',
+      'Use the saved brand logo from the hosted logo choices in the header.'
+    )
   if (products.some((p) => !productsShown.has(p.id)))
     add(
       'products',
@@ -211,7 +243,7 @@ export function checkClientDesign(
     )
       add(
         'prices',
-        `Section ${section.id} contains a price without an exact current catalog match.`
+        `Section ${section.id} contains a price without an exact catalog match. Submit each priced card as its own fragment inside the original grid, with its own matching product link.`
       )
   }
   copyBlocks.push({ id: 'outside-sections', text: outside })

@@ -20,6 +20,7 @@ vi.mock('./engine', () => ({
   })
 }))
 import { handleDesignMcp } from './mcp'
+import { DesignToolVisual } from './visual'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -100,5 +101,24 @@ describe('client design MCP transport', () => {
       result: { structuredContent: { jobs: [{ id: 'fixture' }] } }
     })
     expect(m.call).toHaveBeenCalledExactlyOnceWith({ window_days: 2 })
+  })
+
+  it('places screenshots in native image content without including base64 in the JSON brief', async () => {
+    const tile = {
+      type: 'image' as const,
+      mimeType: 'image/jpeg' as const,
+      data: 'dmlzdWFs'
+    }
+    const brief = { visual: { width: 375, height: 1600, tiles: 1 } }
+    m.call.mockResolvedValueOnce(new DesignToolVisual(brief, [tile]))
+    const result = await handleDesignMcp(
+      request('tools/call', { name: 'get_pending_jobs' })
+    )
+    expect(await result.json()).toMatchObject({
+      result: {
+        structuredContent: brief,
+        content: [{ type: 'text', text: JSON.stringify(brief) }, tile]
+      }
+    })
   })
 })

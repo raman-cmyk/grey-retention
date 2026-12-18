@@ -23,8 +23,8 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Tenant-scoped brief, selected products and approved claims',
       'Mobile reference and authorized brand assets'
     ],
-    'Full email HTML, section metadata, subject, preview text and approved asset IDs.',
-    'The claim pins the editable playbook version. Claude performs design and self-review. GROS runs the deterministic checks before the owner can review the draft.',
+    'Email HTML, subject, preview text, registered assets and the versioned design skill review bound to the reference and rendered build.',
+    'The claim pins the GROS handoff to the uploaded Steal email design skill revision. GROS provides reference and candidate image tiles, and checks the skill file hashes and required visual review before saving the draft.',
     'features/client-design/playbook.ts',
     'features/client-design/engine.ts'
   ),
