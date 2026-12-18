@@ -29,6 +29,7 @@ export type DesignJob = {
     text: string
     skill_pack?: string
     copy_stage?: number
+    product_placements?: 1
     whole_email_review?: number
     reference_scale?: 2
   } | null

@@ -62,6 +62,67 @@ describe('client Claude deterministic review', () => {
       links: [link]
     })
   })
+  it('requires the featured product in both the gift hero and each linked gift card', () => {
+    const scenery = 'https://gros.example/api/client-design/assets/scenery'
+    const candidate = make()
+    candidate.sections[0]!.id = 'elsewhere'
+    const hero = {
+      id: 'gift-hero',
+      kind: 'live_text' as const,
+      html: `<div style="background-image:url(${scenery})"><a href="${link}">Pick a scent</a></div>`,
+      link,
+      alt: null
+    }
+    const cards = ['first', 'second', 'third'].map((name) => ({
+      id: `gift-${name}`,
+      kind: 'image' as const,
+      html: `<a href="${link}"><img src="${scenery}" alt="Wrapped gift ${name}"></a>`,
+      link,
+      alt: null
+    }))
+    const cta = {
+      id: 'gift-cta',
+      kind: 'button' as const,
+      html: `<a href="${link}">See all scents</a>`,
+      link,
+      alt: null
+    }
+    const sections = [hero, ...cards, cta]
+    const added = sections.map(({ html }) => html).join('')
+    candidate.sections.push(...sections)
+    candidate.html = candidate.html.replace('</body>', added + '</body>')
+    candidate.asset_ids.push('scenery')
+    const productQa: DesignQaContext = {
+      ...context,
+      requireProductPlacements: true,
+      assets: [
+        ...context.assets,
+        { id: 'scenery', url: scenery, role: 'generated', product_id: null }
+      ]
+    }
+    const failures = checkClientDesign(candidate, productQa).issues.filter(
+      ({ check }) => check === 'products'
+    )
+    expect(failures.map(({ where }) => where)).toEqual(
+      [hero, ...cards].map(({ id }) => id)
+    )
+
+    const jar = `<img src="${img}" alt="Everyday Balm jar">`
+    const placements = [
+      hero.html.replace('</div>', jar + '</div>'),
+      ...cards.map(({ html }) => html.replace(scenery, img)),
+      cta.html
+    ]
+    candidate.html = candidate.html.replace(added, placements.join(''))
+    for (const [index, section] of sections.entries())
+      section.html = placements[index]!
+    expect(
+      checkClientDesign(candidate, productQa).issues.filter(
+        ({ check }) => check === 'products'
+      )
+    ).toEqual([])
+  })
+
   it('accepts compare-at pricing and currency variants in multiple cards', () => {
     const withPrices = fragment.replace('$24.00', 'USD 24.000 <s>$30.00</s>')
     const candidate = make(withPrices)

@@ -6946,3 +6946,5 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Shopify served the requested gallery as AVIF even though the original URLs ended in PNG. The photo worker now requests a vision-compatible format and can transcode an AVIF response. The catalog handoff retains provenance from legacy gallery rows linked to the selected product and uses only that workspace’s photo checks.
 - Background generation stops before a provider call when a featured product has no synced source. A claim-free catalog image or a source-linked derivative still passes the existing product verification.
 - Copy QA recovers an omitted receipt from the same campaign when the subject, preview and marked text match a saved review. A supplied receipt is still validated directly, and recovered copy still goes through the campaign checks.
+
+- Product-linked artwork sections now receive individual QA, so a verified product photo in one section cannot satisfy the hero and repeated cards elsewhere. New claims get the updated playbook and QA flag.

@@ -118,6 +118,7 @@ const preparePlaybook = async (db: ClientDesignDb) => {
     version: prompt.version,
     skill_pack: stealEmailDesignSkill.prompt_pack_sha256,
     copy_stage: 1,
+    product_placements: 1,
     whole_email_review: 1,
     reference_scale: 2
   }
@@ -383,6 +384,7 @@ export function clientDesignTools(
       omitPrices: setup?.omitPrices,
       assets: registered,
       socialLinks: socials.map(({ url }) => url),
+      requireProductPlacements: job.playbook?.product_placements === 1,
       requireBrandLogo: !!job.playbook?.skill_pack && logos.length > 0,
       brandLogoIds: registered
         .filter((asset) => logos.includes(asset.source_url))

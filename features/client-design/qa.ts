@@ -36,6 +36,13 @@ const url = (raw: string) => {
   }
 }
 
+const productDestination = (raw: string) => {
+  const parsed = url(raw.replaceAll('&amp;', '&'))
+  return parsed
+    ? `${storeHost(parsed.hostname)}${parsed.pathname.replace(/\/+$/, '')}`
+    : null
+}
+
 export type ApprovedAsset = {
   url: string
   id: string
@@ -50,6 +57,7 @@ export type DesignQaContext = {
   sendAt: string
   offer: { code: string; percent: number; expiresAt: string | null } | null
   omitPrices?: boolean
+  requireProductPlacements?: boolean
   requireBrandLogo?: boolean
   brandLogoIds?: string[]
   socialLinks?: string[]
@@ -97,6 +105,8 @@ export function checkClientDesign(
   const usedAssets = new Set<string>(),
     productsShown = new Set<string>(),
     links = new Set<string>()
+  const artworkSections = new Set<string>()
+  const productsBySection = new Map<string, Set<string>>()
   let hasBrandLogo = false
   const recordAsset = (address: string, background: boolean, where: string) => {
     const asset = assetByUrl.get(address)
@@ -113,6 +123,7 @@ export function checkClientDesign(
       return null
     }
     usedAssets.add(asset.id)
+    if (!context.brandLogoIds?.includes(asset.id)) artworkSections.add(where)
     return asset
   }
   if (Buffer.byteLength(html) > 100000)
@@ -261,8 +272,12 @@ export function checkClientDesign(
     if (el.tagName === 'img') {
       const asset = recordAsset(attr('src') ?? '', false, where)
       if (asset) {
-        if (asset.verified_product && asset.product_id)
+        if (asset.verified_product && asset.product_id) {
           productsShown.add(asset.product_id)
+          const placed = productsBySection.get(where) ?? new Set<string>()
+          placed.add(asset.product_id)
+          productsBySection.set(where, placed)
+        }
         if (context.brandLogoIds?.includes(asset.id)) hasBrandLogo = true
         if (!attr('alt')?.trim())
           add('images', 'Write descriptive alt text for every image.', {
@@ -286,6 +301,41 @@ export function checkClientDesign(
       'products',
       'Show the verified catalog image for each featured product.'
     )
+  const productsLinkedFrom = (
+    section: DesignSubmission['sections'][number]
+  ) => {
+    const hrefs = [
+      ...section.html.matchAll(/href\s*=\s*["']([^"']+)["']/gi)
+    ].map(([, href]) => href!)
+    if (section.link) hrefs.push(section.link)
+    const destinations = new Set(hrefs.map(productDestination))
+    return products.filter((product) => {
+      const destination = productDestination(product.url)
+      return destination !== null && destinations.has(destination)
+    })
+  }
+  if (context.requireProductPlacements)
+    for (const section of draft.sections) {
+      const direct = section.link ? productDestination(section.link) : null
+      const featured =
+        section.kind === 'image'
+          ? productsLinkedFrom(section)
+          : section.kind === 'live_text' &&
+              direct &&
+              artworkSections.has(section.id)
+            ? products.filter(
+                (product) => productDestination(product.url) === direct
+              )
+            : []
+      for (const product of featured)
+        if (!productsBySection.get(section.id)?.has(product.id))
+          add('products', `Show ${product.title} in this artwork section.`, {
+            where: section.id,
+            found: 'No verified image of the linked product in this section.',
+            allowed:
+              'Include a registered image of this product with verified catalog provenance.'
+          })
+    }
   const copyBlocks = draft.sections.map((s) => ({
     id: s.id,
     text: drawnText(s.html)
@@ -319,25 +369,7 @@ export function checkClientDesign(
   for (const [index, section] of draft.sections.entries()) {
     const prices = priceText(copyBlocks[index]!.text)
     if (!prices.length) continue
-    const targets = [
-      ...section.html.matchAll(/href\s*=\s*["']([^"']+)["']/gi)
-    ].map(([, href]) => href!)
-    if (section.link) targets.push(section.link)
-    const destinations = targets.flatMap((href) => {
-      const link = url(href.replaceAll('&amp;', '&'))
-      return link
-        ? [`${storeHost(link.hostname)}${link.pathname.replace(/\/+$/, '')}`]
-        : []
-    })
-    const matched = products.filter((product) => {
-      const target = url(product.url)
-      return (
-        target &&
-        destinations.includes(
-          `${storeHost(target.hostname)}${target.pathname.replace(/\/+$/, '')}`
-        )
-      )
-    })
+    const matched = productsLinkedFrom(section)
     const product = matched.length === 1 ? matched[0]! : null
     for (const amount of prices) {
       const found = priceValue(amount)
