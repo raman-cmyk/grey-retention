@@ -104,20 +104,22 @@ describe('client design MCP transport', () => {
   })
 
   it('places screenshots in native image content without including base64 in the JSON brief', async () => {
-    const tile = {
+    const screenshot = {
       type: 'image' as const,
       mimeType: 'image/jpeg' as const,
       data: 'dmlzdWFs'
     }
-    const brief = { visual: { width: 375, height: 1600, tiles: 1 } }
-    m.call.mockResolvedValueOnce(new DesignToolVisual(brief, [tile]))
+    const brief = {
+      visual: { width: 375, height: 1600, format: 'full_screenshot' }
+    }
+    m.call.mockResolvedValueOnce(new DesignToolVisual(brief, [screenshot]))
     const result = await handleDesignMcp(
       request('tools/call', { name: 'get_pending_jobs' })
     )
     expect(await result.json()).toMatchObject({
       result: {
         structuredContent: brief,
-        content: [{ type: 'text', text: JSON.stringify(brief) }, tile]
+        content: [{ type: 'text', text: JSON.stringify(brief) }, screenshot]
       }
     })
   })

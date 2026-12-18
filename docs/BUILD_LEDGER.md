@@ -6919,3 +6919,10 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Global decision. Preserve explicit product selections. When a reference subject names a recognizable category, prefer an available catalog product from that category. New claims pass saved brand voice, owner-rated examples and customer phrasing to a separate copy review before layout.
 - The versioned connector requires a passing `review_copy` receipt in the preview and submission. That receipt binds the reviewed subject, preview and marked body blocks. The tool checks the selected lead, repeated inbox text, common filler and the existing approved-facts rules. Earlier claim formats remain valid. The receipt uses the private campaign bucket with no schema change or new provider call.
 - Verification covers the catalog selection, voice handoff, copy QA and exact HTML binding. No live draft was restarted or sent as part of this repair.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Review the complete email
+
+- The owner requested one full screenshot for the Claude handoff and an 80/100 visual target. Comparing the actual mobile captures exposed missing repeated rows and a materially shorter overall composition.
+- Global decision. The connector sends one complete image for the reference and one for the resulting preview. It retains the original capture dimensions and digest. Exceptionally tall captures are resized proportionally for transport, and the signed reference link still points to the native full capture.
+- New playbook claims require Claude to compare both complete screens and report four visual scores. GROS calculates the weighted minimum and independently checks overall proportions. Existing visual map, catalog and claims checks still protect submissions. The preview includes the full draft image even when proportions need repair.
+- The connected Claude account remains the copy author. The brief calls for distinct points from the store's saved voice and facts, and the existing pre-layout copy review still applies. Verification uses local captures and fixtures. No new provider call, migration, or live design generation is required for the release.

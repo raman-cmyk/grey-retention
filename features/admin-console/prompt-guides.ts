@@ -22,10 +22,10 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'Tenant-scoped brief, selected products and approved claims',
       'Saved brand voice, customer phrasing and owner-rated copy examples',
-      'Mobile reference and authorized brand assets'
+      'One full-height mobile reference and authorized brand assets'
     ],
     'Email HTML, subject, preview text, registered assets and the versioned design skill review bound to the reference and rendered build.',
-    'The claim pins the GROS handoff to the uploaded Steal email design skill revision. GROS checks the copy before layout, verifies that the reviewed copy appears in the design, and checks the skill file hashes and visual review before saving the draft.',
+    'The claim pins the GROS handoff to the uploaded Steal email design skill revision. GROS checks the copy before layout, verifies that the reviewed copy appears in the design, and checks the skill file hashes and the scored comparison of both full screenshots before saving the draft.',
     'features/client-design/playbook.ts',
     'features/client-design/engine.ts'
   ),

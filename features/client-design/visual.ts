@@ -17,48 +17,50 @@ export class DesignToolVisual {
 export async function designVisual(
   bytes: Uint8Array,
   brief: Record<string, unknown>,
-  tileWidth = 450
+  maxWidth = 450
 ) {
   const source = sharp(bytes, { limitInputPixels: 24_000_000 })
-  const { width, height } = await source.metadata()
+  const { width, height, format } = await source.metadata()
   if (!width || !height || width > 1200 || height > 20000)
     throw new Error('The visual capture exceeds the design review bounds.')
-  const tileCount = Math.min(6, Math.ceil(height / 1000))
-  const images = await Promise.all(
-    Array.from(
-      { length: tileCount },
-      async (_, index): Promise<VisualImage> => {
-        const top = Math.floor((index * height) / tileCount)
-        const bottom = Math.floor(((index + 1) * height) / tileCount)
-        const tile = await source
-          .clone()
-          .extract({ left: 0, top, width, height: bottom - top })
+
+  // Keep the whole canvas inside Claude's image limits and the MCP response budget.
+  const scale = Math.min(
+    1,
+    maxWidth / width,
+    8000 / height,
+    Math.sqrt(3_000_000 / (width * height))
+  )
+  const forwarded =
+    scale === 1 && format === 'jpeg' && bytes.byteLength <= 3_000_000
+      ? Buffer.from(bytes)
+      : await source
           .resize({
-            width: tileWidth,
-            height: 1500,
+            width: Math.max(1, Math.floor(width * scale)),
+            height: Math.max(1, Math.floor(height * scale)),
             fit: 'inside',
             withoutEnlargement: true
           })
-          .jpeg({ quality: 76 })
+          .jpeg({ quality: 82 })
           .toBuffer()
-        return {
-          type: 'image',
-          mimeType: 'image/jpeg',
-          data: tile.toString('base64')
-        }
-      }
-    )
-  )
+  if (forwarded.byteLength > 3_000_000)
+    throw new Error('The full screenshot is too large to send to Claude.')
   return new DesignToolVisual(
     {
       ...brief,
       visual: {
         width,
         height,
-        tiles: images.length,
+        format: 'full_screenshot',
         sha256: visualDigest(bytes)
       }
     },
-    images
+    [
+      {
+        type: 'image',
+        mimeType: 'image/jpeg',
+        data: forwarded.toString('base64')
+      }
+    ]
   )
 }

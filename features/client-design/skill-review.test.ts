@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
 import type { stealSkillReview } from './contracts'
-import { checkStealSkillReview } from './skill-review'
-import { stealEmailDesignSkill } from './skill-review'
+import {
+  checkEmailProportions,
+  checkStealSkillReview,
+  stealEmailDesignSkill
+} from './skill-review'
 
 const input = {
   reference: { sha256: 'a'.repeat(64), width: 375, height: 1200 },
@@ -64,5 +67,52 @@ describe('Steal email design skill review', () => {
     expect(
       checkStealSkillReview(changed, input).map((issue) => issue.check)
     ).toEqual(['skill', 'visual', 'visual', 'images', 'claims'])
+  })
+})
+
+describe('whole-email review', () => {
+  const inputWithFullReview = { ...input, requireWholeEmail: true }
+  const full = {
+    section_order_and_rhythm: 80,
+    hierarchy_and_typography: 80,
+    artwork_and_product_layout: 80,
+    spacing_and_details: 80,
+    remaining_differences: ['The footer uses the store’s own links.']
+  }
+
+  it('requires the whole review and computes the weighted score', () => {
+    expect(
+      checkStealSkillReview(report, inputWithFullReview)[0]?.message
+    ).toContain('whole_email review')
+    expect(
+      checkStealSkillReview(
+        { ...report, whole_email: full },
+        inputWithFullReview
+      )
+    ).toEqual([])
+    expect(
+      checkStealSkillReview(
+        {
+          ...report,
+          whole_email: { ...full, section_order_and_rhythm: 60 }
+        },
+        inputWithFullReview
+      )[0]?.message
+    ).toContain('73.0/100')
+  })
+
+  it('flags the short draft even when the model reports a pass', () => {
+    expect(
+      checkEmailProportions(
+        { width: 375, height: 2582 },
+        { width: 375, height: 1958 }
+      )[0]?.message
+    ).toContain('24% shorter')
+    expect(
+      checkEmailProportions(
+        { width: 750, height: 5164 },
+        { width: 375, height: 2582 }
+      )
+    ).toEqual([])
   })
 })

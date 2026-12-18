@@ -46,7 +46,12 @@ import {
   hostedClientAsset,
   saveClientAsset
 } from './assets'
-import { checkStealSkillReview, stealEmailDesignSkill } from './skill-review'
+import {
+  checkEmailProportions,
+  checkStealSkillReview,
+  minimumEmailFidelity,
+  stealEmailDesignSkill
+} from './skill-review'
 import { designVisual, visualDigest } from './visual'
 import {
   backgroundOptions,
@@ -85,7 +90,8 @@ const preparePlaybook = async (db: ClientDesignDb) => {
     text: prompt.instructions,
     version: prompt.version,
     skill_pack: stealEmailDesignSkill.prompt_pack_sha256,
-    copy_stage: 1
+    copy_stage: 1,
+    whole_email_review: 1
   }
 }
 
@@ -328,7 +334,12 @@ export function clientDesignTools(
           capture.bytes,
           'image/jpeg'
         )
-        return { phone, bytes: capture.bytes }
+        return {
+          phone,
+          bytes: capture.bytes,
+          width: capture.width,
+          height: capture.height
+        }
       }
       issues.push({
         check: 'mobile',
@@ -454,6 +465,10 @@ export function clientDesignTools(
             name: stealEmailDesignSkill.name,
             entry: 'SKILL.md',
             prompt_pack: 'references/prompt-pack-v9.md'
+          },
+          visual_review: {
+            whole_email_required: !!job.playbook?.whole_email_review,
+            minimum_score: minimumEmailFidelity
           },
           goal: setup?.goal ?? 'Adapt the selected reference',
           brief: setup?.brief ?? '',
@@ -641,7 +656,7 @@ export function clientDesignTools(
     ),
     preview_design: tool(
       designCandidate,
-      'Render the candidate with GROS. Compare these actual image tiles to get_job before writing the v9 skill review.',
+      'Render the full email with GROS. Compare this whole screenshot with the whole reference from get_job.',
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
@@ -660,7 +675,15 @@ export function clientDesignTools(
           reference.leadArtwork
         )
         if (!preview) return { qa: { passed: false, issues } }
-        return designVisual(preview.bytes, { qa: { passed: true, issues } })
+        if (job.playbook?.whole_email_review) {
+          const { width, height } = await sharp(reference.bytes).metadata()
+          if (!width || !height)
+            throw new Error('The reference capture could not be measured.')
+          issues.push(...checkEmailProportions({ width, height }, preview))
+        }
+        return designVisual(preview.bytes, {
+          qa: { passed: !issues.length, issues }
+        })
       }
     ),
     submit_design: tool(
@@ -706,9 +729,24 @@ export function clientDesignTools(
             throw new Error(
               'Call preview_design for this exact candidate before submitting.'
             )
+          const previewBytes = new Uint8Array(await preview.data.arrayBuffer())
           const { width, height } = await sharp(reference.bytes).metadata()
           if (!width || !height)
             throw new Error('The reference capture could not be measured.')
+          if (job.playbook.whole_email_review) {
+            const size = await sharp(previewBytes).metadata()
+            if (!size.width || !size.height)
+              throw new Error('The rendered email could not be measured.')
+            issues.push(
+              ...checkEmailProportions(
+                { width, height },
+                {
+                  width: size.width,
+                  height: size.height
+                }
+              )
+            )
+          }
           if (
             campaignSubjectKey(input.subject) ===
             campaignSubjectKey(reference.subject)
@@ -724,9 +762,8 @@ export function clientDesignTools(
                 width,
                 height
               },
-              previewSha256: visualDigest(
-                new Uint8Array(await preview.data.arrayBuffer())
-              ),
+              previewSha256: visualDigest(previewBytes),
+              requireWholeEmail: !!job.playbook.whole_email_review,
               imageIds: input.asset_ids,
               approvedClaims: store.facts.approvedClaims
             })
