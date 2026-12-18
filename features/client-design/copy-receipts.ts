@@ -25,9 +25,7 @@ export async function readCopyReceipt(
     'subject' | 'preview_text' | 'html' | 'copy_review_id'
   >
 ) {
-  async function read(
-    id: string
-  ): Promise<{
+  async function read(id: string): Promise<{
     id: string
     copy: CampaignCopy
     editorial?: EditorialBrief
