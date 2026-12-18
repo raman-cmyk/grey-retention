@@ -64,3 +64,42 @@ export async function designVisual(
     ]
   )
 }
+
+/** Keep the full draft first, with detail tiles when there are QA repairs. */
+export async function designDiagnosticVisual(
+  bytes: Uint8Array,
+  brief: Record<string, unknown>
+) {
+  const full = await designVisual(bytes, brief)
+  const source = sharp(bytes, { limitInputPixels: 24_000_000 })
+  const { width, height } = await source.metadata()
+  if (!width || !height || height <= 1000)
+    return new DesignToolVisual({ ...full.brief, tiles: 1 }, full.images)
+  const count = Math.min(6, Math.ceil(height / 1000))
+  const tiles = await Promise.all(
+    Array.from({ length: count }, async (_, i): Promise<VisualImage> => {
+      const top = Math.floor((height * i) / count)
+      const bottom = Math.floor((height * (i + 1)) / count)
+      const tile = await source
+        .clone()
+        .extract({ left: 0, top, width, height: bottom - top })
+        .resize({
+          width: 375,
+          height: 1000,
+          fit: 'inside',
+          withoutEnlargement: true
+        })
+        .jpeg({ quality: 72 })
+        .toBuffer()
+      return {
+        type: 'image',
+        mimeType: 'image/jpeg',
+        data: tile.toString('base64')
+      }
+    })
+  )
+  const images = [...full.images, ...tiles]
+  return images.reduce((total, img) => total + img.data.length, 0) > 4_000_000
+    ? new DesignToolVisual({ ...full.brief, tiles: 1 }, full.images)
+    : new DesignToolVisual({ ...full.brief, tiles: tiles.length }, images)
+}

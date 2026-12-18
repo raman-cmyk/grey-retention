@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 vi.mock('server-only', () => ({}))
-import { designVisual, visualDigest } from './visual'
+import { designDiagnosticVisual, designVisual, visualDigest } from './visual'
 
 it('sends one complete reference screenshot with its original dimensions and hash', async () => {
   const screenshot = await sharp({
@@ -47,4 +47,21 @@ it('reduces an oversized canvas proportionally and includes the bottom of the em
   expect(red).toBeGreaterThan(210)
   expect(green).toBeGreaterThan(160)
   expect(blue).toBeLessThan(110)
+})
+
+it('keeps the full draft first and returns diagnostic detail for a failed review', async () => {
+  const screenshot = await sharp({
+    create: { width: 375, height: 2582, channels: 3, background: '#5043a5' }
+  })
+    .jpeg()
+    .toBuffer()
+  const result = await designDiagnosticVisual(screenshot, {
+    qa: { passed: false }
+  })
+  expect(result.brief).toMatchObject({ tiles: 3, qa: { passed: false } })
+  expect(result.images).toHaveLength(4)
+  expect(Buffer.from(result.images[0]!.data, 'base64')).toEqual(screenshot)
+  expect(
+    await sharp(Buffer.from(result.images[1]!.data, 'base64')).metadata()
+  ).toMatchObject({ width: 375, height: 860 })
 })

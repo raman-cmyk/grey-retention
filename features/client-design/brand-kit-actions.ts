@@ -106,6 +106,7 @@ export async function saveBrandSocial(
   if (!storage) return { error: 'Icon storage is unavailable.' }
 
   const uploaded: string[] = []
+  let writingProfile = false
   try {
     const icons: Record<'light' | 'dark', string | null> = {
       light: null,
@@ -127,6 +128,7 @@ export async function saveBrandSocial(
       uploaded.push(path)
       icons[appearance] = path
     }
+    writingProfile = true
     const result = await untyped(db).rpc('save_brand_design_social', {
       t: tenantId,
       p_platform: platform.data,
@@ -136,7 +138,7 @@ export async function saveBrandSocial(
     })
     if (result.error) throw new Error('The social profile could not be saved.')
   } catch (error) {
-    if (uploaded.length) await storage.remove(uploaded)
+    if (!writingProfile && uploaded.length) await storage.remove(uploaded)
     return {
       error:
         error instanceof Error

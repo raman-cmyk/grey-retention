@@ -80,10 +80,10 @@ export async function readClientProductPhotos(
   return products.map((product) => {
     const gallery = byProduct.get(product.id)
     const synced = gallery?.photos ?? []
-    const sources = [
-      ...synced,
-      ...(!synced.some((p) => p.url === product.image)
-        ? [
+    const sources = (
+      synced.length
+        ? synced
+        : [
             {
               url: product.image,
               shopify_image_id: null,
@@ -91,8 +91,9 @@ export async function readClientProductPhotos(
               shopify_variant_ids: [] as string[]
             }
           ]
-        : [])
-    ].filter(({ url }) => reachablePhotoUrl(url))
+    ).filter(
+      ({ url }) => reachablePhotoUrl(url) && byUrl.get(url)?.status !== 'failed'
+    )
     const unique = new Map(sources.map((p) => [p.url, p]))
     const photos = [...unique.values()].map((source) => {
       const check = byUrl.get(source.url)
@@ -157,7 +158,9 @@ export async function readClientProductPhotos(
       photos: photos.filter((photo) => !photo.blank),
       cutout,
       all_photos_have_claims:
-        photos.length > 0 && photos.every((photo) => photo.has_claims === true)
+        photos.length > 0 &&
+        photos.length === unique.size &&
+        photos.every((photo) => photo.has_claims === true)
     }
   })
 }

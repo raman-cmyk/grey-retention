@@ -73,7 +73,12 @@ import {
   minimumEmailFidelity,
   stealEmailDesignSkill
 } from './skill-review'
-import { DesignToolVisual, designVisual, visualDigest } from './visual'
+import {
+  DesignToolVisual,
+  designDiagnosticVisual,
+  designVisual,
+  visualDigest
+} from './visual'
 import {
   backgroundOptions,
   canGenerateClientBackground,
@@ -902,7 +907,8 @@ export function clientDesignTools(
             throw new Error('The reference capture could not be measured.')
           issues.push(...checkEmailProportions({ width, height }, preview))
         }
-        return designVisual(preview.bytes, {
+        const packet = issues.length ? designDiagnosticVisual : designVisual
+        return packet(preview.bytes, {
           qa: { passed: !issues.length, issues: issues.map(locateDesignIssue) }
         })
       }
