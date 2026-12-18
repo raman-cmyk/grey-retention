@@ -1,7 +1,8 @@
 import 'server-only'
 import { brandOfferInventory } from '@/features/brand-profile/offers'
 import { brandBookView } from '@/features/brand-profile/book-view'
-import type { BrandFacts, DiscountCode } from '@/features/copy-qa/check'
+import type { DiscountCode } from '@/features/copy-qa/check'
+import type { Store } from '@/features/email-build/ports'
 import { findPatterns } from '@/features/learning/patterns'
 import { sentEmail } from '@/features/learning/run'
 import {
@@ -153,14 +154,13 @@ export async function readCampaignContext(
   db: ClientDesignDb,
   tenantId: string,
   input: {
-    selected: readonly string[]
-    available: readonly string[]
+    products: Store['products']
+    store: Store
     eligibleOffers: DiscountCode[]
-    selectedOffer: DiscountCode | null
-    freeShipping: BrandFacts['freeShipping']
+    offer: DiscountCode | null
     planningAt: string
-    offerOffset: number
-  }
+  },
+  offerOffset = 0
 ) {
   const [catalog, findings, observed, book, results] = await Promise.all([
     listCatalog(db, tenantId, { synthetic: false, featurableOnly: true }).catch(
@@ -208,24 +208,26 @@ export async function readCampaignContext(
   const learned = findPatterns(sent, now).filter(
     (pattern) => pattern.kind === 'do' && pattern.dimension === 'email_type'
   )
-  const end = input.offerOffset + 30
+  const selected = input.products.map(({ id }) => id)
+  const available = input.store.products.flatMap(({ id, featurable, image }) =>
+    featurable && image ? [id] : []
+  )
+  const end = offerOffset + 30
   return {
-    selected_product_ids: input.selected,
+    selected_product_ids: selected,
     winning_products: rankedCampaignProducts(
       catalog ?? [],
-      new Set(input.available),
-      new Set(input.selected)
+      new Set(available),
+      new Set(selected)
     ),
     ranked_by: 'units_sold_90d',
     catalog_sales_available: catalog !== null,
     offers: {
-      usable_for_this_send: input.selectedOffer
-        ? [input.selectedOffer]
-        : input.eligibleOffers,
-      selected: input.selectedOffer,
-      confirmed_free_shipping: input.freeShipping,
+      usable_for_this_send: input.offer ? [input.offer] : input.eligibleOffers,
+      selected: input.offer,
+      confirmed_free_shipping: input.store.facts.freeShipping,
       planned_at: input.planningAt,
-      historical_evidence: rankedOffers.slice(input.offerOffset, end),
+      historical_evidence: rankedOffers.slice(offerOffset, end),
       evidence_total: rankedOffers.length,
       reported_at: offers.historyAt,
       history_status: historyStatus,

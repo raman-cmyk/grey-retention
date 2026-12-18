@@ -595,6 +595,7 @@ export function clientDesignTools(
       async ({ job_id }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, job.lease ?? '')
+        const context = await campaignAndBrand(db, actor, job)
         const {
           campaign,
           setup,
@@ -607,7 +608,7 @@ export function clientDesignTools(
           facts,
           productPhotos,
           socials
-        } = await campaignAndBrand(db, actor, job)
+        } = context
         const assets = await Promise.all([
           readReferenceVisual(
             db,
@@ -666,14 +667,16 @@ export function clientDesignTools(
                 inventory
               )
             )
-          )
+          ),
+          readCampaignContext(db, actor.tenant_id, context).catch(() => null)
         ])
         const [
           visual,
           logos,
           hostedSocials,
           geminiBackgroundAvailable,
-          optionsByProduct
+          optionsByProduct,
+          campaignContext
         ] = assets
         const recordings = db.storage.from('reference-campaigns')
         const htmlPath = await storeCampaignFile(
@@ -716,7 +719,8 @@ export function clientDesignTools(
             goal: originalCampaignBrief(setup?.goal),
             brief: originalCampaignBrief(setup?.brief),
             product_count: products.length,
-            campaign_context_tool: 'get_campaign_context',
+            campaign_context: campaignContext,
+            campaign_context_next_page_tool: 'get_campaign_context',
             brand_photo_tools: {
               browse: 'list_brand_photos',
               open: 'open_brand_photo',
@@ -797,19 +801,8 @@ export function clientDesignTools(
       async ({ job_id, lease_token, offer_offset }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, lease_token)
-        const { products, store, offer, eligibleOffers, planningAt } =
-          await campaignAndBrand(db, actor, job)
-        return readCampaignContext(db, actor.tenant_id, {
-          selected: products.map(({ id }) => id),
-          available: store.products
-            .filter(({ featurable, image }) => featurable && image)
-            .map(({ id }) => id),
-          eligibleOffers,
-          selectedOffer: offer,
-          freeShipping: store.facts.freeShipping,
-          planningAt,
-          offerOffset: offer_offset
-        })
+        const context = await campaignAndBrand(db, actor, job)
+        return readCampaignContext(db, actor.tenant_id, context, offer_offset)
       }
     ),
     list_brand_photos: tool(

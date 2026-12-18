@@ -47,7 +47,8 @@ const inventory = [
     cutout: {
       ...source,
       url: 'https://storage.example/real-cutout.png?signed=1',
-      kind: 'cutout'
+      kind: 'cutout',
+      has_claims: false
     },
     all_photos_have_claims: false
   }

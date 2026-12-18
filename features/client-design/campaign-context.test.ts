@@ -87,18 +87,35 @@ describe('Claude campaign evidence', () => {
       angle: string,
       people: number,
       revenue: number
-    ) =>
-      ({
-        campaignId,
-        planned: { angle },
-        sentAt,
-        status: 'sent',
-        final: true,
-        complete: true,
-        results: [
-          { statistics: { recipients: people, conversion_value: revenue } }
-        ]
-      }) as EmailResult
+    ): EmailResult => ({
+      buildId: campaignId,
+      runId: 'run',
+      slot: 0,
+      sample: false,
+      campaignId,
+      planned: { angle },
+      status: 'sent',
+      changed: false,
+      designChanged: false,
+      designEvidence: false,
+      scheduledFor: null,
+      sendStrategy: 'static',
+      sentAt,
+      pulls: 3,
+      final: true,
+      complete: true,
+      checkedAt: sentAt,
+      paused: null,
+      clicks: [],
+      results: [
+        {
+          variation: null,
+          name: null,
+          design: null,
+          statistics: { recipients: people, conversion_value: revenue }
+        }
+      ]
+    })
     const one = result('a', 'Winter gifts', 100, 50)
     const two = result('b', 'Winter gifts', 300, 30)
     const three = result('c', 'Winter gifts', 600, 20)
