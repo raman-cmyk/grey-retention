@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE full reference). Send one complete reference screenshot and let Claude plan from that composition. Aim for at least 80/100 in the scored whole-email review. Validate the visual target on the owner's next live design run.
+
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE copy pass). The owner reported poor copy in a test design. New claims use saved voice guidance and customer phrasing, then review the written copy before laying it out. The owner starts the next live design test.
 
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE visual handoff). The owner supplied the installed `steal-email-design` skill and requested the live workflow use it. GROS now checks the matching skill file hashes and visual review evidence before accepting a new draft. Workspace approval for GROS-funded Gemini art and a fresh HeavenTallow design run are separate from the handoff repair.

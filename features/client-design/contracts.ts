@@ -38,6 +38,14 @@ export const campaignCopy = z.strictObject({
     .min(2)
     .max(18)
 })
+const fidelityScore = z.int().min(0).max(100)
+export const wholeEmailReview = z.strictObject({
+  section_order_and_rhythm: fidelityScore,
+  hierarchy_and_typography: fidelityScore,
+  artwork_and_product_layout: fidelityScore,
+  spacing_and_details: fidelityScore,
+  remaining_differences: z.array(z.string().trim().min(8).max(280)).max(8)
+})
 export const stealSkillReview = z.strictObject({
   skill: z.literal(stealEmailDesignSkillName),
   skill_entry_sha256: digest,
@@ -46,6 +54,7 @@ export const stealSkillReview = z.strictObject({
   preview_sha256: digest,
   canvas_width_px: z.int().positive().max(1200),
   total_height_px: z.int().positive().max(20000),
+  whole_email: wholeEmailReview.optional(),
   sections: z
     .array(
       z.strictObject({

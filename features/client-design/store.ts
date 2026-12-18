@@ -27,6 +27,7 @@ export type DesignJob = {
     text: string
     skill_pack?: string
     copy_stage?: number
+    whole_email_review?: number
   } | null
 }
 export type DesignAsset = {

@@ -12,6 +12,27 @@ export const stealEmailDesignSkill = {
 
 type SkillReview = z.infer<typeof stealSkillReview>
 
+export const minimumEmailFidelity = 80
+
+export function checkEmailProportions(
+  reference: { width: number; height: number },
+  preview: { width: number; height: number }
+): DesignIssue[] {
+  const referenceRatio = reference.height / reference.width
+  const previewRatio = preview.height / preview.width
+  const match =
+    Math.min(referenceRatio, previewRatio) /
+    Math.max(referenceRatio, previewRatio)
+  if (match * 100 >= minimumEmailFidelity) return []
+  const percent = Math.round(100 * Math.abs(previewRatio / referenceRatio - 1))
+  return [
+    {
+      check: 'visual',
+      message: `At the same width, the draft is ${percent}% ${previewRatio < referenceRatio ? 'shorter' : 'taller'} than the full reference. Match the section heights, visible layout slots and vertical spacing before submitting.`
+    }
+  ]
+}
+
 export function checkStealSkillReview(
   review: SkillReview,
   input: {
@@ -19,6 +40,7 @@ export function checkStealSkillReview(
     previewSha256: string
     imageIds: string[]
     approvedClaims: readonly string[]
+    requireWholeEmail?: boolean
   }
 ): DesignIssue[] {
   const issues: DesignIssue[] = []
@@ -51,7 +73,7 @@ export function checkStealSkillReview(
         section.top_px !== (previous?.bottom_px ?? 0) ||
         section.bottom_px <= section.top_px ||
         !section.map_check_passed ||
-        section.score < 90 ||
+        (!input.requireWholeEmail && section.score < 90) ||
         section.major_or_critical_issues.length > 0
       )
     }) ||
@@ -63,6 +85,28 @@ export function checkStealSkillReview(
       message:
         'Finish the v9 map and compare every section. Repair missing defining details and major visual differences before submitting.'
     })
+  if (input.requireWholeEmail) {
+    const full = review.whole_email
+    if (!full) {
+      issues.push({
+        check: 'visual',
+        message:
+          'Compare both full screenshots and include the whole_email review before submitting.'
+      })
+    } else {
+      const score =
+        (35 * full.section_order_and_rhythm +
+          25 * full.hierarchy_and_typography +
+          25 * full.artwork_and_product_layout +
+          15 * full.spacing_and_details) /
+        100
+      if (score < minimumEmailFidelity)
+        issues.push({
+          check: 'visual',
+          message: `The whole-email review scored ${score.toFixed(1)}/100. Resolve the recorded visual differences and reach at least ${minimumEmailFidelity}/100 before submitting.`
+        })
+    }
+  }
   const inspected = new Map(
     review.images.map((image) => [image.asset_id, image])
   )
