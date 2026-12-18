@@ -16,6 +16,28 @@ export const designSection = z.strictObject({
   alt: z.string().max(240).nullable()
 })
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
+const plainCopyText = (min: number, max: number) =>
+  z
+    .string()
+    .trim()
+    .min(min)
+    .max(max)
+    .regex(/^[^<>{}]*$/, 'Use plain copy without HTML or tags.')
+export const campaignCopy = z.strictObject({
+  lead_product_id: z.uuid(),
+  angle: plainCopyText(8, 220),
+  subject: plainCopyText(3, 60),
+  preview_text: plainCopyText(12, 140),
+  blocks: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(/^[a-z0-9_-]{1,48}$/),
+        text: plainCopyText(2, 400)
+      })
+    )
+    .min(2)
+    .max(18)
+})
 export const stealSkillReview = z.strictObject({
   skill: z.literal(stealEmailDesignSkillName),
   skill_entry_sha256: digest,
@@ -66,6 +88,7 @@ export const designCandidate = z.strictObject({
   asset_ids: z.array(z.uuid()).max(30),
   subject: z.string().trim().min(1).max(90),
   preview_text: z.string().trim().min(1).max(160),
+  copy_review_id: digest.optional(),
   notes: z.string().max(2000).default('')
 })
 export const designSubmission = designCandidate.extend({
@@ -79,4 +102,5 @@ export const addDesignAsset = z.strictObject({
   prompt: z.string().max(2000).optional()
 })
 export type DesignSubmission = z.infer<typeof designSubmission>
+export type CampaignCopy = z.infer<typeof campaignCopy>
 export type DesignIssue = { check: string; message: string }

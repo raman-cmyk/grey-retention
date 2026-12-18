@@ -22,7 +22,12 @@ export type DesignJob = {
   worker: string | null
   attempts: number
   try_count: number
-  playbook: { version: string; text: string; skill_pack?: string } | null
+  playbook: {
+    version: string
+    text: string
+    skill_pack?: string
+    copy_stage?: number
+  } | null
 }
 export type DesignAsset = {
   id: string

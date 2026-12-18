@@ -6,7 +6,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Move new reference designs to a client-Claude job queue and expose the owner-scoped connector.                                    |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Use the owner-scoped Claude connector, installed design skill and reviewed brand copy.                                            |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -6912,3 +6912,10 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - The owner supplied the installed `steal-email-design` export after a HeavenTallow test passed mail QA with a materially different design. New job claims pin the exact skill and v9 prompt-pack fingerprints. GROS requests the hashes calculated in Claude's skill environment and the matching map and review evidence. The private skill text and bundled scripts stay in Claude.
 - The connector returns private reference and candidate image tiles as MCP image content. It also supplies the brand's saved logos and catalog photo alternatives. An image-led reference needs artwork in the rendered draft. Approval requires the reviewed candidate and reference hashes, a section map that covers the reference, a passing visual review, and review of the images for unapproved promotional text.
 - Owners can copy the skill-specific launch prompt from the campaign. The optional GROS image tool uses the existing Gemini adapter and budget ledger with at most one background call per job. Workspace opt-in is separate from the connector release. Nothing about the draft review changes the delivery hold.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Review brand copy before layout
+
+- The owner reported weak copy on the first design after the skill handoff. The latest test stopped at asset selection and submitted no copy to GROS. Direct launches without products had defaulted to the first available catalog item, even for a reference about another product category.
+- Global decision. Preserve explicit product selections. When a reference subject names a recognizable category, prefer an available catalog product from that category. New claims pass saved brand voice, owner-rated examples and customer phrasing to a separate copy review before layout.
+- The versioned connector requires a passing `review_copy` receipt in the preview and submission. That receipt binds the reviewed subject, preview and marked body blocks. The tool checks the selected lead, repeated inbox text, common filler and the existing approved-facts rules. Earlier claim formats remain valid. The receipt uses the private campaign bucket with no schema change or new provider call.
+- Verification covers the catalog selection, voice handoff, copy QA and exact HTML binding. No live draft was restarted or sent as part of this repair.

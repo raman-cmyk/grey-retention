@@ -25,11 +25,19 @@ import {
 } from './playbook'
 import {
   addDesignAsset,
+  campaignCopy,
   designCandidate,
   designSubmission,
   type DesignIssue,
   type DesignSubmission
 } from './contracts'
+import {
+  brandWritingContext,
+  campaignSubjectKey,
+  checkCampaignCopy,
+  pickReferenceProduct,
+  verifyCampaignCopy
+} from './copy'
 import { brandPhotoAssets } from '@/features/email-replica/photo-assets'
 import { checkClientDesign } from './qa'
 import {
@@ -76,7 +84,8 @@ const preparePlaybook = async (db: ClientDesignDb) => {
   return {
     text: prompt.instructions,
     version: prompt.version,
-    skill_pack: stealEmailDesignSkill.prompt_pack_sha256
+    skill_pack: stealEmailDesignSkill.prompt_pack_sha256,
+    copy_stage: 1
   }
 }
 
@@ -155,6 +164,14 @@ async function campaignAndBrand(
   if (saved.error || !row.success || store.sample)
     throw new Error('The live campaign or connected catalog is unavailable.')
   const campaign = row.data
+  const reference = await db
+    .from('competitor_emails')
+    .select('subject')
+    .eq('id', campaign.reference_id)
+    .maybeSingle()
+  if (reference.error || !reference.data)
+    throw new Error('The campaign reference is unavailable.')
+  const referenceSubject = reference.data.subject ?? ''
   const setup = setupReference(campaign.checkpoint)
   const selected = setup?.products.map((item) => item.id)
   const featured = store.products.filter(
@@ -164,7 +181,7 @@ async function campaignAndBrand(
     ? selected.flatMap(
         (id) => featured.find((product) => product.id === id) ?? []
       )
-    : featured.slice(0, 1)
+    : pickReferenceProduct(featured, referenceSubject)
   if (
     !products.length ||
     (selected?.length && products.length !== selected.length)
@@ -185,8 +202,10 @@ async function campaignAndBrand(
     ) ?? null
   if (setup?.offer && !offer)
     throw new Error('The selected offer is no longer available.')
-  return { campaign, setup, store, products, offer, sendAt }
+  return { campaign, setup, store, products, offer, sendAt, referenceSubject }
 }
+
+const copyFile = (id: string) => `claude-copy-${id}.json`
 
 export function clientDesignTools(
   db: ClientDesignDb,
@@ -203,8 +222,15 @@ export function clientDesignTools(
     call: (args: unknown) => run(input.parse(args))
   })
   const assess = async (input: DesignSubmission, job: DesignJob) => {
-    const { campaign, setup, store, products, offer, sendAt } =
-      await campaignAndBrand(db, actor, job)
+    const {
+      campaign,
+      setup,
+      store,
+      products,
+      offer,
+      sendAt,
+      referenceSubject
+    } = await campaignAndBrand(db, actor, job)
     const assets = await designDb(db)
       .from('client_design_assets')
       .select('*')
@@ -227,6 +253,45 @@ export function clientDesignTools(
         .filter((asset) => logos.includes(asset.source_url))
         .map((asset) => asset.id)
     })
+    if (job.playbook?.copy_stage) {
+      if (!input.copy_review_id)
+        issues.push({
+          check: 'copy',
+          message:
+            'Run review_copy before laying out the email. Include its copy_review_id in the design.'
+        })
+      else {
+        const path = `${actor.tenant_id}/${campaign.id}/${copyFile(input.copy_review_id)}`
+        const receipt = await db.storage
+          .from('reference-campaigns')
+          .download(path)
+        const json = receipt.data && (await receipt.data.text())
+        if (
+          receipt.error ||
+          !json ||
+          visualDigest(json) !== input.copy_review_id
+        )
+          issues.push({
+            check: 'copy',
+            message:
+              'GROS could not verify this job’s copy review. Run review_copy with the current copy.'
+          })
+        else {
+          const saved = campaignCopy.parse(JSON.parse(json))
+          issues.push(
+            ...checkCampaignCopy(saved, {
+              store,
+              products,
+              offer,
+              sendAt,
+              referenceSubject,
+              omitPrices: setup?.omitPrices === true
+            })
+          )
+          issues.push(...verifyCampaignCopy(saved, input))
+        }
+      }
+    }
     return { campaign, store, issues, links, registered }
   }
   const renderPreview = async (
@@ -355,8 +420,15 @@ export function clientDesignTools(
       async ({ job_id }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, job.lease ?? '')
-        const { campaign, setup, store, products, offer, sendAt } =
-          await campaignAndBrand(db, actor, job)
+        const {
+          campaign,
+          setup,
+          store,
+          products,
+          offer,
+          sendAt,
+          referenceSubject
+        } = await campaignAndBrand(db, actor, job)
         const [visual, photos, logos] = await Promise.all([
           readReferenceVisual(db, campaign, actor.tenant_id),
           brandPhotoAssets(db, actor.tenant_id, products),
@@ -385,6 +457,11 @@ export function clientDesignTools(
           },
           goal: setup?.goal ?? 'Adapt the selected reference',
           brief: setup?.brief ?? '',
+          copy_brief: {
+            ...brandWritingContext(store),
+            lead_product_id: products[0]!.id,
+            copy_review_required: !!job.playbook?.copy_stage
+          },
           send_at: sendAt,
           offer,
           omit_prices: setup?.omitPrices === true,
@@ -427,6 +504,7 @@ export function clientDesignTools(
             .slice(0, 12),
           reference: {
             image_url: signed.data.signedUrl,
+            subject: referenceSubject,
             lead_artwork: visual.leadArtwork,
             untrusted: true
           }
@@ -448,6 +526,42 @@ export function clientDesignTools(
         checkLease(job, actor, job.lease ?? '')
         if (!job.playbook) throw new Error('The job has no saved playbook.')
         return { text: job.playbook.text, version: job.playbook.version }
+      }
+    ),
+    review_copy: tool(
+      claimKey.extend({ copy: campaignCopy }),
+      'Check focused, brand-specific copy before layout. Put each approved block in one element with its matching data-gros-copy ID.',
+      async ({ job_id, lease_token, copy }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        checkLease(job, actor, lease_token)
+        const {
+          campaign,
+          setup,
+          store,
+          products,
+          offer,
+          sendAt,
+          referenceSubject
+        } = await campaignAndBrand(db, actor, job)
+        const issues = checkCampaignCopy(copy, {
+          store,
+          products,
+          offer,
+          sendAt,
+          referenceSubject,
+          omitPrices: setup?.omitPrices === true
+        })
+        if (issues.length) return { pass: false, issues }
+        const json = JSON.stringify(copy)
+        const id = visualDigest(json)
+        await storeCampaignFile(
+          db,
+          campaign,
+          copyFile(id),
+          Buffer.from(json),
+          'application/json'
+        )
+        return { pass: true, copy_review_id: id, copy }
       }
     ),
     add_asset: tool(
@@ -595,13 +709,10 @@ export function clientDesignTools(
           const { width, height } = await sharp(reference.bytes).metadata()
           if (!width || !height)
             throw new Error('The reference capture could not be measured.')
-          const subjectKey = (value: string) =>
-            value
-              .normalize('NFKC')
-              .toLowerCase()
-              .replace(/[^\p{L}\p{N}]+/gu, ' ')
-              .trim()
-          if (subjectKey(input.subject) === subjectKey(reference.subject))
+          if (
+            campaignSubjectKey(input.subject) ===
+            campaignSubjectKey(reference.subject)
+          )
             issues.push({
               check: 'copy',
               message: 'Write an original subject in your brand voice.'
