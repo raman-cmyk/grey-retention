@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 vi.mock('server-only', () => ({}))
@@ -656,6 +657,28 @@ describe('the photo check worker', () => {
       'https://cdn.shopify.com/s/files/1/walk.jpg'
     ])
     expect(picture).toMatchObject({ mediaType: 'image/jpeg' })
+  })
+
+  it('converts a Shopify AVIF to a vision-compatible raster', async () => {
+    const avif = await sharp({
+      create: { width: 60, height: 40, channels: 3, background: '#805036' }
+    })
+      .avif()
+      .toBuffer()
+    const picture = await pictureFor(
+      { fetch: async () => ({ ok: true, bytes: avif }) },
+      'https://cdn.shopify.com/s/files/1/packshot.png',
+      { width: 30 }
+    )
+    expect(picture).toMatchObject({ mediaType: 'image/webp' })
+    if ('failure' in picture) throw new Error(picture.failure)
+    expect(
+      await sharp(Buffer.from(picture.base64, 'base64')).metadata()
+    ).toMatchObject({
+      format: 'webp',
+      width: 30,
+      height: 20
+    })
   })
 
   it('sends the picture to the vision agent on the cheapest tier and keeps its answer', async () => {

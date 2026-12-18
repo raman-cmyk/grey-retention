@@ -22,6 +22,9 @@ const gallerySchema = z.object({
 
 type PhotoCheck = {
   url: string
+  product_id: string | null
+  source: string | null
+  position: number | null
   status: string
   checked_by: string | null
   kind: string | null
@@ -43,22 +46,26 @@ export async function readClientProductPhotos(
   tenantId: string,
   products: Store['products']
 ) {
+  if (!products.length) return []
+  const ids = products.map((product) => product.id)
+  const photoChecks = () =>
+    untyped(db)
+      .from('brand_photo_checks')
+      .select(
+        'url,product_id,source,position,status,checked_by,kind,photo_type,has_text,has_badges_or_arrows,has_watermark,is_uniform,promotional_words'
+      )
+      .eq('tenant_id', tenantId)
   const [galleries, checks, cutouts] = await Promise.all([
     untyped(db)
       .from('product_galleries')
       .select('product_id,shopify_manifest')
       .eq('tenant_id', tenantId)
-      .in(
-        'product_id',
-        products.map((p) => p.id)
-      ),
-    untyped(db)
-      .from('brand_photo_checks')
-      .select(
-        'url,status,checked_by,kind,photo_type,has_text,has_badges_or_arrows,has_watermark,is_uniform,promotional_words'
-      )
-      .eq('tenant_id', tenantId)
-      .limit(3000),
+      .in('product_id', ids),
+    photoChecks()
+      .in('product_id', ids)
+      .order('position')
+      .order('url')
+      .limit(1000),
     readEmailCutouts(db, tenantId).catch(() => [])
   ])
   if (galleries.error || checks.error)
@@ -74,24 +81,45 @@ export async function readClientProductPhotos(
       gallerySchema.safeParse(g.shopify_manifest).data
     ])
   )
-  const byUrl = new Map(
-    ((checks.data ?? []) as PhotoCheck[]).map((c) => [c.url, c])
-  )
+  const checkRows = (checks.data ?? []) as PhotoCheck[]
+  const byUrl = new Map(checkRows.map((c) => [c.url, c]))
+  const missing = [
+    ...new Set(
+      products
+        .flatMap((product) => [
+          product.image,
+          ...(byProduct.get(product.id)?.photos ?? []).map(({ url }) => url)
+        ])
+        .filter((url) => reachablePhotoUrl(url) && !byUrl.has(url))
+    )
+  ]
+  // A photo shared by two products can already have a check linked to the
+  // other product. Exact trusted catalog URLs can reuse that tenant's check.
+  for (let offset = 0; offset < missing.length; offset += 20) {
+    const existing = await photoChecks().in(
+      'url',
+      missing.slice(offset, offset + 20)
+    )
+    if (existing.error) throw new Error('Product photos could not be checked.')
+    for (const check of (existing.data ?? []) as PhotoCheck[])
+      byUrl.set(check.url, check)
+  }
   return products.map((product) => {
     const gallery = byProduct.get(product.id)
-    const synced = gallery?.photos ?? []
-    const sources = (
-      synced.length
-        ? synced
-        : [
-            {
-              url: product.image,
-              shopify_image_id: null,
-              shopify_product_id: null,
-              shopify_variant_ids: [] as string[]
-            }
-          ]
-    ).filter(
+    const legacyGallery = checkRows
+      .filter(
+        (check) => check.product_id === product.id && check.source === 'gallery'
+      )
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    const synced = gallery?.photos?.length
+      ? gallery.photos
+      : [product.image, ...legacyGallery.map(({ url }) => url)].map((url) => ({
+          url,
+          shopify_image_id: null,
+          shopify_product_id: null,
+          shopify_variant_ids: [] as string[]
+        }))
+    const sources = synced.filter(
       ({ url }) => reachablePhotoUrl(url) && byUrl.get(url)?.status !== 'failed'
     )
     const unique = new Map(sources.map((p) => [p.url, p]))

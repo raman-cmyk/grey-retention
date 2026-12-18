@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
 import { sampleStoreSource } from '@/features/email-build/ports'
 import { campaignCopy, type CampaignCopy } from './contracts'
+import { copyFile, readCopyReceipt } from './copy-receipts'
+import { visualDigest } from './visual'
 import {
   brandWritingContext,
   checkCampaignCopy,
@@ -116,4 +119,53 @@ describe('client design copy review', () => {
       })[0]?.message
     ).toMatch(/hero text is missing or changed/)
   })
+})
+
+it('recovers an omitted copy receipt only when the saved copy matches the design', async () => {
+  const json = JSON.stringify(copy)
+  const id = visualDigest(json)
+  const folder = 'fixture-tenant/fixture-campaign'
+  const candidate = {
+    subject: copy.subject,
+    preview_text: copy.preview_text,
+    html: '<h1 data-gros-copy="hero">Keys, wallet &amp; lip balm</h1><a data-gros-copy="primary_cta">Shop Vanilla Lip Balm</a>'
+  }
+  const list = vi.fn().mockResolvedValue({
+    data: [{ name: copyFile(id) }],
+    error: null
+  })
+  const download = vi
+    .fn()
+    .mockResolvedValue({ data: new Blob([json]), error: null })
+  const storage = { list, download } as unknown as Parameters<
+    typeof readCopyReceipt
+  >[0]
+
+  await expect(readCopyReceipt(storage, folder, candidate)).resolves.toEqual({
+    id,
+    copy
+  })
+  expect(list).toHaveBeenCalledWith(
+    folder,
+    expect.objectContaining({ search: 'claude-copy-' })
+  )
+  expect(download).toHaveBeenCalledWith(`${folder}/${copyFile(id)}`)
+  await expect(
+    readCopyReceipt(storage, folder, {
+      ...candidate,
+      html: candidate.html.replace('wallet', 'phone')
+    })
+  ).resolves.toBeNull()
+  await expect(
+    readCopyReceipt(storage, folder, {
+      ...candidate,
+      html: candidate.html + '<p data-gros-copy="extra">Unreviewed line</p>'
+    })
+  ).resolves.toBeNull()
+  await expect(
+    readCopyReceipt(storage, folder, {
+      ...candidate,
+      copy_review_id: '0'.repeat(64)
+    })
+  ).resolves.toBeNull()
 })

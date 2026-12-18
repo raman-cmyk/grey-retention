@@ -11,7 +11,7 @@ import {
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
 import { aiSetup, aiTakesPictures, cappedAiEnv } from '@/features/ai/setup'
-import { liveImageFetcher } from '@/features/inbox/image-fetch'
+import { createImageFetcher } from '@/features/inbox/image-fetch'
 import { sniffImage } from '@/features/inbox/images'
 import type { ImageFetcher } from '@/lib/providers/image-fetch'
 import type { AiImage } from '@/lib/providers/contracts'
@@ -47,6 +47,10 @@ import type { DesignReasoning } from '@/features/ai/design-models'
  */
 
 type Db = SupabaseClient<Database>
+
+const photoCheckFetcher = createImageFetcher({
+  accept: 'image/webp,image/png,image/jpeg'
+})
 
 export const photoCheckStep = {
   /** Checks running side by side. */
@@ -214,16 +218,27 @@ export async function pictureFor(
   if (!got.ok && small !== url && options.original !== false)
     got = await fetcher.fetch(url, limits)
   if (!got.ok) return { failure: `fetch_${got.failure}` }
-  const type = sniffImage(got.bytes)
-  if (
-    !type ||
-    !['image/jpeg', 'image/png', 'image/webp'].includes(type.contentType)
-  )
-    return { failure: 'unsupported_image' }
-  return {
-    mediaType: type.contentType as AiImage['mediaType'],
-    base64: Buffer.from(got.bytes).toString('base64')
+  const type = sniffImage(got.bytes)?.contentType
+  if (type === 'image/jpeg' || type === 'image/png' || type === 'image/webp')
+    return {
+      mediaType: type,
+      base64: Buffer.from(got.bytes).toString('base64')
+    }
+
+  // An explicit AVIF URL can serve AVIF even with a narrower Accept header.
+  const bytes = Buffer.from(got.bytes)
+  if (bytes.toString('ascii', 4, 12) === 'ftypavif') {
+    const width = options.width ?? photoCheckStep.pictureWidth
+    const converted = await sharp(bytes, { limitInputPixels: 32_000_000 })
+      .autoOrient()
+      .resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 92 })
+      .toBuffer()
+      .catch(() => null)
+    if (converted)
+      return { mediaType: 'image/webp', base64: converted.toString('base64') }
   }
+  return { failure: 'unsupported_image' }
 }
 
 export function modelChecker(ctx: {
@@ -342,7 +357,7 @@ export function photoChecker(
         ai: (call) => runAi(call, { ledger, env: capped }),
         memory: new SupabaseMemoryStore(db),
         log: new SupabaseRunLog(db),
-        fetcher: liveImageFetcher,
+        fetcher: photoCheckFetcher,
         reasoning,
         picture: limits.picture
       }),

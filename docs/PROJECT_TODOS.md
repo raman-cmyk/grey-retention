@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE photo and copy recovery). The owner shared a failed draft with an empty balm photo list and copy receipt errors. Repair image intake and recover matching saved copy reviews. Review the balm gallery before the owner starts another Cocokind draft.
+
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE backgrounds). The owner approved GROS Gemini for decorative backgrounds in HeavenTallow and kept Higgsfield available for sourced product artwork. The owner will start the Cocokind retry.
 
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE reliability). Owner requested ordered recovery, preview, Shopify photo provenance, artwork uploads, price and footer checks, precise QA, high-resolution reference capture, brand facts and social profiles. The next live sync and design run will verify the results with current brand assets.
