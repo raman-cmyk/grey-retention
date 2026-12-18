@@ -6,13 +6,16 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
 import { readBounded } from '@/lib/providers/bounded-read'
 import { connectorOrigin, isConnectorHost } from './config'
+import {
+  claudeConnectorCallback as callback,
+  clientDesignConsentHeaders,
+  clientDesignConsentPath as consentPath
+} from './consent-policy'
 export { connectorOrigin } from './config'
 import { designDb, designRpc, type ClientDesignDb } from './store'
 
 export const claudeClientId = 'gros-claude'
-const callback = 'https://claude.ai/api/mcp/auth_callback'
 const scope = 'design:work'
-const consentPath = '/api/client-design/authorize'
 export const mcpPath = '/api/mcp'
 export const resourceMetadataPath =
   '/.well-known/oauth-protected-resource/api/mcp'
@@ -134,9 +137,8 @@ export async function authorizeClaude(request: NextRequest) {
       {
         headers: {
           ...noStore,
-          'Content-Type': 'text/html; charset=utf-8',
-          'Content-Security-Policy':
-            "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+          ...clientDesignConsentHeaders,
+          'Content-Type': 'text/html; charset=utf-8'
         }
       }
     )

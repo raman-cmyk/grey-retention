@@ -87,10 +87,21 @@ describe('scoped connector OAuth', () => {
       .get('set-cookie')
       ?.match(/gros-design-consent=([^;]+)/)?.[1]
     expect(nonce).toBeTruthy()
+    expect(response.headers.get('referrer-policy')).toBe('same-origin')
+    expect(response.headers.get('content-security-policy')).toContain(
+      `form-action 'self' ${callback};`
+    )
     expect(await response.text()).toContain('Test &amp; Brand')
     expect(m.insert).not.toHaveBeenCalled()
     fields.set('decision', 'approve')
     fields.set('nonce', nonce!)
+    const crossOrigin = await authorizeClaude(
+      post('/api/client-design/authorize', fields, {
+        origin: 'https://foreign.example',
+        cookie: `gros-design-consent=${nonce}`
+      })
+    )
+    expect(crossOrigin.status).toBe(403)
     const refused = await authorizeClaude(
       post('/api/client-design/authorize', fields)
     )
@@ -101,6 +112,7 @@ describe('scoped connector OAuth', () => {
       })
     )
     expect(accepted.status).toBe(303)
+    expect(accepted.headers.get('referrer-policy')).toBe('no-referrer')
     const redirect = new URL(accepted.headers.get('location')!)
     expect(redirect.origin + redirect.pathname).toBe(callback)
     expect(redirect.searchParams.get('state')).toBe('unique-state')
