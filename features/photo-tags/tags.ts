@@ -1,4 +1,5 @@
 import { photoKey } from '@/features/onboarding/site/photos'
+import type { CatalogPhotoLabel } from './labels'
 
 /**
  * PHOTO-TAG-001 (owner request, 15 Dec 2026): what GROS knows about each
@@ -56,6 +57,7 @@ export type PhotoTagRow = {
   width: number | null
   height: number | null
   about: string | null
+  catalog_label?: CatalogPhotoLabel
 }
 
 /**
@@ -143,7 +145,13 @@ export function designPhotos(
             ? 4
             : 3
   const tagged = rows
-    .filter((r) => r.state === 'tagged' && r.kind && usableKinds.has(r.kind))
+    .filter(
+      (r) =>
+        r.state === 'tagged' &&
+        r.kind &&
+        usableKinds.has(r.kind) &&
+        !r.catalog_label?.blank
+    )
     .sort(
       (a, b) =>
         rank(a) - rank(b) ||

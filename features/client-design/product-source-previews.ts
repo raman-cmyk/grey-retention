@@ -3,7 +3,7 @@ import sharp from 'sharp'
 import { createImageFetcher } from '@/features/inbox/image-fetch'
 import { pictureFor } from '@/features/popups/photo-check-worker'
 import type { ClientDesignDb } from './store'
-import type { ProductPhoto } from './product-photos'
+import { canPlaceProductPhoto, type ProductPhoto } from './product-photos'
 
 const sourceFetcher = createImageFetcher({
   accept: 'image/webp,image/png,image/jpeg',
@@ -63,18 +63,30 @@ export async function productPhotoOptions(
   folder: string,
   inventory: { photos: ProductPhoto[]; cutout: ProductPhoto | null }
 ) {
-  const ready = [
+  const ordered = [
     ...inventory.photos.filter((photo) => photo.has_claims !== null),
     ...(inventory.cutout ? [inventory.cutout] : [])
   ]
-  if (ready.length)
-    return ready.map((photo) => ({
+    .map((photo) => ({
       ...photo,
-      usage:
-        photo.has_claims === false ? 'email_or_reference' : 'reference_only'
+      usage: canPlaceProductPhoto(photo)
+        ? 'email_or_reference'
+        : 'reference_only'
     }))
+    .sort(
+      (a, b) =>
+        a.usage.localeCompare(b.usage) ||
+        Number(b.visual_label?.packaging === 'clear') -
+          Number(a.visual_label?.packaging === 'clear') ||
+        Number(b.kind === 'packshot') - Number(a.kind === 'packshot')
+    )
+  if (ordered.some(({ usage }) => usage === 'email_or_reference'))
+    return ordered
 
-  for (const photo of inventory.photos.slice(0, 3)) {
+  // A store can have valid product art with callouts and no clean packshot.
+  // Give Claude a GROS-hosted copy of the best actual packaging reference.
+  const references = ordered.length ? ordered : inventory.photos
+  for (const photo of references.slice(0, 3)) {
     const previewUrl = await recoverProductSource(db, folder, photo)
     if (previewUrl)
       return [
@@ -83,8 +95,11 @@ export async function productPhotoOptions(
           url: previewUrl,
           original_catalog_url: photo.url,
           usage: 'reference_only'
-        }
+        },
+        ...ordered.filter(({ id }) => id !== photo.id)
       ]
   }
+  if (ordered.length) return ordered
+
   return []
 }

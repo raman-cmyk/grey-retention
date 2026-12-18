@@ -273,7 +273,13 @@ export function modelChecker(ctx: {
           cropSafe: false,
           about: 'Blank or uniform image',
           uniform: true,
-          promotionalWords: []
+          promotionalWords: [],
+          visualLabel: {
+            view: 'other',
+            packaging: 'absent',
+            packagingText: [],
+            otherProducts: false
+          }
         }
       }
     let model: string | undefined

@@ -3,6 +3,11 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { readEmailCutouts } from '@/features/cutouts/store'
 import { photoKey } from '@/features/onboarding/site/photos'
+import {
+  catalogPhotoLabel,
+  photoUse,
+  type CatalogPhotoLabel
+} from '@/features/photo-tags/labels'
 import { shopifyImageUrl } from '@/features/photo-tags/gallery'
 import { untyped } from '@/features/popups/data'
 import type { Store } from '@/features/email-build/ports'
@@ -18,6 +23,7 @@ export type ProductPhoto = {
   has_claims: boolean | null
   promotional_words: string[]
   blank: boolean
+  visual_label?: CatalogPhotoLabel
 }
 
 const gallerySchema = z.object({
@@ -47,6 +53,7 @@ type PhotoCheck = {
   has_watermark: boolean | null
   is_uniform: boolean | null
   promotional_words: string[] | null
+  catalog_label: unknown
 }
 
 export const photoId = (productId: string, url: string) =>
@@ -65,7 +72,7 @@ export async function readClientProductPhotos(
     untyped(db)
       .from('brand_photo_checks')
       .select(
-        'url,product_id,source,position,status,error_code,checked_by,kind,photo_type,has_text,has_badges_or_arrows,has_watermark,is_uniform,promotional_words'
+        'url,product_id,source,position,status,error_code,checked_by,kind,photo_type,has_text,has_badges_or_arrows,has_watermark,is_uniform,promotional_words,catalog_label'
       )
       .eq('tenant_id', tenantId)
   const [galleries, checks, cutouts] = await Promise.all([
@@ -136,25 +143,37 @@ export async function readClientProductPhotos(
       const check = byUrl.get(url)
       return (
         reachablePhotoUrl(url) &&
-        (check?.status !== 'failed' || check.error_code === 'unsupported_image')
+        (check?.status !== 'failed' ||
+          check.error_code === 'unsupported_image' ||
+          !!catalogPhotoLabel(check.catalog_label))
       )
     })
     const unique = new Map(sources.map((p) => [p.url, p]))
     const photos: ProductPhoto[] = [...unique.values()].map((source) => {
       const check = byUrl.get(source.url)
       const reviewed = check?.status === 'done' && check.checked_by === 'model'
-      const words = check?.promotional_words ?? []
-      const has_claims = reviewed
+      const label = catalogPhotoLabel(check?.catalog_label)
+      const words = label?.promotionalWords ?? check?.promotional_words ?? []
+      const has_claims = label
         ? Boolean(
             words.length ||
-            check?.has_badges_or_arrows ||
-            check?.has_watermark ||
-            check?.kind === 'infographic' ||
-            (check?.promotional_words == null && check?.has_text)
+            label.hasBadgesOrArrows ||
+            label.hasWatermark ||
+            label.kind === 'infographic' ||
+            label.kind === 'banner'
           )
-        : null
+        : reviewed
+          ? Boolean(
+              words.length ||
+              check?.has_badges_or_arrows ||
+              check?.has_watermark ||
+              check?.kind === 'infographic' ||
+              (check?.promotional_words == null && check?.has_text)
+            )
+          : null
       const kind =
-        check?.photo_type === 'cutout'
+        label?.kind ??
+        (check?.photo_type === 'cutout'
           ? 'cutout'
           : check?.kind === 'packshot' || check?.photo_type === 'product'
             ? 'packshot'
@@ -165,14 +184,15 @@ export async function readClientProductPhotos(
                   check?.kind === 'model' ||
                   check?.photo_type === 'lifestyle'
                 ? 'lifestyle'
-                : 'other'
+                : 'other')
       return {
         ...source,
         id: photoId(product.id, source.url),
         kind,
         has_claims,
         promotional_words: words,
-        blank: check?.is_uniform === true
+        blank: label?.blank ?? check?.is_uniform === true,
+        ...(label ? { visual_label: label } : {})
       }
     })
     const cleanSource = cutouts.find(
@@ -183,7 +203,7 @@ export async function readClientProductPhotos(
       photos.find(
         (photo) =>
           !photo.blank &&
-          photo.has_claims === false &&
+          canPlaceProductPhoto(photo) &&
           photoKey(photo.url) === cleanSource.sourceKey
       )
     const cutout =
@@ -200,7 +220,12 @@ export async function readClientProductPhotos(
     return {
       product_id: product.id,
       variants: gallery?.variants ?? [],
-      photos: photos.filter((photo) => !photo.blank),
+      photos: photos.filter(
+        (photo) =>
+          !photo.blank &&
+          (!photo.visual_label ||
+            photoUse(photo.visual_label) !== 'not_product_artwork')
+      ),
       cutout,
       all_photos_have_claims:
         photos.length > 0 &&
@@ -208,6 +233,14 @@ export async function readClientProductPhotos(
         photos.every((photo) => photo.has_claims === true)
     }
   })
+}
+
+export function canPlaceProductPhoto(photo: ProductPhoto) {
+  return (
+    photo.has_claims === false &&
+    (!photo.visual_label ||
+      photoUse(photo.visual_label) === 'email_or_reference')
+  )
 }
 
 type Inventory = Awaited<ReturnType<typeof readClientProductPhotos>>
@@ -262,7 +295,7 @@ export function assetProductSource(
       photo.url === input.image_url &&
       (!input.source_photo_id || photo.id === input.source_photo_id)
   )
-  if (!option || option.has_claims !== false)
+  if (!option || !canPlaceProductPhoto(option))
     throw new Error(
       'Choose a synced, checked photo without claims or the real cutout for that product.'
     )
@@ -284,6 +317,6 @@ export function hasVerifiedProductPhoto(
     source &&
     (asset.role === 'generated' ||
       ((asset.role === 'catalog' || asset.role === 'lifestyle') &&
-        source.has_claims === false))
+        canPlaceProductPhoto(source)))
   )
 }
