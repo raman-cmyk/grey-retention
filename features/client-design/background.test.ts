@@ -14,29 +14,42 @@ vi.mock('@/features/ai/budget-ledger', () => ({
 }))
 vi.mock('./assets', () => ({ saveClientAsset: f.save }))
 
-import { generateClientBackground } from './background'
+import {
+  canGenerateClientBackground,
+  generateClientBackground
+} from './background'
 
 const actor = { tenant_id: 'fixture-store', actor_id: 'fixture-owner' }
 const job = {
   id: '00000000-0000-4000-8000-000000000061',
   playbook: { skill_pack: stealEmailDesignSkill.prompt_pack_sha256 }
 } as DesignJob
-const run = (
-  skill_revision: string = stealEmailDesignSkill.prompt_pack_sha256
-) =>
-  generateClientBackground(
-    {} as ClientDesignDb,
-    actor,
-    job,
-    'https://gros.example',
-    {
-      prompt:
-        'Soft warm cream texture with curved folds, top lit from the left.',
-      aspect_ratio: '4:3',
-      skill_entry_sha256: stealEmailDesignSkill.entry_sha256,
-      skill_revision
-    }
+function workspaceSettings(enabledTenant?: string) {
+  const maybeSingle = vi.fn(
+    async (): Promise<{
+      data: { tenant_id: string } | null
+      error: { code: string } | null
+    }> => ({
+      data: enabledTenant ? { tenant_id: enabledTenant } : null,
+      error: null
+    })
   )
+  const eq = vi.fn(() => ({ maybeSingle }))
+  const select = vi.fn(() => ({ eq }))
+  const from = vi.fn(() => ({ select }))
+  return { db: { from } as unknown as ClientDesignDb, from, eq, maybeSingle }
+}
+
+const run = (
+  skill_revision: string = stealEmailDesignSkill.prompt_pack_sha256,
+  db = workspaceSettings().db
+) =>
+  generateClientBackground(db, actor, job, 'https://gros.example', {
+    prompt: 'Soft warm cream texture with curved folds, top lit from the left.',
+    aspect_ratio: '4:3',
+    skill_entry_sha256: stealEmailDesignSkill.entry_sha256,
+    skill_revision
+  })
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -53,8 +66,31 @@ describe('GROS Gemini visual step', () => {
     expect(f.generate).not.toHaveBeenCalled()
   })
 
+  it('offers backgrounds only to an enabled workspace with a configured Gemini key', async () => {
+    const { db, from, eq, maybeSingle } = workspaceSettings(actor.tenant_id)
+    await expect(
+      canGenerateClientBackground(db, actor.tenant_id)
+    ).resolves.toBe(true)
+    expect(from).toHaveBeenCalledWith('client_design_gemini_backgrounds')
+    expect(eq).toHaveBeenCalledWith('tenant_id', actor.tenant_id)
+    await expect(
+      canGenerateClientBackground(db, 'another-workspace')
+    ).resolves.toBe(false)
+    vi.stubEnv('GEMINI_API_KEY', '')
+    from.mockClear()
+    await expect(
+      canGenerateClientBackground(db, actor.tenant_id)
+    ).resolves.toBe(false)
+    expect(from).not.toHaveBeenCalled()
+
+    vi.stubEnv('GEMINI_API_KEY', 'fixture-only')
+    maybeSingle.mockResolvedValueOnce({ data: null, error: { code: '42501' } })
+    await expect(
+      canGenerateClientBackground(db, actor.tenant_id)
+    ).resolves.toBe(false)
+  })
+
   it('uses a stable budget operation and generates only backdrop pixels, without reference or product photos', async () => {
-    vi.stubEnv('GROS_CLIENT_DESIGN_GEMINI_TENANTS', actor.tenant_id)
     const png = await sharp({
       create: { width: 20, height: 20, channels: 3, background: '#ffddbb' }
     })
@@ -68,7 +104,7 @@ describe('GROS Gemini visual step', () => {
         return { asset_id: 'hero', url: 'https://gros.example/asset/hero' }
       }
     )
-    await run()
+    await run(undefined, workspaceSettings(actor.tenant_id).db)
     expect(f.generate).toHaveBeenCalledOnce()
     expect(f.generate).toHaveBeenCalledWith(
       expect.objectContaining({

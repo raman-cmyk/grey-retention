@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { canGenerateClientBackground } from '@/features/client-design/background'
 import { connectorOrigin } from '@/features/client-design/config'
 import { claudeClientId, mcpPath } from '@/features/client-design/oauth'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -25,18 +26,21 @@ export default async function ClaudeSettings() {
     context.tenantRole === 'owner' && process.env.AUTH_MODE !== 'demo'
       ? createServiceClient()
       : null
-  const connected = service
-    ? await designDb(service)
-        .from('client_design_credentials')
-        .select('last_seen_at,refresh_expires')
-        .eq('tenant_id', context.tenantId)
-        .eq('actor_id', context.userId)
-        .is('revoked_at', null)
-        .gt('refresh_expires', new Date().toISOString())
-        .order('last_seen_at', { ascending: false, nullsFirst: false })
-        .limit(1)
-        .maybeSingle()
-    : null
+  const [connected, geminiBackgroundAvailable] = service
+    ? await Promise.all([
+        designDb(service)
+          .from('client_design_credentials')
+          .select('last_seen_at,refresh_expires')
+          .eq('tenant_id', context.tenantId)
+          .eq('actor_id', context.userId)
+          .is('revoked_at', null)
+          .gt('refresh_expires', new Date().toISOString())
+          .order('last_seen_at', { ascending: false, nullsFirst: false })
+          .limit(1)
+          .maybeSingle(),
+        canGenerateClientBackground(service, context.tenantId)
+      ])
+    : [null, false]
   return (
     <AppPage current="settings" title="Claude design connector">
       <main className="mx-auto grid max-w-3xl gap-8 px-6 py-10">
@@ -88,6 +92,11 @@ export default async function ClaudeSettings() {
             </section>
             <section className="grid gap-3">
               <h2 className="text-xl">Run the designer</h2>
+              <p>
+                {geminiBackgroundAvailable
+                  ? 'GROS Gemini backgrounds are available for this workspace.'
+                  : 'GROS Gemini backgrounds are unavailable for this workspace.'}
+              </p>
               <p>
                 Enable <code>{stealEmailDesignSkillName}</code> in Claude. Queue
                 a reference in GROS and copy the Claude prompt from the

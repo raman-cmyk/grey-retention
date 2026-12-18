@@ -4,7 +4,12 @@ import { z } from 'zod'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { saveClientAsset } from './assets'
 import { stealEmailDesignSkill } from './skill-review'
-import type { ClientDesignDb, DesignActor, DesignJob } from './store'
+import {
+  designDb,
+  type ClientDesignDb,
+  type DesignActor,
+  type DesignJob
+} from './store'
 
 const aspect = z.enum(['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16'])
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
@@ -15,13 +20,24 @@ export const backgroundOptions = {
   skill_revision: digest
 }
 
-export function canGenerateClientBackground(tenantId: string) {
-  return (
-    Boolean(process.env.GEMINI_API_KEY?.trim()) &&
+export async function canGenerateClientBackground(
+  db: ClientDesignDb,
+  tenantId: string
+) {
+  if (!process.env.GEMINI_API_KEY?.trim()) return false
+  if (
     (process.env.GROS_CLIENT_DESIGN_GEMINI_TENANTS ?? '')
       .split(',')
       .some((entry) => entry.trim() === tenantId)
   )
+    return true
+
+  const { data, error } = await designDb(db)
+    .from('client_design_gemini_backgrounds')
+    .select('tenant_id')
+    .eq('tenant_id', tenantId)
+    .maybeSingle()
+  return !error && data?.tenant_id === tenantId
 }
 
 export async function generateClientBackground(
@@ -31,7 +47,7 @@ export async function generateClientBackground(
   origin: string,
   input: z.infer<z.ZodObject<typeof backgroundOptions>>
 ) {
-  if (!canGenerateClientBackground(actor.tenant_id))
+  if (!(await canGenerateClientBackground(db, actor.tenant_id)))
     throw new Error(
       'GROS Gemini image generation is unavailable for this workspace.'
     )
