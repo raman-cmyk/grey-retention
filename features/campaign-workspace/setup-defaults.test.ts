@@ -14,6 +14,19 @@ describe('reference setup defaults', () => {
     ).toBe('actual')
     expect(defaultAudience([{ id: 'all', label: 'All subscribers' }])).toBe('')
   })
+  it('prefers products with recorded sales when suggesting reference picks', () => {
+    expect(
+      defaultProducts(
+        [
+          { id: 'words-match', title: 'Winter serum' },
+          { id: 'third', title: 'Cleanser', unitsSold90d: 3 },
+          { id: 'first', title: 'Balm', unitsSold90d: 39 },
+          { id: 'second', title: 'Soap', unitsSold90d: 23 }
+        ],
+        'Winter serum'
+      )
+    ).toEqual(['first', 'second', 'third'])
+  })
   it('deduplicates catalog titles and excludes protection from default picks', () => {
     const products = [
       { id: 'fee', title: 'Package Protection' },

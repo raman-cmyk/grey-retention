@@ -1,5 +1,6 @@
 import { localTimeCandidates } from '@/lib/local-time'
 import 'server-only'
+import { listCatalog } from '@/features/onboarding/catalog/read'
 import { ownStoreSource } from '@/features/onboarding/store-source'
 import { SupabaseOfferSource } from '@/features/offers/source'
 import { klaviyoReader } from '@/features/connections/klaviyo-reader'
@@ -54,10 +55,13 @@ export async function setupOptions(
   tenant: string,
   service?: () => SetupDb | null
 ) {
-  const [store, offers, audiences] = await Promise.all([
+  const [store, offers, audiences, catalog] = await Promise.all([
     ownStoreSource(db).read(tenant),
     new SupabaseOfferSource(db).managed(tenant),
-    setupAudiences(db, tenant, service)
+    setupAudiences(db, tenant, service),
+    listCatalog(db, tenant, { synthetic: false, featurableOnly: true }).catch(
+      () => []
+    )
   ]).catch(() => {
     throw new Error(
       'Your brand sources could not be read. Refresh and try again.'
@@ -67,11 +71,21 @@ export async function setupOptions(
     throw new Error(
       'Connect your real brand and Klaviyo catalog before creating campaigns.'
     )
+  const sales = new Map(
+    catalog.map((product) => [product.id, product.unitsSold90d])
+  )
   return {
     timezone: store.timezone,
     products: store.products
       .filter((p) => p.featurable)
-      .map((p) => ({ id: p.id, title: p.title })),
+      .map((p) => {
+        const unitsSold90d = sales.get(p.id)
+        return {
+          id: p.id,
+          title: p.title,
+          ...(unitsSold90d ? { unitsSold90d } : {})
+        }
+      }),
     offers: (offers?.codes ?? [])
       .filter(
         (c) =>

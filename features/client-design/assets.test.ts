@@ -28,6 +28,17 @@ it('reduces oversized photos and preserves transparent artwork', async () => {
   }
 })
 
+it('decodes an AVIF storefront response into an email-safe format', async () => {
+  const input = await sharp({
+    create: { width: 1600, height: 1000, channels: 3, background: '#b4732d' }
+  })
+    .avif()
+    .toBuffer()
+  const image = await normalizeClientImage(input)
+  expect(image.contentType).toBe('image/webp')
+  expect(await sharp(image.data).metadata()).toMatchObject({ width: 1200 })
+})
+
 it('distinguishes the upstream HTTP, timeout, size and type failures', () => {
   expect(
     assetDownloadError({ ok: false, failure: 'broken', status: 403 })

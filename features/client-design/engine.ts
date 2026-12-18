@@ -63,6 +63,20 @@ import {
 } from './product-source-previews'
 import { checkClientDesign } from './qa'
 import {
+  brandPhotoPage,
+  cutoutBrowseId,
+  openBrandPhoto,
+  photoSources,
+  readBrandPhotos
+} from './brand-photos'
+import { readCampaignContext } from './campaign-context'
+import { editorialPlanSchema } from './editorial-contract'
+import {
+  checkEditorialCta,
+  readEditorialContext,
+  verifyEditorialPlan
+} from './editorial-context'
+import {
   artworkTypes,
   finishArtworkUpload,
   reserveArtworkUpload
@@ -123,6 +137,7 @@ const preparePlaybook = async (db: ClientDesignDb) => {
     version: prompt.version,
     skill_pack: stealEmailDesignSkill.prompt_pack_sha256,
     copy_stage: 1,
+    editorial_stage: 1,
     product_placements: 1,
     creative_adaptation: 1,
     whole_email_review: 1,
@@ -411,13 +426,21 @@ export function clientDesignTools(
         )
       }
     }
+    if (job.playbook?.editorial_stage && !receipt?.editorial)
+      issues.push({
+        check: 'brief',
+        message: 'Review the campaign brief and copy together before approval.'
+      })
+    if (receipt?.editorial)
+      issues.push(...checkEditorialCta(receipt.editorial, input.html))
     return {
       campaign,
       store,
       issues,
       links,
       registered,
-      copyReviewId: receipt?.id ?? null
+      copyReviewId: receipt?.id ?? null,
+      editorialBrief: receipt?.editorial ?? null
     }
   }
   const renderPreview = async (
@@ -587,6 +610,7 @@ export function clientDesignTools(
       async ({ job_id }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, job.lease ?? '')
+        const context = await campaignAndBrand(db, actor, job)
         const {
           campaign,
           setup,
@@ -599,7 +623,7 @@ export function clientDesignTools(
           facts,
           productPhotos,
           socials
-        } = await campaignAndBrand(db, actor, job)
+        } = context
         const assets = await Promise.all([
           readReferenceVisual(
             db,
@@ -658,14 +682,20 @@ export function clientDesignTools(
                 inventory
               )
             )
-          )
+          ),
+          readCampaignContext(db, actor.tenant_id, context).catch(() => null),
+          readEditorialContext(db, actor.tenant_id, context, {
+            includeBackground: true
+          })
         ])
         const [
           visual,
           logos,
           hostedSocials,
           geminiBackgroundAvailable,
-          optionsByProduct
+          optionsByProduct,
+          campaignContext,
+          editorialContext
         ] = assets
         const recordings = db.storage.from('reference-campaigns')
         const htmlPath = await storeCampaignFile(
@@ -708,6 +738,15 @@ export function clientDesignTools(
             goal: originalCampaignBrief(setup?.goal),
             brief: originalCampaignBrief(setup?.brief),
             product_count: products.length,
+            campaign_context: campaignContext,
+            editorial_context: editorialContext,
+            editorial_plan_required: !!job.playbook?.editorial_stage,
+            campaign_context_next_page_tool: 'get_campaign_context',
+            brand_photo_tools: {
+              browse: 'list_brand_photos',
+              open: 'open_brand_photo',
+              product_photo_id_field: 'library_photo_id'
+            },
             copy_brief: {
               ...brandWritingContext(store),
               lead_product_id: products[0]!.id,
@@ -737,6 +776,11 @@ export function clientDesignTools(
                 variants: inventory.variants,
                 photo_options: photoOptions.map((photo) => ({
                   ...photo,
+                  library_photo_id:
+                    photo.kind === 'cutout' &&
+                    inventory.cutout?.url === photo.url
+                      ? cutoutBrowseId(p.id, photo.id)
+                      : photo.id,
                   variant_names: inventory.variants
                     .filter(
                       ({ id, title }) =>
@@ -770,6 +814,81 @@ export function clientDesignTools(
         )
       }
     ),
+    get_campaign_context: tool(
+      claimKey.extend({
+        offer_offset: z.number().int().min(0).max(2000).default(0)
+      }),
+      'Read proven products by 90-day sales, scheduled-send offers, historical offer results, winning campaign examples and saved brand angles. Call before writing copy.',
+      async ({ job_id, lease_token, offer_offset }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        checkLease(job, actor, lease_token)
+        const context = await campaignAndBrand(db, actor, job)
+        return readCampaignContext(db, actor.tenant_id, context, offer_offset)
+      }
+    ),
+    list_brand_photos: tool(
+      claimKey.extend({
+        source: z.enum(photoSources).optional(),
+        kind: z.string().trim().min(1).max(40).optional(),
+        product_id: z.uuid().optional(),
+        offset: z.number().int().min(0).max(20000).default(0)
+      }),
+      'Browse the workspace’s labeled catalog photos, cutouts, lifestyle, customer and founder photos, brand kit and uploaded assets. Filter by type or product and follow next_offset for more.',
+      async ({ job_id, lease_token, source, kind, product_id, offset }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        checkLease(job, actor, lease_token)
+        const { store, productPhotos } = await campaignAndBrand(db, actor, job)
+        const { photos, unavailable_sources } = await readBrandPhotos(
+          db,
+          actor.tenant_id,
+          store,
+          productPhotos,
+          product_id
+        )
+        return {
+          ...brandPhotoPage(photos, { source, kind, offset }),
+          unavailable_sources
+        }
+      }
+    ),
+    open_brand_photo: tool(
+      claimKey.extend({
+        photo_id: z.string().regex(/^[a-f0-9]{64}$/),
+        use_in_email: z.boolean().default(false)
+      }),
+      'Open a photo from the library or get_job inline and get a signed reference URL. Set use_in_email for a verified photo to receive a hosted asset ID and email URL.',
+      async ({ job_id, lease_token, photo_id, use_in_email }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        checkLease(job, actor, lease_token)
+        const { store, productPhotos } = await campaignAndBrand(db, actor, job)
+        const selected = productPhotos.find(
+          ({ product_id, photos, cutout }) =>
+            photos.some(({ id }) => id === photo_id) ||
+            (!!cutout && cutoutBrowseId(product_id, cutout.id) === photo_id)
+        )
+        const library = await readBrandPhotos(
+          db,
+          actor.tenant_id,
+          store,
+          productPhotos,
+          selected?.product_id
+        )
+        const photo = library.photos.find((item) => item.photo_id === photo_id)
+        if (!photo)
+          throw new Error(
+            'This photo is unavailable. Refresh the job’s photo library and choose a photo ID from it.'
+          )
+        return openBrandPhoto(
+          db,
+          actor,
+          job,
+          origin,
+          productPhotos,
+          photo,
+          use_in_email
+        )
+      }
+    ),
     get_design_playbook: tool(
       z.strictObject({
         job_type: z.literal('steal'),
@@ -788,11 +907,15 @@ export function clientDesignTools(
       }
     ),
     review_copy: tool(
-      claimKey.extend({ copy: campaignCopy }),
-      'Check focused, brand-specific copy before layout. Put each approved block in one element with its matching data-gros-copy ID.',
-      async ({ job_id, lease_token, copy }) => {
+      claimKey.extend({
+        copy: campaignCopy,
+        editorial_plan: editorialPlanSchema.optional()
+      }),
+      'Check an original campaign brief and brand-specific copy together before layout. Put reviewed copy blocks in matching data-gros-copy elements.',
+      async ({ job_id, lease_token, copy, editorial_plan }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, lease_token)
+        const context = await campaignAndBrand(db, actor, job)
         const {
           campaign,
           setup,
@@ -802,7 +925,7 @@ export function clientDesignTools(
           eligibleOffers,
           planningAt,
           referenceSubject
-        } = await campaignAndBrand(db, actor, job)
+        } = context
         const issues = checkCampaignCopy(copy, {
           store,
           products,
@@ -811,8 +934,29 @@ export function clientDesignTools(
           referenceSubject,
           omitPrices: setup?.omitPrices === true
         })
-        if (issues.length) return { pass: false, issues }
-        const json = JSON.stringify(copy)
+        if (job.playbook?.editorial_stage && !editorial_plan)
+          issues.push({
+            check: 'brief',
+            message:
+              'Include editorial_plan with the copy. Use the audience, proof and destinations in get_job.'
+          })
+        if (issues.length)
+          return { pass: false, issues: issues.map(locateDesignIssue) }
+        const checked = editorial_plan
+          ? verifyEditorialPlan(
+              editorial_plan,
+              copy,
+              await readEditorialContext(db, actor.tenant_id, context, {
+                includeCompetitors: editorial_plan.reference_patterns.length > 0
+              }),
+              context,
+              job.playbook?.version ?? clientDesignPlaybookVersion
+            )
+          : null
+        if (checked?.issues.length)
+          return { pass: false, issues: checked.issues.map(locateDesignIssue) }
+        const editorial = checked?.brief
+        const json = JSON.stringify(editorial ? { copy, editorial } : copy)
         const id = visualDigest(json)
         await storeCampaignFile(
           db,
@@ -821,7 +965,12 @@ export function clientDesignTools(
           Buffer.from(json),
           'application/json'
         )
-        return { pass: true, copy_review_id: id, copy }
+        return {
+          pass: true,
+          copy_review_id: id,
+          copy,
+          ...(editorial ? { editorial_brief: editorial } : {})
+        }
       }
     ),
     create_upload_url: tool(
@@ -1021,7 +1170,10 @@ export function clientDesignTools(
             p_lease: lease,
             p_version: input.version,
             p_digest: digest,
-            p_design: design as Json,
+            p_design: {
+              ...design,
+              editorial_brief: checked?.editorialBrief ?? null
+            } as Json,
             p_qa: {
               passed: false,
               issues: checked?.issues.length
@@ -1042,12 +1194,16 @@ export function clientDesignTools(
               subject: input.subject,
               preview: input.preview_text,
               html: input.html,
-              links: checked?.links ?? []
+              links: checked?.links ?? [],
+              editorial_brief: checked?.editorialBrief ?? null
             },
             p_phone: null
           })
         }
-        const { campaign, store, issues, links } = await assess(input, job)
+        const { campaign, store, issues, links, editorialBrief } = await assess(
+          input,
+          job
+        )
         let phone: string | null = null
         if (!issues.length && job.playbook?.skill_pack) {
           if (!input.skill_review)
@@ -1125,7 +1281,7 @@ export function clientDesignTools(
           p_lease: lease,
           p_version: input.version,
           p_digest: digest,
-          p_design: design as Json,
+          p_design: { ...design, editorial_brief: editorialBrief } as Json,
           p_qa: {
             passed: !issues.length,
             issues: issues.map(locateDesignIssue)
@@ -1135,7 +1291,8 @@ export function clientDesignTools(
                 subject: input.subject,
                 preview: input.preview_text,
                 html: input.html,
-                links
+                links,
+                editorial_brief: editorialBrief
               }
             : null,
           p_phone: phone
