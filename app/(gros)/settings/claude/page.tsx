@@ -15,9 +15,9 @@ export const dynamic = 'force-dynamic'
 const scheduledTask = `Use my installed ${stealEmailDesignSkillName} skill for all GROS reference jobs.
 1. Call get_pending_jobs on the GROS connector. Stop if there are no jobs.
 2. Load SKILL.md and references/prompt-pack-v9.md from that skill and compute the SHA-256 of each file.
-3. For each job, call claim_job, get_job and get_design_playbook. Inspect the full-height reference screenshot. Draft from the brand copy brief and call review_copy before layout when required. Follow the skill's mapping, artwork and build steps using the brand's registered assets.
+3. For each job, call claim_job, get_job and get_design_playbook. Inspect the full-height reference screenshot. Choose an original campaign from the brand brief, current products and eligible offers. Call review_copy before layout when required. Follow the skill's mapping, artwork and build steps using the brand's registered assets.
 4. Call preview_design and compare the whole mobile render to the complete reference. Fix any major differences and review the images for claims.
-5. Call submit_design with the skill review and exact reference and preview hashes. Report a problem if the skill, source or artwork is unavailable. Leave accepted designs for review in GROS.`
+5. Call submit_design with the skill review and exact reference and preview hashes. If an essential asset or QA issue remains, use submit_design with review_note to save the best available draft for review in GROS.`
 
 export default async function ClaudeSettings() {
   const context = await requireRequestContext('client')
