@@ -20,7 +20,7 @@ export function DesignFinder({
   gallery?: boolean
   shelf?: boolean
   choose: (design: CampaignDesign) => void
-  onBrowse?: () => void
+  onBrowse?: (query: string) => void
 }) {
   const [query, setQuery] = useState(initialQuery)
   const [result, setResult] = useState<DesignSearchResult | null>(null)
@@ -111,7 +111,7 @@ export function DesignFinder({
               <button
                 className="campaign-shelf-link"
                 type="button"
-                onClick={onBrowse}
+                onClick={onBrowse ? () => onBrowse(query.trim()) : undefined}
               >
                 See all
               </button>
@@ -123,10 +123,11 @@ export function DesignFinder({
               role="search"
               onSubmit={(e) => {
                 e.preventDefault()
-                void search(query)
+                void search(query.trim())
               }}
             >
               <input
+                type="search"
                 aria-label="Search campaign designs"
                 placeholder={
                   initialQuery ? 'Search any email design' : 'Search any email'

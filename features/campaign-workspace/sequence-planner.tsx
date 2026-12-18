@@ -74,15 +74,33 @@ export function PlaybookPicker({
   if (!browse) {
     return (
       <div className="sequence-featured">
-        <button
-          className="campaign-shelf-link"
-          type="button"
-          onClick={() => setBrowse(true)}
-        >
-          See all <ArrowRight size={16} />
-        </button>
+        <div className="sequence-featured-controls">
+          <label className="sequence-search">
+            <Search size={18} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search sequences"
+              placeholder="Search sequences"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+          <button
+            className="campaign-shelf-link"
+            type="button"
+            onClick={() => setBrowse(true)}
+          >
+            See all <ArrowRight size={16} />
+          </button>
+        </div>
+        {query.trim() && results.length === 0 ? (
+          <p className="sequence-empty">No matching sequences.</p>
+        ) : null}
         <div className="sequence-featured-grid" aria-label={label}>
-          {featured.map(([id, title]) => {
+          {(query.trim()
+            ? results.map(({ id, name }) => [id, name] as const)
+            : featured
+          ).map(([id, title]) => {
             const playbook = findPlaybook(id)
             if (!playbook) return null
             return (

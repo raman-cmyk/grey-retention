@@ -1,9 +1,16 @@
 'use client'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import type { Route } from 'next'
 import { Sparkles } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { CampaignOpportunities } from './opportunities'
-export function CampaignOpportunitiesPanel({ owner }: { owner: boolean }) {
+export function CampaignOpportunitiesPanel({
+  owner,
+  calendarHref
+}: {
+  owner: boolean
+  calendarHref: Route
+}) {
   const [data, setData] = useState<CampaignOpportunities | null>(null)
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -12,7 +19,11 @@ export function CampaignOpportunitiesPanel({ owner }: { owner: boolean }) {
   const [category, setCategory] = useState('All')
   const [expanded, setExpanded] = useState(false)
   const [details, setDetails] = useState<string | null>(null)
+  const request = useRef(false)
+
   async function read(refresh = false) {
+    if (request.current) return
+    request.current = true
     setBusy(true)
     setError('')
     try {
@@ -23,16 +34,29 @@ export function CampaignOpportunitiesPanel({ owner }: { owner: boolean }) {
         cache: 'no-store'
       })
       const body = await r.json()
-      if (!r.ok)
-        throw new Error(body.error ?? 'Opportunities could not be read.')
-      setData(body)
+      if (!r.ok || !body || !Array.isArray(body.opportunities))
+        throw new Error(body?.error ?? 'Opportunities could not be read.')
+      const findings = body as CampaignOpportunities & { refreshing?: boolean }
+      setData(findings)
+      setCategory((current) =>
+        current === 'All' ||
+        findings.opportunities.some((item) => item.category === current)
+          ? current
+          : 'All'
+      )
+      setDetails((current) =>
+        findings.opportunities.some((item) => item.key === current)
+          ? current
+          : null
+      )
       setVisible(true)
-      setRefreshing(refresh)
+      setRefreshing(body.refreshing === true)
     } catch (e) {
       setError(
         e instanceof Error ? e.message : 'Opportunities could not be read.'
       )
     } finally {
+      request.current = false
       setBusy(false)
     }
   }
@@ -194,7 +218,13 @@ export function CampaignOpportunitiesPanel({ owner }: { owner: boolean }) {
                             See who
                           </button>
                           {o.canBuild ? (
-                            <Link href={o.href}>Build this</Link>
+                            <Link
+                              href={
+                                `${calendarHref}&${o.href.split('?')[1]}` as Route
+                              }
+                            >
+                              Build this
+                            </Link>
                           ) : (
                             <span>Refresh to review</span>
                           )}

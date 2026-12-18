@@ -82,7 +82,7 @@ test('Campaigns follows the reference calendar, List and New flows', async ({
     .getByRole('button', { name: 'See all' })
     .click()
   const gallery = page.getByRole('dialog', { name: 'Steal an email' })
-  const search = gallery.getByRole('textbox', {
+  const search = gallery.getByRole('searchbox', {
     name: 'Search campaign designs'
   })
   await search.fill('no-matching-fixture-campaign')
@@ -104,4 +104,74 @@ test('Campaigns follows the reference calendar, List and New flows', async ({
       () => document.documentElement.scrollWidth <= innerWidth
     )
   ).toBe(true)
+})
+
+test('Campaigns keeps calendar context through reload, month planning and brand follow', async ({
+  page
+}) => {
+  await newOwner(page, { prefix: 'campaign-routes', name: 'Campaign routes' })
+  await page.goto('/plan?month=2026-12&view=list')
+  await expect(
+    page.getByRole('button', { name: 'List', exact: true })
+  ).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('link', { name: 'Next month' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'January', exact: true })
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('region', { name: 'Campaign list' })
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Plan February', exact: true }).click()
+  const monthly = page.getByRole('dialog', {
+    name: 'Plan my month',
+    exact: true
+  })
+  await expect(
+    monthly.getByRole('heading', { name: 'Plan February 2027' })
+  ).toBeVisible()
+  await monthly.getByRole('button', { name: '2', exact: true }).click()
+  await expect(
+    monthly.getByRole('button', { name: '2', exact: true })
+  ).toHaveAttribute('aria-pressed', 'true')
+  await monthly.getByLabel('Offers to promote').fill('Free shipping')
+  await monthly
+    .getByRole('button', { name: 'Plan my month', exact: true })
+    .click()
+  await expect(page).toHaveURL(/mode=month&date=2027-02-01&chat=[0-9a-f-]+/)
+  await page.keyboard.press('Escape')
+  await expect(monthly).toBeHidden()
+  await expect(
+    page.getByRole('heading', { name: 'February', exact: true })
+  ).toBeVisible()
+  await page.getByRole('link', { name: 'Previous month' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'January', exact: true })
+  ).toBeVisible()
+
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('link', { name: 'Follow a brand', exact: true }).click()
+  await expect(page).toHaveURL(/\/plan\/follow\?month=2027-01&view=list/)
+  const search = page.getByRole('searchbox', {
+    name: 'Search a brand name or website'
+  })
+  await search.fill('northwind.example')
+  await page.getByRole('button', { name: /Preview northwind/i }).click()
+  await expect(page.getByRole('heading', { name: /northwind/i })).toBeVisible()
+  await page.getByRole('button', { name: 'Follow', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Following', exact: true })
+  ).toBeVisible()
+  await page
+    .getByRole('link', { name: 'Back to calendar', exact: true })
+    .click()
+  await expect(
+    page.getByRole('region', { name: 'Campaign list' })
+  ).toBeVisible()
+
+  await page.goto('/plan/review')
+  await expect(
+    page.getByRole('heading', { name: 'Review', exact: true })
+  ).toBeVisible()
+  await expect(page.getByText('No upcoming scheduled campaigns.')).toBeVisible()
 })

@@ -196,10 +196,10 @@ describe('Campaigns workspace', () => {
     ).toBeVisible()
     expect(
       within(choices).getByRole('link', { name: 'Follow a brand' })
-    ).toHaveAttribute('href', '/inspiration?source=niche&follow=1')
+    ).toHaveAttribute('href', '/plan/follow?month=2026-12')
     expect(
-      within(choices).getByRole('link', { name: 'Plan my month' })
-    ).toHaveAttribute('href', '/plan/strategy')
+      within(choices).getByRole('button', { name: 'Plan my month' })
+    ).toBeVisible()
     fireEvent.click(
       within(choices).getByRole('button', { name: 'Send an email' })
     )
@@ -291,6 +291,47 @@ describe('Campaigns workspace', () => {
       )
     }
   )
+  it('opens an arriving campaign link when the workspace is already mounted', () => {
+    const { rerender } = render(
+      <CampaignScreen data={data} chat={chat} initial={null} />
+    )
+    rerender(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{ mode: 'sequence', date: '2026-12-15', purpose: 'restock' }}
+      />
+    )
+    expect(
+      screen.getByRole('dialog', { name: 'Launch a campaign sequence' })
+    ).toBeVisible()
+    rerender(<CampaignScreen data={data} chat={chat} initial={null} />)
+    expect(
+      screen.queryByRole('dialog', { name: 'Launch a campaign sequence' })
+    ).toBeNull()
+  })
+
+  it('opens monthly planning in the Campaigns flow for the next month', () => {
+    render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Plan January' }))
+    const dialog = screen.getByRole('dialog', { name: 'Plan my month' })
+    expect(
+      within(dialog).getByRole('heading', { name: 'Plan January 2027' })
+    ).toBeVisible()
+    fireEvent.change(within(dialog).getByLabelText('Offers to promote'), {
+      target: { value: 'Free shipping' }
+    })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Plan my month' })
+    )
+    expect(mocks.reply).toHaveBeenCalledWith(
+      expect.stringContaining('2027-01-01 to 2027-01-31')
+    )
+    expect(mocks.reply).toHaveBeenCalledWith(
+      expect.stringContaining('Offers to promote: Free shipping')
+    )
+  })
+
   it('filters sequences on the Campaigns page without opening the planner', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     const shelf = screen.getByRole('region', { name: 'Launch a sequence' })

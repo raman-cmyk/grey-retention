@@ -780,8 +780,17 @@
   flex-direction: column;
   gap: 24px;
 }
+.campaign-page .campaign-dialog[open] > .gros-chat {
+  flex-shrink: 0;
+}
 .campaign-page :is(.campaign-new-dialog, .campaign-single-dialog) {
   width: min(800px, calc(100vw - 48px));
+}
+.campaign-sequence-stage {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
 }
 .campaign-page .campaign-sequence-dialog {
   width: min(1200px, calc(100vw - 48px));
@@ -1711,4 +1720,277 @@
   justify-content: flex-end;
   align-items: center;
   gap: 10px;
+}
+
+.campaign-plan-link {
+  cursor: pointer;
+}
+.campaign-month-setup {
+  display: grid;
+  gap: 16px;
+  font-size: 16px;
+}
+.campaign-month-setup > header > h3 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.campaign-month-setup > header > p {
+  color: var(--stone);
+}
+.campaign-month-setup > label,
+.campaign-month-setup > fieldset {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+.campaign-month-setup .campaign-view-toggle {
+  justify-self: start;
+  background: var(--mist);
+}
+.campaign-month-setup .campaign-input {
+  width: 100%;
+  background: var(--mist);
+  font-weight: 500;
+}
+.campaign-month-setup > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.campaign-follow-card {
+  display: grid;
+  width: min(100%, 960px);
+  gap: 20px;
+  align-self: center;
+  margin: 32px auto 0;
+  padding: 28px;
+  border-radius: 28px;
+  background: var(--white);
+}
+.campaign-follow-card .campaign-follow-search {
+  background: var(--mist);
+}
+.campaign-follow-label,
+.campaign-follow-actions,
+.campaign-follow-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+}
+.campaign-follow-label h3 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.campaign-follow-card
+  :is(p, .campaign-follow-label > span, .campaign-follow-list li span) {
+  color: var(--stone);
+}
+.campaign-follow-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.campaign-follow-list li {
+  min-height: 66px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--line);
+}
+.campaign-follow-list li > div {
+  display: grid;
+  gap: 2px;
+}
+.campaign-follow-emails {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.campaign-follow-emails li {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.campaign-follow-emails .campaign-preview {
+  width: 100%;
+  height: 210px;
+}
+.campaign-follow-actions {
+  justify-content: flex-end;
+}
+@media (max-width: 600px) {
+  .campaign-follow-card {
+    margin-top: 12px;
+    padding: 18px;
+  }
+}
+
+.campaign-delivery-read-error {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100vw - 40px);
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--white);
+  font-size: 14px;
+  box-shadow: 0 4px 18px rgb(15 20 16 / 10%);
+}
+.campaign-delivery-read-error > p {
+  color: var(--signal-ink);
+}
+
+.campaign-review {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 12px;
+}
+.campaign-review-entry {
+  display: flex;
+  justify-content: flex-end;
+  order: 1;
+}
+.campaign-review-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.campaign-review-heading h1 {
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.campaign-review :is(p, small, dt) {
+  color: var(--stone);
+}
+.campaign-review-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: 12px;
+}
+.campaign-review-calendar,
+.campaign-review-focus {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 24px;
+  background: var(--white);
+}
+.campaign-review-calendar ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.campaign-review-calendar button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--mist);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.campaign-review-calendar button[aria-current='true'] {
+  background: var(--lime-soft);
+}
+.campaign-review-calendar button > span {
+  display: grid;
+  gap: 2px;
+}
+.campaign-review-focus h2 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.campaign-review-email {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) minmax(0, 1fr);
+  gap: 18px;
+}
+.campaign-review-email > div:last-child {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.campaign-review-email .campaign-preview {
+  width: 100%;
+  height: 480px;
+}
+.campaign-review-email dl > div {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.campaign-review-email dt {
+  font-size: 14px;
+}
+.campaign-review-delivery {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--mist);
+}
+.campaign-review-delivery > button {
+  justify-self: end;
+}
+@media (max-width: 740px) {
+  .campaign-review-body,
+  .campaign-review-email {
+    grid-template-columns: 1fr;
+  }
+  .campaign-review-calendar,
+  .campaign-review-focus {
+    padding: 16px;
+  }
+  .campaign-review-email .campaign-preview {
+    height: 300px;
+  }
+}
+
+.campaign-follow-card {
+  min-width: 0;
+}
+.campaign-follow-card h2:focus {
+  outline: none;
+}
+@media (max-width: 600px) {
+  .campaign-follow-card .campaign-follow-actions {
+    justify-content: stretch;
+  }
+  .campaign-follow-card .campaign-follow-actions > :is(a, button) {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+.sequence-featured-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.sequence-featured-controls .sequence-search {
+  flex: 1 1 200px;
+  margin-right: 0;
 }

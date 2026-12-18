@@ -24,18 +24,20 @@ export default async function CampaignPage({
   const context = await requireRequestContext('client')
   const params = await searchParams
   const mode = creationMode.safeParse(params.mode)
+  const canOpen =
+    mode.success && (mode.data !== 'month' || context.tenantRole === 'owner')
   const purpose = sequencePurpose.safeParse(params.purpose)
   const reference = z.uuid().safeParse(params.reference)
+  const setup = z.uuid().safeParse(params.setup)
+  const day = z.iso.date().safeParse(params.day)
   const [data, chat, claudeActivity] = await Promise.all([
-    campaignPageData(context, params.month, mode.success),
-    mode.success ? askReadModel(context, { chat: params.chat }) : null,
+    campaignPageData(context, params.month, canOpen),
+    canOpen ? askReadModel(context, { chat: params.chat }) : null,
     campaignClaudeActivity(context)
   ])
   const audienceKey = z.string().max(160).safeParse(params.audience)
   const audienceView =
-    mode.success && audienceKey.success
-      ? await audiencesReadModel(context)
-      : null
+    canOpen && audienceKey.success ? await audiencesReadModel(context) : null
   const audience =
     audienceKey.success && audienceView?.state === 'ready'
       ? resolveAudienceIntent(
@@ -49,6 +51,10 @@ export default async function CampaignPage({
     <CampaignScreen
       data={data}
       chat={chat}
+      initialView={params.view === 'list' ? 'list' : 'calendar'}
+      initialDay={
+        day.success && day.data.startsWith(data.month + '-') ? day.data : null
+      }
       claudeActivity={claudeActivity}
       audienceProblem={
         params.audience !== undefined && !audience
@@ -56,14 +62,19 @@ export default async function CampaignPage({
           : undefined
       }
       initial={
-        mode.success
+        canOpen
           ? {
               mode: mode.data,
               date: picked.success ? picked.data : data.today,
               purpose: purpose.success ? purpose.data : undefined,
               reference: reference.success ? reference.data : undefined,
               audience: audience ?? undefined,
-              chat: typeof params.chat === 'string' ? params.chat : undefined
+              chat: typeof params.chat === 'string' ? params.chat : undefined,
+              setup:
+                context.tenantRole === 'owner' && setup.success
+                  ? setup.data
+                  : undefined,
+              gallery: params.gallery === '1' ? true : undefined
             }
           : null
       }
