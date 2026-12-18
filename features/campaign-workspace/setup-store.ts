@@ -30,7 +30,7 @@ export const setupRpc = (db: SetupDb) =>
     name:
       | 'save_campaign_setup'
       | 'archive_campaign_setup'
-      | 'submit_campaign_setup',
+      | 'submit_client_design_setup',
     args: Record<string, Json | undefined>
   ) => PromiseLike<{ data: Json | null; error: { code?: string } | null }>
 export async function ownSetup(

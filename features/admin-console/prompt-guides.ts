@@ -17,6 +17,17 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'client-claude-email-design': guide(
+    'When a connected Claude account claims a reference design job.',
+    [
+      'Tenant-scoped brief, selected products and approved claims',
+      'Mobile reference and authorized brand assets'
+    ],
+    'Full email HTML, section metadata, subject, preview text and approved asset IDs.',
+    'The claim pins the editable playbook version. Claude performs design and self-review. GROS runs the deterministic checks before the owner can review the draft.',
+    'features/client-design/playbook.ts',
+    'features/client-design/engine.ts'
+  ),
   'reference-v9-map': guide(
     'After capturing the complete reference at its mobile presentation width.',
     ['Reference package', 'Earlier work and the stage task'],

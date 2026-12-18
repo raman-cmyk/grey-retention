@@ -282,7 +282,7 @@ export async function campaignSetupRequest(
       503
     )
   const plan = setupPlan(preview, row.input.brief)
-  const r = await setupRpc(service)('submit_campaign_setup', {
+  const r = await setupRpc(service)('submit_client_design_setup', {
     t,
     actor,
     target: row.id,

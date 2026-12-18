@@ -161,6 +161,7 @@ export function canRetryCampaignGeneration(
   }
 ) {
   if (
+    row.checkpoint.referenceEngine === 'client_claude' ||
     v9DesignBudgetStopped(row) ||
     (row.state === 'failed' &&
       row.checkpoint.referenceEngine === 'v9_html' &&

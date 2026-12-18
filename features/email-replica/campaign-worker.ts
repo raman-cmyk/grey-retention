@@ -35,6 +35,7 @@ import { replicaCheckpointSchema } from './contracts'
 import { readReplicaSource, type ReplicaSource } from './source'
 import { runCampaignReplica } from './run'
 import { runV9Campaign } from './v9/campaign'
+import { clientDesignCutover } from '@/features/client-design/config'
 import { captureCrops, captureDesign, type CaptureDesign } from './capture'
 import { schedulePreflight } from './campaign-checks'
 import { replicaAgent, replicaRepairAgent } from './agent'
@@ -196,6 +197,25 @@ export async function runReferenceCampaign(
       'rendering'
     ].includes(row.state)
     const savedReplica = replicaCheckpointSchema.safeParse(cp.replica)
+    if (
+      designing &&
+      !(row.state === 'rendering' && row.draft) &&
+      clientDesignCutover()
+    ) {
+      if (cp.referenceEngine === 'client_claude') {
+        await save({ available_at: 'infinity' }, true)
+        return
+      }
+      await save(
+        {
+          state: savedReplica.data?.inFlight ? 'unknown' : 'failed',
+          progress: 'Designs now build in your Claude account',
+          error: 'Open the reference again to create a Claude design job.'
+        },
+        true
+      )
+      return
+    }
     const settings =
       !cp.figmaJob &&
       (row.state === 'capturing' ||

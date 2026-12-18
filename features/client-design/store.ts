@@ -1,0 +1,125 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database, Json } from '@/lib/supabase/database.types'
+
+export type ClientDesignDb = SupabaseClient<Database>
+export type DesignActor = { tenant_id: string; actor_id: string }
+export type DesignJob = {
+  id: string
+  tenant_id: string
+  campaign_id: string
+  type:
+    | 'steal'
+    | 'one_message'
+    | 'sequence_step'
+    | 'onboard_brand'
+    | 'label_reference'
+  status: string
+  build_by: string
+  send_at: string | null
+  lease: string | null
+  lease_until: string | null
+  worker: string | null
+  attempts: number
+  try_count: number
+  playbook: { version: string; text: string } | null
+}
+export type DesignAsset = {
+  id: string
+  job_id: string
+  path: string
+  source_url: string
+  role: 'catalog' | 'generated' | 'lifestyle'
+  product_id: string | null
+}
+type Credential = DesignActor & {
+  id: string
+  code_hash: string | null
+  challenge: string | null
+  access_hash: string | null
+  access_expires: string | null
+  refresh_expires: string | null
+  last_seen_at: string | null
+  revoked_at: string | null
+}
+type Table<R> = {
+  Row: R
+  Insert: Partial<R>
+  Update: Partial<R>
+  Relationships: []
+}
+type DesignDatabase = {
+  public: {
+    Tables: {
+      client_design_jobs: Table<DesignJob>
+      client_design_assets: Table<DesignAsset>
+      client_design_credentials: Table<Credential>
+      client_design_submissions: Table<{
+        id: string
+        job_id: string
+        version: number
+        digest: string
+        qa: Json
+      }>
+    }
+    Views: Record<string, never>
+    Functions: Record<string, never>
+    Enums: Record<string, never>
+    CompositeTypes: Record<string, never>
+  }
+}
+
+export const designDb = (db: ClientDesignDb) =>
+  db as unknown as SupabaseClient<DesignDatabase>
+const rpc = (db: ClientDesignDb) =>
+  db.rpc.bind(db) as unknown as (
+    fn:
+      | 'exchange_client_design_grant'
+      | 'client_design_claim'
+      | 'client_design_add_asset'
+      | 'client_design_submit'
+      | 'client_design_problem',
+    args: Record<string, Json>
+  ) => PromiseLike<{ error: { code?: string } | null; data: Json | null }>
+
+export async function designRpc(
+  db: ClientDesignDb,
+  fn: Parameters<ReturnType<typeof rpc>>[0],
+  args: Record<string, Json>
+) {
+  const result = await rpc(db)(fn, args)
+  if (result.error)
+    throw new Error(
+      result.error.code === 'PT409'
+        ? 'This design changed or its claim expired. Check the saved job.'
+        : 'The design operation could not be completed.'
+    )
+  return result.data
+}
+
+export async function ownDesignJob(
+  db: ClientDesignDb,
+  actor: DesignActor,
+  id: string
+) {
+  const result = await designDb(db)
+    .from('client_design_jobs')
+    .select('*')
+    .eq('tenant_id', actor.tenant_id)
+    .eq('id', id)
+    .maybeSingle()
+  if (!result.data || result.error)
+    throw new Error('This design job is unavailable.')
+  return result.data
+}
+
+export function checkLease(job: DesignJob, actor: DesignActor, lease: string) {
+  if (
+    job.worker !== actor.actor_id ||
+    job.lease !== lease ||
+    !job.lease_until ||
+    Date.parse(job.lease_until) <= Date.now() ||
+    !['claimed', 'qa_failed'].includes(job.status)
+  )
+    throw new Error('Claim this design job before making changes.')
+}

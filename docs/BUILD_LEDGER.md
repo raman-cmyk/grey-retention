@@ -2,11 +2,12 @@
 
 ## Reference clone execution engine
 
-Active continuation: GROS-CLONE-RUNTIME (Codex, in progress). Owner explicitly requested the existing GROS Gemini runtime and continued implementation through the full pipeline and actual skincare Figma result, rather than another isolated checkpoint. Preserve the approved category map and current spend caps. Verified production already has the Gemini key; do not request a duplicate local key. Owned paths: staged clone runtime, worker, native exporter, scoped GROS status, tests and integration configuration. Shared contract: default-off service-only tenant settings and atomic per-job stage receipts, migration `20261216164748`; additive internal worker API reuses the existing authentication, job lease, tenant checks, provider setup and reference-email budget. Unknown outcomes remain held; no budget limit is raised.
+Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference designer with a queue fulfilled by the client's Claude account. Historical Figma and v9 work below records previous decisions.
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-REF-V9            | Codex | in progress | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Move new reference designs to a client-Claude job queue and expose the owner-scoped connector.                                    |
+| GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
 | GROS-V9-PROOF-TYPE     | Codex | review      | Use measured reference typography in the v9 redraw and preserve already billed proof receipts.                                    |
@@ -6890,3 +6891,11 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - The live Sonnet run progressed past the first section but embedded enough section two PNG bytes to exceed the HTML capture limit. Redraws now hand the existing bounded image loader verified local PNGs under digest-keyed URLs.
 - The loader cannot request other assets or make network requests. Existing per-image and aggregate image limits, raster type checking, browser network isolation and the original HTML limit apply.
 - The regression verifies a large asset stays outside the source markup, the local loader returns the original bytes, and oversize or unknown images are rejected.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Connector and Steal preview
+
+- Global decision. GROS queues and checks reference designs. The client Claude account builds them through a workspace-owner OAuth grant that can access design jobs for its own store. The editable Steal playbook lives in the admin prompt library. This path uses no GROS design-model calls.
+- Branch `codex/gros-client-claude` adds migration `20261218085114` with private jobs, versioned submissions, asset storage, events, and hashed credentials. Reference start and setup submission atomically park new reference jobs so the legacy worker cannot claim them. Existing records and receipts are retained.
+- The connector exposes the brief, catalog, reference layout and phone capture. GROS verifies submitted HTML and catalog assets, persists the phone preview after QA and makes it available for owner review. Klaviyo delivery stays gated in this milestone.
+- Local verification passed 7,949 application tests with 43 gated skips, all 6,121 isolated database tests, and the production build. A production-server smoke test exercised discovery, PKCE exchange, job listing, claim conflicts, the pinned playbook and the delivery gate against the isolated database.
+- The live connector sign-in and HeavenTallow Review pilot are the next acceptance gates. Work after those gates covers full delivery QA, slicing, Klaviyo, unattended monitoring, and additional job types. No live generation, provider connection or delivery was performed during implementation.
