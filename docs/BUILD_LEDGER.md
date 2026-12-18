@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-004 · Codex · Review. Update Campaigns on `/plan` for the owner’s 34-artboard design and verify the calendar, pipeline and entry points.
+
 ## Reference clone execution engine
 
 Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference designer with a queue fulfilled by the client's Claude account. Historical Figma and v9 work below records previous decisions.
@@ -6960,3 +6962,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Extend the shared photo check with the view, recognizable packaging, readable package text and other products in the frame. Shopify product and variant links remain the source of identity. Visual labels distinguish complete product artwork, source references and images without recognizable packaging.
 - Persist one label against the synced image URL. An inspected label stays in place when the automated photo checker reruns. Show the labels in Brand images and attach matching variant names to the Claude handoff. Promotional graphics and partial packaging cannot satisfy a direct product placement.
 - A direct inspection of the eighteen synced images for the balm, serum and deodorant found three clean email options. The balm gallery has recognizable jar references with added callouts and badges.
+
+### 2026-12-18 — CAMP-UX-004 — Updated Campaigns artboard
+
+- The owner asked for a one-for-one match with the linked Campaigns design. The app changes cover calendar status details and colors, the five-stage List pipeline, the four New options, shelf search, and the dated sequence review. The Claude status reads the current owner's connector check time.
+- Plan my month opens the existing 15-day strategy flow. Follow a brand opens the existing Competitors manager. Full-month planning and automatic scheduling from followed brands are represented in the standalone preview. The app uses its existing campaign data, permissions and delivery controls.
+- The local production build and TypeScript passed, as did focused lint and 301 tests. Chromium exercised populated Calendar and List, sent results, New, sequence search and sequence review. All 34 artboards rendered in the separate local preview.

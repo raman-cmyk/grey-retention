@@ -10,6 +10,7 @@ import {
   sequencePurpose
 } from '@/features/campaign-workspace/creation'
 import { askReadModel } from '@/features/gros/read-model'
+import { campaignClaudeActivity } from '@/features/campaign-workspace/claude-activity'
 import '@/app/styles/campaigns.css'
 import '@/app/styles/campaigns-reference.css'
 
@@ -25,9 +26,10 @@ export default async function CampaignPage({
   const mode = creationMode.safeParse(params.mode)
   const purpose = sequencePurpose.safeParse(params.purpose)
   const reference = z.uuid().safeParse(params.reference)
-  const [data, chat] = await Promise.all([
+  const [data, chat, claudeActivity] = await Promise.all([
     campaignPageData(context, params.month, mode.success),
-    mode.success ? askReadModel(context, { chat: params.chat }) : null
+    mode.success ? askReadModel(context, { chat: params.chat }) : null,
+    campaignClaudeActivity(context)
   ])
   const audienceKey = z.string().max(160).safeParse(params.audience)
   const audienceView =
@@ -47,6 +49,7 @@ export default async function CampaignPage({
     <CampaignScreen
       data={data}
       chat={chat}
+      claudeActivity={claudeActivity}
       audienceProblem={
         params.audience !== undefined && !audience
           ? 'This audience is no longer available. Go back to Audiences and choose it again.'

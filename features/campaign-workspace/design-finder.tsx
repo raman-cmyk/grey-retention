@@ -84,13 +84,38 @@ export function DesignFinder({
         {shelf ? (
           <header>
             <h2>Steal a design</h2>
-            <button
-              className="campaign-shelf-link"
-              type="button"
-              onClick={onBrowse}
-            >
-              See all <ArrowRight size={16} />
-            </button>
+            <div className="campaign-shelf-controls">
+              <form
+                role="search"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void search(query.trim())
+                }}
+              >
+                <input
+                  type="search"
+                  aria-label="Search email designs"
+                  placeholder="Search any email design"
+                  value={query}
+                  maxLength={120}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setQuery(next)
+                    if (!next && query) void search('')
+                  }}
+                />
+                <button type="submit" className="sr-only">
+                  Find designs
+                </button>
+              </form>
+              <button
+                className="campaign-shelf-link"
+                type="button"
+                onClick={onBrowse}
+              >
+                See all
+              </button>
+            </div>
           </header>
         ) : (
           <div className="campaign-design-gallery-controls">

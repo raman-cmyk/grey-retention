@@ -19,6 +19,7 @@ import {
   playbooks,
   searchPlaybooks,
   touchpointsFor,
+  type DatedTouchpoint,
   type Intensity,
   type Playbook,
   type PlaybookCategory
@@ -252,7 +253,7 @@ export function SequencePlanner({
     'intensity',
     'dates',
     ...(hasDesigns ? (['designs'] as Step[]) : []),
-    ...(!onSetup ? (['review'] as Step[]) : [])
+    'review'
   ]
   const at = order.indexOf(step)
   const go = (s: Step) => {
@@ -304,12 +305,21 @@ export function SequencePlanner({
     })
   }
 
-  const end = at === order.length - 1
+  if (step === 'review')
+    return (
+      <SequenceReview
+        counts={counts}
+        messages={live}
+        onBack={() => go(hasDesigns ? 'designs' : 'dates')}
+        onClose={onClose}
+        onConfirm={onSetup ? saveSequence : reply ? submit : undefined}
+      />
+    )
   return (
     <div className={`sequence-planner sequence-at-${step}`}>
       <header className="sequence-header">
         <nav className="sequence-steps" aria-label="Sequence steps">
-          {order.map((s, i) => (
+          {order.slice(0, -1).map((s, i) => (
             <button
               type="button"
               key={s}
@@ -589,40 +599,6 @@ export function SequencePlanner({
               )}
             </>
           ) : null}
-
-          {step === 'review' ? (
-            <>
-              <h3 className="sequence-title">Ready to set up</h3>
-              <p className="sequence-note">
-                {playbook.name} ·{' '}
-                {intensities.find((l) => l.id === intensity)?.name} ·{' '}
-                {live[0] ? shortDate(live[0].date) : ''} to{' '}
-                {live.length ? shortDate(live[live.length - 1].date) : ''}
-              </p>
-              <dl className="sequence-totals">
-                <div className="is-main">
-                  <dt>Touchpoints</dt>
-                  <dd>{live.length}</dd>
-                </div>
-                <div>
-                  <dt>Designed emails</dt>
-                  <dd>{counts.email_design}</dd>
-                </div>
-                <div>
-                  <dt>Text emails</dt>
-                  <dd>{counts.email_text}</dd>
-                </div>
-                <div>
-                  <dt>SMS</dt>
-                  <dd>{counts.sms}</dd>
-                </div>
-              </dl>
-              <p className="sequence-note">
-                GROS writes every message, designs the emails and saves them as
-                drafts on these dates. Nothing sends.
-              </p>
-            </>
-          ) : null}
         </section>
 
         <aside className="sequence-summary" aria-label="Your sequence">
@@ -710,19 +686,108 @@ export function SequencePlanner({
         <button
           type="button"
           className="campaign-button"
-          disabled={
-            (end && (!live.length || (!onSetup && !reply))) ||
-            (step === 'dates' && !live.length)
-          }
-          onClick={() => {
-            if (!end) go(order[at + 1])
-            else if (onSetup) saveSequence()
-            else submit()
-          }}
+          disabled={step === 'dates' && !live.length}
+          onClick={() => go(order[at + 1]!)}
         >
-          {end ? 'Set it up' : 'Next'}
+          Next
         </button>
       </footer>
     </div>
+  )
+}
+
+function SequenceReview({
+  counts,
+  messages,
+  onBack,
+  onClose,
+  onConfirm
+}: {
+  counts: ReturnType<typeof mix>
+  messages: DatedTouchpoint[]
+  onBack: () => void
+  onClose?: () => void
+  onConfirm?: () => void
+}) {
+  const scheduled = new Map<string, DatedTouchpoint[]>()
+  for (const message of messages) {
+    const day = scheduled.get(message.date) ?? []
+    day.push(message)
+    scheduled.set(message.date, day)
+  }
+  const dates = [...scheduled.keys()]
+  const first = dates[0]
+  const last = dates.at(-1)
+  const days: string[] = []
+  if (first && last) {
+    for (let day = first; day <= last; day = addDays(day, 1)) days.push(day)
+  }
+  const summary = [
+    counts.email_design ? `${counts.email_design} designed` : '',
+    counts.sms ? `${counts.sms} SMS` : '',
+    counts.email_text ? `${counts.email_text} text` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <section
+      className="sequence-launch-review"
+      aria-labelledby="sequence-launch-title"
+    >
+      <header className="campaign-dialog-header">
+        <h3 id="sequence-launch-title">Set up the launch</h3>
+        {onClose ? (
+          <button
+            className="campaign-icon-button"
+            type="button"
+            aria-label="Close campaign planner"
+            onClick={onClose}
+          >
+            <X size={22} aria-hidden="true" />
+          </button>
+        ) : null}
+      </header>
+      <p className="sequence-launch-count">
+        <strong>{plural(messages.length, 'message')}</strong>
+        {summary ? <span>{summary}</span> : null}
+      </p>
+      <ol
+        className="sequence-launch-days"
+        aria-label="Sequence calendar"
+        tabIndex={0}
+      >
+        {days.map((day) => (
+          <li key={day}>
+            <time dateTime={day}>
+              {dayLabel(day, { weekday: 'short' })}{' '}
+              <strong>{Number(day.slice(-2))}</strong>
+            </time>
+            {scheduled.get(day)?.map((message) => (
+              <span key={message.title} className="sequence-launch-message">
+                {message.title}
+                <small>{formatLabel[message.channel]}</small>
+              </span>
+            ))}
+          </li>
+        ))}
+      </ol>
+      <p>
+        Review the dates and messages before setting up your campaign drafts.
+      </p>
+      <footer>
+        <button type="button" className="campaign-text-button" onClick={onBack}>
+          Back
+        </button>
+        <button
+          type="button"
+          className="campaign-button"
+          onClick={onConfirm}
+          disabled={!messages.length || !onConfirm}
+        >
+          Set it up
+        </button>
+      </footer>
+    </section>
   )
 }

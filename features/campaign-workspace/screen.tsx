@@ -8,7 +8,16 @@ import { CampaignReplyContext } from './reply-context'
 import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { ArrowRight, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Mail,
+  Plus,
+  Users,
+  X
+} from 'lucide-react'
 import { AppPage } from '@/components/gros/nav'
 import { setupEditContext } from './setup-defaults'
 import { Conversation } from '@/features/gros/conversation'
@@ -27,11 +36,12 @@ import type { CampaignPageData } from './data'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
 import type { CampaignDesign } from './design-model'
-import { findPlaybook, touchpointsFor } from './playbooks'
+import { findPlaybook, mix, searchPlaybooks, touchpointsFor } from './playbooks'
 import { SequencePlanner } from './sequence-planner'
 import type { SetupInput } from './setup-contract'
 import {
   CampaignList,
+  campaignStage,
   CampaignProgress,
   SentCampaignActions,
   SentCampaignDetails
@@ -45,42 +55,54 @@ import {
 type Mode = Opening['mode']
 const titles: Record<Mode, string> = {
   sequence: 'Launch a campaign sequence',
-  single: 'One message'
+  single: 'Send an email'
 }
 const newOptions = [
   {
+    kind: 'month',
+    label: 'Plan my month',
+    description: 'Plan your upcoming campaigns with GROS.',
+    Icon: CalendarDays
+  },
+  {
     kind: 'single',
-    label: 'One message',
-    icon: (
-      <>
-        <rect x="3" y="5" width="18" height="14" rx="3" />
-        <path d="m4 8 8 6 8-6" />
-      </>
-    )
+    label: 'Send an email',
+    description: 'One email. Takes about a minute to set up.',
+    Icon: Mail
   },
   {
     kind: 'sequence',
-    label: 'A sequence',
-    icon: (
-      <>
-        <circle cx="5" cy="12" r="2" />
-        <circle cx="12" cy="12" r="2" />
-        <circle cx="19" cy="12" r="2" />
-        <path d="M7 12h3M14 12h3" />
-      </>
-    )
+    label: 'Plan a sequence',
+    description: 'Dated emails around a launch or a sale.',
+    Icon: SequenceIcon
   },
   {
-    kind: 'steal',
-    label: 'Steal an email',
-    icon: (
-      <>
-        <rect x="8" y="8" width="12" height="12" rx="3" />
-        <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
-      </>
-    )
+    kind: 'follow',
+    label: 'Follow a brand',
+    description: 'Find their latest emails and make them yours.',
+    Icon: Users
   }
 ] as const
+
+function SequenceIcon({ size }: { size: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <circle cx="5" cy="12" r="2" />
+      <circle cx="12" cy="12" r="2" />
+      <circle cx="19" cy="12" r="2" />
+      <path d="M7 12h3M14 12h3" />
+    </svg>
+  )
+}
+
 const previewSequences = [
   { id: 'product-drop', label: 'Product drop' },
   { id: 'restock', label: 'Restock' },
@@ -100,9 +122,11 @@ export function CampaignScreen({
   data,
   chat,
   initial,
-  audienceProblem
+  audienceProblem,
+  claudeActivity
 }: {
   audienceProblem?: string
+  claudeActivity?: { label: string; fresh: boolean }
   data: CampaignPageData
   chat: AskView | null
   initial: Opening | null
@@ -116,6 +140,14 @@ export function CampaignScreen({
   const [setupKey, setSetupKey] = useState(0)
   const [seed, setSeed] = useState<Partial<SetupInput>>()
   const [newChoices, setNewChoices] = useState(false)
+  const [sequenceQuery, setSequenceQuery] = useState('')
+  const sequenceTiles = sequenceQuery.trim()
+    ? searchPlaybooks(sequenceQuery, 'all').map(({ id, name }) => ({
+        id,
+        label:
+          previewSequences.find((sequence) => sequence.id === id)?.label ?? name
+      }))
+    : previewSequences
   const [pickReference, setPickReference] = useState(false)
   const [list, setList] = useState(false)
   const [listDay, setListDay] = useState<{
@@ -319,7 +351,27 @@ export function CampaignScreen({
                 </div>
               </div>
               <div className="campaign-toolbar-actions">
-                {data.owner ? <CampaignModeControl /> : null}
+                {data.owner ? (
+                  <>
+                    {claudeActivity ? (
+                      <Link
+                        href="/settings/claude"
+                        className="campaign-claude-activity"
+                      >
+                        <span
+                          data-fresh={claudeActivity.fresh}
+                          aria-hidden="true"
+                        />
+                        {claudeActivity.label}
+                      </Link>
+                    ) : null}
+                    <Link href="/plan/strategy" className="campaign-plan-link">
+                      <CalendarDays size={20} aria-hidden="true" /> Plan
+                      campaigns
+                    </Link>
+                    <CampaignModeControl />
+                  </>
+                ) : null}
                 <button
                   ref={newCampaignButton}
                   type="button"
@@ -395,6 +447,7 @@ export function CampaignScreen({
                         </div>
                         {daily.slice(0, 2).map((card) => {
                           const Icon = campaignIcon[card.channel]
+                          const { label, detail } = campaignStage(card)
                           return (
                             <button
                               key={card.id}
@@ -407,7 +460,13 @@ export function CampaignScreen({
                               }}
                             >
                               <Icon size={15} aria-hidden="true" />
-                              <span>{card.title}</span>
+                              <span>
+                                {card.title}
+                                <small>
+                                  {label}
+                                  {detail ? ` · ${detail}` : ''}
+                                </small>
+                              </span>
                             </button>
                           )
                         })}
@@ -431,36 +490,68 @@ export function CampaignScreen({
           <section className="campaign-shelf" aria-label="Launch a sequence">
             <header>
               <h2>Launch a sequence</h2>
-              <button
-                className="campaign-shelf-link"
-                type="button"
-                onClick={() => startNew('sequence')}
-              >
-                See all <ArrowRight size={16} />
-              </button>
+              <div className="campaign-shelf-controls">
+                <input
+                  type="search"
+                  aria-label="Search sequences"
+                  placeholder="Search sequences"
+                  maxLength={120}
+                  value={sequenceQuery}
+                  onChange={(event) => setSequenceQuery(event.target.value)}
+                />
+                <button
+                  className="campaign-shelf-link"
+                  type="button"
+                  onClick={() => startNew('sequence')}
+                >
+                  See all
+                </button>
+              </div>
             </header>
+            {sequenceTiles.length === 0 ? (
+              <p className="campaign-design-notice">No matching sequences.</p>
+            ) : null}
             <div className="campaign-sequence-shelf">
-              {previewSequences.map(({ id, label }) => {
+              {sequenceTiles.map(({ id, label }) => {
                 const playbook = findPlaybook(id)
                 if (!playbook) return null
                 const messages = touchpointsFor(playbook, 'balanced')
+                const counts = mix(messages)
+                const messageSummary = Object.entries(counts)
+                  .flatMap(([channel, count]) => {
+                    if (!count) return []
+                    const name =
+                      channel === 'sms'
+                        ? 'SMS'
+                        : channel === 'email_text'
+                          ? 'text email'
+                          : 'designed email'
+                    const plural = channel !== 'sms' && count > 1 ? 's' : ''
+                    return [`${count} ${name}${plural}`]
+                  })
+                  .join(', ')
                 return (
                   <button
                     key={id}
                     type="button"
                     className="campaign-sequence-tile"
+                    aria-label={label}
+                    aria-describedby={`campaign-sequence-mix-${id}`}
                     onClick={() =>
                       open('sequence', data.today, undefined, { purpose: id })
                     }
                   >
                     <strong>{label}</strong>
+                    <span id={`campaign-sequence-mix-${id}`} hidden>
+                      {messageSummary}
+                    </span>
                     <span
                       className="campaign-sequence-track"
                       aria-hidden="true"
                     >
                       {messages.map((message, index) => {
                         const Icon = campaignIcon[message.channel]
-                        return <Icon key={index} size={20} />
+                        return <Icon key={index} size={20} aria-hidden="true" />
                       })}
                     </span>
                   </button>
@@ -498,11 +589,6 @@ export function CampaignScreen({
               }}
             />
           ) : null}
-          <div>
-            <Link href="/plan/strategy" className="campaign-text-button">
-              Existing strategy <ArrowRight size={16} />
-            </Link>
-          </div>
         </div>
         <dialog
           ref={newDialog}
@@ -535,30 +621,46 @@ export function CampaignScreen({
                 role="group"
                 aria-label="New campaign options"
               >
-                {newOptions.map(({ kind, label, icon }) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    onClick={() => startNew(kind)}
-                  >
-                    <span className="campaign-new-icon">
-                      <svg
-                        aria-hidden="true"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
+                {newOptions.map(({ kind, label, description, Icon }) => {
+                  if (!data.owner && (kind === 'month' || kind === 'follow'))
+                    return null
+                  const tile = (
+                    <>
+                      <span className="campaign-new-icon" aria-hidden="true">
+                        <Icon size={24} />
+                      </span>
+                      <span className="campaign-new-copy">
+                        <strong>{label}</strong>
+                        <span>{description}</span>
+                      </span>
+                    </>
+                  )
+                  if (kind === 'month' || kind === 'follow')
+                    return (
+                      <Link
+                        key={kind}
+                        href={
+                          kind === 'month'
+                            ? '/plan/strategy'
+                            : '/inspiration?source=niche&follow=1'
+                        }
+                        aria-label={label}
+                        onClick={() => setNewChoices(false)}
                       >
-                        {icon}
-                      </svg>
-                    </span>
-                    <strong>{label}</strong>
-                  </button>
-                ))}
+                        {tile}
+                      </Link>
+                    )
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      aria-label={label}
+                      onClick={() => startNew(kind)}
+                    >
+                      {tile}
+                    </button>
+                  )
+                })}
               </div>
             </>
           ) : null}

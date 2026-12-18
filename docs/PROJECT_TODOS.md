@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 18 Dec 2026 (CAMP-UX-004, in review). The owner asked for a one-for-one Campaigns implementation from the updated 34-artboard design. The calendar, pipeline, search, New options and sequence review are implemented. The full-month planner and automatic scheduling from followed brands remain preview workflows.
+
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE product photos). The owner requested dependable labels for synced product photos. Show what is visible, preserve Shopify product and variant identity, and choose email-ready artwork using the saved visual label.
 
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE campaign autonomy). Treat the reference as a layout. Choose original brand copy, verify the offer and use the available products. Save a draft even when an asset needs review. The owner approved the release and will decide when to restart the saved job.

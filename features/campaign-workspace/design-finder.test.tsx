@@ -41,3 +41,23 @@ it('ignores a slow old response after a newer query finishes', async () => {
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.getByRole('textbox')).toHaveValue('Sale')
 })
+
+it('submits a design search from the Campaigns shelf and clears it back to browse', async () => {
+  mocks.search.mockResolvedValue({ items: [], error: null })
+  render(<DesignFinder choose={vi.fn()} shelf autoBrowse />)
+  await screen.findByText(
+    'Designs from your competitor library will appear here.'
+  )
+  const input = screen.getByRole('searchbox', { name: 'Search email designs' })
+  fireEvent.change(input, { target: { value: ' winter gift ' } })
+  fireEvent.submit(screen.getByRole('search'))
+  expect(await screen.findByText('No matching designs yet.')).toBeVisible()
+  expect(mocks.search).toHaveBeenLastCalledWith('winter gift')
+  fireEvent.change(input, { target: { value: '' } })
+  expect(
+    await screen.findByText(
+      'Designs from your competitor library will appear here.'
+    )
+  ).toBeVisible()
+  expect(mocks.search).toHaveBeenLastCalledWith('')
+})

@@ -28,10 +28,10 @@ test('Campaigns follows the reference calendar, List and New flows', async ({
   await page.getByRole('button', { name: 'New', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'New', exact: true })
-    .getByRole('button', { name: 'One message' })
+    .getByRole('button', { name: 'Send an email' })
     .click()
   const composer = page.getByRole('dialog', {
-    name: 'One message',
+    name: 'Send an email',
     exact: true
   })
   await composer.getByRole('button', { name: 'Gift cards' }).click()
