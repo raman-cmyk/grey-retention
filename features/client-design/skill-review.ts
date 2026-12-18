@@ -16,10 +16,12 @@ export const minimumEmailFidelity = 80
 
 export function checkEmailProportions(
   reference: { width: number; height: number },
-  preview: { width: number; height: number }
+  preview: { width: number; height: number },
+  allowShorter = false
 ): DesignIssue[] {
   const referenceRatio = reference.height / reference.width
   const previewRatio = preview.height / preview.width
+  if (allowShorter && previewRatio < referenceRatio) return []
   const match =
     Math.min(referenceRatio, previewRatio) /
     Math.max(referenceRatio, previewRatio)

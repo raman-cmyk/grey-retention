@@ -182,6 +182,7 @@ describe('direct reference reuse', () => {
         input: expect.objectContaining({
           mode: 'steal',
           title: 'Our winter favorites',
+          brief: expect.stringContaining('Build an original campaign'),
           audience: 'Engaged90',
           productIds: ['one'],
           offerCode: null

@@ -137,7 +137,7 @@ export function CampaignSetupPanel({
               ? {
                   title:
                     i.title === 'One message' ? subject.slice(0, 120) : i.title,
-                  brief: i.brief || referenceBrief(subject),
+                  brief: i.brief || referenceBrief,
                   productIds: i.productIds.length
                     ? i.productIds
                     : defaultProducts(loaded.products, subject)
