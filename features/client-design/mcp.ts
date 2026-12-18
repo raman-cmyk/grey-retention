@@ -74,8 +74,8 @@ export async function handleDesignMcp(request: Request) {
         ? params?.protocolVersion
         : '2025-11-25',
       capabilities: { tools: {} },
-      serverInfo: { name: 'GROS email design', version: '1.1.0' },
-      instructions: `Use the owner's installed ${stealEmailDesignSkillName} skill and its v9 prompt pack for GROS Steal jobs. Claim a job and follow its playbook. Take the layout from the full-height reference and choose an original angle from the current brand and catalog. Read campaign_context in get_job for approved offers, bestsellers and angle evidence. Use list_brand_photos and open_brand_photo for real brand artwork. Use the brand copy brief and finish review_copy before layout when required. Follow the skill's map, artwork and build steps. Render with preview_design, compare the full render with the full reference, and submit the visual review. Save a draft with review_note when an essential issue remains after building.`
+      serverInfo: { name: 'GROS email design', version: '1.2.0' },
+      instructions: `Use the owner's installed ${stealEmailDesignSkillName} skill and its v9 prompt pack for GROS Steal jobs. Claim a job and follow its playbook. Take the layout from the full-height reference and choose an original angle from the current brand and catalog. Read campaign_context in get_job for approved offers, bestsellers and angle evidence. Use list_brand_photos and open_brand_photo for real brand artwork. Use editorial_context to make the campaign plan and submit it with review_copy before laying out the email. Follow the skill's map, artwork and build steps. Render with preview_design, compare the full render with the full reference, and submit the visual review. Save a draft with review_note when an essential issue remains after building.`
     })
   if (method === 'ping') return respond(id, {})
   const tools = clientDesignTools(db, actor, origin)

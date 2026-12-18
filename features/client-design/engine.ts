@@ -70,6 +70,12 @@ import {
   readBrandPhotos
 } from './brand-photos'
 import { readCampaignContext } from './campaign-context'
+import { editorialPlanSchema } from './editorial-contract'
+import {
+  checkEditorialCta,
+  readEditorialContext,
+  verifyEditorialPlan
+} from './editorial-context'
 import {
   artworkTypes,
   finishArtworkUpload,
@@ -131,6 +137,7 @@ const preparePlaybook = async (db: ClientDesignDb) => {
     version: prompt.version,
     skill_pack: stealEmailDesignSkill.prompt_pack_sha256,
     copy_stage: 1,
+    editorial_stage: 1,
     product_placements: 1,
     creative_adaptation: 1,
     whole_email_review: 1,
@@ -419,13 +426,21 @@ export function clientDesignTools(
         )
       }
     }
+    if (job.playbook?.editorial_stage && !receipt?.editorial)
+      issues.push({
+        check: 'brief',
+        message: 'Review the campaign brief and copy together before approval.'
+      })
+    if (receipt?.editorial)
+      issues.push(...checkEditorialCta(receipt.editorial, input.html))
     return {
       campaign,
       store,
       issues,
       links,
       registered,
-      copyReviewId: receipt?.id ?? null
+      copyReviewId: receipt?.id ?? null,
+      editorialBrief: receipt?.editorial ?? null
     }
   }
   const renderPreview = async (
@@ -668,7 +683,10 @@ export function clientDesignTools(
               )
             )
           ),
-          readCampaignContext(db, actor.tenant_id, context).catch(() => null)
+          readCampaignContext(db, actor.tenant_id, context).catch(() => null),
+          readEditorialContext(db, actor.tenant_id, context, {
+            includeBackground: true
+          })
         ])
         const [
           visual,
@@ -676,7 +694,8 @@ export function clientDesignTools(
           hostedSocials,
           geminiBackgroundAvailable,
           optionsByProduct,
-          campaignContext
+          campaignContext,
+          editorialContext
         ] = assets
         const recordings = db.storage.from('reference-campaigns')
         const htmlPath = await storeCampaignFile(
@@ -720,6 +739,8 @@ export function clientDesignTools(
             brief: originalCampaignBrief(setup?.brief),
             product_count: products.length,
             campaign_context: campaignContext,
+            editorial_context: editorialContext,
+            editorial_plan_required: !!job.playbook?.editorial_stage,
             campaign_context_next_page_tool: 'get_campaign_context',
             brand_photo_tools: {
               browse: 'list_brand_photos',
@@ -886,11 +907,15 @@ export function clientDesignTools(
       }
     ),
     review_copy: tool(
-      claimKey.extend({ copy: campaignCopy }),
-      'Check focused, brand-specific copy before layout. Put each approved block in one element with its matching data-gros-copy ID.',
-      async ({ job_id, lease_token, copy }) => {
+      claimKey.extend({
+        copy: campaignCopy,
+        editorial_plan: editorialPlanSchema.optional()
+      }),
+      'Check an original campaign brief and brand-specific copy together before layout. Put reviewed copy blocks in matching data-gros-copy elements.',
+      async ({ job_id, lease_token, copy, editorial_plan }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, lease_token)
+        const context = await campaignAndBrand(db, actor, job)
         const {
           campaign,
           setup,
@@ -900,7 +925,7 @@ export function clientDesignTools(
           eligibleOffers,
           planningAt,
           referenceSubject
-        } = await campaignAndBrand(db, actor, job)
+        } = context
         const issues = checkCampaignCopy(copy, {
           store,
           products,
@@ -909,8 +934,29 @@ export function clientDesignTools(
           referenceSubject,
           omitPrices: setup?.omitPrices === true
         })
-        if (issues.length) return { pass: false, issues }
-        const json = JSON.stringify(copy)
+        if (job.playbook?.editorial_stage && !editorial_plan)
+          issues.push({
+            check: 'brief',
+            message:
+              'Include editorial_plan with the copy. Use the audience, proof and destinations in get_job.'
+          })
+        if (issues.length)
+          return { pass: false, issues: issues.map(locateDesignIssue) }
+        const checked = editorial_plan
+          ? verifyEditorialPlan(
+              editorial_plan,
+              copy,
+              await readEditorialContext(db, actor.tenant_id, context, {
+                includeCompetitors: editorial_plan.reference_patterns.length > 0
+              }),
+              context,
+              job.playbook?.version ?? clientDesignPlaybookVersion
+            )
+          : null
+        if (checked?.issues.length)
+          return { pass: false, issues: checked.issues.map(locateDesignIssue) }
+        const editorial = checked?.brief
+        const json = JSON.stringify(editorial ? { copy, editorial } : copy)
         const id = visualDigest(json)
         await storeCampaignFile(
           db,
@@ -919,7 +965,12 @@ export function clientDesignTools(
           Buffer.from(json),
           'application/json'
         )
-        return { pass: true, copy_review_id: id, copy }
+        return {
+          pass: true,
+          copy_review_id: id,
+          copy,
+          ...(editorial ? { editorial_brief: editorial } : {})
+        }
       }
     ),
     create_upload_url: tool(
@@ -1119,7 +1170,10 @@ export function clientDesignTools(
             p_lease: lease,
             p_version: input.version,
             p_digest: digest,
-            p_design: design as Json,
+            p_design: {
+              ...design,
+              editorial_brief: checked?.editorialBrief ?? null
+            } as Json,
             p_qa: {
               passed: false,
               issues: checked?.issues.length
@@ -1140,12 +1194,16 @@ export function clientDesignTools(
               subject: input.subject,
               preview: input.preview_text,
               html: input.html,
-              links: checked?.links ?? []
+              links: checked?.links ?? [],
+              editorial_brief: checked?.editorialBrief ?? null
             },
             p_phone: null
           })
         }
-        const { campaign, store, issues, links } = await assess(input, job)
+        const { campaign, store, issues, links, editorialBrief } = await assess(
+          input,
+          job
+        )
         let phone: string | null = null
         if (!issues.length && job.playbook?.skill_pack) {
           if (!input.skill_review)
@@ -1223,7 +1281,7 @@ export function clientDesignTools(
           p_lease: lease,
           p_version: input.version,
           p_digest: digest,
-          p_design: design as Json,
+          p_design: { ...design, editorial_brief: editorialBrief } as Json,
           p_qa: {
             passed: !issues.length,
             issues: issues.map(locateDesignIssue)
@@ -1233,7 +1291,8 @@ export function clientDesignTools(
                 subject: input.subject,
                 preview: input.preview_text,
                 html: input.html,
-                links
+                links,
+                editorial_brief: editorialBrief
               }
             : null,
           p_phone: phone
