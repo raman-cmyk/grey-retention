@@ -6,16 +6,17 @@ import { connectorOrigin } from '@/features/client-design/config'
 import { claudeClientId, mcpPath } from '@/features/client-design/oauth'
 import { createServiceClient } from '@/lib/supabase/service'
 import { designDb } from '@/features/client-design/store'
+import { stealEmailDesignSkillName } from '@/features/client-design/skill'
 
 export const metadata: Metadata = { title: 'Claude design connector' }
 export const dynamic = 'force-dynamic'
 
-const scheduledTask = `You are the GROS email designer for my store. Use Opus where available.
+const scheduledTask = `Use my installed ${stealEmailDesignSkillName} skill for all GROS reference jobs.
 1. Call get_pending_jobs on the GROS connector. Stop if there are no jobs.
-2. For each job, claim_job, get_job and get_design_playbook with its job ID.
-3. Follow the playbook. Register each image URL through add_asset. Use the catalog if there is no image tool.
-4. Call submit_design with the current version and lease. Fix specific QA failures and resubmit at most twice. Report problems that remain.
-5. Call push_to_klaviyo only after QA passes. Respect any owner approval state.`
+2. Load SKILL.md and references/prompt-pack-v9.md from that skill and compute the SHA-256 of each file.
+3. For each job, call claim_job, get_job and get_design_playbook. Inspect the reference image tiles. Follow the skill's mapping, artwork and build steps using the brand's registered assets.
+4. Call preview_design and compare the returned mobile tiles to the reference. Fix any major differences and review the images for claims.
+5. Call submit_design with the skill review and exact reference and preview hashes. Report a problem if the skill, source or artwork is unavailable. Leave accepted designs for review in GROS.`
 
 export default async function ClaudeSettings() {
   const context = await requireRequestContext('client')
@@ -88,8 +89,9 @@ export default async function ClaudeSettings() {
             <section className="grid gap-3">
               <h2 className="text-xl">Run the designer</h2>
               <p>
-                Queue a reference using Steal this design. In Claude, ask it to
-                run the GROS job ID shown on the campaign.
+                Enable <code>{stealEmailDesignSkillName}</code> in Claude. Queue
+                a reference in GROS and copy the Claude prompt from the
+                campaign.
               </p>
               <p>
                 For recurring builds, add the prompt below to a Claude task at

@@ -65,12 +65,14 @@ export async function readReferenceOriginal(
   if (!row || row.synthetic || !(await observerAllowed([row])).length)
     return null
   const originals = await originalPreviews([row])
-  const html = originals.get(row.inbox_message_id ?? '')?.html ?? row.safe_html
+  const original = originals.get(row.inbox_message_id ?? '')
+  const html = original?.html ?? row.safe_html
   if (!html || html.length > 2_000_000) return null
   return {
     id: row.id,
     subject: row.subject ?? 'Reference email',
     html,
+    hasOriginal: !!original,
     captureId: row.capture_id
   }
 }

@@ -6906,3 +6906,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - The owner reported an invalid request after clicking Allow Claude. The consent page now preserves the same-origin form Origin header and permits the registered Claude callback in its form policy. The consent POST still checks the exact origin, owner session and one-time form cookie before creating a grant.
 - The reproduction used Chromium and the production build with an isolated Supabase owner. The original policy returned the reported error. The corrected browser flow reached the intercepted Claude callback, exchanged the code and listed jobs behind the connector's authentication. All 7,949 application tests passed with 43 gated skips. No database migration is required for this correction.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Use the installed Steal email design skill
+
+- The owner supplied the installed `steal-email-design` export after a HeavenTallow test passed mail QA with a materially different design. New job claims pin the exact skill and v9 prompt-pack fingerprints. GROS requests the hashes calculated in Claude's skill environment and the matching map and review evidence. The private skill text and bundled scripts stay in Claude.
+- The connector returns private reference and candidate image tiles as MCP image content. It also supplies the brand's saved logos and catalog photo alternatives. An image-led reference needs artwork in the rendered draft. Approval requires the reviewed candidate and reference hashes, a section map that covers the reference, a passing visual review, and review of the images for unapproved promotional text.
+- Owners can copy the skill-specific launch prompt from the campaign. The optional GROS image tool uses the existing Gemini adapter and budget ledger with at most one background call per job. Workspace opt-in is separate from the connector release. Nothing about the draft review changes the delivery hold.

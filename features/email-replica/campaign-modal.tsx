@@ -18,6 +18,10 @@ import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { grosRoot } from '@/components/gros/font'
 import type { ReferenceCampaignView } from './campaign-actions'
 import { localTimeCandidates } from '@/lib/local-time'
+import {
+  runStealSkill,
+  stealEmailDesignSkillName
+} from '@/features/client-design/skill'
 import { SectionEditor } from './section-editor'
 import { CampaignCopyEditor } from './copy-editor'
 import {
@@ -1001,11 +1005,27 @@ export function ReferenceCampaignModal({
               </p>
             ) : null}
             {data?.clientClaudeJobId && !data.ready ? (
-              <p className="reference-save-note">
-                In Claude, ask it to run GROS job{' '}
-                <code>{data.clientClaudeJobId}</code>.{' '}
+              <div className="reference-save-note">
+                <p>
+                  Use <code>{stealEmailDesignSkillName}</code> in Claude for job{' '}
+                  <code>{data.clientClaudeJobId}</code>.
+                </p>
+                <button
+                  type="button"
+                  className="button-link"
+                  onClick={() => {
+                    void navigator.clipboard
+                      .writeText(runStealSkill(data.clientClaudeJobId!))
+                      .then(() => setNotice('Claude prompt copied'))
+                      .catch(() =>
+                        setNotice('Open Claude setup to copy the task prompt')
+                      )
+                  }}
+                >
+                  Copy Claude prompt
+                </button>{' '}
                 <a href="/settings/claude">Claude setup</a>
-              </p>
+              </div>
             ) : null}
             {error || statusError || data?.error ? (
               <div role="alert" className="reference-error">

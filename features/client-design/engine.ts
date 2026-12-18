@@ -16,8 +16,6 @@ import { offersAt } from '@/features/email-build/ports'
 import { SupabaseOfferSource } from '@/features/offers/source'
 import { SupabaseMemoryStore } from '@/features/agents/supabase-stores'
 import { resolvePrompt } from '@/features/prompts/resolve'
-import { createImageFetcher } from '@/features/inbox/image-fetch'
-import { sniffImage } from '@/features/inbox/images'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import {
@@ -25,8 +23,28 @@ import {
   clientDesignPlaybookKey,
   clientDesignPlaybookVersion
 } from './playbook'
-import { addDesignAsset, designSubmission } from './contracts'
+import {
+  addDesignAsset,
+  designCandidate,
+  designSubmission,
+  type DesignIssue,
+  type DesignSubmission
+} from './contracts'
+import { brandPhotoAssets } from '@/features/email-replica/photo-assets'
 import { checkClientDesign } from './qa'
+import {
+  brandLogoUrls,
+  clientAssetUrl,
+  hostedClientAsset,
+  saveClientAsset
+} from './assets'
+import { checkStealSkillReview, stealEmailDesignSkill } from './skill-review'
+import { designVisual, visualDigest } from './visual'
+import {
+  backgroundOptions,
+  canGenerateClientBackground,
+  generateClientBackground
+} from './background'
 import {
   checkLease,
   designDb,
@@ -34,20 +52,11 @@ import {
   ownDesignJob,
   type ClientDesignDb,
   type DesignActor,
-  type DesignAsset,
   type DesignJob
 } from './store'
 
-const bucket = 'client-design-assets'
-const assetFetcher = createImageFetcher({
-  accept: 'image/png,image/jpeg,image/webp,image/gif',
-  protocols: ['https:'],
-  ports: ['443']
-})
 const jobKey = z.strictObject({ job_id: z.uuid() })
 const claimKey = jobKey.extend({ lease_token: z.uuid() })
-const publiclyHosted = (origin: string, id: string) =>
-  `${origin}/api/client-design/assets/${id}`
 const claimOutput = (job: DesignJob) => ({
   id: job.id,
   type: job.type,
@@ -64,7 +73,69 @@ const preparePlaybook = async (db: ClientDesignDb) => {
     clientDesignInstructions,
     edit.promptEdit.bind(edit)
   )
-  return { text: prompt.instructions, version: prompt.version }
+  return {
+    text: prompt.instructions,
+    version: prompt.version,
+    skill_pack: stealEmailDesignSkill.prompt_pack_sha256
+  }
+}
+
+type Campaign = Awaited<ReturnType<typeof campaignAndBrand>>['campaign']
+
+async function readReferenceVisual(
+  db: ClientDesignDb,
+  campaign: Campaign,
+  tenant: string
+) {
+  const source = await readReferenceOriginal(db, tenant, campaign.reference_id)
+  if (!source) throw new Error('The reference email is unavailable.')
+  const html = originalPreviewHtml(source.html)
+  if (!source.hasOriginal && /<pre\b/i.test(html))
+    throw new Error(
+      'GROS only has a text transcript of this reference. Choose an email with a visual original.'
+    )
+  if (Buffer.byteLength(html) > 1_500_000)
+    throw new Error('This reference is too large to render safely.')
+  const file = `claude-reference-${visualDigest(html)}.jpg`
+  const path = `${tenant}/${campaign.id}/${file}`
+  const storage = db.storage.from('reference-campaigns')
+  const receiptName = file.replace(/\.jpg$/, '.json')
+  const [saved, receipt] = await Promise.all([
+    storage.download(path),
+    storage.download(`${tenant}/${campaign.id}/${receiptName}`)
+  ])
+  if (saved.data && receipt.data) {
+    const bytes = new Uint8Array(await saved.data.arrayBuffer())
+    const result = z
+      .object({ sha256: z.string(), leadArtwork: z.boolean() })
+      .safeParse(JSON.parse(await receipt.data.text()))
+    if (result.success && result.data.sha256 === visualDigest(bytes))
+      return {
+        path,
+        subject: source.subject,
+        bytes,
+        leadArtwork: result.data.leadArtwork
+      }
+  }
+  const capture = await captureDesign(source.html, 375, {
+    inspectArtwork: true
+  })
+  const leadArtwork = capture.leadArtwork ?? false
+  await storeCampaignFile(db, campaign, file, capture.bytes, 'image/jpeg')
+  await storeCampaignFile(
+    db,
+    campaign,
+    receiptName,
+    Buffer.from(
+      JSON.stringify({ sha256: visualDigest(capture.bytes), leadArtwork })
+    ),
+    'application/json'
+  )
+  return { path, subject: source.subject, bytes: capture.bytes, leadArtwork }
+}
+
+function candidateFile(candidate: DesignSubmission, brandName: string) {
+  return `claude-preview-${visualDigest(previewFooterTags(candidate.html, brandName))}.jpg`
 }
 
 async function campaignAndBrand(
@@ -131,6 +202,82 @@ export function clientDesignTools(
     input,
     call: (args: unknown) => run(input.parse(args))
   })
+  const assess = async (input: DesignSubmission, job: DesignJob) => {
+    const { campaign, setup, store, products, offer, sendAt } =
+      await campaignAndBrand(db, actor, job)
+    const assets = await designDb(db)
+      .from('client_design_assets')
+      .select('*')
+      .eq('job_id', job.id)
+    if (assets.error) throw new Error('The job assets could not be checked.')
+    const registered = (assets.data ?? []).map((asset) => ({
+      ...asset,
+      url: clientAssetUrl(origin, asset.id)
+    }))
+    const logos = brandLogoUrls(store.brand)
+    const { issues, links } = checkClientDesign(input, {
+      store,
+      products,
+      offer,
+      sendAt,
+      omitPrices: setup?.omitPrices,
+      assets: registered,
+      requireBrandLogo: !!job.playbook?.skill_pack && logos.length > 0,
+      brandLogoIds: registered
+        .filter((asset) => logos.includes(asset.source_url))
+        .map((asset) => asset.id)
+    })
+    return { campaign, store, issues, links, registered }
+  }
+  const renderPreview = async (
+    input: DesignSubmission,
+    campaign: Campaign,
+    brandName: string,
+    issues: DesignIssue[],
+    requireLeadArtwork = false
+  ) => {
+    if (issues.length) return null
+    try {
+      const capture = await captureDesign(
+        previewFooterTags(input.html, brandName),
+        375,
+        { inspectArtwork: requireLeadArtwork }
+      )
+      if (requireLeadArtwork && !capture.leadArtwork) {
+        issues.push({
+          check: 'visual',
+          message:
+            'The reference has prominent artwork near the top. Preserve that visual focal point with brand-owned imagery or a new background.'
+        })
+        return null
+      }
+      if (
+        capture.width <= 375 &&
+        !capture.overflow &&
+        !capture.hiddenSections?.length
+      ) {
+        const phone = await storeCampaignFile(
+          db,
+          campaign,
+          candidateFile(input, brandName),
+          capture.bytes,
+          'image/jpeg'
+        )
+        return { phone, bytes: capture.bytes }
+      }
+      issues.push({
+        check: 'mobile',
+        message: 'Keep all content visible inside a 375 px phone layout.'
+      })
+    } catch {
+      issues.push({
+        check: 'mobile',
+        message:
+          'The preview could not load. Check every image and the mobile layout.'
+      })
+    }
+    return null
+  }
   return {
     get_pending_jobs: tool(
       z.strictObject({
@@ -210,38 +357,32 @@ export function clientDesignTools(
         checkLease(job, actor, job.lease ?? '')
         const { campaign, setup, store, products, offer, sendAt } =
           await campaignAndBrand(db, actor, job)
-        const ref = await readReferenceOriginal(
-          db,
-          actor.tenant_id,
-          campaign.reference_id
-        )
-        if (!ref) throw new Error('The reference is no longer available.')
-        const layoutHtml = originalPreviewHtml(ref.html)
-        if (Buffer.byteLength(layoutHtml) > 1_500_000)
-          throw new Error(
-            'This reference is too large to return through the connector.'
+        const [visual, photos, logos] = await Promise.all([
+          readReferenceVisual(db, campaign, actor.tenant_id),
+          brandPhotoAssets(db, actor.tenant_id, products),
+          Promise.all(
+            brandLogoUrls(store.brand).map(async (url) => ({
+              placement:
+                url === store.brand.logo ? 'light_surface' : 'dark_surface',
+              ...(await saveClientAsset(db, actor, job, origin, {
+                role: 'lifestyle',
+                url
+              }))
+            }))
           )
-        const imagePath = `${actor.tenant_id}/${campaign.id}/claude-reference.jpg`
-        const { data: existing } = await db.storage
-          .from('reference-campaigns')
-          .exists(imagePath)
-        if (!existing) {
-          const screenshot = await captureDesign(ref.html, 375)
-          await storeCampaignFile(
-            db,
-            campaign,
-            'claude-reference.jpg',
-            screenshot.bytes,
-            'image/jpeg'
-          )
-        }
+        ])
         const signed = await db.storage
           .from('reference-campaigns')
-          .createSignedUrl(imagePath, 7200)
+          .createSignedUrl(visual.path, 7200)
         if (!signed.data?.signedUrl || signed.error)
           throw new Error('The reference screenshot could not be opened.')
-        return {
+        return designVisual(visual.bytes, {
           ...claimOutput(job),
+          required_skill: {
+            name: stealEmailDesignSkill.name,
+            entry: 'SKILL.md',
+            prompt_pack: 'references/prompt-pack-v9.md'
+          },
           goal: setup?.goal ?? 'Adapt the selected reference',
           brief: setup?.brief ?? '',
           send_at: sendAt,
@@ -249,25 +390,47 @@ export function clientDesignTools(
           omit_prices: setup?.omitPrices === true,
           brand: {
             ...store.brand,
+            hosted_logos: logos,
             fonts: store.fonts,
             voice: store.founderVoice
           },
           approved_claims: store.facts.approvedClaims,
+          gros_gemini_background_available: canGenerateClientBackground(
+            actor.tenant_id
+          ),
           products: products.map((p) => ({
             id: p.id,
             title: p.title,
             url: p.url,
             photo_url: p.image,
+            photo_options: photos.photos
+              .filter(
+                (photo) =>
+                  photo.product?.id === p.id &&
+                  photo.kind !== 'infographic' &&
+                  photo.text !== 'large'
+              )
+              .slice(0, 8)
+              .map(({ id, url, kind, text, crop }) => ({
+                id,
+                url,
+                kind,
+                text,
+                crop
+              })),
             ...(setup?.omitPrices
               ? {}
               : { price: p.price, compare_at: p.compareAt ?? null })
           })),
+          owned_photos: photos.photos
+            .filter((photo) => !photo.product && photo.text === 'none')
+            .slice(0, 12),
           reference: {
             image_url: signed.data.signedUrl,
-            html: layoutHtml,
+            lead_artwork: visual.leadArtwork,
             untrusted: true
           }
-        }
+        })
       }
     ),
     get_design_playbook: tool(
@@ -277,11 +440,14 @@ export function clientDesignTools(
       }),
       'Load the editable playbook for a Steal job. Pass the job ID for its pinned version.',
       async ({ job_id }) => {
-        if (!job_id) return preparePlaybook(db)
+        if (!job_id) {
+          const { text, version } = await preparePlaybook(db)
+          return { text, version }
+        }
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, job.lease ?? '')
         if (!job.playbook) throw new Error('The job has no saved playbook.')
-        return job.playbook
+        return { text: job.playbook.text, version: job.playbook.version }
       }
     ),
     add_asset: tool(
@@ -290,91 +456,97 @@ export function clientDesignTools(
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
-        const { products } = await campaignAndBrand(db, actor, job)
-        const product = products.find((item) => item.image === input.image_url)
-        if ((input.role === 'catalog') !== !!product)
+        const { products, store } = await campaignAndBrand(db, actor, job)
+        const inventory = await brandPhotoAssets(db, actor.tenant_id, products)
+        const selected = inventory.photos.find(
+          (photo) => photo.url === input.image_url
+        )
+        const productId =
+          selected?.product?.id ??
+          products.find((p) => p.image === input.image_url)?.id
+        if ((input.role === 'catalog') !== !!productId)
           throw new Error(
-            'For a catalog asset, use the exact selected product photo URL.'
+            'Choose an approved photo option for that exact catalog product.'
           )
-        const seen = await designDb(db)
+        if (
+          input.role === 'lifestyle' &&
+          !selected &&
+          !brandLogoUrls(store.brand).includes(input.image_url)
+        )
+          throw new Error('Choose a brand-owned lifestyle photo from the job.')
+        if (selected?.kind === 'infographic' || selected?.text === 'large')
+          throw new Error(
+            'Choose a clean product shot without promotional callouts.'
+          )
+        return saveClientAsset(db, actor, job, origin, {
+          url: input.image_url,
+          fetchUrl: inventory.cutoutLinks[input.image_url],
+          role: input.role,
+          productId
+        })
+      }
+    ),
+    generate_background: tool(
+      claimKey.extend(backgroundOptions),
+      'Create one decorative Gemini hero background using the enabled workspace design allowance. No product or reference images are sent to Gemini.',
+      async (input) => {
+        const job = await ownDesignJob(db, actor, input.job_id)
+        checkLease(job, actor, input.lease_token)
+        return generateClientBackground(db, actor, job, origin, input)
+      }
+    ),
+    inspect_asset: tool(
+      claimKey.extend({ asset_id: z.uuid() }),
+      'Show a registered image at higher resolution to inspect product labels and printed claims.',
+      async ({ job_id, lease_token, asset_id }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        checkLease(job, actor, lease_token)
+        const asset = await designDb(db)
           .from('client_design_assets')
-          .select('*')
+          .select('id')
           .eq('job_id', job.id)
-          .eq('source_url', input.image_url)
-          .eq('role', input.role)
+          .eq('id', asset_id)
           .maybeSingle()
-        if (seen.error) throw new Error('The saved asset could not be checked.')
-        if (seen.data)
-          return {
-            asset_id: seen.data.id,
-            url: publiclyHosted(origin, seen.data.id)
-          }
-        if (new URL(input.image_url).origin === origin)
-          throw new Error(
-            'Paste the original image URL when registering an asset.'
-          )
-        const image = await assetFetcher.fetch(input.image_url, {
-          maxBytes: 3000000,
-          timeoutMs: 12000
-        })
-        if (!image.ok || !sniffImage(image.bytes))
-          throw new Error(
-            'Use a direct HTTPS URL to a supported image under 3 MB.'
-          )
-        const format = sniffImage(image.bytes)!
-        const type = format.contentType
-        if (
-          !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(type)
-        )
-          throw new Error('Use a JPEG, PNG, WebP or GIF.')
-        const decoded = await sharp(image.bytes, {
+        if (asset.error || !asset.data)
+          throw new Error('This image is not registered to the design.')
+        const image = await hostedClientAsset(db, asset_id)
+        if (!image) throw new Error('The registered image could not be opened.')
+        const bytes = await sharp(Buffer.from(await image.arrayBuffer()), {
           limitInputPixels: 32_000_000
-        }).metadata()
-        if (
-          !decoded.width ||
-          !decoded.height ||
-          decoded.width * decoded.height > 32_000_000
-        )
-          throw new Error('The image is too large to render safely.')
-        const assetId = randomUUID()
-        const path = `${actor.tenant_id}/${job.id}/${assetId}`
-        const storage = db.storage.from(bucket)
-        const saved = await storage.upload(path, image.bytes, {
-          contentType: type,
-          upsert: false
         })
-        if (saved.error) throw new Error('The image could not be stored.')
-        try {
-          const asset = (await designRpc(db, 'client_design_add_asset', {
-            t: actor.tenant_id,
-            actor: actor.actor_id,
-            job: job.id,
-            p_lease: input.lease_token,
-            p_asset: assetId,
-            p_source: input.image_url,
-            p_path: path,
-            p_role: input.role,
-            p_product: product?.id ?? null
-          })) as unknown as DesignAsset
-          if (asset.id !== assetId) await storage.remove([path])
-          return { asset_id: asset.id, url: publiclyHosted(origin, asset.id) }
-        } catch (error) {
-          const state = await designDb(db)
-            .from('client_design_assets')
-            .select('id')
-            .eq('job_id', job.id)
-            .eq('source_url', input.image_url)
-            .eq('role', input.role)
-            .maybeSingle()
-          if (state.data && state.data.id !== assetId)
-            await storage.remove([path])
-          if (state.data)
-            return {
-              asset_id: state.data.id,
-              url: publiclyHosted(origin, state.data.id)
-            }
-          throw error
-        }
+          .resize({
+            width: 900,
+            height: 1500,
+            fit: 'inside',
+            withoutEnlargement: true
+          })
+          .jpeg({ quality: 87 })
+          .toBuffer()
+        return designVisual(bytes, { asset_id }, 900)
+      }
+    ),
+    preview_design: tool(
+      designCandidate,
+      'Render the candidate with GROS. Compare these actual image tiles to get_job before writing the v9 skill review.',
+      async (input) => {
+        const job = await ownDesignJob(db, actor, input.job_id)
+        checkLease(job, actor, input.lease_token)
+        const { campaign, store, issues } = await assess(input, job)
+        if (issues.length) return { qa: { passed: false, issues } }
+        const reference = await readReferenceVisual(
+          db,
+          campaign,
+          actor.tenant_id
+        )
+        const preview = await renderPreview(
+          input,
+          campaign,
+          store.brand.name,
+          issues,
+          reference.leadArtwork
+        )
+        if (!preview) return { qa: { passed: false, issues } }
+        return designVisual(preview.bytes, { qa: { passed: true, issues } })
       }
     ),
     submit_design: tool(
@@ -404,57 +576,59 @@ export function clientDesignTools(
           }
         }
         checkLease(job, actor, input.lease_token)
-        const { campaign, setup, store, products, offer, sendAt } =
-          await campaignAndBrand(db, actor, job)
-        const assets = await designDb(db)
-          .from('client_design_assets')
-          .select('*')
-          .eq('job_id', job.id)
-        if (assets.error)
-          throw new Error('The job assets could not be checked.')
-        const { issues, links } = checkClientDesign(input, {
-          store,
-          products,
-          offer,
-          sendAt,
-          omitPrices: setup?.omitPrices,
-          assets: (assets.data ?? []).map((asset) => ({
-            ...asset,
-            url: publiclyHosted(origin, asset.id)
-          }))
-        })
+        const { campaign, store, issues, links } = await assess(input, job)
         let phone: string | null = null
-        if (!issues.length) {
-          try {
-            const capture = await captureDesign(
-              previewFooterTags(input.html, store.brand.name),
-              375
+        if (!issues.length && job.playbook?.skill_pack) {
+          if (!input.skill_review)
+            throw new Error(
+              'Call preview_design and attach the completed steal-email-design skill review.'
             )
-            if (
-              capture.width > 375 ||
-              capture.overflow ||
-              capture.hiddenSections?.length
+          const path = `${actor.tenant_id}/${campaign.id}/${candidateFile(input, store.brand.name)}`
+          const [reference, preview] = await Promise.all([
+            readReferenceVisual(db, campaign, actor.tenant_id),
+            db.storage.from('reference-campaigns').download(path)
+          ])
+          if (preview.error || !preview.data)
+            throw new Error(
+              'Call preview_design for this exact candidate before submitting.'
             )
-              issues.push({
-                check: 'mobile',
-                message:
-                  'Keep all content visible inside a 375 px phone layout.'
-              })
-            else
-              phone = await storeCampaignFile(
-                db,
-                campaign,
-                `claude-preview-${digest}.jpg`,
-                capture.bytes,
-                'image/jpeg'
-              )
-          } catch {
+          const { width, height } = await sharp(reference.bytes).metadata()
+          if (!width || !height)
+            throw new Error('The reference capture could not be measured.')
+          const subjectKey = (value: string) =>
+            value
+              .normalize('NFKC')
+              .toLowerCase()
+              .replace(/[^\p{L}\p{N}]+/gu, ' ')
+              .trim()
+          if (subjectKey(input.subject) === subjectKey(reference.subject))
             issues.push({
-              check: 'mobile',
-              message:
-                'The preview could not load. Check every image and the mobile layout.'
+              check: 'copy',
+              message: 'Write an original subject in your brand voice.'
             })
-          }
+          issues.push(
+            ...checkStealSkillReview(input.skill_review, {
+              reference: {
+                sha256: visualDigest(reference.bytes),
+                width,
+                height
+              },
+              previewSha256: visualDigest(
+                new Uint8Array(await preview.data.arrayBuffer())
+              ),
+              imageIds: input.asset_ids,
+              approvedClaims: store.facts.approvedClaims
+            })
+          )
+          if (!issues.length) phone = path
+        } else if (!issues.length) {
+          const preview = await renderPreview(
+            input,
+            campaign,
+            store.brand.name,
+            issues
+          )
+          phone = preview?.phone ?? null
         }
         return designRpc(db, 'client_design_submit', {
           t: actor.tenant_id,
@@ -507,21 +681,4 @@ export function clientDesignTools(
   }
 }
 
-export async function hostedClientAsset(db: ClientDesignDb, id: string) {
-  const assetId = z.uuid().safeParse(id)
-  if (!assetId.success) return null
-  const result = await designDb(db)
-    .from('client_design_assets')
-    .select('path')
-    .eq('id', assetId.data)
-    .maybeSingle()
-  if (result.error || !result.data) return null
-  const image = await db.storage.from(bucket).download(result.data.path)
-  if (
-    image.error ||
-    !image.data ||
-    !/^image\/(?:jpeg|png|webp|gif)$/.test(image.data.type)
-  )
-    return null
-  return image.data
-}
+export { hostedClientAsset } from './assets'

@@ -24,7 +24,7 @@ export type DesignCapture = RenderedLayout & {
 export type CaptureDesign = (
   html: string,
   width?: number,
-  options?: { tiles?: boolean; textMarker?: string }
+  options?: { tiles?: boolean; textMarker?: string; inspectArtwork?: boolean }
 ) => Promise<DesignCapture>
 
 /** At most this many slices, each at least `minTile` px tall. */
@@ -216,7 +216,10 @@ export const captureDesign: CaptureDesign = async (
     await context.route('**/*', (route) => route.abort())
     const page = await context.newPage()
     await page.setContent(htmlDocument, { waitUntil: 'load', timeout: 15000 })
-    const size = await page.evaluate(measureRenderedLayout, width)
+    const size = await page.evaluate(measureRenderedLayout, {
+      canvasWidth: width,
+      inspectArtwork: options.inspectArtwork ?? false
+    })
     let markedText: DesignCapture['markedText']
     if (options.textMarker) {
       if (!/^data-[a-z-]{1,50}$/.test(options.textMarker))
