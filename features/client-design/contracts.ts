@@ -106,10 +106,47 @@ export const designSubmission = designCandidate.extend({
 export const addDesignAsset = z.strictObject({
   job_id: z.uuid(),
   lease_token: z.uuid(),
-  image_url: z.url({ protocol: /^https$/ }).max(1500),
+  image_url: z.url({ protocol: /^https$/ }).max(2500),
   role: z.enum(['catalog', 'generated', 'lifestyle']),
-  prompt: z.string().max(2000).optional()
+  prompt: z.string().max(2000).optional(),
+  product_id: z.uuid().optional(),
+  source_photo_id: digest.optional()
 })
 export type DesignSubmission = z.infer<typeof designSubmission>
 export type CampaignCopy = z.infer<typeof campaignCopy>
-export type DesignIssue = { check: string; message: string }
+export type DesignIssue = {
+  check: string
+  message: string
+  where?: string
+  found?: string
+  allowed?: string
+}
+
+const allowedByCheck: Record<string, string> = {
+  markup:
+    'Email-safe tables, text, links, inline CSS and the documented footer tags.',
+  links: 'A tracked HTTPS store URL or a documented footer tag.',
+  prices: 'The linked catalog product’s current or compare-at price.',
+  products:
+    'A clean synced photo, verified cutout, or generated image linked to the product’s synced source.',
+  claims: 'A current catalog name or a fact approved for this brand.',
+  images: 'A reachable, registered image with descriptive alt text.',
+  visual:
+    'The full mobile reference and render, with the visual differences resolved.',
+  mobile: 'A readable 375 px layout with every section visible.',
+  footer:
+    'The required organization, address, unsubscribe, preferences and web-view tags.',
+  copy: 'Copy that passes review_copy and matches the marked HTML.'
+}
+
+export function locateDesignIssue(issue: DesignIssue) {
+  return {
+    ...issue,
+    where: issue.where ?? 'full_html',
+    found: issue.found ?? issue.message,
+    allowed:
+      issue.allowed ??
+      allowedByCheck[issue.check] ??
+      'Correct the property described in this check.'
+  }
+}

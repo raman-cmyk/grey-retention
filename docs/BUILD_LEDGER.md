@@ -6,7 +6,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Use the owner-scoped Claude connector, installed design skill and reviewed brand copy.                                            |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Verify the Claude connector, recover drafts, and support sourced imagery and brand facts.                                         |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -6926,3 +6926,11 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Global decision. The connector sends one complete image for the reference and one for the resulting preview. It retains the original capture dimensions and digest. Exceptionally tall captures are resized proportionally for transport, and the signed reference link still points to the native full capture.
 - New playbook claims require Claude to compare both complete screens and report four visual scores. GROS calculates the weighted minimum and independently checks overall proportions. Existing visual map, catalog and claims checks still protect submissions. The preview includes the full draft image even when proportions need repair.
 - The connected Claude account remains the copy author. The brief calls for distinct points from the store's saved voice and facts, and the existing pre-layout copy review still applies. Verification uses local captures and fixtures. No new provider call, migration, or live design generation is required for the release.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Recovery, imagery and brand evidence
+
+- The owner requested the eleven reliability changes in sequence following a HeavenTallow draft review. Reported problems preserve the lease and allow a review-only draft. Lease renewals retain owner and claim checks, and the worker never treats a held draft as approved.
+- Global decision. Product provenance comes from the workspace's synced catalog or the exact source photo ID recorded on a derived asset. The existing gallery sweep imports Shopify storefront records and variant associations. The photo check records promotional words and uniformly blank pixels. Internal cutout placeholders stay inside the older compiler and are absent from the Claude connector.
+- Diagnostic preview captures use the same isolated browser on either QA outcome. Registered media is read from private Storage. Unavailable media is called out in the preview result. New HTML reference captures use 2× density, and a signed HTML download accompanies the complete screenshot.
+- Artwork uploads use a job-scoped signed staging path and a rasterized public asset endpoint. Large URLs are compressed server-side. Catalog price and compare-at values are checked by section. Legal tag forms, actionable QA evidence, an owner-approved facts sheet and the brand social kit are available through the same connector.
+- Database changes are additive migrations numbered 20261218124500 through 20261218125800. No provider credentials, paid design generation, Klaviyo send, or production database changes are required to verify this branch.

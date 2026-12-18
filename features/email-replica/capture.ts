@@ -12,6 +12,9 @@ const captureImageFetcher = createImageFetcher({
   accept: 'image/webp,image/png,image/jpeg,image/gif'
 })
 
+export const fetchCaptureImage =
+  captureImageFetcher.fetch.bind(captureImageFetcher)
+
 export type DesignCapture = RenderedLayout & {
   bytes: Uint8Array
   markedText?: { id: string; text: string; visible: boolean; inside: boolean }[]
@@ -24,7 +27,14 @@ export type DesignCapture = RenderedLayout & {
 export type CaptureDesign = (
   html: string,
   width?: number,
-  options?: { tiles?: boolean; textMarker?: string; inspectArtwork?: boolean }
+  options?: {
+    tiles?: boolean
+    textMarker?: string
+    inspectArtwork?: boolean
+    resolveImage?: ImageFetcher['fetch']
+    onMissingResource?: (url: string) => void
+    scale?: 1 | 2 | 3
+  }
 ) => Promise<DesignCapture>
 
 /** At most this many slices, each at least `minTile` px tall. */
@@ -36,7 +46,10 @@ const minTile = 900
 export async function captureDocument(
   html: string,
   fetcher: ImageFetcher = captureImageFetcher,
-  options: { highDensity?: boolean } = {}
+  options: {
+    highDensity?: boolean
+    onMissingResource?: (url: string) => void
+  } = {}
 ) {
   if (Buffer.byteLength(html) > 2_000_000)
     throw new Error('This email exceeds the full-design capture limit.')
@@ -104,6 +117,11 @@ export async function captureDocument(
       maxBytes: 2_000_000,
       timeoutMs: Math.min(5000, remainingMs())
     })
+    if (!font.ok && options.onMissingResource) {
+      options.onMissingResource(ref.target)
+      safe = safe.replaceAll(ref.ref, 'data:,')
+      continue
+    }
     if (!font.ok)
       throw new Error(
         'A font needed by this design could not load. Retry the render.'
@@ -165,13 +183,22 @@ export async function captureDocument(
               maxBytes: options.highDensity ? 12_000_000 : 3_000_000,
               timeoutMs: Math.min(7000, remainingMs())
             })
-        if (!result.ok)
+        const type = result.ok && sniffImage(result.bytes)
+        if (!result.ok || !type) {
+          if (options.onMissingResource) {
+            options.onMissingResource(ref.target)
+            embedded.set(
+              ref.ref,
+              'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+            )
+            continue
+          }
           throw new Error(
-            'A picture in this reference could not load. Retry the capture or choose another design.'
+            result.ok
+              ? 'A picture in this reference could not be rendered.'
+              : 'A picture in this reference could not load. Retry the capture or choose another design.'
           )
-        const type = sniffImage(result.bytes)
-        if (!type)
-          throw new Error('A picture in this reference could not be rendered.')
+        }
         total += result.bytes.length
         if (total > 24_000_000)
           throw new Error('This design exceeds the capture image budget.')
@@ -195,7 +222,14 @@ export const captureDesign: CaptureDesign = async (
   width = 600,
   options = {}
 ) => {
-  const htmlDocument = await captureDocument(html)
+  const htmlDocument = await captureDocument(
+    html,
+    options.resolveImage ? { fetch: options.resolveImage } : undefined,
+    {
+      onMissingResource: options.onMissingResource,
+      highDensity: (options.scale ?? 1) > 1
+    }
+  )
   const [{ default: binary }, { chromium }] = await Promise.all([
     import('@sparticuz/chromium'),
     import('playwright-core')
@@ -209,7 +243,7 @@ export const captureDesign: CaptureDesign = async (
   try {
     const context = await browser.newContext({
       viewport: { width, height: 900 },
-      deviceScaleFactor: 1,
+      deviceScaleFactor: options.scale ?? 1,
       javaScriptEnabled: false,
       serviceWorkers: 'block'
     })
@@ -218,7 +252,8 @@ export const captureDesign: CaptureDesign = async (
     await page.setContent(htmlDocument, { waitUntil: 'load', timeout: 15000 })
     const size = await page.evaluate(measureRenderedLayout, {
       canvasWidth: width,
-      inspectArtwork: options.inspectArtwork ?? false
+      inspectArtwork: options.inspectArtwork ?? false,
+      tolerateBrokenImages: Boolean(options.onMissingResource)
     })
     let markedText: DesignCapture['markedText']
     if (options.textMarker) {

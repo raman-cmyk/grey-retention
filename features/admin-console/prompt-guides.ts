@@ -22,10 +22,10 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'Tenant-scoped brief, selected products and approved claims',
       'Saved brand voice, customer phrasing and owner-rated copy examples',
-      'One full-height mobile reference and authorized brand assets'
+      'One full-height mobile reference, approved facts, sourced product imagery and brand social assets'
     ],
     'Email HTML, subject, preview text, registered assets and the versioned design skill review bound to the reference and rendered build.',
-    'The claim pins the GROS handoff to the uploaded Steal email design skill revision. GROS checks the copy before layout, verifies that the reviewed copy appears in the design, and checks the skill file hashes and the scored comparison of both full screenshots before saving the draft.',
+    'The claim pins the GROS handoff to the uploaded Steal email design skill revision. GROS checks the copy before layout, verifies that the reviewed copy appears in the design, and checks the skill file hashes and the scored comparison of both full screenshots. Diagnostic renders remain available during repairs. Jobs with an open problem can save a review-only draft.',
     'features/client-design/playbook.ts',
     'features/client-design/engine.ts'
   ),
@@ -396,7 +396,7 @@ export const promptGuides: Record<string, PromptGuide> = {
   'photo-check': guide(
     'Once for each new brand photo (catalog pictures, every photo of each product’s own gallery, and website photos), by the photo-check route the scheduled jobs call after each sweep. PHOTO-TAG-002: photos checked before the design details existed get one more look with the time left over; their popup answers stay in use meanwhile.',
     ['One brand photo (the picture only)'],
-    'Text present and coverage, photo type, badges/arrows, watermark and a focal point for popups; for emails also the finer kind, people, plain background, crop safety and one line on what it shows. Code adds the picture’s width and height. Stored once per photo in brand_photo_checks, the one photo check popups and emails share.',
+    'Text present and coverage, photo type, badges/arrows, watermark and a focal point for popups; for emails also the finer kind, people, plain background, crop safety and one line on what it shows. The result includes readable promotional callouts. Code adds the picture’s width and height and flags uniform images. Stored once per photo in brand_photo_checks, the one photo check popups and emails share.',
     'The picture is data. The model and thinking level are the AI page’s choice for the photo tagger (Design models; Gemini 3.5 Flash-Lite by default), through the versioned agent runtime and budget ledger. The email designer never crops a photo with words on it, or one that has not had its design look yet. Without a vision model, production checks nothing (photos wait unused); only tests and local runs on fake providers use the sample rule, whose answers production never uses and a real model checks again. Code decides which photos a popup may use: checked photos with no text first; POP-IMG-101: until one is checked, a product’s main catalog image or a website lifestyle photo is used as a safe fallback, shown whole and marked unchecked, never a photo known to have words. The popup’s top candidates are also checked on the spot when the owner chooses a style or opens its Ready screen (same leases and tries).',
     'features/popups/photo-check.ts',
     'features/popups/photo-check-worker.ts',

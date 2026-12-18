@@ -1,10 +1,15 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
+import { klaviyoUtilityTag } from '@/features/blocks/klaviyo-tags'
 import { hardProblems } from '@/features/email-build/hard-checks'
 import { checkCopy } from '@/features/copy-qa/check'
 import { drawnText } from '@/features/email-build/drawn-text'
 import { replicaCssProperty } from '@/features/email-replica/compile'
 import type { Store } from '@/features/email-build/ports'
-import type { DesignIssue, DesignSubmission } from './contracts'
+import {
+  locateDesignIssue,
+  type DesignIssue,
+  type DesignSubmission
+} from './contracts'
 
 const safeElements = new Set(
   'html head title meta body span div table thead tbody tfoot tr th td p a img br hr b strong i em small ul ol li s sup sub h1 h2 h3 h4 h5 h6'.split(
@@ -15,7 +20,7 @@ const safeAttribute =
   /^(?:alt|href|src|lang|name|content|charset|style|title|height|width|align|valign|cellspacing|cellpadding|role|border|colspan|rowspan|bgcolor|class|data-[a-z0-9-]+)$/
 const safeStyles =
   /^(?:background(?:-color|-image|-size|-position|-repeat)?|box-shadow|mso-line-height-rule)$/
-const utilityLink = /^\{%\s*(?:unsubscribe|manage_preferences|web_view)\s*%\}$/
+const utilityLink = klaviyoUtilityTag
 const storeHost = (host: string) => host.toLowerCase().replace(/^www\./, '')
 const url = (raw: string) => {
   try {
@@ -36,6 +41,7 @@ export type ApprovedAsset = {
   id: string
   role: string
   product_id: string | null
+  verified_product?: boolean
 }
 export type DesignQaContext = {
   store: { brand: Pick<Store['brand'], 'site' | 'name'>; facts: Store['facts'] }
@@ -46,6 +52,7 @@ export type DesignQaContext = {
   omitPrices?: boolean
   requireBrandLogo?: boolean
   brandLogoIds?: string[]
+  socialLinks?: string[]
 }
 
 export function checkClientDesign(
@@ -53,31 +60,55 @@ export function checkClientDesign(
   context: DesignQaContext
 ) {
   const issues: DesignIssue[] = []
-  const add = (check: string, message: string) => {
+  const add = (
+    check: string,
+    message: string,
+    evidence: Pick<DesignIssue, 'where' | 'found' | 'allowed'> = {}
+  ) => {
+    const issue = locateDesignIssue({ check, message, ...evidence })
     if (
       issues.length < 40 &&
-      !issues.some((item) => item.check === check && item.message === message)
+      !issues.some(
+        (item) =>
+          item.check === check &&
+          item.message === message &&
+          item.where === issue.where &&
+          item.found === issue.found
+      )
     )
-      issues.push({ check, message })
+      issues.push(issue)
   }
   const { html } = draft
+  const ranges = draft.sections.flatMap((section) => {
+    const start = html.indexOf(section.html)
+    return start < 0
+      ? []
+      : [{ id: section.id, start, end: start + section.html.length }]
+  })
+  const sectionAt = (offset: number) =>
+    ranges.find(({ start, end }) => start <= offset && offset < end)?.id ??
+    'full_html'
   const { store, products, assets, offer } = context
   const own = url(store.brand.site)
+  const socialLinks = new Set(
+    context.socialLinks?.map((link) => url(link)?.href)
+  )
   const assetByUrl = new Map(assets.map((asset) => [asset.url, asset]))
   const usedAssets = new Set<string>(),
     productsShown = new Set<string>(),
     links = new Set<string>()
   let hasBrandLogo = false
-  const recordAsset = (address: string, background: boolean) => {
+  const recordAsset = (address: string, background: boolean, where: string) => {
     const asset = assetByUrl.get(address)
     if (
       !asset ||
       !draft.asset_ids.includes(asset.id) ||
-      (background && asset.role === 'catalog')
+      (background && asset.verified_product)
     ) {
       add(
         'images',
-        'Use registered, listed GROS images. Decorative backgrounds may not replace a catalog product image.'
+        'Use registered, listed GROS images. Decorative backgrounds may not replace a catalog product image.',
+        { where, found: address || 'Missing image URL' }
       )
       return null
     }
@@ -101,40 +132,81 @@ export function checkClientDesign(
     draft.asset_ids.some((id) => !assets.some((asset) => asset.id === id))
   )
     add('images', 'List only distinct images registered to this job.')
-  for (const template of html.match(/\{[%{][\s\S]*?[%}]\}/g) ?? [])
+  for (const [template, offset] of [
+    ...html.matchAll(/\{[%{][\s\S]*?[%}]\}/g)
+  ].map((m) => [m[0], m.index] as const))
     if (
       !utilityLink.test(template) &&
       !/^\{\{\s*organization\.(?:name|full_address)\s*\}\}$/.test(template)
     )
-      add('markup', 'Use only approved Klaviyo footer tags.')
-  const stack = [...parse(html).childNodes]
+      add('markup', 'Use only approved Klaviyo footer tags.', {
+        where: sectionAt(offset),
+        found: template,
+        allowed:
+          'Use an organization field or the unsubscribe, manage_preferences or web_view tag listed in the playbook.'
+      })
+  const stack = [...parse(html, { sourceCodeLocationInfo: true }).childNodes]
   while (stack.length) {
     const node = stack.pop()!
     if (!('tagName' in node)) continue
     const el = node as T.Element
+    const location = el.sourceCodeLocation
+    const where = sectionAt(location?.startOffset ?? -1)
+    const element = location
+      ? html
+          .slice(
+            location.startOffset,
+            location.startTag?.endOffset ?? location.endOffset
+          )
+          .slice(0, 280)
+      : `<${el.tagName}>`
     if (!safeElements.has(el.tagName))
-      add('markup', 'Remove unsupported HTML elements.')
+      add('markup', 'Remove unsupported HTML elements.', {
+        where,
+        found: element,
+        allowed:
+          'Use a presentation table, div, span, paragraph or other email-safe element.'
+      })
     for (const attr of el.attrs) {
       if (!safeAttribute.test(attr.name))
-        add('markup', 'Remove active or unsupported HTML attributes.')
+        add('markup', 'Remove active or unsupported HTML attributes.', {
+          where,
+          found: `<${el.tagName}> ${attr.name}=${JSON.stringify(attr.value.slice(0, 280))}`,
+          allowed:
+            attr.name === 'background'
+              ? 'Use inline background-image with a registered artwork URL.'
+              : 'Use static inline styles and standard email attributes.'
+        })
       if (attr.name === 'style') {
         if (/(?:expression|image-set|var)\s*\(|[\\{}<>@]/i.test(attr.value))
-          add('markup', 'Use static inline CSS and registered image elements.')
+          add(
+            'markup',
+            'Use static inline CSS and registered image elements.',
+            { where, found: attr.value.slice(0, 280) }
+          )
         for (const part of attr.value.split(';').filter((s) => s.trim())) {
           const key = part.split(':')[0]?.trim().toLowerCase() ?? ''
           if (!replicaCssProperty.test(key) && !safeStyles.test(key))
-            add('markup', 'Use only email-compatible inline CSS properties.')
+            add('markup', 'Use only email-compatible inline CSS properties.', {
+              where,
+              found: part.trim()
+            })
           if (/url\s*\(/i.test(part)) {
             const address = part
               .slice(part.indexOf(':') + 1)
               .trim()
               .match(/^url\(\s*(["']?)(https:\/\/[^"'()\s]+)\1\s*\)$/i)?.[2]
             if (key === 'background-image' && address)
-              recordAsset(address, true)
+              recordAsset(address, true, where)
             else
               add(
                 'markup',
-                'Use background-image with one registered GROS artwork URL.'
+                'Use background-image with one registered GROS artwork URL.',
+                {
+                  where,
+                  found: part.trim(),
+                  allowed: 'background-image:url(registered GROS asset URL)'
+                }
               )
           }
         }
@@ -146,12 +218,26 @@ export function checkClientDesign(
       const href = attr('href') ?? ''
       if (!utilityLink.test(href)) {
         const target = url(href)
+        if (target && socialLinks.has(target.href)) {
+          stack.push(...el.childNodes)
+          continue
+        }
         if (
           !target ||
           !own ||
           storeHost(target.hostname) !== storeHost(own.hostname)
         )
-          add('links', 'Every shopping link must use the store’s HTTPS domain.')
+          add(
+            'links',
+            'Every shopping link must use the store’s HTTPS domain.',
+            {
+              where,
+              found: href || element,
+              allowed: own
+                ? `A tracked HTTPS link on ${own.hostname}.`
+                : 'A tracked HTTPS link to the connected store.'
+            }
+          )
         else {
           links.add(target.href)
           if (
@@ -161,19 +247,29 @@ export function checkClientDesign(
           )
             add(
               'links',
-              'Add utm_source, utm_medium and utm_campaign to every shopping link.'
+              'Add utm_source, utm_medium and utm_campaign to every shopping link.',
+              {
+                where,
+                found: href,
+                allowed:
+                  'An HTTPS store link with utm_source, utm_medium and utm_campaign.'
+              }
             )
         }
       }
     }
     if (el.tagName === 'img') {
-      const asset = recordAsset(attr('src') ?? '', false)
+      const asset = recordAsset(attr('src') ?? '', false, where)
       if (asset) {
-        if (asset.role === 'catalog' && asset.product_id)
+        if (asset.verified_product && asset.product_id)
           productsShown.add(asset.product_id)
         if (context.brandLogoIds?.includes(asset.id)) hasBrandLogo = true
         if (!attr('alt')?.trim())
-          add('images', 'Write descriptive alt text for every image.')
+          add('images', 'Write descriptive alt text for every image.', {
+            where,
+            found: element,
+            allowed: 'alt describing the product or image content'
+          })
       }
     }
     stack.push(...el.childNodes)
@@ -200,51 +296,76 @@ export function checkClientDesign(
       html
     )
   )
-  const money = /(?:[$€£]\s*\d[\d,]*(?:\.\d{1,2})?)/g
+  const labelledMoney =
+    /(?:[$€£]\s*\d[\d,]*(?:\.\d+)?|\bUSD\s*\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s*USD\b)/gi
+  const priceText = (text: string) => {
+    const labelled = [...text.matchAll(labelledMoney)].map(([price]) => price)
+    const bare =
+      text
+        .replace(labelledMoney, ' ')
+        .match(
+          /(?<![\w.])\d[\d,]*\.\d{2,}(?![\w.%]|\s*(?:g|ml|oz|kg|l|stars)\b)/gi
+        ) ?? []
+    return [...labelled, ...bare]
+  }
+  const priceValue = (value: string) =>
+    Number(value.replace(/USD|[$€£,\s]/gi, ''))
   if (
-    [draft.subject, draft.preview_text].some(
-      (text) => Array.from(text.matchAll(money)).length
-    )
+    [draft.subject, draft.preview_text].some((text) => priceText(text).length)
   )
     add('prices', 'Keep prices with their matching product inside the email.')
-  if (Array.from(outside.matchAll(money)).length)
+  if (priceText(outside).length)
     add('prices', 'Keep each price inside its submitted product section.')
   for (const [index, section] of draft.sections.entries()) {
-    const prices = Array.from(
-      copyBlocks[index]!.text.matchAll(money),
-      ([amount]) => amount.replace(/[\s,]/g, '')
-    )
+    const prices = priceText(copyBlocks[index]!.text)
     if (!prices.length) continue
-    const productsInSection = products.filter((product) => {
+    const targets = [
+      ...section.html.matchAll(/href\s*=\s*["']([^"']+)["']/gi)
+    ].map(([, href]) => href!)
+    if (section.link) targets.push(section.link)
+    const destinations = targets.flatMap((href) => {
+      const link = url(href.replaceAll('&amp;', '&'))
+      return link
+        ? [`${storeHost(link.hostname)}${link.pathname.replace(/\/+$/, '')}`]
+        : []
+    })
+    const matched = products.filter((product) => {
       const target = url(product.url)
       return (
         target &&
-        [...section.html.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].some(
-          ([, href]) => {
-            const link = url(href!.replaceAll('&amp;', '&'))
-            return (
-              link &&
-              storeHost(link.hostname) === storeHost(target.hostname) &&
-              link.pathname === target.pathname
-            )
-          }
+        destinations.includes(
+          `${storeHost(target.hostname)}${target.pathname.replace(/\/+$/, '')}`
         )
       )
     })
-    if (
-      context.omitPrices ||
-      productsInSection.length !== 1 ||
-      prices.some(
-        (price) =>
-          Number(price.slice(1)) !==
-            Number(productsInSection[0]!.price.replace(/[\s$,€£]/g, '')) ||
-          price[0] !== productsInSection[0]!.price.trim()[0]
-      )
-    )
-      add(
-        'prices',
-        `Section ${section.id} contains a price without an exact catalog match. Submit each priced card as its own fragment inside the original grid, with its own matching product link.`
-      )
+    const product = matched.length === 1 ? matched[0]! : null
+    for (const amount of prices) {
+      const found = priceValue(amount)
+      const allowed = product
+        ? [product.price, ...(product.compareAt ? [product.compareAt] : [])]
+        : []
+      const reason = context.omitPrices
+        ? 'this draft is price-free'
+        : !product
+          ? matched.length > 1
+            ? 'the section links to more than one catalog product'
+            : 'the section has no matching catalog product link'
+          : !allowed.some((price) => priceValue(price) === found)
+            ? `the catalog lists ${allowed.join(' and ')}`
+            : null
+      if (reason)
+        add(
+          'prices',
+          `Section ${section.id}: price ${amount}, product ${product?.title ?? (matched.map((p) => p.title).join(', ') || 'unmatched')}. Rejected because ${reason}.`,
+          {
+            where: section.id,
+            found: amount,
+            allowed:
+              allowed.join(' or ') ||
+              'One linked catalog product and its current or compare-at price.'
+          }
+        )
+    }
   }
   copyBlocks.push({ id: 'outside-sections', text: outside })
   const numericClaim =
@@ -275,15 +396,29 @@ export function checkClientDesign(
     maxDiscountPercent: offer?.percent ?? 0,
     sendAt: context.sendAt
   }).failures)
-    add('claims', failure.reason)
+    add('claims', failure.reason, {
+      where:
+        failure.field.startsWith('block:') &&
+        failure.field !== 'block:outside-sections'
+          ? failure.field.slice(6)
+          : 'full_html',
+      found: failure.excerpt
+    })
   for (const problem of hardProblems(html, {
     maxDiscountPercent: offer?.percent ?? 0,
-    known: products.map((p) => p.title),
+    known: [...products.map((p) => p.title), ...store.facts.approvedClaims],
     brandName: store.brand.name,
     storeHosts: own ? [storeHost(own.hostname)] : [],
     subject: draft.subject,
     preheader: draft.preview_text
   }))
-    add(problem.check, problem.problem)
+    if (!(
+      problem.check === 'links' &&
+      /not a safe https link/.test(problem.problem) &&
+      issues.some(
+        (issue) => issue.check === 'links' && issue.found !== issue.message
+      )
+    ))
+      add(problem.check, problem.problem)
   return { issues, links: [...links] }
 }

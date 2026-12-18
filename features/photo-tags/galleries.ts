@@ -5,7 +5,7 @@ import { logger } from '@/lib/logger'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { emailPhotoUrl, photoKey } from '@/features/onboarding/site/photos'
 import { untyped } from '@/features/popups/data'
-import { readGallery } from './gallery'
+import { readShopifyGallery } from './gallery'
 
 type Db = SupabaseClient<Database>
 
@@ -52,7 +52,7 @@ export function newGalleryPhotos(
 export async function queueGalleries(
   db: Db,
   until: number,
-  read: typeof readGallery = readGallery
+  read: typeof readShopifyGallery = readShopifyGallery
 ): Promise<number> {
   let left = galleryLimits.galleries
   let done = 0
@@ -67,43 +67,47 @@ export async function queueGalleries(
     for (const { tenant_id: tenant } of live.data ?? []) {
       if (left <= 0 || Date.now() >= until) break
       try {
-        const [catalog, galleries, checks] = await Promise.all([
+        const [catalog, galleries] = await Promise.all([
           listCatalog(db, tenant, { synthetic: false }),
           untyped(db)
             .from('product_galleries')
-            .select('product_id')
+            .select('product_id,shopify_manifest,read_at')
             .eq('tenant_id', tenant)
-            .limit(2000),
-          untyped(db)
-            .from('brand_photo_checks')
-            .select('url')
-            .eq('tenant_id', tenant)
-            .limit(3000)
+            .limit(2000)
         ])
-        if (galleries.error || checks.error)
-          throw galleries.error ?? checks.error
-        const readAlready = new Set(
-          ((galleries.data ?? []) as { product_id: string }[]).map(
-            (r) => r.product_id
+        if (galleries.error) throw galleries.error
+        const recent = new Set(
+          (
+            (galleries.data ?? []) as {
+              product_id: string
+              shopify_manifest: unknown
+              read_at: string
+            }[]
           )
-        )
-        const known = new Set(
-          ((checks.data ?? []) as { url: string }[]).map((r) => key(r.url))
+            .filter(
+              (g) =>
+                g.shopify_manifest &&
+                Date.parse(g.read_at) > Date.now() - 86_400_000
+            )
+            .map((g) => g.product_id)
         )
         for (const product of catalog) {
           if (left <= 0 || Date.now() >= until) break
-          if (product.hiddenReason || readAlready.has(product.id)) continue
+          if (product.hiddenReason || recent.has(product.id)) continue
           left--
-          const photos = newGalleryPhotos(
-            await read(product.url).catch(() => []),
-            known,
-            product.image
+          const manifest = await read(product.url).catch(() => null)
+          const external = product.externalId.match(/(?:^|[:/])([0-9]+)$/)?.[1]
+          if (
+            !manifest ||
+            (external &&
+              external !== manifest.shopify_product_id &&
+              !manifest.variants.some((v) => v.id === external))
           )
-          for (const p of photos) known.add(key(p.url))
-          const queued = await untyped(db).rpc('queue_gallery_photo_checks', {
+            continue
+          const queued = await untyped(db).rpc('sync_client_photo_gallery', {
             t: tenant,
             product: product.id,
-            photos
+            manifest
           })
           if (queued.error) throw queued.error
           done++
