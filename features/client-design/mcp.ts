@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { createServiceClient } from '@/lib/supabase/service'
 import { isConnectorHost } from './config'
 import { clientDesignTools } from './engine'
+import { ownDesignJob } from './store'
 import { DesignToolVisual } from './visual'
 import { stealEmailDesignSkillName } from './skill'
 import {
@@ -111,8 +112,14 @@ export async function handleDesignMcp(request: Request) {
           : cause instanceof Error
             ? cause.message
             : 'The design request failed.'
+      const job = z.object({ job_id: z.uuid() }).safeParse(params?.arguments)
+      const lease_until = job.success
+        ? ((await ownDesignJob(db, actor, job.data.job_id).catch(() => null))
+            ?.lease_until ?? null)
+        : null
       return respond(id, {
         content: [{ type: 'text', text: message.slice(0, 760) }],
+        structuredContent: { lease_until },
         isError: true
       })
     }

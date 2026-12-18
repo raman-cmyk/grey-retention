@@ -24,7 +24,13 @@ export type RenderedLayout = {
 
 /** Self-contained: Playwright serializes this function into its safe renderer. */
 export async function measureRenderedLayout(
-  input: number | { canvasWidth: number; inspectArtwork: boolean }
+  input:
+    | number
+    | {
+        canvasWidth: number
+        inspectArtwork: boolean
+        tolerateBrokenImages?: boolean
+      }
 ): Promise<RenderedLayout> {
   const canvasWidth = typeof input === 'number' ? input : input.canvasWidth
   await Promise.all(
@@ -34,6 +40,7 @@ export async function measureRenderedLayout(
   )
   await document.fonts.ready
   if (
+    !(typeof input === 'object' && input.tolerateBrokenImages) &&
     Array.from(document.images).some(
       (image) => !image.complete || image.naturalWidth === 0
     )

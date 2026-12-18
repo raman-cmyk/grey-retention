@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
+import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import { checkClientDesign, type DesignQaContext } from './qa'
 import type { DesignSubmission } from './contracts'
 
@@ -42,7 +43,15 @@ const context: DesignQaContext = {
     }
   },
   products: [product],
-  assets: [{ id: 'asset', url: img, role: 'catalog', product_id: product.id }],
+  assets: [
+    {
+      id: 'asset',
+      url: img,
+      role: 'catalog',
+      product_id: product.id,
+      verified_product: true
+    }
+  ],
   offer: null,
   sendAt: '2099-04-01T13:00:00Z'
 }
@@ -52,6 +61,95 @@ describe('client Claude deterministic review', () => {
       issues: [],
       links: [link]
     })
+  })
+  it('accepts compare-at pricing and currency variants in multiple cards', () => {
+    const withPrices = fragment.replace('$24.00', 'USD 24.000 <s>$30.00</s>')
+    const candidate = make(withPrices)
+    const second = withPrices
+      .replace('USD 24.000', '24.00 USD')
+      .replace('Shop balm', 'Browse balm')
+    candidate.html = candidate.html.replace('</body>', second + '</body>')
+    candidate.sections.push({
+      id: 'second',
+      kind: 'live_text',
+      html: second,
+      link: product.url,
+      alt: null
+    })
+    const priced = {
+      ...context,
+      products: [{ ...product, compareAt: '$30.00' }]
+    }
+    expect(
+      checkClientDesign(candidate, priced).issues.filter(
+        (i) => i.check === 'prices'
+      )
+    ).toEqual([])
+    const bad = make(withPrices.replace('$30.00', '$31.00'))
+    expect(
+      checkClientDesign(bad, priced).issues.find((i) => i.check === 'prices')
+        ?.message
+    ).toContain('price $31.00, product Everyday Balm')
+  })
+  it('locates an unsupported attribute, link, and tag in the submitted HTML', () => {
+    const modified = fragment
+      .replace('<div ', '<div background="https://cdn.example/photo.jpg" ')
+      .replace(link, 'https://outside.example/unknown')
+      .replace('</div>', '{% unsupported %}</div>')
+    const issues = checkClientDesign(make(modified), context).issues
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          where: 'hero',
+          found: expect.stringContaining('background='),
+          allowed: expect.stringContaining('background-image')
+        }),
+        expect.objectContaining({
+          where: 'hero',
+          found: 'https://outside.example/unknown',
+          allowed: expect.stringContaining('HTTPS')
+        }),
+        expect.objectContaining({
+          where: 'hero',
+          found: '{% unsupported %}',
+          allowed: expect.stringContaining('unsubscribe')
+        })
+      ])
+    )
+    expect(
+      issues.every((issue) => issue.where && issue.found && issue.allowed)
+    ).toBe(true)
+  })
+  it('allows the owner’s exact social profile without treating it as a shop link', () => {
+    const social = 'https://instagram.com/fixture'
+    const design = make(fragment + `<p><a href="${social}">Instagram</a></p>`)
+    const result = checkClientDesign(design, {
+      ...context,
+      socialLinks: [social]
+    })
+    expect(result.issues).toEqual([])
+    expect(result.links).not.toContain(social)
+    expect(
+      checkClientDesign(design, {
+        ...context,
+        socialLinks: [social + '-other']
+      }).issues
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ check: 'links', found: social })
+      ])
+    )
+  })
+  it('accepts Klaviyo custom footer labels and keeps them visible in previews', () => {
+    const design = make()
+    design.html = design.html.replace(
+      footer,
+      "<p>{{ organization.name }} {{ organization.full_address }}</p><p>{% unsubscribe 'Unsubscribe here.' %} {% manage_preferences 'Set preferences' %} {% web_view 'Open in browser' %}</p>"
+    )
+    expect(checkClientDesign(design, context).issues).toEqual([])
+    expect(previewFooterTags(design.html, 'Fixture Store')).toMatch(
+      />Unsubscribe here\.<\/a>.*>Set preferences<\/a>.*>Open in browser<\/a>/
+    )
   })
   it('rejects changed prices, unsupported claims, unowned images and active HTML', () => {
     const candidate =
@@ -112,7 +210,13 @@ describe('client Claude deterministic review', () => {
         ...context.assets,
         { id: 'logo', role: 'lifestyle', product_id: null, url: logo },
         { id: 'background', role: 'generated', product_id: null, url: artwork },
-        { id: 'serum', role: 'catalog', product_id: serum.id, url: serumImg }
+        {
+          id: 'serum',
+          role: 'catalog',
+          product_id: serum.id,
+          url: serumImg,
+          verified_product: true
+        }
       ]
     }
     expect(checkClientDesign(design, approved).issues).toEqual([])

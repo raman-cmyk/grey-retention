@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
+import type { BrandDesignSocial, DesignFact } from './brand-kit'
 
 export type ClientDesignDb = SupabaseClient<Database>
 export type DesignActor = { tenant_id: string; actor_id: string }
@@ -15,6 +16,7 @@ export type DesignJob = {
     | 'onboard_brand'
     | 'label_reference'
   status: string
+  problem: string | null
   build_by: string
   send_at: string | null
   lease: string | null
@@ -28,6 +30,7 @@ export type DesignJob = {
     skill_pack?: string
     copy_stage?: number
     whole_email_review?: number
+    reference_scale?: 2
   } | null
 }
 export type DesignAsset = {
@@ -35,8 +38,10 @@ export type DesignAsset = {
   job_id: string
   path: string
   source_url: string
-  role: 'catalog' | 'generated' | 'lifestyle'
+  role: 'catalog' | 'generated' | 'lifestyle' | 'design'
   product_id: string | null
+  source_photo_id: string | null
+  uploaded_at: string | null
 }
 type Credential = DesignActor & {
   id: string
@@ -57,6 +62,8 @@ type Table<R> = {
 type DesignDatabase = {
   public: {
     Tables: {
+      brand_design_facts: Table<DesignFact & { tenant_id: string }>
+      brand_design_socials: Table<BrandDesignSocial & { tenant_id: string }>
       client_design_jobs: Table<DesignJob>
       client_design_assets: Table<DesignAsset>
       client_design_credentials: Table<Credential>
@@ -84,7 +91,9 @@ const rpc = (db: ClientDesignDb) =>
       | 'client_design_claim'
       | 'client_design_add_asset'
       | 'client_design_submit'
-      | 'client_design_problem',
+      | 'client_design_problem'
+      | 'client_design_renew'
+      | 'client_design_complete_upload',
     args: Record<string, Json>
   ) => PromiseLike<{ error: { code?: string } | null; data: Json | null }>
 
@@ -125,7 +134,7 @@ export function checkLease(job: DesignJob, actor: DesignActor, lease: string) {
     job.lease !== lease ||
     !job.lease_until ||
     Date.parse(job.lease_until) <= Date.now() ||
-    !['claimed', 'qa_failed'].includes(job.status)
+    !['claimed', 'qa_failed', 'needs_you'].includes(job.status)
   )
     throw new Error('Claim this design job before making changes.')
 }

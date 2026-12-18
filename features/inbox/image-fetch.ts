@@ -48,7 +48,8 @@ function hop(
   deadline: number,
   lookup: Lookup,
   headers: { accept: string; userAgent: string },
-  types?: RegExp
+  types?: RegExp,
+  reportHttpDetails = false
 ): Promise<Hop> {
   return new Promise((resolve) => {
     const client = url.protocol === 'https:' ? https : http
@@ -88,12 +89,27 @@ function hop(
             ? finish({ kind: 'redirect', to })
             : fail({ ok: false, failure: 'broken' })
         }
-        if (status !== 200) return fail({ ok: false, failure: 'broken' })
+        if (status !== 200)
+          return fail({
+            ok: false,
+            failure: 'broken',
+            ...(reportHttpDetails ? { status } : {})
+          })
         if (
           types &&
           !types.test(String(response.headers['content-type'] ?? ''))
         )
-          return fail({ ok: false, failure: 'broken' })
+          return fail(
+            reportHttpDetails
+              ? {
+                  ok: false,
+                  failure: 'not_image',
+                  contentType: String(
+                    response.headers['content-type'] ?? ''
+                  ).slice(0, 120)
+                }
+              : { ok: false, failure: 'broken' }
+          )
         if (Number(response.headers['content-length'] ?? 0) > maxBytes)
           return fail({ ok: false, failure: 'too_large' })
         const chunks: Buffer[] = []
@@ -145,6 +161,7 @@ type FetcherOptions = {
   /** Content types accepted (any by default), e.g. only HTML pages. */
   types?: RegExp
   /** Schemes allowed on the link and every redirect (http and https). */
+  reportHttpDetails?: boolean
   protocols?: ('https:' | 'http:')[]
   /**
    * Hosts the link and every redirect may reach (any public host by
@@ -196,7 +213,8 @@ export function createImageFetcher(options: FetcherOptions = {}): ImageFetcher {
           deadline,
           lookup,
           headers,
-          options.types
+          options.types,
+          options.reportHttpDetails
         )
         if (next.kind === 'done') return next.result
         if (redirects === 3) return { ok: false, failure: 'broken' }

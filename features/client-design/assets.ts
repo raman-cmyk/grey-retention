@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { z } from 'zod'
 import { createImageFetcher } from '@/features/inbox/image-fetch'
+import type { FetchedImage } from '@/lib/providers/image-fetch'
 import { sniffImage } from '@/features/inbox/images'
 import type { Store } from '@/features/email-build/ports'
 import {
@@ -14,13 +15,68 @@ import {
   type DesignJob
 } from './store'
 
-const bucket = 'client-design-assets'
+export const clientAssetBucket = 'client-design-assets'
 const assetFetcher = createImageFetcher({
   accept: 'image/png,image/jpeg,image/webp,image/gif',
   protocols: ['https:'],
-  ports: ['443']
+  ports: ['443'],
+  types: /^(?:image\/(?:png|jpeg|webp|gif)|application\/octet-stream)(?:;|$)/i,
+  reportHttpDetails: true
 })
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+
+export const maxAssetDownload = 20_000_000
+
+export function assetDownloadError(
+  image: Extract<FetchedImage, { ok: false }>
+) {
+  if (image.status) return `The image host returned HTTP ${image.status}.`
+  if (image.failure === 'timeout') return 'The image download timed out.'
+  if (image.failure === 'too_large') return 'The image download exceeded 20 MB.'
+  if (image.failure === 'not_image')
+    return `The host returned an unsupported content type (${image.contentType || 'missing'}). Use PNG, JPEG or WebP.`
+  if (image.failure === 'blocked')
+    return 'The image address is unavailable to the public HTTPS fetcher.'
+  return 'The image could not be reached or the host closed the download.'
+}
+
+export async function normalizeClientImage(bytes: Uint8Array) {
+  if (bytes.byteLength > maxAssetDownload)
+    throw new Error('The image exceeded 20 MB.')
+  const format = sniffImage(bytes)
+  if (!format || !imageTypes.includes(format.contentType))
+    throw new Error('Unexpected image bytes. Use PNG, JPEG or WebP.')
+  const source = sharp(bytes, { limitInputPixels: 32_000_000 })
+  let hasAlpha: boolean | undefined
+  try {
+    const metadata = await source.metadata()
+    if (!metadata.width || !metadata.height)
+      throw new Error('Missing dimensions.')
+    hasAlpha = metadata.hasAlpha
+  } catch {
+    throw new Error(
+      'The image is corrupt or exceeds the supported pixel dimensions.'
+    )
+  }
+  const resized = source.autoOrient().resize({
+    width: 1200,
+    height: 1800,
+    fit: 'inside',
+    withoutEnlargement: true
+  })
+  const contentType = hasAlpha ? 'image/png' : 'image/webp'
+  let data = hasAlpha
+    ? await resized.png().toBuffer()
+    : await resized.webp({ quality: 84 }).toBuffer()
+  if (data.length > 3_000_000)
+    data = await sharp(data)
+      .resize({ width: 800, height: 800, fit: 'inside' })
+      .toFormat(hasAlpha ? 'png' : 'webp')
+      .toBuffer()
+  if (data.length > 3_000_000)
+    throw new Error('The resized image still exceeds the hosted asset limit.')
+  return { data, contentType }
+}
 
 export const clientAssetUrl = (origin: string, id: string) =>
   `${origin}/api/client-design/assets/${id}`
@@ -35,6 +91,7 @@ type AssetSource = {
   url: string
   role: DesignAsset['role']
   productId?: string
+  sourcePhotoId?: string
   fetchUrl?: string
   read?: () => Promise<Uint8Array>
 }
@@ -49,7 +106,7 @@ export async function saveClientAsset(
   const read = () =>
     designDb(db)
       .from('client_design_assets')
-      .select('id')
+      .select('id,product_id,source_photo_id')
       .eq('job_id', job.id)
       .eq('source_url', source.url)
       .eq('role', source.role)
@@ -60,7 +117,14 @@ export async function saveClientAsset(
     asset_id: id,
     url: clientAssetUrl(origin, id)
   })
-  if (seen.data) return result(seen.data.id)
+  if (seen.data) {
+    if (
+      seen.data.product_id !== (source.productId ?? null) ||
+      seen.data.source_photo_id !== (source.sourcePhotoId ?? null)
+    )
+      throw new Error('The saved image has different product provenance.')
+    return result(seen.data.id)
+  }
   const bytes = source.read
     ? await source.read()
     : await (async () => {
@@ -70,36 +134,18 @@ export async function saveClientAsset(
             'Use the original photo URL or reuse the registered asset ID.'
           )
         const image = await assetFetcher.fetch(address, {
-          maxBytes: 3000000,
-          timeoutMs: 12000
+          maxBytes: maxAssetDownload,
+          timeoutMs: 20000
         })
-        if (!image.ok)
-          throw new Error(
-            'The image could not be downloaded. Use a direct HTTPS image under 3 MB.'
-          )
+        if (!image.ok) throw new Error(assetDownloadError(image))
         return image.bytes
       })()
-  const format = sniffImage(bytes)
-  if (
-    !format ||
-    !imageTypes.includes(format.contentType) ||
-    bytes.byteLength > 3000000
-  )
-    throw new Error('Use a JPEG, PNG, WebP or GIF under 3 MB.')
-  const decoded = await sharp(bytes, {
-    limitInputPixels: 32_000_000
-  }).metadata()
-  if (
-    !decoded.width ||
-    !decoded.height ||
-    decoded.width * decoded.height > 32_000_000
-  )
-    throw new Error('The image is too large to render safely.')
+  const { data, contentType } = await normalizeClientImage(bytes)
   const id = randomUUID()
   const path = `${actor.tenant_id}/${job.id}/${id}`
-  const storage = db.storage.from(bucket)
-  const saved = await storage.upload(path, bytes, {
-    contentType: format.contentType,
+  const storage = db.storage.from(clientAssetBucket)
+  const saved = await storage.upload(path, data, {
+    contentType,
     upsert: false
   })
   if (saved.error) throw new Error('The image could not be stored.')
@@ -113,28 +159,47 @@ export async function saveClientAsset(
       p_source: source.url,
       p_path: path,
       p_role: source.role,
-      p_product: source.productId ?? null
+      p_product: source.productId ?? null,
+      p_source_photo: source.sourcePhotoId ?? null
     })) as unknown as DesignAsset
     if (asset.id !== id) await storage.remove([path])
     return result(asset.id)
   } catch (error) {
     const state = await read()
     if (state.data && state.data.id !== id) await storage.remove([path])
-    if (state.data) return result(state.data.id)
+    if (
+      state.data &&
+      state.data.product_id === (source.productId ?? null) &&
+      state.data.source_photo_id === (source.sourcePhotoId ?? null)
+    )
+      return result(state.data.id)
     throw error
   }
 }
 
-export async function hostedClientAsset(db: ClientDesignDb, id: string) {
+export async function hostedClientAsset(
+  db: ClientDesignDb,
+  id: string,
+  jobId?: string
+) {
   const assetId = z.uuid().safeParse(id)
   if (!assetId.success) return null
-  const result = await designDb(db)
+  const query = designDb(db)
     .from('client_design_assets')
-    .select('path')
+    .select('path,role,source_url,uploaded_at')
     .eq('id', assetId.data)
-    .maybeSingle()
-  if (result.error || !result.data) return null
-  const image = await db.storage.from(bucket).download(result.data.path)
+  const result = await (jobId ? query.eq('job_id', jobId) : query).maybeSingle()
+  if (
+    result.error ||
+    !result.data ||
+    (result.data.role === 'design' &&
+      result.data.source_url.startsWith('upload:') &&
+      !result.data.uploaded_at)
+  )
+    return null
+  const image = await db.storage
+    .from(clientAssetBucket)
+    .download(result.data.path)
   if (image.error || !image.data || !imageTypes.includes(image.data.type))
     return null
   return image.data

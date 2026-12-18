@@ -74,6 +74,24 @@ describe('isolated automatic full-design capture', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(fetch.mock.calls[0]![0]).toBe('https://cdn.example/a.png')
   })
+  it('renders a diagnostic capture with the reachable image when another file fails', async () => {
+    const onMissingResource = vi.fn()
+    const result = await captureDocument(
+      '<img src="https://cdn.example/missing.png"><img src="https://gros.example/api/client-design/assets/fixture">',
+      {
+        fetch: async (url) =>
+          url.includes('missing')
+            ? { ok: false, failure: 'broken' }
+            : { ok: true, bytes: png }
+      },
+      { onMissingResource }
+    )
+    expect(onMissingResource).toHaveBeenCalledWith(
+      'https://cdn.example/missing.png'
+    )
+    expect(result).toContain('src="data:image/gif;base64,')
+    expect(result).toContain('src="data:image/png;base64,')
+  })
   it('does not hide a failed visual resource behind an incomplete design', async () => {
     await expect(
       captureDocument('<img src="https://cdn.example/missing.png">', {

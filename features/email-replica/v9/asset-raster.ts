@@ -110,12 +110,7 @@ export async function cropV9Asset(
 
 /** v9 vectors are simple local shapes. Rasterizing must never load a file,
  * fetch a URL, interpret HTML, or include a model-supplied external reference. */
-export async function rasterizeV9Vector(
-  svg: string,
-  width: number,
-  height: number
-) {
-  const { w, h } = size(width, height)
+export function validateStandaloneVector(svg: string) {
   if (/<!|<\?|\burl\s*\(|&[#\w]+;/i.test(svg))
     throw new Error('The vector requires standalone SVG.')
   const tags = new Set([
@@ -176,6 +171,15 @@ export async function rasterizeV9Vector(
   const roots = doc.childNodes.filter((n) => 'tagName' in n)
   if (roots.length !== 1 || roots[0]!.nodeName !== 'svg')
     throw new Error('The vector must have one SVG root.')
+}
+
+export async function rasterizeV9Vector(
+  svg: string,
+  width: number,
+  height: number
+) {
+  const { w, h } = size(width, height)
+  validateStandaloneVector(svg)
   return sharp(Buffer.from(svg), { limitInputPixels: maxPixels, density: 216 })
     .resize(w, h, { fit: 'fill' })
     .png()

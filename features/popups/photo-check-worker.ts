@@ -1,4 +1,5 @@
 import 'server-only'
+import sharp from 'sharp'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { runAgent, type AiCall, type RunLog } from '@/features/agents/runtime'
@@ -238,6 +239,28 @@ export function modelChecker(ctx: {
   return async ({ tenantId, url }) => {
     const image = await pictureFor(ctx.fetcher, url, ctx.picture)
     if ('failure' in image) return { ok: false, code: image.failure }
+    const buffer = Buffer.from(image.base64, 'base64')
+    const stats = await sharp(buffer, { limitInputPixels: 32_000_000 })
+      .stats()
+      .catch(() => null)
+    if (
+      stats?.channels.every(({ min, max }) => max - min <= 2) ||
+      stats?.channels[3]?.max === 0
+    )
+      return {
+        ok: true,
+        by: 'model',
+        check: {
+          ...samplePhotoCheck({ url: '', kind: 'product' }),
+          kind: 'other',
+          people: false,
+          plainBackground: true,
+          cropSafe: false,
+          about: 'Blank or uniform image',
+          uniform: true,
+          promotionalWords: []
+        }
+      }
     let model: string | undefined
     const ai: AiCall = async (request) => {
       const result = await ctx.ai(
