@@ -452,7 +452,10 @@ export function ReferenceCampaignModal({
   const canDownload = !!data?.ready && !active
   const steps = [
     { label: 'Capture reference', done: !!data?.reference.image },
-    { label: 'Apply your brand', done: !!data?.ready },
+    {
+      label: data?.clientClaudeJobId ? 'Design in Claude' : 'Apply your brand',
+      done: !!data?.ready
+    },
     {
       label: data?.mobileOnly ? 'Render phone preview' : 'Render previews',
       done: !!data?.phone && (!!data?.image || data?.mobileOnly === true)
@@ -995,6 +998,13 @@ export function ReferenceCampaignModal({
               <p role="status" className="reference-saved">
                 <Check size={16} />
                 {notice}
+              </p>
+            ) : null}
+            {data?.clientClaudeJobId && !data.ready ? (
+              <p className="reference-save-note">
+                In Claude, ask it to run GROS job{' '}
+                <code>{data.clientClaudeJobId}</code>.{' '}
+                <a href="/settings/claude">Claude setup</a>
               </p>
             ) : null}
             {error || statusError || data?.error ? (

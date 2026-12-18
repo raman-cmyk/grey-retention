@@ -93,6 +93,11 @@ export function SettingsScreen({
         <div id="connections" className="space-y-8">
           <KlaviyoCard view={view} assistant={assistant} />
           <div className="border-t border-[var(--line)] pt-8">
+            <a className="underline" href="/settings/claude">
+              Claude design connector
+            </a>
+          </div>
+          <div className="border-t border-[var(--line)] pt-8">
             <KlaviyoMcpCard view={view} notice={connection} />
           </div>
           <div className="border-t border-[var(--line)] pt-8">

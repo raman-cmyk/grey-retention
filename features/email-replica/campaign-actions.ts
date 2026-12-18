@@ -4,6 +4,7 @@ import {
   cloneBudgetPauseMessage
 } from '@/features/figma-design/clone-budget-schema'
 import { setupReference } from '@/features/campaign-workspace/setup-reference'
+import { clientDesignCutover } from '@/features/client-design/config'
 import { figmaTable } from '@/features/figma-design/jobs'
 import { nativeFigmaResultLink } from '@/features/figma-design/clone-result-link'
 import { CloneStageStore } from '@/features/figma-design/clone-stage-store'
@@ -73,6 +74,7 @@ function kick(id: string) {
         read.error ||
         !read.data ||
         !campaignIsActive(read.data.state) ||
+        read.data.available_at === 'infinity' ||
         Date.parse(read.data.available_at) > Date.now() ||
         (read.data.lease_until &&
           Date.parse(read.data.lease_until) > Date.now())
@@ -232,7 +234,12 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     phone,
     audiences,
     ready: !!row.draft,
-    ...(row.checkpoint.referenceEngine === 'v9_html'
+    ...(row.checkpoint.referenceEngine === 'client_claude'
+      ? { clientClaudeJobId: row.id }
+      : {}),
+    ...(['v9_html', 'client_claude'].includes(
+      String(row.checkpoint.referenceEngine)
+    )
       ? { mobileOnly: true }
       : {}),
     sectionLocations: row.draft ? campaignSectionLocations(row.draft.html) : [],
@@ -242,7 +249,10 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
         : [],
     sendAt: row.send_at,
     schedulingEnabled:
-      draftCreationEnabled() && row.checkpoint.referenceEngine !== 'v9_html',
+      draftCreationEnabled() &&
+      !['v9_html', 'client_claude'].includes(
+        String(row.checkpoint.referenceEngine)
+      ),
     canRetryGeneration: canRetryCampaignGeneration(row),
     canPullBack:
       row.state === 'scheduled' ||
@@ -359,7 +369,7 @@ export async function startReferenceCampaign(input: unknown) {
       throw new Error(
         'This design is hidden, removed or unavailable. Choose another email from Competitors.'
       )
-    const r = await campaignRpc(db)('begin_reference_campaign', {
+    const r = await campaignRpc(db)('begin_client_design_campaign', {
       t: context.tenantId,
       reference: value.reference,
       request: value.request
@@ -390,6 +400,7 @@ export async function getReferenceCampaign(id: unknown) {
     )
     if (
       campaignIsActive(row.state) &&
+      row.available_at !== 'infinity' &&
       (!row.lease_until || Date.parse(row.lease_until) < Date.now())
     )
       kick(row.id)
@@ -523,6 +534,10 @@ export async function scheduleReferenceCampaign(input: unknown) {
       context.userId,
       x.id
     )
+    if (row.checkpoint.referenceEngine === 'client_claude')
+      throw new Error(
+        'This Claude draft is available for review. Klaviyo delivery has not been enabled yet.'
+      )
     if (row.revision !== x.revision || row.state !== 'ready' || !row.edits)
       throw new Error('Save and review the latest design before scheduling.')
     const instant = sendInstant(row.edits, row.timezone)
@@ -565,6 +580,14 @@ export async function retryReferenceCampaign(input: unknown) {
       context.userId,
       x.id
     )
+    if (
+      clientDesignCutover() &&
+      row.checkpoint.referenceEngine !== 'client_claude' &&
+      !row.draft
+    )
+      throw new Error(
+        'Open Steal this design from the reference to create a Claude job.'
+      )
     if (
       !canRetryCampaignGeneration(row) ||
       (row.state === 'unknown' && x.confirmNewAttempt !== true)

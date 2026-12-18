@@ -1,3 +1,8 @@
+import {
+  clientDesignInstructions,
+  clientDesignPlaybookKey,
+  clientDesignPlaybookVersion
+} from '@/features/client-design/playbook'
 import 'server-only'
 import {
   v9MapAgent,
@@ -187,6 +192,17 @@ const from = (
 const d = (def: unknown) => def as AnyDef
 
 const entries: AgentEntry[] = [
+  {
+    key: clientDesignPlaybookKey,
+    label: 'Client Claude email design',
+    does: 'Gives the connected Claude account the reference design playbook.',
+    stage: 'Building an email',
+    codeVersion: clientDesignPlaybookVersion,
+    purpose: 'copy',
+    instructions: clientDesignInstructions,
+    locked: null,
+    tierFixed: true
+  },
   from(
     d(v9MapAgent),
     'Reference master map',

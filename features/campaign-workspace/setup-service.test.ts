@@ -137,7 +137,7 @@ describe('durable campaign setup service', () => {
       { own: true, sample: false }
     )
     expect(m.rpc).toHaveBeenCalledWith(
-      'submit_campaign_setup',
+      'submit_client_design_setup',
       expect.objectContaining({
         t: ctx.tenantId,
         actor: ctx.userId,

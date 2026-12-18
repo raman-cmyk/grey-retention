@@ -1,0 +1,115 @@
+import 'server-only'
+import { z } from 'zod'
+import { createServiceClient } from '@/lib/supabase/service'
+import { isConnectorHost } from './config'
+import { clientDesignTools } from './engine'
+import {
+  authenticateClaude,
+  connectorOrigin,
+  readConnectorBody,
+  resourceMetadataPath
+} from './oauth'
+
+const versions = ['2025-03-26', '2025-06-18', '2025-11-25', '2026-07-28']
+const rpc = z.strictObject({
+  jsonrpc: z.literal('2.0'),
+  id: z.union([z.string().max(160), z.number()]).optional(),
+  method: z.string().max(120),
+  params: z.record(z.string(), z.unknown()).optional()
+})
+const headers = { 'Cache-Control': 'no-store' }
+const respond = (id: string | number | null, result: unknown) =>
+  Response.json({ jsonrpc: '2.0', id, result }, { headers })
+const error = (id: string | number | null, code: number, message: string) =>
+  Response.json({ jsonrpc: '2.0', id, error: { code, message } }, { headers })
+
+export async function handleDesignMcp(request: Request) {
+  const origin = connectorOrigin()
+  const db = createServiceClient()
+  if (!origin || !db) return new Response(null, { status: 503, headers })
+  const requestOrigin = request.headers.get('origin')
+  if (
+    !isConnectorHost(request, origin) ||
+    (requestOrigin && requestOrigin !== origin)
+  )
+    return new Response(null, { status: 403, headers })
+  const actor = await authenticateClaude(
+    db,
+    request.headers.get('authorization')
+  )
+  if (!actor)
+    return new Response(null, {
+      status: 401,
+      headers: {
+        ...headers,
+        'WWW-Authenticate': `Bearer resource_metadata="${origin}${resourceMetadataPath}", scope="design:work"`
+      }
+    })
+  if (request.method !== 'POST')
+    return new Response(null, {
+      status: 405,
+      headers: { ...headers, Allow: 'POST' }
+    })
+  const version = request.headers.get('mcp-protocol-version')
+  if (version && !versions.includes(version))
+    return new Response(null, { status: 400, headers })
+  if (!request.headers.get('content-type')?.startsWith('application/json'))
+    return new Response(null, { status: 415, headers })
+  let data: unknown
+  try {
+    data = JSON.parse(await readConnectorBody(request, 260000))
+  } catch {
+    return error(null, -32700, 'Invalid or oversized JSON')
+  }
+  const parsed = rpc.safeParse(data)
+  if (!parsed.success) return error(null, -32600, 'Invalid request')
+  const { id, method, params } = parsed.data
+  if (id === undefined) return new Response(null, { status: 202, headers })
+  if (method === 'initialize')
+    return respond(id, {
+      protocolVersion: versions.includes(String(params?.protocolVersion))
+        ? params?.protocolVersion
+        : '2025-11-25',
+      capabilities: { tools: {} },
+      serverInfo: { name: 'GROS email design', version: '1.0.0' },
+      instructions:
+        'List pending designs, claim one, read its brief and playbook, register image URLs, and submit your design. Fix QA feedback at most twice. Use the delivery tool only after QA passes.'
+    })
+  if (method === 'ping') return respond(id, {})
+  const tools = clientDesignTools(db, actor, origin)
+  if (method === 'tools/list')
+    return respond(id, {
+      tools: Object.entries(tools).map(([name, tool]) => ({
+        name,
+        description: tool.description,
+        inputSchema: z.toJSONSchema(tool.input, { io: 'input' })
+      }))
+    })
+  if (method === 'tools/call') {
+    const name = params?.name
+    if (typeof name !== 'string' || !Object.hasOwn(tools, name))
+      return error(id, -32602, 'Unknown design tool')
+    try {
+      const result = await tools[name as keyof typeof tools].call(
+        params?.arguments ?? {}
+      )
+      const serialized = JSON.stringify(result)
+      return respond(id, {
+        content: [{ type: 'text', text: serialized }],
+        ...(serialized.length < 128000 ? { structuredContent: result } : {})
+      })
+    } catch (cause) {
+      const message =
+        cause instanceof z.ZodError
+          ? 'The tool arguments are incomplete or invalid.'
+          : cause instanceof Error
+            ? cause.message
+            : 'The design request failed.'
+      return respond(id, {
+        content: [{ type: 'text', text: message.slice(0, 760) }],
+        isError: true
+      })
+    }
+  }
+  return error(id, -32601, 'Method not implemented')
+}

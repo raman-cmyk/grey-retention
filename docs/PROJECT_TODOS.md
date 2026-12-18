@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE, strategy approved, first milestone in review). New reference-email designs run in the client's Claude account. GROS owns the queue, catalog and QA, and shows the submitted phone preview. The next live gate is the HeavenTallow Review pilot, beginning with the LEMME reference. Delivery, recurring monitoring, planner/sequence jobs and rollout follow their acceptance gates. See the build ledger.
+
 - 18 Dec 2026 (GROS-V9-SONNET, release and one live test approved). Keep v9 as the reference workflow. Use Sonnet for the build and review as well as preparation. The price-free test uses the same three individually approved photos and the existing design allowance.
 
 - 18 Dec 2026 (GROS-V9-RELIABILITY, release approved). Prevent recurring Steal this design retries and allowance failures. Validate the Claude finishing requests early, protect budget for completion, and serialize paid stages. Leave the saved test campaigns held during deployment.
