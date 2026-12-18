@@ -63,6 +63,14 @@ import {
 } from './product-source-previews'
 import { checkClientDesign } from './qa'
 import {
+  brandPhotoPage,
+  cutoutBrowseId,
+  openBrandPhoto,
+  photoSources,
+  readBrandPhotos
+} from './brand-photos'
+import { readCampaignContext } from './campaign-context'
+import {
   artworkTypes,
   finishArtworkUpload,
   reserveArtworkUpload
@@ -708,6 +716,12 @@ export function clientDesignTools(
             goal: originalCampaignBrief(setup?.goal),
             brief: originalCampaignBrief(setup?.brief),
             product_count: products.length,
+            campaign_context_tool: 'get_campaign_context',
+            brand_photo_tools: {
+              browse: 'list_brand_photos',
+              open: 'open_brand_photo',
+              product_photo_id_field: 'library_photo_id'
+            },
             copy_brief: {
               ...brandWritingContext(store),
               lead_product_id: products[0]!.id,
@@ -737,6 +751,11 @@ export function clientDesignTools(
                 variants: inventory.variants,
                 photo_options: photoOptions.map((photo) => ({
                   ...photo,
+                  library_photo_id:
+                    photo.kind === 'cutout' &&
+                    inventory.cutout?.url === photo.url
+                      ? cutoutBrowseId(p.id, photo.id)
+                      : photo.id,
                   variant_names: inventory.variants
                     .filter(
                       ({ id, title }) =>
@@ -767,6 +786,92 @@ export function clientDesignTools(
             }
           },
           750
+        )
+      }
+    ),
+    get_campaign_context: tool(
+      claimKey.extend({
+        offer_offset: z.number().int().min(0).max(2000).default(0)
+      }),
+      'Read proven products by 90-day sales, scheduled-send offers, historical offer results, winning campaign examples and saved brand angles. Call before writing copy.',
+      async ({ job_id, lease_token, offer_offset }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        checkLease(job, actor, lease_token)
+        const { products, store, offer, eligibleOffers, planningAt } =
+          await campaignAndBrand(db, actor, job)
+        return readCampaignContext(db, actor.tenant_id, {
+          selected: products.map(({ id }) => id),
+          available: store.products
+            .filter(({ featurable, image }) => featurable && image)
+            .map(({ id }) => id),
+          eligibleOffers,
+          selectedOffer: offer,
+          freeShipping: store.facts.freeShipping,
+          planningAt,
+          offerOffset: offer_offset
+        })
+      }
+    ),
+    list_brand_photos: tool(
+      claimKey.extend({
+        source: z.enum(photoSources).optional(),
+        kind: z.string().trim().min(1).max(40).optional(),
+        product_id: z.uuid().optional(),
+        offset: z.number().int().min(0).max(20000).default(0)
+      }),
+      'Browse the workspace’s labeled catalog photos, cutouts, lifestyle, customer and founder photos, brand kit and uploaded assets. Filter by type or product and follow next_offset for more.',
+      async ({ job_id, lease_token, source, kind, product_id, offset }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        checkLease(job, actor, lease_token)
+        const { store, productPhotos } = await campaignAndBrand(db, actor, job)
+        const { photos, unavailable_sources } = await readBrandPhotos(
+          db,
+          actor.tenant_id,
+          store,
+          productPhotos,
+          product_id
+        )
+        return {
+          ...brandPhotoPage(photos, { source, kind, offset }),
+          unavailable_sources
+        }
+      }
+    ),
+    open_brand_photo: tool(
+      claimKey.extend({
+        photo_id: z.string().regex(/^[a-f0-9]{64}$/),
+        use_in_email: z.boolean().default(false)
+      }),
+      'Open a photo from the library or get_job inline and get a signed reference URL. Set use_in_email for a verified photo to receive a hosted asset ID and email URL.',
+      async ({ job_id, lease_token, photo_id, use_in_email }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        checkLease(job, actor, lease_token)
+        const { store, productPhotos } = await campaignAndBrand(db, actor, job)
+        const selected = productPhotos.find(
+          ({ product_id, photos, cutout }) =>
+            photos.some(({ id }) => id === photo_id) ||
+            (!!cutout && cutoutBrowseId(product_id, cutout.id) === photo_id)
+        )
+        const library = await readBrandPhotos(
+          db,
+          actor.tenant_id,
+          store,
+          productPhotos,
+          selected?.product_id
+        )
+        const photo = library.photos.find((item) => item.photo_id === photo_id)
+        if (!photo)
+          throw new Error(
+            'This photo is unavailable. Refresh the job’s photo library and choose a photo ID from it.'
+          )
+        return openBrandPhoto(
+          db,
+          actor,
+          job,
+          origin,
+          productPhotos,
+          photo,
+          use_in_email
         )
       }
     ),

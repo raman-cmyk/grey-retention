@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE campaign evidence and photos). Give the existing Claude connector current approved offers, recorded product sales, campaign and angle evidence, and an openable brand photo library. Use sales to suggest products for new Steal drafts. Keep product imagery tied to its synced source. The owner starts the next design test.
+
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE product photos). The owner requested dependable labels for synced product photos. Show what is visible, preserve Shopify product and variant identity, and choose email-ready artwork using the saved visual label.
 
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE campaign autonomy). Treat the reference as a layout. Choose original brand copy, verify the offer and use the available products. Save a draft even when an asset needs review. The owner approved the release and will decide when to restart the saved job.

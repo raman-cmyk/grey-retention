@@ -17,7 +17,8 @@ export class DesignToolVisual {
 export async function designVisual(
   bytes: Uint8Array,
   brief: Record<string, unknown>,
-  maxWidth = 450
+  maxWidth = 450,
+  visualFormat: 'full_screenshot' | 'photo' = 'full_screenshot'
 ) {
   const source = sharp(bytes, { limitInputPixels: 24_000_000 })
   const { width, height, format } = await source.metadata()
@@ -51,7 +52,7 @@ export async function designVisual(
       visual: {
         width,
         height,
-        format: 'full_screenshot',
+        format: visualFormat,
         sha256: visualDigest(bytes)
       }
     },

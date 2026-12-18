@@ -20,7 +20,8 @@ const assetFetcher = createImageFetcher({
   accept: 'image/png,image/jpeg,image/webp,image/gif',
   protocols: ['https:'],
   ports: ['443'],
-  types: /^(?:image\/(?:png|jpeg|webp|gif)|application\/octet-stream)(?:;|$)/i,
+  types:
+    /^(?:image\/(?:png|jpeg|webp|gif|avif)|application\/octet-stream)(?:;|$)/i,
   reportHttpDetails: true
 })
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
@@ -40,11 +41,22 @@ export function assetDownloadError(
   return 'The image could not be reached or the host closed the download.'
 }
 
+export async function downloadClientImage(url: string) {
+  const image = await assetFetcher.fetch(url, {
+    maxBytes: maxAssetDownload,
+    timeoutMs: 20000
+  })
+  if (!image.ok) throw new Error(assetDownloadError(image))
+  return image.bytes
+}
+
 export async function normalizeClientImage(bytes: Uint8Array) {
   if (bytes.byteLength > maxAssetDownload)
     throw new Error('The image exceeded 20 MB.')
   const format = sniffImage(bytes)
-  if (!format || !imageTypes.includes(format.contentType))
+  const avif =
+    Buffer.from(bytes.subarray(4, 12)).toString('ascii') === 'ftypavif'
+  if ((!format || !imageTypes.includes(format.contentType)) && !avif)
     throw new Error('Unexpected image bytes. Use PNG, JPEG or WebP.')
   const source = sharp(bytes, { limitInputPixels: 32_000_000 })
   let hasAlpha: boolean | undefined
@@ -133,12 +145,7 @@ export async function saveClientAsset(
           throw new Error(
             'Use the original photo URL or reuse the registered asset ID.'
           )
-        const image = await assetFetcher.fetch(address, {
-          maxBytes: maxAssetDownload,
-          timeoutMs: 20000
-        })
-        if (!image.ok) throw new Error(assetDownloadError(image))
-        return image.bytes
+        return downloadClientImage(address)
       })()
   const { data, contentType } = await normalizeClientImage(bytes)
   const id = randomUUID()

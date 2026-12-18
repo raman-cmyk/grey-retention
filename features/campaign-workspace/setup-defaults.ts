@@ -1,7 +1,7 @@
 import type { SetupInput } from './setup-contract'
 
-type Product = { id: string; title: string }
-export function setupProducts(products: Product[]) {
+export type SetupProduct = { id: string; title: string; unitsSold90d?: number }
+export function setupProducts(products: SetupProduct[]) {
   const seen = new Set<string>()
   return products.filter((product) => {
     const title = product.title.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -21,7 +21,7 @@ export function defaultAudience(audiences: { id: string; label: string }[]) {
     )?.id ?? ''
   )
 }
-export function defaultProducts(products: Product[], subject: string) {
+export function defaultProducts(products: SetupProduct[], subject: string) {
   const words = subject.toLowerCase().match(/[a-z]{4,}/g) ?? []
   return setupProducts(products)
     .map((p, index) => ({
@@ -29,7 +29,12 @@ export function defaultProducts(products: Product[], subject: string) {
       index,
       score: words.filter((word) => p.title.toLowerCase().includes(word)).length
     }))
-    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .sort(
+      (a, b) =>
+        (b.unitsSold90d ?? 0) - (a.unitsSold90d ?? 0) ||
+        b.score - a.score ||
+        a.index - b.index
+    )
     .slice(0, 3)
     .map((p) => p.id)
 }
