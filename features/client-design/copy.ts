@@ -168,7 +168,8 @@ function copyBlocksInHtml(html: string) {
 
 export function verifyCampaignCopy(
   copy: CampaignCopy,
-  candidate: { subject: string; preview_text: string; html: string }
+  candidate: { subject: string; preview_text: string; html: string },
+  exactMarkers = false
 ): DesignIssue[] {
   if (
     comparable(copy.subject) !== comparable(candidate.subject) ||
@@ -182,6 +183,13 @@ export function verifyCampaignCopy(
       }
     ]
   const mapped = copyBlocksInHtml(candidate.html)
+  if (exactMarkers && mapped.size !== copy.blocks.length)
+    return [
+      {
+        check: 'copy',
+        message: 'The marked copy blocks differ from the saved review.'
+      }
+    ]
   const changed = copy.blocks.find(
     ({ id, text }) =>
       mapped.get(id)?.length !== 1 || mapped.get(id)?.[0] !== comparable(text)

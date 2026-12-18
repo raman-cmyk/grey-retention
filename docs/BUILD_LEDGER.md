@@ -6,7 +6,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Enable opt-in Gemini backgrounds for the Claude connector and verify workspace isolation.                                         |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Recover valid product photos and saved copy reviews in the Claude connector.                                                      |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -6940,3 +6940,11 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - The owner requested Gemini backgrounds for HeavenTallow and will start the Cocokind retry. The app can read a server-only workspace opt-in alongside its deployment allowlist. Both require the existing Gemini credential.
 - The connector directs Claude to the existing budgeted background tool when the workspace is enabled and the design needs new scenery. Product artwork still comes from catalog photos or a client tool with a synced source photo. The owner's connector settings show background availability.
 - Migration 20261218135918 adds the workspace opt-in. The rollout requires no Claude reauthorization or paid test.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Product photos and copy review recovery
+
+- Shopify served the requested gallery as AVIF even though the original URLs ended in PNG. The photo worker now requests a vision-compatible format and can transcode an AVIF response. The catalog handoff retains provenance from legacy gallery rows linked to the selected product and uses only that workspace’s photo checks.
+- Background generation stops before a provider call when a featured product has no synced source. A claim-free catalog image or a source-linked derivative still passes the existing product verification.
+- Copy QA recovers an omitted receipt from the same campaign when the subject, preview and marked text match a saved review. A supplied receipt is still validated directly, and recovered copy still goes through the campaign checks.
+
+- Product-linked artwork sections now receive individual QA, so a verified product photo in one section cannot satisfy the hero and repeated cards elsewhere. New claims get the updated playbook and QA flag.

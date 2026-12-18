@@ -42,6 +42,7 @@ import {
   pickReferenceProduct,
   verifyCampaignCopy
 } from './copy'
+import { copyFile, readCopyReceipt } from './copy-receipts'
 import { minorUnits } from '@/features/onboarding/catalog/clean'
 import {
   brandDesignIcons,
@@ -117,6 +118,7 @@ const preparePlaybook = async (db: ClientDesignDb) => {
     version: prompt.version,
     skill_pack: stealEmailDesignSkill.prompt_pack_sha256,
     copy_stage: 1,
+    product_placements: 1,
     whole_email_review: 1,
     reference_scale: 2
   }
@@ -301,8 +303,6 @@ async function campaignAndBrand(
   }
 }
 
-const copyFile = (id: string) => `claude-copy-${id}.json`
-
 export function clientDesignTools(
   db: ClientDesignDb,
   actor: DesignActor & { id: string },
@@ -384,52 +384,42 @@ export function clientDesignTools(
       omitPrices: setup?.omitPrices,
       assets: registered,
       socialLinks: socials.map(({ url }) => url),
+      requireProductPlacements: job.playbook?.product_placements === 1,
       requireBrandLogo: !!job.playbook?.skill_pack && logos.length > 0,
       brandLogoIds: registered
         .filter((asset) => logos.includes(asset.source_url))
         .map((asset) => asset.id)
     })
     issues.push(...uploadIssues)
+    let copyReviewId: string | null = null
     if (job.playbook?.copy_stage) {
-      if (!input.copy_review_id)
+      const receipt = await readCopyReceipt(
+        db.storage.from('reference-campaigns'),
+        `${actor.tenant_id}/${campaign.id}`,
+        input
+      )
+      if (!receipt)
         issues.push({
           check: 'copy',
           message:
-            'Run review_copy before laying out the email. Include its copy_review_id in the design.'
+            'No saved copy review matches this candidate. Run review_copy for the current subject, preview and marked copy blocks.'
         })
       else {
-        const path = `${actor.tenant_id}/${campaign.id}/${copyFile(input.copy_review_id)}`
-        const receipt = await db.storage
-          .from('reference-campaigns')
-          .download(path)
-        const json = receipt.data && (await receipt.data.text())
-        if (
-          receipt.error ||
-          !json ||
-          visualDigest(json) !== input.copy_review_id
+        copyReviewId = receipt.id
+        issues.push(
+          ...checkCampaignCopy(receipt.copy, {
+            store,
+            products,
+            offer,
+            sendAt,
+            referenceSubject,
+            omitPrices: setup?.omitPrices === true
+          }),
+          ...verifyCampaignCopy(receipt.copy, input)
         )
-          issues.push({
-            check: 'copy',
-            message:
-              'GROS could not verify this job’s copy review. Run review_copy with the current copy.'
-          })
-        else {
-          const saved = campaignCopy.parse(JSON.parse(json))
-          issues.push(
-            ...checkCampaignCopy(saved, {
-              store,
-              products,
-              offer,
-              sendAt,
-              referenceSubject,
-              omitPrices: setup?.omitPrices === true
-            })
-          )
-          issues.push(...verifyCampaignCopy(saved, input))
-        }
       }
     }
-    return { campaign, store, issues, links, registered }
+    return { campaign, store, issues, links, registered, copyReviewId }
   }
   const renderPreview = async (
     input: DesignSubmission,
@@ -734,6 +724,12 @@ export function clientDesignTools(
                   ...(inventory.cutout ? [inventory.cutout] : [])
                 ],
                 all_photos_have_claims: inventory.all_photos_have_claims,
+                ...(inventory.photos.length === 0 && !inventory.cutout
+                  ? {
+                      photo_issue:
+                        'GROS has no usable synced source for this product.'
+                    }
+                  : {}),
                 ...(setup?.omitPrices
                   ? {}
                   : { price: p.price, compare_at: p.compareAt ?? null })
@@ -838,6 +834,13 @@ export function clientDesignTools(
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
+        const { productPhotos } = await campaignAndBrand(db, actor, job)
+        if (
+          productPhotos.some(({ photos, cutout }) => !photos.length && !cutout)
+        )
+          throw new Error(
+            'Wait for a usable synced product photo before generating a background.'
+          )
         return generateClientBackground(db, actor, job, origin, input)
       }
     ),
@@ -877,7 +880,10 @@ export function clientDesignTools(
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
-        const { campaign, store, issues } = await assess(input, job)
+        const { campaign, store, issues, copyReviewId } = await assess(
+          input,
+          job
+        )
         const reference = await readReferenceVisual(
           db,
           campaign,
@@ -909,6 +915,7 @@ export function clientDesignTools(
         }
         const packet = issues.length ? designDiagnosticVisual : designVisual
         return packet(preview.bytes, {
+          copy_review_id: copyReviewId,
           qa: { passed: !issues.length, issues: issues.map(locateDesignIssue) }
         })
       }
