@@ -21,10 +21,11 @@ export const promptGuides: Record<string, PromptGuide> = {
     'When a connected Claude account claims a reference design job.',
     [
       'Tenant-scoped brief, selected products and approved claims',
+      'Saved brand voice, customer phrasing and owner-rated copy examples',
       'Mobile reference and authorized brand assets'
     ],
     'Email HTML, subject, preview text, registered assets and the versioned design skill review bound to the reference and rendered build.',
-    'The claim pins the GROS handoff to the uploaded Steal email design skill revision. GROS provides reference and candidate image tiles, and checks the skill file hashes and required visual review before saving the draft.',
+    'The claim pins the GROS handoff to the uploaded Steal email design skill revision. GROS checks the copy before layout, verifies that the reviewed copy appears in the design, and checks the skill file hashes and visual review before saving the draft.',
     'features/client-design/playbook.ts',
     'features/client-design/engine.ts'
   ),

@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE copy pass). The owner reported poor copy in a test design. New claims use saved voice guidance and customer phrasing, then review the written copy before laying it out. The owner starts the next live design test.
+
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE visual handoff). The owner supplied the installed `steal-email-design` skill and requested the live workflow use it. GROS now checks the matching skill file hashes and visual review evidence before accepting a new draft. Workspace approval for GROS-funded Gemini art and a fresh HeavenTallow design run are separate from the handoff repair.
 
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE, strategy approved, first milestone in review). New reference-email designs run in the client's Claude account. GROS owns the queue, catalog and QA, and shows the submitted phone preview. The next live gate is the HeavenTallow Review pilot, beginning with the LEMME reference. Delivery, recurring monitoring, planner/sequence jobs and rollout follow their acceptance gates. See the build ledger.
