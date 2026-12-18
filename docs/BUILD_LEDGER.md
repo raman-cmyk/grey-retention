@@ -6901,3 +6901,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - The live connector sign-in and HeavenTallow Review pilot are the next acceptance gates. Work after those gates covers full delivery QA, slicing, Klaviyo, unattended monitoring, and additional job types. No live generation, provider connection or delivery was performed during implementation.
 
 - The owner authorized production release on 18 December. Production applied the verified SQL as `20261218092027`. The checked-in filename matches the applied version, and the SQL hash matched byte for byte. Read-back confirmed five protected tables, a private asset bucket, and zero connected accounts or queued jobs at migration time.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Browser approval recovery
+
+- The owner reported an invalid request after clicking Allow Claude. The consent page now preserves the same-origin form Origin header and permits the registered Claude callback in its form policy. The consent POST still checks the exact origin, owner session and one-time form cookie before creating a grant.
+- The reproduction used Chromium and the production build with an isolated Supabase owner. The original policy returned the reported error. The corrected browser flow reached the intercepted Claude callback, exchanged the code and listed jobs behind the connector's authentication. All 7,949 application tests passed with 43 gated skips. No database migration is required for this correction.

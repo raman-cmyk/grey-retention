@@ -1,6 +1,10 @@
 import type { NextConfig } from 'next'
 import { realpathSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import {
+  clientDesignConsentHeaders,
+  clientDesignConsentPath
+} from './features/client-design/consent-policy'
 
 const isDevelopment = process.env.NODE_ENV === 'development'
 
@@ -233,6 +237,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/(.*)', headers: securityHeaders },
+      {
+        source: clientDesignConsentPath,
+        headers: Object.entries(clientDesignConsentHeaders).map(
+          ([key, value]) => ({
+            key,
+            value
+          })
+        )
+      },
       // Email downloads are untrusted markup: later rules win, so the
       // attachment keeps an opaque sandbox instead of the app policy.
       ...[
