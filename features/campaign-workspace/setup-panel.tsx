@@ -136,8 +136,10 @@ export function CampaignSetupPanel({
             ...(i.mode === 'steal'
               ? {
                   title:
-                    i.title === 'One message' ? subject.slice(0, 120) : i.title,
-                  brief: i.brief || referenceBrief(subject),
+                    i.title === 'One message'
+                      ? 'New reference design'
+                      : i.title,
+                  brief: i.brief || referenceBrief,
                   productIds: i.productIds.length
                     ? i.productIds
                     : defaultProducts(loaded.products, subject)

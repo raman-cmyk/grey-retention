@@ -26,6 +26,7 @@ const plainCopyText = (min: number, max: number) =>
 export const campaignCopy = z.strictObject({
   lead_product_id: z.uuid(),
   angle: plainCopyText(8, 220),
+  offer_code: z.string().trim().min(1).max(40).optional(),
   subject: plainCopyText(3, 60),
   preview_text: plainCopyText(12, 140),
   blocks: z
@@ -101,7 +102,8 @@ export const designCandidate = z.strictObject({
   notes: z.string().max(2000).default('')
 })
 export const designSubmission = designCandidate.extend({
-  skill_review: stealSkillReview.optional()
+  skill_review: stealSkillReview.optional(),
+  review_note: z.string().trim().min(1).max(760).optional()
 })
 export const addDesignAsset = z.strictObject({
   job_id: z.uuid(),

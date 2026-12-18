@@ -1,5 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 import { checkCopy, type DiscountCode } from '@/features/copy-qa/check'
+import { referenceBrief } from '@/features/campaign-workspace/setup-defaults'
 import { previewRepeat } from '@/features/email-build/preview-pair'
 import type { Store } from '@/features/email-build/ports'
 import type { CampaignCopy, DesignIssue } from './contracts'
@@ -45,6 +46,26 @@ export function brandWritingContext(store: Store) {
   }
 }
 
+/** Older setup forms inserted the reference subject as part of their default brief. */
+export function originalCampaignBrief(value?: string) {
+  if (!value || value.startsWith('Adapt this reference layout for our brand:'))
+    return referenceBrief
+  return value
+}
+
+export function campaignOffer(
+  selected: DiscountCode | null,
+  eligible: DiscountCode[],
+  code?: string
+) {
+  if (selected) return selected
+  if (!code) return null
+  return (
+    eligible.find((offer) => offer.code.toLowerCase() === code.toLowerCase()) ??
+    null
+  )
+}
+
 const filler =
   /\b(?:elevate your (?:daily )?routine|a little luxury|meet your new obsession|your new go[- ]to|give your skin the love it deserves|good for you and good for the planet|unlock the power of|a game changer|the ultimate must-have)\b/gi
 
@@ -72,6 +93,13 @@ export function checkCampaignCopy(
   const add = (message: string) => issues.push({ check: 'copy', message })
   if (!products.some((product) => product.id === copy.lead_product_id))
     add('Choose a lead product from this campaign’s catalog selection.')
+  if (
+    copy.offer_code &&
+    copy.offer_code.toLowerCase() !== offer?.code.toLowerCase()
+  )
+    add(
+      'Choose an active offer from the job or write the campaign without a code.'
+    )
   const subject = campaignSubjectKey(copy.subject)
   if (
     (referenceSubject && subject === campaignSubjectKey(referenceSubject)) ||
@@ -99,6 +127,31 @@ export function checkCampaignCopy(
     copy.preview_text,
     ...copy.blocks.map((block) => block.text)
   ]
+  const headline = [
+    copy.subject,
+    copy.preview_text,
+    copy.blocks.find(({ id }) => id === 'hero')?.text ?? ''
+  ]
+  const priceCaps = headline.flatMap((line) => [
+    ...line.matchAll(
+      /\b(?:under|below|less than)\s*([$€£])\s*(\d+(?:\.\d+)?)/gi
+    )
+  ])
+  if (
+    priceCaps.some(([, symbol, cap]) =>
+      products.some(({ price }) => {
+        const amount = price.match(/([$€£])\s*(\d[\d,]*(?:\.\d+)?)/)
+        return (
+          !amount ||
+          amount[1] !== symbol ||
+          Number(amount[2]!.replaceAll(',', '')) >= Number(cap)
+        )
+      })
+    )
+  )
+    add(
+      'Choose an original angle. The featured catalog includes products that do not fit the headline’s price ceiling.'
+    )
   const cliches = [
     ...new Set(
       words.flatMap((text) =>

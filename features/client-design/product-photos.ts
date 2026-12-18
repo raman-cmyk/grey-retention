@@ -8,6 +8,18 @@ import { untyped } from '@/features/popups/data'
 import type { Store } from '@/features/email-build/ports'
 import type { ClientDesignDb } from './store'
 
+export type ProductPhoto = {
+  url: string
+  shopify_image_id: string | null
+  shopify_product_id: string | null
+  shopify_variant_ids: string[]
+  id: string
+  kind: string
+  has_claims: boolean | null
+  promotional_words: string[]
+  blank: boolean
+}
+
 const gallerySchema = z.object({
   variants: z.array(z.object({ id: z.string(), title: z.string() })),
   photos: z.array(
@@ -26,6 +38,7 @@ type PhotoCheck = {
   source: string | null
   position: number | null
   status: string
+  error_code: string | null
   checked_by: string | null
   kind: string | null
   photo_type: string | null
@@ -52,7 +65,7 @@ export async function readClientProductPhotos(
     untyped(db)
       .from('brand_photo_checks')
       .select(
-        'url,product_id,source,position,status,checked_by,kind,photo_type,has_text,has_badges_or_arrows,has_watermark,is_uniform,promotional_words'
+        'url,product_id,source,position,status,error_code,checked_by,kind,photo_type,has_text,has_badges_or_arrows,has_watermark,is_uniform,promotional_words'
       )
       .eq('tenant_id', tenantId)
   const [galleries, checks, cutouts] = await Promise.all([
@@ -119,11 +132,15 @@ export async function readClientProductPhotos(
           shopify_product_id: null,
           shopify_variant_ids: [] as string[]
         }))
-    const sources = synced.filter(
-      ({ url }) => reachablePhotoUrl(url) && byUrl.get(url)?.status !== 'failed'
-    )
+    const sources = synced.filter(({ url }) => {
+      const check = byUrl.get(url)
+      return (
+        reachablePhotoUrl(url) &&
+        (check?.status !== 'failed' || check.error_code === 'unsupported_image')
+      )
+    })
     const unique = new Map(sources.map((p) => [p.url, p]))
-    const photos = [...unique.values()].map((source) => {
+    const photos: ProductPhoto[] = [...unique.values()].map((source) => {
       const check = byUrl.get(source.url)
       const reviewed = check?.status === 'done' && check.checked_by === 'model'
       const words = check?.promotional_words ?? []
@@ -172,8 +189,8 @@ export async function readClientProductPhotos(
     const cutout =
       cleanSource && parent && reachablePhotoUrl(cleanSource.image)
         ? {
+            ...parent,
             url: cleanSource.image,
-            id: parent.id,
             kind: 'cutout',
             has_claims: false,
             promotional_words: [] as string[],
@@ -195,6 +212,14 @@ export async function readClientProductPhotos(
 
 type Inventory = Awaited<ReturnType<typeof readClientProductPhotos>>
 
+type ProductAssetProvenance = {
+  productId: string
+  sourcePhotoId: string
+  fetchUrl?: string
+  sourceUrl?: string
+  recoverySource?: ProductPhoto
+}
+
 export function assetProductSource(
   inventory: Inventory,
   input: {
@@ -203,7 +228,7 @@ export function assetProductSource(
     source_photo_id?: string
     role: 'catalog' | 'lifestyle' | 'generated'
   }
-) {
+): ProductAssetProvenance | undefined {
   if (input.role === 'generated' && !input.product_id && !input.source_photo_id)
     return undefined
   const product = inventory.find(
@@ -214,7 +239,11 @@ export function assetProductSource(
     const source = product.photos.find(({ id }) => id === input.source_photo_id)
     if (!source)
       throw new Error('Choose a synced source photo for that exact product.')
-    return { productId: product.product_id, sourcePhotoId: source.id }
+    return {
+      productId: product.product_id,
+      sourcePhotoId: source.id,
+      ...(source.has_claims === null ? { recoverySource: source } : {})
+    }
   }
   const cutout = product.cutout
   if (

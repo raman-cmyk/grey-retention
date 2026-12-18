@@ -6,7 +6,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Recover valid product photos and saved copy reviews in the Claude connector.                                                      |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Build original campaigns from the reference layout and recover catalog sources without paid checks.                               |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -6948,3 +6948,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Copy QA recovers an omitted receipt from the same campaign when the subject, preview and marked text match a saved review. A supplied receipt is still validated directly, and recovered copy still goes through the campaign checks.
 
 - Product-linked artwork sections now receive individual QA, so a verified product photo in one section cannot satisfy the hero and repeated cards elsewhere. New claims get the updated playbook and QA flag.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Original campaign and draft handoff
+
+- Use the reference for layout and visual rhythm. The brief no longer inherits the competitor's headline or price promise. Claude works with the selected products, verifies any sale against the catalog and chooses only an active permitted code when it needs an offer.
+- Catalog photos stranded by the old format checker can be decoded and handed off as reference-only images. The job receives a signed preview from the exact synced product. An image with unknown or printed claims still requires a sourced derivative before it can be shown in the email.
+- Claude should finish and save a draft before returning a blocker. A review note saves the draft with approval disabled. A shorter assortment can produce a shorter email while retaining whole-email visual review.

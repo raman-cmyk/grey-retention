@@ -116,3 +116,13 @@ describe('whole-email review', () => {
     ).toEqual([])
   })
 })
+
+it('permits a shorter adaptation without relaxing the longer-layout check', () => {
+  const reference = { width: 375, height: 3600 }
+  expect(
+    checkEmailProportions(reference, { width: 375, height: 1600 }, true)
+  ).toEqual([])
+  expect(
+    checkEmailProportions(reference, { width: 375, height: 6000 }, true)
+  ).toHaveLength(1)
+})

@@ -6,7 +6,9 @@ import { copyFile, readCopyReceipt } from './copy-receipts'
 import { visualDigest } from './visual'
 import {
   brandWritingContext,
+  campaignOffer,
   checkCampaignCopy,
+  originalCampaignBrief,
   pickReferenceProduct,
   verifyCampaignCopy
 } from './copy'
@@ -168,4 +170,57 @@ it('recovers an omitted copy receipt only when the saved copy matches the design
       copy_review_id: '0'.repeat(64)
     })
   ).resolves.toBeNull()
+})
+
+it('replaces an old reference-subject brief while preserving an owner brief', () => {
+  const old =
+    "Adapt this reference layout for our brand: Gifts they'll love, all under $20.. Use our selected products, brand assets and new copy."
+  expect(originalCampaignBrief(old)).not.toContain('under $20')
+  expect(originalCampaignBrief(old)).toContain('original campaign')
+  expect(originalCampaignBrief('Feature the newest balm scent.')).toBe(
+    'Feature the newest balm scent.'
+  )
+})
+
+it('asks for fresh copy when the campaign headline understates catalog prices', async () => {
+  const ctx = await context()
+  ctx.omitPrices = false
+  ctx.products[0] = { ...ctx.products[0]!, price: '$24.99' }
+  const candidate = { ...copy, subject: 'Three gifts under $20' }
+  expect(checkCampaignCopy(candidate, ctx)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        message: expect.stringContaining('price ceiling')
+      })
+    ])
+  )
+  expect(
+    checkCampaignCopy({ ...candidate, subject: 'Three gifts under $30' }, ctx)
+  ).not.toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        message: expect.stringContaining('price ceiling')
+      })
+    ])
+  )
+})
+
+it('accepts an eligible code and rejects an invented one', async () => {
+  const eligible = { code: 'FAKEFIXTURE', percent: 10, expiresAt: null }
+  const ctx = await context()
+  ctx.omitPrices = false
+  expect(campaignOffer(null, [eligible], 'fakefixture')).toEqual(eligible)
+  const forged = { ...copy, offer_code: 'UNAPPROVED' }
+  expect(
+    checkCampaignCopy(forged, {
+      ...ctx,
+      offer: campaignOffer(null, [eligible], forged.offer_code)
+    })
+  ).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        message: expect.stringContaining('active offer')
+      })
+    ])
+  )
 })

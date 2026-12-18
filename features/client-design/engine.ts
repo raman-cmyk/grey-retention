@@ -37,13 +37,14 @@ import {
 } from './contracts'
 import {
   brandWritingContext,
+  campaignOffer,
   campaignSubjectKey,
   checkCampaignCopy,
+  originalCampaignBrief,
   pickReferenceProduct,
   verifyCampaignCopy
 } from './copy'
 import { copyFile, readCopyReceipt } from './copy-receipts'
-import { minorUnits } from '@/features/onboarding/catalog/clean'
 import {
   brandDesignIcons,
   designClaimEvidence,
@@ -56,6 +57,10 @@ import {
   hasVerifiedProductPhoto,
   readClientProductPhotos
 } from './product-photos'
+import {
+  productPhotoOptions,
+  recoverProductSource
+} from './product-source-previews'
 import { checkClientDesign } from './qa'
 import {
   artworkTypes,
@@ -119,6 +124,7 @@ const preparePlaybook = async (db: ClientDesignDb) => {
     skill_pack: stealEmailDesignSkill.prompt_pack_sha256,
     copy_stage: 1,
     product_placements: 1,
+    creative_adaptation: 1,
     whole_email_review: 1,
     reference_scale: 2
   }
@@ -225,55 +231,33 @@ async function campaignAndBrand(
   const featured = store.products.filter(
     (product) => product.featurable && product.image
   )
-  const picked = selected?.length
-    ? selected.flatMap(
-        (id) => featured.find((product) => product.id === id) ?? []
-      )
+  const availableSelection =
+    selected?.flatMap(
+      (id) => featured.find((product) => product.id === id) ?? []
+    ) ?? []
+  const products = availableSelection.length
+    ? availableSelection
     : pickReferenceProduct(featured, referenceSubject)
-  const prices = picked.length
-    ? await db
-        .from('products')
-        .select('id,compare_at_minor,price_minor,currency')
-        .eq('tenant_id', actor.tenant_id)
-        .in(
-          'id',
-          picked.map((product) => product.id)
-        )
-    : null
-  if (prices?.error)
-    throw new Error('The current catalog prices could not be checked.')
-  const products = picked.map((product) => {
-    const row = prices?.data?.find(({ id }) => id === product.id)
-    if (!row?.compare_at_minor || row.compare_at_minor <= row.price_minor)
-      return product
-    return {
-      ...product,
-      compareAt: new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency: row.currency
-      }).format(row.compare_at_minor / minorUnits(row.currency))
-    }
-  })
-  if (
-    !products.length ||
-    (selected?.length && products.length !== selected.length)
-  )
-    throw new Error('A selected product has no current catalog photo.')
+  if (!products.length)
+    throw new Error('No current catalog product is available for the draft.')
+
   const sendAt = job.send_at ?? new Date().toISOString()
+  const planningAt = new Date(
+    Math.max(Date.parse(sendAt), Date.now())
+  ).toISOString()
   const offers = await offersAt(
     new SupabaseOfferSource(db),
     actor.tenant_id,
-    sendAt
+    planningAt
+  )
+  const eligibleOffers = offers.codes.filter(
+    ({ percent }) => percent <= offers.maxDiscountPercent
   )
   const offer =
-    offers.codes.find(
+    eligibleOffers.find(
       (code) =>
-        code.code === setup?.offer?.code &&
-        code.percent === setup.offer.percent &&
-        code.percent <= offers.maxDiscountPercent
+        code.code === setup?.offer?.code && code.percent === setup.offer.percent
     ) ?? null
-  if (setup?.offer && !offer)
-    throw new Error('The selected offer is no longer available.')
   const [facts, productPhotos, socials] = await Promise.all([
     readDesignFacts(db, actor.tenant_id),
     readClientProductPhotos(db, actor.tenant_id, products),
@@ -295,7 +279,9 @@ async function campaignAndBrand(
     store: groundedStore,
     products,
     offer,
+    eligibleOffers,
     sendAt,
+    planningAt,
     referenceSubject,
     facts,
     productPhotos,
@@ -337,11 +323,24 @@ export function clientDesignTools(
       store,
       products,
       offer,
-      sendAt,
+      eligibleOffers,
+      planningAt,
       referenceSubject,
       productPhotos,
       socials
     } = await campaignAndBrand(db, actor, job)
+    const receipt = job.playbook?.copy_stage
+      ? await readCopyReceipt(
+          db.storage.from('reference-campaigns'),
+          `${actor.tenant_id}/${campaign.id}`,
+          input
+        )
+      : null
+    const usedOffer = campaignOffer(
+      offer,
+      eligibleOffers,
+      receipt?.copy.offer_code
+    )
     const assets = await designDb(db)
       .from('client_design_assets')
       .select('*')
@@ -379,8 +378,8 @@ export function clientDesignTools(
     const { issues, links } = checkClientDesign(input, {
       store,
       products,
-      offer,
-      sendAt,
+      offer: usedOffer,
+      sendAt: planningAt,
       omitPrices: setup?.omitPrices,
       assets: registered,
       socialLinks: socials.map(({ url }) => url),
@@ -391,13 +390,7 @@ export function clientDesignTools(
         .map((asset) => asset.id)
     })
     issues.push(...uploadIssues)
-    let copyReviewId: string | null = null
     if (job.playbook?.copy_stage) {
-      const receipt = await readCopyReceipt(
-        db.storage.from('reference-campaigns'),
-        `${actor.tenant_id}/${campaign.id}`,
-        input
-      )
       if (!receipt)
         issues.push({
           check: 'copy',
@@ -405,13 +398,12 @@ export function clientDesignTools(
             'No saved copy review matches this candidate. Run review_copy for the current subject, preview and marked copy blocks.'
         })
       else {
-        copyReviewId = receipt.id
         issues.push(
           ...checkCampaignCopy(receipt.copy, {
             store,
             products,
-            offer,
-            sendAt,
+            offer: usedOffer,
+            sendAt: planningAt,
             referenceSubject,
             omitPrices: setup?.omitPrices === true
           }),
@@ -419,7 +411,14 @@ export function clientDesignTools(
         )
       }
     }
-    return { campaign, store, issues, links, registered, copyReviewId }
+    return {
+      campaign,
+      store,
+      issues,
+      links,
+      registered,
+      copyReviewId: receipt?.id ?? null
+    }
   }
   const renderPreview = async (
     input: DesignSubmission,
@@ -594,6 +593,7 @@ export function clientDesignTools(
           store,
           products,
           offer,
+          eligibleOffers,
           sendAt,
           referenceSubject,
           facts,
@@ -649,9 +649,24 @@ export function clientDesignTools(
               }
             })
           ),
-          canGenerateClientBackground(db, actor.tenant_id)
+          canGenerateClientBackground(db, actor.tenant_id),
+          Promise.all(
+            productPhotos.map((inventory) =>
+              productPhotoOptions(
+                db,
+                `${actor.tenant_id}/${campaign.id}`,
+                inventory
+              )
+            )
+          )
         ])
-        const [visual, logos, hostedSocials, geminiBackgroundAvailable] = assets
+        const [
+          visual,
+          logos,
+          hostedSocials,
+          geminiBackgroundAvailable,
+          optionsByProduct
+        ] = assets
         const recordings = db.storage.from('reference-campaigns')
         const htmlPath = await storeCampaignFile(
           db,
@@ -690,8 +705,9 @@ export function clientDesignTools(
               whole_email_required: !!job.playbook?.whole_email_review,
               minimum_score: minimumEmailFidelity
             },
-            goal: setup?.goal ?? 'Adapt the selected reference',
-            brief: setup?.brief ?? '',
+            goal: originalCampaignBrief(setup?.goal),
+            brief: originalCampaignBrief(setup?.brief),
+            product_count: products.length,
             copy_brief: {
               ...brandWritingContext(store),
               lead_product_id: products[0]!.id,
@@ -699,6 +715,7 @@ export function clientDesignTools(
             },
             send_at: sendAt,
             offer,
+            eligible_offers: offer ? [offer] : eligibleOffers,
             omit_prices: setup?.omitPrices === true,
             brand: {
               ...store.brand,
@@ -710,24 +727,20 @@ export function clientDesignTools(
             facts,
             approved_claims: store.facts.approvedClaims,
             gros_gemini_background_available: geminiBackgroundAvailable,
-            products: products.map((p) => {
-              const inventory = productPhotos.find(
-                (item) => item.product_id === p.id
-              )!
+            products: products.map((p, index) => {
+              const inventory = productPhotos[index]!
+              const photoOptions = optionsByProduct[index]!
               return {
                 id: p.id,
                 title: p.title,
                 url: p.url,
                 variants: inventory.variants,
-                photo_options: [
-                  ...inventory.photos,
-                  ...(inventory.cutout ? [inventory.cutout] : [])
-                ],
+                photo_options: photoOptions,
                 all_photos_have_claims: inventory.all_photos_have_claims,
-                ...(inventory.photos.length === 0 && !inventory.cutout
+                ...(photoOptions.length === 0
                   ? {
                       photo_issue:
-                        'GROS has no usable synced source for this product.'
+                        'This product has no verified source photo. Continue with other usable imagery and save for review if needed.'
                     }
                   : {}),
                 ...(setup?.omitPrices
@@ -777,14 +790,15 @@ export function clientDesignTools(
           store,
           products,
           offer,
-          sendAt,
+          eligibleOffers,
+          planningAt,
           referenceSubject
         } = await campaignAndBrand(db, actor, job)
         const issues = checkCampaignCopy(copy, {
           store,
           products,
-          offer,
-          sendAt,
+          offer: campaignOffer(offer, eligibleOffers, copy.offer_code),
+          sendAt: planningAt,
           referenceSubject,
           omitPrices: setup?.omitPrices === true
         })
@@ -819,11 +833,28 @@ export function clientDesignTools(
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
-        const { productPhotos } = await campaignAndBrand(db, actor, job)
+        const { campaign, productPhotos } = await campaignAndBrand(
+          db,
+          actor,
+          job
+        )
         const provenance = assetProductSource(productPhotos, input)
+        if (
+          provenance?.recoverySource &&
+          !(await recoverProductSource(
+            db,
+            `${actor.tenant_id}/${campaign.id}`,
+            provenance.recoverySource
+          ))
+        )
+          throw new Error(
+            'GROS could not reopen the verified catalog source. Use another source from the job.'
+          )
         return saveClientAsset(db, actor, job, origin, {
           role: input.role,
-          ...provenance,
+          productId: provenance?.productId,
+          sourcePhotoId: provenance?.sourcePhotoId,
+          fetchUrl: provenance?.fetchUrl,
           url: provenance?.sourceUrl ?? input.image_url
         })
       }
@@ -834,12 +865,23 @@ export function clientDesignTools(
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
-        const { productPhotos } = await campaignAndBrand(db, actor, job)
-        if (
-          productPhotos.some(({ photos, cutout }) => !photos.length && !cutout)
+        const { campaign, productPhotos } = await campaignAndBrand(
+          db,
+          actor,
+          job
         )
+        const available = await Promise.all(
+          productPhotos.map((inventory) =>
+            productPhotoOptions(
+              db,
+              `${actor.tenant_id}/${campaign.id}`,
+              inventory
+            )
+          )
+        )
+        if (available.some((photos) => !photos.length))
           throw new Error(
-            'Wait for a usable synced product photo before generating a background.'
+            'Skip paid background artwork while a featured product has no verified source. Continue the draft with the material you have.'
           )
         return generateClientBackground(db, actor, job, origin, input)
       }
@@ -911,7 +953,13 @@ export function clientDesignTools(
           const { width, height } = await sharp(reference.bytes).metadata()
           if (!width || !height)
             throw new Error('The reference capture could not be measured.')
-          issues.push(...checkEmailProportions({ width, height }, preview))
+          issues.push(
+            ...checkEmailProportions(
+              { width, height },
+              preview,
+              job.playbook.creative_adaptation === 1
+            )
+          )
         }
         const packet = issues.length ? designDiagnosticVisual : designVisual
         return packet(preview.bytes, {
@@ -922,7 +970,7 @@ export function clientDesignTools(
     ),
     submit_design: tool(
       designSubmission,
-      'Submit HTML and sections. Returns deterministic QA feedback for this design version.',
+      'Save a completed design for approval. If a real blocker remains after building, pass review_note to save the best draft for review with approval disabled.',
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         const { lease_token: lease, ...design } = input
@@ -947,8 +995,16 @@ export function clientDesignTools(
           }
         }
         checkLease(job, actor, input.lease_token)
-        if (job.status === 'needs_you') {
+        if (job.status === 'needs_you' || input.review_note) {
           const checked = await assess(input, job).catch(() => null)
+          if (job.status !== 'needs_you')
+            await designRpc(db, 'client_design_problem', {
+              t: actor.tenant_id,
+              actor: actor.actor_id,
+              job: job.id,
+              p_lease: lease,
+              reason: input.review_note!
+            })
           return designRpc(db, 'client_design_submit', {
             t: actor.tenant_id,
             actor: actor.actor_id,
@@ -959,16 +1015,19 @@ export function clientDesignTools(
             p_design: design as Json,
             p_qa: {
               passed: false,
-              issues: checked?.issues.map(locateDesignIssue) ?? [
-                {
-                  check: 'draft',
-                  where: 'full_html',
-                  found: job.problem ?? 'An open problem',
-                  allowed: 'Resolve the reported problem before approval.',
-                  message:
-                    'The draft is saved while the reported problem is open.'
-                }
-              ]
+              issues: checked?.issues.length
+                ? checked.issues.map(locateDesignIssue)
+                : [
+                    {
+                      check: 'draft',
+                      where: 'full_html',
+                      found:
+                        input.review_note ?? job.problem ?? 'An open problem',
+                      allowed: 'Resolve the reported problem before approval.',
+                      message:
+                        'The draft is saved while the reported problem is open.'
+                    }
+                  ]
             },
             p_draft: {
               subject: input.subject,
@@ -1014,7 +1073,8 @@ export function clientDesignTools(
                 {
                   width: size.width,
                   height: size.height
-                }
+                },
+                job.playbook.creative_adaptation === 1
               )
             )
           }
@@ -1088,7 +1148,7 @@ export function clientDesignTools(
     ),
     report_problem: tool(
       claimKey.extend({ reason: z.string().trim().min(1).max(760) }),
-      'Save an actionable problem on the claimed job.',
+      'Hold a draft for review after building the best available design. Keep the lease and call submit_design to save the draft.',
       async ({ job_id, lease_token, reason }) => {
         await designRpc(db, 'client_design_problem', {
           t: actor.tenant_id,
