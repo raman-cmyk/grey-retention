@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { editorialBriefSchema } from '@/features/client-design/editorial-contract'
 import { localDateTime, resolveLocalTime } from '@/lib/local-time'
 
 export const sectionKinds = [
@@ -124,7 +125,8 @@ export const referenceCampaignSchema = z.object({
       subject: z.string(),
       preview: z.string(),
       html: z.string(),
-      links: z.array(z.string())
+      links: z.array(z.string()),
+      editorial_brief: editorialBriefSchema.nullable().catch(null).optional()
     })
     .nullable(),
   edits: campaignEditSchema.nullable(),

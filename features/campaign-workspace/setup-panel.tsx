@@ -29,12 +29,13 @@ import {
   defaultAudience,
   defaultProducts,
   referenceBrief,
-  setupProducts
+  setupProducts,
+  type SetupProduct
 } from './setup-defaults'
 
 type Options = {
   timezone: string
-  products: { id: string; title: string }[]
+  products: SetupProduct[]
   audiences: { id: string; label: string }[]
   offers: { code: string; percent: number }[]
 }

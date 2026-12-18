@@ -234,6 +234,9 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     phone,
     audiences,
     ready: !!row.draft,
+    ...(row.draft?.editorial_brief
+      ? { editorialBrief: row.draft.editorial_brief }
+      : {}),
     ...(row.checkpoint.referenceEngine === 'client_claude'
       ? { clientClaudeJobId: row.id }
       : {}),
