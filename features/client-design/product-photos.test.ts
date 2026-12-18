@@ -165,3 +165,73 @@ it('uses checked legacy gallery photos linked to the exact product when the mani
     })
   ).toMatchObject({ productId: 'balm' })
 })
+
+it('uses an inspected product photo after a legacy format failure and preserves artwork restrictions', async () => {
+  const url = 'https://cdn.shopify.com/store/packshot.png'
+  const record = {
+    url,
+    product_id: 'balm',
+    source: 'gallery',
+    status: 'failed',
+    error_code: 'unsupported_image',
+    catalog_label: {
+      version: 1,
+      origin: 'review',
+      recordedAt: '2099-01-01T01:00:00Z',
+      kind: 'packshot',
+      view: 'front',
+      packaging: 'clear',
+      description: 'Balm jar shows the front label.',
+      packagingText: ['Unscented'],
+      otherProducts: false,
+      promotionalWords: [] as string[],
+      hasBadgesOrArrows: false,
+      hasWatermark: false,
+      blank: false
+    }
+  }
+  const db = {
+    from: (table: string) => ({
+      select: () => ({
+        eq: () => ({
+          in:
+            table === 'product_galleries'
+              ? async () => ({ data: [], error: null })
+              : () => ({
+                  order: () => ({
+                    order: () => ({
+                      limit: async () => ({ data: [record], error: null })
+                    })
+                  })
+                })
+        })
+      })
+    })
+  } as unknown as Parameters<typeof readClientProductPhotos>[0]
+  const product = { id: 'balm', image: url } as Parameters<
+    typeof readClientProductPhotos
+  >[2][number]
+  const input = { role: 'catalog' as const, product_id: 'balm', image_url: url }
+
+  const clean = await readClientProductPhotos(db, 'tenant', [product])
+  expect(clean[0]?.photos[0]?.visual_label?.packagingText).toEqual([
+    'Unscented'
+  ])
+  expect(assetProductSource(clean, input)).toMatchObject({ productId: 'balm' })
+
+  record.catalog_label.promotionalWords = ['Free gift']
+  const withOverlay = await readClientProductPhotos(db, 'tenant', [product])
+  expect(() => assetProductSource(withOverlay, input)).toThrow('without claims')
+  expect(
+    assetProductSource(withOverlay, {
+      role: 'generated',
+      product_id: 'balm',
+      image_url: 'https://assets.example/derived.png',
+      source_photo_id: withOverlay[0]!.photos[0]!.id
+    })
+  ).toMatchObject({ productId: 'balm' })
+
+  record.catalog_label.packaging = 'absent'
+  const texture = await readClientProductPhotos(db, 'tenant', [product])
+  expect(texture[0]?.photos).toEqual([])
+})

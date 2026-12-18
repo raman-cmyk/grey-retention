@@ -25,6 +25,15 @@ select ok(has_column_privilege('authenticated','public.brand_photo_checks','crop
 select ok(not bool_or(has_table_privilege(r,'public.product_galleries',p)),'nobody writes gallery reads directly')
   from unnest(array['anon','authenticated','service_role']) r, unnest(array['insert','update','delete','truncate']) p;
 
+create function pg_temp.visual_label() returns jsonb language sql as $$
+  select '{"visualLabel":{"view":"front","packaging":"clear","packagingText":["Fixture Balm"],"otherProducts":false},"promotionalWords":[]}'::jsonb
+$$;
+
+select ok(has_column_privilege('authenticated','public.brand_photo_checks','catalog_label','select')
+  and not has_column_privilege('authenticated','public.brand_photo_checks','catalog_label','update')
+  and not has_column_privilege('anon','public.brand_photo_checks','catalog_label','select'),
+  'members can read catalog labels through the tenant policy');
+
 -- Gallery photos are queued with their product, once per product.
 update public.products set image_url='https://cedar-lane.example/photos/shirt.jpg' where id='00000000-0000-4000-8000-000000000301';
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -43,9 +52,13 @@ select is((select photos from public.product_galleries where product_id='0000000
 select set_config('test.lease',(select lease_token::text from public.claim_photo_checks(1)),true);
 select set_config('test.url',(select url from public.brand_photo_checks where lease_token=current_setting('test.lease')::uuid),true);
 select lives_ok($$select public.finish_photo_check('00000000-0000-4000-8000-000000000101',current_setting('test.url'),
-  current_setting('test.lease')::uuid,pg_temp.look(pg_temp.details()))$$,'a look with details is stored');
+  current_setting('test.lease')::uuid,pg_temp.look(pg_temp.details() || pg_temp.visual_label()))$$,'a look with details is stored');
 select is((select kind || ':' || crop_safe || ':' || width || ':' || (detail_at is not null) from public.brand_photo_checks
   where url=current_setting('test.url')),'packshot:true:800:true','with its details');
+select is((select (catalog_label->>'origin') || ':' || (catalog_label->>'view') || ':' ||
+    (catalog_label #>> '{packagingText,0}') from public.brand_photo_checks
+    where url=current_setting('test.url')), 'model:front:Fixture Balm',
+  'the ordinary worker records a catalog label with its check');
 
 -- An older look (popup answers only) waits for its second look, still usable.
 select set_config('test.lease',(select lease_token::text from public.claim_photo_checks(1)),true);
@@ -68,9 +81,11 @@ select throws_ok($$select public.finish_photo_detail('00000000-0000-4000-8000-00
 select throws_ok($$select public.finish_photo_detail('00000000-0000-4000-8000-000000000101',current_setting('test.url'),
   gen_random_uuid(),pg_temp.look(pg_temp.details()))$$,'PT409',null,'under its own lease');
 select lives_ok($$select public.finish_photo_detail('00000000-0000-4000-8000-000000000101',current_setting('test.url'),
-  current_setting('test.dlease')::uuid,pg_temp.look(pg_temp.details()))$$,'the second look is stored');
+  current_setting('test.dlease')::uuid,pg_temp.look(pg_temp.details() || pg_temp.visual_label()))$$,'the second look is stored');
 select is((select status || ':' || kind || ':' || (detail_at is not null) || ':' || (detail_lease is null)
   from public.brand_photo_checks where url=current_setting('test.url')),'done:packshot:true:true','the photo now has its details');
+select is((select catalog_label->>'packaging' from public.brand_photo_checks
+    where url=current_setting('test.url')), 'clear', 'the detail worker also records the label');
 select is((select count(*)::int from public.claim_photo_details(5)),0,'and is not looked at again');
 
 -- Lease and limit checks.
@@ -93,6 +108,22 @@ select set_config('request.jwt.claims','{}',true);
 select throws_ok($$select * from public.claim_photo_details(1)$$,'42501',null,'only the worker claims second looks');
 select throws_ok($$select public.queue_gallery_photo_checks('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000301','[]')$$,
   '42501',null,'and queues galleries');
+
+-- A visually reviewed label is kept when a machine check is repeated.
+reset role;
+update public.brand_photo_checks
+  set catalog_label = catalog_label || '{"origin":"review","view":"angled"}', status = 'pending'
+  where url=current_setting('test.url');
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+set local role service_role;
+select set_config('test.lease',(select lease_token::text from public.claim_named_photo_checks(
+  '00000000-0000-4000-8000-000000000101',array[current_setting('test.url')])),true);
+select lives_ok($$select public.finish_photo_check('00000000-0000-4000-8000-000000000101',current_setting('test.url'),
+  current_setting('test.lease')::uuid,pg_temp.look(pg_temp.details() || pg_temp.visual_label()))$$,
+  'a fresh machine check can finish on a manually labeled photo');
+select is((select (catalog_label->>'origin') || ':' || (catalog_label->>'view')
+  from public.brand_photo_checks where url=current_setting('test.url')),
+  'review:angled', 'a machine refresh preserves the reviewed catalog label');
 
 -- Members read their own details only.
 reset role;

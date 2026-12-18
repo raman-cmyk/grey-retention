@@ -243,6 +243,23 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     url: p.url,
     alt: p.alt
   })
+  const productPhotos = new Map(
+    library
+      .filter(({ kind }) => kind === 'product')
+      .map((photo) => [photo.url, image(photo)])
+  )
+  const productTitles = new Map(catalog.map(({ id, title }) => [id, title]))
+  for (const tag of tags ?? []) {
+    const title = tag.product_id ? productTitles.get(tag.product_id) : undefined
+    if (!title || (tag.source !== 'catalog' && tag.source !== 'gallery'))
+      continue
+    productPhotos.set(tag.url, {
+      url: tag.url,
+      alt: title,
+      photoLabel: tag.catalog_label,
+      photoCheckFailed: tag.state === 'failed'
+    })
+  }
   const rules = {
     catalogLive: live,
     synthetic: base.profile?.synthetic === true
@@ -287,7 +304,7 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     })),
     images: {
       own,
-      product: library.filter((p) => p.kind === 'product').map(image),
+      product: [...productPhotos.values()],
       lifestyle: library.filter((p) => p.kind === 'lifestyle').map(image),
       customer
     },

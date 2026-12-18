@@ -735,7 +735,16 @@ export function clientDesignTools(
                 title: p.title,
                 url: p.url,
                 variants: inventory.variants,
-                photo_options: photoOptions,
+                photo_options: photoOptions.map((photo) => ({
+                  ...photo,
+                  variant_names: inventory.variants
+                    .filter(
+                      ({ id, title }) =>
+                        photo.shopify_variant_ids.includes(id) &&
+                        title !== 'Default Title'
+                    )
+                    .map(({ title }) => title)
+                })),
                 all_photos_have_claims: inventory.all_photos_have_claims,
                 ...(photoOptions.length === 0
                   ? {

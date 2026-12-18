@@ -4,6 +4,7 @@ import type { Database } from '@/lib/supabase/database.types'
 import { untyped } from '@/features/popups/data'
 import { samplesAllowed } from '@/features/popups/photo-check'
 import { photoKey } from '@/features/onboarding/site/photos'
+import { catalogPhotoLabel } from './labels'
 import {
   photoKinds,
   type PhotoKind,
@@ -37,6 +38,7 @@ export type CheckRow = {
   product_id: string | null
   source: string | null
   position: number | null
+  catalog_label?: unknown
 }
 
 /** The popup check's type as the designer's kind, for older checks. */
@@ -68,8 +70,10 @@ export function checkToTag(
   samples: boolean = samplesAllowed()
 ): PhotoTagRow {
   const attempts = Number(row.attempts ?? 0)
+  const label = catalogPhotoLabel(row.catalog_label)
   const usable =
-    row.status === 'done' && (row.checked_by === 'model' || samples)
+    !!label ||
+    (row.status === 'done' && (row.checked_by === 'model' || samples))
   const state: PhotoTagRow['state'] = usable
     ? 'tagged'
     : row.status === 'failed' && attempts >= 4
@@ -77,8 +81,14 @@ export function checkToTag(
       : row.status === 'checking'
         ? 'tagging'
         : 'queued'
-  const words =
-    !!row.has_text || !!row.has_badges_or_arrows || !!row.has_watermark
+  const words = label
+    ? !!(
+        label.packagingText.length ||
+        label.promotionalWords.length ||
+        label.hasBadgesOrArrows ||
+        label.hasWatermark
+      )
+    : !!row.has_text || !!row.has_badges_or_arrows || !!row.has_watermark
   const text: TextAmount = !words
     ? 'none'
     : Number(row.text_coverage ?? 0) >= 0.1
@@ -106,7 +116,7 @@ export function checkToTag(
           : 'site',
     position: row.position ?? 0,
     state,
-    kind: tagged ? kind : null,
+    kind: tagged ? (label?.kind ?? kind) : null,
     text_amount: tagged ? text : null,
     people: tagged ? row.people : null,
     plain_background: tagged ? row.plain_background : null,
@@ -114,12 +124,13 @@ export function checkToTag(
     crop_safe: tagged ? row.crop_safe : null,
     width: row.width,
     height: row.height,
-    about: row.about
+    about: label?.description ?? row.about,
+    ...(label ? { catalog_label: label } : {})
   }
 }
 
 const columns =
-  'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,kind,people,plain_background,crop_safe,width,height,about,product_id,source,position'
+  'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,kind,people,plain_background,crop_safe,width,height,about,product_id,source,position,catalog_label'
 
 /**
  * A workspace's photo tags. Called with the member's own client (row
