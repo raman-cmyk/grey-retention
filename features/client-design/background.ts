@@ -2,7 +2,6 @@ import 'server-only'
 import sharp from 'sharp'
 import { z } from 'zod'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
-import { generateV9Image } from '@/features/email-replica/v9/nano-banana'
 import { saveClientAsset } from './assets'
 import { stealEmailDesignSkill } from './skill-review'
 import type { ClientDesignDb, DesignActor, DesignJob } from './store'
@@ -53,6 +52,8 @@ export async function generateClientBackground(
     url: `${origin}/api/client-design/generated-background/${job.id}`,
     role: 'generated',
     read: async () => {
+      const { generateV9Image } =
+        await import('@/features/email-replica/v9/nano-banana')
       const result = await generateV9Image(
         {
           tenant: actor.tenant_id,
@@ -84,7 +85,17 @@ export async function generateClientBackground(
           },
           owned: new Map()
         },
-        { ledger: new SupabaseBudgetLedger(db) }
+        {
+          ledger: new SupabaseBudgetLedger(db),
+          fetch: (url, options) =>
+            fetch(url, {
+              ...options,
+              signal: AbortSignal.any([
+                AbortSignal.timeout(95_000),
+                ...(options?.signal ? [options.signal] : [])
+              ])
+            })
+        }
       )
       return sharp(Buffer.from(result.image.base64, 'base64'), {
         limitInputPixels: 32_000_000
