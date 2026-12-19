@@ -133,6 +133,7 @@ export function Conversation({
     title: string
     context?: string
     compact?: boolean
+    introStartsConversation?: boolean
   }
   intro?: ReactNode
 }) {
@@ -201,6 +202,7 @@ export function Conversation({
   }, [])
   const chat = view.open
   const hasMessages = !!chat?.messages.length || !!chat?.paged || !!optimistic
+  const introIsStarting = Boolean(intro && embedded?.introStartsConversation)
   async function upload(file: QueuedChatFile) {
     setFiles((prior) =>
       prior.map((f) =>
@@ -418,7 +420,7 @@ export function Conversation({
 
   return (
     <div
-      className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${embedded?.compact ? 'campaign-conversation' : home ? 'min-h-[430px]' : embedded ? 'min-h-[520px]' : 'min-h-[calc(100dvh-155px)]'}`}
+      className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${embedded?.compact ? 'campaign-conversation' : home ? 'min-h-[430px]' : introIsStarting && !hasMessages ? '' : embedded ? 'min-h-[520px]' : 'min-h-[calc(100dvh-155px)]'}`}
     >
       <Modal
         open={pendingBrief !== null}
@@ -563,7 +565,14 @@ export function Conversation({
           </div>
         ) : null}
         {intro ? (
-          <div className="mx-auto w-full max-w-[840px] px-6 py-5 sm:px-10">
+          <div
+            hidden={introIsStarting && hasMessages}
+            className={
+              introIsStarting
+                ? 'w-full'
+                : 'mx-auto w-full max-w-[840px] px-6 py-5 sm:px-10'
+            }
+          >
             <CampaignReplyContext.Provider
               value={(text) => {
                 void send(text)
@@ -589,7 +598,7 @@ export function Conversation({
           </div>
         ) : (
           <>
-            {!hasMessages ? (
+            {!hasMessages && introIsStarting ? null : !hasMessages ? (
               <div
                 className={
                   embedded?.compact

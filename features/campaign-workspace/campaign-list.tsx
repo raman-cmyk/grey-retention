@@ -197,7 +197,13 @@ const percent = new Intl.NumberFormat('en', {
   maximumFractionDigits: 1
 })
 
-export function SentCampaignDetails({ card }: { card: CampaignCard }) {
+export function SentCampaignDetails({
+  card,
+  linkToFullResults = true
+}: {
+  card: CampaignCard
+  linkToFullResults?: boolean
+}) {
   const result = card.results
   const currency =
     result?.currency && /^[A-Z]{3}$/.test(result.currency)
@@ -256,7 +262,7 @@ export function SentCampaignDetails({ card }: { card: CampaignCard }) {
           </time>
         </p>
       ) : null}
-      {providerId ? (
+      {providerId && linkToFullResults ? (
         <Link
           className="campaign-text-button"
           href={`/results/campaigns/${encodeURIComponent(providerId)}` as Route}

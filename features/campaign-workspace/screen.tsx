@@ -24,7 +24,8 @@ import { Conversation } from '@/features/gros/conversation'
 import { ProposalsCard } from '@/features/gros/screen'
 import type { AskView } from '@/features/gros/read-model'
 import { CampaignPreview } from './preview'
-import { MonthPlanIntro } from './month-plan-intro'
+import { MonthPlanIntro, MonthPlanSteps } from './month-plan-intro'
+import { readAnswer } from '@/features/gros/answer'
 import { campaignIcon, CampaignPlanReviewContext } from './chat-ui'
 import {
   adjacentMonth,
@@ -59,6 +60,11 @@ const titles: Record<Mode, string> = {
   single: 'Send an email',
   month: 'Plan my month'
 }
+const monthPlanTitle = new Intl.DateTimeFormat('en-US', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC'
+})
 const newOptions = [
   {
     kind: 'month',
@@ -368,6 +374,12 @@ export function CampaignScreen({
   const upcomingHolidays = holidays
     .filter((h) => h.date >= data.today)
     .map((h) => `${h.date}: ${h.name}`)
+  const monthChat =
+    opening?.mode === 'month' && chat?.kind === 'ready' ? chat.open : null
+  const hasMonthPlan = monthChat?.messages.some(
+    (message) =>
+      message.fromGros && readAnswer(message.body)?.campaignUi?.type === 'plan'
+  )
   const sequence =
     opening?.mode === 'sequence' ? (
       <SequencePlanner
@@ -454,12 +466,15 @@ export function CampaignScreen({
                       <Link
                         href="/settings/claude"
                         className="campaign-claude-activity"
+                        title={claudeActivity.label}
                       >
                         <span
                           data-fresh={claudeActivity.fresh}
                           aria-hidden="true"
                         />
-                        {claudeActivity.label}
+                        <span className="campaign-claude-label">
+                          {claudeActivity.label}
+                        </span>
                       </Link>
                     ) : null}
                     <button
@@ -683,6 +698,11 @@ export function CampaignScreen({
           {data.owner ? (
             <SavedCampaignSetups key={setupKey} onResume={resumeCampaign} />
           ) : null}
+          <div>
+            <Link href="/plan/strategy" className="campaign-text-button">
+              Existing strategy <ArrowRight size={16} />
+            </Link>
+          </div>
         </div>
         <dialog
           ref={newDialog}
@@ -788,7 +808,7 @@ export function CampaignScreen({
         ) : null}
         <dialog
           ref={dialog}
-          className={`campaign-dialog ${pickReference || isSteal ? 'campaign-library-dialog' : opening?.mode === 'sequence' && !direct ? 'campaign-sequence-dialog' : 'campaign-single-dialog'}`}
+          className={`campaign-dialog ${pickReference || isSteal ? 'campaign-library-dialog' : opening?.mode === 'sequence' && !direct ? 'campaign-sequence-dialog' : opening?.mode === 'month' ? 'campaign-month-dialog' : 'campaign-single-dialog'}`}
           aria-labelledby="campaign-dialog-title"
           onCancel={(e) => {
             e.preventDefault()
@@ -823,7 +843,12 @@ export function CampaignScreen({
                       ? 'Steal an email'
                       : isSteal && direct
                         ? 'Steal this email'
-                        : titles[opening.mode]}
+                        : opening.mode === 'month'
+                          ? 'Plan ' +
+                            monthPlanTitle.format(
+                              new Date(opening.date + 'T12:00:00Z')
+                            )
+                          : titles[opening.mode]}
                   </h2>
                   <button
                     type="button"
@@ -835,6 +860,11 @@ export function CampaignScreen({
                   </button>
                 </header>
               )}
+              {opening.mode === 'month' ? (
+                <MonthPlanSteps
+                  current={hasMonthPlan ? 3 : monthChat ? 2 : 1}
+                />
+              ) : null}
               {data.owner &&
               chat?.kind === 'unread' &&
               opening.mode === 'single' &&
@@ -987,6 +1017,7 @@ export function CampaignScreen({
                       base: modalBase,
                       context: openingContext(opening),
                       compact: opening.mode === 'single' && !opening.reference,
+                      introStartsConversation: opening.mode === 'month',
                       title:
                         opening.mode === 'month'
                           ? 'What should the plan include?'
@@ -996,7 +1027,13 @@ export function CampaignScreen({
                     }}
                     intro={
                       !chat.open && opening.mode === 'month' ? (
-                        <MonthPlanIntro month={opening.date.slice(0, 7)} />
+                        <MonthPlanIntro
+                          month={opening.date.slice(0, 7)}
+                          today={data.today}
+                          holidays={data.holidays?.dates ?? []}
+                          cards={data.cards}
+                          owner={data.owner}
+                        />
                       ) : !chat.open && sequence ? (
                         sequence
                       ) : !chat.open && opening.reference ? (
