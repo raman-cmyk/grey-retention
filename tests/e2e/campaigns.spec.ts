@@ -124,7 +124,7 @@ test('Campaigns keeps calendar context through reload, month planning and brand 
   ).toBeVisible()
   await page.getByRole('button', { name: 'Plan February', exact: true }).click()
   const monthly = page.getByRole('dialog', {
-    name: 'Plan my month',
+    name: 'Plan February 2027',
     exact: true
   })
   await expect(
@@ -134,7 +134,7 @@ test('Campaigns keeps calendar context through reload, month planning and brand 
   await expect(
     monthly.getByRole('button', { name: '2', exact: true })
   ).toHaveAttribute('aria-pressed', 'true')
-  await monthly.getByLabel('Offers to promote').fill('Free shipping')
+  await monthly.getByLabel('Add an offer').fill('Free shipping')
   await monthly
     .getByRole('button', { name: 'Plan my month', exact: true })
     .click()

@@ -1725,34 +1725,200 @@
 .campaign-plan-link {
   cursor: pointer;
 }
-.campaign-month-setup {
-  display: grid;
+.campaign-page .campaign-month-dialog {
   gap: 16px;
+}
+.campaign-month-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--stone);
+  font-size: 14px;
+  list-style: none;
+}
+.campaign-month-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.campaign-month-steps li + li {
+  flex: 1;
+}
+.campaign-month-steps li + li::before {
+  flex: 1;
+  min-width: 8px;
+  border-top: 2px dashed #c9cdc6;
+  content: '';
+}
+.campaign-month-steps li > span {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px #c9cdc6;
+  font-size: 12px;
+  font-weight: 600;
+}
+.campaign-month-steps :is([aria-current='step'], [data-complete]) {
+  color: var(--ink);
+  font-weight: 600;
+}
+.campaign-month-steps :is([aria-current='step'], [data-complete]) > span {
+  background: var(--forest);
+  color: var(--white);
+  box-shadow: none;
+}
+.campaign-month-setup {
   font-size: 16px;
 }
-.campaign-month-setup > header > h3 {
-  margin: 0;
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-.campaign-month-setup > header > p {
+.campaign-month-description {
+  margin: 0 0 14px;
+  padding-inline: 4px;
   color: var(--stone);
 }
-.campaign-month-setup > label,
-.campaign-month-setup > fieldset {
+.campaign-month-setup > :is(fieldset, .campaign-month-row) {
   display: grid;
-  gap: 8px;
+  grid-template-columns: 170px minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  min-width: 0;
+  padding: 16px 4px;
+  border: 0;
+  border-top: 1px solid #eceeea;
+}
+.campaign-month-label {
+  display: grid;
+  gap: 3px;
   font-weight: 600;
 }
-.campaign-month-setup .campaign-view-toggle {
-  justify-self: start;
-  background: var(--mist);
+.campaign-month-label small,
+.campaign-month-notice,
+.campaign-month-setup > footer > span {
+  color: var(--stone);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.campaign-month-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 8px;
+}
+.campaign-month-notice {
+  flex-basis: 100%;
+}
+.campaign-month-choice {
+  display: flex;
+  min-height: 40px;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.campaign-month-choice input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+}
+.campaign-month-choice:has(:focus-visible) {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+.campaign-month-choice:has(:checked) {
+  background: #f4fbea;
+  box-shadow: inset 0 0 0 1.5px var(--forest);
+}
+.campaign-month-choice small {
+  display: block;
+  color: var(--stone);
+  font-size: 13px;
+  font-weight: 500;
+}
+.campaign-month-check {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1.5px solid #c9cdc6;
+  border-radius: 6px;
+  color: transparent;
+}
+.campaign-month-choice:has(:checked) .campaign-month-check {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: var(--lime);
+}
+.campaign-month-winners .campaign-month-choice {
+  width: 100%;
+  border-radius: 14px;
+}
+.campaign-month-cadence {
+  display: grid;
+  gap: 4px;
+}
+.campaign-month-cadence > span {
+  color: var(--forest);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.campaign-month-cadence-control {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.campaign-month-cadence-control::before {
+  position: absolute;
+  inset: calc(50% - 3px) 10% auto;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  content: '';
+}
+.campaign-month-cadence-control button {
+  position: relative;
+  justify-self: center;
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  background: var(--white);
+  font-weight: 600;
+  cursor: pointer;
+}
+.campaign-month-cadence-control button[aria-pressed='true'] {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: var(--white);
+}
+.campaign-month-cadence-control button:nth-child(3):not([aria-pressed='true']) {
+  background: var(--lime-soft);
 }
 .campaign-month-setup .campaign-input {
-  width: 100%;
   background: var(--mist);
   font-weight: 500;
+}
+.campaign-month-options .campaign-input {
+  width: min(100%, 220px);
+  min-height: 40px;
+}
+.campaign-month-row textarea {
+  width: 100%;
+  min-height: 84px;
 }
 .campaign-month-setup > footer {
   display: flex;
@@ -1760,6 +1926,27 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding: 0 4px 4px;
+}
+.campaign-month-setup > footer > .campaign-button {
+  margin-inline-start: auto;
+}
+@media (max-width: 600px) {
+  .campaign-month-setup > :is(fieldset, .campaign-month-row) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .campaign-month-steps {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .campaign-month-steps li {
+    gap: 4px;
+  }
+  .campaign-month-steps li > span {
+    width: 20px;
+    height: 20px;
+  }
 }
 
 .campaign-follow-card {

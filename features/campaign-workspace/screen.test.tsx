@@ -12,9 +12,11 @@ const mocks = vi.hoisted(() => ({
   reply: vi.fn(),
   conversation: vi.fn(),
   setup: vi.fn(),
+  setupCall: vi.fn(),
   search: vi.fn()
 }))
 vi.mock('./design-search', () => ({ searchCampaignDesigns: mocks.search }))
+vi.mock('./setup-client', () => ({ setupCall: mocks.setupCall }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mocks.replace })
 }))
@@ -128,6 +130,12 @@ const chat: AskView = {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.search.mockResolvedValue({ items: [], error: null })
+  mocks.setupCall.mockResolvedValue({
+    options: {
+      products: [{ id: 'balm', title: 'Tallow Balm' }],
+      offers: [{ code: 'WINTER10', percent: 10, expiresAt: '2027-01-31' }]
+    }
+  })
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '')
   }
@@ -311,16 +319,22 @@ describe('Campaigns workspace', () => {
     ).toBeNull()
   })
 
-  it('opens monthly planning in the Campaigns flow for the next month', () => {
+  it('plans the next month using store choices and custom notes', async () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     fireEvent.click(screen.getByRole('button', { name: 'Plan January' }))
-    const dialog = screen.getByRole('dialog', { name: 'Plan my month' })
+    const dialog = screen.getByRole('dialog', { name: 'Plan January 2027' })
     expect(
       within(dialog).getByRole('heading', { name: 'Plan January 2027' })
     ).toBeVisible()
-    fireEvent.change(within(dialog).getByLabelText('Offers to promote'), {
+    fireEvent.change(within(dialog).getByLabelText('Add an offer'), {
       target: { value: 'Free shipping' }
     })
+    fireEvent.click(
+      await within(dialog).findByRole('checkbox', { name: '10% off, WINTER10' })
+    )
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', { name: 'Tallow Balm' })
+    )
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Plan my month' })
     )
@@ -328,7 +342,10 @@ describe('Campaigns workspace', () => {
       expect.stringContaining('2027-01-01 to 2027-01-31')
     )
     expect(mocks.reply).toHaveBeenCalledWith(
-      expect.stringContaining('Offers to promote: Free shipping')
+      expect.stringContaining('Offers to promote: WINTER10; Free shipping')
+    )
+    expect(mocks.reply).toHaveBeenCalledWith(
+      expect.stringContaining('Focus products: Tallow Balm')
     )
   })
 
