@@ -367,9 +367,9 @@ export function CampaignScreen({
   function showView(nextList: boolean, date: string | null = null) {
     setListDay(date)
     setList(nextList)
-    router.replace(monthHref(date?.slice(0, 7) ?? data.month, nextList, date), {
-      scroll: false
-    })
+    // This display change already has the month's data. An older server
+    // navigation can otherwise restore List after the owner chose Calendar.
+    window.history.replaceState(null, '', monthHref(data.month, nextList, date))
   }
   const upcomingHolidays = holidays
     .filter((h) => h.date >= data.today)

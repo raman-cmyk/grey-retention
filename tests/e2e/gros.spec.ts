@@ -1,12 +1,16 @@
 import { test, expect } from '@playwright/test'
 import { login } from './accounts'
 import { ask, startChat } from './chats'
-import { newOwner } from './new-owner'
+import { newOwner, ownerWithTeammate } from './new-owner'
 
 test('UC-11 creator-private/shared chats persist and preserve membership boundaries', async ({
   page
 }, info) => {
-  await login(page)
+  // Each device uses its own workspace and the normal GROS rate limit.
+  const teammate = await ownerWithTeammate(page, {
+    prefix: 'gros-privacy',
+    name: 'Chat privacy studio'
+  })
   // Standalone chat URLs remain compatible; the stable header links Home.
   await page.goto('/gros')
   await expect(
@@ -43,7 +47,7 @@ test('UC-11 creator-private/shared chats persist and preserve membership boundar
   await page.reload()
   await expect(page.getByText(sharedQuestion, { exact: true })).toBeVisible()
   await page.context().clearCookies()
-  await login(page, 'staff')
+  await login(page, 'staff', teammate)
   await page.goto(privateUrl)
   await expect(
     page.getByRole('heading', { name: 'Chat not available', exact: true })
