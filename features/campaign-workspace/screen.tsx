@@ -466,12 +466,15 @@ export function CampaignScreen({
                       <Link
                         href="/settings/claude"
                         className="campaign-claude-activity"
+                        title={claudeActivity.label}
                       >
                         <span
                           data-fresh={claudeActivity.fresh}
                           aria-hidden="true"
                         />
-                        {claudeActivity.label}
+                        <span className="campaign-claude-label">
+                          {claudeActivity.label}
+                        </span>
                       </Link>
                     ) : null}
                     <button
