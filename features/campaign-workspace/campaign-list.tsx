@@ -1,14 +1,10 @@
 'use client'
 
 import type { Route } from 'next'
+import { ChevronRight } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { campaignIcon } from './chat-ui'
-import {
-  campaignStateLabels,
-  compareCampaigns,
-  formatLabel,
-  type CampaignCard
-} from './contracts'
+import { compareCampaigns, formatLabel, type CampaignCard } from './contracts'
 
 function dayLabel(date: string) {
   return new Intl.DateTimeFormat('en', {
@@ -17,6 +13,96 @@ function dayLabel(date: string) {
     day: 'numeric',
     timeZone: 'UTC'
   }).format(new Date(`${date}T12:00:00Z`))
+}
+
+const stages = ['Planned', 'Reference picked', 'Designed', 'In Klaviyo', 'Sent']
+const number = new Intl.NumberFormat('en')
+
+export function campaignStage(card: CampaignCard) {
+  const designed = card.state === 'ready' || Boolean(card.html)
+  const reviewable =
+    card.state === 'ready' || (card.state === 'draft' && designed)
+  const index =
+    card.state === 'sent'
+      ? 4
+      : card.state === 'scheduled'
+        ? 3
+        : designed
+          ? 2
+          : card.referenceDesign
+            ? 1
+            : 0
+  const stage = stages[index]!
+  const label =
+    card.state === 'failed'
+      ? 'Needs you'
+      : (card.statusLabel ?? (card.state === 'working' ? 'Building' : stage))
+  const { currency, revenue, orders } = card.results ?? {}
+  const money =
+    currency && /^[A-Z]{3}$/.test(currency) && revenue != null
+      ? new Intl.NumberFormat('en', {
+          style: 'currency',
+          currency,
+          maximumFractionDigits: Number.isInteger(revenue) ? 0 : undefined
+        }).format(revenue)
+      : ''
+  const detail =
+    card.state === 'sent'
+      ? money
+      : card.state === 'scheduled'
+        ? card.time
+        : reviewable
+          ? 'approve it'
+          : card.state === 'failed' && card.statusLabel
+            ? card.statusLabel
+            : null
+  const next =
+    card.state === 'sent'
+      ? [
+          money,
+          orders == null
+            ? ''
+            : `${number.format(orders)} ${orders === 1 ? 'order' : 'orders'}`
+        ]
+          .filter(Boolean)
+          .join(' · ') || stage
+      : card.state === 'scheduled' && card.time
+        ? `Sends ${card.time}`
+        : reviewable
+          ? 'Approve it'
+          : [label, detail].filter(Boolean).join(' · ')
+  return { index, stage, label, detail, next }
+}
+
+function CampaignPipeline({ active }: { active?: number }) {
+  return (
+    <span
+      className="campaign-pipeline"
+      aria-label={active === undefined ? undefined : `Stage: ${stages[active]}`}
+      role={active === undefined ? undefined : 'img'}
+    >
+      {stages.map((stage, index) => (
+        <span key={stage} className="campaign-pipeline-step">
+          {index ? (
+            <span
+              className="campaign-pipeline-line"
+              data-reached={active !== undefined && index <= active}
+            />
+          ) : null}
+          {active === undefined ? (
+            <span className="campaign-pipeline-label">{stage}</span>
+          ) : (
+            <span className="campaign-pipeline-stop" aria-hidden="true">
+              <span
+                data-reached={index <= active}
+                data-active={index === active}
+              />
+            </span>
+          )}
+        </span>
+      ))}
+    </span>
+  )
 }
 
 export function CampaignList({
@@ -50,42 +136,53 @@ export function CampaignList({
         </div>
       ) : null}
       {rows.length ? (
-        <ul>
-          {rows.map((card) => {
-            const Icon = campaignIcon[card.channel]
-            const holiday = holidays.find((entry) => entry.date === card.date)
-            const status =
-              card.state === 'scheduled'
-                ? 'In Klaviyo'
-                : card.state === 'ready'
-                  ? 'Designed'
-                  : (card.statusLabel ?? campaignStateLabels[card.state])
-            return (
-              <li key={card.id}>
-                <button
-                  className={`campaign-list-row state-${card.state}`}
-                  type="button"
-                  onClick={() => onSelect(card)}
-                >
-                  <span className="campaign-list-date">
-                    {card.date ? dayLabel(card.date) : 'Unscheduled'}
-                  </span>
-                  <Icon size={16} aria-hidden="true" />
-                  <span className="sr-only">{formatLabel[card.channel]}</span>
-                  <strong>{card.title}</strong>
-                  {holiday ? (
-                    <span className="campaign-list-holiday">
-                      {holiday.name}
+        <div className="campaign-pipeline-scroll">
+          <div className="campaign-list-columns" aria-hidden="true">
+            <span>Date</span>
+            <span>Campaign</span>
+            <CampaignPipeline />
+            <span>Next step</span>
+          </div>
+          <ul>
+            {rows.map((card) => {
+              const Icon = campaignIcon[card.channel]
+              const holiday = holidays.find((entry) => entry.date === card.date)
+              const stage = campaignStage(card)
+              return (
+                <li key={card.id}>
+                  <button
+                    className={`campaign-list-row state-${card.state}`}
+                    type="button"
+                    onClick={() => onSelect(card)}
+                  >
+                    <span className="campaign-list-date">
+                      {card.date
+                        ? dayLabel(card.date).replace(',', '')
+                        : 'Unscheduled'}
                     </span>
-                  ) : null}
-                  <span className={`campaign-list-status status-${card.state}`}>
-                    {status}
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+                    <span className="campaign-list-campaign">
+                      <Icon size={16} aria-hidden="true" />
+                      <span className="sr-only">
+                        {formatLabel[card.channel]}
+                      </span>
+                      <span>
+                        <strong>{card.title}</strong>
+                        {holiday ? (
+                          <span className="campaign-list-holiday">
+                            {holiday.name}
+                          </span>
+                        ) : null}
+                      </span>
+                    </span>
+                    <CampaignPipeline active={stage.index} />
+                    <span className="campaign-list-status">{stage.next}</span>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       ) : (
         <p className="campaign-table-empty">
           {day ? 'No campaigns on this day.' : 'No dated campaigns this month.'}
@@ -95,7 +192,6 @@ export function CampaignList({
   )
 }
 
-const number = new Intl.NumberFormat('en')
 const percent = new Intl.NumberFormat('en', {
   style: 'percent',
   maximumFractionDigits: 1

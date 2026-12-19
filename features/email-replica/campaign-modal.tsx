@@ -180,8 +180,9 @@ export function ReferenceCampaignModal({
   const [error, setError] = useState(''),
     [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false),
-    [review, setReview] = useState(false),
+    [reviewRevision, setReviewRevision] = useState<number | null>(null),
     [selectedPhone, setPhone] = useState(false)
+  const review = reviewRevision !== null && data?.revision === reviewRevision
   const [attempt, setAttempt] = useState(0)
   const [downloading, setDownloading] = useState(false)
   useEffect(() => {
@@ -205,7 +206,11 @@ export function ReferenceCampaignModal({
       if (cancelled) return
       droppedReads = 0
       setStatusError('')
-      setData(next)
+      setData((current) =>
+        current?.id === next.id && current.revision > next.revision
+          ? current
+          : next
+      )
       if (!draftCache.current) {
         draftCache.current = `gros-reference-edits:${next.id}`
         try {
@@ -218,7 +223,7 @@ export function ReferenceCampaignModal({
                     ...next.edits,
                     ...restored,
                     subject: restored.subject || next.edits.subject,
-                    preview: restored.preview || next.edits.preview,
+                    preview: restored.preview ?? next.edits.preview,
                     links: restored.links?.length
                       ? restored.links
                       : next.edits.links
@@ -317,7 +322,7 @@ export function ReferenceCampaignModal({
         } catch {}
       return updated
     })
-    setReview(false)
+    setReviewRevision(null)
     setNotice('')
   }
   const active = data ? campaignIsActive(data.state) : true
@@ -344,7 +349,12 @@ export function ReferenceCampaignModal({
       }
       setData(r.campaign)
       setEdits(r.campaign.edits)
-      if (schedule) setReview(true)
+      if (draftCache.current) {
+        try {
+          sessionStorage.removeItem(draftCache.current)
+        } catch {}
+      }
+      if (schedule) setReviewRevision(r.campaign.revision)
       else setNotice('Draft saved')
       return true
     } catch (e) {
@@ -359,13 +369,19 @@ export function ReferenceCampaignModal({
     }
   }
   async function schedule() {
-    if (!data) return
+    if (
+      !data ||
+      busy ||
+      reviewRevision === null ||
+      data.revision !== reviewRevision
+    )
+      return
     setBusy(true)
     setError('')
     try {
       const r = await campaignRequest('schedule', {
         id: data.id,
-        revision: data.revision,
+        revision: reviewRevision,
         confirmed: true
       })
       if ('error' in r) {
@@ -373,7 +389,7 @@ export function ReferenceCampaignModal({
         return
       }
       setData(r.campaign)
-      setReview(false)
+      setReviewRevision(null)
       setAttempt((a) => a + 1)
     } catch (e) {
       setError(
@@ -772,7 +788,7 @@ export function ReferenceCampaignModal({
                 <button
                   className="reference-back"
                   type="button"
-                  onClick={() => setReview(false)}
+                  onClick={() => setReviewRevision(null)}
                 >
                   <ChevronLeft size={16} />
                   Back to editing

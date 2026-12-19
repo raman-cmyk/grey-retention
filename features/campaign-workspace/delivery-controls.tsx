@@ -15,6 +15,7 @@ async function call<T>(input: unknown): Promise<T> {
 type Mode = { mode: 'manual' | 'autopilot' | 'paused'; revision: number }
 export function CampaignModeControl() {
   const [confirmAuto, setConfirmAuto] = useState(false)
+  const [modeRead, setModeRead] = useState(0)
   const [mode, setMode] = useState<Mode | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
@@ -22,7 +23,10 @@ export function CampaignModeControl() {
     let live = true
     call<{ mode: Mode }>({ op: 'mode' })
       .then((r) => {
-        if (live) setMode(r.mode)
+        if (live) {
+          setMode(r.mode)
+          setError('')
+        }
       })
       .catch(() => {
         if (live) setError('Campaign mode could not be read.')
@@ -30,9 +34,9 @@ export function CampaignModeControl() {
     return () => {
       live = false
     }
-  }, [])
+  }, [modeRead])
   async function choose(value: Mode['mode']) {
-    if (!mode || busy) return
+    if (!mode || busy || value === mode.mode) return
     if (value === 'autopilot' && !confirmAuto) {
       setConfirmAuto(true)
       return
@@ -113,7 +117,18 @@ export function CampaignModeControl() {
           draft; interrupted provider requests still need confirmation.
         </p>
       ) : null}
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? (
+        <div className="campaign-delivery-read-error">
+          <p role="alert">{error}</p>
+          <button
+            className="campaign-text-button"
+            type="button"
+            onClick={() => setModeRead((r) => r + 1)}
+          >
+            Refresh mode
+          </button>
+        </div>
+      ) : null}
     </section>
   )
 }
@@ -131,6 +146,9 @@ export function BuildDeliveryControl({ build }: { build: string }) {
 }
 function BuildDeliveryContent({ build }: { build: string }) {
   const [loadedBuild, setLoadedBuild] = useState<string | null>(null)
+  const [readAttempt, setReadAttempt] = useState(0)
+  const [readError, setReadError] = useState('')
+
   const [date, setDate] = useState(''),
     [time, setTime] = useState(''),
     [timezone, setTimezone] = useState('')
@@ -139,8 +157,11 @@ function BuildDeliveryContent({ build }: { build: string }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   useEffect(() => {
+    if (busy) return
     let live = true
     let timer: ReturnType<typeof setTimeout>
+    let failures = 0
+    let pending = false
     async function read() {
       try {
         const r = await call<{
@@ -154,19 +175,23 @@ function BuildDeliveryContent({ build }: { build: string }) {
           build
         })
         if (!live) return
+        failures = 0
+        setReadError('')
         setLoadedBuild(build)
         setJob(r.job)
         setReady(r.ready)
         setDate((old) => old || r.date)
         setTime((old) => old || r.time)
         setTimezone(r.timezone)
-        if (r.job && ['queued', 'checking'].includes(r.job.state))
-          timer = setTimeout(() => void read(), 3000)
+        pending = !!r.job && ['queued', 'checking'].includes(r.job.state)
+        if (pending) timer = setTimeout(() => void read(), 3000)
       } catch (e) {
-        if (live)
-          setError(
-            e instanceof Error ? e.message : 'Delivery status unavailable.'
-          )
+        if (!live) return
+        setReadError(
+          e instanceof Error ? e.message : 'Delivery status unavailable.'
+        )
+        if (pending && failures++ < 3)
+          timer = setTimeout(() => void read(), 3000 * failures)
       }
     }
     void read()
@@ -174,9 +199,9 @@ function BuildDeliveryContent({ build }: { build: string }) {
       live = false
       clearTimeout(timer)
     }
-  }, [build, busy])
+  }, [build, busy, readAttempt])
   async function change(op: 'schedule' | 'pullback' | 'reconcile') {
-    if (busy) return
+    if (busy || readError || (op !== 'schedule' && !job)) return
     setBusy(true)
     setError('')
     try {
@@ -195,18 +220,27 @@ function BuildDeliveryContent({ build }: { build: string }) {
       setBusy(false)
     }
   }
+  const retry = readError ? (
+    <>
+      <p role="alert">{readError}</p>
+      <button
+        type="button"
+        className="campaign-text-button"
+        onClick={() => setReadAttempt((value) => value + 1)}
+      >
+        Retry reading delivery
+      </button>
+    </>
+  ) : null
   if (loadedBuild !== build)
     return (
       <section aria-label="Campaign delivery">
-        {error ? (
-          <p role="alert">{error}</p>
-        ) : (
-          <p role="status">Reading campaign delivery…</p>
-        )}
+        {retry ?? <p role="status">Reading campaign delivery…</p>}
       </section>
     )
   return (
     <section aria-label="Campaign delivery">
+      {retry}
       {job ? <p role="status">{job.progress}</p> : null}
       {job?.error ? <p role="alert">{job.error}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
@@ -236,7 +270,7 @@ function BuildDeliveryContent({ build }: { build: string }) {
         <button
           type="button"
           className="campaign-button"
-          disabled={busy}
+          disabled={busy || !!readError || !date || !time}
           onClick={() => void change('schedule')}
         >
           Schedule saved campaign
@@ -246,7 +280,7 @@ function BuildDeliveryContent({ build }: { build: string }) {
         <button
           type="button"
           className="campaign-text-button"
-          disabled={busy}
+          disabled={busy || !!readError}
           onClick={() => void change('pullback')}
         >
           Pull back to draft
@@ -256,7 +290,7 @@ function BuildDeliveryContent({ build }: { build: string }) {
         <button
           type="button"
           className="campaign-text-button"
-          disabled={busy}
+          disabled={busy || !!readError}
           onClick={() => void change('reconcile')}
         >
           Check provider status

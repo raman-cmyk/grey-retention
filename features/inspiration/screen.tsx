@@ -38,6 +38,7 @@ export function InspirationScreen({
   timezone,
   uploads = false,
   library = false,
+  openBrandManager = false,
   previews,
   offerReports
 }: {
@@ -45,6 +46,7 @@ export function InspirationScreen({
   timezone: string
   uploads?: boolean
   library?: boolean
+  openBrandManager?: boolean
   previews?: Promise<LibraryItem[]>
   offerReports?: OfferReads
 }) {
@@ -83,6 +85,7 @@ export function InspirationScreen({
             </nav>
           ) : null}
           <BrandManager
+            initiallyOpen={openBrandManager}
             brands={view.tracked.map((brand) => ({
               name: brand.label,
               domain: brand.domain,

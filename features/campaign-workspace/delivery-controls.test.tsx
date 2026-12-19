@@ -93,3 +93,27 @@ describe('campaign delivery controls', () => {
     expect(screen.getByLabelText('Time · UTC')).toHaveValue('12:30')
   })
 })
+
+it('can retry reading campaign delivery after a dropped request', async () => {
+  const fetch = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError('Connection lost'))
+    .mockImplementationOnce(() =>
+      reply({
+        job: null,
+        ready: true,
+        date: '2099-05-01',
+        time: '12:30',
+        timezone: 'UTC'
+      })
+    )
+  vi.stubGlobal('fetch', fetch)
+  render(<BuildDeliveryControl build="retry-fixture" />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Retry reading delivery' })
+  )
+  expect(
+    await screen.findByRole('button', { name: 'Schedule saved campaign' })
+  ).toBeEnabled()
+  expect(screen.queryByText('Connection lost')).toBeNull()
+})

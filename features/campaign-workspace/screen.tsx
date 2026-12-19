@@ -8,13 +8,23 @@ import { CampaignReplyContext } from './reply-context'
 import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { ArrowRight, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Mail,
+  Plus,
+  Users,
+  X
+} from 'lucide-react'
 import { AppPage } from '@/components/gros/nav'
 import { setupEditContext } from './setup-defaults'
 import { Conversation } from '@/features/gros/conversation'
 import { ProposalsCard } from '@/features/gros/screen'
 import type { AskView } from '@/features/gros/read-model'
 import { CampaignPreview } from './preview'
+import { MonthPlanIntro } from './month-plan-intro'
 import { campaignIcon, CampaignPlanReviewContext } from './chat-ui'
 import {
   adjacentMonth,
@@ -27,11 +37,12 @@ import type { CampaignPageData } from './data'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
 import type { CampaignDesign } from './design-model'
-import { findPlaybook, touchpointsFor } from './playbooks'
+import { findPlaybook, mix, searchPlaybooks, touchpointsFor } from './playbooks'
 import { SequencePlanner } from './sequence-planner'
 import type { SetupInput } from './setup-contract'
 import {
   CampaignList,
+  campaignStage,
   CampaignProgress,
   SentCampaignActions,
   SentCampaignDetails
@@ -45,42 +56,55 @@ import {
 type Mode = Opening['mode']
 const titles: Record<Mode, string> = {
   sequence: 'Launch a campaign sequence',
-  single: 'One message'
+  single: 'Send an email',
+  month: 'Plan my month'
 }
 const newOptions = [
   {
+    kind: 'month',
+    label: 'Plan my month',
+    description: 'GROS drafts your campaign calendar for the month.',
+    Icon: CalendarDays
+  },
+  {
     kind: 'single',
-    label: 'One message',
-    icon: (
-      <>
-        <rect x="3" y="5" width="18" height="14" rx="3" />
-        <path d="m4 8 8 6 8-6" />
-      </>
-    )
+    label: 'Send an email',
+    description: 'One email. Takes about a minute to set up.',
+    Icon: Mail
   },
   {
     kind: 'sequence',
-    label: 'A sequence',
-    icon: (
-      <>
-        <circle cx="5" cy="12" r="2" />
-        <circle cx="12" cy="12" r="2" />
-        <circle cx="19" cy="12" r="2" />
-        <path d="M7 12h3M14 12h3" />
-      </>
-    )
+    label: 'Plan a sequence',
+    description: 'Dated emails around a launch or a sale.',
+    Icon: SequenceIcon
   },
   {
-    kind: 'steal',
-    label: 'Steal an email',
-    icon: (
-      <>
-        <rect x="8" y="8" width="12" height="12" rx="3" />
-        <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
-      </>
-    )
+    kind: 'follow',
+    label: 'Follow a brand',
+    description: 'Find their latest emails and make them yours.',
+    Icon: Users
   }
 ] as const
+
+function SequenceIcon({ size }: { size: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <circle cx="5" cy="12" r="2" />
+      <circle cx="12" cy="12" r="2" />
+      <circle cx="19" cy="12" r="2" />
+      <path d="M7 12h3M14 12h3" />
+    </svg>
+  )
+}
+
 const previewSequences = [
   { id: 'product-drop', label: 'Product drop' },
   { id: 'restock', label: 'Restock' },
@@ -96,45 +120,111 @@ const labelDate = (
     timeZone: 'UTC'
   })
 
+function clickedBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false
+  const box = event.currentTarget.getBoundingClientRect()
+  return (
+    event.clientX < box.left ||
+    event.clientX > box.right ||
+    event.clientY < box.top ||
+    event.clientY > box.bottom
+  )
+}
+
 export function CampaignScreen({
   data,
   chat,
   initial,
-  audienceProblem
+  audienceProblem,
+  claudeActivity,
+  initialView = 'calendar',
+  initialDay = null
 }: {
   audienceProblem?: string
+  claudeActivity?: { label: string; fresh: boolean }
   data: CampaignPageData
+  initialView?: 'calendar' | 'list'
+  initialDay?: string | null
   chat: AskView | null
   initial: Opening | null
 }) {
   const router = useRouter()
   const [opening, setOpening] = useState<Opening | null>(initial)
-  const [direct, setDirect] = useState(
-    Boolean(initial?.reference && data.owner && !initial.chat)
+  const initiallyDirect = Boolean(
+    data.owner &&
+    (initial?.setup ||
+      (initial?.reference && !initial.chat && !initial.gallery))
   )
-  const [resumeSetup, setResumeSetup] = useState<string | undefined>()
+  const [direct, setDirect] = useState(initiallyDirect)
   const [setupKey, setSetupKey] = useState(0)
   const [seed, setSeed] = useState<Partial<SetupInput>>()
   const [newChoices, setNewChoices] = useState(false)
-  const [pickReference, setPickReference] = useState(false)
-  const [list, setList] = useState(false)
-  const [listDay, setListDay] = useState<{
-    month: string
-    date: string
-  } | null>(null)
+  const [sequenceQuery, setSequenceQuery] = useState('')
+  const sequenceTiles = sequenceQuery.trim()
+    ? searchPlaybooks(sequenceQuery, 'all').map(({ id, name }) => ({
+        id,
+        label:
+          previewSequences.find((sequence) => sequence.id === id)?.label ?? name
+      }))
+    : previewSequences
+  const [list, setList] = useState(initialView === 'list')
+  const [listDay, setListDay] = useState(initialDay)
   const [selected, setSelected] = useState<CampaignCard | null>(null)
   const [referenceCampaign, setReferenceCampaign] = useState<string | null>(
     null
   )
+  function resumeCampaign(id: string, date?: string) {
+    setDirect(true)
+    setSeed(undefined)
+    open('single', date ?? data.today, undefined, { setup: id })
+  }
   function selectCampaign(c: CampaignCard) {
-    if (c.setupId) {
-      setResumeSetup(c.setupId)
-      setDirect(true)
-      open('single')
-    } else if (c.referenceCampaign) setReferenceCampaign(c.referenceCampaign)
+    if (c.setupId && data.owner) resumeCampaign(c.setupId, c.date ?? undefined)
+    else if (c.referenceCampaign) setReferenceCampaign(c.referenceCampaign)
     else setSelected(c)
   }
   const [chosenDesign, setChosenDesign] = useState<CampaignDesign | null>(null)
+  const [galleryQuery, setGalleryQuery] = useState('')
+  const pickReference = Boolean(opening?.gallery)
+  const resumeSetup = opening?.setup
+  const incoming = initial ? openingQuery(initial) : ''
+  const [route, setRoute] = useState({
+    month: data.month,
+    incoming,
+    chat: initial?.chat,
+    view: initialView,
+    day: initialDay
+  })
+  if (
+    route.month !== data.month ||
+    route.incoming !== incoming ||
+    route.chat !== initial?.chat ||
+    route.view !== initialView ||
+    route.day !== initialDay
+  ) {
+    setRoute({
+      month: data.month,
+      incoming,
+      chat: initial?.chat,
+      view: initialView,
+      day: initialDay
+    })
+    setList(initialView === 'list')
+    setListDay(initialDay)
+    const current = opening ? openingQuery(opening) : ''
+    if (current !== incoming || route.month !== data.month) {
+      setOpening(initial)
+      setDirect(initiallyDirect)
+      setChosenDesign(null)
+      setSeed(undefined)
+      setSelected(null)
+      setReferenceCampaign(null)
+      setNewChoices(false)
+      setGalleryQuery('')
+    } else if (initial?.chat !== opening?.chat) {
+      setOpening(initial)
+    }
+  }
   const isSteal = Boolean(
     opening?.reference && (!seed || seed.mode === 'steal')
   )
@@ -178,12 +268,26 @@ export function CampaignScreen({
       document.body.style.overflow = before
     }
   }, [selected])
-  const base = `/plan?month=${data.month}`
+  const day = listDay?.startsWith(data.month + '-') ? listDay : null
+  const monthHref = (
+    month: string,
+    listView = list,
+    date: string | null = null
+  ) => {
+    const params = new URLSearchParams({ month })
+    if (listView) params.set('view', 'list')
+    if (listView && date) params.set('day', date)
+    return `/plan?${params}` as Route
+  }
+  const base = monthHref(data.month, list, day)
   function open(
     mode: Mode,
     date = data.today,
     chatId?: string,
-    intent: Pick<Opening, 'purpose' | 'reference' | 'audience'> = {}
+    intent: Pick<
+      Opening,
+      'purpose' | 'reference' | 'audience' | 'setup' | 'gallery'
+    > = {}
   ) {
     if (!opening && !selected)
       origin.current = document.activeElement as HTMLElement | null
@@ -202,29 +306,43 @@ export function CampaignScreen({
   function close() {
     if (direct) setSetupKey((k) => k + 1)
     setDirect(false)
-    setResumeSetup(undefined)
     setSeed(undefined)
-    setPickReference(false)
+    setChosenDesign(null)
+    setGalleryQuery('')
     setOpening(null)
-    router.replace(base as Route, { scroll: false })
+    const destination =
+      opening?.mode === 'month' && opening.chat
+        ? monthHref(opening.date.slice(0, 7))
+        : base
+    router.replace(destination, { scroll: false })
   }
   const cards = data.cards
   const monthCards = cards.filter(
     (card) => !card.date || card.date.startsWith(data.month)
   )
-  const day = listDay?.month === data.month ? listDay.date : null
   const calendar = monthDays(data.month)
   const holidays =
     data.holidays?.dates.filter((d) => d.date.startsWith(data.month)) ?? []
   const modalBase = opening ? `${base}&${openingQuery(opening)}` : base
-  function startNew(kind: 'single' | 'sequence' | 'steal') {
+  const nextMonth = adjacentMonth(
+    data.month < data.today.slice(0, 7) ? data.today.slice(0, 7) : data.month,
+    1
+  )
+  function startMonth() {
     setNewChoices(false)
-    setResumeSetup(undefined)
+    setDirect(false)
+    open('month', `${nextMonth}-01`)
+    if (newChoices) origin.current = newCampaignButton.current
+  }
+  function startNew(kind: 'single' | 'sequence' | 'steal', query = '') {
+    setNewChoices(false)
     setSeed(undefined)
     setDirect(false)
-    setPickReference(kind === 'steal')
-    open(kind === 'sequence' ? 'sequence' : 'single')
-    origin.current = newCampaignButton.current
+    setGalleryQuery(query)
+    open(kind === 'sequence' ? 'sequence' : 'single', data.today, undefined, {
+      gallery: kind === 'steal' ? true : undefined
+    })
+    if (newChoices) origin.current = newCampaignButton.current
   }
   function reuse(c: CampaignCard) {
     setSelected(null)
@@ -240,9 +358,12 @@ export function CampaignScreen({
     setDirect(true)
     open('single', data.today, undefined, { reference: c.referenceDesign })
   }
-  function showList(date: string | null = null) {
-    setListDay(date ? { month: data.month, date } : null)
-    setList(true)
+  function showView(nextList: boolean, date: string | null = null) {
+    setListDay(date)
+    setList(nextList)
+    router.replace(monthHref(date?.slice(0, 7) ?? data.month, nextList, date), {
+      scroll: false
+    })
   }
   const upcomingHolidays = holidays
     .filter((h) => h.date >= data.today)
@@ -271,6 +392,18 @@ export function CampaignScreen({
     <div className="campaign-page">
       <AppPage current="plan" title="Campaigns" hideHeading>
         <div className="campaign-workspace">
+          {monthCards.some(
+            (card) =>
+              card.state === 'scheduled' &&
+              !!card.date &&
+              card.date >= data.today
+          ) ? (
+            <div className="campaign-review-entry">
+              <Link href="/plan/review" className="campaign-text-button">
+                Review scheduled campaigns <ArrowRight size={16} />
+              </Link>
+            </div>
+          ) : null}
           <section className="campaign-dates" aria-label="Campaign dates">
             <div className="campaign-toolbar">
               <div className="campaign-month-control">
@@ -281,18 +414,14 @@ export function CampaignScreen({
                   <Link
                     className="campaign-icon-button"
                     aria-label="Previous month"
-                    href={
-                      `/plan?month=${adjacentMonth(data.month, -1)}` as Route
-                    }
+                    href={monthHref(adjacentMonth(data.month, -1))}
                   >
                     <ChevronLeft size={20} />
                   </Link>
                   <Link
                     className="campaign-icon-button"
                     aria-label="Next month"
-                    href={
-                      `/plan?month=${adjacentMonth(data.month, 1)}` as Route
-                    }
+                    href={monthHref(adjacentMonth(data.month, 1))}
                   >
                     <ChevronRight size={20} />
                   </Link>
@@ -305,21 +434,45 @@ export function CampaignScreen({
                   <button
                     type="button"
                     aria-pressed={!list}
-                    onClick={() => setList(false)}
+                    onClick={() => showView(false)}
                   >
                     Calendar
                   </button>
                   <button
                     type="button"
                     aria-pressed={list}
-                    onClick={() => showList()}
+                    onClick={() => showView(true)}
                   >
                     List
                   </button>
                 </div>
               </div>
               <div className="campaign-toolbar-actions">
-                {data.owner ? <CampaignModeControl /> : null}
+                {data.owner ? (
+                  <>
+                    {claudeActivity ? (
+                      <Link
+                        href="/settings/claude"
+                        className="campaign-claude-activity"
+                      >
+                        <span
+                          data-fresh={claudeActivity.fresh}
+                          aria-hidden="true"
+                        />
+                        {claudeActivity.label}
+                      </Link>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={startMonth}
+                      className="campaign-plan-link"
+                    >
+                      <CalendarDays size={20} aria-hidden="true" />
+                      Plan {labelDate(`${nextMonth}-01`, { month: 'long' })}
+                    </button>
+                    <CampaignModeControl />
+                  </>
+                ) : null}
                 <button
                   ref={newCampaignButton}
                   type="button"
@@ -338,7 +491,7 @@ export function CampaignScreen({
                 cards={day ? cards : monthCards}
                 holidays={holidays}
                 day={day}
-                clearDay={() => setListDay(null)}
+                clearDay={() => showView(true)}
                 onSelect={(c) => {
                   origin.current = document.activeElement as HTMLElement
                   selectCampaign(c)
@@ -395,6 +548,7 @@ export function CampaignScreen({
                         </div>
                         {daily.slice(0, 2).map((card) => {
                           const Icon = campaignIcon[card.channel]
+                          const { label, detail } = campaignStage(card)
                           return (
                             <button
                               key={card.id}
@@ -407,7 +561,13 @@ export function CampaignScreen({
                               }}
                             >
                               <Icon size={15} aria-hidden="true" />
-                              <span>{card.title}</span>
+                              <span>
+                                {card.title}
+                                <small>
+                                  {label}
+                                  {detail ? ` · ${detail}` : ''}
+                                </small>
+                              </span>
                             </button>
                           )
                         })}
@@ -415,7 +575,7 @@ export function CampaignScreen({
                           <button
                             type="button"
                             className="campaign-more"
-                            onClick={() => showList(day.date)}
+                            onClick={() => showView(true, day.date)}
                           >
                             +{daily.length - 2} campaigns
                           </button>
@@ -427,40 +587,72 @@ export function CampaignScreen({
               </div>
             )}
           </section>
-          <CampaignOpportunitiesPanel owner={data.owner} />
+          <CampaignOpportunitiesPanel owner={data.owner} calendarHref={base} />
           <section className="campaign-shelf" aria-label="Launch a sequence">
             <header>
               <h2>Launch a sequence</h2>
-              <button
-                className="campaign-shelf-link"
-                type="button"
-                onClick={() => startNew('sequence')}
-              >
-                See all <ArrowRight size={16} />
-              </button>
+              <div className="campaign-shelf-controls">
+                <input
+                  type="search"
+                  aria-label="Search sequences"
+                  placeholder="Search sequences"
+                  maxLength={120}
+                  value={sequenceQuery}
+                  onChange={(event) => setSequenceQuery(event.target.value)}
+                />
+                <button
+                  className="campaign-shelf-link"
+                  type="button"
+                  onClick={() => startNew('sequence')}
+                >
+                  See all
+                </button>
+              </div>
             </header>
+            {sequenceTiles.length === 0 ? (
+              <p className="campaign-design-notice">No matching sequences.</p>
+            ) : null}
             <div className="campaign-sequence-shelf">
-              {previewSequences.map(({ id, label }) => {
+              {sequenceTiles.map(({ id, label }) => {
                 const playbook = findPlaybook(id)
                 if (!playbook) return null
                 const messages = touchpointsFor(playbook, 'balanced')
+                const counts = mix(messages)
+                const messageSummary = Object.entries(counts)
+                  .flatMap(([channel, count]) => {
+                    if (!count) return []
+                    const name =
+                      channel === 'sms'
+                        ? 'SMS'
+                        : channel === 'email_text'
+                          ? 'text email'
+                          : 'designed email'
+                    const plural = channel !== 'sms' && count > 1 ? 's' : ''
+                    return [`${count} ${name}${plural}`]
+                  })
+                  .join(', ')
                 return (
                   <button
                     key={id}
                     type="button"
                     className="campaign-sequence-tile"
+                    aria-label={label}
+                    aria-describedby={`campaign-sequence-mix-${id}`}
                     onClick={() =>
                       open('sequence', data.today, undefined, { purpose: id })
                     }
                   >
                     <strong>{label}</strong>
+                    <span id={`campaign-sequence-mix-${id}`} hidden>
+                      {messageSummary}
+                    </span>
                     <span
                       className="campaign-sequence-track"
                       aria-hidden="true"
                     >
                       {messages.map((message, index) => {
                         const Icon = campaignIcon[message.channel]
-                        return <Icon key={index} size={20} />
+                        return <Icon key={index} size={20} aria-hidden="true" />
                       })}
                     </span>
                   </button>
@@ -471,7 +663,7 @@ export function CampaignScreen({
           <DesignFinder
             shelf
             autoBrowse
-            onBrowse={() => startNew('steal')}
+            onBrowse={(query) => startNew('steal', query)}
             choose={(design) => {
               setChosenDesign(design)
               setSeed({
@@ -489,20 +681,8 @@ export function CampaignScreen({
             </p>
           ) : null}
           {data.owner ? (
-            <SavedCampaignSetups
-              key={setupKey}
-              onResume={(id) => {
-                setResumeSetup(id)
-                setDirect(true)
-                open('single')
-              }}
-            />
+            <SavedCampaignSetups key={setupKey} onResume={resumeCampaign} />
           ) : null}
-          <div>
-            <Link href="/plan/strategy" className="campaign-text-button">
-              Existing strategy <ArrowRight size={16} />
-            </Link>
-          </div>
         </div>
         <dialog
           ref={newDialog}
@@ -514,7 +694,7 @@ export function CampaignScreen({
             setNewChoices(false)
           }}
           onClick={(event) => {
-            if (event.target === event.currentTarget) setNewChoices(false)
+            if (clickedBackdrop(event)) setNewChoices(false)
           }}
         >
           {newChoices ? (
@@ -535,30 +715,46 @@ export function CampaignScreen({
                 role="group"
                 aria-label="New campaign options"
               >
-                {newOptions.map(({ kind, label, icon }) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    onClick={() => startNew(kind)}
-                  >
-                    <span className="campaign-new-icon">
-                      <svg
-                        aria-hidden="true"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
+                {newOptions.map(({ kind, label, description, Icon }) => {
+                  if (!data.owner && (kind === 'month' || kind === 'follow'))
+                    return null
+                  const tile = (
+                    <>
+                      <span className="campaign-new-icon" aria-hidden="true">
+                        <Icon size={24} />
+                      </span>
+                      <span className="campaign-new-copy">
+                        <strong>{label}</strong>
+                        <span>{description}</span>
+                      </span>
+                    </>
+                  )
+                  if (kind === 'follow')
+                    return (
+                      <Link
+                        key={kind}
+                        href={
+                          `/plan/follow?month=${data.month}${list ? '&view=list' : ''}` as Route
+                        }
+                        aria-label={label}
+                        onClick={() => setNewChoices(false)}
                       >
-                        {icon}
-                      </svg>
-                    </span>
-                    <strong>{label}</strong>
-                  </button>
-                ))}
+                        {tile}
+                      </Link>
+                    )
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      aria-label={label}
+                      onClick={
+                        kind === 'month' ? startMonth : () => startNew(kind)
+                      }
+                    >
+                      {tile}
+                    </button>
+                  )
+                })}
               </div>
             </>
           ) : null}
@@ -577,9 +773,10 @@ export function CampaignScreen({
                       time: edits.time,
                       audience: edits.audience
                     })
-                    setPickReference(true)
                     setDirect(false)
-                    open('single', edits.date || data.today)
+                    open('single', edits.date || data.today, undefined, {
+                      gallery: true
+                    })
                   }
                 : undefined
             }
@@ -610,7 +807,7 @@ export function CampaignScreen({
             }
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) close()
+            if (clickedBackdrop(e)) close()
           }}
         >
           {opening ? (
@@ -663,6 +860,14 @@ export function CampaignScreen({
                   </span>
                 </div>
               ) : null}
+              {sequence && data.owner ? (
+                <div
+                  hidden={direct}
+                  className={direct ? undefined : 'campaign-sequence-stage'}
+                >
+                  {sequence}
+                </div>
+              ) : null}
               {audienceProblem ? (
                 <p role="alert" className="campaign-modal-error">
                   {audienceProblem}{' '}
@@ -672,6 +877,7 @@ export function CampaignScreen({
                 <DesignFinder
                   gallery
                   autoBrowse
+                  initialQuery={galleryQuery}
                   choose={(design) => {
                     setChosenDesign(design)
                     setSeed((existing) => ({
@@ -681,10 +887,10 @@ export function CampaignScreen({
                       channel: 'email_design',
                       title: existing?.title ?? design.subject.slice(0, 120)
                     }))
-                    setPickReference(false)
                     setDirect(data.owner)
                     open('single', opening.date, undefined, {
-                      reference: design.id
+                      reference: design.id,
+                      audience: opening.audience
                     })
                   }}
                 />
@@ -735,23 +941,19 @@ export function CampaignScreen({
                       ? undefined
                       : () => {
                           setDirect(false)
-                          setPickReference(isSteal)
+                          if (isSteal)
+                            open('single', opening.date, opening.chat, {
+                              audience: opening.audience,
+                              gallery: true
+                            })
                         }
                   }
-                  onDone={() => {
-                    close()
-                    router.refresh()
-                  }}
+                  onDone={close}
                 />
-              ) : sequence && data.owner ? (
-                sequence
-              ) : chat?.kind === 'unread' ? (
-                <>
-                  <p role="alert" className="campaign-modal-error">
-                    {chat.reason}
-                  </p>
-                  {data.owner ? sequence : null}
-                </>
+              ) : sequence && data.owner ? null : chat?.kind === 'unread' ? (
+                <p role="alert" className="campaign-modal-error">
+                  {chat.reason}
+                </p>
               ) : chat?.kind === 'ready' ? (
                 <CampaignPlanReviewContext.Provider
                   value={
@@ -786,12 +988,16 @@ export function CampaignScreen({
                       context: openingContext(opening),
                       compact: opening.mode === 'single' && !opening.reference,
                       title:
-                        opening.mode === 'sequence'
-                          ? `Let’s plan your ${findPlaybook(opening.purpose)?.name.toLowerCase() ?? 'launch'}.`
-                          : 'What should we send?'
+                        opening.mode === 'month'
+                          ? 'What should the plan include?'
+                          : opening.mode === 'sequence'
+                            ? `Let’s plan your ${findPlaybook(opening.purpose)?.name.toLowerCase() ?? 'launch'}.`
+                            : 'What should we send?'
                     }}
                     intro={
-                      !chat.open && sequence ? (
+                      !chat.open && opening.mode === 'month' ? (
+                        <MonthPlanIntro month={opening.date.slice(0, 7)} />
+                      ) : !chat.open && sequence ? (
                         sequence
                       ) : !chat.open && opening.reference ? (
                         <PlanningIntro
@@ -841,7 +1047,7 @@ export function CampaignScreen({
             origin.current?.focus()
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setSelected(null)
+            if (clickedBackdrop(e)) setSelected(null)
           }}
         >
           {selected ? (

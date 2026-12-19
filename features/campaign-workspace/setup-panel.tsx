@@ -94,6 +94,9 @@ export function CampaignSetupPanel({
   const [preview, setPreview] = useState<SetupPreview | null>(null)
   const [result, setResult] = useState<SetupResult | null>(null)
   const [busy, setBusy] = useState(true)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const inFlight = useRef(false)
+
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const [browsing, setBrowsing] = useState(false)
@@ -157,7 +160,7 @@ export function CampaignSetupPanel({
     return () => {
       live = false
     }
-  }, [resume, opening.audience, opening.reference])
+  }, [resume, opening.audience, opening.reference, loadAttempt])
   const change = (patch: Partial<SetupInput>) => {
     setInput((i) => ({ ...i, ...patch }))
     setSaved(false)
@@ -166,7 +169,8 @@ export function CampaignSetupPanel({
   }
   const save = useCallback(
     async (review: boolean, create = false) => {
-      if (busy) return
+      if (busy || inFlight.current || (resume && !row)) return
+      inFlight.current = true
       setBusy(true)
       setError('')
       try {
@@ -199,10 +203,11 @@ export function CampaignSetupPanel({
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Could not save this setup.')
       } finally {
+        inFlight.current = false
         setBusy(false)
       }
     },
-    [busy, row, input]
+    [busy, row, input, resume]
   )
   useEffect(() => {
     if (
@@ -222,7 +227,8 @@ export function CampaignSetupPanel({
     return () => clearTimeout(timer)
   }, [options, busy, preview, result, saved, error, row?.state, save, input])
   async function build() {
-    if (!row || busy) return
+    if (!row || busy || inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     setError('')
     try {
@@ -236,6 +242,7 @@ export function CampaignSetupPanel({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Build could not start.')
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
@@ -329,6 +336,19 @@ export function CampaignSetupPanel({
         <p role="status">
           {options ? 'Saving your campaign…' : 'Reading your brand…'}
         </p>
+      ) : null}
+      {!busy && !options && !preview && error ? (
+        <button
+          type="button"
+          className="campaign-text-button"
+          onClick={() => {
+            setError('')
+            setBusy(true)
+            setLoadAttempt((attempt) => attempt + 1)
+          }}
+        >
+          Retry loading setup
+        </button>
       ) : null}
       {preview ? (
         <>
@@ -998,6 +1018,15 @@ export function CampaignSetupPanel({
               </p>
             ) : null}
             <div className="campaign-setup-actions">
+              {onBack ? (
+                <button
+                  type="button"
+                  className="campaign-text-button"
+                  onClick={onBack}
+                >
+                  Back to sequence
+                </button>
+              ) : null}
               <button
                 className="campaign-text-button"
                 type="button"
@@ -1036,7 +1065,7 @@ export function CampaignSetupPanel({
 export function SavedCampaignSetups({
   onResume
 }: {
-  onResume: (id: string) => void
+  onResume: (id: string, date: string) => void
 }) {
   const [rows, setRows] = useState<SetupRow[]>([]),
     [error, setError] = useState('')
@@ -1069,7 +1098,7 @@ export function SavedCampaignSetups({
           type="button"
           className="campaign-text-button"
           key={r.id}
-          onClick={() => onResume(r.id)}
+          onClick={() => onResume(r.id, r.input.date)}
         >
           {r.input.title} ·{' '}
           {r.state === 'submitted' ? 'View progress' : 'Resume'}

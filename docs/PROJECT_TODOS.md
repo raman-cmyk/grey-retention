@@ -1,8 +1,12 @@
 # Project to-dos and owner decisions
 
+- 19 Dec 2026 (CAMP-UX-005, in review). Refine Campaigns after the owner found visual and workflow issues. The Campaigns app now includes monthly proposals, a dedicated follow-brand flow and scheduled review. Live Klaviyo delivery remains governed by the existing workspace controls. Automatic creation from other brands’ new emails is represented in the standalone preview.
+
 - 19 Dec 2026 (GROS-CLIENT-CLAUDE campaign brief). The owner approved a built-in editorial brief, GREY copy standards, contextual competitor expertise and a feedback loop from saved edits and measured sends. The owner approved deployment of the brief and photo/context updates after verification. This is a draft workflow change. The next live email quality test is a separate run.
 
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE campaign evidence and photos). Give the existing Claude connector current approved offers, recorded product sales, campaign and angle evidence, and an openable brand photo library. Use sales to suggest products for new Steal drafts. Keep product imagery tied to its synced source. The owner starts the next design test.
+
+- 18 Dec 2026 (CAMP-UX-004, in review). The owner asked for a one-for-one Campaigns implementation from the updated 34-artboard design. The calendar, pipeline, search, New options and sequence review are implemented. The full-month planner and automatic scheduling from followed brands remain preview workflows.
 
 - 18 Dec 2026 (GROS-CLIENT-CLAUDE product photos). The owner requested dependable labels for synced product photos. Show what is visible, preserve Shopify product and variant identity, and choose email-ready artwork using the saved visual label.
 

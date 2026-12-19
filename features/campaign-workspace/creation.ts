@@ -11,7 +11,7 @@ export const sequencePurpose = z
   .max(80)
   .transform((value) => findPlaybook(value)?.id)
   .pipe(z.string())
-export const creationMode = z.enum(['sequence', 'single'])
+export const creationMode = z.enum(['sequence', 'single', 'month'])
 export type CampaignOpening = {
   mode: z.infer<typeof creationMode>
   date: string
@@ -19,6 +19,8 @@ export type CampaignOpening = {
   purpose?: string
   reference?: string
   audience?: AudienceIntent
+  setup?: string
+  gallery?: true
 }
 
 export function openingQuery(opening: CampaignOpening) {
@@ -26,9 +28,13 @@ export function openingQuery(opening: CampaignOpening) {
   if (opening.purpose) q.set('purpose', opening.purpose)
   if (opening.reference) q.set('reference', opening.reference)
   if (opening.audience) q.set('audience', opening.audience.key)
+  if (opening.setup) q.set('setup', opening.setup)
+  if (opening.gallery) q.set('gallery', '1')
   return q.toString()
 }
 
 export function openingContext(opening: CampaignOpening) {
+  if (opening.mode === 'month')
+    return `Help me plan campaigns for ${opening.date.slice(0, 7)} using my store’s calendar and brand facts.`
   return `${opening.mode === 'sequence' ? `Help me plan a ${findPlaybook(opening.purpose)?.name ?? 'launch'} campaign sequence. Ask me to confirm the launch date.` : `Help me plan one campaign for ${opening.date}.`}${opening.reference ? ` My chosen authorized reference is ${opening.reference}. Read its layout with the inspiration tool and adapt the design to our brand.` : ''}${audienceContext(opening.audience)}`
 }

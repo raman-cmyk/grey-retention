@@ -1,5 +1,8 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-005 · Codex · Review. Refine Campaigns navigation, month planning, brand following, scheduled review and delivery recovery after the owner reported workflow issues.
+- CAMP-UX-004 · Codex · Review. Update Campaigns on `/plan` for the owner’s 34-artboard design and verify the calendar, pipeline and entry points.
+
 ## Reference clone execution engine
 
 Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference designer with a queue fulfilled by the client's Claude account. Historical Figma and v9 work below records previous decisions.
@@ -6975,3 +6978,16 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Competitor context uses followed and niche-authorized, visible, curated messages from the past 90 days. Counts measure adoption by independent brands. Only structural tags travel in comparative examples. The whole selected reference remains the visual input.
 - Later briefs can use recorded owner copy edits and measured outcomes joined to the exact Klaviyo campaign and final subject and preview. Treat outcomes as campaign observations. Unknown audience exposure, incomplete reports and missing sources remain explicit.
 - This change reuses existing draft JSON, copy receipts, the current connector and tenant-scoped cached evidence. No migration or new model request is required.
+
+### 2026-12-18 — CAMP-UX-004 — Updated Campaigns artboard
+
+- The owner asked for a one-for-one match with the linked Campaigns design. The app changes cover calendar status details and colors, the five-stage List pipeline, the four New options, shelf search, and the dated sequence review. The Claude status reads the current owner's connector check time.
+- Plan my month opens the existing 15-day strategy flow. Follow a brand opens the existing Competitors manager. Full-month planning and automatic scheduling from followed brands are represented in the standalone preview. The app uses its existing campaign data, permissions and delivery controls.
+- The local production build and TypeScript passed, as did focused lint and 301 tests. Chromium exercised populated Calendar and List, sent results, New, sequence search and sequence review. All 34 artboards rendered in the separate local preview.
+
+### 2026-12-19 — CAMP-UX-005 — Campaigns workflow refinement
+
+- The owner asked to refine the Campaigns screens and their operations after reviewing the earlier build. Calendar and List retain the month and selected day across navigation. Incoming links open the right planner, saved setup or design picker. A sequence retains its choices when going back from setup.
+- Monthly planning collects cadence, offers, key dates and focus products, then hands the brief to the existing GROS campaign proposal flow. The followed-brand picker previews available references and uses the existing authorized follow action. Scheduled Review uses connected campaign state and the current delivery controls. Review checkmarks are personal to the current browser and tied to the campaign’s visible draft details.
+- A read failure in campaign delivery can be retried without attempting another send. Reference scheduling confirmation binds to the reviewed saved revision. A successful draft save clears its local scratch edits.
+- Verified locally against a freshly migrated synthetic Supabase database with fake providers. Desktop and mobile Chromium both passed calendar, creation, month planning, follow, and Review entry journeys. The 314 affected tests passed. All 34 standalone artboards rendered, with simulated calendar and planning, sequence, brand, and draft interactions exercised separately.
