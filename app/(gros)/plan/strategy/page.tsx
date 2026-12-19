@@ -21,7 +21,7 @@ export default async function PlanPage() {
         <ErrorState
           title="The plan did not open"
           reason="We could not read your plan just now. Your emails are safe."
-          action={<ButtonLink href="/plan" label="Try again" />}
+          action={<ButtonLink href="/plan/strategy" label="Try again" />}
         />
       </AppPage>
     )

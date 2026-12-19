@@ -81,6 +81,9 @@ export const config = {
     // POP-001: the brand's popups (the storefront API under /api stays public).
     '/popups/:path*',
     '/setup/:path*',
+    // AUD-FIX-001: a reference-design campaign, so an expired session comes
+    // back to the same campaign after signing in.
+    '/campaign-design/:path*',
     '/admin/:path*',
     '/designer/:path*'
   ]
