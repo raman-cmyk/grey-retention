@@ -16,6 +16,7 @@ vi.mock('@/lib/supabase/service', () => ({ createServiceClient: m.service }))
 vi.mock('next/server', () => ({ after: m.after }))
 vi.mock('./worker', () => ({ runGrosTurn: m.worker }))
 import { askAssistant } from './agent-action'
+import { unpackQuestion } from './message-context'
 const id = '00000000-0000-4000-8000-000000000101'
 const input = {
   chat: null,
@@ -53,6 +54,18 @@ describe('durable GROS turn admission', () => {
     )
     expect(m.after).toHaveBeenCalledTimes(1)
     expect(m.worker).not.toHaveBeenCalled()
+  })
+  it('saves the human question and separate workflow context in the same turn', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: { id, chat: id }, error: null })
+    m.db.mockResolvedValue({ rpc })
+    const context = 'Planned day: 2026-12-25. Keep the audience unchanged.'
+    await askAssistant({ ...input, context })
+    expect(unpackQuestion(rpc.mock.calls[0]![1].question)).toEqual({
+      message: input.question,
+      context
+    })
   })
   it('does not start paid work if privacy checks or persistence fail', async () => {
     m.db.mockResolvedValue({

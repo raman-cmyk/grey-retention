@@ -339,12 +339,11 @@ describe('Campaigns workspace', () => {
       within(dialog).getByRole('button', { name: 'Plan my month' })
     )
     expect(mocks.reply).toHaveBeenCalledWith(
-      expect.stringContaining('2027-01-01 to 2027-01-31')
-    )
-    expect(mocks.reply).toHaveBeenCalledWith(
+      expect.stringContaining('2027-01-01 to 2027-01-31'),
       expect.stringContaining('Offers to promote: WINTER10; Free shipping')
     )
     expect(mocks.reply).toHaveBeenCalledWith(
+      expect.not.stringContaining('Use any selected past campaigns'),
       expect.stringContaining('Focus products: Tallow Balm')
     )
   })

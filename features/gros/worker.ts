@@ -26,6 +26,7 @@ import { persistWorkProposal } from './work-store'
 import { loadGrosFiles } from './file-store'
 import { runReplica } from '@/features/email-replica/run'
 import { ReplicaSourceError } from '@/features/email-replica/source'
+import { unpackQuestion } from './message-context'
 
 export async function runGrosTurn(
   db: SupabaseClient<Database>,
@@ -229,10 +230,18 @@ export async function runGrosTurn(
       }
       return
     }
+    const { message: question, context: campaignContext } = unpackQuestion(
+      turn.question
+    )
+    const latestHistory = turn.history.at(-1)
+    const history =
+      latestHistory?.role === 'user' && latestHistory.body === turn.question
+        ? turn.history.slice(0, -1)
+        : turn.history
     const tools =
       options.tools ??
       databaseGrosTools(db, turn.tenant, {
-        question: turn.question,
+        question,
         chat: turn.chat
       })
     const priorEvidence = await priorGrosEvidence(db, turn)
@@ -247,13 +256,16 @@ export async function runGrosTurn(
             // Account evidence needs interpretation; simple drafting keeps
             // the faster minimum-reasoning path.
             reasoningEffort:
-              checkpoint.observations.length || priorEvidence.length
+              checkpoint.observations.length ||
+              priorEvidence.length ||
+              history.some((message) => message.role === 'assistant')
                 ? 'low'
                 : grosAgent.reasoningEffort
           },
           {
-            question: turn.question,
-            history: turn.history,
+            question,
+            history,
+            campaignContext,
             localTime: localDateTime(new Date(now()).toISOString(), timezone),
             timezone,
             checkpoint,

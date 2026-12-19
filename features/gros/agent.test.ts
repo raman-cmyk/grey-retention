@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { finalAnswer, grosAgent, historyText } from './agent'
 import { decisionSchema, emptyCheckpoint } from './agent-contract'
 import { answerPlainText, readAnswer } from './answer'
+import {
+  packQuestion,
+  questionLimit,
+  questionTitle,
+  unpackQuestion
+} from './message-context'
 describe('GROS assistant contracts', () => {
   it('retains the prior subject and body even when an explanation is long', () => {
     const body = JSON.stringify({
@@ -69,6 +75,52 @@ describe('GROS assistant contracts', () => {
     const body = JSON.stringify(finalAnswer(decision, emptyCheckpoint()))
     expect(readAnswer(body)?.draft?.body).toBe('A shorter note.')
     expect(answerPlainText(body)).toContain('Subject: One idea')
+  })
+  it('keeps a plan reference and previous choices available for short follow-ups', () => {
+    const id = '00000000-0000-4000-8000-000000000101'
+    const answer = (campaignUi: unknown) =>
+      JSON.stringify({
+        format: 'gros-answer-v1',
+        blocks: [{ type: 'text', text: 'Additional context '.repeat(260) }],
+        source: 'Brand',
+        campaignUi
+      })
+    expect(
+      historyText(
+        answer({
+          type: 'choices',
+          question: 'Which audience should get it?',
+          fields: [
+            { label: 'Audience', options: ['Repeat buyers', 'New subscribers'] }
+          ]
+        })
+      )
+    ).toContain('Audience: Repeat buyers / New subscribers')
+    expect(
+      historyText(
+        answer({
+          type: 'plan',
+          title: 'January launch',
+          campaigns: [
+            {
+              date: '2027-01-04',
+              title: 'Founder note',
+              channel: 'email_design',
+              goal: 'Introduce the collection',
+              reference: id
+            }
+          ]
+        })
+      )
+    ).toContain(`Founder note | email_design | ${id}`)
+  })
+  it('keeps saved question titles readable and does not truncate a long user message to fit context', () => {
+    const text = 'A founder note, please.'
+    const packed = packQuestion(text, 'Campaign settings'.repeat(50))
+    expect(questionTitle(packed.slice(0, 80))).toBe(text)
+    expect(unpackQuestion(packed).message).toBe(text)
+    const limit = 'a'.repeat(questionLimit)
+    expect(packQuestion(limit, 'Campaign settings')).toBe(limit)
   })
   it('does not accept an arbitrary network tool or an injected URL as a resource ID', () => {
     const base = {

@@ -9,6 +9,7 @@ import { mcpRpc } from './mcp-connection'
 import { publicFileSchema } from './file-store'
 import { z } from 'zod'
 import type { ChatAttachment } from './files'
+import { questionTitle, unpackQuestion } from './message-context'
 
 /**
  * What Ask GROS shows (UI-ASK): the chats this member may see (their own
@@ -116,7 +117,7 @@ const unreadReason =
 
 const chatItem = (c: Conversation, userId: string): ChatItem => ({
   id: c.id,
-  title: c.title,
+  title: questionTitle(c.title),
   shared: c.visibility === 'shared',
   mine: c.creator_id === userId
 })
@@ -255,7 +256,7 @@ export async function askReadModel(
           id: m.id,
           fromGros: m.role === 'assistant',
           byYou: m.role !== 'assistant' && m.actor_id === context.userId,
-          body: m.body,
+          body: m.role === 'user' ? unpackQuestion(m.body).message : m.body,
           ...messageFiles(m.evidence),
           ...(m.evidence &&
           typeof m.evidence === 'object' &&

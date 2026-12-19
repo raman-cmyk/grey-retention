@@ -84,7 +84,7 @@ const open = (over: Partial<OpenChat> = {}): OpenChat => ({
 })
 const ready = (
   over: Partial<Extract<AskView, { kind: 'ready' }>> = {}
-): AskView => ({
+): Extract<AskView, { kind: 'ready' }> => ({
   kind: 'ready',
   owner: true,
   chats: [
@@ -129,15 +129,116 @@ describe('Conversational Ask GROS', () => {
     await screen.findByText('Try again')
     const first = vi.mocked(askAssistant).mock.calls[0]![0]
     expect(first).toMatchObject({
-      question:
-        'Help me plan one campaign for 2026-12-25.\n\nA founder note, please.'
+      question: 'A founder note, please.',
+      context: 'Help me plan one campaign for 2026-12-25.'
     })
+    expect(screen.getByLabelText('Your question')).toHaveValue(
+      'A founder note, please.'
+    )
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(vi.mocked(askAssistant).mock.calls[1]![0]).toEqual(first)
     expect(router.replace).toHaveBeenCalledWith(
       `/plan?mode=single&date=2026-12-25&chat=${chatA}`,
       { scroll: false }
     )
+  })
+  it('offers follow-up suggestions from the latest reply without sending them', async () => {
+    const answer = (text: string, followUps: string[]) =>
+      JSON.stringify({
+        format: 'gros-answer-v1',
+        blocks: [{ type: 'text', text }],
+        source: 'Saved campaign data.',
+        followUps
+      })
+    render(
+      <AskContent
+        view={ready({
+          open: open({
+            messages: [
+              {
+                id: 'old-assistant',
+                fromGros: true,
+                byYou: false,
+                body: answer('Earlier reply', ['Open the old calendar'])
+              },
+              {
+                id: 'recent-user',
+                fromGros: false,
+                byYou: true,
+                body: 'What should we improve?'
+              },
+              {
+                id: 'recent-assistant',
+                fromGros: true,
+                byYou: false,
+                body: answer('Start with the audience.', [
+                  'Compare the two segments',
+                  'Compare the two segments'
+                ])
+              }
+            ]
+          })
+        })}
+        home
+      />
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Open the old calendar' })
+    ).not.toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Compare the two segments' })
+    )
+    expect(screen.getByLabelText('Your question')).toHaveValue(
+      'Compare the two segments'
+    )
+    expect(askAssistant).not.toHaveBeenCalled()
+  })
+  it('keeps earlier and latest messages in the same campaign modal', () => {
+    const view = ready({ open: open({ earlier: 101, paged: true }) })
+    const base = '/plan?month=2026-12&mode=single&date=2026-12-25'
+    render(
+      <Conversation
+        view={view}
+        assistant="GROS"
+        proposals={null}
+        embedded={{ base, title: 'What should we send?' }}
+      />
+    )
+    expect(
+      screen.getByRole('link', { name: 'Show earlier messages' })
+    ).toHaveAttribute('href', `${base}&chat=${chatA}&before=101`)
+    expect(
+      screen.getByRole('link', { name: 'Show latest messages' })
+    ).toHaveAttribute('href', `${base}&chat=${chatA}`)
+    expect(
+      screen.queryByRole('textbox', { name: 'Your question' })
+    ).not.toBeInTheDocument()
+  })
+  it('opens an existing campaign revision with editing choices instead of launch ideas', async () => {
+    render(
+      <Conversation
+        view={ready({ open: null })}
+        assistant="GROS"
+        proposals={null}
+        embedded={{
+          base: '/plan?mode=single',
+          context: 'Keep the existing campaign audience and design.',
+          title: 'What would you like to change?',
+          compact: true,
+          revision: true
+        }}
+      />
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Gift cards' })
+    ).not.toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Shorten the copy' })
+    )
+    expect(
+      screen.getByRole('textbox', { name: 'What would you like to change?' })
+    ).toHaveValue('Shorten the copy')
+    expect(askAssistant).not.toHaveBeenCalled()
   })
   it('shows a completed follow-up while refreshed messages still contain its placeholder', async () => {
     const firstTurn = '00000000-0000-4000-8000-000000000101'

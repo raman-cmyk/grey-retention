@@ -166,9 +166,9 @@ export function MonthPlanIntro({
           return values.length ? [name + ': ' + values.join('; ')] : []
         })
         reply?.(
+          `Plan my campaigns from ${firstSendDay} to ${end} in my store’s timezone, with about ${cadence} sends per week.`,
           [
-            `Plan my campaigns from ${firstSendDay} to ${end} in my store’s timezone.`,
-            `Aim for ${cadence} sends a week and keep at most 16 proposals. Check existing sends and approved offers. Explain timing and audience in each campaign goal.`,
+            `Planning dates: ${firstSendDay} to ${end}. Aim for ${cadence} sends a week and keep at most 16 proposals. Check existing sends and approved offers. Explain timing and audience in each campaign goal.`,
             ...notes,
             'Use any selected past campaigns as inspiration and adapt them to this month. Check each selected offer against the applicable discount and expiration rules. Show the full dated plan in a campaign plan card. Leave every campaign as a proposal for review.'
           ].join('\n')

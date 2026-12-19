@@ -6,12 +6,14 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { turnRpc } from './turn-store'
 import { runGrosTurn } from './worker'
+import { packQuestion, questionLimit } from './message-context'
 
 const inputSchema = z
   .object({
     chat: z.uuid().nullable(),
     request: z.uuid(),
-    question: z.string().trim().min(1).max(5000),
+    question: z.string().trim().min(1).max(questionLimit),
+    context: z.string().trim().max(questionLimit).optional(),
     campaign: z.uuid().nullable(),
     attachments: z.array(z.uuid()).max(5).default([])
   })
@@ -32,7 +34,7 @@ export async function askAssistant(input: unknown): Promise<AgentReply> {
     {
       t: ctx.tenantId,
       request: v.request,
-      question: v.question,
+      question: packQuestion(v.question, v.context),
       chat: v.chat ?? undefined,
       campaign: v.campaign ?? undefined,
       ...(v.attachments.length ? { files: v.attachments } : {})

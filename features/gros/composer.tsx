@@ -28,7 +28,8 @@ export function Composer({
   onFiles,
   onRemove,
   onRetry,
-  compact = false
+  compact = false,
+  revision = false
 }: {
   question: string
   onQuestion: (text: string) => void
@@ -39,6 +40,7 @@ export function Composer({
   onRemove: (local: string) => void
   onRetry: (local: string) => void
   compact?: boolean
+  revision?: boolean
 }) {
   const input = useRef<HTMLTextAreaElement>(null),
     picker = useRef<HTMLInputElement>(null)
@@ -122,13 +124,23 @@ export function Composer({
         </ul>
       ) : null}
       <label htmlFor="gros-message" className="sr-only">
-        {compact ? 'What do you want to send?' : 'Your question'}
+        {revision
+          ? 'What would you like to change?'
+          : compact
+            ? 'What do you want to send?'
+            : 'Your question'}
       </label>
       <textarea
         ref={input}
         id="gros-message"
         name="question"
-        placeholder={compact ? 'Tell GROS what you want to send…' : 'Ask GROS…'}
+        placeholder={
+          revision
+            ? 'Tell GROS what to change…'
+            : compact
+              ? 'Tell GROS what you want to send…'
+              : 'Ask GROS…'
+        }
         value={question}
         maxLength={5000}
         rows={compact ? 1 : 2}

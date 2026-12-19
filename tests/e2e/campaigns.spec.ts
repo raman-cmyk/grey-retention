@@ -139,6 +139,13 @@ test('Campaigns keeps calendar context through reload, month planning and brand 
     .getByRole('button', { name: 'Plan my month', exact: true })
     .click()
   await expect(page).toHaveURL(/mode=month&date=2027-02-01&chat=[0-9a-f-]+/)
+  const conversation = monthly.getByRole('list', { name: 'Messages' })
+  await expect(
+    conversation.getByText(/Plan my campaigns from 2027-02-01/)
+  ).toBeVisible()
+  await expect(
+    conversation.getByText(/Check existing sends and approved offers/)
+  ).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(monthly).toBeHidden()
   await expect(
