@@ -1,5 +1,6 @@
 # Grey Retention MVP — Build Ledger
 
+- GROS-CHAT-012 · Codex · Review. Repair the existing GROS conversation and Campaigns planner handoffs.
 - CAMP-UX-005 · Codex · Review. Refine Campaigns navigation, month planning, brand following, scheduled review and delivery recovery after the owner reported workflow issues.
 - CAMP-UX-004 · Codex · Review. Update Campaigns on `/plan` for the owner’s 34-artboard design and verify the calendar, pipeline and entry points.
 
@@ -6991,3 +6992,11 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Monthly planning collects cadence, offers, key dates and focus products, then hands the brief to the existing GROS campaign proposal flow. The followed-brand picker previews available references and uses the existing authorized follow action. Scheduled Review uses connected campaign state and the current delivery controls. Review checkmarks are personal to the current browser and tied to the campaign’s visible draft details.
 - A read failure in campaign delivery can be retried without attempting another send. Reference scheduling confirmation binds to the reviewed saved revision. A successful draft save clears its local scratch edits.
 - Verified locally against a freshly migrated synthetic Supabase database with fake providers. Desktop and mobile Chromium both passed calendar, creation, month planning, follow, and Review entry journeys. The 314 affected tests passed. All 34 standalone artboards rendered, with simulated calendar and planning, sequence, brand, and draft interactions exercised separately.
+
+### 2026-12-19 — GROS-CHAT-012 — Campaign conversation continuity
+
+- Keep the user's question readable when Campaigns passes dates and choices into GROS. The same chat can revise selected work, render its answers and suggested follow-ups, and paginate without leaving the campaign planner. Campaign editing offers revision prompts specific to the existing draft.
+- Preserve prior campaign choices, dates and reference IDs in the agent's bounded context. Apply the conversational guidance through the existing prompt registry and preserve its editable prompt version. The same evidence, authorization, metering, and approval checks apply.
+- Global decision. At turn admission a bounded, marked context suffix travels through the existing question RPC. The chat read model removes it from the visible transcript, and the worker passes it separately to the agent. Existing unmarked conversations remain readable. No migration is required.
+- The followed-brand browser check verifies all eleven visible sample emails and opens the brand collection to locate the imported email.
+- Calendar and List switch immediately using the browser URL and the already loaded month. Privacy browser tests use a fresh workspace for each device and retain the normal assistant rate limit.

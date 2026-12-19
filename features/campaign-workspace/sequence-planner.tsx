@@ -290,15 +290,23 @@ export function SequencePlanner({
 
   function submit() {
     reply?.(
-      sequenceBrief({
-        playbook,
-        intensity,
-        anchorDate: anchor,
-        touchpoints: plan,
-        references: appliedPicks,
-        holidays,
-        audience
-      })
+      `Help me plan a ${playbook.name} sequence for ${anchor}.`,
+      [
+        `Preferred send time: ${time} in the store’s timezone.`,
+        product.trim() ? `Selected product: ${product.trim()}.` : '',
+        launchBrief.trim() ? `Launch details: ${launchBrief.trim()}` : '',
+        sequenceBrief({
+          playbook,
+          intensity,
+          anchorDate: anchor,
+          touchpoints: plan,
+          references: appliedPicks,
+          holidays,
+          audience
+        })
+      ]
+        .filter(Boolean)
+        .join('\n')
     )
   }
 

@@ -10,6 +10,7 @@ import {
   sequencePurpose
 } from '@/features/campaign-workspace/creation'
 import { askReadModel } from '@/features/gros/read-model'
+import { validMessageCursor } from '@/features/gros/params'
 import { campaignClaudeActivity } from '@/features/campaign-workspace/claude-activity'
 import '@/app/styles/campaigns.css'
 import '@/app/styles/campaigns-reference.css'
@@ -32,7 +33,12 @@ export default async function CampaignPage({
   const day = z.iso.date().safeParse(params.day)
   const [data, chat, claudeActivity] = await Promise.all([
     campaignPageData(context, params.month, canOpen),
-    canOpen ? askReadModel(context, { chat: params.chat }) : null,
+    canOpen
+      ? askReadModel(context, {
+          chat: params.chat,
+          before: validMessageCursor(params.before)
+        })
+      : null,
     campaignClaudeActivity(context)
   ])
   const audienceKey = z.string().max(160).safeParse(params.audience)

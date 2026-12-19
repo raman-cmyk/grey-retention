@@ -14,6 +14,7 @@ import {
 import type { WorkRef } from './work-contract'
 import type { AiImage } from '@/lib/providers/contracts'
 import type { FileContext } from './file-store'
+import { unpackQuestion } from './message-context'
 
 export const grosInstructions = `You are GROS, a capable retention marketing assistant inside the user's brand workspace.
 Handle analytics, customer questions, strategy, campaigns, copy, flows, audience planning, brand questions and follow-up edits in this conversation.
@@ -85,6 +86,7 @@ type AgentInput = {
   checkpoint: ChatCheckpoint
   priorEvidence?: import('./turn-store').PriorEvidence[]
   campaign?: string | null
+  campaignContext?: string
   attachments?: FileContext['files']
   images?: AiImage[]
 }
@@ -93,16 +95,25 @@ export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   version: '2026-12-09.1',
   purpose: 'copy',
   instructions: grosInstructions,
+  instructionContext: `campaignContext contains the dates and choices passed by the open campaign workflow. Use it as a starting point, together with the saved work and conversation. An explicit correction in the latest user message takes precedence. Carry forward the parts the user did not ask to change. Don't ask for details already supplied by the form, history, or saved work, or repeat setup instructions back to the user.
+Answer the latest question directly. For example, if the owner asks what you would change, give a recommendation and its reasoning before asking for a decision. Use selectors only for choices that benefit from them. If details are incomplete, make useful progress with verified facts and ask the one question that would materially change the plan. On a revision, preserve agreed dates, products, audience, offer and format unless the owner asks to change them. Say briefly what changed and provide the revised work when requested.
+Be direct and useful. Lead with the answer, include a readable table where it helps, and explain caveats next. When a useful next question follows naturally, put up to 3 short, distinct messages the user could actually send in followUps. Omit suggestions that repeat your reply or the current decision card.
+When the provided checkpoint has reached seven steps, give the most complete answer that the current evidence supports, with any unresolved details clearly identified. Request no additional tools at that point.`,
   usesBrandBook: true,
   reasoningEffort: 'none',
   task: (input) =>
     JSON.stringify({
       ...input,
       images: undefined,
-      history: input.history.map((m) => ({
-        ...m,
-        body: historyText(m.body)
-      }))
+      history: input.history.map((m) => {
+        if (m.role !== 'user') return { ...m, body: historyText(m.body) }
+        const { message, context } = unpackQuestion(m.body)
+        return {
+          role: m.role,
+          body: message.slice(0, 5000),
+          ...(context ? { campaignContext: context } : {})
+        }
+      })
     }),
   schema: { name: 'gros_decision', definition: z.toJSONSchema(decisionSchema) },
   output: decisionSchema,
@@ -115,6 +126,32 @@ export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
  * artifact ahead of a long explanation so follow-up edits retain it. */
 export function historyText(body: string) {
   const answer = readAnswer(body)
+  const ui = answer?.campaignUi
+  if (ui) {
+    const worked =
+      answer.artifacts?.map(
+        (work) => `Saved ${work.kind}: ${work.title} (work ID: ${work.id})`
+      ) ?? []
+    const details =
+      ui.type === 'plan'
+        ? [
+            ui.title,
+            ...ui.campaigns.map(
+              (entry, i) =>
+                `${i + 1}. ${entry.date} | ${entry.title} | ${entry.channel} | ${entry.reference ?? 'No reference chosen'} | ${entry.goal}`
+            )
+          ]
+        : [
+            ui.question,
+            ...ui.fields.map(
+              (field) => `${field.label}: ${field.options.join(' / ')}`
+            )
+          ]
+    const prose = answer.blocks
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text)
+    return [...worked, ...details, ...prose].join('\n\n').slice(0, 5000)
+  }
   if (!answer?.draft) return answerPlainText(body).slice(0, 5000)
   const draft = answer.draft
   return [

@@ -69,9 +69,10 @@ export async function ownerWithTeammate(
     { auth: { persistSession: false, autoRefreshToken: false } }
   )
   const email = `team-mate-${randomUUID()}@grey-retention.test`
+  const password = randomUUID()
   const user = await service.auth.admin.createUser({
     email,
-    password: randomUUID(),
+    password,
     email_confirm: true,
     user_metadata: { full_name: 'Sam Teammate' }
   })
@@ -87,5 +88,5 @@ export async function ownerWithTeammate(
       })
     ).error
   ).toBeNull()
-  return { email }
+  return { email, password }
 }

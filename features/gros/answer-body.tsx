@@ -178,12 +178,14 @@ export function AnswerBody({
   chat,
   owner = false,
   onReply,
+  replyDisabled = false,
   renderArtifact
 }: {
   body: string
   chat?: string
   owner?: boolean
   onReply?: (text: string) => void
+  replyDisabled?: boolean
   renderArtifact?: (id: string) => ReactNode
 }) {
   const answer = readAnswer(body)
@@ -195,9 +197,6 @@ export function AnswerBody({
     )
   return (
     <div className="min-w-0 text-[15px] leading-7 break-words">
-      {onReply && answer.campaignUi ? (
-        <CampaignChatUi ui={answer.campaignUi} reply={onReply} />
-      ) : null}
       {renderArtifact
         ? answer.artifacts?.map((w) => (
             <div key={w.id}>{renderArtifact(w.id)}</div>
@@ -313,6 +312,13 @@ export function AnswerBody({
             )
         }
       })}
+      {onReply && answer.campaignUi ? (
+        <CampaignChatUi
+          ui={answer.campaignUi}
+          reply={onReply}
+          disabled={replyDisabled}
+        />
+      ) : null}
       {answer.draft ? (
         <section
           aria-label="Email draft"

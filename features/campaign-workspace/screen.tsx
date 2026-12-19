@@ -367,9 +367,9 @@ export function CampaignScreen({
   function showView(nextList: boolean, date: string | null = null) {
     setListDay(date)
     setList(nextList)
-    router.replace(monthHref(date?.slice(0, 7) ?? data.month, nextList, date), {
-      scroll: false
-    })
+    // This display change already has the month's data. An older server
+    // navigation can otherwise restore List after the owner chose Calendar.
+    window.history.replaceState(null, '', monthHref(data.month, nextList, date))
   }
   const upcomingHolidays = holidays
     .filter((h) => h.date >= data.today)
@@ -953,6 +953,7 @@ export function CampaignScreen({
                           base: modalBase,
                           context: setupEditContext(choices),
                           compact: true,
+                          revision: true,
                           title: 'What would you like to change?'
                         }}
                       />
@@ -1232,7 +1233,8 @@ function PlanningIntro({
       onSubmit={(e) => {
         e.preventDefault()
         reply?.(
-          `Plan ${opening.mode === 'sequence' ? `a campaign sequence around ${date}` : `one campaign on ${date}`} with me in this conversation. Campaign purpose: ${kind}. Format: ${channel}. Creative direction: ${direction}.${reference ? ` My chosen authorized reference: ${reference}. Read its layout with the inspiration tool and adapt the design to our brand.` : ''}${brief.trim() ? `\nMy brief: ${brief.trim()}` : ''}\nSaved calendar opportunities: ${holidays.join('; ') || 'Read the holiday calendar tool.'}\nInvestigate our real brand, products, approved offers, competitor/library emails, existing sends and audiences. ${opening.mode === 'sequence' ? 'Ask for the product, launch details, offer, audience, dates and assets you still need before writing the full preparation, launch and follow-up plan.' : 'Ask only for necessary missing choices, then show a dated plan.'} Use inline campaignUi selectors and plan cards. Save the complete plan and creative work. No scheduling or sending.${audienceContext(opening.audience)}`
+          `Help me plan ${opening.mode === 'sequence' ? `a campaign sequence around ${date}` : `a campaign for ${date}`}.${brief.trim() ? `\n\n${brief.trim()}` : ''}`,
+          `Requested date: ${date}. Purpose: ${kind}. Format: ${channel}. Creative direction: ${direction}.${reference ? ` Chosen reference: ${reference}.` : ''}\nSaved calendar opportunities: ${holidays.join('; ') || 'Read the holiday calendar tool.'}\nUse real brand and audience information and propose a dated plan for review.${audienceContext(opening.audience)}`
         )
       }}
     >

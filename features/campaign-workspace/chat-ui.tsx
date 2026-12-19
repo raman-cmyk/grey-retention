@@ -14,10 +14,12 @@ export const campaignIcon = {
 }
 export function CampaignChatUi({
   ui,
-  reply
+  reply,
+  disabled = false
 }: {
   ui: z.infer<typeof campaignUiSchema>
   reply: (text: string) => void
+  disabled?: boolean
 }) {
   const [values, setValues] = useState<Record<string, string>>({})
   const review = useContext(CampaignPlanReviewContext)
@@ -27,6 +29,7 @@ export function CampaignChatUi({
         className="campaign-chat-card"
         onSubmit={(e) => {
           e.preventDefault()
+          if (disabled) return
           reply(
             ui.fields
               .map((f) => `${f.label}: ${values[f.label] ?? f.options[0]}`)
@@ -41,6 +44,7 @@ export function CampaignChatUi({
               <span>{f.label}</span>
               <select
                 className="campaign-input"
+                disabled={disabled}
                 value={values[f.label] ?? f.options[0]}
                 onChange={(e) =>
                   setValues((v) => ({ ...v, [f.label]: e.target.value }))
@@ -53,7 +57,7 @@ export function CampaignChatUi({
             </label>
           ))}
         </div>
-        <button className="campaign-button" type="submit">
+        <button className="campaign-button" type="submit" disabled={disabled}>
           Continue <ArrowRight size={18} />
         </button>
       </form>
@@ -82,6 +86,7 @@ export function CampaignChatUi({
                 <button
                   type="button"
                   className="campaign-text-button"
+                  disabled={disabled}
                   onClick={() => review(c)}
                 >
                   Review draft <ArrowRight size={16} />
@@ -90,6 +95,7 @@ export function CampaignChatUi({
                 <button
                   type="button"
                   className="campaign-text-button"
+                  disabled={disabled}
                   onClick={() =>
                     reply(
                       `Build this campaign with GROS: ${JSON.stringify(c)}. Find the real brand facts, products and assets first. ${c.reference ? `Use authorized reference ${c.reference} for layout only.` : 'Suggest authorized library references or create from our brand guidelines.'} Save the complete creative as editable work and show its design or message here. Do not schedule or send.`
@@ -106,6 +112,7 @@ export function CampaignChatUi({
       <button
         type="button"
         className="campaign-button"
+        disabled={disabled}
         onClick={() =>
           reply(
             'Help me refine this saved campaign plan. Ask what I want to change using inline choices for dates, formats, cadence or references, then return the complete revised calendar.'

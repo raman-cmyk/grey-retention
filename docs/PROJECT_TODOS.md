@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 19 Dec 2026 (GROS-CHAT-012, in review). Recheck the current Campaigns workflows in Chrome and improve how GROS carries context and responds to follow-ups. Keep the work within the current pages and capabilities.
+
 - 19 Dec 2026 (CAMP-UX-005, in review). Refine Campaigns after the owner found visual and workflow issues. The Campaigns app now includes monthly proposals, a dedicated follow-brand flow and scheduled review. Live Klaviyo delivery remains governed by the existing workspace controls. Automatic creation from other brands’ new emails is represented in the standalone preview.
 
 - 19 Dec 2026 (GROS-CLIENT-CLAUDE campaign brief). The owner approved a built-in editorial brief, GREY copy standards, contextual competitor expertise and a feedback loop from saved edits and measured sends. The owner approved deployment of the brief and photo/context updates after verification. This is a draft workflow change. The next live email quality test is a separate run.

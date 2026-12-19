@@ -700,10 +700,10 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'Question and conversation history',
       'Authorized tool observations',
-      'Available attachments, campaign context and local time'
+      'Available attachments, active campaign choices and local time'
     ],
     'A reply, structured proposal or authorized tool requests.',
-    'The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
+    'Answer the current question, use verified context, and preserve choices during edits. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
     'features/gros/agent.ts',
     'features/gros/worker.ts'
   ),
