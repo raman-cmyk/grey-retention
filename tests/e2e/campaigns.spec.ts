@@ -330,7 +330,8 @@ test('designed email review keeps the GROS conversation and edits in the Campaig
   const reference = randomUUID()
   const edits = {
     subject: 'A gift they can choose',
-    preview: 'Send a gift card right away.',
+    preview:
+      'Let them choose something they’ll love. Their gift card arrives by email and is ready when they are.',
     date: '2027-01-21',
     time: '10:00',
     audience: 'Engaged90',
@@ -429,6 +430,9 @@ test('designed email review keeps the GROS conversation and edits in the Campaig
   if (!info.project.name.startsWith('mobile')) {
     await expect(
       chat.getByRole('textbox', { name: 'Tell GROS what to change' })
+    ).toBeInViewport({ ratio: 1 })
+    await expect(
+      dialog.getByRole('button', { name: 'Add a section' })
     ).toBeInViewport({ ratio: 1 })
   }
   await expect(

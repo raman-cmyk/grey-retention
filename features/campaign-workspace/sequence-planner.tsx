@@ -115,7 +115,7 @@ export function PlaybookPicker({
                 <span className="campaign-sequence-track" aria-hidden="true">
                   {touchpointsFor(playbook, 'balanced').map((entry, index) => {
                     const Icon = campaignIcon[entry.channel]
-                    return <Icon size={20} key={index} />
+                    return <Icon size={14} key={index} />
                   })}
                 </span>
               </button>
@@ -433,7 +433,7 @@ export function SequencePlanner({
             <>
               <h3 className="sequence-title">Tell GROS about the launch</h3>
               <p className="sequence-note">
-                Answer in your own words. Everything GROS locks in shows on the
+                Answer in your own words. Review your launch details on the
                 right.
               </p>
               <div className="sequence-info-bubble">
@@ -628,7 +628,7 @@ export function SequencePlanner({
         </section>
 
         <aside className="sequence-summary" aria-label="Your sequence">
-          <h3>{step === 'dates' ? 'Locked in' : 'Your launch'}</h3>
+          <h3>{step === 'dates' ? 'Info needed' : 'Your launch'}</h3>
           <p>
             <strong>
               {product ? `${product} · ` : ''}

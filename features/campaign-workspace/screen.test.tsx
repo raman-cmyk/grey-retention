@@ -333,6 +333,9 @@ describe('Campaigns workspace', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
       fireEvent.click(within(dialog).getByRole('radio', { name: /Aggressive/ }))
       fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
+      expect(
+        within(dialog).getByRole('heading', { name: 'Info needed' })
+      ).toBeVisible()
       expect(within(dialog).getByLabelText(anchor)).toHaveValue(firstDate)
       fireEvent.change(within(dialog).getByLabelText('Time'), {
         target: { value: '13:00' }
