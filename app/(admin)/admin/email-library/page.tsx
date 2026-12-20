@@ -13,6 +13,7 @@ import { figmaConfigured } from '@/features/admin-email-catalog/figma'
 import { CatalogScreen } from '@/features/admin-email-catalog/screen'
 
 export const metadata: Metadata = { title: 'Email library' }
+export const dynamic = 'force-dynamic'
 
 export default async function EmailLibraryPage({
   searchParams
