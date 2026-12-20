@@ -2,6 +2,8 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { aiSetup, aiTakesPictures } from './setup'
+import { stepProviderEnv } from './step-env'
+import sharp from 'sharp'
 import {
   AnthropicMessagesProvider,
   anthropicCostMicro,
@@ -43,6 +45,30 @@ describe('ADM-EMAIL-CATALOG-002 label model', () => {
       aiSetup('label', env({ ...keys, AI_DEFAULT_PROVIDER: 'fake' }))
     ).toMatchObject({ provider: 'fake' })
   })
+
+  it('keeps the provider a caller pins for its job', () => {
+    expect(
+      aiSetup('label', env({ ...keys, AI_V2_PROVIDER: 'gemini' }))
+    ).toMatchObject({ provider: 'gemini' })
+    expect(
+      aiSetup(
+        'label',
+        env({ ...keys, AI_V2_PROVIDER: 'openai', OPENAI_API_KEY: 'synthetic' })
+      )
+    ).toMatchObject({ provider: 'openai' })
+  })
+
+  it("keeps an admin's Gemini choice for a label step", () => {
+    const pinned = stepProviderEnv(
+      'label',
+      { model: 'gemini-3.5-flash-lite' },
+      env(keys)
+    )
+    expect(aiSetup('label', pinned)).toMatchObject({
+      provider: 'gemini',
+      model: 'gemini-3.5-flash-lite'
+    })
+  })
 })
 
 const request: AiProviderRequest = {
@@ -67,6 +93,57 @@ describe('Haiku requests and prices', () => {
       JSON.parse(anthropicRequestBody({ ...request, reasoningEffort: 'high' }))
         .output_config
     ).toEqual({ effort: 'high' })
+  })
+
+  it('sends a PDF as a document', () => {
+    const body = JSON.parse(
+      anthropicRequestBody({
+        ...request,
+        images: [{ mediaType: 'application/pdf', base64: 'JVBERg==' }]
+      })
+    )
+    expect(body.messages[0].content.at(-1)).toMatchObject({
+      type: 'document',
+      source: { media_type: 'application/pdf' }
+    })
+  })
+
+  it('slices a full-height email screenshot for Haiku', async () => {
+    const tall = await sharp({
+      create: { width: 600, height: 5000, channels: 3, background: '#ffffff' }
+    })
+      .jpeg()
+      .toBuffer()
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'msg_fixture',
+          model: 'claude-haiku-5-5',
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text: '{}' }],
+          usage: { input_tokens: 1, output_tokens: 1 }
+        }),
+        { status: 200 }
+      )
+    )
+    await new AnthropicMessagesProvider({
+      apiKey: 'synthetic',
+      fetch
+    }).generate({
+      ...request,
+      images: [{ mediaType: 'image/jpeg', base64: tall.toString('base64') }]
+    })
+    const sent = JSON.parse(fetch.mock.calls[0]![1].body)
+    const pictures = sent.messages[0].content.filter(
+      (block: { type: string }) => block.type === 'image'
+    )
+    expect(pictures).toHaveLength(4)
+    for (const picture of pictures) {
+      const meta = await sharp(
+        Buffer.from(picture.source.data, 'base64')
+      ).metadata()
+      expect(meta.height).toBeLessThanOrEqual(1400)
+    }
   })
 
   it('bills Haiku at its short and long prompt prices', () => {

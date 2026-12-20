@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(14);
 
 select ok(not has_table_privilege('authenticated', 'public.admin_email_catalog', 'select'),
   'the catalog table cannot be read by client accounts');
@@ -40,6 +40,11 @@ select is((select count(*) from public.admin_email_catalog where search_words @@
 select is((select count(*) from public.admin_email_catalog
   where search_words @@ to_tsquery('simple','teaser & drop')),
   1::bigint,'the profile stage and use-when words are searchable');
+select is((select count(*) from public.search_admin_email_catalog('teaser | drop | camera')),
+  1::bigint,'ranked search finds an email sharing any word');
+select ok(not has_function_privilege('authenticated',
+  'public.search_admin_email_catalog(text,text,text,text,integer)', 'execute'),
+  'ranked search is service only');
 select is(public.enqueue_admin_email_catalog(
   '[{"kind":"upload","title":"Duplicate","source_key":"test-catalog-1","source_data":{"name":"fixture.html"}}]'::jsonb,
   '00000000-0000-4000-8000-000000000001'),0,'a labelled source is never requeued');

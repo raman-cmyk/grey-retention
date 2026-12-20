@@ -98,7 +98,10 @@ export function queryWords(query: string) {
         .replace(/[^a-z0-9#&'\- ]+/g, ' ')
         .split(/\s+/)
         .map((item) => item.replace(/^'+|'+$/g, ''))
-        .filter((item) => item.length > 1 && !stopWords.has(item))
+        .filter(
+          (item) =>
+            /[a-z0-9]/.test(item) && item.length > 1 && !stopWords.has(item)
+        )
     )
   ].slice(0, 12)
 }

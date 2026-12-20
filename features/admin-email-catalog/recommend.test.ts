@@ -86,6 +86,7 @@ describe('email recommendations', () => {
       'drop',
       'bfcm'
     ])
+    expect(queryWords('-- & skincare')).toEqual(['skincare'])
     const query = anyWordQuery(queryWords('skincare drop bfcm'))
     expect(query.split(' | ')).toEqual(
       expect.arrayContaining(['skincare', 'drop', 'product', 'black', 'friday'])

@@ -949,6 +949,8 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 ## Global decisions
 
+- ADM-EMAIL-CATALOG-002 (20 Dec 2026): the `label` AI purpose prefers Claude Haiku 5.5 (`claude-haiku-5-5`) whenever `ANTHROPIC_API_KEY` is set and no caller pins a provider with `AI_V2_PROVIDER`. `AI_LABEL_PROVIDER=gemini` keeps Gemini labelling. A label step whose admin design-model choice is a Gemini model keeps it. The Anthropic adapter sends PDFs as document blocks and slices tall pictures for Haiku only.
+
 - POP-AUTO-104 (15 December 2026): new table `popup_alerts` (one open per popup and kind) and service-only RPCs `popup_monitor_signals`, `raise_popup_alert` (posts a notice through `private.post_notice`, event `popup_alert:<alert id>`), `resolve_popup_alerts`, `pause_popup_for_safety`, `revert_popup_revision`. New notice kind `popup_alert` in `noticeKinds` (in-app only; notice emails still cover plans and drafts). `/api/internal/popup-optimizer` runs the monitor before the optimizer and answers `{ popups, monitor }`.
 
 - POP-AUTO-103 (15 December 2026): new tables `popup_tests` and `popup_test_events`; `popup_public_config` and `popup_store_config` also return the running test (`test: {id, challenger}`), and the storefront config answers `test: {id, b: {document, display, teaser}}`; the events and sign-up requests accept `test` and `arm`. New service-only RPCs `start_popup_test`, `record_popup_test_event`, `popup_test_counts`, `finish_popup_test` (promotion is a new published revision with no actor) and member RPC `brand_popup_tests`. New agent `popup-challenger` in the admin prompt library (new stage "Popups"). The scheduled jobs workflow calls `/api/internal/popup-optimizer` after the photo checks.

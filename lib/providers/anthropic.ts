@@ -1,6 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import { readBounded, retryAfterSeconds, safeToken } from './bounded-read'
+import { claudeReadyImages } from './anthropic-images'
 import {
   AiProviderError,
   type AiImage,
@@ -68,11 +69,9 @@ export function anthropicCostMicro(
 
 export function anthropicRequestBody(request: AiProviderRequest) {
   const shared = request.claudeSharedContext
-  const images = [...(shared?.images ?? []), ...(request.images ?? [])]
   if (
     !claudeModels.some((model) => model === request.model) ||
-    (request.responseKind === 'json' && !request.schema) ||
-    images.some(({ mediaType }) => mediaType === 'application/pdf')
+    (request.responseKind === 'json' && !request.schema)
   )
     throw new AiProviderError('rejected_request', 'none')
 
@@ -82,8 +81,9 @@ export function anthropicRequestBody(request: AiProviderRequest) {
     request.schema && request.responseKind === 'json'
       ? `${request.system}\n\nReturn one JSON value matching this schema with no surrounding text:\n${JSON.stringify(request.schema.definition)}`
       : request.system
+  // A PDF goes as a document block; every other file as a picture.
   const imageBlock = ({ mediaType, base64 }: AiImage) => ({
-    type: 'image',
+    type: mediaType === 'application/pdf' ? 'document' : 'image',
     source: { type: 'base64', media_type: mediaType, data: base64 }
   })
   const sharedBlocks = shared
@@ -151,9 +151,19 @@ export function anthropicEstimateMicro(
       claudeSharedContext: shared ? { ...shared, images: [] } : undefined
     })
   )
-  const imageCount =
-    (request.images?.length ?? 0) + (shared?.images.length ?? 0)
-  const inputTokens = textBytes + imageCount * 4_784 + 1_024
+  // A tall picture may become up to eight slices; a PDF up to twenty pages.
+  const files = [...(request.images ?? []), ...(shared?.images ?? [])]
+  const fileTokens = files.reduce(
+    (sum, { mediaType }) =>
+      sum +
+      (mediaType === 'application/pdf'
+        ? 60_000
+        : model === claudeLabelModel
+          ? 15_000
+          : 4_784),
+    0
+  )
+  const inputTokens = textBytes + fileTokens + 1_024
   if (inputTokens + request.maxOutputTokens > 1_000_000)
     throw new AiProviderError('rejected_request', 'none', {
       diagnostic: 'context_limit'
@@ -187,7 +197,25 @@ export class AnthropicMessagesProvider implements AiProvider {
     private readonly options: { apiKey: string; fetch?: typeof fetch }
   ) {}
 
-  async generate(request: AiProviderRequest): Promise<AiProviderResponse> {
+  async generate(input: AiProviderRequest): Promise<AiProviderResponse> {
+    const shared = input.claudeSharedContext
+    // Labelling reads whole email screenshots: slice tall ones for Haiku.
+    // Design steps keep the pictures they chose.
+    const request: AiProviderRequest =
+      input.model !== claudeLabelModel
+        ? input
+        : {
+            ...input,
+            images: await claudeReadyImages(input.images),
+            ...(shared
+              ? {
+                  claudeSharedContext: {
+                    ...shared,
+                    images: await claudeReadyImages(shared.images)
+                  }
+                }
+              : {})
+          }
     const body = anthropicRequestBody(request)
     const start = Date.now()
     const signal = AbortSignal.timeout(request.timeoutMs ?? 60_000)

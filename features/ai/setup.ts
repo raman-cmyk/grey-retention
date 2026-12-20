@@ -168,13 +168,13 @@ export function aiSetup(
     }
   // ADM-EMAIL-CATALOG-002 (owner, 20 Dec 2026): labelling runs on Claude
   // Haiku whenever an Anthropic key is set. AI_LABEL_PROVIDER=gemini keeps
-  // the earlier Gemini labelling (or the second provider when chosen).
-  const labelChoice = s.AI_LABEL_PROVIDER?.toLowerCase()
+  // the earlier labelling. A caller that pins a provider with AI_V2_PROVIDER
+  // (the reference clone jobs do, per job) keeps that provider.
   if (
     purpose === 'label' &&
     s.ANTHROPIC_API_KEY &&
-    labelChoice !== 'gemini' &&
-    labelChoice !== 'openai'
+    !s.AI_V2_PROVIDER &&
+    s.AI_LABEL_PROVIDER?.toLowerCase() !== 'gemini'
   )
     return {
       ready: true,

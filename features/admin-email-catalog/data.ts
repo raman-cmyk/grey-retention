@@ -53,7 +53,8 @@ const rpc = (db: CatalogDb) =>
     name:
       | 'enqueue_admin_email_catalog'
       | 'finish_admin_email_catalog'
-      | 'defer_admin_email_catalog',
+      | 'defer_admin_email_catalog'
+      | 'search_admin_email_catalog',
     args: Record<string, Json | undefined>
   ) => PromiseLike<{ data: Json | null; error: unknown }>
 
@@ -116,6 +117,7 @@ export async function readCatalogItem(db: CatalogDb, id: string) {
 export const rowsPerPage = 25
 /** Matches ranked per search; the best of them are shown page by page. */
 export const rankPool = 400
+const emptyId = '00000000-0000-0000-0000-000000000000'
 export async function readCatalog(
   db: CatalogDb,
   filters: {
@@ -133,21 +135,30 @@ export async function readCatalog(
   // then ranks them by how well the profile matches (niche, purpose, stage,
   // moment) and how good a reference each one is.
   const words = queryWords(filters.q)
-  const ranked = Boolean(words.length)
-  if (ranked)
-    query = query.textSearch('search_words', anyWordQuery(words), {
-      config: 'simple'
+  const terms = anyWordQuery(words)
+  const ranked = Boolean(terms)
+  if (ranked) {
+    const closest = await rpc(db)('search_admin_email_catalog', {
+      query: terms,
+      industry: filters.niche ?? undefined,
+      email_type: filters.type ?? undefined,
+      stage: filters.stage ?? undefined,
+      max_rows: rankPool
     })
+    if (closest.error) throw new Error('catalog_read_unavailable')
+    const ids = z
+      .array(z.object({ id: z.uuid() }))
+      .parse(closest.data ?? [])
+      .map((row) => row.id)
+    query = query.in('id', ids.length ? ids : [emptyId])
+  }
   if (filters.niche) query = query.eq('labels->>industry', filters.niche)
   if (filters.type) query = query.eq('labels->>emailType', filters.type)
   if (filters.stage) query = query.eq('labels->>sequenceRole', filters.stage)
   const start = (filters.page - 1) * rowsPerPage
   const [results, imports, catalogFailures, pending] = await Promise.all([
     ranked
-      ? query
-          .order('created_at', { ascending: false })
-          .order('id', { ascending: false })
-          .limit(rankPool)
+      ? query.limit(rankPool)
       : query
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
