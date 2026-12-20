@@ -1,0 +1,119 @@
+// @vitest-environment node
+import { beforeEach, expect, it, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
+const f = vi.hoisted(() => ({
+  ask: vi.fn(),
+  read: vi.fn(),
+  finish: vi.fn(),
+  defer: vi.fn(),
+  enqueue: vi.fn()
+}))
+vi.mock('@/features/intelligence/live', () => ({
+  inboxTagging: () => ({ ask: f.ask, pictures: true })
+}))
+vi.mock('./data', () => ({
+  readCatalogItem: f.read,
+  finishCatalog: f.finish,
+  deferCatalog: f.defer,
+  enqueueCatalog: f.enqueue
+}))
+import { runCatalogQueue } from './worker'
+import type { CatalogDb } from './data'
+import { emailCatalogClassifier } from './agent'
+
+const job = '00000000-0000-4000-8000-000000000001'
+const lease = '00000000-0000-4000-8000-000000000002'
+const subject = '00000000-0000-4000-8000-000000000003'
+const label = {
+  brand: 'Example',
+  industry: 'skincare',
+  niche: 'barrier repair',
+  emailType: 'collection',
+  angle: 'product_benefit',
+  offerType: 'none',
+  season: 'summer',
+  summary: 'A collection of balms for dry skin.',
+  keywords: ['Balm', 'Dry skin', 'balm'],
+  confidence: 0.9
+}
+
+function dbWithUpload() {
+  const rpc = vi
+    .fn()
+    .mockResolvedValue({ data: [], error: null })
+    .mockResolvedValueOnce({
+      data: [{ id: job, lease_token: lease, subject_key: subject }],
+      error: null
+    })
+  const download = vi
+    .fn()
+    .mockResolvedValue({
+      data: new Blob([
+        '<html><head><title>Summer balms</title></head><body><p>Find our balm for dry skin.</p></body></html>'
+      ])
+    })
+  return {
+    rpc,
+    storage: { from: () => ({ download }) }
+  } as unknown as CatalogDb
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  f.read.mockResolvedValue({
+    id: subject,
+    kind: 'upload',
+    title: 'example.html',
+    source_path: 'originals/example',
+    source_data: { name: 'example.html' }
+  })
+})
+
+it('labels a real uploaded email with the catalog prompt and saves ranked, unique keywords', async () => {
+  f.ask.mockResolvedValue({
+    ok: true,
+    content: label,
+    provider: 'gemini',
+    model: 'fixture'
+  })
+  await expect(runCatalogQueue(dbWithUpload())).resolves.toEqual({
+    processed: 1,
+    deferred: false
+  })
+  expect(f.ask).toHaveBeenCalledExactlyOnceWith(
+    emailCatalogClassifier,
+    expect.objectContaining({
+      subject: 'Summer balms',
+      text: 'Find our balm for dry skin.'
+    }),
+    expect.objectContaining({ tier: 'label' })
+  )
+  expect(f.finish).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    expect.objectContaining({
+      job,
+      lease,
+      labels: { ...label, keywords: ['balm', 'dry skin'] }
+    })
+  )
+})
+
+it('defers a rate limited model instead of saving incomplete labels or continuing the queue', async () => {
+  f.ask.mockResolvedValue({
+    ok: false,
+    code: 'rate_limited',
+    retryAfterSeconds: 480
+  })
+  await expect(runCatalogQueue(dbWithUpload())).resolves.toEqual({
+    processed: 1,
+    deferred: true
+  })
+  expect(f.finish).not.toHaveBeenCalled()
+  expect(f.defer).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    job,
+    lease,
+    'ai_rate_limited',
+    480
+  )
+})

@@ -91,6 +91,7 @@ import {
   sectionBuilderAgent
 } from '@/features/email-replica/designer/agents'
 import { grosAgent } from '@/features/gros/agent'
+import { emailCatalogClassifier } from '@/features/admin-email-catalog/agent'
 import { emailClassifier } from '@/features/intelligence/classifier'
 import { variantMaker } from '@/features/intelligence/maker'
 import { sectionTagger } from '@/features/intelligence/tagger'
@@ -192,6 +193,12 @@ const from = (
 const d = (def: unknown) => def as AnyDef
 
 const entries: AgentEntry[] = [
+  from(
+    d(emailCatalogClassifier),
+    'Admin email classifier',
+    'Labels uploaded email files and Figma designs for the admin library.',
+    'Competitor analysis'
+  ),
   {
     key: clientDesignPlaybookKey,
     label: 'Client Claude email design',

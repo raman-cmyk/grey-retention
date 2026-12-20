@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ADM-EMAIL-CATALOG-001 · Codex · Review. Import whole email files and Figma designs into the searchable Admin email library. The private catalog uses the existing platform queue and metered label model. File indexing and Figma image exports are separate restartable jobs. Repeat uploads or Figma frame imports keep one entry per source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-001.md).
+
 - CAMP-UX-009 · Codex · Review. Match the reference’s Steal progress and keep the Check actions in view.
 
 - CAMP-UX-008 · Codex · Review. Correct the design tracker status found during production Steal verification.
