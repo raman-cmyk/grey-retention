@@ -394,7 +394,12 @@ export async function campaignPageData(
           : ['pushing', 'scheduling'].includes(c.state)
             ? 'Checking schedule'
             : c.state === 'unknown'
-              ? 'Check provider status'
+              ? !c.draft &&
+                !['delivery', 'scheduleStarted', 'pullbackStarted'].some(
+                  (key) => key in (c.checkpoint ?? {})
+                )
+                ? 'Design stopped'
+                : 'Check provider status'
               : undefined,
       date,
       time: c.send_at
