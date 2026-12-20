@@ -671,6 +671,13 @@
   padding: 0;
   justify-content: center;
 }
+.reference-artboard-edit .reference-section-editor > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  white-space: nowrap;
+}
 .reference-artboard-footer {
   flex-shrink: 0;
 }
@@ -819,7 +826,8 @@
   color: var(--stone);
 }
 @media (max-height: 850px) and (min-width: 801px) {
-  .reference-campaign-artboard .reference-campaign-settings:has(.reference-design-chat) {
+  .reference-campaign-artboard
+    .reference-campaign-settings:has(.reference-design-chat) {
     position: sticky;
     top: 0;
     align-self: start;
