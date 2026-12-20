@@ -179,6 +179,13 @@ describe('Steal check and build', () => {
     const keep = await screen.findByRole('button', {
       name: 'Keep it on schedule'
     })
+    const progress = screen.getByRole('list', { name: 'Steal design progress' })
+    expect(progress.querySelector('[aria-current="step"]')).toHaveTextContent(
+      'Check'
+    )
+    expect(progress.querySelector('[data-completed="true"]')).toHaveTextContent(
+      'Pick an email'
+    )
     expect(
       screen.getByRole('region', { name: 'Their design' })
     ).toBeInTheDocument()
