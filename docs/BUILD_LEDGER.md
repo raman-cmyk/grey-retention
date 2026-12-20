@@ -27,7 +27,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Route Claude design image generation to the GROS Gemini connector.                                                                |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Reuse inspected draft artwork and clean catalog photos before GROS Gemini generation.                                             |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -7075,3 +7075,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Let the desktop preview panes shrink around longer subject and preview copy so the section and download actions remain visible. Keep the GROS composer in the same viewport.
 - Open the immediate Claude handoff in its compact confirmation dialog. Close, Escape, and Got it lead to the real job tracker.
 - Preserve the tracked links and hosted assets verified for a Claude draft when GROS edits it. Use the reviewed copy markers for body rewrites and section placements. Continue to validate new links, images and changed copy.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — Product artwork reuse and Gemini receipts
+
+- The GROS MCP searches the client's saved artwork for the exact product before checking clean catalog photos and cutouts. It requires saved image inspection, current source provenance and a clean product review. The paid product tool runs the same lookup before dispatch.
+- Single-image Gemini responses can use verified aggregate image tokens. Client artwork calls with unconfirmed billing settle at their reservation limit, preserve usable returned images, and record that cost was unconfirmed. The authenticated release probe uses one fictional product and a unique platform operation.

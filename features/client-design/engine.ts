@@ -117,6 +117,10 @@ import {
   generateClientProductArtwork,
   productArtworkOptions
 } from './product-artwork'
+import {
+  productArtworkLookup,
+  reuseProductArtwork
+} from './reusable-product-artwork'
 import { grosImageGeneration, grosImageToolPolicy } from './image-tool-policy'
 import {
   checkLease,
@@ -1222,14 +1226,37 @@ export function clientDesignTools(
         return generateClientBackground(db, actor, job, origin, input)
       }
     ),
-    generate_product_artwork: tool(
-      claimKey.extend(productArtworkOptions),
-      'Create and register one Gemini product image using a selected product’s exact synced source photo. Inspect the result and use the returned asset ID. Reuse the result in multiple sections when appropriate.',
+    use_product_artwork: tool(
+      claimKey.extend(productArtworkLookup),
+      'Register existing artwork without spending image allowance. GROS checks inspected images from saved drafts of this workspace, then clean catalog photos and cutouts for the exact product. Pass variant_id only when a particular variant is required. Inspect the returned asset before placing it.',
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
         const { productPhotos } = await campaignAndBrand(db, actor, job)
-        return generateClientProductArtwork(
+        return (
+          (await reuseProductArtwork(
+            db,
+            actor,
+            job,
+            origin,
+            productPhotos,
+            input
+          )) ?? {
+            source: null,
+            detail:
+              'No usable saved or catalog image for this product selection.'
+          }
+        )
+      }
+    ),
+    generate_product_artwork: tool(
+      claimKey.extend(productArtworkOptions),
+      'Register an inspected saved draft image or a clean catalog photo when available. Generate one Gemini product image using the exact synced source only when both checks find no usable image. Inspect the registered asset before placing it.',
+      async (input) => {
+        const job = await ownDesignJob(db, actor, input.job_id)
+        checkLease(job, actor, input.lease_token)
+        const { productPhotos } = await campaignAndBrand(db, actor, job)
+        const reusable = await reuseProductArtwork(
           db,
           actor,
           job,
@@ -1237,6 +1264,41 @@ export function clientDesignTools(
           productPhotos,
           input
         )
+        if (reusable) return reusable
+        const generated = await generateClientProductArtwork(
+          db,
+          actor,
+          job,
+          origin,
+          productPhotos,
+          input
+        )
+        return {
+          ...generated,
+          source: 'gemini',
+          source_photo_id: input.source_photo_id
+        }
+      }
+    ),
+    get_saved_design: tool(
+      claimKey,
+      'Read the current saved draft before making a requested revision. Reuse its copy, subject, layout and asset IDs as appropriate. Submit the revised draft using the next version.',
+      async ({ job_id, lease_token }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        checkLease(job, actor, lease_token)
+        const result = await designDb(db)
+          .from('client_design_submissions')
+          .select('version,design,qa')
+          .eq('job_id', job.id)
+          .order('version', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        if (result.error)
+          throw new Error('The saved draft could not be opened.')
+        return {
+          draft: result.data,
+          next_version: (result.data?.version ?? 0) + 1
+        }
       }
     ),
     inspect_asset: tool(

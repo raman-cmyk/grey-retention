@@ -8,12 +8,13 @@ import {
   saveClientAsset
 } from './assets'
 import { backgroundOptions, requireImageSkill } from './background'
+import { productArtworkLookup } from './reusable-product-artwork'
 import type { ProductPhoto, readClientProductPhotos } from './product-photos'
 import type { ClientDesignDb, DesignActor, DesignJob } from './store'
 
 export const productArtworkOptions = {
   ...backgroundOptions,
-  product_id: z.uuid(),
+  ...productArtworkLookup,
   source_photo_id: z.string().regex(/^[0-9a-f]{64}$/),
   label_text: z.array(z.string().trim().min(1).max(160)).max(16).default([])
 }
@@ -27,13 +28,15 @@ export const canGenerateClientProductArtwork = (tenantId: string) =>
 function productReference(
   inventory: Awaited<ReturnType<typeof readClientProductPhotos>>,
   productId: string,
-  sourcePhotoId: string
+  sourcePhotoId: string,
+  variantId?: string
 ): ProductPhoto {
   const photo = inventory
     .find((entry) => entry.product_id === productId)
     ?.photos.find((entry) => entry.id === sourcePhotoId)
   if (
     !photo ||
+    (variantId && !photo.shopify_variant_ids.includes(variantId)) ||
     photo.blank ||
     photo.visual_label?.otherProducts ||
     photo.visual_label?.packaging === 'absent' ||
@@ -62,7 +65,8 @@ export async function generateClientProductArtwork(
   const photo = productReference(
     inventory,
     input.product_id,
-    input.source_photo_id
+    input.source_photo_id,
+    input.variant_id
   )
   const recorded = photo.visual_label?.packagingText
   const label = recorded?.length ? recorded : input.label_text
@@ -86,6 +90,7 @@ export async function generateClientProductArtwork(
         {
           tenant: actor.tenant_id,
           group: { kind: 'reference-email', id: job.campaign_id },
+          reconcileUnreportedUsage: true,
           operationId: `ai:client-design:gemini-product:${job.id}:${input.product_id}`,
           owned: new Map([
             [

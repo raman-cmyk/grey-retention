@@ -2,6 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 import type {
   AiBudgetGroup,
+  AiUsageReport,
   BudgetLedger,
   Reservation
 } from '@/features/ai/budget-ledger'
@@ -20,6 +21,8 @@ const image = z.strictObject({
 })
 export type NanoBananaImage = z.infer<typeof image>
 const modelReply = z.object({
+  responseId: z.string().min(1).max(200).optional().catch(undefined),
+  modelVersion: z.string().min(1).max(200).optional().catch(undefined),
   candidates: z
     .array(
       z.object({
@@ -28,6 +31,7 @@ const modelReply = z.object({
             parts: z.array(
               z.object({
                 thought: z.boolean().optional(),
+                text: z.string().optional(),
                 inlineData: z
                   .object({ mimeType: formats, data: z.base64().min(4) })
                   .optional()
@@ -48,8 +52,10 @@ const modelReply = z.object({
           z.object({ modality: z.string(), tokenCount: z.int().nonnegative() })
         )
         .optional()
+        .catch(undefined)
     })
     .optional()
+    .catch(undefined)
 })
 const ratios = new Set([
   '1:1',
@@ -101,14 +107,16 @@ export async function checkNanoBanana(
  * is accepted here; no reference-package or competitor asset argument. */
 export async function generateV9Image(
   input: {
-    tenant: string
-    group: AiBudgetGroup
     operationId: string
     art: V9Art['images'][number]
     owned: ReadonlyMap<string, NanoBananaImage>
     previous?: NanoBananaImage
     edit?: string
-  },
+    reconcileUnreportedUsage?: boolean
+  } & (
+    | { tenant: string; group: AiBudgetGroup; syntheticProbe?: never }
+    | { tenant: null; group?: never; syntheticProbe: true }
+  ),
   deps: { ledger: BudgetLedger; key?: string; fetch?: typeof fetch }
 ) {
   const { art, previous, edit } = input
@@ -184,40 +192,29 @@ export async function generateV9Image(
     )
 
   const budgetGroup = input.group
+  // The operational probe sends one small fixed image and a short prompt.
+  // Client requests retain the full documented model exposure.
+  const ceiling = input.syntheticProbe ? 350_000 : estimateMicro
   const reservation = await deps.ledger.reserve({
     tenantId: input.tenant,
     operationId: input.operationId,
     budgetGroup,
     feature: 'assets',
-    estimateMicro
+    estimateMicro: ceiling
   })
   if (!reservation.ok) throw new V9ImageReservationError(reservation.code)
 
-  let response: Response
-  try {
-    response = await (deps.fetch ?? fetch)(base + ':generateContent', {
-      method: 'POST',
-      redirect: 'error',
-      body,
-      signal: AbortSignal.timeout(180000),
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': key.trim()
-      }
-    })
-  } catch {
-    throw new Error(
-      'Nano Banana did not confirm its result. The usage reservation stays held.'
-    )
-  }
   const settle = async (
     actual: number,
-    report: {
-      billing: 'none' | 'usage'
-      outcome: 'ok' | 'failed'
-      inputTokens?: number
-      outputTokens?: number
-    }
+    report: Pick<
+      AiUsageReport,
+      | 'billing'
+      | 'outcome'
+      | 'inputTokens'
+      | 'outputTokens'
+      | 'responseModel'
+      | 'providerResponseId'
+    >
   ) =>
     deps.ledger.settle({
       tenantId: input.tenant,
@@ -231,10 +228,31 @@ export async function generateV9Image(
         provider: 'gemini',
         model: nanoBananaModel,
         priceVersion: 'nano-banana-2.1-standard-2026-12-17',
-        reportedCostMicro: actual,
+        reportedCostMicro: report.billing === 'unknown' ? null : actual,
         ...report
       }
     })
+  const failUnconfirmed = async (message: string): Promise<never> => {
+    if (!input.reconcileUnreportedUsage && !input.syntheticProbe)
+      throw new Error(`${message} The usage reservation stays held.`)
+    await settle(ceiling, { billing: 'unknown', outcome: 'failed' })
+    throw new Error(`${message} Usage was recorded as unconfirmed.`)
+  }
+  let response: Response
+  try {
+    response = await (deps.fetch ?? fetch)(base + ':generateContent', {
+      method: 'POST',
+      redirect: 'error',
+      body,
+      signal: AbortSignal.timeout(180000),
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': key.trim()
+      }
+    })
+  } catch {
+    return failUnconfirmed('Nano Banana did not confirm its result.')
+  }
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined)
     if ([400, 401, 403, 404, 413, 422, 429].includes(response.status)) {
@@ -243,8 +261,8 @@ export async function generateV9Image(
         `Nano Banana refused the request before generation (HTTP ${response.status}).`
       )
     }
-    throw new Error(
-      `Nano Banana returned HTTP ${response.status} with unconfirmed usage. The reservation stays held.`
+    return failUnconfirmed(
+      `Nano Banana returned HTTP ${response.status} without a confirmed result.`
     )
   }
   let result: z.infer<typeof modelReply>
@@ -253,43 +271,58 @@ export async function generateV9Image(
       JSON.parse(await readBounded(response, 16_000_000))
     )
   } catch {
-    throw new Error(
-      'Nano Banana returned unreadable evidence. The usage reservation stays held.'
-    )
+    return failUnconfirmed('Nano Banana returned unreadable evidence.')
   }
   const parts = (result.candidates ?? []).flatMap((c) => c.content?.parts ?? [])
   const generated = parts
     .filter((p) => !p.thought && p.inlineData)
     .map((p) => p.inlineData!)
   const usage = result.usageMetadata
-  const units = usage?.candidatesTokensDetails
-  if (
-    !usage ||
-    (usage.candidatesTokenCount &&
-      (!units ||
-        units.reduce((sum, u) => sum + u.tokenCount, 0) !==
-          usage.candidatesTokenCount)) ||
-    (generated.length &&
-      !units?.some((u) => u.modality === 'IMAGE' && u.tokenCount > 0))
-  )
-    throw new Error(
-      'Nano Banana usage could not be verified. The reservation stays held.'
-    )
-  const actual = Math.ceil(
-    usage.promptTokenCount * 1.5 +
-      usage.thoughtsTokenCount * 7.5 +
-      (units ?? []).reduce(
+  const details = usage?.candidatesTokensDetails ?? []
+  const imageOnly =
+    generated.length === 1 &&
+    parts.every((part) => part.thought || (part.inlineData && !part.text))
+  const exactDetails =
+    usage &&
+    details.reduce((sum, unit) => sum + unit.tokenCount, 0) ===
+      usage.candidatesTokenCount &&
+    (!generated.length ||
+      details.some((unit) => unit.modality === 'IMAGE' && unit.tokenCount > 0))
+  const outputMicro = exactDetails
+    ? details.reduce(
         (sum, unit) =>
           sum + unit.tokenCount * (unit.modality === 'IMAGE' ? 30 : 7.5),
         0
       )
-  )
-  await settle(actual, {
-    billing: 'usage',
-    outcome: generated.length === 1 ? 'ok' : 'failed',
-    inputTokens: usage.promptTokenCount,
-    outputTokens: usage.candidatesTokenCount + usage.thoughtsTokenCount
-  })
+    : imageOnly && usage && usage.candidatesTokenCount > 0
+      ? usage.candidatesTokenCount * 30
+      : null
+  const receipt = {
+    outcome: generated.length === 1 ? ('ok' as const) : ('failed' as const),
+    providerResponseId: result.responseId,
+    responseModel: result.modelVersion
+  }
+  let actual: number
+  if (usage && outputMicro !== null) {
+    actual = Math.ceil(
+      usage.promptTokenCount * 1.5 +
+        usage.thoughtsTokenCount * 7.5 +
+        outputMicro
+    )
+    await settle(actual, {
+      ...receipt,
+      billing: 'usage',
+      inputTokens: usage.promptTokenCount,
+      outputTokens: usage.candidatesTokenCount + usage.thoughtsTokenCount
+    })
+  } else {
+    if (!input.reconcileUnreportedUsage && !input.syntheticProbe)
+      throw new Error(
+        'Nano Banana usage could not be verified. The reservation stays held.'
+      )
+    actual = ceiling
+    await settle(actual, { ...receipt, billing: 'unknown' })
+  }
   if (generated.length !== 1)
     throw new Error(
       'Nano Banana returned an unexpected number of final images. Usage was reconciled.'

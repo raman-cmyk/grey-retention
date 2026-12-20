@@ -243,7 +243,9 @@ export function canPlaceProductPhoto(photo: ProductPhoto) {
   )
 }
 
-type Inventory = Awaited<ReturnType<typeof readClientProductPhotos>>
+export type ProductInventory = Awaited<
+  ReturnType<typeof readClientProductPhotos>
+>
 
 type ProductAssetProvenance = {
   productId: string
@@ -254,7 +256,7 @@ type ProductAssetProvenance = {
 }
 
 export function assetProductSource(
-  inventory: Inventory,
+  inventory: ProductInventory,
   input: {
     image_url: string
     product_id?: string
@@ -303,7 +305,7 @@ export function assetProductSource(
 }
 
 export function hasVerifiedProductPhoto(
-  inventory: Inventory,
+  inventory: ProductInventory,
   asset: {
     product_id: string | null
     source_photo_id: string | null
