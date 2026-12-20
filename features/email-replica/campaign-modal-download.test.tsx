@@ -9,6 +9,8 @@ import {
 import { ReferenceCampaignModal } from './campaign-modal'
 
 const id = '00000000-0000-4000-8000-000000000001'
+const savedNote =
+  'Your design is saved. Save draft to keep your campaign edits.'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -65,13 +67,28 @@ describe('download email button', () => {
       vi.fn(
         async () =>
           new Response(
-            JSON.stringify({ campaign: campaign('generating', false) })
+            JSON.stringify({
+              campaign: {
+                ...campaign('generating', false),
+                clientClaudeJobId: id
+              }
+            })
           )
       )
     )
-    render(<ReferenceCampaignModal campaignId={id} onClose={() => {}} />)
-    await screen.findByText('Applying your brand', { selector: 'p' })
+    render(
+      <ReferenceCampaignModal
+        campaignId={id}
+        onClose={() => {}}
+        appearance="campaigns"
+      />
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Opening your email' })
+    ).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Building your email' })
     expect(screen.queryByRole('button', { name: /Download email/ })).toBeNull()
+    expect(screen.queryByText(savedNote)).not.toBeInTheDocument()
   })
   it('appears once the design is done and downloads the HTML file', async () => {
     stubDialog()
@@ -109,6 +126,7 @@ describe('download email button', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: /Download email/ })
     )
+    expect(screen.getByText(savedNote)).toBeInTheDocument()
     await waitFor(() => expect(clicked).toHaveBeenCalledOnce())
     expect(operations.find((o) => o.op === 'download')?.input).toMatchObject({
       id,

@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-008 · Codex · Review. Correct the design tracker status found during production Steal verification.
+
 - CAMP-UX-007 · Codex · Review. Restore the Steal check and build handoff and add deletion from the Campaigns list.
 
 - CAMP-UX-006 · Codex · Review. Remove the separate Your setups section from Campaigns.
@@ -7020,3 +7022,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Follow the reference’s Pick, Check, Build and Approve progression. Check shows the original and the empty new-email preview alongside editable campaign details. Keep it on schedule queues the Claude design. Design it right now opens a prefilled Claude tab and leaves the campaign tracker accessible from GROS.
 - Owners can delete unsent rows from Campaigns. Scheduled rows stay visible until the provider confirms pullback. Use the existing delivery commands for managed campaigns and persist the request and provider write marker for campaigns scheduled directly in Klaviyo. Keep sent rows visible even if an older removal record exists.
 - Migration `20261220102000` records removals, enforces owner access, and blocks scheduling a removed campaign or claiming its queued Claude design. Verified with unit tests, desktop and mobile Chromium, and a disposable local database. The flow uses the existing connector authorization and campaign approval.
+
+### 2026-12-20 — CAMP-UX-008 — Accurate Steal tracker status
+
+- Display an opening state until the tracker loads. Show the saved-design message once a design is ready for editing.
+- Chrome reproduced the premature saved message during a production Claude run. The 28 focused component tests cover the loading, building and saved states alongside the Steal handoff.
