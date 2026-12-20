@@ -70,6 +70,7 @@ const oldClientPages: [source: string, destination: string][] = [
   ['/results', '/plan'],
   ['/reports', '/plan'],
   // Following brands and their emails are on Inspiration.
+  ['/competitors', '/inspiration'],
   ['/competitor-agent', '/inspiration'],
   ['/competitor-agent/:subscriptionId', '/inspiration'],
   ['/email-library', '/inspiration'],

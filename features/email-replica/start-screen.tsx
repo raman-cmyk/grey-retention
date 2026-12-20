@@ -57,10 +57,7 @@ export function ReferenceReplicaScreen({
                 send it.
               </p>
               {owner ? (
-                <UseReferenceDesign
-                  id={reference.id}
-                  href={`/inspiration/use?reference=${reference.id}` as Route}
-                />
+                <UseReferenceDesign id={reference.id} />
               ) : (
                 <p>Only the workspace owner can create this campaign.</p>
               )}

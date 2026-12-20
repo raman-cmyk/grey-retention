@@ -883,7 +883,8 @@ describe('Competitors sources and filters (GROS-INS-002)', () => {
     }),
     item('n2', '2026-11-15T10:00:00Z', {
       domain: 'bark.example',
-      from: 'Bark Co'
+      from: 'Bark Co',
+      sample: false
     }),
     item('n3', '2026-11-09T10:00:00Z', {
       domain: 'wild.test',
@@ -1094,6 +1095,7 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
     }),
     item('p-new', '2026-11-20T10:00:00Z', {
       tab: 'best',
+      sample: false,
       note: 'A clear countdown in the first screen.'
     })
   ]
@@ -1234,7 +1236,7 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
     ).toBeInTheDocument()
     expect(
       within(cards[1]!).getByRole('link', { name: 'Use this design' })
-    ).toHaveAttribute('href', '/inspiration/use?reference=p-new')
+    ).toHaveAttribute('href', '/plan?mode=single&reference=p-new')
     // Staff see the picks and why, without the owner's actions.
     cleanup()
     render(

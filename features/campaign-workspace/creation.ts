@@ -1,3 +1,4 @@
+import type { Route } from 'next'
 import {
   audienceContext,
   type AudienceIntent
@@ -21,6 +22,10 @@ export type CampaignOpening = {
   audience?: AudienceIntent
   setup?: string
   gallery?: true
+}
+
+export function stealCampaignHref(reference: string): Route {
+  return `/plan?${new URLSearchParams({ mode: 'single', reference })}` as Route
 }
 
 export function openingQuery(opening: CampaignOpening) {

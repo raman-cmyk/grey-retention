@@ -146,12 +146,14 @@ export function CampaignScreen({
   initial,
   audienceProblem,
   claudeActivity,
+  initialReference,
   initialView = 'calendar',
   initialDay = null
 }: {
   audienceProblem?: string
   claudeActivity?: { label: string; fresh: boolean }
   data: CampaignPageData
+  initialReference?: CampaignPageData['references'][number] | null
   initialView?: 'calendar' | 'list'
   initialDay?: string | null
   chat: AskView | null
@@ -246,6 +248,21 @@ export function CampaignScreen({
       setOpening(initial)
     }
   }
+  const referenceInSetup = [chosenDesign, initialReference].find(
+    (reference) => reference && reference.id === opening?.reference
+  )
+  const setupReferences =
+    referenceInSetup &&
+    !data.references.some(({ id }) => id === referenceInSetup.id)
+      ? [
+          {
+            id: referenceInSetup.id,
+            subject: referenceInSetup.subject,
+            html: referenceInSetup.html ?? ''
+          },
+          ...data.references
+        ]
+      : data.references
   const isSteal = Boolean(
     opening?.reference && (!seed || seed.mode === 'steal')
   )
@@ -991,20 +1008,7 @@ export function CampaignScreen({
                   key={resumeSetup ?? openingQuery(opening)}
                   opening={opening}
                   today={data.today}
-                  references={
-                    chosenDesign &&
-                    chosenDesign.id === opening.reference &&
-                    !data.references.some((r) => r.id === chosenDesign.id)
-                      ? [
-                          {
-                            id: chosenDesign.id,
-                            subject: chosenDesign.subject,
-                            html: chosenDesign.html ?? ''
-                          },
-                          ...data.references
-                        ]
-                      : data.references
-                  }
+                  references={setupReferences}
                   editChat={(choices) =>
                     chat?.kind === 'ready' ? (
                       <Conversation
@@ -1104,22 +1108,7 @@ export function CampaignScreen({
                       ) : !chat.open && opening.reference ? (
                         <PlanningIntro
                           opening={opening}
-                          references={
-                            chosenDesign &&
-                            chosenDesign.id === opening.reference &&
-                            !data.references.some(
-                              (r) => r.id === chosenDesign.id
-                            )
-                              ? [
-                                  {
-                                    id: chosenDesign.id,
-                                    subject: chosenDesign.subject,
-                                    html: chosenDesign.html ?? ''
-                                  },
-                                  ...data.references
-                                ]
-                              : data.references
-                          }
+                          references={setupReferences}
                           holidays={upcomingHolidays}
                         />
                       ) : undefined
