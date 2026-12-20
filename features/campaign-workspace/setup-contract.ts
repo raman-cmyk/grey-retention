@@ -18,6 +18,7 @@ export const setupInputSchema = z
     productIds: z.array(z.string().min(1).max(120)).max(3),
     audience: z.string().max(120),
     offerCode: z.string().max(40).nullable(),
+    referenceOffer: z.literal('none').optional(),
     reference: z.uuid().nullable(),
     references: z.record(z.string().regex(/^\d{1,2}$/), z.uuid()),
     skipped: z.array(z.number().int().min(0).max(19)).max(20)

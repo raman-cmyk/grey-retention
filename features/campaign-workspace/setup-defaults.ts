@@ -39,7 +39,7 @@ export function defaultProducts(products: SetupProduct[], subject: string) {
     .map((p) => p.id)
 }
 export const referenceBrief =
-  'Use the reference for layout and visual rhythm. Build an original campaign for our selected products. Choose the angle, headline and any eligible offer from our live brand and catalog.'
+  'Use the reference’s layout and selling idea for an original campaign with our selected products. Follow the campaign goal and offer GROS gives you.'
 /** Current owner choices for the existing GROS conversation, not a separate model prompt. */
 export function setupEditContext(input: SetupInput) {
   return `Selected campaign setup: ${JSON.stringify(input)}\nHelp me change this reference design for our brand. Keep the selected products, audience and date unless I ask to change them. Read the reference layout and our brand sources. Save the revised creative as editable work and show it here. Do not schedule or send.`

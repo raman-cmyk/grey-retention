@@ -13,6 +13,8 @@ import {
   fetchCaptureImage
 } from '@/features/email-replica/capture'
 import { setupReference } from '@/features/campaign-workspace/setup-reference'
+import { referenceBrief } from '@/features/campaign-workspace/setup-defaults'
+import { setupTable } from '@/features/campaign-workspace/setup-store'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import { ownStoreSource } from '@/features/onboarding/store-source'
 import { offersAt } from '@/features/email-build/ports'
@@ -70,6 +72,12 @@ import {
   readBrandPhotos
 } from './brand-photos'
 import { readCampaignContext } from './campaign-context'
+import {
+  campaignDirectionIssues,
+  chooseCampaignDirection,
+  currentDirectionOffer
+} from './campaign-direction'
+import { readReferenceDirection } from './reference-direction'
 import { editorialPlanSchema } from './editorial-contract'
 import {
   checkEditorialCta,
@@ -216,7 +224,7 @@ function candidateFile(candidate: DesignSubmission, brandName: string) {
   return `claude-preview-${visualDigest(previewFooterTags(candidate.html, brandName))}.jpg`
 }
 
-async function campaignAndBrand(
+async function campaignInputs(
   db: ClientDesignDb,
   actor: DesignActor,
   job: DesignJob
@@ -273,6 +281,26 @@ async function campaignAndBrand(
       (code) =>
         code.code === setup?.offer?.code && code.percent === setup.offer.percent
     ) ?? null
+  return {
+    campaign,
+    setup,
+    store,
+    products,
+    offer,
+    eligibleOffers,
+    sendAt,
+    planningAt,
+    referenceSubject
+  }
+}
+
+async function campaignAndBrand(
+  db: ClientDesignDb,
+  actor: DesignActor,
+  job: DesignJob
+) {
+  const input = await campaignInputs(db, actor, job)
+  const { store, products, eligibleOffers } = input
   const [facts, productPhotos, socials] = await Promise.all([
     readDesignFacts(db, actor.tenant_id),
     readClientProductPhotos(db, actor.tenant_id, products),
@@ -288,20 +316,103 @@ async function campaignAndBrand(
     ...store,
     facts: { ...store.facts, approvedClaims: claims }
   }
+  const savedDirection = job.playbook?.campaign_direction
+  const offer = savedDirection
+    ? currentDirectionOffer(savedDirection, eligibleOffers)
+    : input.offer
+  const direction =
+    savedDirection &&
+    ((savedDirection.offer.kind === 'percent' && !offer) ||
+      (savedDirection.offer.kind === 'shipping' &&
+        JSON.stringify(savedDirection.offer.policy) !==
+          JSON.stringify(store.facts.freeShipping)))
+      ? {
+          ...savedDirection,
+          offer: {
+            kind: 'needs_review' as const,
+            reason:
+              'The approved offer changed or expired. Save the draft for review and choose an eligible offer in GROS.'
+          }
+        }
+      : savedDirection
   return {
-    campaign,
-    setup,
+    ...input,
     store: groundedStore,
-    products,
     offer,
-    eligibleOffers,
-    sendAt,
-    planningAt,
-    referenceSubject,
+    eligibleOffers: direction ? (offer ? [offer] : []) : eligibleOffers,
+    direction,
     facts,
     productPhotos,
     socials
   }
+}
+
+async function prepareCampaignDirection(
+  db: ClientDesignDb,
+  actor: DesignActor,
+  job: DesignJob
+) {
+  const input = await campaignInputs(db, actor, job)
+  const { setup, campaign, store, products, offer, eligibleOffers } = input
+  const [reference, saved] = await Promise.all([
+    readReferenceOriginal(db, actor.tenant_id, campaign.reference_id),
+    setup
+      ? setupTable(db)
+          .select('input')
+          .eq('tenant_id', actor.tenant_id)
+          .eq('actor_id', campaign.actor_id)
+          .eq('id', setup.id)
+          .maybeSingle()
+      : null
+  ])
+  if (!reference) throw new Error('The campaign reference is unavailable.')
+  if (saved?.error)
+    throw new Error(
+      'The saved campaign setup could not be read. Retry the claim.'
+    )
+  const isDefault = (value: string | undefined) => {
+    const brief = originalCampaignBrief(value)
+    return (
+      brief === referenceBrief ||
+      brief.startsWith(
+        'Use the reference for layout and visual rhythm. Build an original campaign for our selected products.'
+      )
+    )
+  }
+  const planned = saved?.data
+    ? saved.data.input.mode !== 'steal'
+    : !!campaign.checkpoint.setup
+  const ownerGoal = setup?.goal
+  const ownerBrief = setup?.brief
+  const evidence = planned
+    ? null
+    : await readCampaignContext(db, actor.tenant_id, input).catch(() => null)
+  const ranked =
+    evidence?.offers.history_status === 'complete'
+      ? evidence.offers.historical_evidence.flatMap(
+          ({ code, percent, measured_result }) =>
+            code && percent && measured_result && measured_result.campaigns >= 3
+              ? [{ code, percent, rpr: measured_result.rpr }]
+              : []
+        )
+      : []
+  return chooseCampaignDirection({
+    ref: readReferenceDirection(reference),
+    planned,
+    ownerGoal: ownerGoal && !isDefault(ownerGoal) ? ownerGoal : null,
+    ownerBrief: ownerBrief && !isDefault(ownerBrief) ? ownerBrief : null,
+    audience: setup?.audience.label ?? null,
+    noOffer: saved?.data?.input.referenceOffer === 'none',
+    selectedOffer: !!setup?.offer,
+    selected: offer,
+    eligible: eligibleOffers,
+    shipping: store.facts.freeShipping,
+    products,
+    rankedProducts: evidence?.winning_products,
+    brandAngles: evidence?.angles.brand_book,
+    measuredAngles: evidence?.angles.measured_angles,
+    measuredOffers: ranked
+  })
 }
 
 export function clientDesignTools(
@@ -339,6 +450,7 @@ export function clientDesignTools(
       products,
       offer,
       eligibleOffers,
+      direction,
       planningAt,
       referenceSubject,
       productPhotos,
@@ -405,6 +517,8 @@ export function clientDesignTools(
         .map((asset) => asset.id)
     })
     issues.push(...uploadIssues)
+    if (direction?.offer.kind === 'needs_review')
+      issues.push({ check: 'brief', message: direction.offer.reason })
     if (job.playbook?.copy_stage) {
       if (!receipt)
         issues.push({
@@ -422,6 +536,15 @@ export function clientDesignTools(
             referenceSubject,
             omitPrices: setup?.omitPrices === true
           }),
+          ...(direction
+            ? campaignDirectionIssues(
+                direction,
+                receipt.copy,
+                receipt.editorial?.objective,
+                usedOffer,
+                store.facts.freeShipping
+              )
+            : []),
           ...verifyCampaignCopy(receipt.copy, input)
         )
       }
@@ -571,13 +694,29 @@ export function clientDesignTools(
       jobKey.extend({ claim_request: z.uuid().optional() }),
       'Claim a design for up to 60 minutes. Reuse the same claim_request on a network retry.',
       async ({ job_id, claim_request }) => {
-        const playbook = await preparePlaybook(db)
+        const job = await ownDesignJob(db, actor, job_id)
+        const retry =
+          claim_request &&
+          job.lease === claim_request &&
+          job.worker === actor.actor_id &&
+          !!job.lease_until &&
+          Date.parse(job.lease_until) > Date.now()
+        const [playbook, direction] =
+          retry && job.playbook
+            ? [job.playbook, job.playbook.campaign_direction]
+            : await Promise.all([
+                preparePlaybook(db),
+                prepareCampaignDirection(db, actor, job)
+              ])
         const claimed = (await designRpc(db, 'client_design_claim', {
           t: actor.tenant_id,
           actor: actor.actor_id,
           job: job_id,
           p_lease: claim_request ?? randomUUID(),
-          p_playbook: playbook
+          p_playbook: {
+            ...playbook,
+            ...(direction ? { campaign_direction: direction } : {})
+          }
         })) as unknown as DesignJob
         const latest = await designDb(db)
           .from('client_design_submissions')
@@ -606,7 +745,7 @@ export function clientDesignTools(
     ),
     get_job: tool(
       jobKey,
-      'Read the reference, current products, approved claims and brief for a claimed email.',
+      'Read the GROS campaign goal, angle, lead product and offer decision with the reference and authorized brand evidence.',
       async ({ job_id }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, job.lease ?? '')
@@ -618,6 +757,7 @@ export function clientDesignTools(
           products,
           offer,
           eligibleOffers,
+          direction,
           sendAt,
           referenceSubject,
           facts,
@@ -735,8 +875,9 @@ export function clientDesignTools(
               whole_email_required: !!job.playbook?.whole_email_review,
               minimum_score: minimumEmailFidelity
             },
-            goal: originalCampaignBrief(setup?.goal),
+            goal: direction?.goal ?? originalCampaignBrief(setup?.goal),
             brief: originalCampaignBrief(setup?.brief),
+            campaign_direction: direction,
             product_count: products.length,
             campaign_context: campaignContext,
             editorial_context: editorialContext,
@@ -749,7 +890,7 @@ export function clientDesignTools(
             },
             copy_brief: {
               ...brandWritingContext(store),
-              lead_product_id: products[0]!.id,
+              lead_product_id: direction?.lead_product_id ?? products[0]!.id,
               copy_review_required: !!job.playbook?.copy_stage
             },
             send_at: sendAt,
@@ -823,7 +964,15 @@ export function clientDesignTools(
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, lease_token)
         const context = await campaignAndBrand(db, actor, job)
-        return readCampaignContext(db, actor.tenant_id, context, offer_offset)
+        return {
+          ...(await readCampaignContext(
+            db,
+            actor.tenant_id,
+            context,
+            offer_offset
+          )),
+          campaign_direction: context.direction
+        }
       }
     ),
     list_brand_photos: tool(
@@ -923,6 +1072,7 @@ export function clientDesignTools(
           products,
           offer,
           eligibleOffers,
+          direction,
           planningAt,
           referenceSubject
         } = context
@@ -934,6 +1084,16 @@ export function clientDesignTools(
           referenceSubject,
           omitPrices: setup?.omitPrices === true
         })
+        if (direction)
+          issues.push(
+            ...campaignDirectionIssues(
+              direction,
+              copy,
+              editorial_plan?.objective,
+              offer,
+              store.facts.freeShipping
+            )
+          )
         if (job.playbook?.editorial_stage && !editorial_plan)
           issues.push({
             check: 'brief',

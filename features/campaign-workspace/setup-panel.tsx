@@ -676,24 +676,40 @@ export function CampaignSetupPanel({
                       onChange={(e) => change({ title: e.target.value })}
                     />
                   </label>
-                  {input.mode === 'single' ? (
-                    <label>
-                      Offer
-                      <select
-                        value={input.offerCode ?? ''}
-                        onChange={(e) =>
-                          change({ offerCode: e.target.value || null })
-                        }
-                      >
-                        <option value="">No offer</option>
-                        {options.offers.map((o) => (
-                          <option key={o.code} value={o.code}>
-                            {o.percent}% · {o.code}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
+                  <label>
+                    Offer
+                    <select
+                      value={
+                        input.offerCode ??
+                        (input.mode === 'steal' && !input.referenceOffer
+                          ? '$reference'
+                          : '')
+                      }
+                      onChange={(e) => {
+                        const value = e.target.value
+                        change({
+                          offerCode:
+                            value === '$reference' ? null : value || null,
+                          referenceOffer:
+                            input.mode === 'steal' && value === ''
+                              ? 'none'
+                              : undefined
+                        })
+                      }}
+                    >
+                      {input.mode === 'steal' ? (
+                        <option value="$reference">
+                          Match the reference with an approved offer
+                        </option>
+                      ) : null}
+                      <option value="">No offer</option>
+                      {options.offers.map((o) => (
+                        <option key={o.code} value={o.code}>
+                          {o.percent}% · {o.code}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <button
                     type="button"
                     className="campaign-text-button"

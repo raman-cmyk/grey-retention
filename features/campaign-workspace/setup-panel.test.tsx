@@ -168,9 +168,11 @@ describe('direct reference reuse', () => {
     expect(
       screen.queryByRole('textbox', { name: 'Tell GROS what this is for' })
     ).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('combobox', { name: 'Offer' })
-    ).not.toBeInTheDocument()
+    const offer = screen.getByRole('combobox', { name: 'Offer' })
+    expect(offer.closest('details')).not.toHaveAttribute('open')
+    expect(offer).toHaveDisplayValue(
+      'Match the reference with an approved offer'
+    )
     expect(
       screen.queryByRole('region', { name: 'Talk to GROS' })
     ).not.toBeInTheDocument()
@@ -182,7 +184,9 @@ describe('direct reference reuse', () => {
         input: expect.objectContaining({
           mode: 'steal',
           title: 'Our winter favorites',
-          brief: expect.stringContaining('Build an original campaign'),
+          brief: expect.stringContaining(
+            'Follow the campaign goal and offer GROS gives you'
+          ),
           audience: 'Engaged90',
           productIds: ['one'],
           offerCode: null
@@ -190,6 +194,27 @@ describe('direct reference reuse', () => {
       })
     )
     expect(call.mock.calls.filter(([x]) => x.op === 'build')).toHaveLength(1)
+  })
+  it('saves an explicit no-offer choice before creating the reference draft', async () => {
+    open()
+    const steal = await screen.findByRole('button', { name: 'Steal design' })
+    await waitFor(() => expect(steal).toBeEnabled())
+    fireEvent.click(screen.getByText('1 product selected · Campaign details'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Offer' }), {
+      target: { value: '' }
+    })
+    fireEvent.click(steal)
+    await screen.findByRole('heading', { name: '2 messages set up' })
+    expect(call).toHaveBeenCalledWith(
+      expect.objectContaining({
+        op: 'save',
+        input: expect.objectContaining({
+          mode: 'steal',
+          offerCode: null,
+          referenceOffer: 'none'
+        })
+      })
+    )
   })
   it('opens real chat only for changes, preserves the selected design, and searches products', async () => {
     open()

@@ -11,7 +11,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Build the editorial brief, competitor patterns, recorded campaign evidence and an openable brand photo library.                   |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Pass the GROS campaign objective, angle, lead product and offer to Claude before copy and design.                                 |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -7001,6 +7001,12 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Global decision. At turn admission a bounded, marked context suffix travels through the existing question RPC. The chat read model removes it from the visible transcript, and the worker passes it separately to the agent. Existing unmarked conversations remain readable. No migration is required.
 - The followed-brand browser check verifies all eleven visible sample emails and opens the brand collection to locate the imported email.
 - Calendar and List switch immediately using the browser URL and the already loaded month. Privacy browser tests use a fresh workspace for each device and retain the normal assistant rate limit.
+
+### 2026-12-19 — GROS-CLIENT-CLAUDE — Campaign direction before design
+
+- The owner wants GROS to decide what each campaign should achieve before Claude designs it. Keep the planned goal and offer already chosen for a calendar or sequence send. For Steal, adapt the selling idea and mechanics from the selected reference to the client’s current brand and catalog.
+- Store the goal, objective, angle, lead product and offer decision with the existing Claude job claim. Use the owner’s override first. Otherwise use authorized reference evidence and this brand’s eligible offers, catalog sales and comparable send history. If the reference requires terms GROS cannot verify for this send, save the draft for review.
+- Copy review checks the assigned direction, and approval checks it again against current offer eligibility. Existing claims keep their saved playbook. The connector uses its current authorization, lease and review workflow.
 
 ### 2026-12-20 — CAMP-UX-006 — Remove Your setups
 

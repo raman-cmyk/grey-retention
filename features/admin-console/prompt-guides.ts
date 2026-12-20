@@ -20,14 +20,15 @@ export const promptGuides: Record<string, PromptGuide> = {
   'client-claude-email-design': guide(
     'When a connected Claude account claims a reference design job.',
     [
-      'Owner brief, live selected products, ranked bestsellers, eligible offers and historical campaign evidence',
+      'GROS campaign direction, owner brief, selected products, current approved offer and supporting campaign evidence',
       'GREY campaign and copy standards, verified brand proof, prior owner edits, customer language and competitor patterns',
       'One full-height mobile reference, approved facts and an openable library of catalog, site, customer, founder and uploaded brand artwork'
     ],
     'Reviewed campaign brief and copy, email HTML, registered assets and the versioned design skill review bound to the full reference and render.',
-    'The claim pins the GROS handoff to the installed Steal email design skill. Claude reads the reference for layout and builds an original campaign from the current brand and catalog. GROS verifies copy and offers against that catalog and scores the complete rendered design. Claude saves a draft for review if an essential item remains unresolved.',
+    'GROS records the goal, lead product, angle and offer on the claim. Claude uses those decisions to write original brand copy and uses the reference for the visual layout. GROS checks the assigned objective, offer, copy and full render. Claude saves a draft for review when an essential item remains unresolved.',
     'features/client-design/playbook.ts',
-    'features/client-design/engine.ts'
+    'features/client-design/engine.ts',
+    'features/client-design/campaign-direction.ts'
   ),
   'reference-v9-map': guide(
     'After capturing the complete reference at its mobile presentation width.',
