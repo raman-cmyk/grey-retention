@@ -278,7 +278,7 @@ export const catalogLabelsSchema = z.object({
   designQuality: z.number().int().min(1).max(5).catch(3),
   qualityNote: text(200),
   /** When a brand should copy this email, in a short sentence or two. */
-  useWhen: phrases(3, 140),
+  useWhen: phrases(3, 180),
   summary: z
     .string()
     .transform((value) => value.trim().slice(0, 400).trim())
