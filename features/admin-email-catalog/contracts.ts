@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { blockTypes } from '@/features/blocks/catalog'
+import { seasonOf } from '@/features/intelligence/classifier'
 import { fileKind, fileLimits } from '@/features/email-import/limits'
 import {
   angles,
@@ -286,6 +287,33 @@ export const catalogLabelsSchema = z.object({
   confidence: z.number().min(0).max(1)
 })
 
+/** Named holidays that override a broader season (Halloween over autumn). */
+const namedSeasons = new Set<string>([
+  'black_friday',
+  'cyber_monday',
+  'valentines',
+  'mothers_day',
+  'fathers_day',
+  'easter',
+  'halloween',
+  'back_to_school',
+  'new_year'
+])
+
+/**
+ * ADM-EMAIL-CATALOG-002: the season must agree with the occasion the model
+ * named. A Father's Day gift guide is fathers_day, a Halloween sale is
+ * halloween, whatever broader season the model picked.
+ */
+export function withNamedSeason<T extends { season: string; occasion: string }>(
+  labels: T
+): T {
+  const named = seasonOf(labels.occasion)
+  return named && namedSeasons.has(named) && named !== labels.season
+    ? { ...labels, season: named }
+    : labels
+}
+
 export type CatalogLabels = z.infer<typeof catalogLabelsSchema>
 
 /** The answer form the model is shown: every field, with its allowed words. */
@@ -419,10 +447,12 @@ export const emptyCatalogLabels = {
   confidence: 0
 } satisfies z.input<typeof catalogLabelsSchema>
 
-export const storedCatalogLabelsSchema = z.preprocess(
-  (value) =>
-    value && typeof value === 'object' && !Array.isArray(value)
-      ? { ...emptyCatalogLabels, ...value }
-      : value,
-  catalogLabelsSchema
-)
+export const storedCatalogLabelsSchema = z
+  .preprocess(
+    (value) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? { ...emptyCatalogLabels, ...value }
+        : value,
+    catalogLabelsSchema
+  )
+  .transform(withNamedSeason)
