@@ -27,7 +27,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Reuse inspected draft artwork and clean catalog photos before GROS Gemini generation.                                             |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Reuse verified product art before Gemini. Reserve Higgsfield for an authorized last resort.                                       |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -946,6 +946,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+- GROS-CLIENT-CLAUDE (20 December 2026). The shared MCP image policy keeps verified draft artwork, clean catalog photos and GROS Gemini ahead of Higgsfield. Higgsfield requires workspace owner authorization and an essential image GROS cannot supply. Older connector tool lists use the same server-side reuse checks through the existing artwork tool.
 
 - POP-AUTO-104 (15 December 2026): new table `popup_alerts` (one open per popup and kind) and service-only RPCs `popup_monitor_signals`, `raise_popup_alert` (posts a notice through `private.post_notice`, event `popup_alert:<alert id>`), `resolve_popup_alerts`, `pause_popup_for_safety`, `revert_popup_revision`. New notice kind `popup_alert` in `noticeKinds` (in-app only; notice emails still cover plans and drafts). `/api/internal/popup-optimizer` runs the monitor before the optimizer and answers `{ popups, monitor }`.
 
@@ -7089,3 +7091,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - `readKlaviyoHistory` merges the mirror in, so the calendar, "Plan next 15 days" and the other history readers see yesterday's sends, newer results, sends that left the scheduled days and reschedules. Klaviyo-only drafts, sends in progress and cancelled sends show as their own cards ("Draft in Klaviyo", "Sending now", "Cancelled in Klaviyo") with "Open in Klaviyo". A GROS email is never shown twice.
 - Hourly runs go through `/api/internal/klaviyo/campaigns` and the new `klaviyo-campaigns.yml` workflow (opt-in with `SCHEDULED_JOBS_ENABLED`, same `CRON_SECRET`). All reads use the existing live Klaviyo source (`KLAVIYO_MODE=live` and a live connection), so fake workspaces pull nothing.
 - Verified: unit tests for the pull plan, pruning, results budget, lease, merge, cards, pill and workflow; TypeScript and lint; migration applied to a disposable Postgres 16 with stubbed Supabase roles (member reads, member writes refused). The local Supabase stack could not be started in this session (its images are blocked), so `test:db` did not run.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — Last-resort image provider
+
+- Publish the image order at MCP initialization and on each claim's job and playbook reads. Clients with older tool lists can use the existing product artwork tool and get the same reuse and catalog preflight.
+- Keep the Higgsfield path conditional on required artwork missing after GROS and workspace owner authorization. The prompt library guide describes the same order.
