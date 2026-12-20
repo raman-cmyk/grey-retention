@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import type { BrandDesignSocial, DesignFact } from './brand-kit'
+import type { CampaignDirection } from './campaign-direction'
 
 export type ClientDesignDb = SupabaseClient<Database>
 export type DesignActor = { tenant_id: string; actor_id: string }
@@ -30,6 +31,7 @@ export type DesignJob = {
     skill_pack?: string
     copy_stage?: number
     editorial_stage?: 1
+    campaign_direction?: CampaignDirection
     product_placements?: 1
     creative_adaptation?: 1
     whole_email_review?: number

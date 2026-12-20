@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 19 Dec 2026 (GROS-CLIENT-CLAUDE campaign direction, in review). GROS owns the objective, angle, lead product and offer before Claude designs. A Steal carries the reference’s selling idea and offer intent using this brand’s approved terms, subject to the owner’s override. Planned sends keep their chosen goal and offer mix.
+
 - 19 Dec 2026 (GROS-CHAT-012, in review). Recheck the current Campaigns workflows in Chrome and improve how GROS carries context and responds to follow-ups. Keep the work within the current pages and capabilities.
 
 - 19 Dec 2026 (CAMP-UX-005, in review). Refine Campaigns after the owner found visual and workflow issues. The Campaigns app now includes monthly proposals, a dedicated follow-brand flow and scheduled review. Live Klaviyo delivery remains governed by the existing workspace controls. Automatic creation from other brands’ new emails is represented in the standalone preview.

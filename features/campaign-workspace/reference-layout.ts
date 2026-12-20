@@ -35,7 +35,7 @@ export async function readReferenceOriginal(
     db
       .from('competitor_emails')
       .select(
-        'id,capture_id,external_id,subject,safe_html,inbox_message_id,synthetic'
+        'id,capture_id,external_id,subject,preview_text,angle,email_type,offer_type,safe_html,inbox_message_id,synthetic'
       )
       .eq('id', id)
       .in('capture_id', captures)
@@ -71,6 +71,10 @@ export async function readReferenceOriginal(
   return {
     id: row.id,
     subject: row.subject ?? 'Reference email',
+    preview: row.preview_text,
+    angle: row.angle,
+    emailType: row.email_type,
+    offerType: row.offer_type,
     html,
     hasOriginal: !!original,
     captureId: row.capture_id

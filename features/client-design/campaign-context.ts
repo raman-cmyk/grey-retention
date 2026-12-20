@@ -194,11 +194,13 @@ export async function readCampaignContext(
       ? 'partial'
       : 'complete'
   const rankedOffers = offers.offers.map(
-    ({ key, label, terms, kind, campaigns, results }) => ({
+    ({ key, label, terms, kind, code, value, campaigns, results }) => ({
       key,
       label: label.slice(0, 300),
       terms: terms.slice(0, 500),
       kind,
+      code,
+      percent: typeof value.percent === 'number' ? value.percent : null,
       sent_campaigns: campaigns,
       measured_result: results,
       leading_by_revenue_per_recipient: key === offers.leading
