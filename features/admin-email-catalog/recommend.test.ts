@@ -113,6 +113,16 @@ describe('the stored profile', () => {
     })
   })
 
+  it('cuts an over-long note instead of failing the profile', () => {
+    const labels = catalogLabelsSchema.parse({
+      ...emptyCatalogLabels,
+      qualityNote: 'x'.repeat(260),
+      summary: ` ${'y'.repeat(450)} `
+    })
+    expect(labels.qualityNote).toHaveLength(200)
+    expect(labels.summary).toHaveLength(400)
+  })
+
   it('still reads labels saved by the first version', () => {
     const old = storedCatalogLabelsSchema.parse({
       brand: 'Example',
