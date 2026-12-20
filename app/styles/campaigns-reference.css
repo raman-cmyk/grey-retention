@@ -2359,6 +2359,7 @@
   min-height: 0;
   padding: 10px 0 14px;
   overflow: auto;
+  contain: paint;
 }
 .campaign-steal-check-previews {
   display: grid;
@@ -2486,6 +2487,8 @@
   font-size: 13px;
 }
 .campaign-steal-check .campaign-steal-actions {
+  position: relative;
+  background: var(--white);
   padding-inline: 0;
 }
 .campaign-page .campaign-steal-actions .campaign-button.secondary {
