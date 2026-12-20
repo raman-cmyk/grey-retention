@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-010 · Codex · Review. Keep regular-price Steal drafts clear of false offer holds.
+
 - CAMP-UX-009 · Codex · Review. Match the reference’s Steal progress and keep the Check actions in view.
 
 - CAMP-UX-008 · Codex · Review. Correct the design tracker status found during production Steal verification.
@@ -7042,3 +7044,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - The 24 focused component tests, TypeScript and lint on the touched TypeScript files passed.
 - Production Chrome verified both build choices stay visible. Contain the scaled email preview so it cannot paint across the action bar when the Check panel scrolls.
 - Display the audience selected during Check on the saved Steal draft, even when the delivery integration exposes no eligible send audience. Require a currently eligible audience before schedule review.
+
+### 2026-12-20 — CAMP-UX-010 — Regular-price Steal references
+
+- A set-shopping navigation label no longer creates a bundle offer. Explicit discount terms and direct bundle deals still reach the offer decision.
+- The Steal regression covers a product comparison whose footer links to sets. GROS chooses regular pricing whether the brand has eligible offers or none. All 392 focused tests, lint on the changed files, and TypeScript passed.
