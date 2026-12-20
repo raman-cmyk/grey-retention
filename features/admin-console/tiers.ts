@@ -12,7 +12,10 @@ export function tierModels(env: NodeJS.ProcessEnv = process.env): TierModel[] {
   const openai = env.AI_V2_PROVIDER?.trim().toLowerCase() === 'openai'
   return tiers.map((tier) => {
     const s = aiSetup(tier, env)
-    const setting = `${openai ? 'OPENAI' : 'GEMINI'}_${tier.toUpperCase()}_MODEL`
+    const setting =
+      s.provider === 'anthropic' && tier === 'label'
+        ? 'AI_LABEL_PROVIDER'
+        : `${openai ? 'OPENAI' : 'GEMINI'}_${tier.toUpperCase()}_MODEL`
     if (!s.ready)
       return {
         tier,

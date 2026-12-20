@@ -199,7 +199,7 @@ const entries: AgentEntry[] = [
   from(
     d(emailCatalogClassifier),
     'Admin email classifier',
-    'Labels uploaded email files and Figma designs for the admin library.',
+    'Profiles uploaded email files and Figma designs so GROS can recommend them as references.',
     'Competitor analysis'
   ),
   {

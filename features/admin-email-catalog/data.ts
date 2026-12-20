@@ -2,7 +2,12 @@ import 'server-only'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
-import { catalogJob, catalogLabelsSchema } from './contracts'
+import { anyWordQuery, queryWords, rankCatalog, type Match } from './recommend'
+import {
+  catalogJob,
+  catalogLabelsSchema,
+  storedCatalogLabelsSchema
+} from './contracts'
 
 export type CatalogEntry = {
   source_key: string
@@ -17,7 +22,7 @@ const entryRow = z.object({
   source_key: z.string(),
   title: z.string(),
   kind: z.enum(['upload', 'figma_file', 'figma_batch', 'figma_frame']),
-  labels: catalogLabelsSchema.nullable(),
+  labels: storedCatalogLabelsSchema.nullable().catch(null),
   source_path: z.string().nullable(),
   preview_path: z.string().nullable(),
   source_data: z.record(z.string(), z.json()),
@@ -48,7 +53,8 @@ const rpc = (db: CatalogDb) =>
     name:
       | 'enqueue_admin_email_catalog'
       | 'finish_admin_email_catalog'
-      | 'defer_admin_email_catalog',
+      | 'defer_admin_email_catalog'
+      | 'search_admin_email_catalog',
     args: Record<string, Json | undefined>
   ) => PromiseLike<{ data: Json | null; error: unknown }>
 
@@ -109,31 +115,54 @@ export async function readCatalogItem(db: CatalogDb, id: string) {
 }
 
 export const rowsPerPage = 25
+/** Matches ranked per search; the best of them are shown page by page. */
+export const rankPool = 400
+const emptyId = '00000000-0000-0000-0000-000000000000'
 export async function readCatalog(
   db: CatalogDb,
   filters: {
     q: string
     niche: string | null
     type: string | null
+    stage?: string | null
     page: number
   }
 ) {
   let query = table(db)
     .select(select, { count: 'exact' })
     .in('kind', ['upload', 'figma_frame'])
-  if (filters.q)
-    query = query.textSearch('search_words', filters.q, {
-      type: 'websearch',
-      config: 'simple'
+  // ADM-EMAIL-CATALOG-002: a search finds emails sharing any of its words,
+  // then ranks them by how well the profile matches (niche, purpose, stage,
+  // moment) and how good a reference each one is.
+  const words = queryWords(filters.q)
+  const terms = anyWordQuery(words)
+  const ranked = Boolean(terms)
+  if (ranked) {
+    const closest = await rpc(db)('search_admin_email_catalog', {
+      query: terms,
+      industry: filters.niche ?? undefined,
+      email_type: filters.type ?? undefined,
+      stage: filters.stage ?? undefined,
+      max_rows: rankPool
     })
+    if (closest.error) throw new Error('catalog_read_unavailable')
+    const ids = z
+      .array(z.object({ id: z.uuid() }))
+      .parse(closest.data ?? [])
+      .map((row) => row.id)
+    query = query.in('id', ids.length ? ids : [emptyId])
+  }
   if (filters.niche) query = query.eq('labels->>industry', filters.niche)
   if (filters.type) query = query.eq('labels->>emailType', filters.type)
+  if (filters.stage) query = query.eq('labels->>sequenceRole', filters.stage)
   const start = (filters.page - 1) * rowsPerPage
   const [results, imports, catalogFailures, pending] = await Promise.all([
-    query
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(start, start + rowsPerPage - 1),
+    ranked
+      ? query.limit(rankPool)
+      : query
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(start, start + rowsPerPage - 1),
     table(db)
       .select(select)
       .eq('kind', 'figma_file')
@@ -156,7 +185,16 @@ export async function readCatalog(
   ])
   if (results.error || imports.error || catalogFailures.error)
     throw new Error('catalog_read_unavailable')
-  const list = z.array(entryRow).parse(results.data)
+  const found = z.array(entryRow).parse(results.data)
+  const matches = new Map<string, Match>()
+  const list = ranked
+    ? rankCatalog(found, filters.q)
+        .slice(start, start + rowsPerPage)
+        .map(({ row, match }) => {
+          matches.set(row.id, match)
+          return row
+        })
+    : found
   const failedIds = (catalogFailures.data ?? []).map((job) => job.subject_key)
   const failedBatches = failedIds.length
     ? await table(db)
@@ -180,9 +218,16 @@ export async function readCatalog(
   if (jobs.error) throw new Error('catalog_read_unavailable')
   const byId = new Map((jobs.data ?? []).map((job) => [job.subject_key, job]))
   return {
-    entries: list.map((row) => ({ row, job: byId.get(row.id) })),
+    entries: list.map((row) => ({
+      row,
+      job: byId.get(row.id),
+      match: matches.get(row.id) ?? null
+    })),
     imports: files.map((row) => ({ row, job: byId.get(row.id) })),
-    total: results.count ?? 0,
+    total: ranked
+      ? Math.min(results.count ?? 0, rankPool)
+      : (results.count ?? 0),
+    ranked,
     active: Boolean(pending.data?.length)
   }
 }

@@ -1,6 +1,6 @@
 import 'server-only'
 import { aiSetup } from '@/features/ai/setup'
-import type { AiPurpose } from '@/lib/providers/gemini-pricing'
+import { isGeminiModel, type AiPurpose } from '@/lib/providers/gemini-pricing'
 import type { DesignChoice } from './design-models'
 
 /**
@@ -15,6 +15,14 @@ export function stepProviderEnv(
   choice: { model: DesignChoice['model'] | string },
   env: NodeJS.ProcessEnv = process.env
 ): NodeJS.ProcessEnv {
+  // ADM-EMAIL-CATALOG-002: labelling prefers Haiku, but a label step whose
+  // admin choice is a Gemini model (the photo tagger) keeps that model.
+  if (
+    purpose === 'label' &&
+    isGeminiModel(choice.model) &&
+    aiSetup(purpose, env).provider === 'anthropic'
+  )
+    env = { ...env, AI_LABEL_PROVIDER: 'gemini' }
   const setup = aiSetup(purpose, env)
   if (!setup.ready || setup.provider !== 'gemini') return env
   return {

@@ -1,0 +1,19 @@
+# Haiku labelling and the email profile (ADM-EMAIL-CATALOG-002)
+
+## What changed
+
+- **Label model.** The `label` purpose runs on `claude-haiku-5-5` whenever `ANTHROPIC_API_KEY` is set (`features/ai/setup.ts`). This covers inbox email and section labels, the admin email library, photo checks and the other label agents. `AI_LABEL_PROVIDER=gemini` (or `openai`) keeps the earlier provider; without the key nothing changes. Haiku is called without thinking at low effort unless an agent asks for more, is billed at $0.10/$0.50 per million tokens (five times that above 100,000 prompt tokens), and an answer from a dated snapshot of the model is accepted (`lib/providers/anthropic.ts`).
+- **Email profile** (`features/admin-email-catalog/contracts.ts`): brand, industry, niche tags from broad to specific, niche, product types, audience, price point, campaign or flow, email type (adds product drop, engagement, replenishment, back in stock and other flow types), sequence role (teaser, launch, reminder, last chance, flow positions), season and exact occasion, angle, offer as shown, urgency, headline, button, tones, format, copy length, hero type, ordered sections in block-library words, mechanics, visual style, palette, background, typography, product count, design quality 1–5 with a note, up to three "use when" situations, summary, up to 15 keywords and confidence. Unknown words are dropped or fall back instead of failing the answer; labels saved by the first version still read.
+- **Classifier prompt** `admin-email-catalog-classifier` version `2026-12-20.2` with its library entry and guide updated.
+- **Ranked search** (`features/admin-email-catalog/recommend.ts`): a search finds emails sharing any word (with shop-talk synonyms such as drop → product drop, BFCM → Black Friday), then ranks by niche (most specific tag first), email type, stage, moment, mechanics and loose text, each part counted once, then design quality and confidence. The page shows why each email matches and has a Stage filter.
+- **Migration** `20261220170000_admin_email_catalog_profile.sql`: labels up to 16,000 characters, search words include the new fields, an index on the stage.
+
+## Evidence
+
+- Unit tests: `features/ai/label-model.test.ts` (routing, request body, prices, snapshot answers), `features/admin-email-catalog/recommend.test.ts` (ranking, reasons, tie-break by quality, tolerant parsing, first-version labels), updated `worker.test.ts`. pgTAP: `admin_email_catalog.test.sql` checks the new search words (not run here: no Docker daemon).
+- Sandbox check: Haiku profiled nine real designs from the owner's Figma files with this prompt. It identified product-drop teasers and launches, the Halloween sale code, BOGO, a plain-text founder teaser, an abandoned-checkout follow-up with its code, and rated a design with a visible merge tag 2/5.
+
+## Follow-ups
+
+- Use the same profile for inbox emails (today they keep the fixed CI-001 labels, now from Haiku) and for the client-facing reference picker.
+- The hosted Figma import still needs `FIGMA_EMAIL_LIBRARY_TOKEN`.

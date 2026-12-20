@@ -1,0 +1,136 @@
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
+import {
+  catalogLabelsSchema,
+  emptyCatalogLabels,
+  storedCatalogLabelsSchema,
+  type CatalogLabels
+} from './contracts'
+import {
+  anyWordQuery,
+  queryWords,
+  rankCatalog,
+  recommendScore
+} from './recommend'
+
+const profile = (over: Partial<CatalogLabels>): CatalogLabels =>
+  catalogLabelsSchema.parse({ ...emptyCatalogLabels, ...over })
+
+const skincareDrop = profile({
+  industry: 'skincare',
+  nicheTags: ['skincare', 'natural skincare', 'tallow skincare'],
+  niche: 'tallow skincare',
+  productTypes: ['face balm'],
+  emailType: 'product_drop',
+  sequenceRole: 'teaser',
+  headline: 'Something new is coming tomorrow',
+  useWhen: ['a skincare brand teasing a new product drop'],
+  designQuality: 4,
+  confidence: 0.9
+})
+const skincareWelcome = profile({
+  industry: 'skincare',
+  nicheTags: ['skincare', 'tallow skincare'],
+  niche: 'tallow skincare',
+  emailType: 'welcome',
+  sendType: 'flow',
+  sequenceRole: 'first_touch',
+  designQuality: 5,
+  confidence: 0.9
+})
+const cameraDrop = profile({
+  industry: 'electronics',
+  nicheTags: ['electronics', 'digital cameras'],
+  niche: 'digital cameras',
+  emailType: 'product_drop',
+  sequenceRole: 'launch',
+  designQuality: 5,
+  confidence: 0.9
+})
+const skincareDropWeak = profile({ ...skincareDrop, designQuality: 2 })
+
+describe('email recommendations', () => {
+  it('puts a skincare product drop above a skincare welcome and a camera drop', () => {
+    const ranked = rankCatalog(
+      [
+        { id: 'welcome', labels: skincareWelcome },
+        { id: 'camera', labels: cameraDrop },
+        { id: 'drop', labels: skincareDrop },
+        { id: 'unlabelled', labels: null }
+      ],
+      'skincare brand product drop'
+    ).map(({ row }) => row.id)
+    expect(ranked).toEqual(['drop', 'welcome', 'camera', 'unlabelled'])
+  })
+
+  it('says why an email matches', () => {
+    const { reasons } = recommendScore(
+      skincareDrop,
+      'skincare product drop teaser'
+    )
+    expect(reasons).toEqual(
+      expect.arrayContaining(['niche: tallow skincare', 'type: product drop'])
+    )
+  })
+
+  it('breaks equal matches by design quality', () => {
+    expect(recommendScore(skincareDrop, 'skincare drop').score).toBeGreaterThan(
+      recommendScore(skincareDropWeak, 'skincare drop').score
+    )
+  })
+
+  it('finds candidates with any word or its shop-talk meaning', () => {
+    expect(queryWords('Show me a skincare product DROP for BFCM')).toEqual([
+      'skincare',
+      'product',
+      'drop',
+      'bfcm'
+    ])
+    expect(queryWords('-- & skincare')).toEqual(['skincare'])
+    const query = anyWordQuery(queryWords('skincare drop bfcm'))
+    expect(query.split(' | ')).toEqual(
+      expect.arrayContaining(['skincare', 'drop', 'product', 'black', 'friday'])
+    )
+  })
+})
+
+describe('the stored profile', () => {
+  it('drops unknown words and falls back instead of failing', () => {
+    const labels = catalogLabelsSchema.parse({
+      ...emptyCatalogLabels,
+      emailType: 'mega_launch',
+      mechanics: ['Countdown', 'hologram', 'quiz', 'quiz'],
+      sections: ['hero_image', 'carousel', 'footer'],
+      palette: ['#FFAA00', 'red', '#123456'],
+      nicheTags: ['Skincare', ' Tallow Skincare ']
+    })
+    expect(labels).toMatchObject({
+      emailType: 'other',
+      mechanics: ['countdown', 'quiz'],
+      sections: ['hero_image', 'footer'],
+      palette: ['#ffaa00', '#123456'],
+      nicheTags: ['skincare', 'tallow skincare']
+    })
+  })
+
+  it('still reads labels saved by the first version', () => {
+    const old = storedCatalogLabelsSchema.parse({
+      brand: 'Example',
+      industry: 'skincare',
+      niche: 'barrier repair',
+      emailType: 'collection',
+      angle: 'product_benefit',
+      offerType: 'none',
+      season: 'summer',
+      summary: 'A collection of balms.',
+      keywords: ['balm'],
+      confidence: 0.9
+    })
+    expect(old).toMatchObject({
+      niche: 'barrier repair',
+      nicheTags: [],
+      sequenceRole: 'unknown',
+      designQuality: 3
+    })
+  })
+})

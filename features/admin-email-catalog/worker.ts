@@ -9,7 +9,7 @@ import { emailCatalogClassifier } from './agent'
 import {
   catalogBucket,
   catalogJob,
-  catalogLabelsSchema,
+  storedCatalogLabelsSchema,
   figmaFrameSchema,
   figmaTargetSchema
 } from './contracts'
@@ -226,10 +226,7 @@ async function processCatalogJob(
       })
       return false
     }
-    const labels = catalogLabelsSchema.parse(result.content)
-    labels.keywords = [
-      ...new Set(labels.keywords.map((word) => word.toLowerCase()))
-    ]
+    const labels = storedCatalogLabelsSchema.parse(result.content)
     await finishCatalog(db, {
       ...claim,
       labels,

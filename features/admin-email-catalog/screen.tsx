@@ -8,7 +8,8 @@ import {
   catalogEmailTypes,
   catalogPage,
   figmaLink,
-  figmaTargetSchema
+  figmaTargetSchema,
+  sequenceRoles
 } from './contracts'
 import { rowsPerPage, type readCatalog } from './data'
 
@@ -16,6 +17,7 @@ type Filters = {
   q: string
   niche: string | null
   type: string | null
+  stage: string | null
   page: number
 }
 type Data = Awaited<ReturnType<typeof readCatalog>>
@@ -75,6 +77,7 @@ function linkTo(filters: Filters, page: number) {
   if (filters.q) url.set('q', filters.q)
   if (filters.niche) url.set('niche', filters.niche)
   if (filters.type) url.set('type', filters.type)
+  if (filters.stage) url.set('stage', filters.stage)
   if (page > 1) url.set('page', String(page))
   return `${catalogPage}?${url}` as Route
 }
@@ -155,7 +158,7 @@ export function CatalogScreen({
             type="search"
             name="q"
             defaultValue={filters.q}
-            placeholder="Brand, niche or keyword"
+            placeholder="What are you making? e.g. skincare product drop teaser"
           />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">
@@ -188,100 +191,174 @@ export function CatalogScreen({
             ))}
           </select>
         </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Stage
+          <select
+            className={inputClass}
+            name="stage"
+            defaultValue={filters.stage ?? ''}
+          >
+            <option value="">Any stage</option>
+            {sequenceRoles.map((role) => (
+              <option key={role} value={role}>
+                {words(role)}
+              </option>
+            ))}
+          </select>
+        </label>
         <Button type="submit" kind="outline" label="Apply filters" />
       </form>
       {data.entries.length === 0 ? (
         <p className="text-sm text-[var(--stone)]">
-          {data.total || filters.q || filters.niche || filters.type
+          {data.total ||
+          filters.q ||
+          filters.niche ||
+          filters.type ||
+          filters.stage
             ? 'No emails match these filters.'
             : 'No emails yet. Upload files or import a Figma design to get started.'}
         </p>
       ) : (
-        <ul className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
-          {data.entries.map(({ row, job }) => {
-            const labels = row.labels
-            const source = `${catalogAdminEndpoint}&id=${row.id}`
-            const figma = row.kind === 'figma_frame' ? frameLink(row) : null
-            const note =
-              reviewNote(job) ??
-              (job?.last_error_code ? explanations[job.last_error_code] : null)
-            return (
-              <li key={row.id} className="py-4 text-sm">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="max-w-full font-semibold break-words">
-                    {row.title}
-                  </h2>
-                  <div className="flex flex-wrap gap-3 text-[var(--stone)]">
-                    {row.preview_path && (
-                      <a
-                        href={`${source}&preview=1`}
-                        className="underline"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Preview
-                      </a>
-                    )}
-                    {row.source_path && (
-                      <a href={source} className="underline">
-                        Download
-                      </a>
-                    )}
-                    {figma && (
-                      <a
-                        href={figma}
-                        className="underline"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Open in Figma
-                      </a>
-                    )}
-                  </div>
-                </div>
-                {labels ? (
-                  <>
-                    <p className="mt-1">
-                      {[
-                        labels.brand,
-                        labels.niche || industryName(labels.industry),
-                        words(labels.emailType)
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                    <p className="mt-2 text-[var(--stone)]">{labels.summary}</p>
-                    {!!labels.keywords.length && (
-                      <p className="mt-2">{labels.keywords.join(' · ')}</p>
-                    )}
-                    <details className="mt-2 text-[var(--stone)]">
-                      <summary className="cursor-pointer">More labels</summary>
-                      <p className="mt-1">
-                        Industry {industryName(labels.industry)} · Angle{' '}
-                        {words(labels.angle)} · Offer {words(labels.offerType)}{' '}
-                        · Season {words(labels.season)}
-                      </p>
-                    </details>
-                  </>
-                ) : (
-                  <p className="mt-1 text-[var(--stone)]">
-                    {note ?? jobStatus(job)}
-                  </p>
-                )}
-                {canUpload &&
-                  !labels &&
-                  (job?.status === 'failed' || reviewNote(job)) && (
-                    <div className="mt-2">
-                      <CatalogRetry id={row.id} />
+        <>
+          {data.ranked && (
+            <p className="text-sm text-[var(--stone)]">
+              Best matches first: niche, purpose, stage and moment, then the
+              stronger designs.
+            </p>
+          )}
+          <ul className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
+            {data.entries.map(({ row, job, match }) => {
+              const labels = row.labels
+              const source = `${catalogAdminEndpoint}&id=${row.id}`
+              const figma = row.kind === 'figma_frame' ? frameLink(row) : null
+              const note =
+                reviewNote(job) ??
+                (job?.last_error_code
+                  ? explanations[job.last_error_code]
+                  : null)
+              return (
+                <li key={row.id} className="py-4 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="max-w-full font-semibold break-words">
+                      {row.title}
+                    </h2>
+                    <div className="flex flex-wrap gap-3 text-[var(--stone)]">
+                      {row.preview_path && (
+                        <a
+                          href={`${source}&preview=1`}
+                          className="underline"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Preview
+                        </a>
+                      )}
+                      {row.source_path && (
+                        <a href={source} className="underline">
+                          Download
+                        </a>
+                      )}
+                      {figma && (
+                        <a
+                          href={figma}
+                          className="underline"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open in Figma
+                        </a>
+                      )}
                     </div>
+                  </div>
+                  {labels ? (
+                    <>
+                      <p className="mt-1">
+                        {[
+                          labels.brand,
+                          labels.niche || industryName(labels.industry),
+                          words(labels.emailType),
+                          labels.sequenceRole === 'unknown'
+                            ? ''
+                            : words(labels.sequenceRole),
+                          labels.occasion,
+                          `design ${labels.designQuality}/5`
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                      {match && !!match.reasons.length && (
+                        <p className="mt-1 text-[var(--stone)]">
+                          Matches {match.reasons.join(', ')}
+                        </p>
+                      )}
+                      {labels.headline && (
+                        <p className="mt-2 font-medium">“{labels.headline}”</p>
+                      )}
+                      <p className="mt-2 text-[var(--stone)]">
+                        {labels.summary}
+                      </p>
+                      {!!labels.useWhen.length && (
+                        <p className="mt-2">
+                          Use when {labels.useWhen.join('; ')}
+                        </p>
+                      )}
+                      {!!labels.keywords.length && (
+                        <p className="mt-2">{labels.keywords.join(' · ')}</p>
+                      )}
+                      <details className="mt-2 text-[var(--stone)]">
+                        <summary className="cursor-pointer">
+                          More labels
+                        </summary>
+                        <p className="mt-1">
+                          Niche {labels.nicheTags.join(' › ') || labels.niche} ·
+                          Products {labels.productTypes.join(', ') || 'none'} ·
+                          Audience {labels.audience || 'unclear'} · Price{' '}
+                          {words(labels.pricePoint)}
+                        </p>
+                        <p className="mt-1">
+                          {words(labels.sendType)} · Angle {words(labels.angle)}{' '}
+                          · Offer {labels.offer || words(labels.offerType)} ·
+                          Urgency {words(labels.urgency)} · Season{' '}
+                          {words(labels.season)} · Button{' '}
+                          {labels.primaryCta || 'none'}
+                        </p>
+                        <p className="mt-1">
+                          Hero {words(labels.heroType)} · Sections{' '}
+                          {labels.sections.map(words).join(' → ') || 'unclear'}
+                        </p>
+                        <p className="mt-1">
+                          Mechanics{' '}
+                          {labels.mechanics.map(words).join(', ') || 'none'} ·
+                          Style {labels.visualStyle.map(words).join(', ')} ·
+                          Tone {labels.tone.join(', ')} · {words(labels.format)}{' '}
+                          · {labels.copyLength} copy · Colours{' '}
+                          {labels.palette.join(' ')}
+                        </p>
+                        {labels.qualityNote && (
+                          <p className="mt-1">Quality: {labels.qualityNote}</p>
+                        )}
+                      </details>
+                    </>
+                  ) : (
+                    <p className="mt-1 text-[var(--stone)]">
+                      {note ?? jobStatus(job)}
+                    </p>
                   )}
-                {labels && note && (
-                  <p className="mt-2 text-[var(--stone)]">{note}</p>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+                  {canUpload &&
+                    !labels &&
+                    (job?.status === 'failed' || reviewNote(job)) && (
+                      <div className="mt-2">
+                        <CatalogRetry id={row.id} />
+                      </div>
+                    )}
+                  {labels && note && (
+                    <p className="mt-2 text-[var(--stone)]">{note}</p>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </>
       )}
       {pages > 1 && (
         <nav

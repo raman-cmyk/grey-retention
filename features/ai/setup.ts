@@ -12,6 +12,7 @@ import {
 } from '@/lib/providers/openai-pricing'
 import {
   claudeDesignModel,
+  claudeLabelModel,
   claudePreparationModel,
   type ClaudeModel
 } from '@/lib/providers/anthropic'
@@ -91,6 +92,7 @@ export type AiSetup =
 const settings = z.object({
   AI_DEFAULT_PROVIDER: z.string().trim().optional(),
   AI_V2_PROVIDER: z.string().trim().optional(),
+  AI_LABEL_PROVIDER: z.string().trim().optional(),
   GEMINI_API_KEY: z.string().trim().optional(),
   GEMINI_LABEL_MODEL: z.string().trim().optional(),
   GEMINI_COPY_MODEL: z.string().trim().optional(),
@@ -140,6 +142,7 @@ export function aiSetup(
   const s = settings.parse({
     AI_DEFAULT_PROVIDER: env.AI_DEFAULT_PROVIDER,
     AI_V2_PROVIDER: env.AI_V2_PROVIDER,
+    AI_LABEL_PROVIDER: env.AI_LABEL_PROVIDER,
     GEMINI_API_KEY: env.GEMINI_API_KEY,
     GEMINI_LABEL_MODEL: env.GEMINI_LABEL_MODEL,
     GEMINI_COPY_MODEL: env.GEMINI_COPY_MODEL,
@@ -162,6 +165,23 @@ export function aiSetup(
       model: 'fake',
       reason: 'fake_selected',
       timeoutMs: s.GEMINI_TIMEOUT_MS
+    }
+  // ADM-EMAIL-CATALOG-002 (owner, 20 Dec 2026): labelling runs on Claude
+  // Haiku whenever an Anthropic key is set. AI_LABEL_PROVIDER=gemini keeps
+  // the earlier labelling. A caller that pins a provider with AI_V2_PROVIDER
+  // (the reference clone jobs do, per job) keeps that provider.
+  if (
+    purpose === 'label' &&
+    s.ANTHROPIC_API_KEY &&
+    !s.AI_V2_PROVIDER &&
+    s.AI_LABEL_PROVIDER?.toLowerCase() !== 'gemini'
+  )
+    return {
+      ready: true,
+      provider: 'anthropic',
+      model: claudeLabelModel,
+      apiKey: s.ANTHROPIC_API_KEY,
+      timeoutMs: s.ANTHROPIC_TIMEOUT_MS
     }
   if (s.AI_V2_PROVIDER?.toLowerCase() === 'anthropic') {
     const apiKey = s.ANTHROPIC_API_KEY

@@ -21,6 +21,8 @@
 - CAMP-UX-005 · Codex · Review. Refine Campaigns navigation, month planning, brand following, scheduled review and delivery recovery after the owner reported workflow issues.
 - CAMP-UX-004 · Codex · Review. Update Campaigns on `/plan` for the owner’s 34-artboard design and verify the calendar, pipeline and entry points.
 
+- ADM-EMAIL-CATALOG-002 · Claude Code · Review. Label every email with Claude Haiku 5.5 when the Anthropic key is set, save a recommendation-grade email profile (niche tags, purpose, sequence stage, occasion, offer, sections, mechanics, design quality, when to use it) and rank library searches such as "skincare product drop teaser". Shared contract: the `label` purpose now prefers Anthropic (`AI_LABEL_PROVIDER=gemini` keeps Gemini). See [the handoff](handoffs/ADM-EMAIL-CATALOG-002.md).
+
 - ADM-EMAIL-CATALOG-001 · Codex · Review. Import whole email files and Figma designs into the searchable Admin email library. The private catalog uses the existing platform queue and metered label model. File indexing and Figma image exports are separate restartable jobs. Repeat uploads or Figma frame imports keep one entry per source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-001.md).
 
 ## Reference clone execution engine
@@ -948,6 +950,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+- ADM-EMAIL-CATALOG-002 (20 Dec 2026): the `label` AI purpose prefers Claude Haiku 5.5 (`claude-haiku-5-5`) whenever `ANTHROPIC_API_KEY` is set and no caller pins a provider with `AI_V2_PROVIDER`. `AI_LABEL_PROVIDER=gemini` keeps Gemini labelling. A label step whose admin design-model choice is a Gemini model keeps it. The Anthropic adapter sends PDFs as document blocks and slices tall pictures for Haiku only.
 
 - GROS-CLIENT-CLAUDE (20 December 2026). The shared MCP image policy keeps verified draft artwork, clean catalog photos and GROS Gemini ahead of Higgsfield. Higgsfield requires workspace owner authorization and an essential image GROS cannot supply. Older connector tool lists use the same server-side reuse checks through the existing artwork tool.
 
