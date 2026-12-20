@@ -1,7 +1,7 @@
 'use client'
 
 import type { Route } from 'next'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Trash2 } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { campaignIcon } from './chat-ui'
 import { compareCampaigns, formatLabel, type CampaignCard } from './contracts'
@@ -71,7 +71,13 @@ export function campaignStage(card: CampaignCard) {
         : reviewable
           ? 'Approve it'
           : [label, detail].filter(Boolean).join(' · ')
-  return { index, stage, label, detail, next }
+  return {
+    index,
+    stage,
+    label,
+    detail,
+    next: card.removalPending ? 'Pulling back to delete' : next
+  }
 }
 
 function CampaignPipeline({ active }: { active?: number }) {
@@ -110,13 +116,15 @@ export function CampaignList({
   holidays,
   day,
   clearDay,
-  onSelect
+  onSelect,
+  onDelete
 }: {
   cards: CampaignCard[]
   holidays: readonly { date: string; name: string }[]
   day: string | null
   clearDay: () => void
   onSelect: (card: CampaignCard) => void
+  onDelete?: (card: CampaignCard) => void
 }) {
   const rows = cards
     .filter((card) => !day || card.date === day)
@@ -149,7 +157,7 @@ export function CampaignList({
               const holiday = holidays.find((entry) => entry.date === card.date)
               const stage = campaignStage(card)
               return (
-                <li key={card.id}>
+                <li key={card.id} className="campaign-list-entry">
                   <button
                     className={`campaign-list-row state-${card.state}`}
                     type="button"
@@ -178,6 +186,16 @@ export function CampaignList({
                     <span className="campaign-list-status">{stage.next}</span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </button>
+                  {onDelete && card.state !== 'sent' && card.removal ? (
+                    <button
+                      type="button"
+                      className="campaign-list-delete"
+                      aria-label={`${card.removalPending ? 'Check deletion of' : 'Delete'} ${card.title}`}
+                      onClick={() => onDelete(card)}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </li>
               )
             })}

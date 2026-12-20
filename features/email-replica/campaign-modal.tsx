@@ -20,8 +20,10 @@ import type { ReferenceCampaignView } from './campaign-actions'
 import { localTimeCandidates } from '@/lib/local-time'
 import {
   runStealSkill,
+  stealClaudeUrl,
   stealEmailDesignSkillName
 } from '@/features/client-design/skill'
+import { StealSteps } from '@/features/campaign-workspace/steal-flow'
 import { SectionEditor } from './section-editor'
 import { CampaignCopyEditor } from './copy-editor'
 import {
@@ -470,17 +472,32 @@ export function ReferenceCampaignModal({
   const phone = data?.mobileOnly === true || selectedPhone
   const campaignArtboard = appearance === 'campaigns'
   const canDownload = !!data?.ready && !active
-  const steps = [
-    { label: 'Capture reference', done: !!data?.reference.image },
-    {
-      label: data?.clientClaudeJobId ? 'Design in Claude' : 'Apply your brand',
-      done: !!data?.ready
-    },
-    {
-      label: data?.mobileOnly ? 'Render phone preview' : 'Render previews',
-      done: !!data?.phone && (!!data?.image || data?.mobileOnly === true)
-    }
-  ]
+  const steps = data?.clientClaudeJobId
+    ? [
+        {
+          label: 'Picked up by Claude',
+          done: !data.progress.startsWith('Waiting for your Claude')
+        },
+        { label: 'Designing the email', done: !!data.ready },
+        {
+          label: 'GROS checks and preview',
+          done: !!(data.ready && data.phone)
+        },
+        { label: 'Ready to approve', done: !!(data.ready && data.phone) }
+      ]
+    : [
+        { label: 'Capture reference', done: !!data?.reference.image },
+        {
+          label: data?.clientClaudeJobId
+            ? 'Design in Claude'
+            : 'Apply your brand',
+          done: !!data?.ready
+        },
+        {
+          label: data?.mobileOnly ? 'Render phone preview' : 'Render previews',
+          done: !!data?.phone && (!!data?.image || data?.mobileOnly === true)
+        }
+      ]
   const resultImage = phone ? data?.phone : data?.image
   const ambiguous =
     !!data &&
@@ -585,7 +602,9 @@ export function ReferenceCampaignModal({
               {campaignArtboard
                 ? state === 'scheduled'
                   ? edits.subject || 'In Klaviyo'
-                  : 'Your stolen email'
+                  : data?.clientClaudeJobId && !data.ready
+                    ? 'Building your email'
+                    : 'Your stolen email'
                 : state === 'scheduled'
                   ? 'Your campaign is scheduled'
                   : 'Make this design yours'}
@@ -606,6 +625,9 @@ export function ReferenceCampaignModal({
             </button>
           </div>
         </header>
+        {campaignArtboard && data?.clientClaudeJobId ? (
+          <StealSteps stage={data.ready ? 4 : 3} />
+        ) : null}
         <div className="reference-campaign-body">
           <section className="reference-source" aria-label="Selected design">
             {!campaignArtboard ? <h3>Selected design</h3> : null}
@@ -1040,6 +1062,13 @@ export function ReferenceCampaignModal({
                 >
                   Copy Claude prompt
                 </button>{' '}
+                <a
+                  href={stealClaudeUrl(data.clientClaudeJobId)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in Claude
+                </a>{' '}
                 <a href="/settings/claude">Claude setup</a>
               </div>
             ) : null}

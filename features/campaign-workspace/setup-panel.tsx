@@ -25,6 +25,8 @@ import { localTimeCandidates } from '@/lib/local-time'
 import { DesignFinder } from './design-finder'
 import type { CampaignDesign } from './design-model'
 import { CampaignPreview } from './preview'
+import { StealCheck, StealHandoff } from './steal-flow'
+import { stealClaudeUrl } from '@/features/client-design/skill'
 import {
   defaultAudience,
   defaultProducts,
@@ -48,6 +50,7 @@ export function CampaignSetupPanel({
   seed,
   onBack,
   editChat,
+  onStealQueued,
   onDone
 }: {
   opening: CampaignOpening
@@ -57,6 +60,7 @@ export function CampaignSetupPanel({
   seed?: Partial<SetupInput>
   onBack?: () => void
   editChat?: (input: SetupInput) => ReactNode
+  onStealQueued?: (campaignId: string) => void
   onDone: () => void
 }) {
   const [options, setOptions] = useState<Options | null>(null)
@@ -89,7 +93,7 @@ export function CampaignSetupPanel({
       ...seed
     }
   })
-  const [editing, setEditing] = useState(false)
+  const [immediate, setImmediate] = useState(false)
   const [productSearch, setProductSearch] = useState('')
   const [preview, setPreview] = useState<SetupPreview | null>(null)
   const [result, setResult] = useState<SetupResult | null>(null)
@@ -168,8 +172,10 @@ export function CampaignSetupPanel({
     setError('')
   }
   const save = useCallback(
-    async (review: boolean, create = false) => {
+    async (review: boolean, intent?: 'scheduled' | 'now') => {
       if (busy || inFlight.current || (resume && !row)) return
+      const claude = intent === 'now' ? window.open('', '_blank') : null
+      if (claude) claude.opener = null
       inFlight.current = true
       setBusy(true)
       setError('')
@@ -190,17 +196,28 @@ export function CampaignSetupPanel({
             id: stored.setup.id,
             revision: stored.setup.revision
           })
-          if (create) {
+          if (intent) {
             const answer = await setupCall<{ result: SetupResult }>({
               op: 'build',
               id: stored.setup.id,
               revision: stored.setup.revision,
               confirmed: true
             })
+            const job = answer.result.jobs.find(
+              ({ kind }) => kind === 'reference'
+            )
+            if (!job)
+              throw new Error(
+                'Your Claude design job is unavailable. Reopen the campaign to try again.'
+              )
+            if (claude && !claude.closed)
+              claude.location.replace(stealClaudeUrl(job.id))
+            setImmediate(intent === 'now')
             setResult(answer.result)
           } else setPreview(p.preview)
         }
       } catch (e) {
+        claude?.close()
         setError(e instanceof Error ? e.message : 'Could not save this setup.')
       } finally {
         inFlight.current = false
@@ -290,6 +307,18 @@ export function CampaignSetupPanel({
           options.timezone
         ).length > 1
     )
+  const stealJob =
+    input.mode === 'steal'
+      ? result?.jobs.find(({ kind }) => kind === 'reference')
+      : null
+  if (stealJob)
+    return (
+      <StealHandoff
+        id={stealJob.id}
+        immediate={immediate}
+        track={onStealQueued ? () => onStealQueued(stealJob.id) : undefined}
+      />
+    )
   if (result)
     return (
       <section
@@ -324,7 +353,6 @@ export function CampaignSetupPanel({
         </button>
       </section>
     )
-  const CompactContainer = input.mode === 'steal' ? 'div' : 'form'
   return (
     <section className="campaign-setup-body" aria-label="Campaign setup">
       {error ? (
@@ -387,14 +415,25 @@ export function CampaignSetupPanel({
             </button>
           </div>
         </>
+      ) : options && input.mode === 'steal' ? (
+        <StealCheck
+          input={input}
+          products={products}
+          options={options}
+          reference={selectedDesign}
+          change={change}
+          onBack={onBack}
+          chat={editChat?.(input)}
+          disabled={busy}
+          occurrence={!!ambiguous}
+          build={(intent) => void save(true, intent)}
+        />
       ) : options && input.mode !== 'sequence' ? (
-        <CompactContainer
-          className={`campaign-compact-setup ${input.mode === 'steal' ? 'campaign-steal-questions' : ''}`}
+        <form
+          className="campaign-compact-setup"
           onSubmit={(event) => {
-            if (input.mode !== 'steal') {
-              event.preventDefault()
-              void save(true)
-            }
+            event.preventDefault()
+            void save(true)
           }}
         >
           {input.mode === 'single' && seed?.brief && onBack ? (
@@ -410,72 +449,26 @@ export function CampaignSetupPanel({
           ) : null}
           <fieldset disabled={busy}>
             <div className="campaign-compact-setup-content">
-              {input.mode === 'steal' && selectedDesign?.html ? (
-                <div className="campaign-steal-visual">
-                  <CampaignPreview
-                    title={selectedDesign.subject ?? input.title}
-                    channel="email_design"
-                    html={selectedDesign.html}
-                    text={null}
-                  />
-                  <div>
-                    <span>You picked</span>
-                    {onBack ? (
-                      <button type="button" onClick={onBack}>
-                        Change
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
               <div className="campaign-compact-fields">
-                {input.mode === 'steal' ? (
-                  <button
-                    type="button"
-                    className="campaign-text-button"
-                    aria-expanded={editing}
-                    onClick={() => setEditing((shown) => !shown)}
-                  >
-                    {editing ? 'Back to original' : 'Make changes'}
-                  </button>
-                ) : null}
-                {editing && input.mode === 'steal' ? (
-                  <section
-                    className="campaign-steal-edit-chat"
-                    aria-label="Talk to GROS"
-                  >
-                    <h3>Talk to GROS</h3>
-                    {editChat ? (
-                      editChat(input)
-                    ) : (
-                      <p role="alert">
-                        GROS chat is unavailable. Reopen the campaign to
-                        reconnect.
-                      </p>
-                    )}
-                  </section>
-                ) : null}
-                {input.mode !== 'steal' ? (
-                  <label className="campaign-compact-row">
-                    <span>What</span>
-                    <textarea
-                      rows={1}
-                      maxLength={300}
-                      required
-                      minLength={2}
-                      aria-label="Tell GROS what this is for"
-                      value={input.brief}
-                      onChange={(e) =>
-                        change({
-                          brief: e.target.value,
-                          title:
-                            e.target.value.trim().slice(0, 120) || 'One message'
-                        })
-                      }
-                      placeholder="Describe your campaign"
-                    />
-                  </label>
-                ) : null}
+                <label className="campaign-compact-row">
+                  <span>What</span>
+                  <textarea
+                    rows={1}
+                    maxLength={300}
+                    required
+                    minLength={2}
+                    aria-label="Tell GROS what this is for"
+                    value={input.brief}
+                    onChange={(e) =>
+                      change({
+                        brief: e.target.value,
+                        title:
+                          e.target.value.trim().slice(0, 120) || 'One message'
+                      })
+                    }
+                    placeholder="Describe your campaign"
+                  />
+                </label>
                 {hasEmail ? (
                   <label className="campaign-compact-row">
                     <span>Who</span>
@@ -627,9 +620,7 @@ export function CampaignSetupPanel({
                 >
                   <summary>
                     {hasEmail
-                      ? input.mode === 'steal' && input.productIds.length
-                        ? `${input.productIds.length} ${input.productIds.length === 1 ? 'product' : 'products'} selected · Campaign details`
-                        : 'Products and campaign details'
+                      ? 'Products and campaign details'
                       : 'Campaign details'}
                   </summary>
                   {hasEmail ? (
@@ -679,29 +670,11 @@ export function CampaignSetupPanel({
                   <label>
                     Offer
                     <select
-                      value={
-                        input.offerCode ??
-                        (input.mode === 'steal' && !input.referenceOffer
-                          ? '$reference'
-                          : '')
+                      value={input.offerCode ?? ''}
+                      onChange={(event) =>
+                        change({ offerCode: event.target.value || null })
                       }
-                      onChange={(e) => {
-                        const value = e.target.value
-                        change({
-                          offerCode:
-                            value === '$reference' ? null : value || null,
-                          referenceOffer:
-                            input.mode === 'steal' && value === ''
-                              ? 'none'
-                              : undefined
-                        })
-                      }}
                     >
-                      {input.mode === 'steal' ? (
-                        <option value="$reference">
-                          Match the reference with an approved offer
-                        </option>
-                      ) : null}
                       <option value="">No offer</option>
                       {options.offers.map((o) => (
                         <option key={o.code} value={o.code}>
@@ -720,33 +693,24 @@ export function CampaignSetupPanel({
                 </details>
               </div>
             </div>
-            {!(input.mode === 'steal' && editing) ? (
-              <div className="campaign-compact-footer">
-                <span role="status">
-                  {saved
-                    ? 'Draft saved'
-                    : input.mode === 'steal'
-                      ? 'Ready to make your version'
-                      : 'Review your message before creating a draft.'}
-                </span>
-                <button
-                  type={input.mode === 'steal' ? 'button' : 'submit'}
-                  onClick={
-                    input.mode === 'steal'
-                      ? () => void save(true, true)
-                      : undefined
-                  }
-                  className="campaign-button"
-                  disabled={
-                    hasEmail && (!input.productIds.length || !input.audience)
-                  }
-                >
-                  {input.mode === 'steal' ? 'Steal design' : 'Set it up'}
-                </button>
-              </div>
-            ) : null}
+            <div className="campaign-compact-footer">
+              <span role="status">
+                {saved
+                  ? 'Draft saved'
+                  : 'Review your message before creating a draft.'}
+              </span>
+              <button
+                type="submit"
+                className="campaign-button"
+                disabled={
+                  hasEmail && (!input.productIds.length || !input.audience)
+                }
+              >
+                Set it up
+              </button>
+            </div>
           </fieldset>
-        </CompactContainer>
+        </form>
       ) : options ? (
         <form
           onSubmit={(e) => {

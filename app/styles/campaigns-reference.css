@@ -409,6 +409,58 @@
   color: var(--stone);
   flex: none;
 }
+.campaign-list-entry {
+  position: relative;
+  min-width: 825px;
+}
+.campaign-list-entry:has(.campaign-list-delete) .campaign-list-row > svg {
+  visibility: hidden;
+}
+.campaign-list-delete {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #6d776b;
+  cursor: pointer;
+}
+.campaign-list-delete:hover,
+.campaign-list-delete:focus-visible {
+  background: #fff0ed;
+  border-color: #f0c9c2;
+  color: #9b3028;
+}
+.campaign-delete-dialog {
+  box-sizing: border-box;
+  width: min(460px, calc(100% - 28px));
+  padding: 24px;
+  border: 1px solid #dee5da;
+  border-radius: 14px;
+  color: #18261a;
+  background: white;
+}
+.campaign-delete-dialog::backdrop {
+  background: rgb(17 28 17 / 55%);
+}
+.campaign-delete-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+.campaign-delete-dialog .campaign-view-actions {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.campaign-delete-dialog .campaign-delete-confirm {
+  background: #9b3028;
+  color: white;
+  border-color: #9b3028;
+}
 .campaign-list-date {
   color: var(--stone);
   font-size: 14px;
@@ -2226,4 +2278,135 @@
 .sequence-featured-controls .sequence-search {
   flex: 1 1 200px;
   margin-right: 0;
+}
+.campaign-steal-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  list-style: none;
+  margin: 0;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--g-line, #e3e9e1);
+  color: #68766a;
+  font-size: 13px;
+}
+.campaign-steal-steps li[aria-current='step'] {
+  color: #174222;
+  font-weight: 700;
+}
+.campaign-steal-steps li > span {
+  margin-right: 3px;
+}
+.campaign-steal-check-body {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 20px;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 20px;
+}
+.campaign-steal-check-previews {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  min-width: 0;
+}
+.campaign-steal-check-previews section {
+  min-width: 0;
+}
+.campaign-steal-check-previews header {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.campaign-steal-check-previews .campaign-preview {
+  height: min(52vh, 480px);
+}
+.campaign-steal-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  min-height: min(52vh, 480px);
+  padding: 14px;
+  border: 1px dashed #cbd5c6;
+  border-radius: 12px;
+  background: #f6f8f3;
+}
+.campaign-steal-empty p {
+  color: #536154;
+  font-size: 13px;
+}
+.campaign-steal-check-options {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 10px;
+}
+.campaign-steal-check-options > label,
+.campaign-steal-date {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.campaign-steal-date {
+  grid-template-columns: 64px minmax(0, 1fr) minmax(0, 0.8fr);
+}
+.campaign-steal-check-options
+  :is(input:not([type='checkbox']), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  color: inherit;
+  border: 1px solid #d9e2d6;
+  border-radius: 8px;
+  padding: 7px 9px;
+  font: inherit;
+}
+.campaign-steal-check-options > .campaign-steal-brief {
+  display: grid;
+  grid-template-columns: 1fr;
+  background: #f4f8ef;
+  border: 1px solid #d8e6d0;
+  border-radius: 10px;
+  padding: 10px;
+}
+.campaign-steal-products summary,
+.campaign-steal-check-options details > summary {
+  cursor: pointer;
+  padding: 5px 0;
+}
+.campaign-steal-products summary > span {
+  margin-left: 8px;
+}
+.campaign-steal-products > label {
+  display: block;
+  padding: 4px;
+}
+.campaign-steal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 12px 20px;
+  border-top: 1px solid #e3e9e1;
+}
+.campaign-steal-actions > span {
+  margin-right: auto;
+  font-size: 13px;
+}
+.campaign-steal-handoff > :is(h3, p) {
+  margin: 16px 20px;
+}
+@media (max-width: 740px) {
+  .campaign-steal-check-body {
+    grid-template-columns: 1fr;
+  }
 }

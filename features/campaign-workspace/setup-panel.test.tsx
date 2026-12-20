@@ -137,9 +137,22 @@ describe('saved campaign setup journey', () => {
   })
 })
 
-describe('direct reference reuse', () => {
+describe('Steal check and build', () => {
   const reference = '00000000-0000-4000-8000-000000000002'
+
   function open() {
+    const basic = call.getMockImplementation()!
+    call.mockImplementation(async (x) =>
+      x.op === 'build'
+        ? {
+            result: {
+              jobs: [{ index: 0, kind: 'reference', id }],
+              plannedSms: 0
+            }
+          }
+        : basic(x)
+    )
+    const track = vi.fn()
     render(
       <CampaignSetupPanel
         opening={{ mode: 'single', date: '2027-02-01', reference }}
@@ -154,100 +167,127 @@ describe('direct reference reuse', () => {
         editChat={(input) => (
           <div data-testid="real-chat">Editing {input.reference}</div>
         )}
+        onStealQueued={track}
         onDone={vi.fn()}
       />
     )
+    return track
   }
-  it('prefills the setup and creates a draft from a single click without a brief or offer question', async () => {
-    open()
-    const steal = await screen.findByRole('button', { name: 'Steal design' })
-    await waitFor(() => expect(steal).toBeEnabled())
+
+  it('checks the chosen reference and tracks a scheduled design directly', async () => {
+    const track = open()
+    const keep = await screen.findByRole('button', {
+      name: 'Keep it on schedule'
+    })
+    expect(
+      screen.getByRole('region', { name: 'Their design' })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('region', { name: 'Your email' })
+    ).toHaveTextContent('Yet to be built')
     expect(screen.getByRole('combobox', { name: 'Who' })).toHaveValue(
       'Engaged90'
     )
-    expect(
-      screen.queryByRole('textbox', { name: 'Tell GROS what this is for' })
-    ).not.toBeInTheDocument()
-    const offer = screen.getByRole('combobox', { name: 'Offer' })
-    expect(offer.closest('details')).not.toHaveAttribute('open')
-    expect(offer).toHaveDisplayValue(
+    expect(screen.getByRole('combobox', { name: 'Offer' })).toHaveDisplayValue(
       'Match the reference with an approved offer'
     )
     expect(
-      screen.queryByRole('region', { name: 'Talk to GROS' })
-    ).not.toBeInTheDocument()
-    fireEvent.click(steal)
-    await screen.findByRole('heading', { name: '2 messages set up' })
+      screen.getByRole('button', { name: 'Design it right now' })
+    ).toBeEnabled()
+    fireEvent.click(keep)
+    await screen.findByRole('heading', {
+      name: 'Waiting for your Claude design task'
+    })
+    expect(screen.queryByText(/messages? set up/)).not.toBeInTheDocument()
     expect(call).toHaveBeenCalledWith(
       expect.objectContaining({
         op: 'save',
         input: expect.objectContaining({
           mode: 'steal',
           title: 'Our winter favorites',
-          brief: expect.stringContaining(
-            'Follow the campaign goal and offer GROS gives you'
-          ),
           audience: 'Engaged90',
           productIds: ['one'],
           offerCode: null
         })
       })
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Track design' }))
+    expect(track).toHaveBeenCalledWith(id)
     expect(call.mock.calls.filter(([x]) => x.op === 'build')).toHaveLength(1)
   })
-  it('saves an explicit no-offer choice before creating the reference draft', async () => {
+
+  it('opens Claude with the confirmed job and retains the explicit offer choice', async () => {
     open()
-    const steal = await screen.findByRole('button', { name: 'Steal design' })
-    await waitFor(() => expect(steal).toBeEnabled())
-    fireEvent.click(screen.getByText('1 product selected · Campaign details'))
-    fireEvent.change(screen.getByRole('combobox', { name: 'Offer' }), {
-      target: { value: '' }
-    })
-    fireEvent.click(steal)
-    await screen.findByRole('heading', { name: '2 messages set up' })
-    expect(call).toHaveBeenCalledWith(
-      expect.objectContaining({
-        op: 'save',
-        input: expect.objectContaining({
-          mode: 'steal',
-          offerCode: null,
-          referenceOffer: 'none'
-        })
+    const replace = vi.fn()
+    const opener = vi.spyOn(window, 'open').mockReturnValue({
+      closed: false,
+      location: { replace },
+      opener: null
+    } as unknown as Window)
+    try {
+      const now = await screen.findByRole('button', {
+        name: 'Design it right now'
       })
-    )
+      fireEvent.change(screen.getByRole('combobox', { name: 'Offer' }), {
+        target: { value: '' }
+      })
+      fireEvent.click(now)
+      await screen.findByRole('heading', { name: 'Claude is opening' })
+      expect(replace).toHaveBeenCalledOnce()
+      const url = new URL(replace.mock.calls[0]![0] as string)
+      expect(url.origin).toBe('https://claude.ai')
+      expect(url.searchParams.get('q')).toContain(id)
+      expect(call).toHaveBeenCalledWith(
+        expect.objectContaining({
+          op: 'save',
+          input: expect.objectContaining({
+            offerCode: null,
+            referenceOffer: 'none'
+          })
+        })
+      )
+    } finally {
+      opener.mockRestore()
+    }
   })
-  it('opens real chat only for changes, preserves the selected design, and searches products', async () => {
+
+  it('retains reference, brief editing, GROS chat, and product search during Check', async () => {
     open()
-    await screen.findByRole('button', { name: 'Make changes' })
-    fireEvent.click(screen.getByRole('button', { name: 'Make changes' }))
-    expect(
-      screen.getByRole('region', { name: 'Talk to GROS' })
-    ).toBeInTheDocument()
+    const brief = await screen.findByRole('textbox', { name: 'Brief' })
+    fireEvent.change(brief, {
+      target: { value: 'Focus on the winter routine' }
+    })
+    expect(brief).toHaveValue('Focus on the winter routine')
+    fireEvent.click(
+      screen.getByText('Want to change anything about the brief?')
+    )
     expect(screen.getByTestId('real-chat')).toHaveTextContent(reference)
-    expect(call.mock.calls.some(([x]) => x.op === 'build')).toBe(false)
-    fireEvent.click(screen.getByText('1 product selected · Campaign details'))
     const search = screen.getByRole('searchbox', { name: 'Search products' })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Our product' }))
     fireEvent.change(search, { target: { value: 'missing' } })
-    expect(screen.getByText('No matching products')).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'Steal design' })
+      screen.queryByRole('checkbox', { name: 'Our product' })
     ).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Back to original' }))
-    expect(screen.getByRole('button', { name: 'Steal design' })).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Keep it on schedule' })
+    ).toBeDisabled()
+    expect(call.mock.calls.some(([x]) => x.op === 'build')).toBe(false)
   })
-  it('keeps the setup open and does not build if validation fails', async () => {
+
+  it('keeps Check open when validation fails', async () => {
     open()
-    const steal = await screen.findByRole('button', { name: 'Steal design' })
+    const keep = await screen.findByRole('button', {
+      name: 'Keep it on schedule'
+    })
     call.mockImplementation(async (x) => {
       if (x.op === 'save') return { setup: row }
       if (x.op === 'preview')
         throw new Error('The selected product is no longer available.')
       throw new Error('Unexpected request')
     })
-    fireEvent.click(steal)
+    fireEvent.click(keep)
     await screen.findByRole('alert')
     expect(call.mock.calls.some(([x]) => x.op === 'build')).toBe(false)
-    expect(steal).toBeInTheDocument()
+    expect(keep).toBeInTheDocument()
   })
 })

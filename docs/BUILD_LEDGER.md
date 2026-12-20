@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-007 · Codex · Review. Restore the Steal check and build handoff and add deletion from the Campaigns list.
+
 - CAMP-UX-006 · Codex · Review. Remove the separate Your setups section from Campaigns.
 - GROS-CHAT-012 · Codex · Review. Repair the existing GROS conversation and Campaigns planner handoffs.
 - CAMP-UX-005 · Codex · Review. Refine Campaigns navigation, month planning, brand following, scheduled review and delivery recovery after the owner reported workflow issues.
@@ -7012,3 +7014,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - Removed the separate Campaigns setup list, its fetch, and its refresh on close. Campaign rows with a saved setup still open it. Setup storage and routes are untouched.
 - Verification: 261 Campaigns tests passed, including opening a saved setup from the list. Lint passed for the changed TypeScript files.
+
+### 2026-12-20 — CAMP-UX-007 — Steal handoff and campaign list deletion
+
+- Follow the reference’s Pick, Check, Build and Approve progression. Check shows the original and the empty new-email preview alongside editable campaign details. Keep it on schedule queues the Claude design. Design it right now opens a prefilled Claude tab and leaves the campaign tracker accessible from GROS.
+- Owners can delete unsent rows from Campaigns. Scheduled rows stay visible until the provider confirms pullback. Use the existing delivery commands for managed campaigns and persist the request and provider write marker for campaigns scheduled directly in Klaviyo. Keep sent rows visible even if an older removal record exists.
+- Migration `20261220102000` records removals, enforces owner access, and blocks scheduling a removed campaign or claiming its queued Claude design. Verified with unit tests, desktop and mobile Chromium, and a disposable local database. The flow uses the existing connector authorization and campaign approval.
