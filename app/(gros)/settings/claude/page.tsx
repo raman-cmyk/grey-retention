@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { AppPage } from '@/components/gros/nav'
+import { ArrowLeft, ChevronDown } from 'lucide-react'
+import { ButtonLink } from '@/components/gros/button'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import { PageFrame, TopBar } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { canGenerateClientBackground } from '@/features/client-design/background'
 import { connectorOrigin } from '@/features/client-design/config'
@@ -8,6 +10,7 @@ import { claudeClientId, mcpPath } from '@/features/client-design/oauth'
 import { createServiceClient } from '@/lib/supabase/service'
 import { designDb } from '@/features/client-design/store'
 import { stealEmailDesignSkillName } from '@/features/client-design/skill'
+import { CopyButton } from './copy-button'
 
 export const metadata: Metadata = { title: 'Claude design connector' }
 export const dynamic = 'force-dynamic'
@@ -41,81 +44,192 @@ export default async function ClaudeSettings() {
         canGenerateClientBackground(service, context.tenantId)
       ])
     : [null, false]
+  const isOwner = context.tenantRole === 'owner'
+  const credential = connected?.data
+  const lastCheck = credential?.last_seen_at
+  const status = connected?.error
+    ? 'Status unavailable'
+    : credential
+      ? 'Connected'
+      : 'Not connected'
+
   return (
-    <AppPage current="settings" title="Claude design connector">
-      <main className="mx-auto grid max-w-3xl gap-8 px-6 py-10">
-        <Link href="/settings?section=connections" className="underline">
-          Back to connections
+    <PageFrame
+      bar={<TopBar current="settings" title="Claude design connector" />}
+    >
+      <div className="mx-auto w-full max-w-5xl pt-5 sm:pt-9">
+        <Link
+          href="/settings?section=connections"
+          className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold text-[var(--stone)] hover:text-[var(--forest)]"
+        >
+          <ArrowLeft aria-hidden size={16} />
+          Connections
         </Link>
-        <header className="grid gap-2">
-          <h1 className="text-3xl">Claude design connector</h1>
-          <p>Build GROS email designs in the Claude account you connect.</p>
+
+        <header className="mt-4 mb-7 flex flex-col gap-5 sm:mb-9 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-4xl leading-tight font-semibold sm:text-5xl">
+              Claude design connector
+            </h1>
+            <p className="mt-2 text-[var(--stone)]">
+              Build GROS email designs from your Claude account.
+            </p>
+          </div>
+          {isOwner && origin ? (
+            <div className="shrink-0 text-sm sm:text-right">
+              <p className="inline-flex items-center gap-2 font-semibold">
+                <span
+                  aria-hidden
+                  className={
+                    credential
+                      ? 'size-2 rounded-full bg-[var(--forest)]'
+                      : 'size-2 rounded-full bg-[var(--stone)]'
+                  }
+                />
+                {status}
+              </p>
+              {lastCheck ? (
+                <p className="mt-1 text-[var(--stone)]">
+                  Last job check{' '}
+                  <time dateTime={lastCheck}>
+                    {new Intl.DateTimeFormat('en-US', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                      timeZone: context.timezone
+                    }).format(new Date(lastCheck))}
+                  </time>
+                </p>
+              ) : credential ? (
+                <p className="mt-1 text-[var(--stone)]">
+                  Waiting for the first job check
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </header>
-        {context.tenantRole !== 'owner' ? (
-          <p>A workspace owner can connect Claude.</p>
-        ) : !origin ? (
-          <p>The connector URL is waiting for deployment configuration.</p>
+
+        {!isOwner || !origin ? (
+          <p className="rounded-[var(--radius-md)] bg-[var(--white)] p-6">
+            {!isOwner
+              ? 'Ask a workspace owner to connect Claude.'
+              : 'The connector URL is waiting for deployment configuration.'}
+          </p>
         ) : (
-          <>
-            <section className="grid gap-3">
-              <h2 className="text-xl">Connect your account</h2>
-              <p>
-                {connected?.data
-                  ? connected.data.last_seen_at
-                    ? `Last job check ${new Date(connected.data.last_seen_at).toLocaleString('en-US', { timeZone: context.timezone })}`
-                    : 'Connected. Waiting for the first job check.'
-                  : 'Claude has not connected to this workspace yet.'}
-              </p>
-              <p>
-                Add a custom connector in Claude. Choose OAuth and use your own
-                OAuth client.
-              </p>
-              <dl className="grid gap-2">
-                <dt>Connector URL</dt>
-                <dd>
-                  <input
-                    readOnly
-                    aria-label="Connector URL"
-                    className="w-full rounded border px-3 py-2 font-mono"
-                    value={origin + mcpPath}
+          <div className="rounded-[var(--radius-lg)] bg-[var(--white)] px-5 sm:px-8">
+            <section
+              aria-labelledby="claude-connection"
+              className="grid gap-5 py-6 sm:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] lg:gap-12"
+            >
+              <div>
+                <h2 id="claude-connection" className="type-heading">
+                  Connect Claude
+                </h2>
+                <p className="mt-2 text-[var(--stone)]">
+                  In Claude, add a custom connector. Choose OAuth and use your
+                  own OAuth client. Sign in as a GROS workspace owner to approve
+                  access to design jobs.
+                </p>
+              </div>
+              <div className="grid gap-3">
+                <CopyField label="Connector URL" value={origin + mcpPath} />
+                <CopyField label="Client ID" value={claudeClientId} />
+              </div>
+            </section>
+
+            <section
+              aria-labelledby="claude-designs"
+              className="grid gap-5 border-t border-[var(--line)] py-6 sm:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] lg:gap-12"
+            >
+              <div>
+                <h2 id="claude-designs" className="type-heading">
+                  Run a design
+                </h2>
+                <p className="mt-2 text-sm text-[var(--stone)]">
+                  Gemini backgrounds{' '}
+                  {geminiBackgroundAvailable ? 'available' : 'unavailable'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[var(--stone)]">
+                  Enable{' '}
+                  <span className="font-semibold text-[var(--ink)]">
+                    {stealEmailDesignSkillName}
+                  </span>{' '}
+                  in Claude. In GROS, queue a reference and copy the Claude
+                  prompt from the campaign.
+                </p>
+                <ButtonLink
+                  href="/plan"
+                  label="Open Campaigns"
+                  kind={credential ? 'main' : 'outline'}
+                  size="row"
+                  className="mt-4"
+                />
+              </div>
+            </section>
+
+            <section
+              aria-labelledby="claude-schedule"
+              className="grid gap-5 border-t border-[var(--line)] py-6 sm:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] lg:gap-12"
+            >
+              <div>
+                <h2 id="claude-schedule" className="type-heading">
+                  Recurring builds
+                </h2>
+                <p className="mt-2 text-[var(--stone)]">
+                  Add this prompt to a Claude task at 6:07 AM and 2:07 PM in
+                  your store timezone.
+                </p>
+              </div>
+              <div className="min-w-0 self-start">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <span className="text-sm font-semibold">
+                    Claude task prompt
+                  </span>
+                  <CopyButton
+                    value={scheduledTask}
+                    label="Copy prompt"
+                    kind="outline"
                   />
-                </dd>
-                <dt>Client ID</dt>
-                <dd>
-                  <code>{claudeClientId}</code>
-                </dd>
-              </dl>
-              <p>
-                Sign in as a GROS workspace owner and approve access to your
-                design jobs.
-              </p>
+                </div>
+                <details className="group mt-2">
+                  <summary className="flex min-h-11 list-none items-center gap-2 rounded-sm text-sm font-semibold text-[var(--forest)] [&::-webkit-details-marker]:hidden">
+                    <ChevronDown
+                      aria-hidden
+                      size={16}
+                      className="group-open:rotate-180"
+                    />
+                    View prompt
+                  </summary>
+                  <textarea
+                    aria-label="Claude task prompt"
+                    className="mt-2 min-h-56 w-full resize-y rounded-[var(--radius-sm)] bg-[var(--mist)] p-3 font-mono text-xs leading-relaxed"
+                    readOnly
+                    value={scheduledTask}
+                  />
+                </details>
+              </div>
             </section>
-            <section className="grid gap-3">
-              <h2 className="text-xl">Run the designer</h2>
-              <p>
-                {geminiBackgroundAvailable
-                  ? 'GROS Gemini backgrounds are available for this workspace.'
-                  : 'GROS Gemini backgrounds are unavailable for this workspace.'}
-              </p>
-              <p>
-                Enable <code>{stealEmailDesignSkillName}</code> in Claude. Queue
-                a reference in GROS and copy the Claude prompt from the
-                campaign.
-              </p>
-              <p>
-                For recurring builds, add the prompt below to a Claude task at
-                6:07 AM and 2:07 PM in your store timezone.
-              </p>
-              <textarea
-                className="min-h-56 w-full rounded border p-3 font-mono"
-                aria-label="Claude task prompt"
-                readOnly
-                value={scheduledTask}
-              />
-            </section>
-          </>
+          </div>
         )}
-      </main>
-    </AppPage>
+      </div>
+    </PageFrame>
+  )
+}
+
+function CopyField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--mist)] py-1 pr-1 pl-3">
+      <label className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold">{label}</span>
+        <input
+          readOnly
+          spellCheck={false}
+          className="block w-full min-w-0 rounded-sm bg-transparent font-mono text-xs leading-6 text-[var(--ink-soft)]"
+          value={value}
+        />
+      </label>
+      <CopyButton value={value} label={`Copy ${label}`} kind="quiet" />
+    </div>
   )
 }
