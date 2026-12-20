@@ -7074,3 +7074,4 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Match the supplied sequence picker’s white circular message icons, dashed connectors and Info needed summary.
 - Let the desktop preview panes shrink around longer subject and preview copy so the section and download actions remain visible. Keep the GROS composer in the same viewport.
 - Open the immediate Claude handoff in its compact confirmation dialog. Close, Escape, and Got it lead to the real job tracker.
+- Preserve the tracked links and hosted assets verified for a Claude draft when GROS edits it. Use the reviewed copy markers for body rewrites and section placements. Continue to validate new links, images and changed copy.

@@ -32,6 +32,30 @@ const edits: CampaignEdits = {
   ]
 }
 describe('reference email copy edits', () => {
+  it('edits approved Claude copy and adds a section at a stable email row', () => {
+    const claudeDraft = {
+      ...draft,
+      html: `<table><tr><td><h1 data-gros-copy="headline">A gentle routine</h1></td></tr>
+        <tr><td><a href="https://brand.example/shop" data-gros-copy="cta">Shop now</a></td></tr>
+        <tr><td>{% unsubscribe %}</td></tr></table>`
+    }
+    expect(campaignCopyFields(claudeDraft.html)).toEqual([
+      { position: 0, kind: 'Heading', text: 'A gentle routine' },
+      { position: 1, kind: 'Link text', text: 'Shop now' }
+    ])
+    expect(campaignSectionLocations(claudeDraft.html)).toEqual([
+      { position: 0, label: 'A gentle routine' },
+      { position: 1, label: 'Shop now' }
+    ])
+    const updated = editedCampaign(
+      claudeDraft,
+      { ...edits, copy: [{ position: 1, text: 'Explore the routine' }] },
+      'https://brand.example'
+    )
+    expect(updated.html).toMatch(
+      /A gentle routine[\s\S]*data-gros-added-section[\s\S]*Explore the routine[\s\S]*\{% unsubscribe %\}/
+    )
+  })
   it('revises only the selected plain-text line and keeps the link and delivery footer', () => {
     expect(campaignCopyFields(draft.html)).toEqual([
       { position: 0, kind: 'Text', text: 'A gentle routine' },

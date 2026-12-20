@@ -29,7 +29,7 @@ function firstWords(node: T.Node): string {
   if ('value' in node && node.nodeName === '#text') return String(node.value)
   return 'childNodes' in node ? node.childNodes.map(firstWords).join(' ') : ''
 }
-function anchors(node: T.ParentNode) {
+function explicitSectionAnchors(node: T.ParentNode) {
   const rows: T.Element[] = []
   function walk(parent: T.ParentNode) {
     for (const element of parent.childNodes) {
@@ -54,7 +54,7 @@ function anchors(node: T.ParentNode) {
 }
 
 export function campaignSectionLocations(html: string) {
-  return anchors(parse(html)).map((row, position) => ({
+  return sectionAnchors(parse(html)).map((row, position) => ({
     position,
     label:
       firstWords(row).replace(/\s+/g, ' ').trim().slice(0, 64) ||
@@ -73,6 +73,61 @@ const protectedCopyTags = new Set([
 const headingTags = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
 type CopyKind = CampaignCopyField['kind']
 
+function protectedCopy(element: T.Element) {
+  return (
+    protectedCopyTags.has(element.tagName) ||
+    element.attrs.some(
+      ({ name, value }) =>
+        name === 'hidden' ||
+        name === 'data-replica-preview' ||
+        (name === 'style' && /(?:^|;)\s*display:\s*none\b/i.test(value))
+    )
+  )
+}
+
+function markedCopyElements(root: T.ParentNode) {
+  const elements: T.Element[] = []
+  const pending = [...root.childNodes].reverse()
+  while (pending.length && elements.length < 80) {
+    const node = pending.pop()!
+    if (!('tagName' in node) || protectedCopy(node)) continue
+    if (
+      node.attrs.some(({ name, value }) => name === 'data-gros-copy' && value)
+    )
+      elements.push(node)
+    else pending.push(...node.childNodes.slice().reverse())
+  }
+  return elements
+}
+
+function sectionAnchors(root: T.ParentNode) {
+  const explicit = explicitSectionAnchors(root)
+  if (explicit.length) return explicit
+
+  // Claude marks approved copy instead of emitting the replica section tags.
+  // A marked block gives us a stable placement only inside a table row or a
+  // container where inserting a sibling section is valid HTML.
+  const containers = new Set(['body', 'div', 'main', 'section', 'article'])
+  const locations = new Set<T.Element>()
+  for (const element of markedCopyElements(root)) {
+    let node = element
+    let block: T.Element | undefined
+    while (node.parentNode && 'tagName' in node.parentNode) {
+      if (node.tagName === 'tr') {
+        locations.add(node)
+        break
+      }
+      if (node.parentNode.tagName === 'body') {
+        locations.add(block ?? node)
+        break
+      }
+      if (!block && containers.has(node.parentNode.tagName)) block = node
+      node = node.parentNode
+    }
+  }
+  return [...locations].slice(0, 30)
+}
+
 function copyNodes(doc: T.Document) {
   const fields: { node: T.TextNode; text: string; kind: CopyKind }[] = []
   function walk(parent: T.ParentNode, kind: CopyKind = 'Text') {
@@ -83,16 +138,7 @@ function copyNodes(doc: T.Document) {
         if (copy.success && /[\p{L}\p{N}]/u.test(copy.data))
           fields.push({ node: child, text: copy.data, kind })
       } else if ('tagName' in child) {
-        if (
-          protectedCopyTags.has(child.tagName) ||
-          child.attrs.some(
-            ({ name, value }) =>
-              name === 'hidden' ||
-              name === 'data-replica-preview' ||
-              (name === 'style' && /(?:^|;)\s*display:\s*none\b/i.test(value))
-          )
-        )
-          continue
+        if (protectedCopy(child)) continue
         walk(
           child,
           child.tagName === 'a'
@@ -104,7 +150,18 @@ function copyNodes(doc: T.Document) {
       }
     }
   }
-  anchors(doc).forEach((row) => walk(row))
+  const sections = explicitSectionAnchors(doc)
+  if (sections.length) sections.forEach((row) => walk(row))
+  else
+    for (const element of markedCopyElements(doc))
+      walk(
+        element,
+        element.tagName === 'a'
+          ? 'Link text'
+          : headingTags.has(element.tagName)
+            ? 'Heading'
+            : 'Text'
+      )
   return fields
 }
 
@@ -146,7 +203,7 @@ export function addCampaignSections(
   sections: CampaignSection[],
   site: URL
 ) {
-  const places = anchors(doc)
+  const places = sectionAnchors(doc)
   const links: string[] = []
   const inserted = new Map<T.Element, T.Element>()
   for (const section of sections) {

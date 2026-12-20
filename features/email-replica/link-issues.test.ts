@@ -38,6 +38,34 @@ const catalog = {
 const check = (html: string) => replicaLinkIssues(html, catalog)
 
 describe('catalog destination fidelity', () => {
+  it('preserves approved Claude links and validates a rewritten product button', () => {
+    const balm = catalog.products[0]!.url
+    const tracked = `${balm}?utm_source=email&utm_medium=campaign`
+    const footer =
+      '<a href="{% unsubscribe %}">Unsubscribe</a><a href="https://social.example/studio">Instagram</a>'
+    const original = `<a href="${tracked}">Shop now</a>${footer}`
+    expect(
+      replicaLinkIssues(
+        `<a href="${tracked}">Shop Everyday Tallow Balm</a>${footer}`,
+        catalog,
+        original
+      )
+    ).toEqual([])
+    expect(
+      replicaLinkIssues(
+        `<a href="${tracked}">Shop Firming Peptide Serum</a>${footer}`,
+        catalog,
+        original
+      ).join(' ')
+    ).toContain('matching catalog product page')
+    expect(
+      replicaLinkIssues(
+        `${original}<a href="https://other.example/">Find out more</a>`,
+        catalog,
+        original
+      ).join(' ')
+    ).toContain('exact supplied brand or featurable product URL')
+  })
   it('accepts real product links, site navigation and a homepage logo', () => {
     expect(
       check(`<a href="${catalog.brand.site}"><img src="${catalog.brand.logo}" alt="Sample Studio"></a>
