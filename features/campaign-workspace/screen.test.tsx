@@ -46,7 +46,6 @@ vi.mock('@/features/gros/conversation', () => ({
   }
 }))
 vi.mock('./setup-panel', () => ({
-  SavedCampaignSetups: () => null,
   CampaignSetupPanel: (props: unknown) => {
     mocks.setup(props)
     return <div role="region" aria-label="Campaign setup" />
@@ -145,6 +144,24 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 describe('Campaigns workspace', () => {
+  it('opens a saved setup from its campaign row without a separate setups section', () => {
+    const savedSetup = { ...data.cards[2]!, setupId: 'saved-setup' }
+    render(
+      <CampaignScreen
+        data={{ ...data, cards: [savedSetup] }}
+        chat={chat}
+        initial={null}
+        initialView="list"
+      />
+    )
+    expect(
+      screen.queryByRole('heading', { name: 'Your setups' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Launch reminder/ }))
+    expect(mocks.setup).toHaveBeenLastCalledWith(
+      expect.objectContaining({ resume: 'saved-setup' })
+    )
+  })
   it('opens the full date from calendar overflow and shows sent results in the list', () => {
     const scheduled = data.cards[0]!
     const sameDay = {
