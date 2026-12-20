@@ -3,13 +3,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/gros/button'
-import { acceptedCatalogFiles, catalogFileBytes } from './contracts'
-
-const endpoint = '/api/v1/admin/email-library'
+import {
+  acceptedCatalogFiles,
+  catalogAdminEndpoint,
+  catalogFileBytes
+} from './contracts'
 
 async function post(body: FormData | object) {
   const form = body instanceof FormData
-  const result = await fetch(endpoint, {
+  const result = await fetch(catalogAdminEndpoint, {
     method: 'POST',
     ...(form ? {} : { headers: { 'Content-Type': 'application/json' } }),
     body: form ? body : JSON.stringify(body)

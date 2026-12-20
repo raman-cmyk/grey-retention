@@ -85,7 +85,7 @@ export const adminNavGroups = [
       {
         key: 'email-library',
         label: 'Email library',
-        href: '/admin/email-library',
+        href: '/admin/templates?view=email-library',
         icon: Mail
       },
       {

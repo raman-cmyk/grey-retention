@@ -4,6 +4,7 @@ import { Button } from '@/components/gros/button'
 import { industries, industryName } from '@/features/intelligence/taxonomy'
 import { CatalogIntake, CatalogRefresh, CatalogRetry } from './intake-form'
 import {
+  catalogAdminEndpoint,
   catalogEmailTypes,
   catalogPage,
   figmaLink,
@@ -70,12 +71,12 @@ function frameLink(row: Data['entries'][number]['row']) {
 }
 
 function linkTo(filters: Filters, page: number) {
-  const url = new URLSearchParams()
+  const url = new URLSearchParams({ view: 'email-library' })
   if (filters.q) url.set('q', filters.q)
   if (filters.niche) url.set('niche', filters.niche)
   if (filters.type) url.set('type', filters.type)
   if (page > 1) url.set('page', String(page))
-  return (url.size ? `${catalogPage}?${url}` : catalogPage) as Route
+  return `${catalogPage}?${url}` as Route
 }
 
 export function CatalogScreen({
@@ -146,6 +147,7 @@ export function CatalogScreen({
         </details>
       )}
       <form action={catalogPage} className="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="view" value="email-library" />
         <label className="flex min-w-52 flex-1 flex-col gap-1 text-sm font-medium">
           Search
           <input
@@ -198,7 +200,7 @@ export function CatalogScreen({
         <ul className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
           {data.entries.map(({ row, job }) => {
             const labels = row.labels
-            const source = `/api/v1/admin/email-library/${row.id}/source`
+            const source = `${catalogAdminEndpoint}&id=${row.id}`
             const figma = row.kind === 'figma_frame' ? frameLink(row) : null
             const note =
               reviewNote(job) ??
@@ -212,7 +214,7 @@ export function CatalogScreen({
                   <div className="flex flex-wrap gap-3 text-[var(--stone)]">
                     {row.preview_path && (
                       <a
-                        href={`${source}?preview=1`}
+                        href={`${source}&preview=1`}
                         className="underline"
                         target="_blank"
                         rel="noreferrer"

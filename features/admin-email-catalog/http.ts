@@ -11,6 +11,7 @@ import {
   catalogFileBytes,
   catalogFileKind,
   catalogJob,
+  catalogQueueEndpoint,
   figmaLink,
   parseFigmaTarget
 } from './contracts'
@@ -39,7 +40,7 @@ export async function drainCatalog(db: CatalogDb) {
     process.env.NEXT_PUBLIC_APP_URL || 'https://grey-retention-app.vercel.app'
   )
   if (root.username || root.password || root.protocol !== 'https:') return
-  await fetch(new URL('/api/internal/email-library', root), {
+  await fetch(new URL(catalogQueueEndpoint, root), {
     headers: { authorization: `Bearer ${secret}` },
     redirect: 'error',
     signal: AbortSignal.timeout(6000)

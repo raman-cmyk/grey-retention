@@ -1,4 +1,3 @@
-import type { Metadata } from 'next'
 import { z } from 'zod'
 import { AdminPage } from '@/components/gros/admin-nav'
 import { ButtonLink } from '@/components/gros/button'
@@ -7,21 +6,17 @@ import { adminAlsoMember } from '@/features/auth/application/admin-member'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createServiceClient } from '@/lib/supabase/service'
 import { industries } from '@/features/intelligence/taxonomy'
-import { catalogEmailTypes } from '@/features/admin-email-catalog/contracts'
+import { catalogEmailTypes, catalogPageHref } from './contracts'
 import { readCatalog } from '@/features/admin-email-catalog/data'
 import { figmaConfigured } from '@/features/admin-email-catalog/figma'
 import { CatalogScreen } from '@/features/admin-email-catalog/screen'
 
-export const metadata: Metadata = { title: 'Email library' }
-export const dynamic = 'force-dynamic'
-
-export default async function EmailLibraryPage({
-  searchParams
+export async function EmailLibraryPage({
+  raw
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
+  raw: Record<string, string | string[] | undefined>
 }) {
   const auth = await requireRequestContext('admin')
-  const raw = await searchParams
   const filters = {
     q: typeof raw.q === 'string' ? raw.q.trim().slice(0, 120) : '',
     niche: z.enum(industries).safeParse(raw.niche).data ?? null,
@@ -46,7 +41,7 @@ export default async function EmailLibraryPage({
         <ErrorState
           title="The email library did not open"
           reason="Reload to try again."
-          action={<ButtonLink href="/admin/email-library" label="Reload" />}
+          action={<ButtonLink href={catalogPageHref} label="Reload" />}
         />
       )}
     </AdminPage>
