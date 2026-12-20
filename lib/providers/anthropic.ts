@@ -11,12 +11,33 @@ import {
 
 export const claudeDesignModel = 'claude-opus-5-5'
 export const claudePreparationModel = 'claude-sonnet-5-5'
-export const claudeModels = [claudeDesignModel, claudePreparationModel] as const
+/**
+ * ADM-EMAIL-CATALOG-002: labelling (every inbox email, the admin email
+ * library and the other `label` agents) runs on Haiku when an Anthropic key
+ * is set, because it reads whole email screenshots for less than the Gemini
+ * label model.
+ */
+export const claudeLabelModel = 'claude-haiku-5-5'
+export const claudeModels = [
+  claudeDesignModel,
+  claudePreparationModel,
+  claudeLabelModel
+] as const
 export type ClaudeModel = (typeof claudeModels)[number]
-const prices = {
+type Rates = { input: number; output: number; cacheRead: number }
+const prices: Record<ClaudeModel, Rates> = {
   [claudeDesignModel]: { input: 4, output: 20, cacheRead: 0.2 },
-  [claudePreparationModel]: { input: 2, output: 10, cacheRead: 0.1 }
+  [claudePreparationModel]: { input: 2, output: 10, cacheRead: 0.1 },
+  [claudeLabelModel]: { input: 0.1, output: 0.5, cacheRead: 0.01 }
 }
+/** Haiku 5.5 is priced by prompt length: a longer prompt pays five times. */
+const longPromptTokens = 100_000
+const longPromptPrices: Partial<Record<ClaudeModel, Rates>> = {
+  [claudeLabelModel]: { input: 0.5, output: 2.5, cacheRead: 0.05 }
+}
+/** The answer may name a dated snapshot of the model that was asked for. */
+export const sameClaudeModel = (answered: string, asked: string) =>
+  answered === asked || answered.startsWith(asked + '-')
 const api = 'https://api.anthropic.com/v1'
 const apiVersion = '2026-10-21'
 const maxResponseBytes = 2_000_000
@@ -34,7 +55,9 @@ export function anthropicCostMicro(
 ) {
   const read = usage.cachedInputTokens ?? 0
   const written = usage.cacheWriteInputTokens ?? 0
-  const rates = prices[model]
+  const rates =
+    (usage.inputTokens > longPromptTokens && longPromptPrices[model]) ||
+    prices[model]
   return Math.ceil(
     rates.input * (usage.inputTokens - read - written) +
       rates.cacheRead * read +
@@ -76,13 +99,20 @@ export function anthropicRequestBody(request: AiProviderRequest) {
     model: request.model,
     system,
     max_tokens: request.maxOutputTokens,
-    thinking:
-      request.model === claudePreparationModel
-        ? { type: 'between_tools' }
-        : { type: 'adaptive', display: 'omitted' },
+    // Labelling answers a fixed form: Haiku runs without thinking, at low
+    // effort unless the agent asks for more.
+    ...(request.model === claudeLabelModel
+      ? {}
+      : {
+          thinking:
+            request.model === claudePreparationModel
+              ? { type: 'between_tools' }
+              : { type: 'adaptive', display: 'omitted' }
+        }),
     output_config: {
       effort:
-        request.reasoningEffort === 'none'
+        request.reasoningEffort === 'none' ||
+        (request.model === claudeLabelModel && !request.reasoningEffort)
           ? 'low'
           : (request.reasoningEffort ?? 'medium')
     },
@@ -138,7 +168,7 @@ export function anthropicEstimateMicro(
 const tokens = z.number().int().nonnegative().max(2_000_000)
 const message = z.object({
   id: z.string(),
-  model: z.enum(claudeModels),
+  model: z.string().min(1).max(100),
   stop_reason: z.string(),
   content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
   usage: z.object({
@@ -198,7 +228,7 @@ export class AnthropicMessagesProvider implements AiProvider {
     }
 
     const parsed = message.safeParse(raw)
-    if (!parsed.success || parsed.data.model !== request.model)
+    if (!parsed.success || !sameClaudeModel(parsed.data.model, request.model))
       throw new AiProviderError('invalid_output', 'unknown')
     const answer = parsed.data
     const cacheWriteInputTokens = answer.usage.cache_creation_input_tokens ?? 0

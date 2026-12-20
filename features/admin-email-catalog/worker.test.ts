@@ -20,6 +20,7 @@ vi.mock('./data', () => ({
 import { runCatalogQueue } from './worker'
 import type { CatalogDb } from './data'
 import { emailCatalogClassifier } from './agent'
+import { emptyCatalogLabels } from './contracts'
 
 const job = '00000000-0000-4000-8000-000000000001'
 const lease = '00000000-0000-4000-8000-000000000002'
@@ -91,7 +92,11 @@ it('labels a real uploaded email with the catalog prompt and saves ranked, uniqu
     expect.objectContaining({
       job,
       lease,
-      labels: { ...label, keywords: ['balm', 'dry skin'] }
+      labels: {
+        ...emptyCatalogLabels,
+        ...label,
+        keywords: ['balm', 'dry skin']
+      }
     })
   )
 })

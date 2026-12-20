@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(12);
 
 select ok(not has_table_privilege('authenticated', 'public.admin_email_catalog', 'select'),
   'the catalog table cannot be read by client accounts');
@@ -34,9 +34,12 @@ truncate test_catalog_claim;
 insert into test_catalog_claim select * from public.claim_platform_job(array['admin.email_catalog'],
   (select id::text from public.admin_email_catalog where source_key='test-catalog-1'));
 select public.finish_admin_email_catalog((select id from test_catalog_claim),
-  (select lease_token from test_catalog_claim), '{"niche":"Skincare","emailType":"sale","keywords":["tallow balm"]}');
+  (select lease_token from test_catalog_claim), '{"niche":"Skincare","emailType":"sale","keywords":["tallow balm"],"nicheTags":["skincare","tallow skincare"],"sequenceRole":"teaser","useWhen":["a skincare brand teasing a product drop"]}');
 select is((select count(*) from public.admin_email_catalog where search_words @@ websearch_to_tsquery('simple','tallow')),
   1::bigint,'saved labels are searchable');
+select is((select count(*) from public.admin_email_catalog
+  where search_words @@ to_tsquery('simple','teaser & drop')),
+  1::bigint,'the profile stage and use-when words are searchable');
 select is(public.enqueue_admin_email_catalog(
   '[{"kind":"upload","title":"Duplicate","source_key":"test-catalog-1","source_data":{"name":"fixture.html"}}]'::jsonb,
   '00000000-0000-4000-8000-000000000001'),0,'a labelled source is never requeued');

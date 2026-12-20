@@ -19,6 +19,8 @@
 - CAMP-UX-005 · Codex · Review. Refine Campaigns navigation, month planning, brand following, scheduled review and delivery recovery after the owner reported workflow issues.
 - CAMP-UX-004 · Codex · Review. Update Campaigns on `/plan` for the owner’s 34-artboard design and verify the calendar, pipeline and entry points.
 
+- ADM-EMAIL-CATALOG-002 · Claude Code · Review. Label every email with Claude Haiku 5.5 when the Anthropic key is set, save a recommendation-grade email profile (niche tags, purpose, sequence stage, occasion, offer, sections, mechanics, design quality, when to use it) and rank library searches such as "skincare product drop teaser". Shared contract: the `label` purpose now prefers Anthropic (`AI_LABEL_PROVIDER=gemini` keeps Gemini). See [the handoff](handoffs/ADM-EMAIL-CATALOG-002.md).
+
 - ADM-EMAIL-CATALOG-001 · Codex · Review. Import whole email files and Figma designs into the searchable Admin email library. The private catalog uses the existing platform queue and metered label model. File indexing and Figma image exports are separate restartable jobs. Repeat uploads or Figma frame imports keep one entry per source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-001.md).
 
 ## Reference clone execution engine

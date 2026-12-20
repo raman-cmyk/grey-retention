@@ -6,7 +6,7 @@ import { adminAlsoMember } from '@/features/auth/application/admin-member'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createServiceClient } from '@/lib/supabase/service'
 import { industries } from '@/features/intelligence/taxonomy'
-import { catalogEmailTypes, catalogPageHref } from './contracts'
+import { catalogEmailTypes, catalogPageHref, sequenceRoles } from './contracts'
 import { readCatalog } from '@/features/admin-email-catalog/data'
 import { figmaConfigured } from '@/features/admin-email-catalog/figma'
 import { CatalogScreen } from '@/features/admin-email-catalog/screen'
@@ -21,6 +21,7 @@ export async function EmailLibraryPage({
     q: typeof raw.q === 'string' ? raw.q.trim().slice(0, 120) : '',
     niche: z.enum(industries).safeParse(raw.niche).data ?? null,
     type: z.enum(catalogEmailTypes).safeParse(raw.type).data ?? null,
+    stage: z.enum(sequenceRoles).safeParse(raw.stage).data ?? null,
     page: z.coerce.number().int().min(1).max(1000).safeParse(raw.page).data ?? 1
   }
   const db = createServiceClient()
