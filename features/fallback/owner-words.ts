@@ -94,6 +94,7 @@ export const teamNames = {
   'klaviyo-historian': 'Reading your Klaviyo history',
   'section-tagger': 'Reading inspiration emails',
   'email-classifier': 'Reading inspiration emails',
+  'admin-email-catalog-classifier': 'Labelling an uploaded email',
   'email-inspector': 'The email check',
   'variant-maker': 'Making block variations'
 } as const satisfies Record<string, string>
