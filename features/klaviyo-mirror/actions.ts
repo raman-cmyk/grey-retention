@@ -11,6 +11,8 @@ export type CampaignSyncAnswer = {
   /** Campaigns new or changed since the last pull (refresh when above 0). */
   changed: number
   pulledAt: string | null
+  /** A short code when Klaviyo refused something (shown on hover). */
+  reason?: string
 }
 
 const request = z.strictObject({ force: z.boolean() })
@@ -36,8 +38,15 @@ export async function syncKlaviyoCampaigns(
       context.tenantId,
       parsed.data.force
     )
+    const reason =
+      outcome.state === 'failed' || outcome.state === 'off'
+        ? outcome.reason
+        : outcome.state === 'pulled'
+          ? outcome.refused
+          : undefined
     return {
       state: outcome.state,
+      ...(reason ? { reason } : {}),
       changed: outcome.state === 'pulled' ? outcome.changed : 0,
       pulledAt:
         outcome.state === 'pulled' || outcome.state === 'fresh'
@@ -45,9 +54,10 @@ export async function syncKlaviyoCampaigns(
           : null
     }
   } catch (error) {
-    logger.warn('Klaviyo campaign sync could not run', {
-      code: (error as { code?: string }).code ?? 'mirror_action_error'
-    })
-    return { state: 'failed', changed: 0, pulledAt: null }
+    const code = String(
+      (error as { code?: unknown })?.code ?? 'mirror_action_error'
+    ).slice(0, 40)
+    logger.warn('Klaviyo campaign sync could not run', { code })
+    return { state: 'failed', changed: 0, pulledAt: null, reason: code }
   }
 }

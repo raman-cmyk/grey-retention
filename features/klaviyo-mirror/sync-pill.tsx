@@ -39,6 +39,7 @@ export function KlaviyoSyncPill({
   const [busy, setBusy] = useState(true)
   const [off, setOff] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [reason, setReason] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const started = useRef(false)
 
@@ -47,6 +48,7 @@ export function KlaviyoSyncPill({
     setFailed(false)
     try {
       const answer = await sync({ force })
+      setReason(answer.reason ?? null)
       if (answer.state === 'off') setOff(true)
       if (answer.state === 'failed') setFailed(true)
       if (answer.pulledAt) setLast(answer.pulledAt)
@@ -84,7 +86,12 @@ export function KlaviyoSyncPill({
       onClick={() => void run(true)}
       disabled={busy}
       aria-busy={busy}
-      title="Pull the latest campaigns from Klaviyo"
+      title={
+        reason
+          ? `Pull the latest campaigns from Klaviyo (last answer: ${reason})`
+          : 'Pull the latest campaigns from Klaviyo'
+      }
+      data-reason={reason ?? undefined}
     >
       <RefreshCw size={15} aria-hidden="true" />
       <span className="campaign-claude-label">{label}</span>

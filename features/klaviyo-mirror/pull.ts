@@ -1,5 +1,8 @@
 import 'server-only'
-import type { KlaviyoClient } from '@/lib/providers/klaviyo/client'
+import {
+  KlaviyoError,
+  type KlaviyoClient
+} from '@/lib/providers/klaviyo/client'
 import type { MorePages } from '@/lib/providers/klaviyo/catalog'
 import {
   readCampaignMessages,
@@ -53,6 +56,28 @@ export type MirrorRead = {
   messages: CampaignMessage[]
   /** Per status: every page was read (only then are unseen rows pruned). */
   complete: Partial<Record<MessageStatus, boolean>>
+  /**
+   * Statuses Klaviyo refused or answered oddly ("draft:rejected"). The
+   * other statuses are still read: one refused question is not a failed
+   * pull. A refused key, a missing scope or Klaviyo's pace stops the pull.
+   */
+  refused: string[]
+}
+
+const skippable = new Set(['rejected', 'invalid_response'])
+
+/** A short, key-free code for a refused status read. */
+export function refusalCode(status: MessageStatus, error: KlaviyoError) {
+  return [
+    status,
+    error.kind,
+    error.details.status,
+    error.details.code,
+    error.details.pointer
+  ]
+    .filter((v) => v !== undefined && v !== '')
+    .join(':')
+    .slice(0, 60)
 }
 
 /** Reads the campaigns a pull covers, one status after another. */
@@ -64,22 +89,32 @@ export async function readMirror(
 ): Promise<MirrorRead> {
   const messages: CampaignMessage[] = []
   const complete: MirrorRead['complete'] = {}
+  const refused: string[] = []
   for (const step of pullPlan[mode]) {
     if (!more()) {
       complete[step.status] = false
       continue
     }
-    const read = await readCampaignMessages(
-      client,
-      step.status,
-      step.days === null ? null : new Date(now - step.days * day),
-      more,
-      step.pages
-    )
-    messages.push(...read.records)
-    complete[step.status] = read.complete
+    try {
+      const read = await readCampaignMessages(
+        client,
+        step.status,
+        step.days === null ? null : new Date(now - step.days * day),
+        more,
+        step.pages
+      )
+      messages.push(...read.records)
+      complete[step.status] = read.complete
+    } catch (error) {
+      if (!(error instanceof KlaviyoError) || !skippable.has(error.kind))
+        throw error
+      complete[step.status] = false
+      refused.push(refusalCode(step.status, error))
+    }
   }
-  return { messages, complete }
+  if (refused.length === pullPlan[mode].length)
+    throw new KlaviyoError('rejected', { endpoint: '/api/campaign-messages' })
+  return { messages, complete, refused }
 }
 
 /** A message as the mirror stores it (results are kept by the report). */

@@ -2,7 +2,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-import type { KlaviyoClient } from '@/lib/providers/klaviyo/client'
+import {
+  KlaviyoError,
+  type KlaviyoClient
+} from '@/lib/providers/klaviyo/client'
 import { messagesPath } from '@/lib/providers/klaviyo/history'
 import {
   countChanges,
@@ -98,10 +101,50 @@ describe('the Klaviyo campaign mirror pull', () => {
     expect(prunable(read)).not.toContain('sending')
   })
 
+  it('keeps reading the other statuses when Klaviyo refuses one', async () => {
+    const { client } = fakeClient({
+      sent: {
+        data: [message('S1', 'sent', '2026-12-19T15:00:00Z')],
+        included: included('S1')
+      }
+    })
+    const get = client.get as ReturnType<typeof vi.fn>
+    const answer = get.getMockImplementation() as (
+      path: string,
+      scope: string
+    ) => Promise<unknown>
+    get.mockImplementation(async (path: string, scope: string) => {
+      if (path.includes('"draft"'))
+        throw new KlaviyoError('rejected', {
+          endpoint: '/api/campaign-messages',
+          status: 400,
+          code: 'invalid',
+          pointer: '/filter'
+        })
+      return answer(path, scope)
+    })
+    const read = await readMirror(client, 'light', now)
+    expect(read.refused).toEqual(['draft:rejected:400:invalid:/filter'])
+    expect(read.complete.draft).toBe(false)
+    expect(prunable(read)).not.toContain('draft')
+    expect(read.messages.map((m) => m.id)).toEqual(['S1'])
+  })
+
+  it('stops on a refused key, whatever status it was asking', async () => {
+    const { client } = fakeClient({})
+    ;(client.get as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new KlaviyoError('bad_key', { endpoint: '/api/campaign-messages' })
+    )
+    await expect(readMirror(client, 'light', now)).rejects.toMatchObject({
+      kind: 'bad_key'
+    })
+  })
+
   it('prunes only open statuses that were read whole', () => {
     expect(
       prunable({
         messages: [],
+        refused: [],
         complete: {
           draft: true,
           scheduled: false,
