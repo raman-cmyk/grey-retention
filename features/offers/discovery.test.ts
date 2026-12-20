@@ -103,4 +103,13 @@ describe('store offer discovery', () => {
       []
     )
   })
+
+  it('requires a deal mechanic for set and bundle copy', () => {
+    expect(
+      discoverOffers('Save on sets\nSave room with a travel kit\nShop bundles')
+    ).toEqual([])
+    expect(discoverOffers('Take 15% off skincare sets')).toMatchObject([
+      { kind: 'percent', value: { percent: 15 } }
+    ])
+  })
 })

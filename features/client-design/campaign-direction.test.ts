@@ -130,6 +130,23 @@ describe('GROS campaign direction for Claude', () => {
     ).toMatchObject({ offer: { kind: 'shipping', policy: { over: 60 } } })
   })
 
+  it('keeps a product comparison at regular price when artwork has a set-shopping menu link', async () => {
+    const comparison = readReferenceDirection({
+      subject: 'Which cream fits your routine?',
+      preview: 'Compare the feel of three moisturizers.',
+      angle: null,
+      emailType: null,
+      offerType: null,
+      html: '<img alt="Choose a moisturizer by texture"><a href="https://store.example/collections/sets"><img alt="SAVE ON SETS"></a>'
+    })
+    expect(await choose({ ref: comparison, eligible: [] })).toMatchObject({
+      offer: { kind: 'none' }
+    })
+    expect(await choose({ ref: comparison })).toMatchObject({
+      offer: { kind: 'none' }
+    })
+  })
+
   it('checks that reviewed copy uses the chosen objective, lead product and prominent offer', async () => {
     const direction = await choose({ selectedOffer: true, selected: save15 })
     const copy = {
