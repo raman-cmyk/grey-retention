@@ -107,7 +107,21 @@ describe('download email button', () => {
                     filename: 'simpler-skincare.html'
                   }
                 }
-              : { campaign: campaign('ready', true) }
+              : {
+                  campaign: {
+                    ...campaign('ready', true),
+                    edits: {
+                      ...campaign('ready', true).edits,
+                      date: '2027-01-20',
+                      audience: 'Engaged90'
+                    },
+                    plannedAudience: {
+                      id: 'Engaged90',
+                      label: 'Engaged 90 days'
+                    },
+                    schedulingEnabled: true
+                  }
+                }
           )
         )
       })
@@ -127,6 +141,12 @@ describe('download email button', () => {
       await screen.findByRole('button', { name: /Download email/ })
     )
     expect(screen.getByText(savedNote)).toBeInTheDocument()
+    expect(
+      screen.getByRole('combobox', { name: 'Audience' })
+    ).toHaveDisplayValue('Engaged 90 days')
+    expect(
+      screen.getByRole('button', { name: 'Review schedule' })
+    ).toBeDisabled()
     await waitFor(() => expect(clicked).toHaveBeenCalledOnce())
     expect(operations.find((o) => o.op === 'download')?.input).toMatchObject({
       id,

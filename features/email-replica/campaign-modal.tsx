@@ -471,6 +471,11 @@ export function ReferenceCampaignModal({
   const state = data?.state
   const phone = data?.mobileOnly === true || selectedPhone
   const campaignArtboard = appearance === 'campaigns'
+  const eligibleAudience = data?.audiences.find(
+    ({ id }) => id === edits.audience
+  )
+  const plannedAudience =
+    data?.plannedAudience?.id === edits.audience ? data.plannedAudience : null
   const canDownload = !!data?.ready && !active
   const steps = data?.clientClaudeJobId
     ? [
@@ -772,16 +777,8 @@ export function ReferenceCampaignModal({
                 <p>{data?.timezone}</p>
                 <p>{edits.subject}</p>
                 {edits.preview ? <p>{edits.preview}</p> : null}
-                {data?.audiences.find(
-                  (audience) => audience.id === edits.audience
-                )?.label ? (
-                  <p>
-                    {
-                      data.audiences.find(
-                        (audience) => audience.id === edits.audience
-                      )?.label
-                    }
-                  </p>
+                {eligibleAudience || plannedAudience ? (
+                  <p>{(eligibleAudience ?? plannedAudience)?.label}</p>
                 ) : null}
                 {data?.klaviyoUrl ? (
                   <a
@@ -825,10 +822,7 @@ export function ReferenceCampaignModal({
                     <span>{data?.timezone}</span>
                   </dd>
                   <dt>Audience</dt>
-                  <dd>
-                    {data?.audiences.find((a) => a.id === edits.audience)
-                      ?.label ?? 'Choose an audience'}
-                  </dd>
+                  <dd>{eligibleAudience?.label ?? 'Choose an audience'}</dd>
                   <dt>Subject line</dt>
                   <dd>{edits.subject}</dd>
                   <dt>Preview text</dt>
@@ -980,6 +974,11 @@ export function ReferenceCampaignModal({
                     onChange={(e) => change('audience', e.target.value)}
                   >
                     <option value="">Choose an engaged audience</option>
+                    {plannedAudience && !eligibleAudience ? (
+                      <option value={plannedAudience.id} disabled>
+                        {plannedAudience.label}
+                      </option>
+                    ) : null}
                     {data?.audiences.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.label}
@@ -995,7 +994,7 @@ export function ReferenceCampaignModal({
                       !ready ||
                       busy ||
                       !edits.date ||
-                      !edits.audience ||
+                      !eligibleAudience ||
                       !data?.schedulingEnabled
                     }
                     onClick={() => void save(true)}

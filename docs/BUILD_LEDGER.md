@@ -7040,3 +7040,5 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Show completed and active step indicators. Keep the Check progress and both build choices in view while the preview and campaign controls scroll.
 - Group the two preview columns and show a layout placeholder until the new design exists. Keep the scheduled option visually secondary, as in the reference.
 - The 24 focused component tests, TypeScript and lint on the touched TypeScript files passed.
+- Production Chrome verified both build choices stay visible. Contain the scaled email preview so it cannot paint across the action bar when the Check panel scrolls.
+- Display the audience selected during Check on the saved Steal draft, even when the delivery integration exposes no eligible send audience. Require a currently eligible audience before schedule review.
