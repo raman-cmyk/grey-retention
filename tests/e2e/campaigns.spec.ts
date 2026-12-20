@@ -111,6 +111,16 @@ test('Steal Check opens the exact Claude job and Campaigns can remove an unsent 
     .getByRole('button', { name: 'Delete Remove this fixture draft' })
     .click()
   const confirmation = page.getByRole('dialog', { name: 'Delete campaign?' })
+  await expect(confirmation).toBeVisible()
+  const centerOffset = await confirmation.evaluate((dialog) => {
+    const { left, top, width, height } = dialog.getBoundingClientRect()
+    return {
+      x: left + width / 2 - window.innerWidth / 2,
+      y: top + height / 2 - window.innerHeight / 2
+    }
+  })
+  expect(Math.abs(centerOffset.x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(centerOffset.y)).toBeLessThanOrEqual(1)
   await confirmation.getByRole('button', { name: 'Delete campaign' }).click()
   await expect(list.getByText('Remove this fixture draft')).toHaveCount(0)
   await page.reload()
