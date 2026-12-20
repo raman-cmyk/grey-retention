@@ -37,7 +37,7 @@ import {
 import type { CampaignPageData } from './data'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
-import { StealSteps } from './steal-flow'
+import { StealHandoff, StealSteps } from './steal-flow'
 import { CampaignRemovalDialog } from './removal-dialog'
 import type { CampaignDesign } from './design-model'
 import { findPlaybook, mix, searchPlaybooks, touchpointsFor } from './playbooks'
@@ -191,6 +191,7 @@ export function CampaignScreen({
   const [referenceCampaign, setReferenceCampaign] = useState<string | null>(
     null
   )
+  const [openingClaude, setOpeningClaude] = useState<string | null>(null)
   function resumeCampaign(id: string, date?: string) {
     setDirect(true)
     setSeed(undefined)
@@ -237,6 +238,7 @@ export function CampaignScreen({
       setSeed(undefined)
       setSelected(null)
       setReferenceCampaign(null)
+      setOpeningClaude(null)
       setNewChoices(false)
       setGalleryQuery('')
     } else if (initial?.chat !== opening?.chat) {
@@ -322,6 +324,7 @@ export function CampaignScreen({
     )
   }
   function close() {
+    setOpeningClaude(null)
     setDirect(false)
     setSeed(undefined)
     setChosenDesign(null)
@@ -332,6 +335,14 @@ export function CampaignScreen({
         ? monthHref(opening.date.slice(0, 7))
         : base
     router.replace(destination, { scroll: false })
+  }
+  function trackClaude(id: string) {
+    close()
+    setReferenceCampaign(id)
+  }
+  function dismissPlanner() {
+    if (openingClaude) trackClaude(openingClaude)
+    else close()
   }
   const cards = data.cards.filter(
     (card) => card.state === 'sent' || !removedCards.includes(card.id)
@@ -831,11 +842,11 @@ export function CampaignScreen({
         ) : null}
         <dialog
           ref={dialog}
-          className={`campaign-dialog ${pickReference || isSteal ? 'campaign-library-dialog' : opening?.mode === 'sequence' && !direct ? 'campaign-sequence-dialog' : opening?.mode === 'month' ? 'campaign-month-dialog' : 'campaign-single-dialog'}`}
+          className={`campaign-dialog ${openingClaude ? 'campaign-claude-opening' : pickReference || isSteal ? 'campaign-library-dialog' : opening?.mode === 'sequence' && !direct ? 'campaign-sequence-dialog' : opening?.mode === 'month' ? 'campaign-month-dialog' : 'campaign-single-dialog'}`}
           aria-labelledby="campaign-dialog-title"
           onCancel={(e) => {
             e.preventDefault()
-            close()
+            dismissPlanner()
           }}
           onKeyDown={(event) => {
             // Chromium clears a focused search input before cancelling its dialog.
@@ -850,10 +861,30 @@ export function CampaignScreen({
             }
           }}
           onClick={(e) => {
-            if (clickedBackdrop(e)) close()
+            if (clickedBackdrop(e)) dismissPlanner()
           }}
         >
-          {opening ? (
+          {openingClaude ? (
+            <>
+              <header className="campaign-dialog-header">
+                <h2 id="campaign-dialog-title">Claude is opening</h2>
+                <button
+                  type="button"
+                  className="campaign-icon-button"
+                  aria-label="Close Claude handoff"
+                  onClick={dismissPlanner}
+                >
+                  <X size={22} />
+                </button>
+              </header>
+              <StealHandoff
+                id={openingClaude}
+                immediate
+                standalone
+                track={dismissPlanner}
+              />
+            </>
+          ) : opening ? (
             <>
               {opening.mode === 'sequence' && !direct ? (
                 <h2 className="sr-only" id="campaign-dialog-title">
@@ -1007,10 +1038,8 @@ export function CampaignScreen({
                         }
                   }
                   onDone={close}
-                  onStealQueued={(id) => {
-                    close()
-                    setReferenceCampaign(id)
-                  }}
+                  onClaudeOpening={setOpeningClaude}
+                  onStealQueued={trackClaude}
                 />
               ) : sequence && data.owner ? null : chat?.kind === 'unread' ? (
                 <p role="alert" className="campaign-modal-error">

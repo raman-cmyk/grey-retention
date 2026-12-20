@@ -93,10 +93,11 @@ test('Steal Check opens the exact Claude job and Campaigns can remove an unsent 
   const claude = await popupPromise
   await claude.waitForURL(/https:\/\/claude\.ai\/new\?q=/)
   expect(new URL(claude.url()).searchParams.get('q')).toContain(job)
-  await expect(
-    check.getByRole('heading', { name: 'Claude is opening' })
-  ).toBeVisible()
-  await expect(check.getByText(/message set up/)).toHaveCount(0)
+  const handoff = page.getByRole('dialog', { name: 'Claude is opening' })
+  await expect(handoff).toBeVisible()
+  await expect(handoff.getByRole('button', { name: 'Got it' })).toBeVisible()
+  await expect(handoff.getByText(/message set up/)).toHaveCount(0)
+  await expect(check).toHaveCount(0)
   await claude.close()
 
   await page.goto('/plan?month=2027-01&view=list')
