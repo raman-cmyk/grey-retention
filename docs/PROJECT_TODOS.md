@@ -487,3 +487,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 2026-12-17 continuation: the worker/container and native/export quality adapters are connected and locally checked. The actual fixture has eighteen prepared regions and three saved mapping sections; full native/review/export acceptance is unverified. A proposed five-dollar total ceiling for this one test is awaiting the owner's answer. Existing limits and unknown holds remain unchanged; preparing scoped approval does not approve spending.
 
 - 2026-12-20 owner requested removal of the separate Your setups section from Campaigns (CAMP-UX-006).
+
+- 2026-12-20 owner: a campaign sent or drafted in Klaviyo must show on the calendar right away, not after the weekly history read. Approved split: on demand (opening Campaigns, "Sync now"), hourly light pull, daily full pull with results, weekly heavy history. Implemented under KLV-MIRROR; release verification on the live app pending.

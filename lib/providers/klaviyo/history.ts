@@ -20,7 +20,12 @@ export type CampaignMessage = {
   /** The campaign is archived in Klaviyo (it was still sent). */
   archived: boolean
   name: string | null
-  status: 'sent' | 'scheduled'
+  status: MessageStatus
+  /**
+   * When Klaviyo created the message, ISO; null when it does not say. The
+   * campaign mirror keeps recent drafts by it.
+   */
+  createdAt?: string | null
   /** When it was (or will be) sent, ISO; null when Klaviyo does not say. */
   sendAt: string | null
   /**
@@ -43,6 +48,16 @@ export type CampaignMessage = {
   /** It has more than one variation (an A/B content test). */
   abTest: boolean
 }
+
+/** A campaign message's status, as Klaviyo filters on it. */
+export const messageStatuses = [
+  'draft',
+  'scheduled',
+  'sending',
+  'sent',
+  'cancelled'
+] as const
+export type MessageStatus = (typeof messageStatuses)[number]
 
 export type CampaignAudience = {
   campaignId: string
@@ -85,11 +100,15 @@ export const maxAudiencePages = 6
 
 const stamp = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z')
 
-export function messagesPath(status: 'sent' | 'scheduled', since: Date | null) {
-  const filter =
-    status === 'sent' && since
-      ? `equals(status,"sent"),greater-than(created,${stamp(since)})`
-      : `equals(status,"${status}")`
+/**
+ * Campaign messages of one status, newest created first. With `since`,
+ * only messages created after it (the history reads a year of sent ones;
+ * the campaign mirror reads recent sent and cancelled ones).
+ */
+export function messagesPath(status: MessageStatus, since: Date | null) {
+  const filter = since
+    ? `equals(status,"${status}"),greater-than(created,${stamp(since)})`
+    : `equals(status,"${status}")`
   return (
     '/api/campaign-messages?fields[campaign-message]=definition.name,definition.status,definition.send_options.send_time,definition.send_options.send_strategy,created' +
     `&fields[campaign]=definition.name,definition.archived,definition.send_settings.send_strategy&filter=${filter}` +
@@ -162,6 +181,9 @@ const when = z
   .transform((v) =>
     v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null
   )
+
+const created = (v: string | null | undefined) =>
+  v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null
 
 const messageRecord = z.object({
   type: z.literal('campaign-message'),
@@ -269,15 +291,16 @@ const contentOf = (details: Details | undefined) => ({
 /** Campaign messages of one status, each with its campaign and first variation. */
 export function readCampaignMessages(
   client: KlaviyoClient,
-  status: 'sent' | 'scheduled',
+  status: MessageStatus,
   since: Date | null,
-  more: MorePages
+  more: MorePages,
+  maxPages: number = maxMessagePages
 ): Promise<PagedRead<CampaignMessage>> {
   return readPages(
     client,
     messagesPath(status, since),
     'campaigns:read',
-    maxMessagePages,
+    maxPages,
     more,
     (body) => {
       let skipped = 0
@@ -319,6 +342,7 @@ export function readCampaignMessages(
           archived: campaign?.archived ?? false,
           name: d.name,
           status,
+          createdAt: created(m.data.attributes.created),
           sendAt: d.send_options?.send_time ?? null,
           strategy: strategyOf(
             d.send_options?.send_strategy,
@@ -463,6 +487,36 @@ export async function readCampaignReport(
           attributes: {
             statistics: campaignStatistics,
             timeframe: { key: 'last_365_days' },
+            conversion_metric_id: conversionMetricId,
+            group_by: ['campaign_id', 'campaign_message_id', 'send_channel'],
+            filter: 'equals(send_channel,"email")'
+          }
+        }
+      },
+      'campaigns:read'
+    ),
+    campaignReportPath
+  )
+}
+
+/**
+ * The email campaigns' results of the last 30 days, per campaign message:
+ * the campaign mirror's daily results (one question for every recent send,
+ * since a report allows only 2 questions a minute and 225 a day).
+ */
+export async function readRecentCampaignReport(
+  client: KlaviyoClient,
+  conversionMetricId: string
+): Promise<ReportRead> {
+  return reportRows(
+    await client.query(
+      campaignReportPath,
+      {
+        data: {
+          type: 'campaign-values-report',
+          attributes: {
+            statistics: campaignStatistics,
+            timeframe: { key: 'last_30_days' },
             conversion_metric_id: conversionMetricId,
             group_by: ['campaign_id', 'campaign_message_id', 'send_channel'],
             filter: 'equals(send_channel,"email")'

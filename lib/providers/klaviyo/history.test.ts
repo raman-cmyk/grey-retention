@@ -53,6 +53,7 @@ describe('the history reads, against recorded Klaviyo answers', () => {
       archived: false,
       name: '20% off knitwear this weekend (email)',
       status: 'sent',
+      createdAt: expect.stringMatching(/Z$/),
       sendAt: expect.stringMatching(/T18:00:00\.000Z$/),
       strategy: 'static',
       channel: 'email',

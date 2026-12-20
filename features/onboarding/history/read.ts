@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { PlanInput } from '@/features/strategy/plan'
 import { historySnapshot, sendParts, type HistorySnapshot } from './facts'
+import { readMirrorCampaigns } from '@/features/klaviyo-mirror/read'
+import { mergeMirror } from '@/features/klaviyo-mirror/merge'
 
 /**
  * What the brand already sent, as the strategy agents read it (ONB-103):
@@ -36,8 +38,13 @@ export async function readKlaviyoHistory(
   const parsed = historySnapshot.safeParse(data.snapshot)
   // A history of a shape this version does not know is not handed on.
   if (!parsed.success) return null
+  // KLV-MIRROR: the weekly read with the campaigns pulled since (hourly
+  // and on demand). A mirror that cannot be read leaves the history as is.
+  const mirror = data.live
+    ? await readMirrorCampaigns(db, tenantId, ['sent', 'scheduled'])
+    : []
   return {
-    history: parsed.data,
+    history: mergeMirror(parsed.data, mirror, Date.now()),
     state: (states as readonly string[]).includes(data.state)
       ? (data.state as StoredHistory['state'])
       : 'paused',
