@@ -28,6 +28,8 @@ const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
 export const maxAssetDownload = 20_000_000
 
+export class ClientImageUnavailable extends Error {}
+
 export function assetDownloadError(
   image: Extract<FetchedImage, { ok: false }>
 ) {
@@ -46,7 +48,17 @@ export async function downloadClientImage(url: string) {
     maxBytes: maxAssetDownload,
     timeoutMs: 20000
   })
-  if (!image.ok) throw new Error(assetDownloadError(image))
+  if (!image.ok) {
+    const message = assetDownloadError(image)
+    if (
+      image.status === 404 ||
+      image.status === 410 ||
+      image.failure === 'not_image' ||
+      image.failure === 'too_large'
+    )
+      throw new ClientImageUnavailable(message)
+    throw new Error(message)
+  }
   return image.bytes
 }
 

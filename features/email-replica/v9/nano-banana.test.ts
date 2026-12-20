@@ -32,6 +32,7 @@ const art: V9Art['images'][number] = {
 const photo = { mediaType: 'image/png' as const, base64: 'b3duZWQ=' }
 const previous = { mediaType: 'image/png' as const, base64: 'cHJldmlvdXM=' }
 const newImage = { mediaType: 'image/png' as const, base64: 'Z2VuZXJhdGVk' }
+const documentedExposureMicro = 1_179_648
 const job = {
   tenant: '00000000-0000-4000-8000-000000000001',
   group: {
@@ -143,5 +144,74 @@ describe('metered Nano Banana reference edits', () => {
     ).rejects.toThrow('reservation stays held')
     expect(budget.reserve).toHaveBeenCalledTimes(1)
     expect(budget.settle).not.toHaveBeenCalled()
+  })
+
+  it('uses aggregate output tokens for an image-only response without modality details', async () => {
+    const budget = ledger()
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      const response = await receipt().json()
+      delete response.usageMetadata.candidatesTokensDetails
+      return Response.json(response)
+    })
+    await expect(
+      generateV9Image(
+        { ...job, reconcileUnreportedUsage: true },
+        { ledger: budget, key: 'server-key', fetch }
+      )
+    ).resolves.toEqual({ image: newImage, costMicro: 51_975 })
+    expect(budget.settle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actualMicro: 51_975,
+        report: expect.objectContaining({
+          billing: 'usage',
+          outputTokens: 1690
+        })
+      })
+    )
+  })
+
+  it('keeps a valid client image and records unconfirmed usage without leaving a hold', async () => {
+    const budget = ledger()
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => receipt(false))
+    await expect(
+      generateV9Image(
+        { ...job, reconcileUnreportedUsage: true },
+        { ledger: budget, key: 'server-key', fetch }
+      )
+    ).resolves.toEqual({ image: newImage, costMicro: documentedExposureMicro })
+    expect(budget.settle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actualMicro: documentedExposureMicro,
+        report: expect.objectContaining({
+          billing: 'unknown',
+          reportedCostMicro: null,
+          outcome: 'ok'
+        })
+      })
+    )
+  })
+
+  it('settles an interrupted client request once and reports that usage is unconfirmed', async () => {
+    const budget = ledger()
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      throw new Error('timeout')
+    })
+    await expect(
+      generateV9Image(
+        { ...job, reconcileUnreportedUsage: true },
+        { ledger: budget, key: 'server-key', fetch }
+      )
+    ).rejects.toThrow('Usage was recorded as unconfirmed')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(budget.settle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actualMicro: documentedExposureMicro,
+        report: expect.objectContaining({
+          billing: 'unknown',
+          reportedCostMicro: null,
+          outcome: 'failed'
+        })
+      })
+    )
   })
 })

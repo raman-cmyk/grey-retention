@@ -58,11 +58,11 @@ type Credential = DesignActor & {
   last_seen_at: string | null
   revoked_at: string | null
 }
-type Table<R> = {
+type Table<R, Relations extends object[] = []> = {
   Row: R
   Insert: Partial<R>
   Update: Partial<R>
-  Relationships: []
+  Relationships: Relations
 }
 type DesignDatabase = {
   public: {
@@ -71,13 +71,25 @@ type DesignDatabase = {
       brand_design_socials: Table<BrandDesignSocial & { tenant_id: string }>
       client_design_gemini_backgrounds: Table<{ tenant_id: string }>
       client_design_jobs: Table<DesignJob>
-      client_design_assets: Table<DesignAsset>
+      client_design_assets: Table<
+        DesignAsset,
+        [
+          {
+            foreignKeyName: 'client_design_assets_job_id_fkey'
+            columns: ['job_id']
+            isOneToOne: false
+            referencedRelation: 'client_design_jobs'
+            referencedColumns: ['id']
+          }
+        ]
+      >
       client_design_credentials: Table<Credential>
       client_design_submissions: Table<{
         id: string
         job_id: string
         version: number
         digest: string
+        design: Json
         qa: Json
       }>
     }

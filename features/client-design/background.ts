@@ -81,6 +81,7 @@ export async function generateClientBackground(
         {
           tenant: actor.tenant_id,
           group: { kind: 'reference-email', id: job.campaign_id },
+          reconcileUnreportedUsage: true,
           operationId: `ai:client-design:gemini-background:${job.id}`,
           art: {
             slot_id: 'hero-background',
