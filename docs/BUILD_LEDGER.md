@@ -1,6 +1,6 @@
 # Grey Retention MVP — Build Ledger
 
-- ADM-EMAIL-CATALOG-001 · Codex · Review. Import whole email files and Figma designs into the searchable Admin email library. The private catalog uses the existing platform queue and metered label model. File indexing and Figma image exports are separate restartable jobs. Repeat uploads or Figma frame imports keep one entry per source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-001.md).
+- CAMP-UX-010 · Codex · Review. Keep regular-price Steal drafts clear of false offer holds.
 
 - CAMP-UX-009 · Codex · Review. Match the reference’s Steal progress and keep the Check actions in view.
 
@@ -12,6 +12,8 @@
 - GROS-CHAT-012 · Codex · Review. Repair the existing GROS conversation and Campaigns planner handoffs.
 - CAMP-UX-005 · Codex · Review. Refine Campaigns navigation, month planning, brand following, scheduled review and delivery recovery after the owner reported workflow issues.
 - CAMP-UX-004 · Codex · Review. Update Campaigns on `/plan` for the owner’s 34-artboard design and verify the calendar, pipeline and entry points.
+
+- ADM-EMAIL-CATALOG-001 · Codex · Review. Import whole email files and Figma designs into the searchable Admin email library. The private catalog uses the existing platform queue and metered label model. File indexing and Figma image exports are separate restartable jobs. Repeat uploads or Figma frame imports keep one entry per source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-001.md).
 
 ## Reference clone execution engine
 
@@ -7044,3 +7046,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - The 24 focused component tests, TypeScript and lint on the touched TypeScript files passed.
 - Production Chrome verified both build choices stay visible. Contain the scaled email preview so it cannot paint across the action bar when the Check panel scrolls.
 - Display the audience selected during Check on the saved Steal draft, even when the delivery integration exposes no eligible send audience. Require a currently eligible audience before schedule review.
+
+### 2026-12-20 — CAMP-UX-010 — Regular-price Steal references
+
+- A set-shopping navigation label no longer creates a bundle offer. Explicit discount terms and direct bundle deals still reach the offer decision.
+- The Steal regression covers a product comparison whose footer links to sets. GROS chooses regular pricing whether the brand has eligible offers or none. All 392 focused tests, lint on the changed files, and TypeScript passed.
