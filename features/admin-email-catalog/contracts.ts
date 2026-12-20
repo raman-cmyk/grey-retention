@@ -10,7 +10,12 @@ import {
 
 export const catalogJob = 'admin.email_catalog'
 export const catalogBucket = 'admin-email-library'
-export const catalogPage = '/admin/email-library'
+export const catalogPage = '/admin/templates'
+export const catalogPageHref = '/admin/templates?view=email-library'
+export const catalogAdminEndpoint =
+  '/api/v1/admin/library-crawl?feature=email-library'
+export const catalogQueueEndpoint =
+  '/api/internal/library-crawl?feature=email-library'
 export const catalogFileBytes = fileLimits.rawBytes
 export const acceptedCatalogFiles =
   '.eml,.html,.htm,.txt,.png,.jpg,.jpeg,.webp,.pdf'

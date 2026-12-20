@@ -130,4 +130,4 @@ jobs:
           secret=$(printf '%s' "$CRON_SECRET" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
           test -n "$secret" || exit 1
           echo "::add-mask::$secret"
-          printf 'Authorization: Bearer %s\n' "$secret" | curl -H @- --proto '=https' --fail --silent --show-error --max-time 30 "$APP_URL/api/internal/email-library"
+          printf 'Authorization: Bearer %s\n' "$secret" | curl -H @- --proto '=https' --fail --silent --show-error --max-time 30 "$APP_URL/api/internal/library-crawl?feature=email-library"

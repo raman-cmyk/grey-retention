@@ -8,17 +8,15 @@ const headers = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff'
 }
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function readCatalogSource(request: Request) {
   if ((await resolveRequestContext('admin'))?.kind !== 'admin')
     return new Response(null, { status: 403, headers })
-  const id = z.uuid().safeParse((await params).id)
+  const query = new URL(request.url).searchParams
+  const id = z.uuid().safeParse(query.get('id'))
   const db = createServiceClient()
   if (!id.success || !db) return new Response(null, { status: 404, headers })
   const row = await readCatalogItem(db, id.data).catch(() => null)
-  const preview = new URL(request.url).searchParams.get('preview') === '1'
+  const preview = query.get('preview') === '1'
   const path = preview ? row?.preview_path : row?.source_path
   if (!path) return new Response(null, { status: 404, headers })
   const result = await db.storage.from(catalogBucket).download(path)
