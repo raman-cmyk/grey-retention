@@ -13,6 +13,7 @@ vi.mock('@/components/gros/navigation-link', () => ({
   NavigationLink: (props: ComponentProps<'a'>) => <a {...props} />
 }))
 import { UseReferenceDesign } from './use-reference'
+import { ReferenceCampaignModal } from './campaign-modal'
 const id = '00000000-0000-4000-8000-000000000001'
 const base: ReferenceCampaignView = {
   sectionLocations: [],
@@ -22,6 +23,9 @@ const base: ReferenceCampaignView = {
   canRetryGeneration: false,
   canPullBack: false,
   notes: [],
+  title: 'Your everyday collection',
+  journey: null,
+  hasDesignEdits: false,
   id,
   revision: 1,
   state: 'ready',
@@ -37,6 +41,9 @@ const base: ReferenceCampaignView = {
     audience: 'Engaged90'
   },
   reference: {
+    id,
+    brand: null,
+    date: null,
     title: 'Selected competitor campaign',
     html: '<p>Reference</p>',
     image: 'https://images.example/reference.jpg'
@@ -73,6 +80,18 @@ beforeEach(() => {
       return new Response(
         JSON.stringify({ suggestion: 'Feel at home in your routine' })
       )
+    if (op === 'revise-draft')
+      return new Response(
+        JSON.stringify({
+          draftRevision: {
+            reply: 'The headline can be shorter.',
+            changes: [
+              { target: 'line', position: 0, text: 'Everyday essentials' }
+            ],
+            next: null
+          }
+        })
+      )
     if (op === 'save') {
       saved = { ...saved, revision: saved.revision + 1, edits: input.edits }
     }
@@ -90,6 +109,57 @@ function open() {
   render(<UseReferenceDesign id={id} href="/inspiration/use" />)
   fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
 }
+
+it('keeps the reference, send settings and editable GROS conversation in the approval modal', async () => {
+  saved = {
+    ...saved,
+    journey: 'send',
+    title: 'Digital gift cards',
+    edits: { ...saved.edits, date: '2027-01-20' }
+  }
+  render(
+    <ReferenceCampaignModal
+      campaignId={id}
+      appearance="campaigns"
+      onClose={() => {}}
+    />
+  )
+  const modal = await screen.findByRole('dialog', {
+    name: 'Digital gift cards'
+  })
+  expect(modal).toBeVisible()
+  expect(
+    screen.getByRole('list', { name: 'Send an email progress' })
+  ).toHaveTextContent('Approve')
+  expect(screen.getByRole('combobox', { name: 'Audience' })).toHaveValue(
+    'Engaged90'
+  )
+  expect(screen.getByText(/Jan 20.*10:00/)).toBeVisible()
+  expect(screen.getByAltText('Full selected reference design')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Shorter copy' }))
+  expect(
+    screen.getByRole('textbox', { name: 'Tell GROS what to change' })
+  ).toHaveValue('Make the email copy shorter.')
+  fireEvent.click(screen.getByRole('button', { name: 'Send to GROS' }))
+  expect(await screen.findByText('The headline can be shorter.')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }))
+  expect(
+    await screen.findByText('Your version has been updated.')
+  ).toBeVisible()
+  const requests = m.fetch.mock.calls.map(([, init]) => JSON.parse(init.body))
+  expect(
+    requests.find((entry) => entry.op === 'revise-draft').input
+  ).toMatchObject({
+    id,
+    revision: 1,
+    instruction: 'Make the email copy shorter.',
+    history: []
+  })
+  expect(
+    requests.find((entry) => entry.op === 'save').input.edits.copy
+  ).toEqual([{ position: 0, text: 'Everyday essentials' }])
+  expect(requests.some((entry) => entry.op === 'schedule')).toBe(false)
+})
 describe('dedicated reference campaign modal', () => {
   it('asks GROS for a copy revision and requires explicit acceptance before saving it', async () => {
     open()

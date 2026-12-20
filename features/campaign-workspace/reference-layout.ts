@@ -7,6 +7,20 @@ import { sectionEmail } from '@/features/inbox/sections'
 import { readCompetitorSuggestions } from '@/features/onboarding/suggested-competitors'
 import { maxAgeDays } from '@/features/studio/reference'
 
+type ReferenceOriginal = {
+  id: string
+  subject: string
+  preview: string | null
+  angle: string | null
+  emailType: string | null
+  offerType: string | null
+  html: string
+  hasOriginal: boolean
+  captureId: string
+  brand?: string | null
+  receivedAt?: string
+}
+
 /** A selected original can be read before the background labeler finishes.
  * The privileged reader repeats workspace, followed-or-niche, hide and curation gates.
  * Raw markup is server-only input for replication and sandboxed comparison.
@@ -17,7 +31,7 @@ export async function readReferenceOriginal(
   tenant: string,
   id: string,
   now: number = Date.now()
-) {
+): Promise<ReferenceOriginal | null> {
   const [subscriptions, hidden] = await Promise.all([
     db
       .from('competitor_subscriptions')
@@ -35,7 +49,7 @@ export async function readReferenceOriginal(
     db
       .from('competitor_emails')
       .select(
-        'id,capture_id,external_id,subject,preview_text,angle,email_type,offer_type,safe_html,inbox_message_id,synthetic'
+        'id,capture_id,external_id,subject,preview_text,angle,email_type,offer_type,safe_html,inbox_message_id,synthetic,received_at,competitor_captures(brand_name)'
       )
       .eq('id', id)
       .in('capture_id', captures)
@@ -75,6 +89,8 @@ export async function readReferenceOriginal(
     angle: row.angle,
     emailType: row.email_type,
     offerType: row.offer_type,
+    brand: row.competitor_captures?.brand_name ?? null,
+    receivedAt: row.received_at,
     html,
     hasOriginal: !!original,
     captureId: row.capture_id

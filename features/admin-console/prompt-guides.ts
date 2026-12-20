@@ -531,6 +531,17 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/email-replica/copy-prompt.ts',
     'features/email-replica/campaign-actions.ts'
   ),
+  'reference-draft-revision': guide(
+    'When a workspace owner asks GROS to revise the current editable design in Campaigns.',
+    [
+      'The revision request and recent messages',
+      'The saved subject, preview and editable email lines with their positions'
+    ],
+    'A reply, optional copy changes, or a prompt to use product or section controls.',
+    'The reference-email budget covers the suggestion. Applying it uses the same owner, revision and campaign-content checks as manual edits.',
+    'features/email-replica/copy-prompt.ts',
+    'features/email-replica/campaign-actions.ts'
+  ),
   'reference-design-planner': guide(
     'Designer v2 (DES-V2-001), the first step of every Use this design campaign build from a library reference with measured sections (unless REFERENCE_DESIGNER=v1).',
     [

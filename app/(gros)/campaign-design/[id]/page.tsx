@@ -5,6 +5,7 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { createClient } from '@/lib/supabase/server'
 import { ownReferenceCampaign } from '@/features/email-replica/campaign-store'
 import { ReferenceCampaignPage } from '@/features/email-replica/campaign-page'
+import '@/app/styles/campaigns-reference.css'
 export const metadata: Metadata = { title: 'Campaign design' }
 export const maxDuration = 300
 export default async function CampaignDesignPage({

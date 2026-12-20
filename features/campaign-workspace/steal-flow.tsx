@@ -9,10 +9,25 @@ import { CampaignPreview } from './preview'
 import { referenceBrief, type SetupProduct } from './setup-defaults'
 import type { SetupInput } from './setup-contract'
 
-export function StealSteps({ stage }: { stage: number }) {
+export function StealSteps({
+  stage,
+  journey = 'steal'
+}: {
+  stage: number
+  journey?: 'steal' | 'send'
+}) {
+  const labels =
+    journey === 'send'
+      ? ['Describe', 'Pick a design', 'Check', 'Build', 'Approve']
+      : ['Pick an email', 'Check', 'Build', 'Approve']
   return (
-    <ol className="campaign-steal-steps" aria-label="Steal design progress">
-      {['Pick an email', 'Check', 'Build', 'Approve'].map((label, index) => (
+    <ol
+      className="campaign-steal-steps"
+      aria-label={
+        journey === 'send' ? 'Send an email progress' : 'Steal design progress'
+      }
+    >
+      {labels.map((label, index) => (
         <li
           key={label}
           aria-current={stage === index + 1 ? 'step' : undefined}
@@ -30,6 +45,7 @@ export function StealSteps({ stage }: { stage: number }) {
 
 export function StealCheck({
   input,
+  journey = 'steal',
   products,
   options,
   reference,
@@ -41,6 +57,7 @@ export function StealCheck({
   build
 }: {
   input: SetupInput
+  journey?: 'steal' | 'send'
   products: SetupProduct[]
   options: {
     timezone: string
@@ -64,7 +81,7 @@ export function StealCheck({
     (!occurrence || !!input.occurrence)
   return (
     <div className="campaign-steal-check">
-      <StealSteps stage={2} />
+      <StealSteps stage={journey === 'send' ? 3 : 2} journey={journey} />
       <fieldset disabled={disabled} className="campaign-steal-check-body">
         <div className="campaign-steal-check-previews">
           <section aria-label="Their design">
@@ -167,19 +184,25 @@ export function StealCheck({
             <strong>Offer</strong>
             <select
               value={
-                input.offerCode ?? (input.referenceOffer ? '' : '$reference')
+                input.offerCode ??
+                (journey === 'steal' && !input.referenceOffer
+                  ? '$reference'
+                  : '')
               }
               onChange={(event) => {
                 const value = event.target.value
                 change({
                   offerCode: value === '$reference' ? null : value || null,
-                  referenceOffer: value === '' ? 'none' : undefined
+                  referenceOffer:
+                    journey === 'steal' && value === '' ? 'none' : undefined
                 })
               }}
             >
-              <option value="$reference">
-                Match the reference with an approved offer
-              </option>
+              {journey === 'steal' ? (
+                <option value="$reference">
+                  Match the reference with an approved offer
+                </option>
+              ) : null}
               <option value="">No offer</option>
               {options.offers.map(({ code, percent }) => (
                 <option key={code} value={code}>
@@ -239,10 +262,10 @@ export function StealCheck({
               </select>
             </label>
           ) : null}
-          <details className="campaign-steal-edit-chat">
-            <summary>Want to change anything about the brief?</summary>
+          <div className="campaign-steal-edit-chat">
+            <h3>Want to change anything about the brief?</h3>
             <section aria-label="Talk to GROS">{chat}</section>
-          </details>
+          </div>
         </div>
       </fieldset>
       <footer className="campaign-steal-actions">
@@ -271,16 +294,18 @@ export function StealCheck({
 export function StealHandoff({
   id,
   immediate,
+  journey = 'steal',
   track
 }: {
   id: string
   immediate: boolean
+  journey?: 'steal' | 'send'
   track?: () => void
 }) {
   const [notice, setNotice] = useState('')
   return (
     <section className="campaign-steal-handoff" aria-label="Claude handoff">
-      <StealSteps stage={3} />
+      <StealSteps stage={journey === 'send' ? 4 : 3} journey={journey} />
       <h3>
         {immediate
           ? 'Claude is opening'

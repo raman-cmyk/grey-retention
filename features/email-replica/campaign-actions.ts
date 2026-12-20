@@ -4,6 +4,7 @@ import {
   cloneBudgetPauseMessage
 } from '@/features/figma-design/clone-budget-schema'
 import { setupReference } from '@/features/campaign-workspace/setup-reference'
+import { setupTable } from '@/features/campaign-workspace/setup-store'
 import { clientDesignCutover } from '@/features/client-design/config'
 import { figmaTable } from '@/features/figma-design/jobs'
 import { nativeFigmaResultLink } from '@/features/figma-design/clone-result-link'
@@ -45,10 +46,14 @@ import { runReferenceCampaign } from './campaign-worker'
 import { verifiedV9Draft } from './v9/campaign'
 import { campaignDownloadName, editedCampaign } from './campaign-content'
 import {
+  draftRevisionInstructions,
+  draftRevisionOutput,
+  draftRevisionPromptVersion,
   referenceCopyInstructions,
   referenceCopyOutput,
   referenceCopyPromptVersion
 } from './copy-prompt'
+import { draftRevisionSchema } from './draft-revision'
 import {
   campaignCopyFields,
   campaignSectionLocations
@@ -104,7 +109,8 @@ async function session() {
 async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
   const row = await ownReferenceCampaign(db, tenant, actor, id)
   const source = createServiceClient() ?? db
-  const [original, audiences, brand] = await Promise.all([
+  const setup = setupReference(row.checkpoint)
+  const [original, audiences, brand, setupRecord] = await Promise.all([
     readReferenceOriginal(source, tenant, row.reference_id).catch(() => null),
     campaignAudiences(db, tenant),
     row.draft
@@ -113,7 +119,15 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
           .select('domain,brand_name')
           .eq('tenant_id', tenant)
           .maybeSingle()
-      : Promise.resolve({ data: null })
+      : Promise.resolve({ data: null }),
+    setup
+      ? setupTable(db)
+          .select('input')
+          .eq('tenant_id', tenant)
+          .eq('actor_id', actor)
+          .eq('id', setup.id)
+          .maybeSingle()
+      : null
   ])
   const sign = async (path: string | null, native = false) => {
     const figmaJob =
@@ -136,7 +150,6 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     sign(row.image_path, !!row.checkpoint.figmaJob),
     sign(row.phone_path, !!row.checkpoint.figmaJob)
   ])
-  const setup = setupReference(row.checkpoint)
   let image = recordedImage,
     phone = recordedPhone,
     figmaUrl = nativeFigmaResultLink(row.checkpoint.figma)
@@ -225,8 +238,18 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     ...(figmaUrl ? { figmaUrl } : {}),
     timezone: row.timezone,
     edits,
+    hasDesignEdits:
+      row.checkpoint.referenceEngine !== 'v9_html' &&
+      !!(
+        row.edits?.copy?.length ||
+        row.edits?.sections?.length ||
+        row.edits?.links.some(({ from, to }) => from !== to)
+      ),
     reference: {
+      id: row.reference_id,
       title: original?.subject ?? 'Selected design',
+      brand: original?.brand ?? null,
+      date: original?.receivedAt ?? null,
       html: original ? originalPreviewHtml(original.html) : null,
       image: referenceImage
     },
@@ -235,6 +258,14 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     audiences,
     ...(setup ? { plannedAudience: setup.audience } : {}),
     ready: !!row.draft,
+    title: setup?.title ?? row.draft?.subject ?? original?.subject ?? null,
+    journey:
+      setupRecord?.data?.input.mode === 'single'
+        ? ('send' as const)
+        : setupRecord?.data?.input.mode === 'steal' ||
+            row.checkpoint.referenceEngine === 'client_claude'
+          ? ('steal' as const)
+          : null,
     ...(row.draft?.editorial_brief
       ? { editorialBrief: row.draft.editorial_brief }
       : {}),
@@ -512,6 +543,95 @@ export async function suggestReferenceCampaignCopy(input: unknown) {
         'GROS could not produce a rewrite. You can edit the line directly.'
       )
     return { suggestion: suggestion.data.text }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
+export async function suggestReferenceDraftRevision(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const { id, revision, instruction, history } = z
+      .strictObject({
+        id: z.uuid(),
+        revision: z.number().int().positive(),
+        instruction: z.string().trim().min(1).max(400),
+        history: z
+          .array(
+            z.strictObject({
+              role: z.enum(['user', 'assistant']),
+              text: z.string().max(600)
+            })
+          )
+          .max(8)
+      })
+      .parse(input)
+    const row = await ownReferenceCampaign(
+      db,
+      context.tenantId,
+      context.userId,
+      id
+    )
+    if (!row.draft || row.state !== 'ready' || row.revision !== revision)
+      throw new Error(
+        'Open the latest editable draft before requesting a change.'
+      )
+    const service = createServiceClient()
+    if (!service)
+      throw new Error('GROS is unavailable. You can edit the copy directly.')
+    const saved = new Map(
+      row.edits?.copy?.map(({ position, text }) => [position, text])
+    )
+    const lines = campaignCopyFields(row.draft.html).map((line) => ({
+      ...line,
+      text: saved.get(line.position) ?? line.text
+    }))
+    const result = await runAi(
+      {
+        tenantId: context.tenantId,
+        purpose: 'copy',
+        callerKey: `reference-draft-revision:${id}`,
+        budgetGroup: { kind: 'reference-email', id },
+        request: {
+          prompt: {
+            key: 'reference-draft-revision',
+            version: draftRevisionPromptVersion
+          },
+          system: draftRevisionInstructions,
+          user: JSON.stringify({
+            instruction,
+            history,
+            subject: row.edits?.subject ?? row.draft.subject,
+            preview: row.edits?.preview ?? row.draft.preview,
+            lines
+          }),
+          maxOutputTokens: 1500,
+          temperature: 0.35,
+          responseKind: 'json',
+          schema: draftRevisionOutput
+        }
+      },
+      { ledger: new SupabaseBudgetLedger(service), timeoutMs: 25000 }
+    )
+    if (!result.ok && result.code === 'cap_reached')
+      throw new Error(
+        'This workspace has reached its AI allowance. You can edit the copy directly.'
+      )
+    const suggestion = draftRevisionSchema.safeParse(
+      result.ok ? result.content : null
+    )
+    if (
+      !suggestion.success ||
+      suggestion.data.changes.some(
+        (change) =>
+          change.target === 'line' &&
+          !lines.some(({ position }) => position === change.position)
+      )
+    )
+      throw new Error(
+        'GROS could not prepare that change. Try a more specific message.'
+      )
+    return { draftRevision: suggestion.data }
   } catch (e) {
     return failure(e)
   }

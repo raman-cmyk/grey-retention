@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-012 · Codex · Review. Align Campaigns with the supplied HTML export and support in-place design revisions with GROS.
+
 - CAMP-UX-011 · Codex · Review. Center the Campaigns delete confirmation in the viewport.
 
 - CAMP-UX-010 · Codex · Review. Keep regular-price Steal drafts clear of false offer holds.
@@ -7058,3 +7060,9 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - Center the delete confirmation in the viewport using the same automatic margins as the other Campaigns dialogs.
 - A Chromium layout check reproduced the offset with the original stylesheet and measured zero offset with the fix at desktop and phone widths. Added a centering assertion to the existing Campaigns deletion journey. The 17 focused Campaigns tests passed.
+
+### 2026-12-20 — CAMP-UX-012 — Campaigns approval and GROS conversation
+
+- Use the supplied HTML for the Send and Steal progress, the approval panel, the two previews, the section picker and the placement of audience and timing. Keep the GROS composer and the approval action in view on shorter desktop windows.
+- GROS proposes subject, preview and email-copy changes in the design modal. Applying them uses the existing revision check and draft validation. Product and section requests open the existing design controls.
+- Designed Send drafts now use Check and the Claude handoff after a design is selected. Saved send settings and the confirmed scheduling action use the existing delivery workflow.

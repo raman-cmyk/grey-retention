@@ -80,6 +80,9 @@ import {
   replicaRepairAgent
 } from '@/features/email-replica/agent'
 import {
+  draftRevisionInstructions,
+  draftRevisionOutput,
+  draftRevisionPromptVersion,
   referenceCopyInstructions,
   referenceCopyOutput,
   referenceCopyPromptVersion
@@ -508,6 +511,18 @@ const entries: AgentEntry[] = [
     purpose: 'copy',
     instructions: referenceCopyInstructions,
     schema: referenceCopyOutput,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: 'reference-draft-revision',
+    label: 'Campaign design conversation',
+    does: 'Suggests in-place subject, preview and email copy edits from the GROS conversation.',
+    stage: 'Building an email',
+    codeVersion: draftRevisionPromptVersion,
+    purpose: 'copy',
+    instructions: draftRevisionInstructions,
+    schema: draftRevisionOutput,
     locked: null,
     tierFixed: true
   },

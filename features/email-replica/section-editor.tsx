@@ -13,15 +13,21 @@ export function SectionEditor({
   sections,
   busy,
   appearance,
+  visible,
+  onVisibleChange,
   save
 }: {
   locations: { position: number; label: string }[]
   sections: CampaignSection[]
   busy: boolean
   appearance?: 'campaigns'
+  visible?: boolean
+  onVisibleChange?: (open: boolean) => void
   save: (sections: CampaignSection[]) => Promise<boolean>
 }) {
-  const [open, setOpen] = useState(false)
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = visible ?? localOpen
+  const setOpen = onVisibleChange ?? setLocalOpen
   const [kind, setKind] = useState<CampaignSection['kind']>('Reviews')
   const [after, setAfter] = useState(locations.at(-1)?.position ?? 0)
   const [heading, setHeading] = useState('')
@@ -182,7 +188,7 @@ export function SectionEditor({
         type="button"
         aria-expanded={open}
         disabled={busy || sections.length >= 4}
-        onClick={() => setOpen((shown) => !shown)}
+        onClick={() => setOpen(!open)}
       >
         {artboard ? <Plus size={16} aria-hidden="true" /> : null}
         {open && !artboard ? 'Close section editor' : 'Add a section'}

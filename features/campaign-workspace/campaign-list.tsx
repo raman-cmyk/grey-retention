@@ -347,15 +347,8 @@ export function SentCampaignActions({
 }
 
 export function CampaignProgress({ card }: { card: CampaignCard }) {
-  const steps = ['Planned', 'Designed', 'In Klaviyo', 'Sent']
-  const active =
-    card.state === 'sent'
-      ? 3
-      : card.state === 'scheduled'
-        ? 2
-        : card.state === 'ready'
-          ? 1
-          : 0
+  const steps = ['Planned', 'Building', 'Designed', 'In Klaviyo', 'Sent']
+  const active = card.state === 'working' ? 1 : campaignStage(card).index
   return (
     <div className="campaign-panel-progress">
       <strong>

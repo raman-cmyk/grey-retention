@@ -48,10 +48,17 @@ test('campaign setup survives reload and owner modes use revision checks', async
     input
   })
   expect((await retry.json()).setup.id).toBe(setup.id)
-  await page.reload()
+  await page.goto(`/plan?mode=single&setup=${setup.id}`)
   await expect(
-    page.getByRole('button', { name: 'Saved product launch · Resume' })
+    page.getByRole('dialog', { name: 'Send an email' })
   ).toBeVisible()
+  await page.reload()
+  const resumed = await call('/api/v1/campaign-setups', {
+    op: 'read',
+    id: setup.id
+  })
+  expect((await resumed.json()).setup).toMatchObject({ id: setup.id, input })
+  await page.getByRole('button', { name: 'Close campaign planner' }).click()
   const updated = await call('/api/v1/campaign-setups', {
     op: 'save',
     request,
