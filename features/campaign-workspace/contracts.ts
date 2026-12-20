@@ -52,6 +52,11 @@ export type CampaignCard = {
   referenceCampaign?: string
   referenceDesign?: string
   klaviyoCampaignId?: string
+  removal?: {
+    kind: 'local' | 'reference' | 'build' | 'campaign' | 'provider'
+    message?: string
+  }
+  removalPending?: boolean
   audienceLabel?: string
   previewText?: string
   reuse?: {

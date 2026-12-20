@@ -13,12 +13,15 @@ const mocks = vi.hoisted(() => ({
   conversation: vi.fn(),
   setup: vi.fn(),
   setupCall: vi.fn(),
+  remove: vi.fn(),
+  refresh: vi.fn(),
   search: vi.fn()
 }))
 vi.mock('./design-search', () => ({ searchCampaignDesigns: mocks.search }))
 vi.mock('./setup-client', () => ({ setupCall: mocks.setupCall }))
+vi.mock('./removal-actions', () => ({ campaignRemovalAction: mocks.remove }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: mocks.replace })
+  useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh })
 }))
 vi.mock('@/components/gros/nav', () => ({
   AppPage: ({
@@ -144,6 +147,48 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 describe('Campaigns workspace', () => {
+  it('offers deletion for eligible rows, requires confirmation and keeps sent campaigns visible', async () => {
+    const eligible = { ...data.cards[0]!, removal: { kind: 'build' as const } }
+    const sent = {
+      ...data.cards[1]!,
+      state: 'sent' as const,
+      removal: { kind: 'build' as const }
+    }
+    mocks.remove.mockResolvedValue({ state: 'removed' })
+    render(
+      <CampaignScreen
+        data={{ ...data, cards: [eligible, sent] }}
+        chat={chat}
+        initial={null}
+        initialView="list"
+      />
+    )
+    const list = within(screen.getByRole('region', { name: 'Campaign list' }))
+    expect(
+      list.queryByRole('button', { name: 'Delete Founder note' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(
+      list.getByRole('button', { name: 'Delete Collection launch' })
+    )
+    const confirm = within(
+      screen.getByRole('dialog', { name: 'Delete campaign?' })
+    )
+    expect(
+      confirm.getByText(/pull this campaign back in Klaviyo/)
+    ).toBeVisible()
+    expect(mocks.remove).not.toHaveBeenCalled()
+    fireEvent.click(confirm.getByRole('button', { name: 'Delete campaign' }))
+    await screen.findByRole('button', { name: /Founder note/ })
+    expect(mocks.remove).toHaveBeenCalledWith({
+      op: 'delete',
+      id: 'scheduled',
+      month: '2026-12',
+      confirmed: true
+    })
+    await vi.waitFor(() =>
+      expect(list.queryByText('Collection launch')).not.toBeInTheDocument()
+    )
+  })
   it('opens a saved setup from its campaign row without a separate setups section', () => {
     const savedSetup = { ...data.cards[2]!, setupId: 'saved-setup' }
     render(

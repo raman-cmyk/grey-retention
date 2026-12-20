@@ -26,6 +26,7 @@ import { campaignTable } from '@/features/email-replica/campaign-store'
 import { referenceCampaignSchema } from '@/features/email-replica/campaign-contract'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import { monthValue, type CampaignCard } from './contracts'
+import { removalDb } from './removal-store'
 
 export async function campaignPageData(
   context: ClientRequestContext,
@@ -62,7 +63,8 @@ export async function campaignPageData(
     history,
     setups,
     submittedSms,
-    hidden
+    hidden,
+    removals
   ] = await Promise.all([
     db
       .from('email_builds')
@@ -80,7 +82,9 @@ export async function campaignPageData(
       .limit(50),
     db
       .from('campaigns')
-      .select('id,title,channel,planned_at,copy_revision,copy_state,synthetic')
+      .select(
+        'id,title,channel,planned_at,copy_revision,copy_state,delivery_state,synthetic'
+      )
       .eq('tenant_id', t)
       .eq('synthetic', false)
       .is('superseded_by_plan', null)
@@ -135,7 +139,11 @@ export async function campaignPageData(
       .limit(300),
     withReferences
       ? db.from('competitor_hidden').select('capture_id').eq('tenant_id', t)
-      : null
+      : null,
+    removalDb(db)
+      .from('campaign_list_removals')
+      .select('card_id,state,provider_campaign_id,error,cancelled_schedule')
+      .eq('tenant_id', t)
   ])
   const ids = (builds.data ?? []).map((b) => b.id)
   const cids = (campaigns.data ?? []).map((c) => c.id)
@@ -254,6 +262,7 @@ export async function campaignPageData(
         ? (email.data.text ?? htmlToText(email.data.html))
         : null,
       href: `/plan/email/${b.id}`,
+      removal: { kind: 'build' },
       klaviyoCampaignId: b.klaviyo_campaign_id ?? undefined,
       ...(email.success
         ? {
@@ -295,13 +304,20 @@ export async function campaignPageData(
       title: c.title,
       channel: c.channel === 'email_text' ? 'email_text' : 'email_design',
       state:
-        c.copy_state === 'writing' ? 'working' : copy?.body ? 'ready' : 'draft',
+        c.delivery_state === 'sent' || c.delivery_state === 'scheduled'
+          ? c.delivery_state
+          : c.copy_state === 'writing'
+            ? 'working'
+            : copy?.body
+              ? 'ready'
+              : 'draft',
       date: local.slice(0, 10),
       time: local.slice(11, 16),
       subject: copy?.subject ?? null,
       html: null,
       text: copy?.body ?? null,
-      href: `/plan/draft/${c.id}`
+      href: `/plan/draft/${c.id}`,
+      removal: { kind: 'campaign' }
     })
   }
   const latestPlan = z
@@ -391,6 +407,7 @@ export async function campaignPageData(
       text: null,
       href: `/campaign-design/${c.id}`,
       referenceCampaign: c.id,
+      removal: { kind: 'reference' },
       referenceDesign: c.reference_id,
       audienceLabel: setup?.audience.label,
       previewText: c.edits?.preview ?? c.draft?.preview,
@@ -532,6 +549,7 @@ export async function campaignPageData(
         existing.results ??= results
         // Sent campaigns use the read-only campaign preview, never the editable reference modal.
         existing.referenceCampaign = undefined
+        existing.removal = undefined
         continue
       }
       if (local.slice(0, 7) !== month) continue
@@ -553,11 +571,31 @@ export async function campaignPageData(
       })
     }
     for (const email of history.history.scheduled) {
-      if (
-        email.campaignId &&
-        (mapped.has(email.campaignId) || sentIds.has(email.campaignId))
-      )
+      if (email.campaignId && sentIds.has(email.campaignId)) continue
+      const existing = email.campaignId
+        ? mapped.get(email.campaignId)
+        : undefined
+      if (existing) {
+        const job = deliveries.data?.find(
+          (entry) => entry.build_id === existing.id
+        )
+        if (
+          existing.state === 'sent' ||
+          job?.intent === 'pullback' ||
+          existing.statusLabel === 'Pulling back'
+        )
+          continue
+        if (existing.state !== 'scheduled') {
+          existing.state = 'scheduled'
+          existing.removal = { kind: 'provider', message: email.id }
+        } else if (
+          existing.removal?.kind === 'build' &&
+          job?.state !== 'scheduled'
+        ) {
+          existing.removal = { kind: 'provider', message: email.id }
+        }
         continue
+      }
       const local = localDateTime(email.sendAt, context.timezone)
       cards.push({
         id: `klaviyo-${email.id}`,
@@ -570,6 +608,9 @@ export async function campaignPageData(
         html: null,
         text: null,
         klaviyoCampaignId: email.campaignId ?? undefined,
+        removal: email.campaignId
+          ? { kind: 'provider', message: email.id }
+          : undefined,
         href: email.campaignId
           ? `https://www.klaviyo.com/campaign/${encodeURIComponent(email.campaignId)}/wizard`
           : 'https://www.klaviyo.com/campaigns'
@@ -603,11 +644,33 @@ export async function campaignPageData(
       setups,
       submittedSms,
       hidden,
-      deliveries
+      deliveries,
+      removals
     ].some((r) => r?.error)
   return {
     ...base,
-    cards,
+    cards: cards.filter((card) => {
+      if (card.state === 'sent') return true
+      const removal = removals.data?.find(
+        (row) =>
+          row.card_id === card.id ||
+          (row.provider_campaign_id &&
+            row.provider_campaign_id === card.klaviyoCampaignId)
+      )
+      if (
+        removal?.state === 'removed' &&
+        (card.state !== 'scheduled' || removal.cancelled_schedule)
+      )
+        return false
+      if (removal?.state === 'pending') {
+        card.removalPending = true
+        card.statusLabel = 'Pulling back to delete'
+      }
+      if (removal?.state === 'blocked')
+        card.statusLabel = removal.error ?? 'Check delivery before deleting'
+      if (card.state !== 'scheduled') card.removal ??= { kind: 'local' }
+      return true
+    }),
     holidays,
     references: allowedReferences.map((r) => ({
       id: r.id,

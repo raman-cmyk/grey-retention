@@ -3,7 +3,7 @@ import { CampaignModeControl, BuildDeliveryControl } from './delivery-controls'
 import { CampaignOpportunitiesPanel } from './opportunities-panel'
 import { CampaignSetupPanel } from './setup-panel'
 import { audienceContext } from '@/features/audiences/campaign-intent'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { CampaignReplyContext } from './reply-context'
 import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
@@ -37,6 +37,8 @@ import {
 import type { CampaignPageData } from './data'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
+import { StealSteps } from './steal-flow'
+import { CampaignRemovalDialog } from './removal-dialog'
 import type { CampaignDesign } from './design-model'
 import { findPlaybook, mix, searchPlaybooks, touchpointsFor } from './playbooks'
 import { SequencePlanner } from './sequence-planner'
@@ -175,6 +177,17 @@ export function CampaignScreen({
   const [list, setList] = useState(initialView === 'list')
   const [listDay, setListDay] = useState(initialDay)
   const [selected, setSelected] = useState<CampaignCard | null>(null)
+  const [deleting, setDeleting] = useState<CampaignCard | null>(null)
+  const [removedCards, setRemovedCards] = useState<string[]>([])
+  const refreshCampaigns = useCallback(() => router.refresh(), [router])
+  const campaignRemoved = useCallback(
+    (id: string) => {
+      setRemovedCards((current) => [...current, id])
+      setDeleting(null)
+      router.refresh()
+    },
+    [router, setDeleting, setRemovedCards]
+  )
   const [referenceCampaign, setReferenceCampaign] = useState<string | null>(
     null
   )
@@ -320,7 +333,9 @@ export function CampaignScreen({
         : base
     router.replace(destination, { scroll: false })
   }
-  const cards = data.cards
+  const cards = data.cards.filter(
+    (card) => card.state === 'sent' || !removedCards.includes(card.id)
+  )
   const monthCards = cards.filter(
     (card) => !card.date || card.date.startsWith(data.month)
   )
@@ -505,6 +520,7 @@ export function CampaignScreen({
                 holidays={holidays}
                 day={day}
                 clearDay={() => showView(true)}
+                onDelete={data.owner ? setDeleting : undefined}
                 onSelect={(c) => {
                   origin.current = document.activeElement as HTMLElement
                   selectCampaign(c)
@@ -774,6 +790,16 @@ export function CampaignScreen({
             </>
           ) : null}
         </dialog>
+        {deleting ? (
+          <CampaignRemovalDialog
+            key={deleting.id}
+            card={deleting}
+            month={data.month}
+            close={() => setDeleting(null)}
+            removed={campaignRemoved}
+            refresh={refreshCampaigns}
+          />
+        ) : null}
         {referenceCampaign ? (
           <ReferenceCampaignModal
             campaignId={referenceCampaign}
@@ -860,6 +886,7 @@ export function CampaignScreen({
                   current={hasMonthPlan ? 3 : monthChat ? 2 : 1}
                 />
               ) : null}
+              {pickReference ? <StealSteps stage={1} /> : null}
               {data.owner &&
               chat?.kind === 'unread' &&
               opening.mode === 'single' &&
@@ -975,6 +1002,10 @@ export function CampaignScreen({
                         }
                   }
                   onDone={close}
+                  onStealQueued={(id) => {
+                    close()
+                    setReferenceCampaign(id)
+                  }}
                 />
               ) : sequence && data.owner ? null : chat?.kind === 'unread' ? (
                 <p role="alert" className="campaign-modal-error">

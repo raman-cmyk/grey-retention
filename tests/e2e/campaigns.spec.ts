@@ -1,5 +1,122 @@
 import { test, expect } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { createClient } from '@supabase/supabase-js'
 import { newOwner } from './new-owner'
+
+test('Steal Check opens the exact Claude job and Campaigns can remove an unsent row', async ({
+  page,
+  context
+}) => {
+  const owner = await newOwner(page, {
+    prefix: 'steal-check',
+    name: 'Steal fixture'
+  })
+  const tenant = (await owner.from('tenants').select('id').single()).data!
+  const actor = (await owner.auth.getUser()).data.user!
+  const service = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  )
+  const draft = {
+    tenant_id: tenant.id,
+    created_by: actor.id,
+    planned_at: '2027-01-20T12:00:00Z',
+    timezone: 'UTC',
+    channel: 'email_design'
+  }
+  expect(
+    (
+      await service.from('campaigns').insert([
+        {
+          ...draft,
+          title: 'Remove this fixture draft',
+          delivery_state: 'not_ready'
+        },
+        { ...draft, title: 'Protected fixture send', delivery_state: 'sent' }
+      ])
+    ).error
+  ).toBeNull()
+  const reference = randomUUID(),
+    job = randomUUID(),
+    setup = randomUUID()
+  let submitted = false
+  await page.route('**/api/v1/campaign-setups', async (route) => {
+    const request = route.request().postDataJSON()
+    const row = { id: setup, revision: 1, state: 'draft', input: request.input }
+    if (request.op === 'options')
+      return route.fulfill({
+        json: {
+          options: {
+            timezone: 'UTC',
+            products: [{ id: 'fixture', title: 'Fixture balm' }],
+            audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }],
+            offers: []
+          }
+        }
+      })
+    if (request.op === 'save') return route.fulfill({ json: { setup: row } })
+    if (request.op === 'preview')
+      return route.fulfill({ json: { preview: {} } })
+    if (request.op === 'build') {
+      submitted = true
+      return route.fulfill({
+        json: {
+          result: {
+            jobs: [{ id: job, index: 0, kind: 'reference' }],
+            plannedSms: 0
+          }
+        }
+      })
+    }
+    return route.abort()
+  })
+  await context.route('https://claude.ai/**', (route) =>
+    route.fulfill({ body: 'Claude test destination' })
+  )
+  await page.goto(
+    `/plan?month=2027-01&mode=single&date=2027-01-21&reference=${reference}`
+  )
+  const check = page.getByRole('dialog', { name: 'Steal this email' })
+  await expect(
+    check.getByRole('list', { name: 'Steal design progress' })
+  ).toBeVisible()
+  await expect(check.getByRole('region', { name: 'Your email' })).toContainText(
+    'Yet to be built'
+  )
+  await expect(
+    check.getByRole('button', { name: 'Keep it on schedule' })
+  ).toBeEnabled()
+  expect(submitted).toBe(false)
+  const popupPromise = page.waitForEvent('popup')
+  await check.getByRole('button', { name: 'Design it right now' }).click()
+  const claude = await popupPromise
+  await claude.waitForURL(/https:\/\/claude\.ai\/new\?q=/)
+  expect(new URL(claude.url()).searchParams.get('q')).toContain(job)
+  await expect(
+    check.getByRole('heading', { name: 'Claude is opening' })
+  ).toBeVisible()
+  await expect(check.getByText(/message set up/)).toHaveCount(0)
+  await claude.close()
+
+  await page.goto('/plan?month=2027-01&view=list')
+  const list = page.getByRole('region', { name: 'Campaign list' })
+  await expect(
+    list.getByRole('button', { name: /Protected fixture send/ })
+  ).toBeVisible()
+  await expect(
+    list.getByRole('button', { name: 'Delete Protected fixture send' })
+  ).toHaveCount(0)
+  await list
+    .getByRole('button', { name: 'Delete Remove this fixture draft' })
+    .click()
+  const confirmation = page.getByRole('dialog', { name: 'Delete campaign?' })
+  await confirmation.getByRole('button', { name: 'Delete campaign' }).click()
+  await expect(list.getByText('Remove this fixture draft')).toHaveCount(0)
+  await page.reload()
+  await expect(list.getByText('Remove this fixture draft')).toHaveCount(0)
+  await expect(list.getByText('Protected fixture send')).toBeVisible()
+})
 
 test('Campaigns follows the reference calendar, List and New flows', async ({
   page
