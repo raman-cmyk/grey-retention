@@ -43,7 +43,14 @@ export const mirrorTiming = {
 export const reportCap = 24
 
 export type SyncOutcome =
-  | { state: 'pulled'; changed: number; pulledAt: string; results: boolean }
+  | {
+      state: 'pulled'
+      changed: number
+      pulledAt: string
+      results: boolean
+      /** Statuses Klaviyo refused (the rest were read). */
+      refused?: string
+    }
   | { state: 'fresh'; pulledAt: string | null }
   | { state: 'busy' }
   | { state: 'off'; reason: string }
@@ -236,12 +243,23 @@ export async function syncTenant(
       ...(options.mode === 'full' ? { full_at: pulledAt } : {}),
       ...(results ? { results_at: pulledAt } : {}),
       state: 'ready',
-      reason: null
+      reason: read.refused.length ? read.refused.join(',').slice(0, 80) : null
     })
-    return { state: 'pulled', changed, pulledAt, results }
+    return {
+      state: 'pulled',
+      changed,
+      pulledAt,
+      results,
+      ...(read.refused.length ? { refused: read.refused.join(',') } : {})
+    }
   } catch (error) {
     const kind =
-      error instanceof KlaviyoError ? error.kind : 'mirror_write_error'
+      error instanceof KlaviyoError
+        ? [error.kind, error.details.status].filter(Boolean).join(':')
+        : `mirror_write_error:${String((error as { code?: unknown })?.code ?? '')}`.slice(
+            0,
+            60
+          )
     logger.warn('Klaviyo campaign pull stopped', { code: kind })
     await finish(db, tenantId, {
       state:
