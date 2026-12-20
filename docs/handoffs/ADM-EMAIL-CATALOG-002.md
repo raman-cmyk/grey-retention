@@ -17,3 +17,9 @@
 
 - Use the same profile for inbox emails (today they keep the fixed CI-001 labels, now from Haiku) and for the client-facing reference picker.
 - The hosted Figma import still needs `FIGMA_EMAIL_LIBRARY_TOKEN`.
+
+## Live check (21 Dec 2026)
+
+- After #957 the Admin prompts page shows the Labels tier on `claude-haiku-5-5` (Anthropic key present). Ten real designs were uploaded to the live Email library. Haiku answered all ten for about $0.001 each, but every answer failed on a quality note over 200 characters; #961 cuts over-long text instead of failing.
+- After #961 all ten were profiled. Gaps fixed in #962: evergreen product spotlights were called product drops, named holidays got a broad season (a Father's Day guide as Mother's Day, a Halloween sale as autumn), and one use-when line copied the prompt's camera example.
+- Ranked search on the live page: "skincare halloween sale" returns the Halloween sale first, then the Black Friday and July 4 sales, each with its match reasons.
