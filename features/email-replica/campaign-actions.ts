@@ -233,6 +233,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     image,
     phone,
     audiences,
+    ...(setup ? { plannedAudience: setup.audience } : {}),
     ready: !!row.draft,
     ...(row.draft?.editorial_brief
       ? { editorialBrief: row.draft.editorial_brief }
