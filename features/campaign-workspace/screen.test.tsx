@@ -20,6 +20,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock('./design-search', () => ({ searchCampaignDesigns: mocks.search }))
 vi.mock('./setup-client', () => ({ setupCall: mocks.setupCall }))
 vi.mock('./removal-actions', () => ({ campaignRemovalAction: mocks.remove }))
+vi.mock('@/features/klaviyo-mirror/actions', () => ({
+  syncKlaviyoCampaigns: async () => ({
+    state: 'off',
+    changed: 0,
+    pulledAt: null
+  })
+}))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh })
 }))
@@ -64,6 +71,7 @@ const data: CampaignPageData = {
   month: '2026-12',
   timezone: 'America/New_York',
   owner: true,
+  klaviyoSync: null,
   error: null,
   holidays: {
     country: 'US',

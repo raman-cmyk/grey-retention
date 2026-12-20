@@ -38,6 +38,7 @@ import type { CampaignPageData } from './data'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
 import { StealHandoff, StealSteps } from './steal-flow'
+import { KlaviyoSyncPill } from '@/features/klaviyo-mirror/sync-pill'
 import { CampaignRemovalDialog } from './removal-dialog'
 import type { CampaignDesign } from './design-model'
 import { findPlaybook, mix, searchPlaybooks, touchpointsFor } from './playbooks'
@@ -484,6 +485,9 @@ export function CampaignScreen({
                 </div>
               </div>
               <div className="campaign-toolbar-actions">
+                {data.klaviyoSync ? (
+                  <KlaviyoSyncPill pulledAt={data.klaviyoSync.pulledAt} />
+                ) : null}
                 {data.owner ? (
                   <>
                     {claudeActivity ? (
@@ -1182,7 +1186,10 @@ export function CampaignScreen({
                 <div className="campaign-panel-preview">
                   <CampaignPreview
                     {...selected}
-                    scheduled={selected.state === 'scheduled'}
+                    scheduled={
+                      selected.state === 'scheduled' ||
+                      Boolean(selected.klaviyoStatus)
+                    }
                     large
                   />
                   <p>Your version</p>
