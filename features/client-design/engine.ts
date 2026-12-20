@@ -1231,7 +1231,7 @@ export function clientDesignTools(
         ...productArtworkLookup,
         prior_asset_id: z.uuid().optional()
       }),
-      'Register existing artwork without spending image allowance. GROS checks inspected images from this workspace’s saved drafts, then clean catalog photos and cutouts for the exact product. Pass variant_id only for a particular variant. Pass prior_asset_id when the owner selected a particular earlier image for review. Inspect the result against the current photo and approved claims before using it.',
+      'Register existing artwork without spending image allowance. GROS checks inspected images from this workspace’s saved drafts, then clean catalog photos and cutouts for the exact product. Inspect the result against the current photo and approved claims. If it fails inspection, include its registered asset ID in rejected_asset_ids and try the next option. Pass variant_id only for a particular variant. Pass prior_asset_id when the owner selected a particular earlier image for review.',
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
@@ -1255,7 +1255,7 @@ export function clientDesignTools(
     ),
     generate_product_artwork: tool(
       claimKey.extend(productArtworkOptions),
-      'Register an inspected saved draft image or a clean catalog photo when available. Generate one Gemini product image using the exact synced source only when both checks find no usable image. Inspect the registered asset before placing it.',
+      'Register an inspected saved draft image or clean catalog photo when available. Carry forward rejected_asset_ids from artwork inspection. Generate one Gemini product image using the exact synced source only when both checks find no usable image. Inspect the registered asset before placing it.',
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)

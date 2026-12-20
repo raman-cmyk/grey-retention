@@ -8,7 +8,10 @@ import {
   saveClientAsset
 } from './assets'
 import { backgroundOptions, requireImageSkill } from './background'
-import { productArtworkLookup } from './reusable-product-artwork'
+import {
+  productArtworkLookup,
+  wasGeneratedArtworkRejected
+} from './reusable-product-artwork'
 import type { ProductPhoto, readClientProductPhotos } from './product-photos'
 import type { ClientDesignDb, DesignActor, DesignJob } from './store'
 
@@ -75,10 +78,23 @@ export async function generateClientProductArtwork(
       'Read the exact packaging text from the synced photo before requesting artwork.'
     )
   const [wide, tall] = input.aspect_ratio.split(':').map(Number)
+  const url = `${origin}/api/client-design/generated-product/${job.id}/${input.product_id}`
+  if (
+    await wasGeneratedArtworkRejected(
+      db,
+      actor,
+      job,
+      origin,
+      input.product_id,
+      input.rejected_asset_ids ?? [],
+      url
+    )
+  )
+    throw new Error('The existing GROS Gemini image failed inspection.')
   // Reuse the registered asset. If a request was already billed or held
   // without a saved image, the ledger blocks a second paid dispatch.
   return saveClientAsset(db, actor, job, origin, {
-    url: `${origin}/api/client-design/generated-product/${job.id}/${input.product_id}`,
+    url,
     role: 'generated',
     productId: input.product_id,
     sourcePhotoId: photo.id,
