@@ -1091,12 +1091,26 @@
 .sequence-featured-grid .campaign-sequence-tile {
   background: var(--mist);
 }
-.sequence-featured-grid .campaign-sequence-tile[aria-pressed='true'],
-.sequence-featured-grid .campaign-sequence-tile[aria-pressed='true'] svg {
+.sequence-featured-grid .campaign-sequence-tile[aria-pressed='true'] {
   background: var(--lime-soft);
 }
+.sequence-featured-grid .campaign-sequence-track {
+  overflow-x: auto;
+  padding: 2px;
+}
+.sequence-featured-grid .campaign-sequence-track::before {
+  inset-inline: 16px;
+  height: 0;
+  border-top: 2px dashed var(--forest);
+  background: none;
+}
 .sequence-featured-grid .campaign-sequence-track svg {
-  background: var(--mist);
+  padding: clamp(3px, 0.5vw, 8px);
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow:
+    0 1px 2px rgb(15 20 16 / 8%),
+    0 0 0 1px rgb(20 64 31 / 8%);
 }
 .sequence-product,
 .sequence-info-date label,

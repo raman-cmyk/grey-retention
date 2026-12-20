@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-013 · Codex · In progress. Verify the Campaigns release in Chrome and close gaps against the supplied HTML.
+
 - CAMP-UX-012 · Codex · Review. Align Campaigns with the supplied HTML export and support in-place design revisions with GROS.
 
 - CAMP-UX-011 · Codex · Review. Center the Campaigns delete confirmation in the viewport.
@@ -7066,3 +7068,7 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Use the supplied HTML for the Send and Steal progress, the approval panel, the two previews, the section picker and the placement of audience and timing. Keep the GROS composer and the approval action in view on shorter desktop windows.
 - GROS proposes subject, preview and email-copy changes in the design modal. Applying them uses the existing revision check and draft validation. Product and section requests open the existing design controls.
 - Designed Send drafts now use Check and the Claude handoff after a design is selected. Saved send settings and the confirmed scheduling action use the existing delivery workflow.
+
+### 2026-12-20 — CAMP-UX-013 — Chrome release check
+
+- Match the supplied sequence picker’s white circular message icons, dashed connectors and Info needed summary.
