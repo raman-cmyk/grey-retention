@@ -3,6 +3,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { observerAllowed } from '@/features/inbox/observer-access'
 import { originalPreviews } from '@/features/inbox/original-previews'
+import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 import { sectionEmail } from '@/features/inbox/sections'
 import { readCompetitorSuggestions } from '@/features/onboarding/suggested-competitors'
 import { maxAgeDays } from '@/features/studio/reference'
@@ -95,6 +98,23 @@ export async function readReferenceOriginal(
     hasOriginal: !!original,
     captureId: row.capture_id
   }
+}
+
+export async function campaignOpeningReference(
+  tenant: string,
+  id: string,
+  authorizedClient?: SupabaseClient<Database>
+) {
+  const db = authorizedClient ?? createServiceClient() ?? (await createClient())
+  if (!db) return null
+  const original = await readReferenceOriginal(db, tenant, id)
+  return original
+    ? {
+        id: original.id,
+        subject: original.subject,
+        html: originalPreviewHtml(original.html)
+      }
+    : null
 }
 
 export async function originalReferenceLayout(

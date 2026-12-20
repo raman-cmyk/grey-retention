@@ -3,6 +3,7 @@ import { exportSmsDraft } from './sms-export'
 import { liveSource } from '@/features/klaviyo-push/live'
 import { readSmsReadiness } from '@/lib/providers/klaviyo/sms-readiness'
 import 'server-only'
+import { campaignOpeningReference } from './reference-layout'
 import { z } from 'zod'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import type { Json } from '@/lib/supabase/database.types'
@@ -237,7 +238,17 @@ export async function campaignSetupRequest(
     return { setup: await ownSetup(db, t, actor, r.data) }
   }
   const row = await ownSetup(db, t, actor, x.id)
-  if (x.op === 'read') return { setup: row }
+  if (x.op === 'read') {
+    const reference =
+      row.state === 'draft' && row.input.reference
+        ? await campaignOpeningReference(
+            t,
+            row.input.reference,
+            deps.service() ?? db
+          ).catch(() => null)
+        : null
+    return { setup: row, reference }
+  }
   if (x.op === 'smsDrafts')
     return { drafts: await readSmsDrafts(db, t, actor, row.id) }
   if (row.revision !== x.revision)

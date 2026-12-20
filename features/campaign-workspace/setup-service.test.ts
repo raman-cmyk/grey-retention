@@ -5,9 +5,13 @@ const m = vi.hoisted(() => ({
   own: vi.fn(),
   rpc: vi.fn(),
   prepare: vi.fn(),
-  options: vi.fn()
+  options: vi.fn(),
+  reference: vi.fn()
 }))
 vi.mock('./setup-store', () => ({ ownSetup: m.own, setupRpc: () => m.rpc }))
+vi.mock('./reference-layout', () => ({
+  campaignOpeningReference: m.reference
+}))
 vi.mock('./setup-prepare', () => ({
   prepareSetup: m.prepare,
   setupOptions: m.options
@@ -104,6 +108,22 @@ describe('durable campaign setup service', () => {
     ).rejects.toMatchObject({ status: 409 })
     expect(m.own).toHaveBeenCalledWith(db, ctx.tenantId, ctx.userId, id)
     expect(m.prepare).not.toHaveBeenCalled()
+  })
+  it('opens the exact reference saved on an owned draft without starting a job', async () => {
+    const draft = { ...row, input: { ...input, reference: foreign } }
+    const reference = {
+      id: foreign,
+      subject: 'Saved competitor email',
+      html: '<p>Saved competitor layout</p>'
+    }
+    m.own.mockResolvedValue(draft)
+    m.reference.mockResolvedValue(reference)
+    expect(
+      await campaignSetupRequest({ op: 'read', id }, ctx, db, deps)
+    ).toEqual({ setup: draft, reference })
+    expect(m.own).toHaveBeenCalledWith(db, ctx.tenantId, ctx.userId, id)
+    expect(m.reference).toHaveBeenCalledWith(ctx.tenantId, foreign, db)
+    expect(deps.kick).not.toHaveBeenCalled()
   })
   it('previews without enqueuing or creating the privileged client', async () => {
     expect(

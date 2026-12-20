@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { campaignPageData } from '@/features/campaign-workspace/data'
 import { CampaignScreen } from '@/features/campaign-workspace/screen'
+import { campaignOpeningReference } from '@/features/campaign-workspace/reference-layout'
 import {
   creationMode,
   sequencePurpose
@@ -31,7 +32,7 @@ export default async function CampaignPage({
   const reference = z.uuid().safeParse(params.reference)
   const setup = z.uuid().safeParse(params.setup)
   const day = z.iso.date().safeParse(params.day)
-  const [data, chat, claudeActivity] = await Promise.all([
+  const [data, chat, claudeActivity, initialReference] = await Promise.all([
     campaignPageData(context, params.month, canOpen),
     canOpen
       ? askReadModel(context, {
@@ -39,7 +40,14 @@ export default async function CampaignPage({
           before: validMessageCursor(params.before)
         })
       : null,
-    campaignClaudeActivity(context)
+    campaignClaudeActivity(context),
+    mode.data === 'single' &&
+    context.tenantRole === 'owner' &&
+    reference.success
+      ? campaignOpeningReference(context.tenantId, reference.data).catch(
+          () => null
+        )
+      : null
   ])
   const audienceKey = z.string().max(160).safeParse(params.audience)
   const audienceView =
@@ -62,6 +70,7 @@ export default async function CampaignPage({
         day.success && day.data.startsWith(data.month + '-') ? day.data : null
       }
       claudeActivity={claudeActivity}
+      initialReference={initialReference}
       audienceProblem={
         params.audience !== undefined && !audience
           ? 'This audience is no longer available. Go back to Audiences and choose it again.'

@@ -67,6 +67,9 @@ export function CampaignSetupPanel({
 }) {
   const [options, setOptions] = useState<Options | null>(null)
   const [row, setRow] = useState<SetupRow | null>(null)
+  const [resumedReference, setResumedReference] = useState<Reference | null>(
+    null
+  )
   const [input, setInput] = useState<SetupInput>(() => {
     const p = findPlaybook(opening.purpose) ?? playbooks[0]!
     return {
@@ -130,7 +133,10 @@ export function CampaignSetupPanel({
                 'Your brand sources could not be read. Saved campaign progress is still available.'
             })),
           resume
-            ? setupCall<{ setup: SetupRow }>({ op: 'read', id: resume })
+            ? setupCall<{ setup: SetupRow; reference?: Reference | null }>({
+                op: 'read',
+                id: resume
+              })
             : Promise.resolve(null)
         ])
         if (!live) return
@@ -139,6 +145,7 @@ export function CampaignSetupPanel({
         if (draft) {
           setRow(draft.setup)
           setInput(draft.setup.input)
+          setResumedReference(draft.reference ?? null)
           setSaved(true)
           if (draft.setup.state === 'submitted')
             setResult(draft.setup.result as SetupResult)
@@ -239,6 +246,12 @@ export function CampaignSetupPanel({
     },
     [busy, row, input, resume, onClaudeOpening]
   )
+  const selectedDesign =
+    pickedDesign?.id === input.reference
+      ? pickedDesign
+      : resumedReference?.id === input.reference
+        ? resumedReference
+        : references.find((r) => r.id === input.reference)
   useEffect(() => {
     if (
       !options ||
@@ -247,7 +260,8 @@ export function CampaignSetupPanel({
       result ||
       saved ||
       error ||
-      row?.state === 'submitted'
+      row?.state === 'submitted' ||
+      (input.reference && !selectedDesign)
     )
       return
     if (!setupInputSchema.safeParse(input).success) return
@@ -255,7 +269,18 @@ export function CampaignSetupPanel({
       void save(false)
     }, 1500)
     return () => clearTimeout(timer)
-  }, [options, busy, preview, result, saved, error, row?.state, save, input])
+  }, [
+    options,
+    busy,
+    preview,
+    result,
+    saved,
+    error,
+    row?.state,
+    save,
+    input,
+    selectedDesign
+  ])
   async function build() {
     if (!row || busy || inFlight.current) return
     inFlight.current = true
@@ -283,10 +308,6 @@ export function CampaignSetupPanel({
       p.title.toLowerCase().includes(productSearch.trim().toLowerCase())
   )
   const p = findPlaybook(input.playbook ?? '')
-  const selectedDesign =
-    pickedDesign?.id === input.reference
-      ? pickedDesign
-      : references.find((r) => r.id === input.reference)
   const points =
     input.mode === 'sequence' && p
       ? touchpointsFor(p, input.intensity)
