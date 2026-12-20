@@ -17,6 +17,16 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'admin-email-catalog-classifier': guide(
+    'When an admin library upload or imported Figma frame is ready for labels.',
+    [
+      'Subject, bounded email text, original PDF or ordered screenshot crops when available'
+    ],
+    'Niche, industry, email type, campaign angle, offer, season, summary and up to ten ranked search terms.',
+    'Uses the platform label model and budget. Inputs are treated as evidence, labels are validated before storage and low confidence remains visible for review.',
+    'features/admin-email-catalog/agent.ts',
+    'features/admin-email-catalog/worker.ts'
+  ),
   'client-claude-email-design': guide(
     'When a connected Claude account claims a reference design job.',
     [

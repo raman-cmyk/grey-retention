@@ -13,6 +13,8 @@
 - CAMP-UX-005 · Codex · Review. Refine Campaigns navigation, month planning, brand following, scheduled review and delivery recovery after the owner reported workflow issues.
 - CAMP-UX-004 · Codex · Review. Update Campaigns on `/plan` for the owner’s 34-artboard design and verify the calendar, pipeline and entry points.
 
+- ADM-EMAIL-CATALOG-001 · Codex · Review. Import whole email files and Figma designs into the searchable Admin email library. The private catalog uses the existing platform queue and metered label model. File indexing and Figma image exports are separate restartable jobs. Repeat uploads or Figma frame imports keep one entry per source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-001.md).
+
 ## Reference clone execution engine
 
 Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference designer with a queue fulfilled by the client's Claude account. Historical Figma and v9 work below records previous decisions.

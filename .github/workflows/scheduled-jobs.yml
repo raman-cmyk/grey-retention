@@ -121,3 +121,13 @@ jobs:
           test -n "$secret" || exit 1
           echo "::add-mask::$secret"
           printf 'Authorization: Bearer %s\n' "$secret" | curl -H @- --proto '=https' --fail --silent --show-error --max-time 30 "$APP_URL/api/internal/library-crawl"
+      - name: Resume queued email library imports
+        if: always() && !cancelled()
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: https://grey-retention-app.vercel.app
+        run: |
+          secret=$(printf '%s' "$CRON_SECRET" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          test -n "$secret" || exit 1
+          echo "::add-mask::$secret"
+          printf 'Authorization: Bearer %s\n' "$secret" | curl -H @- --proto '=https' --fail --silent --show-error --max-time 30 "$APP_URL/api/internal/email-library"

@@ -1,0 +1,188 @@
+import 'server-only'
+import { z } from 'zod'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database, Json } from '@/lib/supabase/database.types'
+import { catalogJob, catalogLabelsSchema } from './contracts'
+
+export type CatalogEntry = {
+  source_key: string
+  kind: 'upload' | 'figma_file' | 'figma_batch' | 'figma_frame'
+  title: string
+  source_data: Record<string, Json>
+  source_path?: string
+}
+
+const entryRow = z.object({
+  id: z.uuid(),
+  source_key: z.string(),
+  title: z.string(),
+  kind: z.enum(['upload', 'figma_file', 'figma_batch', 'figma_frame']),
+  labels: catalogLabelsSchema.nullable(),
+  source_path: z.string().nullable(),
+  preview_path: z.string().nullable(),
+  source_data: z.record(z.string(), z.json()),
+  created_by: z.uuid(),
+  created_at: z.string()
+})
+export type CatalogRow = z.infer<typeof entryRow>
+export type CatalogDb = SupabaseClient<Database>
+type CatalogDatabase = Database & {
+  public: {
+    Tables: {
+      admin_email_catalog: {
+        Row: CatalogRow & { search_words: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+    }
+  }
+}
+
+const select =
+  'id,source_key,title,kind,labels,source_path,preview_path,source_data,created_by,created_at'
+const table = (db: CatalogDb) =>
+  (db as unknown as SupabaseClient<CatalogDatabase>).from('admin_email_catalog')
+const rpc = (db: CatalogDb) =>
+  db.rpc.bind(db) as unknown as (
+    name:
+      | 'enqueue_admin_email_catalog'
+      | 'finish_admin_email_catalog'
+      | 'defer_admin_email_catalog',
+    args: Record<string, Json | undefined>
+  ) => PromiseLike<{ data: Json | null; error: unknown }>
+
+export async function enqueueCatalog(
+  db: CatalogDb,
+  actor: string,
+  entries: CatalogEntry[]
+) {
+  if (!entries.length) return 0
+  const { data, error } = await rpc(db)('enqueue_admin_email_catalog', {
+    actor,
+    entries: entries satisfies Json
+  })
+  if (error) throw new Error('catalog_queue_unavailable')
+  return z.number().int().parse(data)
+}
+
+export async function finishCatalog(
+  db: CatalogDb,
+  input: {
+    job: string
+    lease: string
+    labels?: z.infer<typeof catalogLabelsSchema>
+    preview?: string
+    outcome?: Record<string, Json>
+  }
+) {
+  const { error } = await rpc(db)('finish_admin_email_catalog', {
+    job: input.job,
+    lease: input.lease,
+    result_labels: input.labels,
+    preview: input.preview,
+    outcome: input.outcome
+  })
+  if (error) throw new Error('catalog_save_unavailable')
+}
+
+export async function deferCatalog(
+  db: CatalogDb,
+  job: string,
+  lease: string,
+  reason: string,
+  seconds: number
+) {
+  const result = await rpc(db)('defer_admin_email_catalog', {
+    job,
+    lease,
+    reason,
+    delay_seconds: Math.max(1, Math.min(seconds, 86400))
+  })
+  if (result.error) throw new Error('catalog_defer_unavailable')
+}
+
+export async function readCatalogItem(db: CatalogDb, id: string) {
+  const result = await table(db).select(select).eq('id', id).maybeSingle()
+  if (result.error) throw result.error
+  return entryRow.nullable().parse(result.data)
+}
+
+export const rowsPerPage = 25
+export async function readCatalog(
+  db: CatalogDb,
+  filters: {
+    q: string
+    niche: string | null
+    type: string | null
+    page: number
+  }
+) {
+  let query = table(db)
+    .select(select, { count: 'exact' })
+    .in('kind', ['upload', 'figma_frame'])
+  if (filters.q)
+    query = query.textSearch('search_words', filters.q, {
+      type: 'websearch',
+      config: 'simple'
+    })
+  if (filters.niche) query = query.eq('labels->>industry', filters.niche)
+  if (filters.type) query = query.eq('labels->>emailType', filters.type)
+  const start = (filters.page - 1) * rowsPerPage
+  const [results, imports, catalogFailures, pending] = await Promise.all([
+    query
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(start, start + rowsPerPage - 1),
+    table(db)
+      .select(select)
+      .eq('kind', 'figma_file')
+      .order('created_at', { ascending: false })
+      .limit(8),
+    db
+      .from('platform_jobs')
+      .select('subject_key')
+      .eq('kind', catalogJob)
+      .or('status.eq.failed,result->>stage.eq.figma_batch')
+      .order('updated_at', { ascending: false })
+      .limit(16),
+    db
+      .from('platform_jobs')
+      .select('id')
+      .eq('kind', catalogJob)
+      .in('status', ['queued', 'leased', 'retry_wait'])
+      .lte('available_at', new Date(Date.now() + 60_000).toISOString())
+      .limit(1)
+  ])
+  if (results.error || imports.error || catalogFailures.error)
+    throw new Error('catalog_read_unavailable')
+  const list = z.array(entryRow).parse(results.data)
+  const failedIds = (catalogFailures.data ?? []).map((job) => job.subject_key)
+  const failedBatches = failedIds.length
+    ? await table(db)
+        .select(select)
+        .eq('kind', 'figma_batch')
+        .in('id', failedIds)
+        .limit(8)
+    : { data: [], error: null }
+  if (failedBatches.error) throw new Error('catalog_read_unavailable')
+  const files = z
+    .array(entryRow)
+    .parse([...(imports.data ?? []), ...(failedBatches.data ?? [])])
+  const ids = [...list, ...files].map((row) => row.id)
+  const jobs = ids.length
+    ? await db
+        .from('platform_jobs')
+        .select('subject_key,status,last_error_code,result')
+        .eq('kind', catalogJob)
+        .in('subject_key', ids)
+    : { data: [], error: null }
+  if (jobs.error) throw new Error('catalog_read_unavailable')
+  const byId = new Map((jobs.data ?? []).map((job) => [job.subject_key, job]))
+  return {
+    entries: list.map((row) => ({ row, job: byId.get(row.id) })),
+    imports: files.map((row) => ({ row, job: byId.get(row.id) })),
+    total: results.count ?? 0,
+    active: Boolean(pending.data?.length)
+  }
+}
