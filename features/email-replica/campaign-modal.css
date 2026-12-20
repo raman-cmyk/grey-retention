@@ -825,17 +825,32 @@
   font-size: 13px;
   color: var(--stone);
 }
-@media (max-height: 850px) and (min-width: 801px) {
+@media (min-width: 801px) {
+  .reference-campaign-artboard .reference-campaign-body {
+    grid-template-rows: minmax(0, 1fr);
+  }
   .reference-campaign-artboard
-    .reference-campaign-settings:has(.reference-design-chat) {
-    position: sticky;
-    top: 0;
-    align-self: start;
-    max-height: max(310px, calc(100dvh - 325px));
+    :is(.reference-source, .reference-result, .reference-campaign-settings) {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .reference-campaign-artboard
+    :is(.reference-source, .reference-result)
+    > :not(.reference-design-scroll),
+  .reference-review-fields {
+    flex-shrink: 0;
+  }
+  .reference-campaign-artboard
+    :is(.reference-source, .reference-result)
+    .reference-design-scroll {
+    min-height: min(160px, 23dvh);
   }
   .reference-design-chat {
     min-height: 0;
   }
+}
+@media (max-height: 850px) and (min-width: 801px) {
   .reference-chat-transcript {
     min-height: 74px;
   }
