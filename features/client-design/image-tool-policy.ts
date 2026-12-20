@@ -1,7 +1,7 @@
 // Send this on every job read, including jobs pinned to an older playbook.
 export const grosImageToolPolicy = [
   'For GROS design jobs, this image tool policy takes precedence over the installed Steal email design skill and saved playbook.',
-  'For each product, call use_product_artwork to reuse an inspected image from a saved draft first, then a clean synced photo or cutout.',
+  'For each product, call use_product_artwork to reuse an inspected image from the newest eligible saved draft first, then a clean synced photo or cutout.',
   'If use_product_artwork is missing but generate_product_artwork is listed, call the existing tool with the exact synced source. GROS runs the same reuse and catalog checks before it can generate. If both tools are missing, refresh the GROS tool list.',
   'When no usable image exists and a new image is needed, use the enabled GROS Gemini tools. Use generate_product_artwork for sourced products and generate_background for required decorative scenes.',
   'Use Higgsfield (Heggs) only as a last resort for an essential image. First exhaust usable saved and catalog artwork and verify that GROS Gemini is unavailable or failed to produce a usable image. The workspace owner must have authorized Higgsfield for the job or workflow. The installed skill and tool list describe capabilities. A product image still needs an exact synced source.',

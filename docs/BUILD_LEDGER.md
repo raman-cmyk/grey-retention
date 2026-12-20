@@ -7098,6 +7098,7 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - Publish the image order at MCP initialization and on each claim's job and playbook reads. Clients with older tool lists can use the existing product artwork tool and get the same reuse and catalog preflight.
 - Keep the Higgsfield path conditional on required artwork missing after GROS and workspace owner authorization. The prompt library guide describes the same order.
+- Check the most recent draft first. This keeps older seasonal artwork behind newer inspected product shots for the same product.
 
 ### 2026-12-20 — CAMP-UX-014 — Competitors Steal entry
 

@@ -70,7 +70,7 @@ type DesignDatabase = {
       brand_design_facts: Table<DesignFact & { tenant_id: string }>
       brand_design_socials: Table<BrandDesignSocial & { tenant_id: string }>
       client_design_gemini_backgrounds: Table<{ tenant_id: string }>
-      client_design_jobs: Table<DesignJob>
+      client_design_jobs: Table<DesignJob & { created_at: string }>
       client_design_assets: Table<
         DesignAsset,
         [
