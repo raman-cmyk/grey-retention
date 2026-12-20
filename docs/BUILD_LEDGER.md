@@ -13,7 +13,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Pass the GROS campaign objective, angle, lead product and offer to Claude before copy and design.                                 |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Route Claude design image generation to the GROS Gemini connector.                                                                |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -7020,3 +7020,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Follow the reference’s Pick, Check, Build and Approve progression. Check shows the original and the empty new-email preview alongside editable campaign details. Keep it on schedule queues the Claude design. Design it right now opens a prefilled Claude tab and leaves the campaign tracker accessible from GROS.
 - Owners can delete unsent rows from Campaigns. Scheduled rows stay visible until the provider confirms pullback. Use the existing delivery commands for managed campaigns and persist the request and provider write marker for campaigns scheduled directly in Klaviyo. Keep sent rows visible even if an older removal record exists.
 - Migration `20261220102000` records removals, enforces owner access, and blocks scheduling a removed campaign or claiming its queued Claude design. Verified with unit tests, desktop and mobile Chromium, and a disposable local database. The flow uses the existing connector authorization and campaign approval.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — GROS Gemini imagery
+
+- The MCP server sends its image provider rule at initialization, in get_job, and alongside current and pinned playbooks. GROS image tools take precedence over the installed skill’s provider choice. If GROS cannot generate, the default is verified catalog or approved GROS imagery. The skill and its review hashes remain valid.
+- Product generation requires a separate workspace opt-in, a claimed design and a synced photo of the exact selected product. Each product has one budgeted attempt per job, and a saved asset is reused on repeat calls. Claude must inspect the result before layout and submission.

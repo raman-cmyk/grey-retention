@@ -25,10 +25,11 @@ export const promptGuides: Record<string, PromptGuide> = {
       'One full-height mobile reference, approved facts and an openable library of catalog, site, customer, founder and uploaded brand artwork'
     ],
     'Reviewed campaign brief and copy, email HTML, registered assets and the versioned design skill review bound to the full reference and render.',
-    'GROS records the goal, lead product, angle and offer on the claim. Claude uses those decisions to write original brand copy and uses the reference for the visual layout. GROS checks the assigned objective, offer, copy and full render. Claude saves a draft for review when an essential item remains unresolved.',
+    'GROS records the goal, lead product, angle and offer on the claim. Claude uses those decisions to write original brand copy and uses the reference for the visual layout. GROS checks the assigned objective, offer, copy and full render. The connector supplies the image provider rule even for older claims. Claude uses enabled GROS Gemini tools for decorative scenes and sourced product art. Without an enabled tool, it reuses verified photos or approved assets. Claude saves a draft for review when an essential item remains unresolved.',
     'features/client-design/playbook.ts',
     'features/client-design/engine.ts',
-    'features/client-design/campaign-direction.ts'
+    'features/client-design/campaign-direction.ts',
+    'features/client-design/image-tool-policy.ts'
   ),
   'reference-v9-map': guide(
     'After capturing the complete reference at its mobile presentation width.',

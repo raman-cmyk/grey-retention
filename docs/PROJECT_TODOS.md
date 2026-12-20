@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 20 Dec 2026 (GROS-CLIENT-CLAUDE imagery, in review). Use GROS Gemini for backgrounds and sourced product images in Claude jobs. If Gemini is unavailable, reuse verified catalog or approved GROS assets instead of switching providers automatically. Product generation requires an explicit workspace opt-in.
+
 - 20 Dec 2026 (CAMP-UX-007, in review). Follow the Steal artboards from Pick through Approve, with separate choices to keep a design on schedule or open Claude immediately. Add deletion to the Campaigns list for unsent rows, with provider-confirmed pullback for scheduled sends and protection for sent campaigns.
 
 - 19 Dec 2026 (GROS-CLIENT-CLAUDE campaign direction, in review). GROS owns the objective, angle, lead product and offer before Claude designs. A Steal carries the reference’s selling idea and offer intent using this brand’s approved terms, subject to the owner’s override. Planned sends keep their chosen goal and offer mix.

@@ -78,7 +78,13 @@ describe('client design MCP transport', () => {
       request('initialize', { protocolVersion: '2025-11-25' })
     )
     expect(await hello.json()).toMatchObject({
-      result: { protocolVersion: '2025-11-25', capabilities: { tools: {} } }
+      result: {
+        protocolVersion: '2025-11-25',
+        capabilities: { tools: {} },
+        instructions: expect.stringMatching(
+          /takes precedence.*generate_background.*generate_product_artwork.*Do not call Higgsfield/s
+        )
+      }
     })
     const listed = await handleDesignMcp(request('tools/list'))
     expect(await listed.json()).toMatchObject({

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { createServiceClient } from '@/lib/supabase/service'
 import { isConnectorHost } from './config'
 import { clientDesignTools } from './engine'
+import { grosImageToolPolicy } from './image-tool-policy'
 import { ownDesignJob } from './store'
 import { DesignToolVisual } from './visual'
 import { stealEmailDesignSkillName } from './skill'
@@ -74,8 +75,8 @@ export async function handleDesignMcp(request: Request) {
         ? params?.protocolVersion
         : '2025-11-25',
       capabilities: { tools: {} },
-      serverInfo: { name: 'GROS email design', version: '1.3.0' },
-      instructions: `Use the owner's installed ${stealEmailDesignSkillName} skill and its v9 prompt pack for GROS Steal jobs. Claim a job and follow its playbook. Read campaign_direction in get_job and follow the GROS objective, angle, lead product and offer decision. Take the layout from the full-height reference and write original copy for the client’s brand. Read campaign_context in get_job for approved offers, bestsellers and angle evidence. Use list_brand_photos and open_brand_photo for real brand artwork. Use editorial_context to make the campaign plan and submit it with review_copy before laying out the email. Follow the skill's map, artwork and build steps. Render with preview_design, compare the full render with the full reference, and submit the visual review. Save a draft with review_note when an essential issue remains after building.`
+      serverInfo: { name: 'GROS email design', version: '1.4.0' },
+      instructions: `Use the owner's installed ${stealEmailDesignSkillName} skill and its v9 prompt pack for GROS Steal jobs. Claim a job and follow its playbook. Read campaign_direction in get_job and follow the GROS objective, angle, lead product and offer decision. Take the layout from the full-height reference and write original copy for the client’s brand. Read campaign_context in get_job for approved offers, bestsellers and angle evidence. Use list_brand_photos and open_brand_photo for real brand artwork. Use editorial_context to make the campaign plan and submit it with review_copy before laying out the email. Follow the skill's map and build steps. ${grosImageToolPolicy} Render with preview_design, compare the full render with the full reference, and submit the visual review. Save a draft with review_note when an essential issue remains after building.`
     })
   if (method === 'ping') return respond(id, {})
   const tools = clientDesignTools(db, actor, origin)

@@ -76,7 +76,9 @@ export async function normalizeClientImage(bytes: Uint8Array) {
     fit: 'inside',
     withoutEnlargement: true
   })
-  const contentType = hasAlpha ? 'image/png' : 'image/webp'
+  const contentType: 'image/png' | 'image/webp' = hasAlpha
+    ? 'image/png'
+    : 'image/webp'
   let data = hasAlpha
     ? await resized.png().toBuffer()
     : await resized.webp({ quality: 84 }).toBuffer()

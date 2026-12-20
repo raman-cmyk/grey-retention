@@ -40,6 +40,20 @@ export async function canGenerateClientBackground(
   return !error && data?.tenant_id === tenantId
 }
 
+export function requireImageSkill(
+  job: DesignJob,
+  input: { skill_entry_sha256: string; skill_revision: string }
+) {
+  if (
+    job.playbook?.skill_pack !== stealEmailDesignSkill.prompt_pack_sha256 ||
+    input.skill_entry_sha256 !== stealEmailDesignSkill.entry_sha256 ||
+    input.skill_revision !== stealEmailDesignSkill.prompt_pack_sha256
+  )
+    throw new Error(
+      'Load the installed Steal email design skill before generating artwork.'
+    )
+}
+
 export async function generateClientBackground(
   db: ClientDesignDb,
   actor: DesignActor,
@@ -51,14 +65,7 @@ export async function generateClientBackground(
     throw new Error(
       'GROS Gemini image generation is unavailable for this workspace.'
     )
-  if (
-    job.playbook?.skill_pack !== stealEmailDesignSkill.prompt_pack_sha256 ||
-    input.skill_entry_sha256 !== stealEmailDesignSkill.entry_sha256 ||
-    input.skill_revision !== stealEmailDesignSkill.prompt_pack_sha256
-  )
-    throw new Error(
-      'Load the installed Steal email design skill before generating the background.'
-    )
+  requireImageSkill(job, input)
   const [wide, tall] = input.aspect_ratio.split(':').map(Number)
   const width = 750
   const height = Math.round((width * tall!) / wide!)
@@ -73,7 +80,7 @@ export async function generateClientBackground(
       const result = await generateV9Image(
         {
           tenant: actor.tenant_id,
-          group: { kind: 'reference-email', id: job.id },
+          group: { kind: 'reference-email', id: job.campaign_id },
           operationId: `ai:client-design:gemini-background:${job.id}`,
           art: {
             slot_id: 'hero-background',

@@ -22,6 +22,7 @@ import {
 const actor = { tenant_id: 'fixture-store', actor_id: 'fixture-owner' }
 const job = {
   id: '00000000-0000-4000-8000-000000000061',
+  campaign_id: '00000000-0000-4000-8000-000000000062',
   playbook: { skill_pack: stealEmailDesignSkill.prompt_pack_sha256 }
 } as DesignJob
 function workspaceSettings(enabledTenant?: string) {
@@ -108,7 +109,7 @@ describe('GROS Gemini visual step', () => {
     expect(f.generate).toHaveBeenCalledOnce()
     expect(f.generate).toHaveBeenCalledWith(
       expect.objectContaining({
-        group: { kind: 'reference-email', id: job.id },
+        group: { kind: 'reference-email', id: job.campaign_id },
         operationId: `ai:client-design:gemini-background:${job.id}`,
         owned: new Map(),
         art: expect.objectContaining({
