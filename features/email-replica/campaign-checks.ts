@@ -85,12 +85,19 @@ export async function checkCampaignContent(
     productNames: store.products.map((p) => p.title),
     sendAt: at
   })
+  const approvedHtml =
+    row.checkpoint.referenceEngine === 'client_claude'
+      ? row.draft.html
+      : undefined
   const problems = [
-    ...replicaLinkIssues(content.html, store),
+    ...replicaLinkIssues(content.html, store, approvedHtml),
     ...qa.failures.map((f) => f.reason),
     ...hardProblems(content.html, {
       maxDiscountPercent: offers.maxDiscountPercent,
-      known: store.products.map((p) => p.title),
+      known: [
+        ...store.products.map((p) => p.title),
+        ...store.facts.approvedClaims
+      ],
       brandName: store.brand.name,
       subject: content.subject,
       preheader: content.preview
@@ -106,8 +113,11 @@ export async function checkCampaignContent(
     products: featurable,
     photos: brand.photos
   })
+  // Client Claude's successful submission verified the exact hosted artwork
+  // against this job. An edit still needs approval for any new image source.
+  const approvedImages = new Set(approvedHtml ? imageSources(approvedHtml) : [])
   const allowed = (image: string) => {
-    if (assets.has(image)) return true
+    if (assets.has(image) || approvedImages.has(image)) return true
     const path = storagePath(image)
     return !!path && brand.cutoutPaths.has(path)
   }

@@ -50,6 +50,7 @@ export function CampaignSetupPanel({
   seed,
   onBack,
   editChat,
+  onClaudeOpening,
   onStealQueued,
   onDone
 }: {
@@ -60,6 +61,7 @@ export function CampaignSetupPanel({
   seed?: Partial<SetupInput>
   onBack?: () => void
   editChat?: (input: SetupInput) => ReactNode
+  onClaudeOpening?: (campaignId: string) => void
   onStealQueued?: (campaignId: string) => void
   onDone: () => void
 }) {
@@ -100,6 +102,13 @@ export function CampaignSetupPanel({
   const [busy, setBusy] = useState(true)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const inFlight = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -212,8 +221,12 @@ export function CampaignSetupPanel({
               )
             if (claude && !claude.closed)
               claude.location.replace(stealClaudeUrl(job.id))
-            setImmediate(intent === 'now')
-            setResult(answer.result)
+            if (intent === 'now' && onClaudeOpening) {
+              if (mounted.current) onClaudeOpening(job.id)
+            } else {
+              setImmediate(intent === 'now')
+              setResult(answer.result)
+            }
           } else setPreview(p.preview)
         }
       } catch (e) {
@@ -224,7 +237,7 @@ export function CampaignSetupPanel({
         setBusy(false)
       }
     },
-    [busy, row, input, resume]
+    [busy, row, input, resume, onClaudeOpening]
   )
   useEffect(() => {
     if (

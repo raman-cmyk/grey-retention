@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import type { Route } from 'next'
-import { Check } from 'lucide-react'
+import { ArrowUpRight, Check } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { runStealSkill, stealClaudeUrl } from '@/features/client-design/skill'
 import { CampaignPreview } from './preview'
@@ -294,28 +294,44 @@ export function StealCheck({
 export function StealHandoff({
   id,
   immediate,
+  standalone = false,
   journey = 'steal',
   track
 }: {
   id: string
   immediate: boolean
+  standalone?: boolean
   journey?: 'steal' | 'send'
   track?: () => void
 }) {
   const [notice, setNotice] = useState('')
   return (
     <section className="campaign-steal-handoff" aria-label="Claude handoff">
-      <StealSteps stage={journey === 'send' ? 4 : 3} journey={journey} />
-      <h3>
-        {immediate
-          ? 'Claude is opening'
-          : 'Waiting for your Claude design task'}
-      </h3>
-      <p>
-        {immediate
-          ? 'Press Send in Claude to start this job. GROS tracks the build here.'
-          : 'Your brief is queued for your connected Claude design task. GROS tracks the build here.'}
-      </p>
+      {standalone ? (
+        <div className="campaign-claude-opening-note">
+          <span>
+            <ArrowUpRight size={20} aria-hidden="true" />
+          </span>
+          <p>
+            Claude opened in a new tab. Press Send there to start the design.
+            You can track its progress here.
+          </p>
+        </div>
+      ) : (
+        <>
+          <StealSteps stage={journey === 'send' ? 4 : 3} journey={journey} />
+          <h3>
+            {immediate
+              ? 'Claude is opening'
+              : 'Waiting for your Claude design task'}
+          </h3>
+          <p>
+            {immediate
+              ? 'Press Send in Claude to start this job. GROS tracks the build here.'
+              : 'Your brief is queued for your connected Claude design task. GROS tracks the build here.'}
+          </p>
+        </>
+      )}
       <div className="campaign-steal-actions">
         <a
           className="campaign-button secondary"
