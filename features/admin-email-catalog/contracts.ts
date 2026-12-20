@@ -194,7 +194,9 @@ export const typefaces = [
 ] as const
 export const copyLengths = ['short', 'medium', 'long'] as const
 
-const text = (max: number) => z.string().trim().max(max)
+/** A longer answer is cut to fit instead of failing the whole profile. */
+const text = (max: number) =>
+  z.string().transform((value) => value.trim().slice(0, max).trim())
 /** A list of known words: anything else the model says is dropped. */
 const someOf = <T extends readonly [string, ...string[]]>(
   values: T,
@@ -276,7 +278,10 @@ export const catalogLabelsSchema = z.object({
   qualityNote: text(200),
   /** When a brand should copy this email, in a short sentence or two. */
   useWhen: phrases(3, 140),
-  summary: z.string().trim().min(1).max(400),
+  summary: z
+    .string()
+    .transform((value) => value.trim().slice(0, 400).trim())
+    .pipe(z.string().min(1)),
   keywords: phrases(15, 55),
   confidence: z.number().min(0).max(1)
 })
@@ -285,24 +290,24 @@ export type CatalogLabels = z.infer<typeof catalogLabelsSchema>
 
 /** The answer form the model is shown: every field, with its allowed words. */
 export const catalogAnswerSchema = z.object({
-  brand: z.string(),
+  brand: z.string().max(100),
   industry: z.enum(industries),
   nicheTags: z.array(z.string()).max(4),
-  niche: z.string(),
+  niche: z.string().max(100),
   productTypes: z.array(z.string()).max(5),
-  audience: z.string(),
+  audience: z.string().max(100),
   pricePoint: z.enum(pricePoints),
   sendType: z.enum(sendTypes),
   emailType: z.enum(catalogEmailTypes),
   sequenceRole: z.enum(sequenceRoles),
   season: z.enum(seasons),
-  occasion: z.string(),
+  occasion: z.string().max(80),
   angle: z.enum(angles),
   offerType: z.enum(offerTypes),
-  offer: z.string(),
+  offer: z.string().max(100),
   urgency: z.enum(urgencies),
-  headline: z.string(),
-  primaryCta: z.string(),
+  headline: z.string().max(140),
+  primaryCta: z.string().max(50),
   tone: z.array(z.enum(tones)).max(3),
   format: z.enum(formats),
   copyLength: z.enum(copyLengths),
@@ -317,9 +322,9 @@ export const catalogAnswerSchema = z.object({
   typography: z.enum(typefaces),
   productCount: z.number().int().min(0).max(100),
   designQuality: z.number().int().min(1).max(5),
-  qualityNote: z.string(),
+  qualityNote: z.string().max(200),
   useWhen: z.array(z.string()).max(3),
-  summary: z.string(),
+  summary: z.string().max(400),
   keywords: z.array(z.string()).max(15),
   confidence: z.number().min(0).max(1)
 })
