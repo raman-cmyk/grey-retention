@@ -113,6 +113,12 @@ import {
   generateClientBackground
 } from './background'
 import {
+  canGenerateClientProductArtwork,
+  generateClientProductArtwork,
+  productArtworkOptions
+} from './product-artwork'
+import { grosImageGeneration, grosImageToolPolicy } from './image-tool-policy'
+import {
   checkLease,
   designDb,
   designRpc,
@@ -745,7 +751,7 @@ export function clientDesignTools(
     ),
     get_job: tool(
       jobKey,
-      'Read the GROS campaign goal, angle, lead product and offer decision with the reference and authorized brand evidence.',
+      'Read the GROS campaign direction, image tool policy, reference and authorized brand evidence.',
       async ({ job_id }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, job.lease ?? '')
@@ -837,6 +843,9 @@ export function clientDesignTools(
           campaignContext,
           editorialContext
         ] = assets
+        const geminiProductAvailable = canGenerateClientProductArtwork(
+          actor.tenant_id
+        )
         const recordings = db.storage.from('reference-campaigns')
         const htmlPath = await storeCampaignFile(
           db,
@@ -866,6 +875,12 @@ export function clientDesignTools(
           visual.bytes,
           {
             ...claimOutput(job),
+            image_generation: grosImageGeneration(
+              geminiBackgroundAvailable,
+              geminiProductAvailable
+            ),
+            gros_gemini_background_available: geminiBackgroundAvailable,
+            gros_gemini_product_artwork_available: geminiProductAvailable,
             required_skill: {
               name: stealEmailDesignSkill.name,
               entry: 'SKILL.md',
@@ -906,7 +921,6 @@ export function clientDesignTools(
             },
             facts,
             approved_claims: store.facts.approvedClaims,
-            gros_gemini_background_available: geminiBackgroundAvailable,
             products: products.map((p, index) => {
               const inventory = productPhotos[index]!
               const photoOptions = optionsByProduct[index]!
@@ -1047,12 +1061,16 @@ export function clientDesignTools(
       async ({ job_id }) => {
         if (!job_id) {
           const { text, version } = await preparePlaybook(db)
-          return { text, version }
+          return { text, version, image_tool_policy: grosImageToolPolicy }
         }
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, job.lease ?? '')
         if (!job.playbook) throw new Error('The job has no saved playbook.')
-        return { text: job.playbook.text, version: job.playbook.version }
+        return {
+          text: job.playbook.text,
+          version: job.playbook.version,
+          image_tool_policy: grosImageToolPolicy
+        }
       }
     ),
     review_copy: tool(
@@ -1202,6 +1220,23 @@ export function clientDesignTools(
             'Skip paid background artwork while a featured product has no verified source. Continue the draft with the material you have.'
           )
         return generateClientBackground(db, actor, job, origin, input)
+      }
+    ),
+    generate_product_artwork: tool(
+      claimKey.extend(productArtworkOptions),
+      'Create and register one Gemini product image using a selected product’s exact synced source photo. Inspect the result and use the returned asset ID. Reuse the result in multiple sections when appropriate.',
+      async (input) => {
+        const job = await ownDesignJob(db, actor, input.job_id)
+        checkLease(job, actor, input.lease_token)
+        const { productPhotos } = await campaignAndBrand(db, actor, job)
+        return generateClientProductArtwork(
+          db,
+          actor,
+          job,
+          origin,
+          productPhotos,
+          input
+        )
       }
     ),
     inspect_asset: tool(

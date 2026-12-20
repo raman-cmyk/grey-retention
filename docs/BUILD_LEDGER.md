@@ -17,7 +17,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Pass the GROS campaign objective, angle, lead product and offer to Claude before copy and design.                                 |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Route Claude design image generation to the GROS Gemini connector.                                                                |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -6945,6 +6945,11 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Diagnostic preview captures use the same isolated browser on either QA outcome. Registered media is read from private Storage. Unavailable media is called out in the preview result. New HTML reference captures use 2× density, and a signed HTML download accompanies the complete screenshot.
 - Artwork uploads use a job-scoped signed staging path and a rasterized public asset endpoint. Large URLs are compressed server-side. Catalog price and compare-at values are checked by section. Legal tag forms, actionable QA evidence, an owner-approved facts sheet and the brand social kit are available through the same connector.
 - Database changes are additive migrations numbered 20261218124500 through 20261218125800. No provider credentials, paid design generation, Klaviyo send, or production database changes are required to verify this branch.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — GROS Gemini imagery
+
+- The MCP server sends its image provider rule at initialization, in get_job, and alongside current and pinned playbooks. GROS image tools take precedence over the installed skill’s provider choice. If GROS cannot generate, the default is verified catalog or approved GROS imagery. The skill and its review hashes remain valid.
+- Product generation requires a separate workspace opt-in, a claimed design and a synced photo of the exact selected product. Each product has one budgeted attempt per job, and a saved asset is reused on repeat calls. Claude must inspect the result before layout and submission.
 
 ### 2026-12-18 — GROS-CLIENT-CLAUDE — Workspace Gemini backgrounds
 
