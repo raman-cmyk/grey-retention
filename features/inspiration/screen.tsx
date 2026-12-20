@@ -22,6 +22,7 @@ import { BrandManager, BrandManagerTrigger } from './brand-manager'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
 import { ReportPanel, type OfferReads } from './report-panel'
 import { UseReferenceDesign } from '@/features/email-replica/use-reference'
+import { stealCampaignHref } from '@/features/campaign-workspace/creation'
 import {
   emailsPerPage,
   shownOf,
@@ -696,16 +697,11 @@ function galleryItem(
   const nicheDesign =
     email.source === 'competitor' && view.selection.source === 'niche'
   const usable = email.source === 'competitor' && (followed || nicheDesign)
-  const designHref = referenceHref(email) as Route
   const action = !view.owner ? null : usable && !email.sample ? (
-    <UseReferenceDesign id={email.id} href={designHref} />
+    <UseReferenceDesign id={email.id} />
   ) : usable ? (
     <ButtonLink
-      href={
-        nicheDesign
-          ? (`/plan?mode=single&reference=${encodeURIComponent(email.id)}` as Route)
-          : (referenceHref(email) as Route)
-      }
+      href={nicheDesign ? stealCampaignHref(email.id) : referenceHref(email)}
       label="Use this design"
       kind="main"
       size="row"
@@ -725,9 +721,9 @@ function galleryItem(
     : !nicheDesign && view.unread.includes('library')
       ? 'We could not check your followed brands. Reopen Competitors in a minute.'
       : usable
-        ? nicheDesign
-          ? null
-          : 'Choose a planned campaign next. GROS adapts this design to your brand.'
+        ? email.sample && !nicheDesign
+          ? 'Choose a planned campaign next. GROS adapts this design to your brand.'
+          : null
         : email.source === 'import'
           ? 'Manage your uploaded emails from Add your own email.'
           : followed

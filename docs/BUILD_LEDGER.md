@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-014 · Codex · Review. Route Competitors references through the shared Campaigns Steal workflow.
+
 - CAMP-UX-013 · Codex · In progress. Verify the Campaigns release in Chrome and close gaps against the supplied HTML.
 
 - CAMP-UX-012 · Codex · Review. Align Campaigns with the supplied HTML export and support in-place design revisions with GROS.
@@ -29,7 +31,7 @@ Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference de
 
 | Task                   | Owner | Status      | Scope                                                                                                                             |
 | ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Reuse inspected draft artwork and clean catalog photos before GROS Gemini generation.                                             |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Reuse verified product art before Gemini. Reserve Higgsfield for an authorized last resort.                                       |
 | GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
 | GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
 | GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
@@ -950,6 +952,8 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 ## Global decisions
 
 - ADM-EMAIL-CATALOG-002 (20 Dec 2026): the `label` AI purpose prefers Claude Haiku 5.5 (`claude-haiku-5-5`) whenever `ANTHROPIC_API_KEY` is set and no caller pins a provider with `AI_V2_PROVIDER`. `AI_LABEL_PROVIDER=gemini` keeps Gemini labelling. A label step whose admin design-model choice is a Gemini model keeps it. The Anthropic adapter sends PDFs as document blocks and slices tall pictures for Haiku only.
+
+- GROS-CLIENT-CLAUDE (20 December 2026). The shared MCP image policy keeps verified draft artwork, clean catalog photos and GROS Gemini ahead of Higgsfield. Higgsfield requires workspace owner authorization and an essential image GROS cannot supply. Older connector tool lists use the same server-side reuse checks through the existing artwork tool.
 
 - POP-AUTO-104 (15 December 2026): new table `popup_alerts` (one open per popup and kind) and service-only RPCs `popup_monitor_signals`, `raise_popup_alert` (posts a notice through `private.post_notice`, event `popup_alert:<alert id>`), `resolve_popup_alerts`, `pause_popup_for_safety`, `revert_popup_revision`. New notice kind `popup_alert` in `noticeKinds` (in-app only; notice emails still cover plans and drafts). `/api/internal/popup-optimizer` runs the monitor before the optimizer and answers `{ popups, monitor }`.
 
@@ -7093,3 +7097,21 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - `readKlaviyoHistory` merges the mirror in, so the calendar, "Plan next 15 days" and the other history readers see yesterday's sends, newer results, sends that left the scheduled days and reschedules. Klaviyo-only drafts, sends in progress and cancelled sends show as their own cards ("Draft in Klaviyo", "Sending now", "Cancelled in Klaviyo") with "Open in Klaviyo". A GROS email is never shown twice.
 - Hourly runs go through `/api/internal/klaviyo/campaigns` and the new `klaviyo-campaigns.yml` workflow (opt-in with `SCHEDULED_JOBS_ENABLED`, same `CRON_SECRET`). All reads use the existing live Klaviyo source (`KLAVIYO_MODE=live` and a live connection), so fake workspaces pull nothing.
 - Verified: unit tests for the pull plan, pruning, results budget, lease, merge, cards, pill and workflow; TypeScript and lint; migration applied to a disposable Postgres 16 with stubbed Supabase roles (member reads, member writes refused). The local Supabase stack could not be started in this session (its images are blocked), so `test:db` did not run.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — Last-resort image provider
+
+- Publish the image order at MCP initialization and on each claim's job and playbook reads. Clients with older tool lists can use the existing product artwork tool and get the same reuse and catalog preflight.
+- Keep the Higgsfield path conditional on required artwork missing after GROS and workspace owner authorization. The prompt library guide describes the same order.
+- Check the most recent draft first. This keeps older seasonal artwork behind newer inspected product shots for the same product.
+
+### 2026-12-20 — CAMP-UX-014 — Competitors Steal entry
+
+- Use the Campaigns Check route when an owner chooses a live design in Competitors, including the full-email viewer. The same campaign setup owns the brief, build options, Claude handoff, and GROS review.
+- Read the exact reference alongside the recent shelf and recheck eligibility when loading a saved setup. Prevent build and autosave when the chosen reference is unavailable.
+- The /competitors address opens the Competitors page. The sample workspace’s planned-email demo still uses its fixture flow.
+- Desktop and mobile Chromium verified that the tenth-newest reference opens Check, clicking the gallery action does not start a job, the handoff carries the returned Claude job ID, and a hidden reference cannot build.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — Retry reuse after image inspection
+
+- Carry a product's rejected registered image IDs through subsequent artwork lookups. GROS excludes those images and their registered sources before considering the next saved or catalog option.
+- The paid artwork tool accepts the same IDs. A prior Gemini result that has already failed inspection does not trigger another dispatch. Keep the authorized last-resort rule for essential images.

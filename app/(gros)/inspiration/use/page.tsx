@@ -11,9 +11,8 @@ import { readUseEmail } from '@/features/inspiration/use-read'
 import { UseEmailScreen } from '@/features/inspiration/use-screen'
 import { inspirationUseView } from '@/features/inspiration/use-view'
 import { createClient } from '@/lib/supabase/server'
-import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
+import { campaignOpeningReference } from '@/features/campaign-workspace/reference-layout'
 import { ReferenceReplicaScreen } from '@/features/email-replica/start-screen'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 
 export const metadata: Metadata = { title: 'Use this design' }
 
@@ -81,21 +80,12 @@ export default async function UseDesignPage({
           timezone={context.timezone}
         />
       )
-    const original =
-      db && chosen.success
-        ? await readReferenceOriginal(db, context.tenantId, chosen.data)
-        : null
+    const original = chosen.success
+      ? await campaignOpeningReference(context.tenantId, chosen.data)
+      : null
     return (
       <ReferenceReplicaScreen
-        reference={
-          original
-            ? {
-                id: original.id,
-                subject: original.subject,
-                html: originalPreviewHtml(original.html)
-              }
-            : null
-        }
+        reference={original}
         owner={context.tenantRole === 'owner'}
       />
     )

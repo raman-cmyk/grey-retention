@@ -81,8 +81,9 @@ describe('client design MCP transport', () => {
       result: {
         protocolVersion: '2025-11-25',
         capabilities: { tools: {} },
+        serverInfo: { name: 'GROS email design', version: '1.6.0' },
         instructions: expect.stringMatching(
-          /takes precedence.*generate_background.*generate_product_artwork.*Do not call Higgsfield/s
+          /takes precedence.*use_product_artwork.*saved draft first, then a clean synced photo or cutout.*rejected_asset_ids.*the next existing option before requesting new artwork.*use_product_artwork is missing but generate_product_artwork is listed.*the same reuse and catalog checks.*enabled GROS Gemini tools.*Higgsfield \(Heggs\) only as a last resort.*GROS Gemini is unavailable or failed.*workspace owner must have authorized/s
         )
       }
     })

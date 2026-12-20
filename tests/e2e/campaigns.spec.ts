@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { newOwner } from './new-owner'
 
-test('Steal Check opens the exact Claude job and Campaigns can remove an unsent row', async ({
+test('Competitors opens Campaigns Steal Check and Claude handoff, with sent rows protected', async ({
   page,
   context
 }) => {
@@ -40,6 +40,77 @@ test('Steal Check opens the exact Claude job and Campaigns can remove an unsent 
   const reference = randomUUID(),
     job = randomUUID(),
     setup = randomUUID()
+  const referenceSubject = 'Fixture email selected in Competitors'
+  const capture = await service
+    .from('competitor_captures')
+    .insert({
+      domain: `steal-${reference.slice(0, 8)}.test`,
+      brand_name: 'Fixture competitor',
+      status: 'live',
+      subscription_status: 'subscribed',
+      synthetic: false
+    })
+    .select('id')
+    .single()
+  expect(capture.error).toBeNull()
+  expect(
+    (
+      await service.from('competitor_subscriptions').insert({
+        tenant_id: tenant.id,
+        capture_id: capture.data!.id,
+        created_by: actor.id,
+        label: 'Fixture competitor'
+      })
+    ).error
+  ).toBeNull()
+  const mailbox = await service
+    .from('inbox_mailboxes')
+    .upsert({ key: 'fake', transport: 'fake' }, { onConflict: 'key' })
+    .select('id')
+    .single()
+  expect(mailbox.error).toBeNull()
+  // Choose the tenth newest email. It is outside Campaigns' nine-card shelf.
+  const validity = Number.parseInt(reference.slice(0, 8), 16) + 1
+  const source = Array.from({ length: 10 }, (_, index) => ({
+    id: randomUUID(),
+    subject: index === 9 ? referenceSubject : `Newer fixture email ${index}`,
+    received_at: new Date(Date.now() - index * 60_000).toISOString()
+  }))
+  expect(
+    (
+      await service.from('inbox_messages').insert(
+        source.map((email, index) => ({
+          ...email,
+          mailbox_id: mailbox.data!.id,
+          uidvalidity: validity,
+          uid: index + 1,
+          message_key: createHash('sha256').update(email.id).digest('hex'),
+          state: 'too_large',
+          raw_bytes: 1,
+          synthetic: false
+        }))
+      )
+    ).error
+  ).toBeNull()
+  expect(
+    (
+      await service.from('competitor_emails').insert(
+        source.map((email, index) => ({
+          capture_id: capture.data!.id,
+          id: index === 9 ? reference : randomUUID(),
+          inbox_message_id: email.id,
+          external_id: email.id,
+          received_at: email.received_at,
+          subject: email.subject,
+          text_content: email.subject,
+          safe_html: `<p>${email.subject}</p>`,
+          format_override: 'design',
+          micro: {},
+          synthetic: false
+        }))
+      )
+    ).error
+  ).toBeNull()
   let submitted = false
   await page.route('**/api/v1/campaign-setups', async (route) => {
     const request = route.request().postDataJSON()
@@ -74,10 +145,28 @@ test('Steal Check opens the exact Claude job and Campaigns can remove an unsent 
   await context.route('https://claude.ai/**', (route) =>
     route.fulfill({ body: 'Claude test destination' })
   )
-  await page.goto(
-    `/plan?month=2027-01&mode=single&date=2027-01-21&reference=${reference}`
+  const designerCalls: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/v1/reference-campaigns')
+      designerCalls.push(request.postDataJSON()?.op)
+  })
+  await page.goto('/competitors')
+  await expect(page).toHaveURL(/\/inspiration$/)
+  const sourceCard = page
+    .getByRole('region', { name: 'Latest emails' })
+    .getByRole('listitem')
+    .filter({ hasText: referenceSubject })
+  const use = sourceCard.getByRole('link', { name: 'Use this design' })
+  await expect(use).toHaveAttribute(
+    'href',
+    `/plan?mode=single&reference=${reference}`
   )
+  await use.click()
   const check = page.getByRole('dialog', { name: 'Steal this email' })
+  await expect(
+    check.getByRole('region', { name: 'Their design' }).locator('iframe')
+  ).toHaveAttribute('title', `${referenceSubject} design`)
+  expect(designerCalls).toEqual([])
   await expect(
     check.getByRole('list', { name: 'Steal design progress' })
   ).toBeVisible()
@@ -99,6 +188,23 @@ test('Steal Check opens the exact Claude job and Campaigns can remove an unsent 
   await expect(handoff.getByText(/message set up/)).toHaveCount(0)
   await expect(check).toHaveCount(0)
   await claude.close()
+
+  expect(
+    (
+      await service.from('competitor_hidden').insert({
+        tenant_id: tenant.id,
+        capture_id: capture.data!.id,
+        hidden_by: actor.id
+      })
+    ).error
+  ).toBeNull()
+  await page.goto(`/plan?mode=single&reference=${reference}`)
+  await expect(check.getByRole('alert')).toHaveText(
+    'This email is unavailable. Choose another design.'
+  )
+  await expect(
+    check.getByRole('button', { name: 'Design it right now' })
+  ).toBeDisabled()
 
   await page.goto('/plan?month=2027-01&view=list')
   const list = page.getByRole('region', { name: 'Campaign list' })

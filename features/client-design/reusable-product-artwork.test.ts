@@ -2,7 +2,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   inspectedProductAssets,
-  reuseProductArtwork
+  reuseProductArtwork,
+  wasGeneratedArtworkRejected
 } from './reusable-product-artwork'
 import { ClientImageUnavailable, saveClientAsset } from './assets'
 import type { ProductInventory } from './product-photos'
@@ -57,7 +58,15 @@ const inventory: ProductInventory = [
   }
 ]
 
-function database(submission = earlier) {
+function database(
+  submission = earlier,
+  rejected: { id: string; role: string; source_url: string }[] = [],
+  ancestors: Record<
+    string,
+    { id: string; role: string; source_url: string }
+  > = {},
+  candidateUrl = 'https://example.com/original-render.jpg'
+) {
   const results = {
     client_design_assets: [
       {
@@ -65,35 +74,53 @@ function database(submission = earlier) {
         job_id: priorId,
         path: `${tenantId}/${priorId}/${assetId}`,
         role: 'generated',
+        source_url: candidateUrl,
         source_photo_id: sourceId
       }
     ],
     client_design_submissions: [submission]
   }
   const tenant = vi.fn()
+  const orderAssets = vi.fn()
   const download = vi.fn(async () => ({
     data: new Blob(['image']),
     error: null
   }))
   const db = {
     from: (table: keyof typeof results) => {
+      let rejectedQuery = false
+      let lookupId = ''
       const query = {
-        select: () => query,
+        select: (fields: string) => {
+          rejectedQuery =
+            table === 'client_design_assets' && fields === 'id,role,source_url'
+          return query
+        },
         eq: (key: string, value: string) => {
           if (key === 'client_design_jobs.tenant_id') tenant(value)
+          if (key === 'id') lookupId = value
           return query
         },
         neq: () => query,
         in: () => query,
-        order: () => query,
-        limit: () => Promise.resolve({ data: results[table], error: null }),
-        range: () => Promise.resolve({ data: results[table], error: null })
+        order: (...args: unknown[]) => {
+          if (table === 'client_design_assets') orderAssets(...args)
+          return query
+        },
+        limit: () =>
+          Promise.resolve({
+            data: rejectedQuery ? rejected : results[table],
+            error: null
+          }),
+        range: () => Promise.resolve({ data: results[table], error: null }),
+        maybeSingle: () =>
+          Promise.resolve({ data: ancestors[lookupId] ?? null, error: null })
       }
       return query
     },
     storage: { from: () => ({ download }) }
   } as unknown as ClientDesignDb
-  return { db, tenant, download }
+  return { db, tenant, orderAssets, download }
 }
 
 describe('product artwork reuse', () => {
@@ -120,8 +147,8 @@ describe('product artwork reuse', () => {
     ).toEqual([])
   })
 
-  it('takes artwork from a verified workspace draft before a clean catalog photo', async () => {
-    const { db, tenant, download } = database()
+  it('checks the newest verified workspace draft before a clean catalog photo', async () => {
+    const { db, tenant, orderAssets, download } = database()
     vi.mocked(saveClientAsset).mockResolvedValueOnce({
       asset_id: assetId,
       url: origin
@@ -135,6 +162,11 @@ describe('product artwork reuse', () => {
       source_photo_id: sourceId
     })
     expect(tenant).toHaveBeenCalledWith(tenantId)
+    expect(orderAssets).toHaveBeenNthCalledWith(
+      1,
+      'client_design_jobs(created_at)',
+      { ascending: false }
+    )
     expect(download).toHaveBeenCalledWith(`${tenantId}/${priorId}/${assetId}`)
   })
 
@@ -156,5 +188,90 @@ describe('product artwork reuse', () => {
     })
     await expect(lookup()).resolves.toBeNull()
     expect(download).not.toHaveBeenCalled()
+  })
+
+  it('skips other copies of the rejected image and tries the clean catalog', async () => {
+    const root = '00000000-0000-4000-8000-000000000007'
+    const rejectedParent = '00000000-0000-4000-8000-000000000008'
+    const candidateParent = '00000000-0000-4000-8000-000000000009'
+    const hosted = (id: string) => `${origin}/api/client-design/assets/${id}`
+    const { db, download } = database(
+      earlier,
+      [
+        {
+          id: unusedId,
+          role: 'generated',
+          source_url: hosted(rejectedParent)
+        }
+      ],
+      {
+        [rejectedParent]: {
+          id: rejectedParent,
+          role: 'generated',
+          source_url: hosted(root)
+        },
+        [candidateParent]: {
+          id: candidateParent,
+          role: 'generated',
+          source_url: hosted(root)
+        },
+        [root]: {
+          id: root,
+          role: 'generated',
+          source_url: 'https://example.com/original-render.jpg'
+        }
+      },
+      hosted(candidateParent)
+    )
+    vi.mocked(saveClientAsset).mockResolvedValueOnce({
+      asset_id: assetId,
+      url: origin
+    })
+    await expect(
+      reuseProductArtwork(db, actor, job, origin, inventory, {
+        product_id: productId,
+        rejected_asset_ids: [unusedId]
+      })
+    ).resolves.toMatchObject({ source: 'catalog', source_photo_id: cleanId })
+    expect(download).not.toHaveBeenCalled()
+  })
+
+  it('stops when the rejected image is not registered for this product and job', async () => {
+    const { db, download } = database()
+    await expect(
+      reuseProductArtwork(db, actor, job, origin, inventory, {
+        product_id: productId,
+        rejected_asset_ids: [unusedId]
+      })
+    ).rejects.toThrow(
+      'Reject only inspected assets registered for this product'
+    )
+    expect(download).not.toHaveBeenCalled()
+  })
+
+  it('recognizes a rejected copy of the existing Gemini output', async () => {
+    const generated = `${origin}/api/client-design/generated-product/${jobId}/${productId}`
+    const { db } = database(
+      earlier,
+      [
+        {
+          id: unusedId,
+          role: 'generated',
+          source_url: `${origin}/api/client-design/assets/${assetId}`
+        }
+      ],
+      { [assetId]: { id: assetId, role: 'generated', source_url: generated } }
+    )
+    await expect(
+      wasGeneratedArtworkRejected(
+        db,
+        actor,
+        job,
+        origin,
+        productId,
+        [unusedId],
+        generated
+      )
+    ).resolves.toBe(true)
   })
 })
