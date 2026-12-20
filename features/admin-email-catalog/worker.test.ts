@@ -45,13 +45,11 @@ function dbWithUpload() {
       data: [{ id: job, lease_token: lease, subject_key: subject }],
       error: null
     })
-  const download = vi
-    .fn()
-    .mockResolvedValue({
-      data: new Blob([
-        '<html><head><title>Summer balms</title></head><body><p>Find our balm for dry skin.</p></body></html>'
-      ])
-    })
+  const source = [
+    '<html><head><title>Summer balms</title></head>',
+    '<body><p>Find our balm for dry skin.</p></body></html>'
+  ].join('')
+  const download = vi.fn().mockResolvedValue({ data: new Blob([source]) })
   return {
     rpc,
     storage: { from: () => ({ download }) }
