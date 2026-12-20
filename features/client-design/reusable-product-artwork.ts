@@ -26,6 +26,7 @@ export const productArtworkLookup = {
 const savedArtwork = z.object({
   asset_ids: z.array(z.uuid()),
   skill_review: z.object({
+    content_flags: z.array(z.string()).default([]),
     images: z.array(
       z.object({
         asset_id: z.uuid(),
@@ -37,25 +38,34 @@ const savedArtwork = z.object({
 })
 const savedQa = z.object({ issues: z.array(z.object({ check: z.string() })) })
 
-export function inspectedProductAssets(submission: {
-  design: unknown
-  qa: unknown
-}) {
+const normalizeClaim = (text: string) =>
+  text.toLowerCase().replace(/\s+/g, ' ').trim()
+
+export function inspectedProductAssets(
+  submission: { design: unknown; qa: unknown },
+  approvedClaims: readonly string[] = [],
+  reviewAssetId?: string
+) {
   const design = savedArtwork.safeParse(submission.design)
   const qa = savedQa.safeParse(submission.qa)
   if (
     !design.success ||
     !qa.success ||
+    design.data.skill_review.content_flags.length ||
     qa.data.issues.some(({ check }) =>
       ['images', 'claims', 'products'].includes(check)
     )
   )
     return []
   const used = new Set(design.data.asset_ids)
+  const approved = new Set(approvedClaims.map(normalizeClaim))
   return design.data.skill_review.images.flatMap((image) =>
     used.has(image.asset_id) &&
     image.inspected_at_render_size &&
-    !image.promotional_text.length
+    (image.asset_id === reviewAssetId ||
+      image.promotional_text.every((claim) =>
+        approved.has(normalizeClaim(claim))
+      ))
       ? [image.asset_id]
       : []
   )
@@ -73,7 +83,10 @@ export async function reuseProductArtwork(
   job: DesignJob,
   origin: string,
   inventory: ProductInventory,
-  input: z.infer<z.ZodObject<typeof productArtworkLookup>>
+  input: z.infer<z.ZodObject<typeof productArtworkLookup>> & {
+    prior_asset_id?: string
+  },
+  approvedClaims: readonly string[] = []
 ) {
   const product = inventory.find(
     ({ product_id }) => product_id === input.product_id
@@ -91,7 +104,7 @@ export async function reuseProductArtwork(
 
   const batchSize = 100
   for (let offset = 0; sources.size; offset += batchSize) {
-    const assets = await designDb(db)
+    const query = designDb(db)
       .from('client_design_assets')
       .select(
         'id,job_id,path,role,source_photo_id,client_design_jobs!inner(tenant_id)'
@@ -99,6 +112,8 @@ export async function reuseProductArtwork(
       .eq('product_id', product.product_id)
       .eq('client_design_jobs.tenant_id', actor.tenant_id)
       .neq('role', 'design')
+    if (input.prior_asset_id) query.eq('id', input.prior_asset_id)
+    const assets = await query
       .order('job_id', { ascending: false })
       .order('id', { ascending: false })
       .range(offset, offset + batchSize - 1)
@@ -129,7 +144,13 @@ export async function reuseProductArtwork(
       if (!latest.has(row.job_id))
         latest.set(
           row.job_id,
-          new Set(inspectedProductAssets({ design: row, qa: row.qa }))
+          new Set(
+            inspectedProductAssets(
+              { design: row, qa: row.qa },
+              approvedClaims,
+              input.prior_asset_id
+            )
+          )
         )
     }
     for (const asset of prior) {
@@ -171,11 +192,13 @@ export async function reuseProductArtwork(
       return {
         ...result,
         source: 'saved_draft' as const,
-        source_photo_id: photo.id
+        source_photo_id: photo.id,
+        ...(input.prior_asset_id && { needs_image_inspection: true })
       }
     }
     if (page.length < batchSize) break
   }
+  if (input.prior_asset_id) return null
 
   const catalog = matching.filter(canPlaceProductPhoto)
   if (product.cutout && matches(product.cutout)) catalog.unshift(product.cutout)

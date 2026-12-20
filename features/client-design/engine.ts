@@ -1227,12 +1227,15 @@ export function clientDesignTools(
       }
     ),
     use_product_artwork: tool(
-      claimKey.extend(productArtworkLookup),
-      'Register existing artwork without spending image allowance. GROS checks inspected images from saved drafts of this workspace, then clean catalog photos and cutouts for the exact product. Pass variant_id only when a particular variant is required. Inspect the returned asset before placing it.',
+      claimKey.extend({
+        ...productArtworkLookup,
+        prior_asset_id: z.uuid().optional()
+      }),
+      'Register existing artwork without spending image allowance. GROS checks inspected images from this workspace’s saved drafts, then clean catalog photos and cutouts for the exact product. Pass variant_id only for a particular variant. Pass prior_asset_id when the owner selected a particular earlier image for review. Inspect the result against the current photo and approved claims before using it.',
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
-        const { productPhotos } = await campaignAndBrand(db, actor, job)
+        const { productPhotos, store } = await campaignAndBrand(db, actor, job)
         return (
           (await reuseProductArtwork(
             db,
@@ -1240,7 +1243,8 @@ export function clientDesignTools(
             job,
             origin,
             productPhotos,
-            input
+            input,
+            store.facts.approvedClaims
           )) ?? {
             source: null,
             detail:
@@ -1255,14 +1259,15 @@ export function clientDesignTools(
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
-        const { productPhotos } = await campaignAndBrand(db, actor, job)
+        const { productPhotos, store } = await campaignAndBrand(db, actor, job)
         const reusable = await reuseProductArtwork(
           db,
           actor,
           job,
           origin,
           productPhotos,
-          input
+          input,
+          store.facts.approvedClaims
         )
         if (reusable) return reusable
         const generated = await generateClientProductArtwork(
