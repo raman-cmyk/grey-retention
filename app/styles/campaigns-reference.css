@@ -2282,38 +2282,98 @@
 .campaign-steal-steps {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 20px;
+  gap: 8px;
   list-style: none;
   margin: 0;
-  padding: 13px 20px;
-  border-bottom: 1px solid var(--g-line, #e3e9e1);
-  color: #68766a;
+  padding: 12px 0;
+  color: var(--stone);
   font-size: 13px;
 }
+.campaign-steal-steps li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.campaign-steal-steps li:not(:last-child) {
+  flex: 1;
+}
+.campaign-steal-steps li:not(:last-child)::after {
+  content: '';
+  flex: 1;
+  min-width: 8px;
+  border-top: 1px dashed var(--stone);
+  opacity: 0.45;
+}
+.campaign-steal-steps li[data-completed='true'] {
+  color: var(--ink);
+}
+.campaign-steal-steps li[data-completed='true']::after {
+  border-color: var(--forest);
+  border-top-style: solid;
+  opacity: 1;
+}
 .campaign-steal-steps li[aria-current='step'] {
-  color: #174222;
+  color: var(--forest);
   font-weight: 700;
 }
-.campaign-steal-steps li > span {
-  margin-right: 3px;
-}
-.campaign-steal-check-body {
+.campaign-steal-step-icon {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 20px;
-  border: 0;
-  margin: 0;
-  min-width: 0;
-  padding: 20px;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid #d7dfd4;
+  border-radius: 50%;
+  font-size: 11px;
+}
+.campaign-steal-steps li[aria-current='step'] .campaign-steal-step-icon {
+  background: var(--forest);
+  color: var(--white);
+  border-color: transparent;
+}
+.campaign-steal-steps li[data-completed='true'] .campaign-steal-step-icon {
+  background: var(--lime);
+  color: var(--forest);
+  border-color: transparent;
+}
+.campaign-page .campaign-dialog:has(.campaign-steal-check) {
+  gap: 14px;
+}
+.campaign-setup-body:has(.campaign-steal-check),
+.campaign-steal-check {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.campaign-setup-body:has(.campaign-steal-check) {
+  padding: 0;
+  overflow: hidden;
+}
+.campaign-steal-check > :is(.campaign-steal-steps, .campaign-steal-actions) {
+  flex-shrink: 0;
+}
+.campaign-setup-body .campaign-steal-check-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  min-height: 0;
+  padding: 10px 0 14px;
+  overflow: auto;
 }
 .campaign-steal-check-previews {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
   min-width: 0;
+  align-self: start;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--mist);
 }
 .campaign-steal-check-previews section {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .campaign-steal-check-previews header {
   display: flex;
@@ -2326,17 +2386,40 @@
 }
 .campaign-steal-check-previews .campaign-preview {
   height: min(52vh, 480px);
+  margin-top: auto;
 }
 .campaign-steal-empty {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-top: auto;
   min-height: min(52vh, 480px);
+  gap: 20px;
   padding: 14px;
   border: 1px dashed #cbd5c6;
   border-radius: 12px;
   background: #f6f8f3;
+}
+.campaign-steal-empty-layout {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.campaign-steal-empty-layout > span {
+  width: 52%;
+  height: 6px;
+  border-radius: 6px;
+  background: #e7ece2;
+}
+.campaign-steal-empty-layout > span:nth-child(2),
+.campaign-steal-empty-layout > span:last-child {
+  width: 100%;
+  height: clamp(34px, 10vh, 74px);
+}
+.campaign-steal-empty-layout > span:nth-child(4) {
+  width: 34%;
+  height: 16px;
+  background: #e0ebd1;
 }
 .campaign-steal-empty p {
   color: #536154;
@@ -2402,11 +2485,18 @@
   margin-right: auto;
   font-size: 13px;
 }
+.campaign-steal-check .campaign-steal-actions {
+  padding-inline: 0;
+}
+.campaign-page .campaign-steal-actions .campaign-button.secondary {
+  background: var(--mist);
+  color: var(--ink);
+}
 .campaign-steal-handoff > :is(h3, p) {
   margin: 16px 20px;
 }
 @media (max-width: 740px) {
-  .campaign-steal-check-body {
+  .campaign-setup-body .campaign-steal-check-body {
     grid-template-columns: 1fr;
   }
 }

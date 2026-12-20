@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import type { Route } from 'next'
+import { Check } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { runStealSkill, stealClaudeUrl } from '@/features/client-design/skill'
 import { CampaignPreview } from './preview'
@@ -12,8 +13,15 @@ export function StealSteps({ stage }: { stage: number }) {
   return (
     <ol className="campaign-steal-steps" aria-label="Steal design progress">
       {['Pick an email', 'Check', 'Build', 'Approve'].map((label, index) => (
-        <li key={label} aria-current={stage === index + 1 ? 'step' : undefined}>
-          <span>{index + 1}</span> {label}
+        <li
+          key={label}
+          aria-current={stage === index + 1 ? 'step' : undefined}
+          data-completed={stage > index + 1}
+        >
+          <span className="campaign-steal-step-icon" aria-hidden="true">
+            {stage > index + 1 ? <Check size={12} /> : index + 1}
+          </span>
+          {label}
         </li>
       ))}
     </ol>
@@ -85,10 +93,19 @@ export function StealCheck({
               <span>Not built yet</span>
             </header>
             <div className="campaign-steal-empty">
-              <strong>Yet to be built</strong>
-              <p>
-                Claude uses this layout with your words, products and colors.
-              </p>
+              <div className="campaign-steal-empty-layout" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+              <div>
+                <strong>Yet to be built</strong>
+                <p>
+                  Claude uses this layout with your words, products and colors.
+                </p>
+              </div>
             </div>
           </section>
         </div>

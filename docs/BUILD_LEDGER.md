@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-009 · Codex · Review. Match the reference’s Steal progress and keep the Check actions in view.
+
 - CAMP-UX-008 · Codex · Review. Correct the design tracker status found during production Steal verification.
 
 - CAMP-UX-007 · Codex · Review. Restore the Steal check and build handoff and add deletion from the Campaigns list.
@@ -6944,6 +6946,11 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Artwork uploads use a job-scoped signed staging path and a rasterized public asset endpoint. Large URLs are compressed server-side. Catalog price and compare-at values are checked by section. Legal tag forms, actionable QA evidence, an owner-approved facts sheet and the brand social kit are available through the same connector.
 - Database changes are additive migrations numbered 20261218124500 through 20261218125800. No provider credentials, paid design generation, Klaviyo send, or production database changes are required to verify this branch.
 
+### 2026-12-20 — GROS-CLIENT-CLAUDE — GROS Gemini imagery
+
+- The MCP server sends its image provider rule at initialization, in get_job, and alongside current and pinned playbooks. GROS image tools take precedence over the installed skill’s provider choice. If GROS cannot generate, the default is verified catalog or approved GROS imagery. The skill and its review hashes remain valid.
+- Product generation requires a separate workspace opt-in, a claimed design and a synced photo of the exact selected product. Each product has one budgeted attempt per job, and a saved asset is reused on repeat calls. Claude must inspect the result before layout and submission.
+
 ### 2026-12-18 — GROS-CLIENT-CLAUDE — Workspace Gemini backgrounds
 
 - The owner requested Gemini backgrounds for HeavenTallow and will start the Cocokind retry. The app can read a server-only workspace opt-in alongside its deployment allowlist. Both require the existing Gemini credential.
@@ -7028,7 +7035,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Display an opening state until the tracker loads. Show the saved-design message once a design is ready for editing.
 - Chrome reproduced the premature saved message during a production Claude run. The 28 focused component tests cover the loading, building and saved states alongside the Steal handoff.
 
-### 2026-12-20 — GROS-CLIENT-CLAUDE — GROS Gemini imagery
+### 2026-12-20 — CAMP-UX-009 — Steal Check layout
 
-- The MCP server sends its image provider rule at initialization, in get_job, and alongside current and pinned playbooks. GROS image tools take precedence over the installed skill’s provider choice. If GROS cannot generate, the default is verified catalog or approved GROS imagery. The skill and its review hashes remain valid.
-- Product generation requires a separate workspace opt-in, a claimed design and a synced photo of the exact selected product. Each product has one budgeted attempt per job, and a saved asset is reused on repeat calls. Claude must inspect the result before layout and submission.
+- Show completed and active step indicators. Keep the Check progress and both build choices in view while the preview and campaign controls scroll.
+- Group the two preview columns and show a layout placeholder until the new design exists. Keep the scheduled option visually secondary, as in the reference.
+- The 24 focused component tests, TypeScript and lint on the touched TypeScript files passed.
