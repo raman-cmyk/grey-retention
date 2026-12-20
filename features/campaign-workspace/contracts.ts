@@ -52,6 +52,11 @@ export type CampaignCard = {
   referenceCampaign?: string
   referenceDesign?: string
   klaviyoCampaignId?: string
+  /**
+   * KLV-MIRROR: a campaign that lives only in Klaviyo and is not sent or
+   * scheduled (made there, or cancelled there).
+   */
+  klaviyoStatus?: 'draft' | 'cancelled'
   removal?: {
     kind: 'local' | 'reference' | 'build' | 'campaign' | 'provider'
     message?: string

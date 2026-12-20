@@ -167,6 +167,9 @@ it('keeps the reference, send settings and editable GROS conversation in the app
   ).toHaveValue('Make the email copy shorter.')
   fireEvent.click(screen.getByRole('button', { name: 'Send to GROS' }))
   expect(await screen.findByText('The headline can be shorter.')).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: 'Shorter copy' })
+  ).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }))
   expect(
     await screen.findByText('Your version has been updated.')

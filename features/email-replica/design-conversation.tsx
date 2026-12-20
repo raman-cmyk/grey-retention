@@ -228,21 +228,23 @@ export function DesignConversation({
           </p>
         ) : null}
       </div>
-      <div className="reference-chat-ideas">
-        {ideas.map(({ label, text }) => (
-          <button
-            key={label}
-            type="button"
-            disabled={working || busy}
-            onClick={() => {
-              setInstruction(text)
-              input.current?.focus()
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {messages.some(({ role }) => role === 'user') ? null : (
+        <div className="reference-chat-ideas">
+          {ideas.map(({ label, text }) => (
+            <button
+              key={label}
+              type="button"
+              disabled={working || busy}
+              onClick={() => {
+                setInstruction(text)
+                input.current?.focus()
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <form
         className="reference-chat-composer"
         onSubmit={(event) => void send(event)}

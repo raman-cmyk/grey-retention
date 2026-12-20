@@ -25,7 +25,7 @@ export function campaignStage(card: CampaignCard) {
   const index =
     card.state === 'sent'
       ? 4
-      : card.state === 'scheduled'
+      : card.state === 'scheduled' || card.klaviyoStatus
         ? 3
         : designed
           ? 2

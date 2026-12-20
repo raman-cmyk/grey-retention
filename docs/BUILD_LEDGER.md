@@ -7083,6 +7083,15 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - The GROS MCP searches the client's saved artwork for the exact product before checking clean catalog photos and cutouts. It requires saved image inspection, current source provenance and a clean product review. The paid product tool runs the same lookup before dispatch.
 - Single-image Gemini responses can use verified aggregate image tokens. Client artwork calls with unconfirmed billing settle at their reservation limit, preserve usable returned images, and record that cost was unconfirmed. The authenticated release probe uses one fictional product and a unique platform operation.
 
+### 2026-12-20 — KLV-MIRROR — Fresh Klaviyo campaigns on the calendar
+
+- Problem: Campaigns only showed Klaviyo campaigns from the weekly history read, and only sent or scheduled ones. A campaign the owner sent or drafted in Klaviyo yesterday could be missing for up to a week, and drafts and cancelled campaigns never showed.
+- New light mirror beside the weekly history (migration `20261220153000`): `klaviyo_campaigns` keeps every campaign message of any status (draft, scheduled, sending, sent, cancelled); `klaviyo_campaign_syncs` keeps the last pull times, a 90-second lease so two pulls never overlap, and the day's report-question count. Members read their own workspace; only the service role writes.
+- When it pulls: on demand when Campaigns opens (skipped if the last pull is under 2 minutes old) and on "Sync now" in the toolbar (20 seconds); every hour a light pull (5 to 8 GET requests); once a day a full pull plus one batched results report (last 30 days). GROS asks at most 24 report questions a day per workspace (Klaviyo allows 225, shared with the store's other apps). The heavy history read (a year of sends, orders, refunds, flows) stays weekly.
+- `readKlaviyoHistory` merges the mirror in, so the calendar, "Plan next 15 days" and the other history readers see yesterday's sends, newer results, sends that left the scheduled days and reschedules. Klaviyo-only drafts, sends in progress and cancelled sends show as their own cards ("Draft in Klaviyo", "Sending now", "Cancelled in Klaviyo") with "Open in Klaviyo". A GROS email is never shown twice.
+- Hourly runs go through `/api/internal/klaviyo/campaigns` and the new `klaviyo-campaigns.yml` workflow (opt-in with `SCHEDULED_JOBS_ENABLED`, same `CRON_SECRET`). All reads use the existing live Klaviyo source (`KLAVIYO_MODE=live` and a live connection), so fake workspaces pull nothing.
+- Verified: unit tests for the pull plan, pruning, results budget, lease, merge, cards, pill and workflow; TypeScript and lint; migration applied to a disposable Postgres 16 with stubbed Supabase roles (member reads, member writes refused). The local Supabase stack could not be started in this session (its images are blocked), so `test:db` did not run.
+
 ### 2026-12-20 — CAMP-UX-014 — Competitors Steal entry
 
 - Use the Campaigns Check route when an owner chooses a live design in Competitors, including the full-email viewer. The same campaign setup owns the brief, build options, Claude handoff, and GROS review.

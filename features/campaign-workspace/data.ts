@@ -27,6 +27,17 @@ import { referenceCampaignSchema } from '@/features/email-replica/campaign-contr
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import { monthValue, type CampaignCard } from './contracts'
 import { removalDb } from './removal-store'
+import {
+  readMirrorCampaigns,
+  readMirrorSync
+} from '@/features/klaviyo-mirror/read'
+import { klaviyoOnlyCards } from '@/features/klaviyo-mirror/cards'
+
+/** KLV-MIRROR: when Klaviyo campaigns were last pulled (the toolbar pill). */
+export type KlaviyoSyncView = {
+  pulledAt: string | null
+  state: 'ready' | 'paused' | 'failed' | null
+}
 
 export async function campaignPageData(
   context: ClientRequestContext,
@@ -47,6 +58,7 @@ export async function campaignPageData(
       ...base,
       cards: [] as CampaignCard[],
       holidays: null,
+      klaviyoSync: null as KlaviyoSyncView | null,
       references: [],
       error: 'Sign in to read your saved campaigns.'
     }
@@ -64,7 +76,9 @@ export async function campaignPageData(
     setups,
     submittedSms,
     hidden,
-    removals
+    removals,
+    mirrorOpen,
+    mirrorSync
   ] = await Promise.all([
     db
       .from('email_builds')
@@ -143,8 +157,17 @@ export async function campaignPageData(
     removalDb(db)
       .from('campaign_list_removals')
       .select('card_id,state,provider_campaign_id,error,cancelled_schedule')
-      .eq('tenant_id', t)
+      .eq('tenant_id', t),
+    // KLV-MIRROR: Klaviyo's own drafts, sends in progress and cancelled
+    // ones (sent and scheduled come with the history).
+    readMirrorCampaigns(db, t, ['draft', 'sending', 'cancelled']),
+    readMirrorSync(db, t)
   ])
+  const syncedAt =
+    [history?.readAt, mirrorSync?.pulled_at]
+      .filter((v): v is string => !!v)
+      .sort()
+      .at(-1) ?? null
   const ids = (builds.data ?? []).map((b) => b.id)
   const cids = (campaigns.data ?? []).map((c) => c.id)
   const hiddenCaptures = new Set(
@@ -544,7 +567,7 @@ export async function campaignPageData(
         openRate: email.openRate,
         clickRate: email.clickRate,
         recipients: email.recipients,
-        readAt: history.readAt
+        readAt: syncedAt
       }
       if (existing) {
         existing.state = 'sent'
@@ -622,6 +645,16 @@ export async function campaignPageData(
       })
     }
   }
+  cards.push(
+    ...klaviyoOnlyCards(mirrorOpen, {
+      month,
+      timezone: context.timezone,
+      today,
+      known: new Set(
+        cards.flatMap((c) => (c.klaviyoCampaignId ? [c.klaviyoCampaignId] : []))
+      )
+    })
+  )
   let referencesUnavailable = false
   const allowedReferences = await observerAllowed(refs?.data ?? []).catch(
     () => {
@@ -677,6 +710,10 @@ export async function campaignPageData(
       return true
     }),
     holidays,
+    klaviyoSync: {
+      pulledAt: mirrorSync?.pulled_at ?? null,
+      state: mirrorSync?.state ?? null
+    } as KlaviyoSyncView | null,
     references: allowedReferences.map((r) => ({
       id: r.id,
       subject: r.subject,

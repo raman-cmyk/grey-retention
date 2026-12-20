@@ -471,6 +471,19 @@ describe('CI workflows', () => {
     expect(text.match(/secrets\.CRON_SECRET/g)).toHaveLength(1)
   })
 
+  it('keeps the Klaviyo campaigns workflow opt-in, HTTPS-only, hourly and one request a run (KLV-MIRROR)', () => {
+    const text = read('klaviyo-campaigns.yml')
+    expect(text).toContain("if: vars.SCHEDULED_JOBS_ENABLED == 'true'")
+    expect(text).toContain("--proto '=https'")
+    expect(text).toMatch(/\npermissions: \{\}\n/)
+    const crons = [...text.matchAll(/- cron: '([^']+)'/g)].map((m) => m[1]!)
+    expect(crons).toEqual(['14 * * * *'])
+    expect(text).not.toContain('actions/checkout')
+    expect(text).not.toContain('pnpm install')
+    expect(text).toContain("call '/api/internal/klaviyo/campaigns' run.json ")
+    expect(text.match(/secrets\.CRON_SECRET/g)).toHaveLength(1)
+  })
+
   it('keeps the inbox tagging workflow opt-in, HTTPS-only and one request a run', () => {
     const text = read('inbox-tagging.yml')
     expect(text).toContain("if: vars.SCHEDULED_JOBS_ENABLED == 'true'")
@@ -491,6 +504,7 @@ describe('CI workflows', () => {
       ['inbox-tagging.yml', 6],
       ['inbox-screenshots.yml', 30],
       ['klaviyo-results.yml', 10],
+      ['klaviyo-campaigns.yml', 6],
       ['studio-renders.yml', 18],
       ['design-copies.yml', 30]
     ] as const
