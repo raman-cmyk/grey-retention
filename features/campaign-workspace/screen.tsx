@@ -806,17 +806,19 @@ export function CampaignScreen({
             appearance="campaigns"
             onSwap={
               data.owner
-                ? (edits) => {
+                ? (edits, reference) => {
                     setReferenceCampaign(null)
                     setSeed({
+                      ...(reference ? { mode: 'steal', reference } : {}),
                       title: edits.subject,
                       brief: edits.preview || edits.subject,
                       time: edits.time,
                       audience: edits.audience
                     })
-                    setDirect(false)
+                    setDirect(!!reference)
                     open('single', edits.date || data.today, undefined, {
-                      gallery: true
+                      gallery: reference ? undefined : true,
+                      reference
                     })
                   }
                 : undefined
@@ -887,6 +889,9 @@ export function CampaignScreen({
                 />
               ) : null}
               {pickReference ? <StealSteps stage={1} /> : null}
+              {opening.mode === 'single' && !direct && !pickReference ? (
+                <StealSteps stage={1} journey="send" />
+              ) : null}
               {data.owner &&
               chat?.kind === 'unread' &&
               opening.mode === 'single' &&
@@ -1121,6 +1126,16 @@ export function CampaignScreen({
                   <h2 id="campaign-preview-title" className="type-heading">
                     {selected.title}
                   </h2>
+                  {selected.state === 'sent' ||
+                  selected.state === 'scheduled' ? (
+                    <span className="campaign-preview-state">
+                      {selected.state === 'sent'
+                        ? 'Sent'
+                        : selected.klaviyoCampaignId
+                          ? 'In Klaviyo'
+                          : 'Scheduled'}
+                    </span>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -1144,6 +1159,16 @@ export function CampaignScreen({
                   <p>Your version</p>
                 </div>
                 <div className="campaign-panel-details">
+                  {selected.state === 'sent' ? (
+                    <SentCampaignDetails card={selected} />
+                  ) : null}
+                  {selected.state === 'scheduled' ? (
+                    <h3>
+                      {selected.klaviyoCampaignId
+                        ? 'Scheduled in Klaviyo'
+                        : 'Scheduled'}
+                    </h3>
+                  ) : null}
                   <dl className="campaign-panel-fields">
                     {selected.subject ? (
                       <div>
@@ -1177,9 +1202,6 @@ export function CampaignScreen({
                       <dd>{formatLabel[selected.channel]}</dd>
                     </div>
                   </dl>
-                  {selected.state === 'sent' ? (
-                    <SentCampaignDetails card={selected} />
-                  ) : null}
                   {data.owner &&
                   selected.state !== 'sent' &&
                   selected.href.startsWith('/plan/email/') ? (

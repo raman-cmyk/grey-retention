@@ -307,14 +307,20 @@ export function CampaignSetupPanel({
           options.timezone
         ).length > 1
     )
-  const stealJob =
-    input.mode === 'steal'
-      ? result?.jobs.find(({ kind }) => kind === 'reference')
-      : null
+  const referenceCheck =
+    input.mode === 'steal' ||
+    (input.mode === 'single' &&
+      input.channel === 'email_design' &&
+      !!input.reference)
+  const journey = input.mode === 'steal' ? 'steal' : 'send'
+  const stealJob = referenceCheck
+    ? result?.jobs.find(({ kind }) => kind === 'reference')
+    : null
   if (stealJob)
     return (
       <StealHandoff
         id={stealJob.id}
+        journey={journey}
         immediate={immediate}
         track={onStealQueued ? () => onStealQueued(stealJob.id) : undefined}
       />
@@ -415,8 +421,9 @@ export function CampaignSetupPanel({
             </button>
           </div>
         </>
-      ) : options && input.mode === 'steal' ? (
+      ) : options && referenceCheck ? (
         <StealCheck
+          journey={journey}
           input={input}
           products={products}
           options={options}

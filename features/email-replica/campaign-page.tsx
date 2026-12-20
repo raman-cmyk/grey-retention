@@ -8,6 +8,7 @@ export function ReferenceCampaignPage({ id }: { id: string }) {
     <AppPage current="plan" title="Campaign design">
       <ReferenceCampaignModal
         campaignId={id}
+        appearance="campaigns"
         onClose={() => router.push('/plan')}
       />
     </AppPage>

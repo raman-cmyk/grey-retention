@@ -1631,6 +1631,15 @@
   font-size: 15px;
   color: var(--stone);
 }
+.campaign-preview-state {
+  display: inline-flex;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--mist);
+  color: var(--forest);
+  font-size: 13px;
+}
 .campaign-panel-fields {
   display: grid;
   gap: 14px;
@@ -2431,6 +2440,24 @@
   align-content: start;
   min-width: 0;
   gap: 10px;
+}
+.campaign-steal-edit-chat {
+  min-width: 0;
+  border-radius: 18px;
+  background: var(--mist);
+  padding: 14px;
+}
+.campaign-steal-edit-chat > h3 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+.campaign-steal-edit-chat .campaign-conversation {
+  background: transparent;
+}
+.campaign-steal-edit-chat .campaign-conversation-opening {
+  padding: 0;
 }
 .campaign-steal-check-options > label,
 .campaign-steal-date {

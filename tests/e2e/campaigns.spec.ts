@@ -299,3 +299,148 @@ test('Campaigns keeps calendar context through reload, month planning and brand 
   ).toBeVisible()
   await expect(page.getByText('No upcoming scheduled campaigns.')).toBeVisible()
 })
+
+test('designed email review keeps the GROS conversation and edits in the Campaigns modal', async ({
+  page
+}, info) => {
+  const owner = await newOwner(page, {
+    prefix: 'design-review',
+    name: 'Design review fixture'
+  })
+  const tenant = (await owner.from('tenants').select('id').single()).data!
+  const actor = (await owner.auth.getUser()).data.user!
+  const service = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {
+      auth: { persistSession: false }
+    }
+  )
+  const id = randomUUID()
+  const reference = randomUUID()
+  const edits = {
+    subject: 'A gift they can choose',
+    preview: 'Send a gift card right away.',
+    date: '2027-01-21',
+    time: '10:00',
+    audience: 'Engaged90',
+    links: []
+  }
+  const email = (headline: string) =>
+    `<main style="margin:auto;padding:56px 32px;text-align:center;min-height:840px;background:#f8f0df;color:#291c12;font:24px Georgia"><small>FIXTURE STUDIO</small><h1>${headline}</h1><p>For a gift that always fits.</p></main>`
+  expect(
+    (
+      await service.from('reference_campaigns').insert({
+        id,
+        tenant_id: tenant.id,
+        actor_id: actor.id,
+        request_key: randomUUID(),
+        reference_id: reference,
+        timezone: 'UTC',
+        state: 'ready',
+        edits,
+        draft: {
+          subject: edits.subject,
+          preview: edits.preview,
+          html: email('A gift they can choose'),
+          links: []
+        }
+      })
+    ).error
+  ).toBeNull()
+  let campaign = {
+    id,
+    revision: 1,
+    state: 'ready',
+    journey: 'send',
+    title: 'Digital gift cards',
+    ready: true,
+    progress: 'Your email is ready',
+    error: null,
+    edits,
+    timezone: 'UTC',
+    sectionLocations: [{ position: 0, label: 'Headline' }],
+    reference: {
+      id: reference,
+      title: 'Gift card reference',
+      brand: 'Fixture reference',
+      date: '2026-12-20',
+      html: email('Still need a gift?'),
+      image: null
+    },
+    image: null,
+    phone: null,
+    html: email('A gift they can choose'),
+    hasDesignEdits: false,
+    audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }],
+    schedulingEnabled: false
+  }
+  const operations: string[] = []
+  await page.route('**/api/v1/reference-campaigns', async (route) => {
+    const { op, input } = route.request().postDataJSON()
+    operations.push(op)
+    if (op === 'revise-draft')
+      return route.fulfill({
+        json: {
+          draftRevision: {
+            reply: 'I can make the subject shorter.',
+            changes: [
+              { target: 'subject', position: null, text: 'Send a gift today' }
+            ],
+            next: null
+          }
+        }
+      })
+    if (op === 'save')
+      campaign = { ...campaign, edits: input.edits, revision: 2 }
+    return route.fulfill({ json: { campaign } })
+  })
+  await page.goto('/plan?month=2027-01&view=list')
+  await page
+    .getByRole('button', { name: /Designed email A gift they can choose/ })
+    .click()
+  const dialog = page.getByRole('dialog', { name: 'Digital gift cards' })
+  const chat = dialog.getByRole('region', { name: 'Talk to GROS' })
+  await expect(
+    dialog.getByRole('list', { name: 'Send an email progress' })
+  ).toBeVisible()
+  await expect(
+    dialog.getByRole('region', { name: 'Selected design' })
+  ).toBeVisible()
+  await expect(
+    dialog.getByRole('region', { name: 'Your brand design' })
+  ).toBeVisible()
+  await expect(dialog.getByRole('combobox', { name: 'Audience' })).toHaveValue(
+    'Engaged90'
+  )
+  await expect(
+    chat.getByRole('textbox', { name: 'Tell GROS what to change' })
+  ).toBeVisible()
+  if (!info.project.name.startsWith('mobile')) {
+    await expect(
+      chat.getByRole('textbox', { name: 'Tell GROS what to change' })
+    ).toBeInViewport({ ratio: 1 })
+  }
+  await expect(
+    dialog.getByRole('button', { name: 'Approve and schedule' })
+  ).toBeDisabled()
+  await dialog.screenshot({ path: info.outputPath('campaign-approval.png') })
+  await chat.getByRole('button', { name: 'Shorter copy' }).click()
+  await chat.getByRole('button', { name: 'Send to GROS' }).click()
+  await chat.getByRole('button', { name: 'Apply changes' }).click()
+  await expect(
+    dialog.getByText('Send a gift today', { exact: true })
+  ).toBeVisible()
+  await expect(chat.getByText('Your version has been updated.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Add a section' }).click()
+  const section = page.getByRole('dialog', { name: 'Add a section' })
+  await expect(
+    section.getByRole('group', { name: 'Reviews designs' })
+  ).toBeVisible()
+  await section.getByRole('button', { name: 'Close section editor' }).click()
+  await expect(dialog).toBeVisible()
+  expect(operations.filter((op) => op !== 'read')).toEqual([
+    'revise-draft',
+    'save'
+  ])
+})
