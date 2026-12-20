@@ -600,11 +600,13 @@ export function ReferenceCampaignModal({
           <div>
             <h2 id="reference-campaign-title">
               {campaignArtboard
-                ? state === 'scheduled'
-                  ? edits.subject || 'In Klaviyo'
-                  : data?.clientClaudeJobId && !data.ready
-                    ? 'Building your email'
-                    : 'Your stolen email'
+                ? !data
+                  ? 'Opening your email'
+                  : state === 'scheduled'
+                    ? edits.subject || 'In Klaviyo'
+                    : data.clientClaudeJobId && !data.ready
+                      ? 'Building your email'
+                      : 'Your stolen email'
                 : state === 'scheduled'
                   ? 'Your campaign is scheduled'
                   : 'Make this design yours'}
@@ -1183,9 +1185,11 @@ export function ReferenceCampaignModal({
                 ))}
               </ul>
             ) : null}
-            <p className="reference-save-note">
-              Your design is saved. Save draft to keep your campaign edits.
-            </p>
+            {ready ? (
+              <p className="reference-save-note">
+                Your design is saved. Save draft to keep your campaign edits.
+              </p>
+            ) : null}
           </section>
         </div>
       </div>
