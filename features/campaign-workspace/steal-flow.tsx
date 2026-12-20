@@ -76,6 +76,7 @@ export function StealCheck({
   const selected = products.filter(({ id }) => input.productIds.includes(id))
   const title = reference?.subject ?? 'Selected email'
   const canBuild =
+    !!reference &&
     input.productIds.length > 0 &&
     !!input.audience &&
     (!occurrence || !!input.occurrence)
@@ -97,12 +98,18 @@ export function StealCheck({
                 </button>
               ) : null}
             </header>
-            <CampaignPreview
-              title={title}
-              channel="email_design"
-              html={reference?.html ?? null}
-              text={null}
-            />
+            {reference ? (
+              <CampaignPreview
+                title={title}
+                channel="email_design"
+                html={reference.html ?? null}
+                text={null}
+              />
+            ) : (
+              <p role="alert">
+                This email is unavailable. Choose another design.
+              </p>
+            )}
           </section>
           <section aria-label="Your email">
             <header>

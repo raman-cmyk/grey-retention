@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-014 · Codex · Review. Route Competitors references through the shared Campaigns Steal workflow.
+
 - CAMP-UX-013 · Codex · In progress. Verify the Campaigns release in Chrome and close gaps against the supplied HTML.
 
 - CAMP-UX-012 · Codex · Review. Align Campaigns with the supplied HTML export and support in-place design revisions with GROS.
@@ -7080,3 +7082,10 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - The GROS MCP searches the client's saved artwork for the exact product before checking clean catalog photos and cutouts. It requires saved image inspection, current source provenance and a clean product review. The paid product tool runs the same lookup before dispatch.
 - Single-image Gemini responses can use verified aggregate image tokens. Client artwork calls with unconfirmed billing settle at their reservation limit, preserve usable returned images, and record that cost was unconfirmed. The authenticated release probe uses one fictional product and a unique platform operation.
+
+### 2026-12-20 — CAMP-UX-014 — Competitors Steal entry
+
+- Use the Campaigns Check route when an owner chooses a live design in Competitors, including the full-email viewer. The same campaign setup owns the brief, build options, Claude handoff, and GROS review.
+- Read the exact reference alongside the recent shelf and recheck eligibility when loading a saved setup. Prevent build and autosave when the chosen reference is unavailable.
+- The /competitors address opens the Competitors page. The sample workspace’s planned-email demo still uses its fixture flow.
+- Desktop and mobile Chromium verified that the tenth-newest reference opens Check, clicking the gallery action does not start a job, the handoff carries the returned Claude job ID, and a hidden reference cannot build.

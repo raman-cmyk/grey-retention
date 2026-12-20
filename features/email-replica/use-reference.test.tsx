@@ -6,7 +6,7 @@ import {
   waitFor
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import type { ReferenceCampaignView } from './campaign-actions'
 const m = vi.hoisted(() => ({ fetch: vi.fn() }))
 vi.mock('@/components/gros/navigation-link', () => ({
@@ -105,10 +105,35 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
-function open() {
-  render(<UseReferenceDesign id={id} href="/inspiration/use" />)
-  fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
+function TestReferenceEditor() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open reference editor
+      </button>
+      {open ? (
+        <ReferenceCampaignModal
+          referenceId={id}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
+  )
 }
+
+function open() {
+  render(<TestReferenceEditor />)
+  fireEvent.click(screen.getByRole('button', { name: 'Open reference editor' }))
+}
+
+it('links to Campaigns Check without starting a design from the gallery', () => {
+  render(<UseReferenceDesign id={id} />)
+  const link = screen.getByRole('link', { name: 'Use this design' })
+  expect(link).toHaveAttribute('href', `/plan?mode=single&reference=${id}`)
+  fireEvent.click(link, { ctrlKey: true })
+  expect(m.fetch).not.toHaveBeenCalled()
+})
 
 it('keeps the reference, send settings and editable GROS conversation in the approval modal', async () => {
   saved = {
@@ -189,10 +214,8 @@ describe('dedicated reference campaign modal', () => {
       { position: 0, text: 'Feel at home in your routine' }
     ])
   })
-  it('opens over Competitors, starts the exact selected design and never navigates to chat', async () => {
-    render(<UseReferenceDesign id={id} href="/inspiration/use" />)
-    expect(m.fetch).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
+  it('starts the exact selected design when opened explicitly', async () => {
+    open()
     expect(
       await screen.findByRole('dialog', { name: 'Make this design yours' })
     ).toBeVisible()
@@ -202,12 +225,6 @@ describe('dedicated reference campaign modal', () => {
       input: { reference: id, request: expect.any(String) }
     })
     expect(screen.getByAltText('Full selected reference design')).toBeVisible()
-    expect(screen.queryByText(/Ask GROS/)).toBeNull()
-  })
-  it('keeps normal modified-click behavior without starting billable work', () => {
-    render(<UseReferenceDesign id={id} href="/inspiration/use" />)
-    fireEvent.click(screen.getByRole('link'), { ctrlKey: true })
-    expect(m.fetch).not.toHaveBeenCalled()
   })
   it('shows real capture/render progress while keeping the selected email visible', async () => {
     saved = {
@@ -306,7 +323,9 @@ describe('dedicated reference campaign modal', () => {
       screen.getByRole('button', { name: 'Close campaign designer' })
     )
     expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open reference editor' })
+    )
     await waitFor(() =>
       expect(screen.getByLabelText('Subject line')).toHaveValue(
         'Keep this edit'

@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 20 Dec 2026 (CAMP-UX-014, in review). Use the same Steal brief, Claude handoff, and GROS draft review when starting from Competitors.
+
 - 20 Dec 2026 (CAMP-UX-013, in progress). Deploy the Campaigns approval update and verify live Campaigns modals and multi-round GROS edits on an unsent Steal draft.
 
 - 20 Dec 2026 (CAMP-UX-012, in review). Use the supplied Campaigns HTML for the page states and modal layout. The owner prioritized the two previews, compact send settings and visible GROS conversation on the design approval screen.
