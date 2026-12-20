@@ -1,5 +1,6 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-006 · Codex · Review. Remove the separate Your setups section from Campaigns.
 - GROS-CHAT-012 · Codex · Review. Repair the existing GROS conversation and Campaigns planner handoffs.
 - CAMP-UX-005 · Codex · Review. Refine Campaigns navigation, month planning, brand following, scheduled review and delivery recovery after the owner reported workflow issues.
 - CAMP-UX-004 · Codex · Review. Update Campaigns on `/plan` for the owner’s 34-artboard design and verify the calendar, pipeline and entry points.
@@ -7000,3 +7001,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Global decision. At turn admission a bounded, marked context suffix travels through the existing question RPC. The chat read model removes it from the visible transcript, and the worker passes it separately to the agent. Existing unmarked conversations remain readable. No migration is required.
 - The followed-brand browser check verifies all eleven visible sample emails and opens the brand collection to locate the imported email.
 - Calendar and List switch immediately using the browser URL and the already loaded month. Privacy browser tests use a fresh workspace for each device and retain the normal assistant rate limit.
+
+### 2026-12-20 — CAMP-UX-006 — Remove Your setups
+
+- Removed the separate Campaigns setup list, its fetch, and its refresh on close. Campaign rows with a saved setup still open it. Setup storage and routes are untouched.
+- Verification: 261 Campaigns tests passed, including opening a saved setup from the list. Lint passed for the changed TypeScript files.

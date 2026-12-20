@@ -464,7 +464,7 @@ export async function campaignPageData(
         })
       }
     } catch {
-      /* An older unsupported setup remains available from Your setups. */
+      /* Older unsupported setups cannot produce campaign rows. */
     }
   }
   const plannedChats = new Set<string>()

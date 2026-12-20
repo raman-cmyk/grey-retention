@@ -471,3 +471,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 2026-12-16 owner directed continuation through the full staged pipeline using the Gemini setup already in GROS, and an actual skincare steal test returning its saved Figma result in GROS. Do not stop at a local measurement checkpoint or request a duplicate provider key. Existing spend limits and uncertain past reservations stay intact.
 
 - 2026-12-17 continuation: the worker/container and native/export quality adapters are connected and locally checked. The actual fixture has eighteen prepared regions and three saved mapping sections; full native/review/export acceptance is unverified. A proposed five-dollar total ceiling for this one test is awaiting the owner's answer. Existing limits and unknown holds remain unchanged; preparing scoped approval does not approve spending.
+
+- 2026-12-20 owner requested removal of the separate Your setups section from Campaigns (CAMP-UX-006).

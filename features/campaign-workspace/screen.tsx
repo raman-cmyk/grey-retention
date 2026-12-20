@@ -1,7 +1,7 @@
 'use client'
 import { CampaignModeControl, BuildDeliveryControl } from './delivery-controls'
 import { CampaignOpportunitiesPanel } from './opportunities-panel'
-import { CampaignSetupPanel, SavedCampaignSetups } from './setup-panel'
+import { CampaignSetupPanel } from './setup-panel'
 import { audienceContext } from '@/features/audiences/campaign-intent'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { CampaignReplyContext } from './reply-context'
@@ -162,7 +162,6 @@ export function CampaignScreen({
       (initial?.reference && !initial.chat && !initial.gallery))
   )
   const [direct, setDirect] = useState(initiallyDirect)
-  const [setupKey, setSetupKey] = useState(0)
   const [seed, setSeed] = useState<Partial<SetupInput>>()
   const [newChoices, setNewChoices] = useState(false)
   const [sequenceQuery, setSequenceQuery] = useState('')
@@ -310,7 +309,6 @@ export function CampaignScreen({
     )
   }
   function close() {
-    if (direct) setSetupKey((k) => k + 1)
     setDirect(false)
     setSeed(undefined)
     setChosenDesign(null)
@@ -694,9 +692,6 @@ export function CampaignScreen({
             <p role="alert" className="campaign-error">
               {data.error}
             </p>
-          ) : null}
-          {data.owner ? (
-            <SavedCampaignSetups key={setupKey} onResume={resumeCampaign} />
           ) : null}
           <div>
             <Link href="/plan/strategy" className="campaign-text-button">
