@@ -7106,3 +7106,8 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 - Read the exact reference alongside the recent shelf and recheck eligibility when loading a saved setup. Prevent build and autosave when the chosen reference is unavailable.
 - The /competitors address opens the Competitors page. The sample workspace’s planned-email demo still uses its fixture flow.
 - Desktop and mobile Chromium verified that the tenth-newest reference opens Check, clicking the gallery action does not start a job, the handoff carries the returned Claude job ID, and a hidden reference cannot build.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — Retry reuse after image inspection
+
+- Carry a product's rejected registered image IDs through subsequent artwork lookups. GROS excludes those images and their registered sources before considering the next saved or catalog option.
+- The paid artwork tool accepts the same IDs. A prior Gemini result that has already failed inspection does not trigger another dispatch. Keep the authorized last-resort rule for essential images.
