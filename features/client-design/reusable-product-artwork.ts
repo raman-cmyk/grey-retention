@@ -107,13 +107,14 @@ export async function reuseProductArtwork(
     const query = designDb(db)
       .from('client_design_assets')
       .select(
-        'id,job_id,path,role,source_photo_id,client_design_jobs!inner(tenant_id)'
+        'id,job_id,path,role,source_photo_id,client_design_jobs!inner(tenant_id,created_at)'
       )
       .eq('product_id', product.product_id)
       .eq('client_design_jobs.tenant_id', actor.tenant_id)
       .neq('role', 'design')
     if (input.prior_asset_id) query.eq('id', input.prior_asset_id)
     const assets = await query
+      .order('client_design_jobs(created_at)', { ascending: false })
       .order('job_id', { ascending: false })
       .order('id', { ascending: false })
       .range(offset, offset + batchSize - 1)

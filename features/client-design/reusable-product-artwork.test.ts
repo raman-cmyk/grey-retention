@@ -71,6 +71,7 @@ function database(submission = earlier) {
     client_design_submissions: [submission]
   }
   const tenant = vi.fn()
+  const orderAssets = vi.fn()
   const download = vi.fn(async () => ({
     data: new Blob(['image']),
     error: null
@@ -85,7 +86,10 @@ function database(submission = earlier) {
         },
         neq: () => query,
         in: () => query,
-        order: () => query,
+        order: (...args: unknown[]) => {
+          if (table === 'client_design_assets') orderAssets(...args)
+          return query
+        },
         limit: () => Promise.resolve({ data: results[table], error: null }),
         range: () => Promise.resolve({ data: results[table], error: null })
       }
@@ -93,7 +97,7 @@ function database(submission = earlier) {
     },
     storage: { from: () => ({ download }) }
   } as unknown as ClientDesignDb
-  return { db, tenant, download }
+  return { db, tenant, orderAssets, download }
 }
 
 describe('product artwork reuse', () => {
@@ -120,8 +124,8 @@ describe('product artwork reuse', () => {
     ).toEqual([])
   })
 
-  it('takes artwork from a verified workspace draft before a clean catalog photo', async () => {
-    const { db, tenant, download } = database()
+  it('checks the newest verified workspace draft before a clean catalog photo', async () => {
+    const { db, tenant, orderAssets, download } = database()
     vi.mocked(saveClientAsset).mockResolvedValueOnce({
       asset_id: assetId,
       url: origin
@@ -135,6 +139,11 @@ describe('product artwork reuse', () => {
       source_photo_id: sourceId
     })
     expect(tenant).toHaveBeenCalledWith(tenantId)
+    expect(orderAssets).toHaveBeenNthCalledWith(
+      1,
+      'client_design_jobs(created_at)',
+      { ascending: false }
+    )
     expect(download).toHaveBeenCalledWith(`${tenantId}/${priorId}/${assetId}`)
   })
 
