@@ -75,3 +75,12 @@ Owner request of 4 December 2026: clicking Inspiration opens the competitor page
 - **Senders**: every sender domain the inbox has seen ("mailed-by"), its emails, those waiting for a brand (Assign), and the brands its emails went to.
 
 Every one of these is a platform admin's only: the page checks the admin session, and each database command checks again (`42501` otherwise). Members cannot read best picks directly; stores get them from the server.
+
+## Manual collector inbox (INB-MANUAL)
+
+Owner request, 21 December 2026: the team now signs up to brands by hand with one shared address (`Manual signup` tab of the Observer Sheet), not with Observer's `+greyobserver-` aliases. Those emails must reach GROS the same way.
+
+- GROS can read a **second Gmail inbox**. Set `INBOX_MANUAL_IMAP_USER` (the plain Gmail address) and `INBOX_MANUAL_IMAP_APP_PASSWORD` (a 16-letter Google app password of that account) in Vercel. Both or neither; a malformed value shows its reason on Admin → Inbox and stops the sweep, as for the main inbox.
+- A row in **Email review** whose Audit alias is exactly that address is admitted like an aliased row and read from that inbox (All Mail, Spam, Trash; read-only, never marked read). Every other rule is unchanged: Brand ratings decide, identified confirmations are excluded, the recipient, sender and Message-ID of the original are checked before import.
+- The manual inbox is contacted only when at least one selected row belongs to it.
+- Rows for manual signups are written by the Sheet's sync script (Apps Script in the manual inbox's account): it lists new emails in **Manual inbox**, and for brands with a Brand fit it keeps one **Brand ratings** row (`manual-` Brand ID; Exemplary emails → Exemplary, Decent emails → Good, Should outreach → Needs improvement) and one **Email review** row per email (`manual-` Email ID, Audit alias = the manual inbox, schema `observer-email-review-v1`). GROS still writes nothing to these tabs.

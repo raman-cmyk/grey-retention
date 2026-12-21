@@ -67,12 +67,39 @@ export function inboxConfig(env: Env = process.env): InboxConfig {
       reason: 'INBOX_IMAP_APP_PASSWORD must be a 16-letter Google app password.'
     }
   if (observerEnabled(env)) {
+    // INB-MANUAL: an optional second collector inbox (the manual signups
+    // inbox). Both values or neither; a malformed one is an error in words.
+    const manualUser = (env.INBOX_MANUAL_IMAP_USER ?? '').trim().toLowerCase()
+    const manualPassword = (env.INBOX_MANUAL_IMAP_APP_PASSWORD ?? '').replace(
+      /\s+/g,
+      ''
+    )
+    if (manualUser || manualPassword) {
+      if (!/^[^@\s+]+@(gmail|googlemail)\.com$/.test(manualUser))
+        return {
+          ready: false,
+          kind: 'gmail_imap',
+          reason:
+            'INBOX_MANUAL_IMAP_USER must be the Gmail address of the manual inbox.'
+        }
+      if (!/^[a-z]{16}$/i.test(manualPassword))
+        return {
+          ready: false,
+          kind: 'gmail_imap',
+          reason:
+            'INBOX_MANUAL_IMAP_APP_PASSWORD must be a 16-letter Google app password.'
+        }
+    }
     try {
       return {
         ready: true,
         transport: observerGmailTransport(
           { user, password },
-          observerSelection(env)
+          observerSelection(env),
+          undefined,
+          manualUser
+            ? { user: manualUser, password: manualPassword }
+            : undefined
         )
       }
     } catch {
