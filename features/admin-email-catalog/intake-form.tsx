@@ -1,8 +1,14 @@
 'use client'
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode
+} from 'react'
 import { useRouter } from 'next/navigation'
-import { Button } from '@/components/gros/button'
+import { Button, buttonClasses } from '@/components/gros/button'
 import {
   acceptedCatalogFiles,
   catalogAdminEndpoint,
@@ -33,8 +39,16 @@ export function CatalogRefresh({ active }: { active: boolean }) {
   return null
 }
 
-export function CatalogIntake({ figmaReady }: { figmaReady: boolean }) {
+export function CatalogIntake({
+  figmaReady,
+  toolbar
+}: {
+  figmaReady: boolean
+  /** The search row, drawn beside the Add emails button. */
+  toolbar: ReactNode
+}) {
   const router = useRouter()
+  const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<File[]>([])
   const [figmaUrl, setFigmaUrl] = useState('')
@@ -109,81 +123,116 @@ export function CatalogIntake({ figmaReady }: { figmaReady: boolean }) {
     }
   }
 
+  const chosen =
+    files.length === 0
+      ? 'No files chosen'
+      : files.length === 1
+        ? files[0].name
+        : `${files.length} files`
+
   return (
-    <div className="space-y-4">
-      <div className="grid gap-6 lg:grid-cols-2">
-        <form onSubmit={upload} className="space-y-2">
-          <label htmlFor="catalog-files" className="text-sm font-semibold">
-            Email files
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={input}
-              id="catalog-files"
-              type="file"
-              multiple
-              accept={acceptedCatalogFiles}
-              className="min-w-0 flex-1 text-sm"
-              disabled={operation !== null}
-              onChange={(event) =>
-                setFiles(Array.from(event.currentTarget.files ?? []))
-              }
-            />
-            <Button
-              type="submit"
-              disabled={!files.length || !!operation}
-              label="Upload and label"
-            />
-          </div>
-          <p className="text-sm text-[var(--stone)]">
-            EML, HTML, TXT, PNG, JPG, WebP or PDF. Up to 4 MB per file.
-          </p>
-        </form>
-        <form onSubmit={importFigma} className="space-y-2">
-          <label htmlFor="catalog-figma" className="text-sm font-semibold">
-            Figma file or frame
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="catalog-figma"
-              type="url"
-              placeholder="https://www.figma.com/design/…"
-              className="min-h-11 min-w-0 flex-1 rounded-md border border-[var(--line)] bg-[var(--white)] px-3 text-sm"
-              value={figmaUrl}
-              onChange={(event) => setFigmaUrl(event.currentTarget.value)}
-              disabled={!figmaReady || operation !== null}
-            />
-            <Button
-              type="submit"
-              kind="outline"
-              disabled={!figmaReady || !figmaUrl.trim() || !!operation}
-              label="Import"
-            />
-          </div>
-          <p className="text-sm text-[var(--stone)]">
-            {figmaReady
-              ? 'Use a file link for a batch or a frame link for one design.'
-              : 'Figma file access is pending configuration.'}
-          </p>
-        </form>
+    <div className="flex flex-col gap-[var(--space-5)]">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">{toolbar}</div>
+        <Button
+          kind={open ? 'outline' : 'main'}
+          size="row"
+          label={open ? 'Close' : 'Add emails'}
+          aria-expanded={open}
+          aria-controls="catalog-intake"
+          onClick={() => setOpen((value) => !value)}
+        />
       </div>
-      <p
-        role="status"
-        aria-live="polite"
-        className="text-sm text-[var(--stone)]"
+      <div
+        id="catalog-intake"
+        hidden={!open}
+        className="rounded-[var(--radius-lg)] bg-[var(--white)] p-[var(--space-7)]"
       >
-        {progress}
-      </p>
-      {!!failed.length && (
-        <ul role="alert" className="list-inside list-disc space-y-1 text-sm">
-          {failed.slice(0, 12).map((failure, index) => (
-            <li key={index}>{failure}</li>
-          ))}
-          {failed.length > 12 && (
-            <li>{failed.length - 12} more files could not be queued.</li>
-          )}
-        </ul>
-      )}
+        <div className="grid gap-[var(--space-8)] lg:grid-cols-2">
+          <form onSubmit={upload} className="flex flex-col gap-3">
+            <h2 className="type-body-strong">Upload files</h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <label
+                htmlFor="catalog-files"
+                className={`${buttonClasses('outline', 'row')} ${operation ? 'pointer-events-none opacity-40' : ''}`}
+              >
+                Choose files
+              </label>
+              <input
+                ref={input}
+                id="catalog-files"
+                type="file"
+                multiple
+                accept={acceptedCatalogFiles}
+                className="sr-only"
+                disabled={operation !== null}
+                onChange={(event) =>
+                  setFiles(Array.from(event.currentTarget.files ?? []))
+                }
+              />
+              <span className="type-caption min-w-0 flex-1 truncate text-[var(--stone)]">
+                {chosen}
+              </span>
+              <Button
+                type="submit"
+                size="row"
+                disabled={!files.length || !!operation}
+                label="Upload"
+              />
+            </div>
+            <p className="type-caption text-[var(--stone)]">
+              EML, HTML, TXT, images or PDF · 4 MB each
+            </p>
+          </form>
+          <form onSubmit={importFigma} className="flex flex-col gap-3">
+            <h2 className="type-body-strong">Import from Figma</h2>
+            <div className="flex gap-3">
+              <input
+                id="catalog-figma"
+                type="url"
+                aria-label="Figma file or frame link"
+                placeholder="Figma file or frame link"
+                className="h-11 min-w-0 flex-1 rounded-[var(--radius-pill)] border border-[var(--line)] bg-[var(--white)] px-4 text-[15px] disabled:bg-[var(--mist)]"
+                value={figmaUrl}
+                onChange={(event) => setFigmaUrl(event.currentTarget.value)}
+                disabled={!figmaReady || operation !== null}
+              />
+              <Button
+                type="submit"
+                kind="outline"
+                size="row"
+                disabled={!figmaReady || !figmaUrl.trim() || !!operation}
+                label="Import"
+              />
+            </div>
+            {figmaReady ? null : (
+              <p className="type-caption text-[var(--stone)]">
+                Figma is not connected yet
+              </p>
+            )}
+          </form>
+        </div>
+        <p
+          role="status"
+          aria-live="polite"
+          className="type-caption mt-4 text-[var(--stone)] empty:hidden"
+        >
+          {progress}
+        </p>
+        {!!failed.length && (
+          <ul
+            role="alert"
+            className="type-caption mt-3 flex list-inside list-disc flex-col gap-1 text-[var(--signal-ink)]"
+          >
+            {failed.slice(0, 12).map((failure, index) => (
+              <li key={index}>{failure}</li>
+            ))}
+            {failed.length > 12 && (
+              <li>{failed.length - 12} more files could not be queued.</li>
+            )}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }
@@ -209,7 +258,7 @@ export function CatalogRetry({ id }: { id: string }) {
     <>
       <button
         type="button"
-        className="underline"
+        className="cursor-pointer font-semibold text-[var(--forest)] underline underline-offset-2"
         onClick={retry}
         disabled={pending}
       >
