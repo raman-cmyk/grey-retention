@@ -75,6 +75,10 @@ import InspirationError from '@/app/(gros)/inspiration/error'
 import InspirationLoading from '@/app/(gros)/inspiration/loading'
 import { stopTracking } from '@/features/library/inspirations/actions'
 import type { ReferenceLibraryData } from '@/features/library/reference-library/data'
+import {
+  emailTypeName,
+  taggedEmailType
+} from '@/features/library/reference-library/model'
 import { hideBrand } from './actions'
 import {
   emailsPerBrand,
@@ -1625,5 +1629,104 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
     )
     expect(quiet).not.toHaveTextContent('Sample')
     expect(within(quiet).queryByRole('list')).toBeNull()
+  })
+})
+
+describe('Email type filter (Competitors)', () => {
+  const niche = [
+    item('s1', '2026-11-14T10:00:00Z', {
+      domain: 'bark.example',
+      from: 'Bark Co',
+      emailType: 'sale'
+    }),
+    item('s2', '2026-11-13T10:00:00Z', {
+      domain: 'wild.test',
+      from: 'Wild Paws',
+      emailType: 'sale'
+    }),
+    item('l1', '2026-11-12T10:00:00Z', {
+      domain: 'bark.example',
+      from: 'Bark Co',
+      emailType: 'new_arrivals'
+    }),
+    item('o1', '2026-11-11T10:00:00Z', {
+      domain: 'wild.test',
+      from: 'Wild Paws',
+      emailType: 'other'
+    }),
+    item('u1', '2026-11-10T10:00:00Z', {
+      domain: 'wild.test',
+      from: 'Wild Paws'
+    })
+  ]
+  const show = (selection: InspirationInput['selection']) =>
+    inspirationView(input({ niche, selection }))
+
+  it('reads a type from the address, keeps it in links and drops junk', () => {
+    expect(selectionOf({ type: ' SALE ' }).type).toBe('sale')
+    expect(selectionOf({ type: 'abandoned_cart' }).type).toBe('abandoned_cart')
+    expect(selectionOf({ type: 'not a type!' })).not.toHaveProperty('type')
+    expect(
+      selectionHref({
+        source: 'niche',
+        show: 'all',
+        brand: null,
+        type: 'sale'
+      })
+    ).toBe('/inspiration?source=niche&type=sale')
+  })
+
+  it('lists only emails of the chosen type and the types that exist', () => {
+    const all = show({ source: 'niche', show: 'all', brand: null })
+    expect(all.types).toEqual([
+      { type: 'new_arrivals', name: 'New arrivals', emails: 1 },
+      { type: 'sale', name: 'Sale', emails: 2 },
+      { type: 'other', name: 'Other', emails: 1 }
+    ])
+    const sales = show({
+      source: 'niche',
+      show: 'all',
+      brand: null,
+      type: 'sale'
+    })
+    expect(sales.emails.map((e) => e.id)).toEqual(['s1', 's2'])
+    expect(sales.total).toBe(2)
+    // Brands are those that sent the chosen type.
+    expect(sales.brands.map((b) => [b.domain, b.emails])).toEqual([
+      ['bark.example', 1],
+      ['wild.test', 1]
+    ])
+  })
+
+  it('narrows the types to the chosen brand and combines both filters', () => {
+    const bark = show({
+      source: 'niche',
+      show: 'all',
+      brand: 'bark.example'
+    })
+    expect(bark.types.map((t) => t.type)).toEqual(['new_arrivals', 'sale'])
+    const barkSales = show({
+      source: 'niche',
+      show: 'all',
+      brand: 'bark.example',
+      type: 'sale'
+    })
+    expect(barkSales.emails.map((e) => e.id)).toEqual(['s1'])
+  })
+
+  it('names email types for people', () => {
+    expect(emailTypeName('abandoned_cart')).toBe('Abandoned cart')
+    expect(emailTypeName('winback')).toBe('Win-back')
+    expect(emailTypeName('gift_guide')).toBe('Gift guide')
+  })
+
+  it('reads only tagged labels', () => {
+    expect(
+      taggedEmailType({ labels_state: 'tagged', email_type: 'restock' })
+    ).toBe('restock')
+    expect(
+      taggedEmailType({ labels_state: 'untagged', email_type: null })
+    ).toBeNull()
+    expect(taggedEmailType({})).toBeNull()
   })
 })

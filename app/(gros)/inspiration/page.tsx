@@ -28,6 +28,7 @@ export default async function InspirationPage({
     brand?: string | string[]
     shown?: string | string[]
     q?: string | string[]
+    type?: string | string[]
     follow?: string | string[]
   }>
 }) {

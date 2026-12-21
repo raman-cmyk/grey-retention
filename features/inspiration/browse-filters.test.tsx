@@ -144,3 +144,38 @@ it('does not retain a pending brand choice when the customer switches collection
   )
   expect(screen.getByRole('combobox', { name: 'Brand' })).toHaveValue('')
 })
+it('applies an email type immediately, keeping brand and search', async () => {
+  const user = userEvent.setup()
+  render(
+    <BrowseFilters
+      selection={{
+        source: 'niche',
+        show: 'design',
+        brand: 'cedar.example',
+        q: 'gift'
+      }}
+      brands={brands}
+      types={[
+        { type: 'sale', name: 'Sale', emails: 3 },
+        { type: 'welcome', name: 'Welcome', emails: 1 }
+      ]}
+    />
+  )
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Email type' }),
+    'sale'
+  )
+  expect(mocks.push).toHaveBeenCalledWith(
+    '/inspiration?source=niche&show=design&brand=cedar.example&type=sale&q=gift',
+    { scroll: false }
+  )
+})
+it('hides the email type filter while no email is labelled', () => {
+  render(
+    <BrowseFilters
+      selection={{ source: 'competitors', show: 'all', brand: null }}
+      brands={brands}
+    />
+  )
+  expect(screen.queryByRole('combobox', { name: 'Email type' })).toBeNull()
+})

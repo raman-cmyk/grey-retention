@@ -125,6 +125,12 @@ const seasonRules: [Season, RegExp][] = [
   ['winter', /\bwinter\b/]
 ]
 
+/** A named moment in some words (Black Friday, Father's Day), if any. */
+export function seasonOf(text: string): Season | null {
+  const words = text.toLowerCase()
+  return seasonRules.find(([, r]) => r.test(words))?.[0] ?? null
+}
+
 /**
  * The honest sample rules (the AI port's fake): the industry from the
  * niche, the type, angle and offer from the email's facts, the season from
