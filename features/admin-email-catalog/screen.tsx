@@ -2,29 +2,25 @@ import type { Route } from 'next'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { Search } from 'lucide-react'
 import { Button, buttonClasses } from '@/components/gros/button'
-import {
-  industries,
-  industryName
-} from '@/features/competitors/intelligence/taxonomy'
+import { industryName } from '@/features/competitors/intelligence/taxonomy'
 import { CatalogIntake, CatalogRefresh, CatalogRetry } from './intake-form'
 import { LibraryGrid, type LibraryCard } from './library-grid'
+import { FilterForm } from './filter-form'
 import {
   catalogAdminEndpoint,
-  catalogEmailTypes,
   catalogPage,
   figmaLink,
-  figmaTargetSchema,
-  sequenceRoles
+  figmaTargetSchema
 } from './contracts'
 import { rowsPerPage, type readCatalog } from './data'
-
-type Filters = {
-  q: string
-  niche: string | null
-  type: string | null
-  stage: string | null
-  page: number
-}
+import {
+  activeCount,
+  filterDefs,
+  filterParams,
+  qualityOptions,
+  type CatalogFilters as Filters,
+  type FilterDef
+} from './filters'
 type Data = Awaited<ReturnType<typeof readCatalog>>
 const words = (key: string) => key.replaceAll('_', ' ')
 
@@ -76,13 +72,7 @@ function frameLink(row: Data['entries'][number]['row']) {
 }
 
 function linkTo(filters: Filters, page: number) {
-  const url = new URLSearchParams({ view: 'email-library' })
-  if (filters.q) url.set('q', filters.q)
-  if (filters.niche) url.set('niche', filters.niche)
-  if (filters.type) url.set('type', filters.type)
-  if (filters.stage) url.set('stage', filters.stage)
-  if (page > 1) url.set('page', String(page))
-  return `${catalogPage}?${url}` as Route
+  return `${catalogPage}?${filterParams(filters, page)}` as Route
 }
 
 function card(
@@ -174,14 +164,26 @@ export function CatalogScreen({
   figmaReady: boolean
 }) {
   const pages = Math.max(1, Math.ceil(data.total / rowsPerPage))
-  const filtered = !!(
-    filters.q ||
-    filters.niche ||
-    filters.type ||
-    filters.stage
+  const filtered = !!filters.q || activeCount(filters) > 0
+  const moreCount = activeCount(filters, true)
+  const select = (def: FilterDef) => (
+    <select
+      key={def.key}
+      className={field}
+      name={def.key}
+      aria-label={def.aria}
+      defaultValue={filters.picks[def.key] ?? ''}
+    >
+      <option value="">{def.all}</option>
+      {def.options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
   )
   const toolbar = (
-    <form action={catalogPage} role="search" className="flex flex-col gap-3">
+    <FilterForm action={catalogPage}>
       <input type="hidden" name="view" value="email-library" />
       <div className="flex gap-3">
         <div
@@ -200,55 +202,38 @@ export function CatalogScreen({
         <Button type="submit" kind="outline" size="row" label="Search" />
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <select
-          className={field}
-          name="niche"
-          aria-label="Niche"
-          defaultValue={filters.niche ?? ''}
-        >
-          <option value="">All niches</option>
-          {industries.map((industry) => (
-            <option key={industry} value={industry}>
-              {industryName(industry)}
-            </option>
-          ))}
-        </select>
-        <select
-          className={field}
-          name="type"
-          aria-label="Email type"
-          defaultValue={filters.type ?? ''}
-        >
-          <option value="">All types</option>
-          {catalogEmailTypes.map((type) => (
-            <option key={type} value={type}>
-              {words(type)}
-            </option>
-          ))}
-        </select>
-        <select
-          className={field}
-          name="stage"
-          aria-label="Stage"
-          defaultValue={filters.stage ?? ''}
-        >
-          <option value="">Any stage</option>
-          {sequenceRoles.map((role) => (
-            <option key={role} value={role}>
-              {words(role)}
-            </option>
-          ))}
-        </select>
+        {filterDefs.filter((def) => !def.more).map(select)}
         {filtered ? (
           <Link
             href={`${catalogPage}?view=email-library` as Route}
             className={buttonClasses('quiet')}
           >
-            Clear
+            Clear all
           </Link>
         ) : null}
       </div>
-    </form>
+      <details open={moreCount > 0} className="group">
+        <summary className="type-caption w-fit cursor-pointer text-[var(--stone)]">
+          {moreCount ? `More filters · ${moreCount} on` : 'More filters'}
+        </summary>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {filterDefs.filter((def) => def.more).map(select)}
+          <select
+            className={field}
+            name="quality"
+            aria-label="Design quality"
+            defaultValue={filters.quality ? String(filters.quality) : ''}
+          >
+            <option value="">Any design quality</option>
+            {qualityOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </details>
+    </FilterForm>
   )
   return (
     <section className="flex flex-col gap-[var(--space-8)]">
