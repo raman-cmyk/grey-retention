@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { blueprintSchema } from '@/features/design-engine/blueprint'
+import { blueprintSchema } from '@/features/email/design-engine/blueprint'
 import { checkArtworks, type ArtworkDocument } from './artwork'
 import { assertExactLayout } from './exact-layout'
 import type { ExactCloneInput } from './exact-clone'

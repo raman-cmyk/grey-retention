@@ -7,7 +7,7 @@ import {
   scheduledEmails,
   sentEmails,
   type HistorySnapshot
-} from '@/features/onboarding/history/facts'
+} from '@/features/brand/onboarding/history/facts'
 import type { MirrorRow } from './store'
 
 /** The mirror columns the merge and the calendar read. */

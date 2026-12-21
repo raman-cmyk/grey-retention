@@ -2,8 +2,11 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { logger } from '@/lib/logger'
-import { listEmailResults, type EmailResult } from '@/features/results/read'
-import { numbers, resultLine } from '@/features/results/read-model'
+import {
+  listEmailResults,
+  type EmailResult
+} from '@/features/klaviyo/results/read'
+import { numbers, resultLine } from '@/features/klaviyo/results/read-model'
 import {
   findPatterns,
   planWrites,

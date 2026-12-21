@@ -6,8 +6,8 @@ import { resolveRequestContext } from '@/features/auth/application/request-conte
 import { sameGrosOrigin } from '@/features/gros/request-origin'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { runEmailBuilds } from '@/features/email-build/worker'
-import { draftPusherFor } from '@/features/klaviyo-push/live'
+import { runEmailBuilds } from '@/features/email/build/worker'
+import { draftPusherFor } from '@/features/klaviyo/push/live'
 import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
 import {
   campaignSetupRequest,

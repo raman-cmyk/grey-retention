@@ -8,9 +8,6 @@ describe('the page to go back to after signing in', () => {
       '/results/campaigns/C1?tab=results'
     )
     expect(safeNext('admin', '/admin/clients')).toBe('/admin/clients')
-    expect(safeNext('designer', '/designer/dashboard')).toBe(
-      '/designer/dashboard'
-    )
   })
 
   it.each([
@@ -41,10 +38,8 @@ describe('the page to go back to after signing in', () => {
 
   it('never leads to another area', () => {
     expect(safeNext('client', '/admin/clients')).toBeNull()
-    expect(safeNext('client', '/designer/dashboard')).toBeNull()
     expect(safeNext('admin', '/plan')).toBeNull()
     expect(safeNext('admin', '/administrator')).toBeNull()
-    expect(safeNext('designer', '/admin/clients')).toBeNull()
   })
 
   it('ignores anything but text', () => {

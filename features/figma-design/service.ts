@@ -1,6 +1,6 @@
 import 'server-only'
 import { assertReferenceScreenshot } from './clone-images'
-import { blueprintSchema } from '@/features/design-engine/blueprint'
+import { blueprintSchema } from '@/features/email/design-engine/blueprint'
 import { planClaimedExactJob } from './plan-job'
 import { readCloneRuntime } from './clone-stage-store'
 import { requireCloneAcceptance } from './clone-acceptance'
@@ -14,9 +14,9 @@ import {
   figmaReceiptSchema
 } from './jobs'
 import { workerBrandContext } from './prepare'
-import { ownStoreSource } from '@/features/onboarding/store-source'
-import { SupabaseOfferSource } from '@/features/offers/source'
-import { hardProblems } from '@/features/email-build/hard-checks'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
+import { hardProblems } from '@/features/email/build/hard-checks'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 export const nativeReportSchema = z
   .object({

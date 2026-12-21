@@ -3,7 +3,7 @@ vi.mock('server-only', () => ({}))
 vi.mock('@/features/campaign-workspace/reference-layout', () => ({
   readReferenceOriginal: vi.fn()
 }))
-vi.mock('@/features/onboarding/store-source', () => ({
+vi.mock('@/features/brand/onboarding/store-source', () => ({
   ownStoreSource: vi.fn()
 }))
 vi.mock('./campaign-context', () => ({ readCampaignContext: vi.fn() }))
@@ -17,9 +17,9 @@ vi.mock('./product-photos', async (original) => ({
   readClientProductPhotos: async () => []
 }))
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
-import { ownStoreSource } from '@/features/onboarding/store-source'
-import { sampleStoreSource } from '@/features/email-build/ports'
-import { SupabaseOfferSource } from '@/features/offers/source'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
+import { sampleStoreSource } from '@/features/email/build/ports'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
 import { clientDesignTools } from './engine'
 import { readCampaignContext } from './campaign-context'
 import type { ClientDesignDb, DesignJob } from './store'

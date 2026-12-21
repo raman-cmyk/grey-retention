@@ -1,6 +1,6 @@
 import sharp from 'sharp'
 import { z } from 'zod'
-import { blueprintSchema } from '@/features/design-engine/blueprint'
+import { blueprintSchema } from '@/features/email/design-engine/blueprint'
 import { cloneBoxSchema, imageDigest } from './clone-quality'
 import { detectedSectionSchema } from './clone-detection'
 import {

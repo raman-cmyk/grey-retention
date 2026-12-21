@@ -1,6 +1,6 @@
-import type { Store } from '@/features/email-build/ports'
+import type { Store } from '@/features/email/build/ports'
 import type { CloneTenantConfig } from '@/features/figma-design/clone-v2'
-import { photoKey } from '@/features/onboarding/site/photos'
+import { photoKey } from '@/features/brand/onboarding/site/photos'
 import type { V9Product } from './preflight'
 
 export const v9ProductProofVersion = 1

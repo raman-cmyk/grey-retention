@@ -8,13 +8,13 @@ import {
   workspaceRevision,
   workspaceSchema
 } from '@/features/figma-design/workspace'
-import { forStorage } from '@/features/design-engine/stored'
+import { forStorage } from '@/features/email/design-engine/stored'
 import {
   blueprint,
   section,
   text,
   button
-} from '@/features/design-engine/fixtures'
+} from '@/features/email/design-engine/fixtures'
 const workspace = workspaceSchema.parse({
   tenantId: '11111111-1111-4111-8111-111111111111',
   name: 'Example',

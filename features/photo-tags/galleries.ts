@@ -2,8 +2,11 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { logger } from '@/lib/logger'
-import { listCatalog } from '@/features/onboarding/catalog/read'
-import { emailPhotoUrl, photoKey } from '@/features/onboarding/site/photos'
+import { listCatalog } from '@/features/brand/onboarding/catalog/read'
+import {
+  emailPhotoUrl,
+  photoKey
+} from '@/features/brand/onboarding/site/photos'
 import { untyped } from '@/features/popups/data'
 import { readShopifyGallery } from './gallery'
 

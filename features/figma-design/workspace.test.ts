@@ -13,8 +13,8 @@ import {
   button,
   image,
   gridSection
-} from '@/features/design-engine/fixtures'
-import { forStorage } from '@/features/design-engine/stored'
+} from '@/features/email/design-engine/fixtures'
+import { forStorage } from '@/features/email/design-engine/stored'
 
 const tenantId = '11111111-1111-4111-8111-111111111111',
   jobId = '22222222-2222-4222-8222-222222222222',

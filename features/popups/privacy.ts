@@ -1,12 +1,12 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
-import { capturedPrivacyUrl } from '@/features/onboarding/site/privacy-data'
+import { capturedPrivacyUrl } from '@/features/brand/onboarding/site/privacy-data'
 import { discoverPrivacyUrl } from './privacy-discovery'
 import {
   isPrivacyPolicyUrl,
   storePolicyUrl
-} from '@/features/onboarding/site/privacy'
+} from '@/features/brand/onboarding/site/privacy'
 
 type Db = SupabaseClient<Database>
 

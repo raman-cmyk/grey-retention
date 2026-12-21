@@ -13,7 +13,7 @@ import {
   text,
   gridSection,
   image
-} from '@/features/design-engine/fixtures'
+} from '@/features/email/design-engine/fixtures'
 import { InMemoryMemoryStore } from '@/features/agents/memory'
 import { InMemoryRunLog, type AiCall } from '@/features/agents/runtime'
 import { workspaceSchema } from './workspace'

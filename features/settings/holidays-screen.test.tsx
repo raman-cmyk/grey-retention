@@ -13,10 +13,10 @@ const actions = vi.hoisted(() => ({
   deleteHoliday: vi.fn(async () => ({})),
   setHolidayCountry: vi.fn(async () => ({}))
 }))
-vi.mock('@/features/holidays/actions', () => actions)
+vi.mock('@/features/plan/holidays/actions', () => actions)
 
-import type { HolidaysPage } from '@/features/holidays/data'
-import type { OwnEntry } from '@/features/holidays/entries'
+import type { HolidaysPage } from '@/features/plan/holidays/data'
+import type { OwnEntry } from '@/features/plan/holidays/entries'
 import { editingEntry, HolidaysScreen } from './holidays-screen'
 
 afterEach(() => {

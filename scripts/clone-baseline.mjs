@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import sharp from 'sharp'
-import { blueprintSchema } from '../features/design-engine/blueprint.ts'
+import { blueprintSchema } from '../features/email/design-engine/blueprint.ts'
 import {
   referenceRegions,
   sliceReference,

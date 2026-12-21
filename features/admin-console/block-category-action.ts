@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import type { ActionResult } from '@/components/gros/action'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
-import { libraryCommand } from '@/features/block-library/crawl-data'
+import { libraryCommand } from '@/features/email/block-library/crawl-data'
 export async function moveBlockCategory(
   _: ActionResult,
   form: FormData

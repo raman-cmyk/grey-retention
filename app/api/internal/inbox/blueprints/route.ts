@@ -6,7 +6,7 @@ import {
   blueprintResult,
   blueprintsWaiting,
   finishBlueprint
-} from '@/features/inbox/blueprints'
+} from '@/features/competitors/inbox/blueprints'
 import { logger } from '@/lib/logger'
 import { createServiceClient } from '@/lib/supabase/service'
 export const runtime = 'nodejs'

@@ -8,9 +8,9 @@ import {
   image,
   text,
   gridSection
-} from '@/features/design-engine/fixtures'
-import { forStorage } from '@/features/design-engine/stored'
-import { partsOf } from '@/features/design-engine/blueprint'
+} from '@/features/email/design-engine/fixtures'
+import { forStorage } from '@/features/email/design-engine/stored'
+import { partsOf } from '@/features/email/design-engine/blueprint'
 const workspace = workspaceSchema.parse({
   tenantId: '11111111-1111-4111-8111-111111111111',
   name: 'Example',

@@ -1,4 +1,4 @@
-import { accessibilityProblems } from '@/features/email-build/accessibility'
+import { accessibilityProblems } from '@/features/email/build/accessibility'
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { nativeExportCode, nativeEmailResult, plannedImageUrls } from './export'
@@ -7,7 +7,7 @@ import {
   section,
   text,
   image
-} from '@/features/design-engine/fixtures'
+} from '@/features/email/design-engine/fixtures'
 const tenantId = '11111111-1111-4111-8111-111111111111',
   frameId = '1:2',
   pageId = '1:1'

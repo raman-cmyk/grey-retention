@@ -1,7 +1,7 @@
 /**
  * Owner-facing dates and times in the ONE brand timezone
- * (docs/OWNER_JOURNEYS.md §18.14), in the spec's format
- * `Oct 7, 2026 · 10:49 PM` (docs/UI_REBUILD_SPEC.md §2).
+ * (docs/archive/OWNER_JOURNEYS.md §18.14), in the spec's format
+ * `Oct 7, 2026 · 10:49 PM` (docs/archive/UI_REBUILD_SPEC.md §2).
  */
 
 function toDate(value: Date | string | number | null | undefined) {
@@ -144,7 +144,7 @@ export function timezoneWithOffset(timezone: string, at: Date = new Date()) {
 
 /**
  * `Oct 7, 2026 · 10:49 PM (Kathmandu time)`: a date and time with the brand
- * timezone named next to it (docs/OWNER_JOURNEYS.md §18.14). Null for a
+ * timezone named next to it (docs/archive/OWNER_JOURNEYS.md §18.14). Null for a
  * missing or invalid date.
  */
 export function formatBrandDateTimeWithZone(

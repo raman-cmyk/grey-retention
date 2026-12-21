@@ -6,9 +6,9 @@ import {
   emailName,
   shownOffer,
   type PlannedEmail
-} from '@/features/email-build/build'
-import type { Store } from '@/features/email-build/ports'
-import type { StepResult } from '@/features/email-build/steps'
+} from '@/features/email/build/build'
+import type { Store } from '@/features/email/build/ports'
+import type { StepResult } from '@/features/email/build/steps'
 import { requestNativeDesign } from './prepare'
 const savedSchema = z.object({
   sections: z.object({ sendAt: z.string(), rules: z.unknown() }),

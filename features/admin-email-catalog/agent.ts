@@ -1,6 +1,6 @@
 import type { AgentDefinition } from '@/features/agents/runtime'
 import { z } from 'zod'
-import { withoutLinks } from '@/features/intelligence/taxonomy'
+import { withoutLinks } from '@/features/competitors/intelligence/taxonomy'
 import type { AiImage } from '@/lib/providers/contracts'
 import {
   catalogAnswerSchema,

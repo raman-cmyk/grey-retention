@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { KlaviyoData } from '@/features/klaviyo-data/reader'
+import type { KlaviyoData } from '@/features/klaviyo/data/reader'
 import {
   KlaviyoError,
   type KlaviyoClient
@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   client: vi.fn(),
   warn: vi.fn()
 }))
-vi.mock('@/features/klaviyo-data/reader', () => ({ klaviyoData: mocks.data }))
+vi.mock('@/features/klaviyo/data/reader', () => ({ klaviyoData: mocks.data }))
 vi.mock('@/lib/providers/klaviyo/client', async (original) => ({
   ...(await original<typeof import('@/lib/providers/klaviyo/client')>()),
   klaviyoClient: mocks.client

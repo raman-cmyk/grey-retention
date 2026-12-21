@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Item } from '@/features/design-engine/blueprint'
+import type { Item } from '@/features/email/design-engine/blueprint'
 import type { ArtworkDocument } from './artwork'
 import type { BrandArchive } from './archive'
 import type { CloneGateFacts, CloneGatePlan } from './clone-plan-gates'

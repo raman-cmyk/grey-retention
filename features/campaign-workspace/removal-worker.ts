@@ -1,6 +1,6 @@
 import 'server-only'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
-import { liveSource } from '@/features/klaviyo-push/live'
+import { liveSource } from '@/features/klaviyo/push/live'
 import { readDraft } from '@/lib/providers/klaviyo/drafts'
 import { removalDb, type RemovalDb, type RemovalRow } from './removal-store'
 

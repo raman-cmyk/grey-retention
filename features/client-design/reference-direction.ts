@@ -1,7 +1,7 @@
-import { emailFacts } from '@/features/inbox/facts'
-import { sectionEmail } from '@/features/inbox/sections'
-import { offerImageDescriptions } from '@/features/inspiration/offers'
-import { discoverOffers } from '@/features/offers/discovery'
+import { emailFacts } from '@/features/competitors/inbox/facts'
+import { sectionEmail } from '@/features/competitors/inbox/sections'
+import { offerImageDescriptions } from '@/features/competitors/inspiration/offers'
+import { discoverOffers } from '@/features/plan/offers/discovery'
 
 const offerKinds: Record<string, string> = {
   percent_off: 'percent',

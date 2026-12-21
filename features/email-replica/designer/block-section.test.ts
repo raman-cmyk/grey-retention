@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sampleBlocks, sampleBrand } from '@/features/blocks/samples'
+import { sampleBlocks, sampleBrand } from '@/features/email/blocks/samples'
 import { fragmentIssues } from '../compile'
 import {
   adaptBlockHtml,

@@ -1,25 +1,28 @@
 import 'server-only'
-import { brandOfferInventory } from '@/features/brand-profile/offers'
-import { brandBookView } from '@/features/brand-profile/book-view'
-import type { DiscountCode } from '@/features/copy-qa/check'
-import type { Store } from '@/features/email-build/ports'
+import { brandOfferInventory } from '@/features/brand/profile/offers'
+import { brandBookView } from '@/features/brand/profile/book-view'
+import type { DiscountCode } from '@/features/email/copy-qa/check'
+import type { Store } from '@/features/email/build/ports'
 import { findPatterns } from '@/features/learning/patterns'
 import { sentEmail } from '@/features/learning/run'
 import {
   listCatalog,
   type CatalogEntry
-} from '@/features/onboarding/catalog/read'
-import { listFindings } from '@/features/onboarding/findings'
+} from '@/features/brand/onboarding/catalog/read'
+import { listFindings } from '@/features/brand/onboarding/findings'
 import {
   attributionDays,
   minRecipients
-} from '@/features/onboarding/history/facts'
+} from '@/features/brand/onboarding/history/facts'
 import {
   readKlaviyoHistory,
   type StoredHistory
-} from '@/features/onboarding/history/read'
-import { listEmailResults, type EmailResult } from '@/features/results/read'
-import { numbers } from '@/features/results/read-model'
+} from '@/features/brand/onboarding/history/read'
+import {
+  listEmailResults,
+  type EmailResult
+} from '@/features/klaviyo/results/read'
+import { numbers } from '@/features/klaviyo/results/read-model'
 import type { ClientDesignDb } from './store'
 
 export function rankedCampaignProducts(

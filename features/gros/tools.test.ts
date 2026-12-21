@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({ connected: vi.fn(), execute: vi.fn() }))
 const offers = vi.hoisted(() => ({ read: vi.fn() }))
-vi.mock('@/features/offers/source', () => ({
+vi.mock('@/features/plan/offers/source', () => ({
   SupabaseOfferSource: class {
     offers = offers.read
   }

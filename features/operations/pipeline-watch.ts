@@ -121,7 +121,7 @@ export function assessPipelines(facts: PipelineFacts, now: Date): WatchReport {
       key: 'inbox_stuck',
       severity: 'alarm',
       title: 'The inbox is stuck re-reading old emails',
-      detail: `The last ${recent.length} inbox checks each found only emails already stored and said more were waiting, so newer approved competitor emails never arrive. See features/inbox/worker.ts and observer-transport.ts.`
+      detail: `The last ${recent.length} inbox checks each found only emails already stored and said more were waiting, so newer approved competitor emails never arrive. See features/competitors/inbox/worker.ts and observer-transport.ts.`
     })
   if (
     recent.length === watchLimits.stuckPolls &&

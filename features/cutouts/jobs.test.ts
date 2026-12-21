@@ -6,7 +6,7 @@ vi.mock('server-only', () => ({}))
 const service = vi.hoisted(() => ({ createServiceClient: vi.fn() }))
 vi.mock('@/lib/supabase/service', () => service)
 const library = vi.hoisted(() => ({ readPhotoLibrary: vi.fn() }))
-vi.mock('@/features/onboarding/photo-library', () => library)
+vi.mock('@/features/brand/onboarding/photo-library', () => library)
 import { GET, POST } from '@/app/api/internal/cutouts/route'
 import { cutoutJobs, finishCutout, queueMissingCutouts } from './jobs'
 import { readCutouts, readEmailCutouts } from './store'

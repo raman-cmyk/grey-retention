@@ -13,20 +13,20 @@ const m = vi.hoisted(() => ({
   links: vi.fn(),
   audience: vi.fn()
 }))
-vi.mock('@/features/email-build/build', async () => ({
-  ...(await vi.importActual('@/features/email-build/build')),
+vi.mock('@/features/email/build/build', async () => ({
+  ...(await vi.importActual('@/features/email/build/build')),
   codeWorksNow: m.code
 }))
-vi.mock('@/features/onboarding/store-source', () => ({
+vi.mock('@/features/brand/onboarding/store-source', () => ({
   ownStoreSource: () => ({ read: m.store })
 }))
-vi.mock('@/features/offers/source', () => ({
+vi.mock('@/features/plan/offers/source', () => ({
   SupabaseOfferSource: class {
     offers = m.rules
   }
 }))
-vi.mock('@/features/copy-qa/check', () => ({ checkCopy: m.copy }))
-vi.mock('@/features/email-build/hard-checks', () => ({ hardProblems: m.hard }))
+vi.mock('@/features/email/copy-qa/check', () => ({ checkCopy: m.copy }))
+vi.mock('@/features/email/build/hard-checks', () => ({ hardProblems: m.hard }))
 vi.mock('@/features/email-replica/campaign-checks', () => ({
   checkSendWindow: m.window,
   checkCampaignLinks: m.links
@@ -35,12 +35,12 @@ vi.mock('@/lib/providers/klaviyo/draft-audience', () => ({
   assertDraftAudience: m.audience
 }))
 vi.mock('@/lib/providers/klaviyo/drafts', () => ({ readDraft: m.remote }))
-vi.mock('@/features/klaviyo-push/shown', async () => ({
-  ...(await vi.importActual('@/features/klaviyo-push/shown')),
+vi.mock('@/features/klaviyo/push/shown', async () => ({
+  ...(await vi.importActual('@/features/klaviyo/push/shown')),
   designEdited: m.edited
 }))
 import { buildDeliveryPreflight } from './delivery-preflight'
-import { fingerprints } from '@/features/klaviyo-push/fingerprints'
+import { fingerprints } from '@/features/klaviyo/push/fingerprints'
 import type { DeliveryDb, DeliveryJob } from './delivery-store'
 import type { KlaviyoClient } from '@/lib/providers/klaviyo/client'
 const id = '00000000-0000-4000-8000-000000000001'

@@ -23,8 +23,8 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
-import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
 import {
   campaignCopyPosition,

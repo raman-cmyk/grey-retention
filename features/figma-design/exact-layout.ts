@@ -2,7 +2,7 @@ import {
   partsOf,
   type Blueprint,
   type Item
-} from '@/features/design-engine/blueprint'
+} from '@/features/email/design-engine/blueprint'
 /** Check immutable measured geometry before any native writes. Not a claim of visual fidelity. */
 export function assertExactLayout(
   source: Blueprint,

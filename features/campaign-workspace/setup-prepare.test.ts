@@ -10,10 +10,10 @@ const m = vi.hoisted(() => ({
   fresh: vi.fn(),
   history: vi.fn()
 }))
-vi.mock('@/features/onboarding/store-source', () => ({
+vi.mock('@/features/brand/onboarding/store-source', () => ({
   ownStoreSource: () => ({ read: m.store })
 }))
-vi.mock('@/features/offers/source', () => ({
+vi.mock('@/features/plan/offers/source', () => ({
   SupabaseOfferSource: class {
     managed = m.offers
   }
@@ -22,11 +22,11 @@ vi.mock('@/features/email-replica/campaign-checks', () => ({
   campaignAudiences: m.audiences,
   safeEngagedName: (name: string) => /engaged.*(?:90|180)/i.test(name)
 }))
-vi.mock('@/features/connections/klaviyo-reader', () => ({
+vi.mock('@/features/klaviyo/connections/klaviyo-reader', () => ({
   klaviyoReader: m.client
 }))
 vi.mock('@/lib/providers/klaviyo/history', () => ({ readAudiences: m.fresh }))
-vi.mock('@/features/onboarding/history/read', () => ({
+vi.mock('@/features/brand/onboarding/history/read', () => ({
   readKlaviyoHistory: m.history
 }))
 vi.mock('./reference-layout', () => ({ readReferenceOriginal: m.reference }))

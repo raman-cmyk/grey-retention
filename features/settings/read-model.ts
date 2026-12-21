@@ -2,8 +2,8 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { unstable_rethrow } from 'next/navigation'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import { goalSettings, type GoalSettings } from '@/features/goals/settings'
-import { offersPage } from '@/features/offers/data'
+import { goalSettings, type GoalSettings } from '@/features/plan/goals/settings'
+import { offersPage } from '@/features/plan/offers/data'
 import { profilePageData } from '@/features/profile/data'
 import { teamPage } from '@/features/team/data'
 import {
@@ -18,7 +18,7 @@ import { mcpRpc } from '@/features/gros/mcp-connection'
 import {
   mcpStatusSchema,
   type McpConnectionStatus
-} from '@/features/connections/mcp-state'
+} from '@/features/klaviyo/connections/mcp-state'
 import {
   metaSettings,
   type MetaSettings

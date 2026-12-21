@@ -12,7 +12,7 @@
  * drawing of its own size), measures it with the design engine in the
  * same locked browser every measurement uses (JavaScript off, no request
  * at all, no navigation), keeps what the upload's kind may keep
- * (`features/email-uploads/measure.ts`: another brand's email keeps no
+ * (`features/competitors/email-uploads/measure.ts`: another brand's email keeps no
  * picture and no link) and reports the blueprint. An email that can never
  * be measured is reported with its reason; a slow browser is tried again
  * by a later run. It prints counts only: never a link, an email or the
@@ -55,8 +55,8 @@ export async function run({
     measure && engine
       ? null
       : {
-          ...(await import('../features/email-uploads/measure.ts')),
-          ...(await import('../features/design-engine/stored.ts'))
+          ...(await import('../features/competitors/email-uploads/measure.ts')),
+          ...(await import('../features/email/design-engine/stored.ts'))
         }
   const measureFor = measure ?? loaded.measureUpload
   const version = engine ?? loaded.ENGINE_VERSION

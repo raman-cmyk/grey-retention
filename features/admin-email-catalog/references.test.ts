@@ -10,7 +10,7 @@ vi.mock('./data', () => ({
   readCatalogIndustry: mock.byIndustry,
   readCatalogItem: mock.byId
 }))
-vi.mock('@/features/onboarding/suggested-competitors', () => ({
+vi.mock('@/features/brand/onboarding/suggested-competitors', () => ({
   readWorkspaceNiche: mock.workspace
 }))
 

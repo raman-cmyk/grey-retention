@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sampleStoreSource } from '@/features/email-build/ports'
+import { sampleStoreSource } from '@/features/email/build/ports'
 import {
   campaignDirectionIssues,
   chooseCampaignDirection,

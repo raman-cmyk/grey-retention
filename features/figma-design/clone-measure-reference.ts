@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import {
   blueprintSchema,
   type Blueprint
-} from '@/features/design-engine/blueprint'
+} from '@/features/email/design-engine/blueprint'
 import { absorbCloneTextArtifacts } from './clone-text-artifacts'
 import { referenceRegions } from './clone-images'
 import { imageDigest, type CloneBox } from './clone-quality'

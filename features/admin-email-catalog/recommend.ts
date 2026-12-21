@@ -1,4 +1,4 @@
-import { industryOf } from '@/features/intelligence/classifier'
+import { industryOf } from '@/features/competitors/intelligence/classifier'
 import type { CatalogLabels } from './contracts'
 
 /**

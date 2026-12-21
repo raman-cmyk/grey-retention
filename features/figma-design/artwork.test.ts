@@ -11,7 +11,7 @@ import {
   section,
   image,
   font
-} from '@/features/design-engine/fixtures'
+} from '@/features/email/design-engine/fixtures'
 const source = blueprint({
   margin: { top: 100, bottom: 200 },
   sections: [section({ items: [image()] })]

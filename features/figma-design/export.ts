@@ -2,8 +2,8 @@ import { z } from 'zod'
 import {
   blueprintSchema,
   type Blueprint
-} from '@/features/design-engine/blueprint'
-import { drawBlueprint } from '@/features/design-engine/render'
+} from '@/features/email/design-engine/blueprint'
+import { drawBlueprint } from '@/features/email/design-engine/render'
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 
 function exportedLinks(html: string) {

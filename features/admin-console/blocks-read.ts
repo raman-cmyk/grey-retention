@@ -1,13 +1,16 @@
 import 'server-only'
 import { blockExamples } from './block-examples'
-import { libraryCommand } from '@/features/block-library/crawl-data'
+import { libraryCommand } from '@/features/email/block-library/crawl-data'
 import { z } from 'zod'
-import { drawInBrand } from '@/features/block-library/screen-read'
-import { blockTypes } from '@/features/blocks/catalog'
-import { parseBlueprint } from '@/features/design-engine/blueprint'
-import { blockKinds } from '@/features/design-engine/blocks'
-import { testBrand, testProducts } from '@/features/design-engine/golden/brand'
-import { toSafePreview } from '@/features/email-generation/to-safe-preview'
+import { drawInBrand } from '@/features/email/block-library/screen-read'
+import { blockTypes } from '@/features/email/blocks/catalog'
+import { parseBlueprint } from '@/features/email/design-engine/blueprint'
+import { blockKinds } from '@/features/email/design-engine/blocks'
+import {
+  testBrand,
+  testProducts
+} from '@/features/email/design-engine/golden/brand'
+import { toSafePreview } from '@/features/email/generation/to-safe-preview'
 import { createClient } from '@/lib/supabase/server'
 
 /**

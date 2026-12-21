@@ -2,7 +2,7 @@ import 'server-only'
 import type { Json } from '@/lib/supabase/database.types'
 import { readCloneRuntime } from '@/features/figma-design/clone-stage-store'
 import type { CloneTenantConfig } from '@/features/figma-design/clone-v2'
-import { ownStoreSource } from '@/features/onboarding/store-source'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
 import { setupReference } from '@/features/campaign-workspace/setup-reference'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import {

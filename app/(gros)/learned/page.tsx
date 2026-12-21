@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { learnedReadModel } from '@/features/learned/read-model'
-import { LearnedScreen } from '@/features/learned/screen'
+import { learnedReadModel } from '@/features/learning/learned-read-model'
+import { LearnedScreen } from '@/features/learning/learned-screen'
 
 export const metadata: Metadata = { title: 'Learned' }
 

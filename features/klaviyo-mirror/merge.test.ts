@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import type { HistorySnapshot } from '@/features/onboarding/history/facts'
+import type { HistorySnapshot } from '@/features/brand/onboarding/history/facts'
 import { klaviyoOnlyCards } from './cards'
 import { mergeMirror, type MirrorCampaign } from './merge'
 

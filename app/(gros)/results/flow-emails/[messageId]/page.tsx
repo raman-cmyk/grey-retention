@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { flowEmailDetail } from '@/features/klaviyo-detail/detail'
-import { FlowEmailScreen } from '@/features/klaviyo-detail/detail-screen'
-import { flowEmailHref } from '@/features/klaviyo-detail/hrefs'
+import { flowEmailDetail } from '@/features/klaviyo/detail/detail'
+import { FlowEmailScreen } from '@/features/klaviyo/detail/detail-screen'
+import { flowEmailHref } from '@/features/klaviyo/detail/hrefs'
 
 export const metadata: Metadata = { title: 'Flow email' }
 

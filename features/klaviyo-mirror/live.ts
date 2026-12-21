@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
-import { resultsSourceFor } from '@/features/results/live'
+import { resultsSourceFor } from '@/features/klaviyo/results/live'
 import { runMirrorSchedule, syncOnDemand, type SyncOutcome } from './run'
 
 type Db = SupabaseClient<Database>

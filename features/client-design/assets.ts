@@ -2,10 +2,10 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { z } from 'zod'
-import { createImageFetcher } from '@/features/inbox/image-fetch'
+import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
 import type { FetchedImage } from '@/lib/providers/image-fetch'
-import { sniffImage } from '@/features/inbox/images'
-import type { Store } from '@/features/email-build/ports'
+import { sniffImage } from '@/features/competitors/inbox/images'
+import type { Store } from '@/features/email/build/ports'
 import {
   designDb,
   designRpc,

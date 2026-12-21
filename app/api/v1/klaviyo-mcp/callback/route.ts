@@ -19,7 +19,7 @@ import {
   mcpReturnSource,
   mcpReturnUrl,
   oauthReturnCookie
-} from '@/features/connections/mcp-state'
+} from '@/features/klaviyo/connections/mcp-state'
 export const runtime = 'nodejs'
 export const maxDuration = 120
 export async function GET(request: NextRequest) {

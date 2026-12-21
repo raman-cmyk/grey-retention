@@ -4,13 +4,13 @@ import { aiAvailability } from '@/features/ai/setup'
 import { exactCloneAgent } from './exact-clone'
 import { blocksDocument } from './blocks'
 import { z } from 'zod'
-import { forStorage } from '@/features/design-engine/stored'
-import { offersAt } from '@/features/email-build/ports'
-import { SupabaseOfferSource } from '@/features/offers/source'
+import { forStorage } from '@/features/email/design-engine/stored'
+import { offersAt } from '@/features/email/build/ports'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import { ownStoreSource } from '@/features/onboarding/store-source'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import { readBrandWorkspace } from './source'
 import { readBrandArchive } from './archive-source'
@@ -20,7 +20,7 @@ import {
   figmaWorkspaces,
   type DesignConsumer
 } from './jobs'
-import { blueprintSchema } from '@/features/design-engine/blueprint'
+import { blueprintSchema } from '@/features/email/design-engine/blueprint'
 export async function workerBrandContext(
   db: SupabaseClient<Database>,
   tenant: string,

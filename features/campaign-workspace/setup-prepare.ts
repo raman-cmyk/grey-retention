@@ -1,11 +1,11 @@
 import { localTimeCandidates } from '@/lib/local-time'
 import 'server-only'
-import { listCatalog } from '@/features/onboarding/catalog/read'
-import { ownStoreSource } from '@/features/onboarding/store-source'
-import { SupabaseOfferSource } from '@/features/offers/source'
-import { klaviyoReader } from '@/features/connections/klaviyo-reader'
+import { listCatalog } from '@/features/brand/onboarding/catalog/read'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
+import { klaviyoReader } from '@/features/klaviyo/connections/klaviyo-reader'
 import { readAudiences } from '@/lib/providers/klaviyo/history'
-import { readKlaviyoHistory } from '@/features/onboarding/history/read'
+import { readKlaviyoHistory } from '@/features/brand/onboarding/history/read'
 import {
   campaignAudiences,
   safeEngagedName

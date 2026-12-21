@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { designClaimEvidence } from './brand-kit'
-import { checkCopy } from '@/features/copy-qa/check'
+import { checkCopy } from '@/features/email/copy-qa/check'
 
 it('recognizes the catalog title, variants and separately approved facts', () => {
   const title = '100% Grass-Fed Tallow Balm'

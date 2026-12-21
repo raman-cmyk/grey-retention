@@ -2,7 +2,7 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { readEmailCutouts } from '@/features/cutouts/store'
-import { photoKey } from '@/features/onboarding/site/photos'
+import { photoKey } from '@/features/brand/onboarding/site/photos'
 import {
   catalogPhotoLabel,
   photoUse,
@@ -10,7 +10,7 @@ import {
 } from '@/features/photo-tags/labels'
 import { shopifyImageUrl } from '@/features/photo-tags/gallery'
 import { untyped } from '@/features/popups/data'
-import type { Store } from '@/features/email-build/ports'
+import type { Store } from '@/features/email/build/ports'
 import type { ClientDesignDb } from './store'
 
 export type ProductPhoto = {

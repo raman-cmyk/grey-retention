@@ -1,8 +1,11 @@
 import 'server-only'
 import sharp from 'sharp'
-import { parseEmailFile, readDesignFile } from '@/features/email-import/parse'
+import {
+  parseEmailFile,
+  readDesignFile
+} from '@/features/competitors/email-import/parse'
 import { prepareAttachment } from '@/features/gros/files'
-import { createImageFetcher } from '@/features/inbox/image-fetch'
+import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
 import type { AiImage } from '@/lib/providers/contracts'
 import { catalogFileKind } from './contracts'
 import { FigmaImportError } from './figma'

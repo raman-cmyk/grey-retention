@@ -1,7 +1,11 @@
 // @vitest-environment node
 import sharp from 'sharp'
 import { describe, expect, it, vi } from 'vitest'
-import { blueprint, section, image } from '@/features/design-engine/fixtures'
+import {
+  blueprint,
+  section,
+  image
+} from '@/features/email/design-engine/fixtures'
 import type { ExactCloneInput } from './exact-clone'
 import { CloneStages } from './clone-loop'
 import {

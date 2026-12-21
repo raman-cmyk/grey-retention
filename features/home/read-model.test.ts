@@ -8,18 +8,18 @@ const mocks = vi.hoisted(() => ({
   offersPage: vi.fn(),
   createClient: vi.fn()
 }))
-vi.mock('@/features/strategy/load', async (original) => ({
-  ...(await original<typeof import('@/features/strategy/load')>()),
+vi.mock('@/features/plan/strategy/load', async (original) => ({
+  ...(await original<typeof import('@/features/plan/strategy/load')>()),
   latestPlanRun: mocks.latestPlanRun
 }))
-vi.mock('@/features/results/read-model', () => ({
+vi.mock('@/features/klaviyo/results/read-model', () => ({
   resultsReadModel: mocks.resultsReadModel
 }))
-vi.mock('@/features/offers/data', () => ({ offersPage: mocks.offersPage }))
+vi.mock('@/features/plan/offers/data', () => ({ offersPage: mocks.offersPage }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
 
-import type { ResultLine } from '@/features/results/read-model'
-import type { EmailBuildView, PlanRun } from '@/features/strategy/load'
+import type { ResultLine } from '@/features/klaviyo/results/read-model'
+import type { EmailBuildView, PlanRun } from '@/features/plan/strategy/load'
 import {
   accountCurrency,
   addDays,

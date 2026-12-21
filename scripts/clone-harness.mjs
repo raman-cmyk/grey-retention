@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { createClient } from '@supabase/supabase-js'
 import sharp from 'sharp'
-import { blueprintSchema } from '../features/design-engine/blueprint.ts'
+import { blueprintSchema } from '../features/email/design-engine/blueprint.ts'
 import { brandArchiveSchema } from '../features/figma-design/archive.ts'
 import { gatePlanFromDocument } from '../features/figma-design/clone-plan-adapter.ts'
 import {

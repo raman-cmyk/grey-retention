@@ -4,13 +4,13 @@ import type { Route } from 'next'
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { trackDomain } from '@/features/library/inspirations/actions'
+import { trackDomain } from '@/features/competitors/library/inspirations/actions'
 import {
   domainShape,
   trackedDomainOf
-} from '@/features/library/inspirations/domain'
-import type { LibraryItem } from '@/features/library/reference-library/model'
-import type { InspirationView } from '@/features/inspiration/read-model'
+} from '@/features/competitors/library/inspirations/domain'
+import type { LibraryItem } from '@/features/competitors/library/reference-library/model'
+import type { InspirationView } from '@/features/competitors/inspiration/read-model'
 import { CampaignPreview } from './preview'
 
 type Brand = { name: string; domain: string; followable: boolean }

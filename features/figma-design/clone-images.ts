@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import {
   blueprintSchema,
   type Blueprint
-} from '@/features/design-engine/blueprint'
+} from '@/features/email/design-engine/blueprint'
 import { cloneBoxSchema, imageDigest, type CloneBox } from './clone-quality'
 
 export type SectionCrop = {

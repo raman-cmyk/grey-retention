@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
-import { SupabaseOfferSource } from '@/features/offers/source'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
 import { enforceCloneV2Plan } from './clone-v2'
 import { readCloneRuntime } from './clone-stage-store'
 /** Read authoritative tenant facts at the gate, including an approved offer omitted by the old planner. */

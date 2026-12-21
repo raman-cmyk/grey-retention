@@ -7,10 +7,10 @@ import {
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import { askKlaviyoAnalytics } from '@/lib/providers/klaviyo/analytics'
-import { SupabaseOfferSource } from '@/features/offers/source'
-import { listCatalog } from '@/features/onboarding/catalog/read'
-import { listEmailResults } from '@/features/results/read'
-import { resultLine } from '@/features/results/read-model'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
+import { listCatalog } from '@/features/brand/onboarding/catalog/read'
+import { listEmailResults } from '@/features/klaviyo/results/read'
+import { resultLine } from '@/features/klaviyo/results/read-model'
 import {
   conversationReferenceChoices,
   followedBrandBreakdowns
@@ -29,12 +29,12 @@ import { queryGrosFile } from './file-store'
 import { toolSchemaView } from './tool-schema'
 import { draftToolNames } from '@/lib/providers/klaviyo/mcp-policy'
 import { z } from 'zod'
-import { planningKeyDates } from '@/features/holidays/key-dates'
+import { planningKeyDates } from '@/features/plan/holidays/key-dates'
 import { originalReferenceLayout } from '@/features/campaign-workspace/reference-layout'
 import {
   readReferenceRows,
   toReferences
-} from '@/features/studio/reference-source'
+} from '@/features/email/build/reference-source'
 
 type Db = SupabaseClient<Database>
 export interface GrosTools {

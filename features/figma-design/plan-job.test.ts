@@ -21,7 +21,11 @@ vi.mock('./prepare', () => ({ workerBrandContext: m.access }))
 vi.mock('./visual-assets', () => ({ brandVisualAssets: m.visuals }))
 import { planClaimedExactJob } from './plan-job'
 import type { FigmaJob } from './jobs'
-import { blueprint, section, text } from '@/features/design-engine/fixtures'
+import {
+  blueprint,
+  section,
+  text
+} from '@/features/email/design-engine/fixtures'
 const id = '11111111-1111-4111-8111-111111111111',
   source = blueprint({ sections: [section({ items: [text()] })] })
 const job: FigmaJob = {

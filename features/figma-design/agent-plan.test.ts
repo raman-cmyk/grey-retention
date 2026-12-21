@@ -8,7 +8,11 @@ vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({ access: vi.fn() }))
 vi.mock('./prepare', () => ({ workerBrandContext: m.access }))
 import { acceptAgentPlan } from './agent-plan'
-import { blueprint, section, image } from '@/features/design-engine/fixtures'
+import {
+  blueprint,
+  section,
+  image
+} from '@/features/email/design-engine/fixtures'
 const id = '11111111-1111-4111-8111-111111111111',
   other = '22222222-2222-4222-8222-222222222222',
   url = 'https://brand.example/a.png'

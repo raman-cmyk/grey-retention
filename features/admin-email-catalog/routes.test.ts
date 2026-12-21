@@ -20,7 +20,9 @@ const f = vi.hoisted(() => ({
 }))
 
 vi.mock('server-only', () => ({}))
-vi.mock('@/features/block-library/crawl-http', () => ({ adminCrawl: f.crawl }))
+vi.mock('@/features/email/block-library/crawl-http', () => ({
+  adminCrawl: f.crawl
+}))
 vi.mock('@/features/admin-email-catalog/source', () => ({
   readCatalogSource: f.source
 }))
@@ -28,7 +30,7 @@ vi.mock('@/features/admin-email-catalog/http', () => ({
   submitCatalog: f.intake,
   drainCatalog: f.drain
 }))
-vi.mock('@/features/block-library/crawl-worker', () => ({
+vi.mock('@/features/email/block-library/crawl-worker', () => ({
   runLibraryCrawl: f.worker
 }))
 vi.mock('@/features/cron/gate', () => ({

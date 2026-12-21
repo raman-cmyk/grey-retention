@@ -4,7 +4,7 @@ import type { ImageFetcher } from '@/lib/providers/image-fetch'
 import { createHash } from 'node:crypto'
 import type { V9Section } from './contracts'
 import type { CanvasBox } from './geometry'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 import { captureV9Html, type V9Element } from './browser'
 
 const escape = (s: string) =>

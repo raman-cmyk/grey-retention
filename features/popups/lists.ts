@@ -2,8 +2,11 @@ import 'server-only'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { klaviyoMode, revisionOk } from '@/features/connections/live-klaviyo'
-import { klaviyoData } from '@/features/klaviyo-data/reader'
+import {
+  klaviyoMode,
+  revisionOk
+} from '@/features/klaviyo/connections/live-klaviyo'
+import { klaviyoData } from '@/features/klaviyo/data/reader'
 import { logger } from '@/lib/logger'
 import {
   KlaviyoError,

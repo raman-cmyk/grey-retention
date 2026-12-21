@@ -9,7 +9,7 @@ import {
   baselineReportHtml,
   type CloneFixture
 } from './clone-harness'
-import { blueprint, section } from '@/features/design-engine/fixtures'
+import { blueprint, section } from '@/features/email/design-engine/fixtures'
 const dirs: string[] = []
 afterEach(async () => {
   await Promise.all(

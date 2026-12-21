@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({ offers: vi.fn() }))
-vi.mock('@/features/offers/source', () => ({
+vi.mock('@/features/plan/offers/source', () => ({
   SupabaseOfferSource: class {
     offers = m.offers
   }
@@ -12,7 +12,7 @@ import type { Database } from '@/lib/supabase/database.types'
 import { enforceCurrentClonePlan } from './clone-v2-source'
 import { categoryMapDigest, ClonePlanBlocked } from './clone-plan-gates'
 import { imageDigest } from './clone-quality'
-import { blueprint, section } from '@/features/design-engine/fixtures'
+import { blueprint, section } from '@/features/email/design-engine/fixtures'
 const tenant = '11111111-1111-4111-8111-111111111111'
 afterEach(() => {
   vi.unstubAllEnvs()

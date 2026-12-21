@@ -1,7 +1,7 @@
 import 'server-only'
 import type { Json } from '@/lib/supabase/database.types'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
-import { liveSource } from '@/features/klaviyo-push/live'
+import { liveSource } from '@/features/klaviyo/push/live'
 import { readDraft } from '@/lib/providers/klaviyo/drafts'
 import { buildDeliveryPreflight } from './delivery-preflight'
 import {

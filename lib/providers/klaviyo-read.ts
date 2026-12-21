@@ -1,12 +1,12 @@
 /**
  * Klaviyo READ port: a read-only snapshot of one workspace's Klaviyo account
- * for the dashboard (§3) and the detail pages (§4) of docs/UI_REBUILD_SPEC.md.
+ * for the dashboard (§3) and the detail pages (§4) of docs/archive/UI_REBUILD_SPEC.md.
  * The fake (`fake-klaviyo-read.ts`) returns labelled sample data. A live
  * adapter must read a tenant-scoped snapshot written by the sync job, never
  * call Klaviyo during a page request.
  *
  * Money is in minor units of the ONE account currency, so every card shows
- * the same currency (docs/OWNER_JOURNEYS.md §3 fix).
+ * the same currency (docs/archive/OWNER_JOURNEYS.md §3 fix).
  */
 
 export type Money = { minor: number; currency: string }

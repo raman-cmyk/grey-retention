@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import { sampleStoreSource } from '@/features/email-build/ports'
+import { sampleStoreSource } from '@/features/email/build/ports'
 import { campaignCopy, type CampaignCopy } from './contracts'
 import { copyFile, readCopyReceipt } from './copy-receipts'
 import { visualDigest } from './visual'

@@ -5,7 +5,7 @@ import { logger } from '@/lib/logger'
 import { KlaviyoError } from '@/lib/providers/klaviyo/client'
 import { findStoreMetrics } from '@/lib/providers/klaviyo/catalog'
 import { readRecentCampaignReport } from '@/lib/providers/klaviyo/history'
-import type { ResultsSource } from '@/features/results/worker'
+import type { ResultsSource } from '@/features/klaviyo/results/worker'
 import {
   countChanges,
   prunable,

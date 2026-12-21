@@ -48,7 +48,7 @@ Format (planner, owner can switch; D26): **Designed** or **Text**. Mode for desi
 
 - **Layer 1, plan:** Section planner (AI, Flash) picks the sequence and a block variant per section from the library, filtered by industry, email type and results. In Copy mode the reference email's sections become the plan one to one. Text emails skip this layer.
 - **Layer 2, lock the content:** Content locker (AI + code): products, prices, offer, code, end date, images, links → Copywriter (AI, Flash): section by section, or one letter for a text email → **Brand inspector** (AI, Flash + copy check code) → **Email inspector** (AI, Flash-Lite + launch check code). Both fix what they find.
-- **Layer 3, design studio (designed emails; D25):**
+- **Layer 3, design studio (designed emails; D25). Retired 4 December 2026 (D28): designed emails come from the design engine (library copy, your own upload, scratch from the block library), with coded blocks as the fallback. Kept below as history.**
   1. **Art director** (AI, 3.8 Flash + reference screenshots): storyboards the whole 600 px email, about 1,800 to 2,400 px tall: section order, light/dark rhythm, white space, one focus per section, product placement. In Copy mode it starts from the reference's design DNA.
   2. **Section designer** (AI, 3.8 Flash): designs each section freely in HTML/CSS, like a Figma designer: the brand's real fonts, overlaps, gradients, product cut-outs. All words, prices and codes come from layer 2.
   3. **Image studio** (AI, Flash Image): backdrops only (lifestyle scenes, textures, props) behind the real product photo. Never text, never an invented product.
@@ -64,12 +64,12 @@ Loops: design rounds, up to 3 per section, until every checklist item scores 8+ 
 
 ### How an email gets drawn (D21, D25, D26)
 
-| Format                      | Description                                                                                                                           | Role            |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| B. Designed sections        | Sections designed in HTML/CSS with the brand's real fonts and product cut-outs, rendered to sharp images; interactive parts stay live | Default to test |
-| A. Coded blocks             | Every section is live HTML from a block variant                                                                                       | Fallback        |
-| Text email                  | A short personal letter; plain HTML plus plain text                                                                                   | Its own format  |
-| Image model draws the email | One AI-made picture of the whole email                                                                                                | Not used        |
+| Format                      | Description                                                                                                                           | Role           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| B. Designed sections        | Sections designed in HTML/CSS with the brand's real fonts and product cut-outs, rendered to sharp images; interactive parts stay live | Retired (D28)  |
+| A. Coded blocks             | Every section is live HTML from a block variant                                                                                       | Fallback       |
+| Text email                  | A short personal letter; plain HTML plus plain text                                                                                   | Its own format |
+| Image model draws the email | One AI-made picture of the whole email                                                                                                | Not used       |
 
 Before the A vs B test: a **design proof**. Five emails from the Inspiration inbox are rebuilt for the test brand and shown next to the originals with their match scores. Then the test: 10 emails, each one Klaviyo draft with A and B as variations, half the audience each; scored on looks (critic score, blind design-team scores, optional owner stars), deliverability and clicks. The owner picks the default.
 
@@ -235,3 +235,7 @@ Required to make the picks work (supervisor note, not on the owner's list): a st
 - **D25. Design studio.** Designed emails are designed in HTML/CSS and rendered to images by a browser; image AI is used for backdrops only; interactive parts stay live. Owner direction: "for agencies like us the moat is designs… we need to crack that first."
 - **D26. Text emails.** Text (letter) emails are their own format, chosen per slot by the calendar planner and switchable by the owner.
 - **D27. Owner-picked additions.** The 61 additions above are approved scope. Ideas the owner did not pick (for example the design proof #1, the golden test set #77 and the memory guard #90) stay proposals until he picks them.
+
+## Decisions added 4 December 2026 (cleanup)
+
+- **D28. One way to design an email.** The design engine (copy a layout 1:1 in the brand's look: library copy, your own upload, scratch) is the one way to make designed emails. Coded blocks stay the safe fallback; the letter (D26) stays. The design studio (D25) and its A vs B test (EML-AB-001) are retired and their code removed. The old sample-data pipeline, the designer workspace (D3) and weekly approval (D17) are removed too. Their database tables stay until the owner agrees to drop them. See [`CLEANUP_PLAN.md`](CLEANUP_PLAN.md).

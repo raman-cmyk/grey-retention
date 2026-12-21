@@ -3,8 +3,12 @@ import {
   serialize,
   type DefaultTreeAdapterTypes as T
 } from 'parse5'
-import { fontStack, safeColor, type BlockBrand } from '@/features/blocks/brand'
-import { footerHtml } from '@/features/blocks/klaviyo-tags'
+import {
+  fontStack,
+  safeColor,
+  type BlockBrand
+} from '@/features/email/blocks/brand'
+import { footerHtml } from '@/features/email/blocks/klaviyo-tags'
 import { replicaAttrs, replicaCssProperty, replicaTags } from '../compile'
 import { buildAnswer, type V9Build } from './contracts'
 

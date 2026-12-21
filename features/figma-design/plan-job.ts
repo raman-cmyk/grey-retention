@@ -15,7 +15,7 @@ import {
 } from '@/features/agents/supabase-stores'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
-import { blueprintSchema } from '@/features/design-engine/blueprint'
+import { blueprintSchema } from '@/features/email/design-engine/blueprint'
 import { workspaceSchema } from './workspace'
 import { brandArchiveSchema } from './archive'
 import { planExactClone, exactCloneAgent } from './exact-clone'

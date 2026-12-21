@@ -11,10 +11,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.requestContext
 }))
-vi.mock('@/features/klaviyo-detail/detail', () => ({
+vi.mock('@/features/klaviyo/detail/detail', () => ({
   campaignDetail: mocks.campaignDetail
 }))
-vi.mock('@/features/klaviyo-detail/detail-screen', () => ({
+vi.mock('@/features/klaviyo/detail/detail-screen', () => ({
   CampaignScreen: () => <h1>Klaviyo campaign</h1>
 }))
 vi.mock('./data', () => ({ campaignPageData: mocks.campaignPageData }))

@@ -10,7 +10,7 @@ const m = vi.hoisted(() => ({
 }))
 vi.mock('@/features/agents/runtime', () => ({ runAgent: m.agent }))
 vi.mock('./source', () => ({ readReplicaSource: m.source }))
-vi.mock('@/features/onboarding/store-source', () => ({
+vi.mock('@/features/brand/onboarding/store-source', () => ({
   ownStoreSource: () => ({ read: m.store })
 }))
 vi.mock('./compile', async (original) => {
@@ -24,7 +24,7 @@ vi.mock('./compile', async (original) => {
 })
 import { runReplica, runCampaignReplica } from './run'
 import { replicaCheckpointSchema, replicaOutputSchema } from './contracts'
-import { sampleStoreSource } from '@/features/email-build/ports'
+import { sampleStoreSource } from '@/features/email/build/ports'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { AiCall, RunLog } from '@/features/agents/runtime'

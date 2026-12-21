@@ -59,8 +59,8 @@ export async function run({
     check && engine
       ? null
       : {
-          ...(await import('../features/design-engine/blocks.ts')),
-          ...(await import('../features/design-engine/stored.ts'))
+          ...(await import('../features/email/design-engine/blocks.ts')),
+          ...(await import('../features/email/design-engine/stored.ts'))
         }
   const checkFor = check ?? loaded.checkBlock
   const version = engine ?? loaded.ENGINE_VERSION

@@ -1,5 +1,5 @@
-import type { ResultLine } from '@/features/results/read-model'
-import type { Angle } from '@/features/inbox/facts'
+import type { ResultLine } from '@/features/klaviyo/results/read-model'
+import type { Angle } from '@/features/competitors/inbox/facts'
 
 export type AutomationBrand = {
   id: string

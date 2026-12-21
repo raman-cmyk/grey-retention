@@ -5,9 +5,9 @@ import {
   blueprintSchema,
   type Blueprint,
   type Item
-} from '@/features/design-engine/blueprint'
-import { swapBrand, type SwapInput } from '@/features/design-engine/swap'
-import { isBare } from '@/features/design-engine/stored'
+} from '@/features/email/design-engine/blueprint'
+import { swapBrand, type SwapInput } from '@/features/email/design-engine/swap'
+import { isBare } from '@/features/email/design-engine/stored'
 import {
   workspaceRevision,
   workspaceSchema,

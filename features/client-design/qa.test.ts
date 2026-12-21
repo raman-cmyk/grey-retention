@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 import { checkClientDesign, type DesignQaContext } from './qa'
 import type { DesignSubmission } from './contracts'
 

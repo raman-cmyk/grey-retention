@@ -3,9 +3,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { WorkRecord } from '@/features/gros/work-store'
 import { workPreview } from '@/features/campaign-workspace/work-preview'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
-import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
-import { htmlToText } from '@/features/email-generation/html'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
+import { htmlToText } from '@/features/email/generation/html'
 import { figmaTable, figmaReceiptSchema } from './jobs'
 /** RLS and the saved source turn bind this preview; no caller-supplied Figma/job URL is trusted. */
 export async function savedFigmaPreview(

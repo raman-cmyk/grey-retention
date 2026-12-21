@@ -1,6 +1,6 @@
 import 'server-only'
 import sharp from 'sharp'
-import { createImageFetcher } from '@/features/inbox/image-fetch'
+import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
 import { pictureFor } from '@/features/popups/photo-check-worker'
 import type { ClientDesignDb } from './store'
 import { canPlaceProductPhoto, type ProductPhoto } from './product-photos'

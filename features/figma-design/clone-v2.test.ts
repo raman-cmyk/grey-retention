@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { cloneV2Config, enforceCloneV2Plan } from './clone-v2'
-import { blueprint, section, text } from '@/features/design-engine/fixtures'
+import {
+  blueprint,
+  section,
+  text
+} from '@/features/email/design-engine/fixtures'
 import { imageDigest } from './clone-quality'
 const tenant = '11111111-1111-4111-8111-111111111111',
   other = '22222222-2222-4222-8222-222222222222'

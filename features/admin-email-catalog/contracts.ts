@@ -1,14 +1,17 @@
 import { z } from 'zod'
-import { blockTypes } from '@/features/blocks/catalog'
-import { seasonOf } from '@/features/intelligence/classifier'
-import { fileKind, fileLimits } from '@/features/email-import/limits'
+import { blockTypes } from '@/features/email/blocks/catalog'
+import { seasonOf } from '@/features/competitors/intelligence/classifier'
+import {
+  fileKind,
+  fileLimits
+} from '@/features/competitors/email-import/limits'
 import {
   angles,
   emailTypes,
   industries,
   offerTypes,
   seasons
-} from '@/features/intelligence/taxonomy'
+} from '@/features/competitors/intelligence/taxonomy'
 
 export const catalogJob = 'admin.email_catalog'
 export const catalogBucket = 'admin-email-library'

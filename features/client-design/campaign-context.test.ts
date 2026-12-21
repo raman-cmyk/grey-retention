@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import type { CatalogEntry } from '@/features/onboarding/catalog/read'
-import type { StoredHistory } from '@/features/onboarding/history/read'
-import type { EmailResult } from '@/features/results/read'
+import type { CatalogEntry } from '@/features/brand/onboarding/catalog/read'
+import type { StoredHistory } from '@/features/brand/onboarding/history/read'
+import type { EmailResult } from '@/features/klaviyo/results/read'
 import {
   measuredCampaignAngles,
   measuredCampaignExamples,

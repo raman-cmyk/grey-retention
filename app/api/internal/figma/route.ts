@@ -8,8 +8,8 @@ import {
   claimNativeDesign
 } from '@/features/figma-design/service'
 import { figmaRpc } from '@/features/figma-design/jobs'
-import { runEmailBuilds } from '@/features/email-build/worker'
-import { draftPusherFor } from '@/features/klaviyo-push/live'
+import { runEmailBuilds } from '@/features/email/build/worker'
+import { draftPusherFor } from '@/features/klaviyo/push/live'
 import { runGrosTurn } from '@/features/gros/worker'
 import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
 import { z } from 'zod'

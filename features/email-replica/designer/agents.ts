@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import type { AiImage } from '@/lib/providers/contracts'
-import type { Store } from '@/features/email-build/ports'
+import type { Store } from '@/features/email/build/ports'
 import type { DesignPhoto } from '@/features/photo-tags/tags'
 import type { ReferenceSectionBlueprint } from '../section-blueprint'
 import {

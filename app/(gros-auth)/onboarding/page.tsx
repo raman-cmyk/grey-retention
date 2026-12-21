@@ -1,7 +1,7 @@
 import { accountSteps } from '@/components/auth/auth-feedback'
 import { WorkspaceForm } from '@/components/auth/workspace-form'
-import { SetupFrame } from '@/features/onboarding/setup-frame'
-import { Title } from '@/features/onboarding/setup-parts'
+import { SetupFrame } from '@/features/brand/onboarding/setup-frame'
+import { Title } from '@/features/brand/onboarding/setup-parts'
 import { PendingInvites } from '@/features/operations/invitations'
 import type { Metadata } from 'next'
 

@@ -5,7 +5,10 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { segmentSize } from '@/features/audiences/bill-check'
 import { insightsDb } from '@/features/audiences/insights-db'
 import { storedInsights } from '@/features/audiences/stored'
-import { klaviyoMode, revisionOk } from '@/features/connections/live-klaviyo'
+import {
+  klaviyoMode,
+  revisionOk
+} from '@/features/klaviyo/connections/live-klaviyo'
 import { getServerEnvironment } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import { KlaviyoError, klaviyoClient } from '@/lib/providers/klaviyo/client'

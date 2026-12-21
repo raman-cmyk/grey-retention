@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import type { StoredHistory } from '@/features/onboarding/history/read'
+import type { StoredHistory } from '@/features/brand/onboarding/history/read'
 import type { EditorialSources } from './editorial-context'
 import {
   checkEditorialCta,

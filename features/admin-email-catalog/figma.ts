@@ -1,7 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import { readBounded } from '@/lib/providers/bounded-read'
-import { cleanText } from '@/features/email-import/parse'
+import { cleanText } from '@/features/competitors/email-import/parse'
 import { figmaFrameSchema, type FigmaTarget } from './contracts'
 
 export type FigmaFrame = z.infer<typeof figmaFrameSchema>

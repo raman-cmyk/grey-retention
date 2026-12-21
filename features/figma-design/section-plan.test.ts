@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
 import { planExactSections, type SectionPlanState } from './section-plan'
-import { blueprint, section, image } from '@/features/design-engine/fixtures'
+import {
+  blueprint,
+  section,
+  image
+} from '@/features/email/design-engine/fixtures'
 import type { ExactCloneInput } from './exact-clone'
 const url = 'https://brand.example/product.png'
 const input: ExactCloneInput = {

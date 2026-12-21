@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
-import { klaviyoMode } from '@/features/connections/live-klaviyo'
-import { onboardingWorkspace } from '@/features/onboarding/data'
-import { AssetsScreen } from '@/features/assets/screen'
+import { onboardingWorkspace } from '@/features/brand/onboarding/data'
+import { AssetsScreen } from '@/features/brand/assets/screen'
 import {
   BrandSocialsCard,
   DesignFactsCard
@@ -11,7 +10,7 @@ import {
   readDesignFacts
 } from '@/features/client-design/brand-kit'
 import { createClient } from '@/lib/supabase/server'
-import { assetFilter, assetsView } from '@/features/assets/view'
+import { assetFilter, assetsView } from '@/features/brand/assets/view'
 
 export const metadata: Metadata = { title: 'Brand assets' }
 
@@ -47,8 +46,7 @@ export default async function BrandAssetsPage({
         owner: workspace.context.tenantRole === 'owner',
         filter: assetFilter(category),
         setup: workspace.setup,
-        products: workspace.data?.products ?? null,
-        liveKlaviyo: klaviyoMode() === 'live'
+        products: workspace.data?.products ?? null
       })}
     />
   )

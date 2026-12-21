@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { after, NextResponse } from 'next/server'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
 import { createServiceClient } from '@/lib/supabase/service'
-import { safeFileName } from '@/features/email-import/limits'
+import { safeFileName } from '@/features/competitors/email-import/limits'
 import { readBounded } from '@/lib/providers/bounded-read'
 import {
   catalogBucket,

@@ -5,7 +5,7 @@ import type { Database } from '@/lib/supabase/database.types'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({ references: vi.fn(), visible: vi.fn() }))
-vi.mock('@/features/studio/reference-source', () => ({
+vi.mock('@/features/email/build/reference-source', () => ({
   readReferenceRows: mocks.references,
   toReferences: mocks.visible
 }))

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
-import { blueprint, section } from '@/features/design-engine/fixtures'
+import { blueprint, section } from '@/features/email/design-engine/fixtures'
 import {
   compareSectionImages,
   referenceRegions,

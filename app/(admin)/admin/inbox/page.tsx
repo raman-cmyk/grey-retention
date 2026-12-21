@@ -1,30 +1,30 @@
 import type { Metadata } from 'next'
-import { observerEnabled } from '@/features/inbox/observer-sheet'
-import { curatedAdminData } from '@/features/inbox/admin/curated-data'
-import { curatedSelection } from '@/features/inbox/admin/curated-model'
-import { CuratedInboxScreen } from '@/features/inbox/admin/curated-screen'
+import { observerEnabled } from '@/features/competitors/inbox/observer-sheet'
+import { curatedAdminData } from '@/features/competitors/inbox/admin/curated-data'
+import { curatedSelection } from '@/features/competitors/inbox/admin/curated-model'
+import { CuratedInboxScreen } from '@/features/competitors/inbox/admin/curated-screen'
 import { AdminPage } from '@/components/gros/admin-nav'
 import { ButtonLink } from '@/components/gros/button'
 import { ErrorState } from '@/components/gros/states'
 import { adminAlsoMember } from '@/features/auth/application/admin-member'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { BlockLibraryCard } from '@/features/block-library/admin-card'
-import { readBlockLibraryCount } from '@/features/block-library/count'
-import { competitorAdminData } from '@/features/inbox/admin/competitors'
+import { BlockLibraryCard } from '@/features/email/block-library/admin-card'
+import { readBlockLibraryCount } from '@/features/email/block-library/count'
+import { competitorAdminData } from '@/features/competitors/inbox/admin/competitors'
 import {
   BestPicks,
   BrandRequests,
   CollectorCard,
   RecentEmails,
   SenderRegistry
-} from '@/features/inbox/admin/competitor-views'
-import { inboxAdminData } from '@/features/inbox/admin/data'
+} from '@/features/competitors/inbox/admin/competitor-views'
+import { inboxAdminData } from '@/features/competitors/inbox/admin/data'
 import { createClient } from '@/lib/supabase/server'
 import {
   AddBrand,
   BrandDirectory,
   OpsQueue
-} from '@/features/inbox/admin/views'
+} from '@/features/competitors/inbox/admin/views'
 
 export const metadata: Metadata = { title: 'Competitor inbox' }
 /** Sync now reads the inbox in this page's action (at most 18 seconds). */

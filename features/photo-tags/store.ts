@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { untyped } from '@/features/popups/data'
 import { samplesAllowed } from '@/features/popups/photo-check'
-import { photoKey } from '@/features/onboarding/site/photos'
+import { photoKey } from '@/features/brand/onboarding/site/photos'
 import { catalogPhotoLabel } from './labels'
 import {
   photoKinds,

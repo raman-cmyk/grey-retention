@@ -1,9 +1,12 @@
 import 'server-only'
 import sharp from 'sharp'
-import { readPhotoLibrary } from '@/features/onboarding/photo-library'
-import { emailPhotoUrl, photoKey } from '@/features/onboarding/site/photos'
+import { readPhotoLibrary } from '@/features/brand/onboarding/photo-library'
+import {
+  emailPhotoUrl,
+  photoKey
+} from '@/features/brand/onboarding/site/photos'
 import { readPhotoTags } from '@/features/photo-tags/store'
-import type { Store } from '@/features/email-build/ports'
+import type { Store } from '@/features/email/build/ports'
 import {
   downloadClientImage,
   hostedClientAsset,

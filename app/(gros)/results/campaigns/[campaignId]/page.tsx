@@ -9,9 +9,9 @@ import {
 } from '@/features/campaign-workspace/campaign-list'
 import { campaignPageData } from '@/features/campaign-workspace/data'
 import { CampaignPreview } from '@/features/campaign-workspace/preview'
-import { campaignDetail } from '@/features/klaviyo-detail/detail'
-import { CampaignScreen } from '@/features/klaviyo-detail/detail-screen'
-import { klaviyoCampaignHref } from '@/features/klaviyo-detail/hrefs'
+import { campaignDetail } from '@/features/klaviyo/detail/detail'
+import { CampaignScreen } from '@/features/klaviyo/detail/detail-screen'
+import { klaviyoCampaignHref } from '@/features/klaviyo/detail/hrefs'
 import '@/app/styles/campaigns.css'
 import '@/app/styles/campaigns-reference.css'
 

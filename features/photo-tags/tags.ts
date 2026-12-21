@@ -1,4 +1,4 @@
-import { photoKey } from '@/features/onboarding/site/photos'
+import { photoKey } from '@/features/brand/onboarding/site/photos'
 import type { CatalogPhotoLabel } from './labels'
 
 /**

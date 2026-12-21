@@ -32,10 +32,10 @@ vi.mock('./data', () => ({
   readPopupTests: async () => new Map(),
   readPopupAlerts: async () => []
 }))
-vi.mock('@/features/onboarding/photo-library', () => ({
+vi.mock('@/features/brand/onboarding/photo-library', () => ({
   readPhotoLibrary: reads.photos
 }))
-vi.mock('@/features/onboarding/brand-fonts', () => ({
+vi.mock('@/features/brand/onboarding/brand-fonts', () => ({
   brandFonts: reads.fonts
 }))
 vi.mock('./lists', () => ({ liveKlaviyoClient: reads.live }))

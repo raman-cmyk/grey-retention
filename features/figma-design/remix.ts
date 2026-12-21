@@ -9,11 +9,11 @@ import {
   type ImagePart,
   type ButtonPart,
   type Item
-} from '@/features/design-engine/blueprint'
-import type { SwapInput } from '@/features/design-engine/swap'
-import { isBare } from '@/features/design-engine/stored'
-import { wordsAllowed } from '@/features/design-engine/words'
-import { inkOn } from '@/features/blocks/brand'
+} from '@/features/email/design-engine/blueprint'
+import type { SwapInput } from '@/features/email/design-engine/swap'
+import { isBare } from '@/features/email/design-engine/stored'
+import { wordsAllowed } from '@/features/email/design-engine/words'
+import { inkOn } from '@/features/email/blocks/brand'
 import {
   workspaceRevision,
   workspaceSchema,

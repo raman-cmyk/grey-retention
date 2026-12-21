@@ -12,7 +12,7 @@ const serverEnvironmentSchema = z.object({
   // KLV-001: exactly `live` (the owner's decision, set in Vercel) checks
   // keys with Klaviyo; anything else, or nothing, is sample. Any value is
   // accepted so a typo never breaks other pages
-  // (features/connections/live-klaviyo.ts).
+  // (features/klaviyo/connections/live-klaviyo.ts).
   KLAVIYO_MODE: z.string().optional(),
   /** The owner's switch for writing drafts into Klaviyo (PSH-001): `live`, with KLAVIYO_MODE=live. */
   KLAVIYO_DRAFT_PUSH: z.string().optional(),
@@ -27,8 +27,6 @@ const serverEnvironmentSchema = z.object({
   EMAIL_BUILD_AGENTS: z.string().optional(),
   /** `on` enables metered planning from the owner's action; off by default. */
   STRATEGY_AGENTS: z.string().optional(),
-  /** `on` lets "Create email" design its heroes as pictures (DST-006, D25), with the agents on; the owner's switch, off by default. */
-  DESIGN_STUDIO: z.string().optional(),
   /** `on` lets Copy in "Use this design" copy the chosen email's design 1:1 for the brand (DES-ENGINE-002b2); off by default. */
   DESIGN_LIBRARY_COPY: z.string().optional(),
   /** `on` turns on "Add your own email" and copying an uploaded design (DES-ENGINE-003); off by default. */
@@ -54,7 +52,7 @@ const serverEnvironmentSchema = z.object({
   GEMINI_REVIEW_MODEL: z.string().optional(),
   GEMINI_TIMEOUT_MS: z.string().optional(),
   DEEPSEEK_API_KEY: z.string().optional(),
-  // Inspiration inbox (INB-001): read by features/inbox/config.ts, which
+  // Inspiration inbox (INB-001): read by features/competitors/inbox/config.ts, which
   // checks the values and never logs them. `fake` (default) or `gmail_imap`.
   INBOX_TRANSPORT: z.string().optional(),
   INBOX_IMAP_USER: z.string().optional(),

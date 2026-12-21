@@ -5,7 +5,7 @@ import {
   blueprintSchema,
   type Blueprint,
   type Item
-} from '@/features/design-engine/blueprint'
+} from '@/features/email/design-engine/blueprint'
 import {
   artworkSchema,
   artworksSchema,

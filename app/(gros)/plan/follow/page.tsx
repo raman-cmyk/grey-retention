@@ -6,8 +6,8 @@ import { monthValue } from '@/features/campaign-workspace/contracts'
 import {
   prepareInspiration,
   selectionOf
-} from '@/features/inspiration/read-model'
-import { storeToday } from '@/features/strategy/load'
+} from '@/features/competitors/inspiration/read-model'
+import { storeToday } from '@/features/plan/strategy/load'
 import '@/app/styles/campaigns.css'
 import '@/app/styles/campaigns-reference.css'
 

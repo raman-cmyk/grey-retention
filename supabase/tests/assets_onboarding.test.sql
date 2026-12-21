@@ -1,14 +1,10 @@
 begin;
-select plan(30);
+select plan(24);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 set local role authenticated;
 select lives_ok($$select public.set_fixture_connection('00000000-0000-4000-8000-000000000101','drive','connected','fixture:assets')$$,'owner saves read-only fixture folder');
 select throws_ok($$select public.set_fixture_connection('00000000-0000-4000-8000-000000000101','drive','connected','real-folder')$$,'23514',null,'real Drive IDs blocked');
 select is((select count(*) from public.workspace_connections),1::bigint,'fixture connection persisted');
-select lives_ok($$select public.enqueue_onboarding_job('00000000-0000-4000-8000-000000000101','drive.sync')$$,'fixture sync queued');
-select is(public.enqueue_onboarding_job('00000000-0000-4000-8000-000000000101','drive.sync'),(select id from public.job_runs where kind='drive.sync'),'sync replay returns same durable job');
-select public.claim_job('00000000-0000-4000-8000-000000000101');
-select throws_ok($$select public.finish_onboarding_job((select id from public.job_runs where kind='drive.sync'),null,'{"synthetic":true}')$$,'PT409',null,'null lease cannot complete job');
 reset role;
 -- SQL metadata fixture; browser tests upload real raster bytes separately.
 insert into storage.objects(bucket_id,name) values('brand-assets','00000000-0000-4000-8000-000000000101/'||repeat('a',64)||'.png');
@@ -26,17 +22,14 @@ select lives_ok($$select public.record_import_item('00000000-0000-4000-8000-0000
 select lives_ok($$select public.record_import_item('00000000-0000-4000-8000-000000000101',(select id from public.asset_imports),'hostile.svg','failed',null,'invalid_file')$$,'per-file failure stored');
 select public.complete_asset_import('00000000-0000-4000-8000-000000000101',(select id from public.asset_imports));
 select is((select state from public.asset_imports),'partial','partial import remains visible');
-select public.enqueue_onboarding_job('00000000-0000-4000-8000-000000000101','assets.classify');
-select public.claim_job('00000000-0000-4000-8000-000000000101');
 select throws_ok($$select public.record_asset_upload('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','x','x',repeat('a',64),'image/png',100,'upload')$$,'42501',null,'client cannot bypass binary verification');
 select lives_ok($$select public.correct_asset('00000000-0000-4000-8000-000000000101',(select id from public.assets),1,'logo')$$,'owner correction persists');
 select throws_ok($$select public.correct_asset('00000000-0000-4000-8000-000000000101',(select id from public.assets),1,'product')$$,'PT409',null,'stale correction denied');
 select is((select classification_source from public.assets),'owner','owner tags retained');
-select lives_ok($$select public.finish_onboarding_job((select id from public.job_runs where kind='assets.classify'),(select lease_token from public.job_runs where kind='assets.classify'),jsonb_build_object('synthetic',true,'assets',jsonb_build_array(jsonb_build_object('id',(select id from public.assets),'category','unusable','confidence',0))))$$,'stale fixture classification skips manual correction');
-select is((select category from public.assets),'logo','late classification cannot replace owner tags');
-select public.enqueue_onboarding_job('00000000-0000-4000-8000-000000000101','brand.extract','{"sourceText":"#112233; font: Inter"}');
-select public.claim_job('00000000-0000-4000-8000-000000000101');
-select lives_ok($$select public.finish_onboarding_job((select id from public.job_runs where kind='brand.extract'),(select lease_token from public.job_runs where kind='brand.extract'),'{"synthetic":true,"colors":["#112233"],"fonts":["Inter"]}')$$,'structured brand kit extraction persists');
+reset role;
+-- A kit as the Site reader leaves it (the old fixture extraction job is gone).
+insert into public.brand_kits(tenant_id,colors,fonts,source_text) values('00000000-0000-4000-8000-000000000101',array['#2f4f3a'],array['Georgia'],'Synthetic kit') on conflict(tenant_id) do update set revision=1,approved_by=null;
+set local role authenticated;
 select lives_ok($$select public.approve_brand_kit('00000000-0000-4000-8000-000000000101',1)$$,'owner approves current extracted kit');
 select throws_ok($$select public.approve_brand_kit('00000000-0000-4000-8000-000000000101',2)$$,'PT409',null,'stale kit approval denied');
 

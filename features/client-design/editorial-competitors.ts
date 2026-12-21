@@ -1,8 +1,8 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { observerAllowed } from '@/features/inbox/observer-access'
-import { readCompetitorSuggestions } from '@/features/onboarding/suggested-competitors'
+import { observerAllowed } from '@/features/competitors/inbox/observer-access'
+import { readCompetitorSuggestions } from '@/features/brand/onboarding/suggested-competitors'
 import {
   angles,
   emailTypes,
@@ -11,7 +11,7 @@ import {
   offerTypes,
   purposes,
   seasons
-} from '@/features/intelligence/taxonomy'
+} from '@/features/competitors/intelligence/taxonomy'
 import type { ClientDesignDb } from './store'
 
 const tags = z.object({

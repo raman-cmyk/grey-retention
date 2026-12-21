@@ -18,13 +18,13 @@ import { setupTable } from '@/features/campaign-workspace/setup-store'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import { catalogBucket } from '@/features/admin-email-catalog/contracts'
 import { readCatalogReferenceEntry } from '@/features/admin-email-catalog/references'
-import { ownStoreSource } from '@/features/onboarding/store-source'
-import { offersAt } from '@/features/email-build/ports'
-import { SupabaseOfferSource } from '@/features/offers/source'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
+import { offersAt } from '@/features/email/build/ports'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
 import { SupabaseMemoryStore } from '@/features/agents/supabase-stores'
 import { resolvePrompt } from '@/features/prompts/resolve'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
-import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 import {
   clientDesignInstructions,
   clientDesignPlaybookKey,

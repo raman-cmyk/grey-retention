@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import type { BrandBookContent } from '@/features/onboarding/brand-book'
-import type { Store } from '@/features/email-build/ports'
-import type { GuidelineFile } from '@/features/brand-data/guidelines'
-import { safeColor } from '@/features/blocks/brand'
+import type { BrandBookContent } from '@/features/brand/onboarding/brand-book'
+import type { Store } from '@/features/email/build/ports'
+import type { GuidelineFile } from '@/features/brand/data/guidelines'
+import { safeColor } from '@/features/email/blocks/brand'
 
 const https = z.url().refine((s) => {
   const u = new URL(s)

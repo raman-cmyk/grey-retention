@@ -2,7 +2,7 @@ import 'server-only'
 import {
   createImageFetcher,
   sampleImageFetcher
-} from '@/features/inbox/image-fetch'
+} from '@/features/competitors/inbox/image-fetch'
 import { getServerEnvironment } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import type { PopupContent } from './content'

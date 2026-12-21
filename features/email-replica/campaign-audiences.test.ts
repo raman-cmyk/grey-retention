@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({ history: vi.fn() }))
-vi.mock('@/features/onboarding/history/read', () => ({
+vi.mock('@/features/brand/onboarding/history/read', () => ({
   readKlaviyoHistory: m.history
 }))
 import { campaignAudiences } from './campaign-checks'

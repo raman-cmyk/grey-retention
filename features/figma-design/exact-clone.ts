@@ -4,7 +4,7 @@ import { z } from 'zod'
 import {
   blueprintSchema,
   type Blueprint
-} from '@/features/design-engine/blueprint'
+} from '@/features/email/design-engine/blueprint'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import { runAgent } from '@/features/agents/runtime'
 import type { AiImage } from '@/lib/providers/contracts'

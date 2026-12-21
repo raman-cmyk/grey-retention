@@ -1,8 +1,8 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
-import { checkCopy, type DiscountCode } from '@/features/copy-qa/check'
+import { checkCopy, type DiscountCode } from '@/features/email/copy-qa/check'
 import { referenceBrief } from '@/features/campaign-workspace/setup-defaults'
-import { previewRepeat } from '@/features/email-build/preview-pair'
-import type { Store } from '@/features/email-build/ports'
+import { previewRepeat } from '@/features/email/build/preview-pair'
+import type { Store } from '@/features/email/build/ports'
 import type { CampaignCopy, DesignIssue } from './contracts'
 
 export const campaignSubjectKey = (value: string) =>

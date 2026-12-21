@@ -7,7 +7,7 @@ import {
   section,
   image,
   font
-} from '@/features/design-engine/fixtures'
+} from '@/features/email/design-engine/fixtures'
 import type { BrandArchive } from './archive'
 import type { ArtworkDocument } from './artwork'
 const tenant = '11111111-1111-4111-8111-111111111111'

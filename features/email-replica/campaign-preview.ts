@@ -1,6 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
-import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 import type { CampaignEdits, ReferenceCampaign } from './campaign-contract'
 import { editedCampaign } from './campaign-content'
 

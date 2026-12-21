@@ -1,13 +1,13 @@
 import { readSmsDrafts, saveSmsDraft, SmsDraftFailure } from './sms-drafts'
 import { exportSmsDraft } from './sms-export'
-import { liveSource } from '@/features/klaviyo-push/live'
+import { liveSource } from '@/features/klaviyo/push/live'
 import { readSmsReadiness } from '@/lib/providers/klaviyo/sms-readiness'
 import 'server-only'
 import { campaignOpeningReference } from './reference-layout'
 import { z } from 'zod'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import type { Json } from '@/lib/supabase/database.types'
-import { storedPlan, storedPulse } from '@/features/strategy/stored'
+import { storedPlan, storedPulse } from '@/features/plan/strategy/stored'
 import {
   setupInputSchema,
   setupResultSchema,

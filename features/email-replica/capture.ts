@@ -1,8 +1,12 @@
 import 'server-only'
 import { parse, serialize, type DefaultTreeAdapterTypes as T } from 'parse5'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
-import { imageRefs, dataUri, sniffImage } from '@/features/inbox/images'
-import { createImageFetcher } from '@/features/inbox/image-fetch'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import {
+  imageRefs,
+  dataUri,
+  sniffImage
+} from '@/features/competitors/inbox/images'
+import { createImageFetcher } from '@/features/competitors/inbox/image-fetch'
 import type { ImageFetcher } from '@/lib/providers/image-fetch'
 import { measureRenderedLayout, type RenderedLayout } from './rendered-fidelity'
 

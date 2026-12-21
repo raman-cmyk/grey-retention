@@ -2,9 +2,9 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { cappedAiEnv } from '@/features/ai/setup'
-import { cleanText } from '@/features/email-import/parse'
-import { inboxTagging } from '@/features/intelligence/live'
-import { TagError, waitFor } from '@/features/intelligence/passes'
+import { cleanText } from '@/features/competitors/email-import/parse'
+import { inboxTagging } from '@/features/competitors/intelligence/live'
+import { TagError, waitFor } from '@/features/competitors/intelligence/passes'
 import { emailCatalogClassifier } from './agent'
 import {
   catalogBucket,

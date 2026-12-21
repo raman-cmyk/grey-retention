@@ -25,7 +25,7 @@ vi.mock('./data', () => ({
   readBrandPopup: m.read,
   readBrandInputs: m.brand
 }))
-vi.mock('@/features/onboarding/brand-fonts', () => ({
+vi.mock('@/features/brand/onboarding/brand-fonts', () => ({
   brandFonts: async () => []
 }))
 import { editPopup } from './edit-action'

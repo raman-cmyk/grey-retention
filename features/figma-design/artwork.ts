@@ -3,7 +3,7 @@ import {
   type Blueprint,
   type Item,
   fontSchema
-} from '@/features/design-engine/blueprint'
+} from '@/features/email/design-engine/blueprint'
 const color = z.string().regex(/^#[0-9a-f]{6}$/)
 const svgPath = z
   .string()

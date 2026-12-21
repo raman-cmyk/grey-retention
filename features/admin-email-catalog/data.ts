@@ -1,7 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import { readPages } from '@/lib/db/read-pages'
-import type { Industry } from '@/features/intelligence/taxonomy'
+import type { Industry } from '@/features/competitors/intelligence/taxonomy'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import { anyWordQuery, queryWords, rankCatalog, type Match } from './recommend'

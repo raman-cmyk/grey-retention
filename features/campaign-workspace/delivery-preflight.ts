@@ -1,11 +1,11 @@
 import { assertUnchangedDraft } from '@/lib/providers/klaviyo/unchanged-draft'
 import { assertDraftAudience } from '@/lib/providers/klaviyo/draft-audience'
 import 'server-only'
-import { builtEmail, codeWorksNow } from '@/features/email-build/build'
-import { ownStoreSource } from '@/features/onboarding/store-source'
-import { SupabaseOfferSource } from '@/features/offers/source'
-import { checkCopy } from '@/features/copy-qa/check'
-import { hardProblems } from '@/features/email-build/hard-checks'
+import { builtEmail, codeWorksNow } from '@/features/email/build/build'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
+import { checkCopy } from '@/features/email/copy-qa/check'
+import { hardProblems } from '@/features/email/build/hard-checks'
 import {
   checkCampaignLinks,
   checkSendWindow

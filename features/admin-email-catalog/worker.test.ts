@@ -9,7 +9,7 @@ const f = vi.hoisted(() => ({
   enqueue: vi.fn(),
   align: vi.fn()
 }))
-vi.mock('@/features/intelligence/live', () => ({
+vi.mock('@/features/competitors/intelligence/live', () => ({
   inboxTagging: () => ({ ask: f.ask, pictures: true })
 }))
 vi.mock('./data', () => ({

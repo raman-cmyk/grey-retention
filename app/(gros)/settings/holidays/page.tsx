@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { holidaysPage } from '@/features/holidays/data'
+import { holidaysPage } from '@/features/plan/holidays/data'
 import {
   editingEntry,
   HolidaysScreen

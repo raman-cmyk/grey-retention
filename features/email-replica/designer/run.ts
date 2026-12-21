@@ -3,7 +3,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { runAgent } from '@/features/agents/runtime'
 import type { AiImage } from '@/lib/providers/contracts'
-import { blockCatalog, blockContentJsonSchema } from '@/features/blocks/catalog'
+import {
+  blockCatalog,
+  blockContentJsonSchema
+} from '@/features/email/blocks/catalog'
 import type { DesignPhoto } from '@/features/photo-tags/tags'
 import {
   blockedFromAgent,

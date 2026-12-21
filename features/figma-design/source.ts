@@ -2,9 +2,9 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import type { BrandBookContent } from '@/features/onboarding/brand-book'
-import { ownStoreSource } from '@/features/onboarding/store-source'
-import { readGuidelineFiles } from '@/features/brand-data/guidelines-store'
+import type { BrandBookContent } from '@/features/brand/onboarding/brand-book'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
+import { readGuidelineFiles } from '@/features/brand/data/guidelines-store'
 import { workspaceSnapshot } from './workspace'
 
 /** Tenant identity comes from the authenticated request, never the form. */
@@ -49,7 +49,7 @@ export async function readBrandReference(
   const { z } = await import('zod')
   z.uuid().parse(chosen)
   const { readReferenceRows, toReferences } =
-    await import('@/features/studio/reference-source')
+    await import('@/features/email/build/reference-source')
   const rows = await readReferenceRows(db, context.tenantId, now, chosen)
   if (
     !toReferences(rows, { now, timezone: context.timezone }).emails.some(
@@ -71,7 +71,7 @@ export async function readBrandReference(
     .maybeSingle()
   if (read.error) throw read.error
   if (read.data?.state !== 'ready') throw new Error('reference_not_ready')
-  const { checkStored } = await import('@/features/design-engine/stored')
+  const { checkStored } = await import('@/features/email/design-engine/stored')
   const parsed = checkStored(read.data.blueprint)
   if (!parsed.ok) throw new Error('reference_not_ready')
   return { id: chosen, version: read.data.version, blueprint: parsed.blueprint }

@@ -1,7 +1,7 @@
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import type { Blueprint } from '@/features/design-engine/blueprint'
+import type { Blueprint } from '@/features/email/design-engine/blueprint'
 import { referenceRegions, compareSectionImages } from './clone-images'
 import { imageDigest, type CloneBox } from './clone-quality'
 import {

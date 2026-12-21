@@ -1,8 +1,8 @@
 import 'server-only'
 import { readDraft } from './drafts'
 import type { KlaviyoClient } from './client'
-import { fingerprints } from '@/features/klaviyo-push/fingerprints'
-import { designEdited, shownOf } from '@/features/klaviyo-push/shown'
+import { fingerprints } from '@/features/klaviyo/push/fingerprints'
+import { designEdited, shownOf } from '@/features/klaviyo/push/shown'
 /** Every recorded variation must still exist exactly once, with the same
  * content and safe test allocation. Fingerprint sets alone lose duplicates. */
 export async function assertUnchangedDraft(

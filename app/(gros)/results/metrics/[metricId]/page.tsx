@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { metricDetail } from '@/features/klaviyo-detail/detail'
-import { MetricScreen } from '@/features/klaviyo-detail/detail-screen'
-import { metricHref } from '@/features/klaviyo-detail/hrefs'
+import { metricDetail } from '@/features/klaviyo/detail/detail'
+import { MetricScreen } from '@/features/klaviyo/detail/detail-screen'
+import { metricHref } from '@/features/klaviyo/detail/hrefs'
 
 export const metadata: Metadata = { title: 'Metric' }
 

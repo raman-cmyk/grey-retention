@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { blocksDocument } from './blocks'
-import { sampleBlocks, sampleBrand } from '@/features/blocks/samples'
-import { partsOf } from '@/features/design-engine/blueprint'
-import { blockTypes } from '@/features/blocks/catalog'
+import { sampleBlocks, sampleBrand } from '@/features/email/blocks/samples'
+import { partsOf } from '@/features/email/design-engine/blueprint'
+import { blockTypes } from '@/features/email/blocks/catalog'
 describe('locked planned copy to native Figma document', () => {
   it.each(blockTypes)('keeps all visible content for %s', (type) => {
     const block = sampleBlocks[type],

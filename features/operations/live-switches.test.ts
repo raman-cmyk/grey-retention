@@ -13,7 +13,6 @@ describe('the go-live switches (OPS-LIVE)', () => {
       'Real AI',
       'AI team in “Create email”',
       'AI team in “Plan next 15 days”',
-      'Design studio',
       'Copy the chosen design',
       'Your own emails',
       'Scratch from the library',
@@ -27,7 +26,6 @@ describe('the go-live switches (OPS-LIVE)', () => {
       'Real AI',
       'AI team in “Create email”',
       'AI team in “Plan next 15 days”',
-      'Design studio',
       'Copy the chosen design',
       'Your own emails',
       'Scratch from the library',
@@ -55,7 +53,6 @@ describe('the go-live switches (OPS-LIVE)', () => {
       GEMINI_API_KEY: key,
       EMAIL_BUILD_AGENTS: 'on',
       STRATEGY_AGENTS: 'on',
-      DESIGN_STUDIO: 'on',
       DESIGN_LIBRARY_COPY: 'on',
       DESIGN_UPLOAD_COPY: 'on',
       DESIGN_LIBRARY_SCRATCH: 'on',
@@ -69,7 +66,6 @@ describe('the go-live switches (OPS-LIVE)', () => {
       'Real AI',
       'AI team in “Create email”',
       'AI team in “Plan next 15 days”',
-      'Design studio',
       'Copy the chosen design',
       'Your own emails',
       'Scratch from the library',
@@ -87,14 +83,12 @@ describe('the go-live switches (OPS-LIVE)', () => {
     const s = byLabel({
       EMAIL_BUILD_AGENTS: 'on',
       STRATEGY_AGENTS: 'on',
-      DESIGN_STUDIO: 'on',
       KLAVIYO_DRAFT_PUSH: 'live',
       INBOX_TRANSPORT: 'pop3'
     })
     for (const label of [
       'AI team in “Create email”',
       'AI team in “Plan next 15 days”',
-      'Design studio',
       'Klaviyo drafts',
       'Competitor inbox'
     ])

@@ -3,7 +3,7 @@ import {
   industryName,
   offerTypes,
   seasons
-} from '@/features/intelligence/taxonomy'
+} from '@/features/competitors/intelligence/taxonomy'
 import {
   backgrounds,
   catalogEmailTypes,

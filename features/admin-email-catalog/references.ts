@@ -1,11 +1,14 @@
 import 'server-only'
-import { escapeHtml } from '@/features/blocks/render'
-import { parseEmailFile, readDesignFile } from '@/features/email-import/parse'
-import { imageRefs, sniffImage } from '@/features/inbox/images'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
-import type { Industry } from '@/features/intelligence/taxonomy'
-import type { LibraryItem } from '@/features/library/reference-library/model'
-import { readWorkspaceNiche } from '@/features/onboarding/suggested-competitors'
+import { escapeHtml } from '@/features/email/blocks/render'
+import {
+  parseEmailFile,
+  readDesignFile
+} from '@/features/competitors/email-import/parse'
+import { imageRefs, sniffImage } from '@/features/competitors/inbox/images'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import type { Industry } from '@/features/competitors/intelligence/taxonomy'
+import type { LibraryItem } from '@/features/competitors/library/reference-library/model'
+import { readWorkspaceNiche } from '@/features/brand/onboarding/suggested-competitors'
 import { catalogBucket, catalogFileKind } from './contracts'
 import {
   readCatalogIndustry,

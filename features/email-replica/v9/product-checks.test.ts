@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import type { Store } from '@/features/email-build/ports'
+import type { Store } from '@/features/email/build/ports'
 import { cloneTenantConfigSchema } from '@/features/figma-design/clone-v2'
 import {
   assertV9CatalogUnchanged,

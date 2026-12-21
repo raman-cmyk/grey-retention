@@ -1,6 +1,6 @@
 begin;
 
-select plan(19);
+select plan(18);
 
 insert into auth.users (id, email, raw_user_meta_data)
 values
@@ -111,12 +111,6 @@ select results_eq(
   $$ select id from public.tenants order by id $$,
   $$ values ('20000000-0000-0000-0000-000000000001'::uuid) $$,
   'designer sees only explicitly granted tenant'
-);
-
-select results_eq(
-  $$ select designer_id from public.resolve_designer_context() $$,
-  $$ values ('30000000-0000-0000-0000-000000000001'::uuid) $$,
-  'designer context resolves only an active designer'
 );
 
 select is_empty(

@@ -1,14 +1,16 @@
 import { z } from 'zod'
-import { designedSection } from '@/features/studio/section'
 import type { AiImage } from '@/lib/providers/contracts'
 import type { V9Reference } from './run'
 
 const text = z.string().trim().min(1)
 const url = z.url({ protocol: /^https$/ })
-const fontFace = designedSection.shape.fonts
-  .unwrap()
-  .element.extend({ family: text, url })
-  .strict()
+// The font face shape the retired design studio's sections used.
+const fontFace = z.strictObject({
+  family: text,
+  url,
+  weight: z.number().optional(),
+  italic: z.boolean().optional()
+})
 const brandFont = z.strictObject({
   role: text,
   value: text,

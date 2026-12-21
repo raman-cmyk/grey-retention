@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
-import { emailExport } from '@/features/email-generation/data'
-import { exportFilename } from '@/features/email-generation/export'
-import { fileForResult, originalFile } from '@/features/email-import/data'
-import { originalFileResponse } from '@/features/email-import/download'
+import { emailExport } from '@/features/email/generation/data'
+import { exportFilename } from '@/features/email/generation/export'
+import {
+  fileForResult,
+  originalFile
+} from '@/features/competitors/email-import/data'
+import { originalFileResponse } from '@/features/competitors/email-import/download'
 
 // Tenant-scoped download of exact stored email text. Always an attachment that
 // browsers must not sniff, cache or run as an application page.

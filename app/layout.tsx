@@ -7,7 +7,7 @@ import {
 import './globals.css'
 
 // Self-hosted at build time by next/font; the browser makes no font requests
-// to Google. Variable names match the --gr-font-* tokens (docs/DESIGN.md).
+// to Google. Variable names match the --gr-font-* tokens (docs/archive/DESIGN.md).
 const display = Newsreader({
   variable: '--font-newsreader',
   subsets: ['latin'],
@@ -35,7 +35,7 @@ export const metadata: Metadata = {
 }
 
 /*
-Design language: docs/DESIGN.md — calm, editorial, research-grade. Warm canvas,
+Design language: docs/archive/DESIGN.md — calm, editorial, research-grade. Warm canvas,
 near-black ink, one electric-blue accent, serif titles, mono labels, 4px shapes,
 hairlines instead of shadows. Tokens: lib/design/tokens.ts.
 */

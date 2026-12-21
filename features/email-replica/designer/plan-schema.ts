@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { blockTypes, type BlockType } from '@/features/blocks/catalog'
+import { blockTypes, type BlockType } from '@/features/email/blocks/catalog'
 
 /**
  * DES-V2-001: the planner's answer and the saved designer progress. Kept

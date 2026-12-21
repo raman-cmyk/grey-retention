@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { parseBlock, isBlockType } from '@/features/blocks/catalog'
-import type { BlockBrand } from '@/features/blocks/brand'
-import { safeColor, inkOn } from '@/features/blocks/brand'
+import { parseBlock, isBlockType } from '@/features/email/blocks/catalog'
+import type { BlockBrand } from '@/features/email/blocks/brand'
+import { safeColor, inkOn } from '@/features/email/blocks/brand'
 import {
   blueprintSchema,
   type Blueprint,
@@ -9,7 +9,7 @@ import {
   type Section,
   type TextPart,
   type ImagePart
-} from '@/features/design-engine/blueprint'
+} from '@/features/email/design-engine/blueprint'
 /** All locked block content is retained. This compiles native geometry, not HTML. */
 export function blocksDocument(
   blocks: unknown[],

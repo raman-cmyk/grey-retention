@@ -1,7 +1,7 @@
-import type { BrandFacts, DiscountCode } from '@/features/copy-qa/check'
-import type { Store } from '@/features/email-build/ports'
-import { angleOf } from '@/features/inbox/facts'
-import { discoverOffers } from '@/features/offers/discovery'
+import type { BrandFacts, DiscountCode } from '@/features/email/copy-qa/check'
+import type { Store } from '@/features/email/build/ports'
+import { angleOf } from '@/features/competitors/inbox/facts'
+import { discoverOffers } from '@/features/plan/offers/discovery'
 import type { CampaignCopy, DesignIssue } from './contracts'
 import type { EditorialPlan } from './editorial-contract'
 

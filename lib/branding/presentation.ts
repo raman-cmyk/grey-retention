@@ -68,7 +68,7 @@ export const defaultBrandPresentation: BrandPresentation = {
     body: scaleTokens['font-ui'],
     data: scaleTokens['font-mono']
   },
-  // The default theme is the Grey Retention design language (docs/DESIGN.md).
+  // The default theme is the Grey Retention design language (docs/archive/DESIGN.md).
   // Values come from lib/design/tokens.ts so the two can never drift.
   theme: {
     surface: light.canvas,
@@ -80,7 +80,7 @@ export const defaultBrandPresentation: BrandPresentation = {
     text: light.ink,
     textMuted: light['ink-muted'],
     // `ink-subtle` is below 4.5:1 on the canvas, so small faint text uses
-    // `ink-muted` (see the accessibility limits in docs/DESIGN.md).
+    // `ink-muted` (see the accessibility limits in docs/archive/DESIGN.md).
     textFaint: light['ink-muted'],
     line: light.hairline,
     lineStrong: light['hairline-strong'],

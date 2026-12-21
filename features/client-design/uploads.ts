@@ -1,7 +1,7 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
-import { sniffImage } from '@/features/inbox/images'
+import { sniffImage } from '@/features/competitors/inbox/images'
 import { validateStandaloneVector } from '@/features/email-replica/v9/asset-raster'
 import { clientAssetBucket, clientAssetUrl } from './assets'
 import {

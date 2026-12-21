@@ -22,8 +22,8 @@ vi.mock('@/features/figma-design/service', () => ({
   claimNativeDesign: m.claim,
   acceptNativeDesign: m.accept
 }))
-vi.mock('@/features/email-build/worker', () => ({ runEmailBuilds: vi.fn() }))
-vi.mock('@/features/klaviyo-push/live', () => ({ draftPusherFor: vi.fn() }))
+vi.mock('@/features/email/build/worker', () => ({ runEmailBuilds: vi.fn() }))
+vi.mock('@/features/klaviyo/push/live', () => ({ draftPusherFor: vi.fn() }))
 vi.mock('@/features/gros/worker', () => ({ runGrosTurn: vi.fn() }))
 vi.mock('@/features/email-replica/campaign-worker', () => ({
   runReferenceCampaign: m.prepare

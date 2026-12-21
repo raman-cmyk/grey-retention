@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
 import sharp from 'sharp'
-import { blueprint, section } from '@/features/design-engine/fixtures'
+import { blueprint, section } from '@/features/email/design-engine/fixtures'
 import {
   measureCloneReference,
   verifyMeasuredReference,

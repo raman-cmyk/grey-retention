@@ -1,10 +1,10 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
-import { klaviyoUtilityTag } from '@/features/blocks/klaviyo-tags'
-import { hardProblems } from '@/features/email-build/hard-checks'
-import { checkCopy } from '@/features/copy-qa/check'
-import { drawnText } from '@/features/email-build/drawn-text'
+import { klaviyoUtilityTag } from '@/features/email/blocks/klaviyo-tags'
+import { hardProblems } from '@/features/email/build/hard-checks'
+import { checkCopy } from '@/features/email/copy-qa/check'
+import { drawnText } from '@/features/email/build/drawn-text'
 import { replicaCssProperty } from '@/features/email-replica/compile'
-import type { Store } from '@/features/email-build/ports'
+import type { Store } from '@/features/email/build/ports'
 import {
   locateDesignIssue,
   type DesignIssue,

@@ -1,10 +1,10 @@
 import 'server-only'
 import type { Route } from 'next'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import { klaviyoData, type KlaviyoData } from '@/features/klaviyo-data/reader'
-import { flowHref, klaviyoCampaignHref } from '@/features/klaviyo-detail/hrefs'
-import { sourceLine } from '@/features/klaviyo-detail/source'
-import { optInWords } from '@/features/klaviyo-detail/words'
+import { klaviyoData, type KlaviyoData } from '@/features/klaviyo/data/reader'
+import { flowHref, klaviyoCampaignHref } from '@/features/klaviyo/detail/hrefs'
+import { sourceLine } from '@/features/klaviyo/detail/source'
+import { optInWords } from '@/features/klaviyo/detail/words'
 import { formatBrandDate, relativeTime, validTimezone } from '@/lib/brand-time'
 import type {
   KlaviyoCampaign,

@@ -3,10 +3,10 @@ import {
   parseBlock,
   type Block,
   type BlockType
-} from '@/features/blocks/catalog'
-import type { BlockBrand } from '@/features/blocks/brand'
-import { safeColor } from '@/features/blocks/brand'
-import { BlockRenderError, renderBlock } from '@/features/blocks/render'
+} from '@/features/email/blocks/catalog'
+import type { BlockBrand } from '@/features/email/blocks/brand'
+import { safeColor } from '@/features/email/blocks/brand'
+import { BlockRenderError, renderBlock } from '@/features/email/blocks/render'
 import {
   replicaAttrs,
   replicaColourCheck,

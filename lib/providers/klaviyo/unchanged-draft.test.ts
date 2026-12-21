@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({ read: vi.fn(), edited: vi.fn() }))
 vi.mock('./drafts', () => ({ readDraft: m.read }))
-vi.mock('@/features/klaviyo-push/shown', async () => ({
-  ...(await vi.importActual('@/features/klaviyo-push/shown')),
+vi.mock('@/features/klaviyo/push/shown', async () => ({
+  ...(await vi.importActual('@/features/klaviyo/push/shown')),
   designEdited: m.edited
 }))
 import { assertUnchangedDraft } from './unchanged-draft'
-import { fingerprints } from '@/features/klaviyo-push/fingerprints'
+import { fingerprints } from '@/features/klaviyo/push/fingerprints'
 import type { KlaviyoClient } from './client'
 const client = {} as KlaviyoClient,
   variation = {

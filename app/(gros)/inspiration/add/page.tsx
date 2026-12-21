@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { readUploads } from '@/features/email-uploads/data'
-import { UploadsScreen } from '@/features/email-uploads/screen'
+import { readUploads } from '@/features/competitors/email-uploads/data'
+import { UploadsScreen } from '@/features/competitors/email-uploads/screen'
 
 export const metadata: Metadata = { title: 'Add your own email' }
 

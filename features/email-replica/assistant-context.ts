@@ -2,7 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
-import { htmlToText } from '@/features/email-generation/html'
+import { htmlToText } from '@/features/email/generation/html'
 import { campaignCopyFields } from './campaign-sections'
 import { ownReferenceCampaign } from './campaign-store'
 

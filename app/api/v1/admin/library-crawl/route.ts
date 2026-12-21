@@ -1,4 +1,4 @@
-import { adminCrawl } from '@/features/block-library/crawl-http'
+import { adminCrawl } from '@/features/email/block-library/crawl-http'
 
 export const runtime = 'nodejs'
 export const maxDuration = 240
