@@ -308,7 +308,9 @@ export function EmailGallery({
                 </div>
                 <dl className="type-caption grid gap-3 text-[var(--stone)]">
                   <div>
-                    <dt>Received</dt>
+                    <dt>
+                      {chosen.email.source === 'catalog' ? 'Added' : 'Received'}
+                    </dt>
                     <dd className="mt-1 text-[var(--ink)]">
                       {chosen.date || 'Date unavailable'}
                     </dd>
@@ -321,10 +323,12 @@ export function EmailGallery({
                         : 'Text email'}
                     </dd>
                   </div>
-                  {chosen.email.sample ? (
+                  {chosen.email.sample || chosen.email.source === 'catalog' ? (
                     <div>
                       <dt>Source</dt>
-                      <dd>Sample email</dd>
+                      <dd>
+                        {chosen.email.sample ? 'Sample email' : 'Email library'}
+                      </dd>
                     </div>
                   ) : null}
                 </dl>

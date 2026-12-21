@@ -155,21 +155,8 @@ export function suggestCompetitors(input: {
 
 type Db = SupabaseClient<Database>
 
-/**
- * The workspace's suggestions. The workspace's own rows are read with the
- * person's own client (`db`, row rules: a person who is not a member sees
- * no profile, and gets nothing); only then are the inbox's brands asked
- * for, with the server's client (`service`; `suggestable_inbox_brands` is
- * the server's only, so no member can list brands of another industry).
- * No brand profile yet: nothing (it is not known whether the store is
- * real). A failed read throws.
- */
-export async function readCompetitorSuggestions(
-  db: Db,
-  tenantId: string,
-  { service, now = new Date() }: { service: Db; now?: Date }
-): Promise<CompetitorSuggestion[]> {
-  const since = new Date(now.getTime() - recentDays * 86_400_000).toISOString()
+/** Brand matching also powers the uploaded references in Your niche. */
+export async function readWorkspaceNiche(db: Db, tenantId: string) {
   const [profile, findings, corrections] = await Promise.all([
     db
       .from('brand_profiles')
@@ -180,19 +167,40 @@ export async function readCompetitorSuggestions(
     listCorrections(db, tenantId)
   ])
   if (profile.error) throw profile.error
-  if (!profile.data) return []
+  if (!profile.data) return null
+  const live = !profile.data.synthetic
+  const own = live ? findings.filter((f) => f.pass !== 'sample') : findings
+  return {
+    live,
+    ownDomain: profile.data.domain,
+    industry: correctedIndustry(own, corrections)
+  }
+}
+
+/** Read the subscribed brands with the server client after the workspace read. */
+export async function readCompetitorSuggestions(
+  db: Db,
+  tenantId: string,
+  {
+    service,
+    now = new Date(),
+    niche
+  }: {
+    service: Db
+    now?: Date
+    niche?: Promise<Awaited<ReturnType<typeof readWorkspaceNiche>>>
+  }
+): Promise<CompetitorSuggestion[]> {
+  const workspace = await (niche ?? readWorkspaceNiche(db, tenantId))
+  if (!workspace) return []
+  const since = new Date(now.getTime() - recentDays * 86_400_000).toISOString()
   const brands = await service.rpc('suggestable_inbox_brands', {
     t: tenantId,
     since
   })
   if (brands.error) throw brands.error
-  // A real store never counts what the sample rules found.
-  const live = !profile.data.synthetic
-  const own = live ? findings.filter((f) => f.pass !== 'sample') : findings
   return suggestCompetitors({
-    industry: correctedIndustry(own, corrections),
-    ownDomain: profile.data.domain,
-    live,
+    ...workspace,
     brands: (brands.data ?? []).map((b) => ({
       id: b.id,
       domain: b.domain,

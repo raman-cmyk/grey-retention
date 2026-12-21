@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
+import { readCatalogReference } from '@/features/admin-email-catalog/references'
 import { observerAllowed } from '@/features/inbox/observer-access'
 import { originalPreviews } from '@/features/inbox/original-previews'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
@@ -19,7 +20,9 @@ type ReferenceOriginal = {
   offerType: string | null
   html: string
   hasOriginal: boolean
-  captureId: string
+  captureId: string | null
+  catalogImagePath?: string | null
+  catalogLeadArtwork?: boolean
   brand?: string | null
   receivedAt?: string
 }
@@ -74,13 +77,19 @@ export async function readReferenceOriginal(
     const nicheIds = [...new Set(niche.map((brand) => brand.captureId))].filter(
       (capture) => !denied.has(capture)
     )
-    if (!nicheIds.length) return null
-    result = await read(nicheIds)
-    if (result.error) throw Error('Reference unavailable')
-    row = result.data?.find((email) => nicheIds.includes(email.capture_id))
+    if (nicheIds.length) {
+      result = await read(nicheIds)
+      if (result.error) throw Error('Reference unavailable')
+      row = result.data?.find((email) => nicheIds.includes(email.capture_id))
+    }
   }
-  if (!row || row.synthetic || !(await observerAllowed([row])).length)
-    return null
+  if (!row) {
+    // The browser and setup both resolve catalog IDs through the same current
+    // store industry before allowing access to the private preview.
+    const service = createServiceClient()
+    return service ? readCatalogReference(service, tenant, id) : null
+  }
+  if (row.synthetic || !(await observerAllowed([row])).length) return null
   const originals = await originalPreviews([row])
   const original = originals.get(row.inbox_message_id ?? '')
   const html = original?.html ?? row.safe_html

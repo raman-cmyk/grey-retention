@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ADM-EMAIL-CATALOG-003 · Codex · Review. Show labelled Admin email library entries in Competitors → Your niche.
+
 - CAMP-UX-014 · Codex · Review. Route Competitors references through the shared Campaigns Steal workflow.
 
 - CAMP-UX-013 · Codex · In progress. Verify the Campaigns release in Chrome and close gaps against the supplied HTML.
@@ -7115,3 +7117,7 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 
 - Carry a product's rejected registered image IDs through subsequent artwork lookups. GROS excludes those images and their registered sources before considering the next saved or catalog option.
 - The paid artwork tool accepts the same IDs. A prior Gemini result that has already failed inspection does not trigger another dispatch. Keep the authorized last-resort rule for essential images.
+
+### 2026-12-21 — ADM-EMAIL-CATALOG-003 — Admin emails in Your niche
+
+Competitors reads the Admin Email Library alongside Grey Observer for live stores in the matching industry. Existing and new labelled uploads and individual Figma imports appear without duplication by intake. The gallery shows catalog provenance, supports brand, format and keyword filters, and opens reusable visuals in the shared Steal flow. Full previews use short-lived signed links or sanitized HTML. PDF entries without a rendered preview show their saved profile. The service-only catalog and private originals keep their access controls. Migration `20261221015053` extends the existing atomic setup submission to accept current visual catalog references. The application repeats the store industry and source checks for direct links and design jobs. Focused application and database suites passed, including mismatched-industry and demo denial, deferred image signing and the regular Claude job for a catalogue design.
