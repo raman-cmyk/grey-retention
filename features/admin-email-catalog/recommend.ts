@@ -132,7 +132,8 @@ export function recommendScore(labels: CatalogLabels, query: string): Match {
   const niche = [...labels.nicheTags, labels.niche, ...labels.productTypes]
     .map(word)
     .join(' | ')
-  const specific = word(labels.nicheTags.at(-1) ?? labels.niche)
+  // ADM-EMAIL-CATALOG-003: the saved niche is aligned per brand, so it wins.
+  const specific = word(labels.niche || (labels.nicheTags.at(-1) ?? ''))
   const wantedIndustry = industryOf(query)
   if (wantedIndustry && wantedIndustry !== 'other') {
     if (wantedIndustry === labels.industry) {

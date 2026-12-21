@@ -161,6 +161,7 @@ export async function readCatalogReferenceEntry(
   if (
     !row ||
     !row.labels ||
+    row.labels.isCopyBrief ||
     (row.kind !== 'upload' && row.kind !== 'figma_frame')
   )
     return null

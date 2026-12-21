@@ -128,11 +128,15 @@ export const shownLabels =
  */
 export async function alignBrandNiche(db: CatalogDb, brand: string) {
   if (!brand.trim()) return 0
-  const { data, error } = await rpc(db)('align_admin_email_catalog_niche', {
-    brand
-  })
-  if (error) return 0
-  return z.number().int().catch(0).parse(data)
+  try {
+    const { data, error } = await rpc(db)('align_admin_email_catalog_niche', {
+      brand
+    })
+    if (error) return 0
+    return z.number().int().catch(0).parse(data)
+  } catch {
+    return 0
+  }
 }
 
 /** Labelled individual emails from the shared catalog. Batch records stay in Admin. */

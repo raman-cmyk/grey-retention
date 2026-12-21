@@ -126,3 +126,35 @@ it('defers a rate limited model instead of saving incomplete labels or continuin
     480
   )
 })
+
+it('saves a copy brief without aligning its brand and survives a failed alignment', async () => {
+  f.ask.mockResolvedValue({
+    ok: true,
+    content: { ...label, isCopyBrief: true },
+    provider: 'gemini',
+    model: 'fixture'
+  })
+  await runCatalogQueue(dbWithUpload())
+  expect(f.align).not.toHaveBeenCalled()
+
+  vi.resetAllMocks()
+  f.read.mockResolvedValue({
+    id: subject,
+    kind: 'upload',
+    title: 'example.html',
+    source_path: 'originals/example',
+    source_data: { name: 'example.html' }
+  })
+  f.ask.mockResolvedValue({
+    ok: true,
+    content: label,
+    provider: 'gemini',
+    model: 'fixture'
+  })
+  f.align.mockRejectedValue(new Error('offline'))
+  await expect(runCatalogQueue(dbWithUpload())).resolves.toEqual({
+    processed: 1,
+    deferred: false
+  })
+  expect(f.finish).toHaveBeenCalledOnce()
+})

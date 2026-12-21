@@ -23,9 +23,11 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Subject, bounded email text, original PDF or ordered screenshot crops when available'
     ],
     'An email profile for recommendations: brand, industry, niche tags from broad to specific, product types, audience, price point, campaign or flow, email type (including product drop), sequence role (teaser, launch, last chance and more), season and exact occasion, angle, offer as shown, urgency, headline, button, tones, format, hero, ordered sections, mechanics, visual style, colours, design quality with a note, when to use it, summary and up to fifteen ranked search terms.',
-    'Uses the platform label model (Claude Haiku when the Anthropic key is set) and budget. Inputs are treated as evidence. Unknown words are dropped or fall back to unknown before storage, and low confidence remains visible for review. Product drop and launch need a yes to the release check, otherwise the second-best type is saved. Copy briefs and blank canvases are hidden from the library and the reference picker, and each brand's emails are given its most common niche after labelling.',
+    'Uses the platform label model (Claude Haiku when the Anthropic key is set) and budget. Inputs are treated as evidence. Unknown words are dropped or fall back to unknown before storage, and low confidence remains visible for review. Product drop and launch need a yes to the release check, otherwise the second-best type is saved. Copy briefs and blank canvases are hidden from the library and the reference picker, and all emails of one brand are given the most common niche after labelling.',
     'features/admin-email-catalog/agent.ts',
-    'features/admin-email-catalog/worker.ts'
+    'features/admin-email-catalog/contracts.ts',
+    'features/admin-email-catalog/worker.ts',
+    'features/admin-email-catalog/data.ts'
   ),
   'client-claude-email-design': guide(
     'When a connected Claude account claims a reference design job.',
