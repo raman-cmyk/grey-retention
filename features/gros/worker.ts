@@ -27,6 +27,7 @@ import { loadGrosFiles } from './file-store'
 import { runReplica } from '@/features/email-replica/run'
 import { ReplicaSourceError } from '@/features/email-replica/source'
 import { unpackQuestion } from './message-context'
+import { chatTier, deepChatEnv } from './model-route'
 
 export async function runGrosTurn(
   db: SupabaseClient<Database>,
@@ -36,6 +37,8 @@ export async function runGrosTurn(
     tools?: GrosTools
     now?: () => number
     replicate?: typeof runReplica
+    /** The model for hard steps; defaults to Sonnet when configured. */
+    deepAi?: AiCall
     /** Reads the brand/offers/campaigns snapshot given to every step. */
     snapshot?: () => Promise<unknown>
   } = {}
@@ -90,6 +93,37 @@ export async function runGrosTurn(
         ...call,
         budgetGroup: { kind: 'reference-email', id: turn.id }
       })
+    // GROS-CHAT-014: hard steps (analysis, audits, strategy, plans) use
+    // Claude Sonnet; everything else stays on the cheap copy model. A Sonnet
+    // step that fails falls back to the cheap model when time remains, so
+    // the owner still gets an answer.
+    const deepEnv = options.ai ? null : deepChatEnv()
+    const deepUngrouped: AiCall | null =
+      options.deepAi ??
+      (deepEnv
+        ? (call) =>
+            runAi(call, {
+              ledger,
+              env: cappedAiEnv(call.purpose, deepEnv, 50000),
+              // Sonnet, not the design model.
+              claudePreparation: true
+            })
+        : null)
+    const deepAi: AiCall | null = deepUngrouped
+      ? async (call) => {
+          const result = await deepUngrouped({
+            ...call,
+            budgetGroup: { kind: 'reference-email', id: turn.id }
+          })
+          if (
+            result.ok ||
+            result.code === 'cap_reached' ||
+            now() + 40000 >= until
+          )
+            return result
+          return ai(call)
+        }
+      : null
     if (checkpoint.replica && nativeDesignEnabled) {
       const request = checkpoint.replica.request
       const native = await requestNativeDesign(
@@ -299,7 +333,19 @@ export async function runGrosTurn(
             callerKey: `turn:${turn.id}:${checkpoint.steps}`,
             memory: new SupabaseMemoryStore(db),
             log: new SupabaseRunLog(db),
-            ai
+            ai:
+              deepAi &&
+              checkpoint.steps < 5 &&
+              chatTier({
+                question,
+                campaignContext,
+                observations: checkpoint.observations,
+                hasTable: files?.files.some((file) =>
+                  /csv|tab-separated/i.test(file.mediaType)
+                )
+              }) === 'deep'
+                ? deepAi
+                : ai
           }
         )
         if (!result.ok) {

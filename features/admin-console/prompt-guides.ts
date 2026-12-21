@@ -731,9 +731,10 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Available attachments, active campaign choices and local time'
     ],
     'A reply, structured proposal or authorized tool requests.',
-    'Answer the current question, use verified context, and preserve choices during edits. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
+    'Answer the current question, use verified context, and preserve choices during edits. Hard steps (account analysis, audits, strategy, segments, flows, month or sequence plans, uploaded tables, reading account evidence) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
     'features/gros/agent.ts',
-    'features/gros/worker.ts'
+    'features/gros/worker.ts',
+    'features/gros/model-route.ts'
   ),
   'section-labeller': {
     ...guide(
