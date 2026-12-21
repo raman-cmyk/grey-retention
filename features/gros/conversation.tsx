@@ -23,7 +23,7 @@ import { QuickStart } from '@/features/home/quick-start'
 import { useHomePrompt } from '@/features/home/prompt-context'
 import type { AskView } from './read-model'
 import { AnswerBody } from './answer-body'
-import { answerPlainText } from './answer'
+import { answerPlainText, readAnswer } from './answer'
 import { askAssistant } from './agent-action'
 import type { TurnStatus } from './agent-contract'
 import { Composer, type QueuedChatFile } from './composer'
@@ -36,6 +36,7 @@ import {
 import { GrosButton } from './gros-button'
 import { InlineCampaignWork } from '@/features/campaign-workspace/inline-work'
 import { CampaignReplyContext } from '@/features/campaign-workspace/reply-context'
+import { questionLimit } from './message-context'
 
 type Ready = Extract<AskView, { kind: 'ready' }>
 const starters = [
@@ -128,7 +129,14 @@ export function Conversation({
   home?: boolean
   draft?: string
   /** Retain the same durable chat and uploads inside the Campaigns dialog. */
-  embedded?: { base: string; title: string; context?: string }
+  embedded?: {
+    base: string
+    title: string
+    context?: string
+    compact?: boolean
+    revision?: boolean
+    introStartsConversation?: boolean
+  }
   intro?: ReactNode
 }) {
   const basePath = home ? '/home' : '/gros'
@@ -139,12 +147,19 @@ export function Conversation({
   const [files, setFiles] = useState<QueuedChatFile[]>([])
   const removedFiles = useRef(new Set<string>())
   const [sending, setWorking] = useState(false)
+  const submitting = useRef(false)
+  const latestAnswer = view.open?.messages.findLast((m) => m.fromGros)
   const [turnId, setTurnId] = useState<string | null>(
-    view.open?.messages.findLast((m) => m.fromGros)?.turn ?? null
+    latestAnswer?.turn ?? null
   )
   const [turnState, setTurnState] = useState<TurnStatus | null>(null)
   const working =
-    sending || !!(turnState && ['queued', 'running'].includes(turnState.status))
+    sending ||
+    !!(turnState && ['queued', 'running'].includes(turnState.status)) ||
+    (!turnState &&
+      !!turnId &&
+      latestAnswer?.turn === turnId &&
+      latestAnswer.body === 'Reading your question…')
   const [pendingBrief, setPendingBrief] = useState<string | null>(null)
   const focusComposer = () => {
     document.getElementById('gros-message')?.focus()
@@ -183,9 +198,12 @@ export function Conversation({
     body?: string
     files?: ChatAttachment[]
   } | null>(null)
-  const request = useRef<{ text: string; fileKey: string; id: string } | null>(
-    null
-  )
+  const request = useRef<{
+    text: string
+    context?: string
+    fileKey: string
+    id: string
+  } | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const active = useRef(true)
   useEffect(() => {
@@ -196,6 +214,23 @@ export function Conversation({
   }, [])
   const chat = view.open
   const hasMessages = !!chat?.messages.length || !!chat?.paged || !!optimistic
+  const introIsStarting = Boolean(intro && embedded?.introStartsConversation)
+  const pendingMessage =
+    optimistic && (chat?.messages.length ?? 0) <= optimistic.baseCount
+  const lastReplyBody = pendingMessage
+    ? optimistic.body
+    : latestAnswer?.turn === turnId && turnState?.body
+      ? turnState.body
+      : latestAnswer?.body
+  const lastReply = lastReplyBody ? readAnswer(lastReplyBody) : null
+  const suggestions =
+    !working && !chat?.paged && lastReply?.campaignUi?.type !== 'choices'
+      ? Array.from(
+          new Set(
+            lastReply?.followUps?.map((text) => text.trim()).filter(Boolean)
+          )
+        )
+      : []
   async function upload(file: QueuedChatFile) {
     setFiles((prior) =>
       prior.map((f) =>
@@ -319,20 +354,20 @@ export function Conversation({
       bottom.current?.scrollIntoView?.({ block: 'end', behavior: 'instant' })
   }, [optimistic])
 
-  async function send(override?: string) {
+  async function send(override?: string, choices?: string) {
     if (
+      submitting.current ||
+      chat?.paged ||
       working ||
       files.some((f) => f.uploading || f.error) ||
       (!(override ?? question).trim() && !files.length)
     )
       return
-    const entered =
-      (override ?? question).trim() || 'Analyze the attached files.'
-    const context = !chat?.id && !override ? embedded?.context : undefined
-    const text =
-      context && !entered.startsWith(`${context}\n\n`)
-        ? `${context}\n\n${entered}`
-        : entered
+    const text = (override ?? question).trim() || 'Analyze the attached files.'
+    const context = [choices, embedded?.context]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, questionLimit)
     const attached = files.flatMap((f) =>
       f.id
         ? [{ id: f.id, name: f.name, bytes: f.bytes, mediaType: f.mediaType }]
@@ -345,9 +380,11 @@ export function Conversation({
     if (
       !request.current ||
       request.current.text !== text ||
+      request.current.context !== context ||
       request.current.fileKey !== fileKey
     )
-      request.current = { text, fileKey, id: crypto.randomUUID() }
+      request.current = { text, context, fileKey, id: crypto.randomUUID() }
+    submitting.current = true
     setQuestion('')
     setWorking(true)
     setHistoryOpen(false)
@@ -361,6 +398,7 @@ export function Conversation({
       const result = await askAssistant({
         chat: chat?.id ?? null,
         question: text,
+        ...(context ? { context } : {}),
         campaign: null,
         attachments: attached.map((f) => f.id),
         request: request.current.id
@@ -394,12 +432,7 @@ export function Conversation({
         } else {
           // The new chat mounts its own poller. Refreshing this old address
           // or polling before navigation can race and discard the new view.
-          router.replace(
-            `${embedded?.base ?? `${basePath}?`}${embedded ? '&' : ''}chat=${result.chat}` as Route,
-            {
-              scroll: false
-            }
-          )
+          router.replace(conversationHref(result.chat), { scroll: false })
         }
       }
     } catch {
@@ -407,13 +440,27 @@ export function Conversation({
       setError('Your message could not be sent. Try again.')
       setOptimistic(null)
     } finally {
+      submitting.current = false
       setWorking(false)
     }
   }
 
+  function replyFromAnswer(text: string) {
+    if (question.trim()) {
+      setPendingBrief(text)
+      return
+    }
+    void send(text)
+  }
+
+  function conversationHref(chatId: string, before?: number) {
+    const base = embedded ? `${embedded.base}&` : `${basePath}?`
+    return `${base}chat=${chatId}${before === undefined ? '' : `&before=${before}`}` as Route
+  }
+
   return (
     <div
-      className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${home ? 'min-h-[430px]' : embedded ? 'min-h-[520px]' : 'min-h-[calc(100dvh-155px)]'}`}
+      className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${embedded?.compact ? 'campaign-conversation' : home ? 'min-h-[430px]' : introIsStarting && !hasMessages ? '' : embedded ? 'min-h-[520px]' : 'min-h-[calc(100dvh-155px)]'}`}
     >
       <Modal
         open={pendingBrief !== null}
@@ -558,10 +605,17 @@ export function Conversation({
           </div>
         ) : null}
         {intro ? (
-          <div className="mx-auto w-full max-w-[840px] px-6 py-5 sm:px-10">
+          <div
+            hidden={introIsStarting && hasMessages}
+            className={
+              introIsStarting
+                ? 'w-full'
+                : 'mx-auto w-full max-w-[840px] px-6 py-5 sm:px-10'
+            }
+          >
             <CampaignReplyContext.Provider
-              value={(text) => {
-                void send(text)
+              value={(text, choices) => {
+                void send(text, choices)
               }}
             >
               {intro}
@@ -584,13 +638,63 @@ export function Conversation({
           </div>
         ) : (
           <>
-            {!hasMessages ? (
-              <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-center px-6 pt-10 pb-12 sm:px-10">
-                <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
-                  {embedded ? embedded.title : 'What can I help you do?'}
-                </h2>
-                <div className="mb-7" />
+            {!hasMessages && introIsStarting ? null : !hasMessages ? (
+              <div
+                className={
+                  embedded?.compact
+                    ? 'campaign-conversation-opening'
+                    : 'mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-center px-6 pt-10 pb-12 sm:px-10'
+                }
+              >
+                {embedded?.compact ? (
+                  <>
+                    <p className="campaign-conversation-bubble">
+                      {embedded.revision
+                        ? 'What would you like to change in this campaign?'
+                        : 'What do you want to send? I’ll suggest who gets it, when, and a design to use.'}
+                    </p>
+                    <div
+                      className="campaign-conversation-ideas"
+                      aria-label="Message ideas"
+                    >
+                      {(embedded.revision
+                        ? [
+                            'Shorten the copy',
+                            'Change the angle',
+                            'Make it more conversational'
+                          ]
+                        : [
+                            'Gift cards',
+                            'A sale',
+                            'New product',
+                            'Back in stock',
+                            'Holiday message'
+                          ]
+                      ).map((idea) => (
+                        <button
+                          type="button"
+                          key={idea}
+                          onClick={() => {
+                            setQuestion(idea)
+                            focusComposer()
+                          }}
+                        >
+                          {idea}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
+                      {embedded ? embedded.title : 'What can I help you do?'}
+                    </h2>
+                    <div className="mb-7" />
+                  </>
+                )}
                 <Composer
+                  compact={embedded?.compact}
+                  revision={embedded?.revision}
                   question={question}
                   onQuestion={setQuestion}
                   onSend={send}
@@ -635,30 +739,51 @@ export function Conversation({
               </div>
             ) : (
               <>
-                <div className="mx-auto w-full max-w-[840px] flex-1 px-6 pt-8 pb-6 sm:px-10">
+                <div
+                  className={
+                    embedded?.compact
+                      ? 'campaign-conversation-history'
+                      : 'mx-auto w-full max-w-[840px] flex-1 px-6 pt-8 pb-6 sm:px-10'
+                  }
+                >
                   {chat?.earlier !== null && chat?.earlier !== undefined ? (
                     <Link
-                      href={
-                        `${basePath}?chat=${chat.id}&before=${chat.earlier}` as Route
-                      }
+                      href={conversationHref(chat.id, chat.earlier)}
                       className="mb-6 block text-center text-xs text-[var(--stone)] underline"
                     >
                       Show earlier messages
                     </Link>
                   ) : null}
-                  <ol aria-label="Messages" className="space-y-9">
+                  <ol
+                    aria-label="Messages"
+                    className={
+                      embedded?.compact
+                        ? 'campaign-conversation-messages'
+                        : 'space-y-9'
+                    }
+                  >
                     {chat?.messages.map((m) => (
                       <li
                         key={m.id}
                         className={
                           m.fromGros
-                            ? 'min-w-0'
-                            : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
+                            ? embedded?.compact
+                              ? 'campaign-conversation-bubble campaign-conversation-answer'
+                              : 'min-w-0'
+                            : embedded?.compact
+                              ? 'campaign-conversation-user'
+                              : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
                         }
                       >
                         {m.fromGros ? (
                           <>
-                            <p className="mb-3 text-xs font-semibold text-[var(--forest)]">
+                            <p
+                              className={
+                                embedded?.compact
+                                  ? 'sr-only'
+                                  : 'mb-3 text-xs font-semibold text-[var(--forest)]'
+                              }
+                            >
                               {assistant}
                             </p>
                             {m.turn === turnId &&
@@ -680,13 +805,8 @@ export function Conversation({
                                   }
                                   owner={view.owner}
                                   chat={chat?.id}
-                                  onReply={
-                                    embedded
-                                      ? (text) => {
-                                          void send(text)
-                                        }
-                                      : undefined
-                                  }
+                                  onReply={replyFromAnswer}
+                                  replyDisabled={working || !!chat?.paged}
                                   body={
                                     m.turn === turnId && turnState?.body
                                       ? turnState.body
@@ -719,14 +839,32 @@ export function Conversation({
                     {optimistic &&
                     (chat?.messages.length ?? 0) <= optimistic.baseCount ? (
                       <>
-                        <li className="ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white">
+                        <li
+                          className={
+                            embedded?.compact
+                              ? 'campaign-conversation-user'
+                              : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
+                          }
+                        >
                           <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
                             {optimistic.question}
                           </p>
                           <MessageFiles files={optimistic.files} />
                         </li>
-                        <li className="min-w-0">
-                          <p className="mb-3 text-xs font-semibold text-[var(--forest)]">
+                        <li
+                          className={
+                            embedded?.compact
+                              ? 'campaign-conversation-bubble campaign-conversation-answer'
+                              : 'min-w-0'
+                          }
+                        >
+                          <p
+                            className={
+                              embedded?.compact
+                                ? 'sr-only'
+                                : 'mb-3 text-xs font-semibold text-[var(--forest)]'
+                            }
+                          >
                             {assistant}
                           </p>
                           {optimistic.body ? (
@@ -740,13 +878,8 @@ export function Conversation({
                                 body={optimistic.body}
                                 owner={view.owner}
                                 chat={chat?.id}
-                                onReply={
-                                  embedded
-                                    ? (text) => {
-                                        void send(text)
-                                      }
-                                    : undefined
-                                }
+                                onReply={replyFromAnswer}
+                                replyDisabled={working}
                               />
                               <CopyAnswer body={optimistic.body} />
                             </>
@@ -764,17 +897,44 @@ export function Conversation({
                   </ol>
                   {chat?.paged ? (
                     <Link
-                      href={`${basePath}?chat=${chat.id}` as Route}
+                      href={conversationHref(chat.id)}
                       className="mt-5 block text-xs underline"
                     >
                       Show latest messages
                     </Link>
                   ) : null}
                   {proposals}
+                  {suggestions.length ? (
+                    <div
+                      role="group"
+                      aria-label="Suggested follow-up messages"
+                      className="mt-4 flex flex-wrap gap-2"
+                    >
+                      {suggestions.map((text) => (
+                        <button
+                          key={text}
+                          type="button"
+                          className="rounded-full border border-[var(--line)] px-3 py-2 text-left text-sm font-medium hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+                          onClick={() => chooseHomeBrief(text)}
+                        >
+                          {text}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-                <div className="sticky bottom-0 z-10 bg-white px-6 pt-3 pb-5 sm:px-10">
+                <div
+                  hidden={chat?.paged}
+                  className={
+                    embedded?.compact
+                      ? 'campaign-conversation-input'
+                      : 'sticky bottom-0 z-10 bg-white px-6 pt-3 pb-5 sm:px-10'
+                  }
+                >
                   <div className="mx-auto w-full max-w-[760px]">
                     <Composer
+                      compact={embedded?.compact}
+                      revision={embedded?.revision}
                       question={question}
                       onQuestion={setQuestion}
                       onSend={send}

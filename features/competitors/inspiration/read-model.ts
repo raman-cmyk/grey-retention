@@ -1,4 +1,5 @@
 import 'server-only'
+import { readCatalogNiche } from '@/features/admin-email-catalog/references'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import {
   trackedSummaries,
@@ -21,9 +22,13 @@ import type {
 } from '@/features/competitors/library/reference-library/model'
 import {
   readCompetitorSuggestions,
+  readWorkspaceNiche,
   type CompetitorSuggestion
 } from '@/features/brand/onboarding/suggested-competitors'
-import { industryName } from '@/features/competitors/intelligence/taxonomy'
+import {
+  industryName,
+  type Industry
+} from '@/features/competitors/intelligence/taxonomy'
 import { validTimezone } from '@/lib/brand-time'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -96,7 +101,12 @@ export function selectionOf(params: {
   return {
     source: source === 'niche' || source === 'picks' ? source : 'competitors',
     show: show === 'design' || show === 'text' ? show : 'all',
-    brand: brand.length <= 200 && domainShape.test(brand) ? brand : null,
+    brand:
+      brand.length <= 200 &&
+      (domainShape.test(brand) ||
+        (source === 'niche' && /^library:.{1,100}$/.test(brand)))
+        ? brand
+        : null,
     ...(q ? { q } : {}),
     ...(shown > emailsPerPage &&
     shown <= mostEmails &&
@@ -196,6 +206,7 @@ export type InspirationInput = {
   suggestions: CompetitorSuggestion[] | null
   /** The niche's emails; null when they could not be read. */
   niche?: LibraryItem[] | null
+  industry?: Industry
   /** GROS's best picks, in their order; null when they could not be read. */
   picks?: LibraryItem[] | null
   selection?: InspirationSelection
@@ -227,26 +238,31 @@ export function inspirationView(input: InspirationInput): InspirationView {
     (i) => selection.show === 'all' || i.format === selection.show
   )
   const perBrand = new Map<string, InspirationBrand>()
-  for (const item of shown)
-    if (item.domain) {
-      const brand = perBrand.get(item.domain) ?? {
-        domain: item.domain,
-        name: item.from || item.domain,
-        emails: 0
-      }
-      brand.emails++
-      perBrand.set(item.domain, brand)
+  for (const item of shown) {
+    const key = item.domain ?? item.catalog?.brandKey
+    if (!key) continue
+    const brand = perBrand.get(key) ?? {
+      domain: key,
+      name: item.from || key,
+      emails: 0
     }
-  const industry = input.suggestions?.[0]?.industry
+    brand.emails++
+    perBrand.set(key, brand)
+  }
+  const industry = input.industry ?? input.suggestions?.[0]?.industry
   const searchWords = (selection.q ?? '')
     .toLocaleLowerCase()
     .split(/\s+/)
     .filter(Boolean)
   const matching = shown.filter((i) => {
-    if (selection.brand && i.domain !== selection.brand) return false
+    if (
+      selection.brand &&
+      (i.domain ?? i.catalog?.brandKey) !== selection.brand
+    )
+      return false
     if (!searchWords.length) return true
     const text =
-      `${i.title} ${i.from} ${i.domain ?? ''} ${i.text}`.toLocaleLowerCase()
+      `${i.title} ${i.from} ${i.domain ?? ''} ${i.text} ${i.catalog?.search ?? ''}`.toLocaleLowerCase()
     return searchWords.every((word) => text.includes(word))
   })
   // Best picks keep the order they come in; the others, newest first.
@@ -412,9 +428,23 @@ export async function prepareInspiration(
   const libraryRead = referenceLibrary(context.tenantId, originalOptions).catch(
     () => null
   )
+  const workspaceNiche =
+    selection.source === 'niche' && db
+      ? readWorkspaceNiche(db, context.tenantId)
+      : undefined
+  const catalogRead = workspaceNiche
+    ?.then((niche) =>
+      service && niche?.live && niche.industry !== 'other'
+        ? readCatalogNiche(service, niche.industry)
+        : null
+    )
+    .catch(() => null)
   const suggestionsRead = (async () => {
     if (!db || !service) return null
-    return readCompetitorSuggestions(db, context.tenantId, { service })
+    return readCompetitorSuggestions(db, context.tenantId, {
+      service,
+      ...(workspaceNiche ? { niche: workspaceNiche } : {})
+    })
   })().catch(() => null)
   // Start the niche as soon as its own authorization/suggestions are ready;
   // it does not depend on downloading followed brands' original previews.
@@ -467,16 +497,27 @@ export async function prepareInspiration(
           )
           .catch(() => null)
       : Promise.resolve({})
-  const [readLibrary, suggestions, readNiche, readPicks, brands] =
-    await Promise.all([
-      libraryRead,
-      suggestionsRead,
-      nicheRead,
-      picksRead,
-      brandsRead
-    ])
+  const [
+    readLibrary,
+    suggestions,
+    readNiche,
+    readPicks,
+    brands,
+    catalog,
+    workspace
+  ] = await Promise.all([
+    libraryRead,
+    suggestionsRead,
+    nicheRead,
+    picksRead,
+    brandsRead,
+    catalogRead,
+    workspaceNiche
+  ])
   let library = readLibrary,
-    niche = readNiche,
+    niche = catalog?.items.length
+      ? [...(readNiche ?? []), ...catalog.items]
+      : readNiche,
     picks = readPicks
   // Design/Text needs the original format for correct matching and counts.
   // Only that selected collection is measured; other collections stay light.
@@ -493,6 +534,7 @@ export async function prepareInspiration(
     library,
     suggestions,
     niche,
+    industry: workspace?.industry === 'other' ? undefined : workspace?.industry,
     picks,
     selection,
     observer: observerEnabled(),
@@ -500,13 +542,12 @@ export async function prepareInspiration(
   })
   // All-emails browsing filters/searches/sorts before any original download.
   // No off-page original and no other collection is needed for this response.
-  return {
-    view,
-    emails:
-      selection.show === 'all'
-        ? previews.hydrate(view.emails)
-        : Promise.resolve(view.emails)
-  }
+  let emails =
+    selection.show === 'all'
+      ? previews.hydrate(view.emails)
+      : Promise.resolve(view.emails)
+  if (catalog) emails = emails.then((items) => catalog.hydrate(items))
+  return { view, emails }
 }
 
 /** Fully resolved view for consumers that do not stream their preview grid. */

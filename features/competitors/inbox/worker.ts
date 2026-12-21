@@ -65,6 +65,40 @@ async function store(
 }
 
 /**
+ * INB-OBS-SKIP: the Observer ids this mailbox already recorded. Without
+ * them a changed Sheet selection restarts the cursor at the first row and
+ * every poll downloads one email it already has, so new ones never arrive.
+ * A failed read only means nothing is skipped (the previous behaviour).
+ */
+async function storedObserverIds(db: Db, mailbox: string) {
+  const known = new Set<string>()
+  try {
+    const box = await db
+      .from('inbox_mailboxes')
+      .select('id')
+      .eq('key', mailbox)
+      .maybeSingle()
+    const id = (box.data as { id?: string } | null)?.id
+    if (box.error || !id) return known
+    for (let from = 0; ; from += 1000) {
+      const page = await db
+        .from('inbox_messages')
+        .select('transport_id')
+        .eq('mailbox_id', id)
+        .like('transport_id', 'observer:%')
+        .order('transport_id')
+        .range(from, from + 999)
+      if (page.error) return new Set<string>()
+      const rows = (page.data ?? []) as { transport_id: string | null }[]
+      for (const r of rows) if (r.transport_id) known.add(r.transport_id)
+      if (rows.length < 1000) return known
+    }
+  } catch {
+    return new Set<string>()
+  }
+}
+
+/**
  * One poll of the inbox (INB-001): opens the mailbox's poll job, reads up to
  * 25 new messages above the cursor, stores each raw copy (and its HTML) in
  * the private `inbox-raw` bucket, records it once with its brand, and moves
@@ -99,10 +133,12 @@ export async function pollInbox(
   const counts = { recorded: 0, duplicates: 0, unassigned: 0, skipped: 0 }
   try {
     session = await transport.open()
+    const known = await storedObserverIds(db, transport.mailbox)
     const listing = await session.list(
       {
         uidValidity: job.context.uidValidity ?? null,
-        lastUid: job.context.lastUid ?? 0
+        lastUid: job.context.lastUid ?? 0,
+        known
       },
       limits.messagesPerPoll
     )

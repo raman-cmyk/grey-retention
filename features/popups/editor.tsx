@@ -23,25 +23,17 @@ import {
   DisplaySettings,
   TeaserSettings
 } from './editor-settings'
-import { PublishReview } from './publish-review'
 import { TeaserPreview } from './teaser-preview'
-import { klaviyoFormDefinition } from './klaviyo-form'
 import styles from './editor.module.css'
 import {
   brandStyleReset,
   duplicateBrandPopup,
-  publishBrandPopup,
   saveBrandPopup,
   setBrandPopupStatus,
   type ActionAnswer
 } from './actions'
 import { buildPopup, publishBlockers } from './build'
-import {
-  sendsCodeByEmail,
-  showsSuccessCode,
-  sourceWords,
-  type PopupContent
-} from './content'
+import { showsSuccessCode, sourceWords, type PopupContent } from './content'
 import { Answer } from './controls'
 import { stateWord } from './gallery'
 import type { PopupEditorView } from './page-model'
@@ -130,6 +122,10 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
       ? firstStep
       : selectedStep
   const [panel, setPanel] = useState<'chat' | 'display' | 'optimize'>('chat')
+  // Display and Optimize live under Advanced (POP-AUTO-101): not the main path.
+  const [lastAdvanced, setLastAdvanced] = useState<'display' | 'optimize'>(
+    'display'
+  )
   const chat = useRef<PopupChatHandle>(null)
   const [fixField, setFixField] = useState<string | null>(null)
   useEffect(() => {
@@ -183,7 +179,6 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
         : { ...shownContent, success: { showCode: previewCode } },
     [shownContent, previewCode]
   )
-  const [review, setReview] = useState(false)
   const readOnly = !view.canEdit || popup.status === 'archived'
   const word = stateWord(view.stateWords)
   const live = popup.status === 'published'
@@ -408,20 +403,17 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     setRecovered(false)
     go(href)
   }
-  const goLive = () =>
+  // POP-AUTO-101: going live happens on the Ready screen, after a save.
+  const done = () =>
     start(async () => {
-      let expected = revision
       if (dirty || unsavedPrefill) {
         const saved = await saveNow()
         if (!saved.revision) {
           setAnswer(saved)
           return
         }
-        expected = saved.revision
       }
-      const result = await publishBrandPopup({ id: popup.id, expected })
-      setAnswer(result)
-      if (!result.error) setReview(false)
+      go(`/popups/${popup.id}/ready`)
     })
   const status = (action: string) =>
     start(async () => setAnswer(await setBrandPopupStatus(popup.id, action)))
@@ -442,23 +434,6 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
       }
     })
 
-  const warnings = useMemo(
-    () =>
-      klaviyoFormDefinition({
-        name,
-        brandName: view.brandName,
-        template: template.compiled,
-        content,
-        reward:
-          content.offer.mode === 'code'
-            ? {
-                code: content.offer.code,
-                label: `${content.offer.percent}% off`
-              }
-            : null
-      }).warnings,
-    [name, view.brandName, template.compiled, content]
-  )
   const steps = [
     ...(teaserShown
       ? [{ id: 'teaser' as const, label: 'Teaser', Icon: PanelBottom }]
@@ -529,9 +504,9 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
               ) : null}
               <Button
                 size="row"
-                label="Review & publish"
+                label={live ? 'Done' : 'Ready to go live'}
                 disabled={pending}
-                onClick={() => setReview(true)}
+                onClick={done}
               />
               <MoreMenu
                 disabled={pending}
@@ -637,51 +612,73 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
             role="tablist"
             aria-label="Editor tools"
           >
-            {(['chat', 'display', 'optimize'] as const).map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={panel === id}
-                aria-controls="popup-editor-panel"
-                id={`popup-tool-${id}`}
-                tabIndex={panel === id ? 0 : -1}
-                onClick={() => setPanel(id)}
-                onKeyDown={(e) => {
-                  const ids = ['chat', 'display', 'optimize'] as const
-                  if (
-                    !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)
-                  )
-                    return
-                  e.preventDefault()
-                  const index =
-                    e.key === 'Home'
-                      ? 0
-                      : e.key === 'End'
-                        ? 2
-                        : (ids.indexOf(id) +
-                            (e.key === 'ArrowRight' ? 1 : -1) +
-                            ids.length) %
-                          ids.length
-                  const next = ids[index]!
-                  setPanel(next)
-                  document.getElementById(`popup-tool-${next}`)?.focus()
-                }}
-              >
-                {id === 'chat'
-                  ? 'Make changes'
-                  : id === 'display'
-                    ? 'Display'
-                    : 'Optimize'}
-              </button>
-            ))}
+            {(['chat', 'advanced'] as const).map((id) => {
+              const selected =
+                id === 'chat' ? panel === 'chat' : panel !== 'chat'
+              const open = (to: 'chat' | 'advanced') =>
+                setPanel(to === 'chat' ? 'chat' : lastAdvanced)
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls="popup-editor-panel"
+                  id={`popup-tool-${id}`}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => open(id)}
+                  onKeyDown={(e) => {
+                    if (
+                      !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(
+                        e.key
+                      )
+                    )
+                      return
+                    e.preventDefault()
+                    const next =
+                      e.key === 'Home'
+                        ? 'chat'
+                        : e.key === 'End'
+                          ? 'advanced'
+                          : id === 'chat'
+                            ? 'advanced'
+                            : 'chat'
+                    open(next)
+                    document.getElementById(`popup-tool-${next}`)?.focus()
+                  }}
+                >
+                  {id === 'chat' ? 'Make changes' : 'Advanced'}
+                </button>
+              )
+            })}
           </div>
           <div
             className={styles.panelBody}
             id="popup-editor-panel"
             role="tabpanel"
-            aria-labelledby={`popup-tool-${panel}`}
+            aria-labelledby={`popup-tool-${panel === 'chat' ? 'chat' : 'advanced'}`}
           >
+            {panel !== 'chat' ? (
+              <div
+                role="group"
+                aria-label="Advanced settings"
+                className={styles.advancedSwitch}
+              >
+                {(['display', 'optimize'] as const).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={panel === id}
+                    onClick={() => {
+                      setPanel(id)
+                      setLastAdvanced(id)
+                    }}
+                  >
+                    {id === 'display' ? 'Display' : 'Optimize'}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className={styles.chatPanel} hidden={panel !== 'chat'}>
               <PopupChat
                 ref={chat}
@@ -943,32 +940,6 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
           onSave={() => saveAndLeave(leave.target!)}
           onDiscard={() => discardAndLeave(leave.target!)}
           onStay={leave.clear}
-        />
-      ) : null}
-      {review ? (
-        <PublishReview
-          blockers={blockers}
-          warnings={warnings}
-          emailCode={
-            sendsCodeByEmail(draftContent) && draftContent.offer.mode === 'code'
-              ? draftContent.offer.code
-              : null
-          }
-          connected={
-            !view.listsAreSample &&
-            !view.listsError &&
-            !!content.list &&
-            view.lists.some((l) => l.id === content.list?.id)
-          }
-          pending={pending}
-          onClose={() => setReview(false)}
-          onFix={(field) => {
-            setReview(false)
-            setPanel('chat')
-            chat.current?.openTool(field === 'offer' ? 'offer' : 'setup')
-            setFixField(field)
-          }}
-          onPublish={goLive}
         />
       ) : null}
     </div>

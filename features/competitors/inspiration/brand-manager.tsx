@@ -26,15 +26,17 @@ export function BrandManager({
   limit,
   unavailable,
   children,
-  management
+  management,
+  initiallyOpen = false
 }: {
   brands: Brand[]
   limit: number
   unavailable: boolean
   children: ReactNode
   management: ReactNode
+  initiallyOpen?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initiallyOpen)
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const countId = useId()

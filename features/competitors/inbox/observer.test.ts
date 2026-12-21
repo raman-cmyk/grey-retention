@@ -474,6 +474,46 @@ describe('Sheet-selected Gmail transport', () => {
       await session.close()
     }
   })
+  it('passes emails the inbox already has without a Gmail lookup, so a new one arrives in one poll (INB-OBS-SKIP)', async () => {
+    let clock = 0
+    const time = vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    try {
+      const old = Array.from({ length: 90 }, (_, i) => ({
+        ...entry,
+        id: 'email-' + String(i).padStart(3, '0')
+      }))
+      const fresh = { ...entry, id: 'email-zzz-new' }
+      const client = fakeClient(mime())
+      client.search.mockImplementation(async () => {
+        clock += 400
+        return client.current === 'Archive' ? [71] : []
+      })
+      const session = await observerGmailTransport(
+        { user: 'capture@gmail.com', password: 'a'.repeat(16) },
+        { read: async () => [...old, fresh] },
+        () => client as unknown as ObserverImap
+      ).open()
+      // A changed selection starts again from the first row.
+      const page = await session.list(
+        {
+          uidValidity: 1,
+          lastUid: 2,
+          known: new Set(old.map((e) => 'observer:' + e.id))
+        },
+        25
+      )
+      expect(page.messages.map((m) => m.transportId)).toEqual([
+        'observer:email-zzz-new'
+      ])
+      expect(page).toMatchObject({ scannedThrough: 91, more: false })
+      // Only the new row was looked up (once per folder).
+      expect(client.search).toHaveBeenCalledTimes(3)
+      await session.close()
+    } finally {
+      time.mockRestore()
+    }
+  })
+
   it('skips a missing original so a deleted Gmail message cannot block all later entries', async () => {
     const client = fakeClient(mime())
     client.search.mockImplementation(async () => [])

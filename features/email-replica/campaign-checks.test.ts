@@ -53,6 +53,7 @@ function row(destination = product.url) {
     tenant_id: '00000000-0000-4000-8000-000000000001',
     state: 'ready',
     timezone: 'UTC',
+    checkpoint: {},
     draft: {
       subject: 'Meet your everyday staple',
       preview: 'Discover the Everyday Shirt',
@@ -80,6 +81,35 @@ describe('saved campaign link revalidation', () => {
   it('keeps the valid product destination after an owner edits the subject', async () => {
     const result = await checkCampaignContent(db, row())
     expect(result.content.html).toContain(`href="${product.url}"`)
+  })
+  it('saves Claude copy edits with registered artwork and tracked links from its approved design', async () => {
+    const campaign = row()
+    const draft = campaign.draft!
+    const edits = campaign.edits!
+    const tracked = `${product.url}?utm_source=email&utm_medium=campaign`
+    const artwork = 'https://gros.example/api/client-design/assets/fixture'
+    campaign.checkpoint.referenceEngine = 'client_claude'
+    draft.html = draft.html
+      .replaceAll(product.url, tracked)
+      .replace(product.image, artwork)
+      .replace('<h1>', '<h1 data-gros-copy="headline">')
+    draft.links = [tracked]
+    edits.links = [{ from: tracked, to: tracked }]
+    edits.copy = [{ position: 0, text: 'Your new everyday staple' }]
+    const { content } = await checkCampaignContent(db, campaign)
+    expect(content.html).toContain('Your new everyday staple')
+    expect(content.html).toContain(artwork)
+    expect(content.html).toContain('utm_source=email')
+    edits.sections = [
+      {
+        kind: 'Big image',
+        after: 0,
+        heading: 'Another photo',
+        body: '',
+        image: 'https://unapproved.example/artwork.png'
+      }
+    ]
+    await expect(checkCampaignContent(db, campaign)).rejects.toThrow()
   })
   it('blocks a homepage replacement despite the same allowed domain', async () => {
     await expect(

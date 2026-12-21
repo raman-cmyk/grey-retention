@@ -1,6 +1,7 @@
 import { minConfidence } from '@/features/brand/onboarding/brand-facts'
 import type { BrandOfferInventory } from './offers'
 import type { PhotoCheck } from '@/features/photo-tags/tags'
+import type { CatalogPhotoLabel } from '@/features/photo-tags/labels'
 
 /**
  * UI-BRAND-4: everything GROS knows about the brand, in the owner's words,
@@ -31,6 +32,8 @@ export type KnownImage = {
   url: string
   /** What it shows, in the page's or the product's own words. */
   alt: string | null
+  photoLabel?: CatalogPhotoLabel
+  photoCheckFailed?: boolean
 }
 
 export type KnownFact = { topic: string; statement: string; source: string }

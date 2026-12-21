@@ -1,19 +1,39 @@
 'use server'
+import {
+  cloneDesignBudgetPauseSchema,
+  cloneBudgetPauseMessage
+} from '@/features/figma-design/clone-budget-schema'
+import { setupReference } from '@/features/campaign-workspace/setup-reference'
+import { setupTable } from '@/features/campaign-workspace/setup-store'
+import { clientDesignCutover } from '@/features/client-design/config'
+import { figmaTable } from '@/features/figma-design/jobs'
+import { nativeFigmaResultLink } from '@/features/figma-design/clone-result-link'
+import { CloneStageStore } from '@/features/figma-design/clone-stage-store'
+import { nativeCloneEvidenceSchema } from '@/features/figma-design/clone-native-evidence'
+import {
+  cloneGateReportSchema,
+  type CloneGateReport
+} from '@/features/figma-design/clone-gate-report'
 import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
+import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
+import { runAi } from '@/features/ai/run'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
 import {
+  campaignCopyPosition,
+  campaignCopyText,
   campaignEditSchema,
   campaignIsActive,
   canRetryCampaignGeneration,
   sendInstant,
+  v9DesignBudgetStopped,
   type CampaignEdits
 } from './campaign-contract'
 import {
@@ -23,7 +43,21 @@ import {
   type CampaignDb
 } from './campaign-store'
 import { runReferenceCampaign } from './campaign-worker'
+import { verifiedV9Draft } from './v9/campaign'
 import { campaignDownloadName, editedCampaign } from './campaign-content'
+import {
+  draftRevisionInstructions,
+  draftRevisionOutput,
+  draftRevisionPromptVersion,
+  referenceCopyInstructions,
+  referenceCopyOutput,
+  referenceCopyPromptVersion
+} from './copy-prompt'
+import { draftRevisionSchema } from './draft-revision'
+import {
+  campaignCopyFields,
+  campaignSectionLocations
+} from './campaign-sections'
 import { campaignAudiences, checkCampaignContent } from './campaign-checks'
 import {
   campaignHtmlPreview,
@@ -45,6 +79,7 @@ function kick(id: string) {
         read.error ||
         !read.data ||
         !campaignIsActive(read.data.state) ||
+        read.data.available_at === 'infinity' ||
         Date.parse(read.data.available_at) > Date.now() ||
         (read.data.lease_until &&
           Date.parse(read.data.lease_until) > Date.now())
@@ -74,7 +109,8 @@ async function session() {
 async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
   const row = await ownReferenceCampaign(db, tenant, actor, id)
   const source = createServiceClient() ?? db
-  const [original, audiences, brand] = await Promise.all([
+  const setup = setupReference(row.checkpoint)
+  const [original, audiences, brand, setupRecord] = await Promise.all([
     readReferenceOriginal(source, tenant, row.reference_id).catch(() => null),
     campaignAudiences(db, tenant),
     row.draft
@@ -83,30 +119,82 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
           .select('domain,brand_name')
           .eq('tenant_id', tenant)
           .maybeSingle()
-      : Promise.resolve({ data: null })
+      : Promise.resolve({ data: null }),
+    setup
+      ? setupTable(db)
+          .select('input')
+          .eq('tenant_id', tenant)
+          .eq('actor_id', actor)
+          .eq('id', setup.id)
+          .maybeSingle()
+      : null
   ])
-  const sign = async (path: string | null) => {
-    if (!path || !path.startsWith(`${tenant}/${id}/`)) return null
+  const sign = async (path: string | null, native = false) => {
+    const figmaJob =
+      typeof row.checkpoint.figmaJob === 'string'
+        ? z.uuid().safeParse(row.checkpoint.figmaJob).data
+        : undefined
+    const prefix =
+      native && figmaJob ? `${tenant}/${figmaJob}/` : `${tenant}/${id}/`
+    if (!path || !path.startsWith(prefix)) return null
     return (
       (
         await source.storage
-          .from('reference-campaigns')
+          .from(native && figmaJob ? 'figma-designs' : 'reference-campaigns')
           .createSignedUrl(path, 600)
       ).data?.signedUrl ?? null
     )
   }
-  const [referenceImage, image, phone] = await Promise.all([
-    sign(original ? row.source_path : null),
-    sign(row.image_path),
-    sign(row.phone_path)
+  const [referenceImage, recordedImage, recordedPhone] = await Promise.all([
+    sign(original || row.checkpoint.v9Image === true ? row.source_path : null),
+    sign(row.image_path, !!row.checkpoint.figmaJob),
+    sign(row.phone_path, !!row.checkpoint.figmaJob)
   ])
+  let image = recordedImage,
+    phone = recordedPhone,
+    figmaUrl = nativeFigmaResultLink(row.checkpoint.figma)
+  let clonePlanGates: CloneGateReport = [],
+    cloneBudgetPaused = false
+  if (typeof row.checkpoint.figmaJob === 'string') {
+    const gates = await figmaTable(source)
+      .select(
+        'id,state,clonePlanGates:request->clonePlanGates,cloneBudgetPause:request->cloneBudgetPause'
+      )
+      .eq('id', row.checkpoint.figmaJob)
+      .eq('tenant_id', tenant)
+      .eq('actor_id', actor)
+      .eq('consumer_kind', 'reference_campaign')
+      .eq('consumer_id', row.id)
+      .eq('consumer_revision', row.revision)
+      .maybeSingle()
+    if (!gates.error)
+      clonePlanGates =
+        cloneGateReportSchema.safeParse(gates.data?.clonePlanGates).data ?? []
+    cloneBudgetPaused =
+      gates.data?.state === 'queued' &&
+      cloneDesignBudgetPauseSchema.safeParse(gates.data?.cloneBudgetPause)
+        .success
+    if (gates.data?.id) {
+      const native = await new CloneStageStore(source, {
+        id: gates.data.id,
+        lease_token: null
+      }).latest('native-evidence', nativeCloneEvidenceSchema)
+      if (native) {
+        image ??= await sign(native.desktopPath, true)
+        phone ??= await sign(native.phonePath, true)
+        figmaUrl = native.figma.url
+      }
+    }
+  }
   const edits: CampaignEdits = row.edits ?? {
     subject: row.draft?.subject ?? '',
     preview: row.draft?.preview ?? '',
     links: (row.draft?.links ?? []).map((url) => ({ from: url, to: url })),
-    date: '',
-    time: '10:00',
-    audience: audiences.length === 1 ? audiences[0]!.id : ''
+    date: setup?.date ?? '',
+    time: setup?.time ?? '10:00',
+    audience:
+      setup?.audience.id ?? (audiences.length === 1 ? audiences[0]!.id : ''),
+    ...(setup?.occurrence ? { occurrence: setup.occurrence } : {})
   }
   const preview: { html?: string; linkContexts?: CampaignLinkContexts } = {}
   if (row.draft) {
@@ -131,34 +219,91 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
       previewFooterTags(row.draft.html, brand.data?.brand_name ?? null)
     )
   }
+  const v9BudgetStopped = v9DesignBudgetStopped(row)
   return {
     ...preview,
     id: row.id,
     revision: row.revision,
     state: row.state,
-    progress: row.progress,
-    error: row.error,
+    progress: cloneBudgetPaused
+      ? cloneBudgetPauseMessage
+      : v9BudgetStopped
+        ? 'Stopped at the design allowance'
+        : row.progress,
+    error: v9BudgetStopped
+      ? 'The next step could not fit within the available allowance. Your completed work is saved.'
+      : row.error,
+    ...(clonePlanGates.length ? { clonePlanGates } : {}),
+    ...(cloneBudgetPaused ? { cloneBudgetPaused: true } : {}),
+    ...(figmaUrl ? { figmaUrl } : {}),
     timezone: row.timezone,
     edits,
+    hasDesignEdits:
+      row.checkpoint.referenceEngine !== 'v9_html' &&
+      !!(
+        row.edits?.copy?.length ||
+        row.edits?.sections?.length ||
+        row.edits?.links.some(({ from, to }) => from !== to)
+      ),
     reference: {
+      id: row.reference_id,
       title: original?.subject ?? 'Selected design',
+      brand: original?.brand ?? null,
+      date: original?.receivedAt ?? null,
       html: original ? originalPreviewHtml(original.html) : null,
       image: referenceImage
     },
     image,
     phone,
     audiences,
+    ...(setup ? { plannedAudience: setup.audience } : {}),
     ready: !!row.draft,
+    title: setup?.title ?? row.draft?.subject ?? original?.subject ?? null,
+    journey:
+      setupRecord?.data?.input.mode === 'single'
+        ? ('send' as const)
+        : setupRecord?.data?.input.mode === 'steal' ||
+            row.checkpoint.referenceEngine === 'client_claude'
+          ? ('steal' as const)
+          : null,
+    ...(row.draft?.editorial_brief
+      ? { editorialBrief: row.draft.editorial_brief }
+      : {}),
+    ...(row.checkpoint.referenceEngine === 'client_claude'
+      ? { clientClaudeJobId: row.id }
+      : {}),
+    ...(['v9_html', 'client_claude'].includes(
+      String(row.checkpoint.referenceEngine)
+    )
+      ? { mobileOnly: true }
+      : {}),
+    sectionLocations: row.draft ? campaignSectionLocations(row.draft.html) : [],
+    copyFields:
+      row.draft && row.state === 'ready'
+        ? campaignCopyFields(row.draft.html)
+        : [],
     sendAt: row.send_at,
-    schedulingEnabled: draftCreationEnabled(),
+    schedulingEnabled:
+      draftCreationEnabled() &&
+      !['v9_html', 'client_claude'].includes(
+        String(row.checkpoint.referenceEngine)
+      ),
     canRetryGeneration: canRetryCampaignGeneration(row),
+    canPullBack:
+      row.state === 'scheduled' ||
+      (row.state === 'unknown' &&
+        (row.checkpoint.pullbackStarted === true ||
+          (row.checkpoint.scheduleStarted !== true &&
+            (row.checkpoint.delivery as { state?: string } | undefined)
+              ?.state === 'drafted'))),
     // PHOTO-TAG-001: what the phone check still noticed after the correction.
     notes: Array.isArray(row.checkpoint.limitations)
       ? (row.checkpoint.limitations as unknown[])
           .filter(
             (v): v is string =>
               typeof v === 'string' &&
-              v.startsWith('Still noticed on the phone')
+              (row.checkpoint.referenceEngine === 'v9_html' ||
+                v.startsWith('Still noticed on the phone'))
           )
           .slice(0, 3)
       : [],
@@ -179,6 +324,7 @@ const failure = (e: unknown) => ({
 /** The finished email as the HTML that Klaviyo would receive: real links,
  * Klaviyo tags kept. Uses the owner's current (maybe unsaved) edits when
  * they are valid, else the saved edits, else the checked design as is.
+ * V9 exports the exact reviewed content after checking its current catalog.
  * Read-only: nothing is saved, scheduled or sent. */
 export async function downloadReferenceCampaign(input: unknown) {
   try {
@@ -195,6 +341,20 @@ export async function downloadReferenceCampaign(input: unknown) {
     )
     if (!row.draft || campaignIsActive(row.state))
       throw new Error('Wait for the design to finish before downloading.')
+    if (row.checkpoint.referenceEngine === 'v9_html') {
+      const worker = createServiceClient()
+      if (!worker)
+        throw new Error(
+          'Product verification is unavailable. Try downloading again.'
+        )
+      const verified = await verifiedV9Draft(worker, row)
+      return {
+        download: {
+          html: verified.html,
+          filename: campaignDownloadName(verified.subject)
+        }
+      }
+    }
     const brand = await db
       .from('brand_profiles')
       .select('domain')
@@ -244,7 +404,7 @@ export async function startReferenceCampaign(input: unknown) {
       throw new Error(
         'This design is hidden, removed or unavailable. Choose another email from Competitors.'
       )
-    const r = await campaignRpc(db)('begin_reference_campaign', {
+    const r = await campaignRpc(db)('begin_client_design_campaign', {
       t: context.tenantId,
       reference: value.reference,
       request: value.request
@@ -275,6 +435,7 @@ export async function getReferenceCampaign(id: unknown) {
     )
     if (
       campaignIsActive(row.state) &&
+      row.available_at !== 'infinity' &&
       (!row.lease_until || Date.parse(row.lease_until) < Date.now())
     )
       kick(row.id)
@@ -319,6 +480,163 @@ export async function saveReferenceCampaign(input: unknown) {
     return failure(e)
   }
 }
+
+export async function suggestReferenceCampaignCopy(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const { id, revision, position, instruction } = z
+      .strictObject({
+        id: z.uuid(),
+        revision: z.number().int().positive(),
+        position: campaignCopyPosition,
+        instruction: z.string().trim().min(1).max(400)
+      })
+      .parse(input)
+    const row = await ownReferenceCampaign(
+      db,
+      context.tenantId,
+      context.userId,
+      id
+    )
+    if (!row.draft || row.state !== 'ready' || row.revision !== revision)
+      throw new Error(
+        'The draft changed. Reopen it before requesting a rewrite.'
+      )
+    const field = campaignCopyFields(row.draft.html)[position]
+    if (!field) throw new Error('Choose a line from this draft.')
+    const service = createServiceClient()
+    if (!service)
+      throw new Error('GROS is unavailable. You can edit the line directly.')
+    const current =
+      row.edits?.copy?.find((edit) => edit.position === position)?.text ??
+      field.text
+    const result = await runAi(
+      {
+        tenantId: context.tenantId,
+        purpose: 'copy',
+        callerKey: `reference-copy:${id}`,
+        budgetGroup: { kind: 'reference-email', id },
+        request: {
+          prompt: {
+            key: 'reference-copy-rewrite',
+            version: referenceCopyPromptVersion
+          },
+          system: referenceCopyInstructions,
+          user: JSON.stringify({ kind: field.kind, current, instruction }),
+          maxOutputTokens: 256,
+          temperature: 0.4,
+          responseKind: 'json',
+          schema: referenceCopyOutput
+        }
+      },
+      { ledger: new SupabaseBudgetLedger(service), timeoutMs: 20000 }
+    )
+    if (!result.ok && result.code === 'cap_reached')
+      throw new Error(
+        'This workspace has reached its AI allowance. You can edit the line directly.'
+      )
+    const suggestion = z
+      .strictObject({ text: campaignCopyText })
+      .safeParse(result.ok ? result.content : null)
+    if (!suggestion.success)
+      throw new Error(
+        'GROS could not produce a rewrite. You can edit the line directly.'
+      )
+    return { suggestion: suggestion.data.text }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
+export async function suggestReferenceDraftRevision(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const { id, revision, instruction, history } = z
+      .strictObject({
+        id: z.uuid(),
+        revision: z.number().int().positive(),
+        instruction: z.string().trim().min(1).max(400),
+        history: z
+          .array(
+            z.strictObject({
+              role: z.enum(['user', 'assistant']),
+              text: z.string().max(600)
+            })
+          )
+          .max(8)
+      })
+      .parse(input)
+    const row = await ownReferenceCampaign(
+      db,
+      context.tenantId,
+      context.userId,
+      id
+    )
+    if (!row.draft || row.state !== 'ready' || row.revision !== revision)
+      throw new Error(
+        'Open the latest editable draft before requesting a change.'
+      )
+    const service = createServiceClient()
+    if (!service)
+      throw new Error('GROS is unavailable. You can edit the copy directly.')
+    const saved = new Map(
+      row.edits?.copy?.map(({ position, text }) => [position, text])
+    )
+    const lines = campaignCopyFields(row.draft.html).map((line) => ({
+      ...line,
+      text: saved.get(line.position) ?? line.text
+    }))
+    const result = await runAi(
+      {
+        tenantId: context.tenantId,
+        purpose: 'copy',
+        callerKey: `reference-draft-revision:${id}`,
+        budgetGroup: { kind: 'reference-email', id },
+        request: {
+          prompt: {
+            key: 'reference-draft-revision',
+            version: draftRevisionPromptVersion
+          },
+          system: draftRevisionInstructions,
+          user: JSON.stringify({
+            instruction,
+            history,
+            subject: row.edits?.subject ?? row.draft.subject,
+            preview: row.edits?.preview ?? row.draft.preview,
+            lines
+          }),
+          maxOutputTokens: 1500,
+          temperature: 0.35,
+          responseKind: 'json',
+          schema: draftRevisionOutput
+        }
+      },
+      { ledger: new SupabaseBudgetLedger(service), timeoutMs: 25000 }
+    )
+    if (!result.ok && result.code === 'cap_reached')
+      throw new Error(
+        'This workspace has reached its AI allowance. You can edit the copy directly.'
+      )
+    const suggestion = draftRevisionSchema.safeParse(
+      result.ok ? result.content : null
+    )
+    if (
+      !suggestion.success ||
+      suggestion.data.changes.some(
+        (change) =>
+          change.target === 'line' &&
+          !lines.some(({ position }) => position === change.position)
+      )
+    )
+      throw new Error(
+        'GROS could not prepare that change. Try a more specific message.'
+      )
+    return { draftRevision: suggestion.data }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
 export async function scheduleReferenceCampaign(input: unknown) {
   try {
     const { context, db } = await session()
@@ -340,6 +658,10 @@ export async function scheduleReferenceCampaign(input: unknown) {
       context.userId,
       x.id
     )
+    if (row.checkpoint.referenceEngine === 'client_claude')
+      throw new Error(
+        'This Claude draft is available for review. Klaviyo delivery has not been enabled yet.'
+      )
     if (row.revision !== x.revision || row.state !== 'ready' || !row.edits)
       throw new Error('Save and review the latest design before scheduling.')
     const instant = sendInstant(row.edits, row.timezone)
@@ -383,6 +705,14 @@ export async function retryReferenceCampaign(input: unknown) {
       x.id
     )
     if (
+      clientDesignCutover() &&
+      row.checkpoint.referenceEngine !== 'client_claude' &&
+      !row.draft
+    )
+      throw new Error(
+        'Open Steal this design from the reference to create a Claude job.'
+      )
+    if (
       !canRetryCampaignGeneration(row) ||
       (row.state === 'unknown' && x.confirmNewAttempt !== true)
     )
@@ -395,6 +725,36 @@ export async function retryReferenceCampaign(input: unknown) {
     if (r.error)
       throw new Error('This campaign needs a status check before retrying.')
     kick(x.id)
+    return { campaign: await view(db, context.tenantId, context.userId, x.id) }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
+/** An owner intent; editing remains locked until a worker reads back DRAFT. */
+export async function pullBackReferenceCampaign(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const x = z
+      .object({
+        id: z.uuid(),
+        revision: z.number().int().positive(),
+        confirmed: z.literal(true)
+      })
+      .strict()
+      .parse(input)
+    const r = await campaignRpc(db)('queue_reference_pullback', {
+      t: context.tenantId,
+      campaign: x.id,
+      expected: x.revision,
+      confirmed: true
+    })
+    if (r.error)
+      throw new Error(
+        'This campaign changed or cannot be pulled back. Reopen it before trying again.'
+      )
+    kick(x.id)
+    revalidatePath('/plan')
     return { campaign: await view(db, context.tenantId, context.userId, x.id) }
   } catch (e) {
     return failure(e)

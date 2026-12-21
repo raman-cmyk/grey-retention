@@ -396,6 +396,16 @@ async function runStep(
   },
   ctx: BuildCtx & {
     /**
+     * The native designer's port for this claim (the worker gives it when
+     * the owner's switch is on); without it, the design step draws coded
+     * blocks.
+     */
+    nativeDesign?: (input: {
+      planned: PlannedEmail
+      store: Store
+      progress: unknown
+    }) => Promise<StepResult>
+    /**
      * DES-ENGINE-002b2: the library copy's ports, only with the owner's
      * switch on (`DESIGN_LIBRARY_COPY=on`); a Copy email's design step then
      * copies the chosen email's design for the brand (`libraryStep`).
@@ -498,6 +508,8 @@ async function runStep(
     if (now === 'unreadable') return { ok: false, code: 'offers_unreadable' }
     if (now === 'unsafe') return { ok: false, code: 'offer_unsafe' }
   }
+  if (ctx.nativeDesign)
+    return ctx.nativeDesign({ planned, store, progress: progress.data })
   const plain = copy.data as unknown as CopyOutput
   const saved = roundsOf(progress.data, 'design').work
   const draw = (from: CopyOutput) =>

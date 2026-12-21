@@ -27,6 +27,16 @@ import {
 } from './klaviyo-form'
 import { untyped } from './data'
 
+/**
+ * Popups go live through the GROS embed (owner decision 1, 15 Dec 2026).
+ * Native Klaviyo form publishing is not offered to owners: it runs only
+ * while the server sets exactly `POPUP_KLAVIYO_FORMS=on` (for the Grey
+ * team). Taking an older popup's live form off works without it.
+ */
+export function klaviyoFormsOn(env: NodeJS.ProcessEnv = process.env) {
+  return env.POPUP_KLAVIYO_FORMS === 'on'
+}
+
 export type KlaviyoFormState = 'none' | 'live' | 'off' | 'held' | 'failed'
 export type FormSync = {
   state: KlaviyoFormState

@@ -87,7 +87,8 @@ export const defaultDisplay: DisplayRules = {
   delaySeconds: 5,
   devices: 'all',
   include: [],
-  exclude: ['/checkout*', '/cart*'],
+  // Never on the cart, checkout or account pages (the loader also refuses them).
+  exclude: ['/checkout*', '/cart*', '/account*'],
   dismissDays: 7,
   submitDays: 365,
   teaser: true
@@ -123,6 +124,12 @@ export type PopupContent = {
   design?: SiteTokens
   /** Where a crop keeps the picture's subject (percent), for this picture only. */
   imageFocus?: { url: string; x: number; y: number }
+  /**
+   * POP-IMG-101: GROS's picture is a library photo not checked yet (a
+   * product's main image or a website lifestyle photo). It is shown whole
+   * on a soft brand-colour panel, never cropped, until its check is done.
+   */
+  imageUnchecked?: { url: string }
 }
 
 const questionSchema = z.object({
@@ -325,6 +332,10 @@ export function parseContent(input: unknown): {
     })
     .strict()
     .safeParse(o.imageFocus)
+  const unchecked = z
+    .object({ url: z.string().max(600) })
+    .strict()
+    .safeParse(o.imageUnchecked)
   if (o.success !== undefined && !success.success)
     problems.push({
       field: 'success',
@@ -344,6 +355,9 @@ export function parseContent(input: unknown): {
       ...(success.success ? { success: success.data } : {}),
       ...(focus.success && safeImageUrl(focus.data.url)
         ? { imageFocus: focus.data }
+        : {}),
+      ...(unchecked.success && safeImageUrl(unchecked.data.url)
+        ? { imageUnchecked: unchecked.data }
         : {}),
       ...(o.design && typeof o.design === 'object' && !Array.isArray(o.design)
         ? { design: clampTokens(o.design as Record<string, unknown>) }

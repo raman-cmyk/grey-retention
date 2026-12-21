@@ -9,19 +9,29 @@ import type { CampaignDesign, DesignSearchResult } from './design-model'
 
 export function DesignFinder({
   choose,
-  initialQuery = ''
+  initialQuery = '',
+  autoBrowse = false,
+  gallery = false,
+  shelf = false,
+  onBrowse
 }: {
   initialQuery?: string
+  autoBrowse?: boolean
+  gallery?: boolean
+  shelf?: boolean
   choose: (design: CampaignDesign) => void
+  onBrowse?: (query: string) => void
 }) {
   const [query, setQuery] = useState(initialQuery)
   const [result, setResult] = useState<DesignSearchResult | null>(null)
-  const [busy, setBusy] = useState(Boolean(initialQuery))
+  const [busy, setBusy] = useState(Boolean(initialQuery) || autoBrowse)
+  const [selected, setSelected] = useState<CampaignDesign | null>(null)
   const request = useRef(0)
   async function search(value: string) {
     const current = ++request.current
     setBusy(true)
     setResult(null)
+    setSelected(null)
     try {
       const next = await searchCampaignDesigns(value)
       if (current === request.current) setResult(next)
@@ -36,7 +46,7 @@ export function DesignFinder({
     }
   }
   useEffect(() => {
-    if (!initialQuery) return
+    if (!initialQuery && !autoBrowse) return
     const current = ++request.current
     let cancelled = false
     void searchCampaignDesigns(initialQuery).then(
@@ -59,7 +69,170 @@ export function DesignFinder({
     return () => {
       cancelled = true
     }
-  }, [initialQuery])
+  }, [initialQuery, autoBrowse])
+  if (shelf || gallery) {
+    const designs = result?.items.slice(0, shelf ? 5 : undefined) ?? []
+    return (
+      <section
+        className={
+          shelf
+            ? 'campaign-shelf campaign-design-shelf'
+            : 'campaign-design-gallery'
+        }
+        aria-label="Find a campaign design"
+      >
+        {shelf ? (
+          <header>
+            <h2>Steal a design</h2>
+            <div className="campaign-shelf-controls">
+              <form
+                role="search"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void search(query.trim())
+                }}
+              >
+                <input
+                  type="search"
+                  aria-label="Search email designs"
+                  placeholder="Search any email design"
+                  value={query}
+                  maxLength={120}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setQuery(next)
+                    if (!next && query) void search('')
+                  }}
+                />
+                <button type="submit" className="sr-only">
+                  Find designs
+                </button>
+              </form>
+              <button
+                className="campaign-shelf-link"
+                type="button"
+                onClick={onBrowse ? () => onBrowse(query.trim()) : undefined}
+              >
+                See all
+              </button>
+            </div>
+          </header>
+        ) : (
+          <div className="campaign-design-gallery-controls">
+            <form
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void search(query.trim())
+              }}
+            >
+              <input
+                type="search"
+                aria-label="Search campaign designs"
+                placeholder={
+                  initialQuery ? 'Search any email design' : 'Search any email'
+                }
+                value={query}
+                maxLength={120}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <button type="submit" className="sr-only">
+                Find designs
+              </button>
+            </form>
+            <button
+              type="button"
+              aria-pressed={!query}
+              onClick={() => {
+                setQuery('')
+                void search('')
+              }}
+            >
+              Your niche
+            </button>
+            <Link href="/inspiration">All</Link>
+          </div>
+        )}
+        {busy ? (
+          <p role="status" className="campaign-design-notice">
+            Finding designs…
+          </p>
+        ) : null}
+        {result?.error ? (
+          <p role="alert" className="campaign-design-notice">
+            {result.error}
+          </p>
+        ) : null}
+        {result && !result.error && !designs.length ? (
+          <p className="campaign-design-notice">
+            {query
+              ? 'No matching designs yet.'
+              : 'Designs from your competitor library will appear here.'}
+          </p>
+        ) : null}
+        {designs.length ? (
+          <div className="campaign-reference-tiles">
+            {designs.map((design) => (
+              <article
+                key={design.id}
+                className={selected?.id === design.id ? 'is-selected' : ''}
+              >
+                {gallery ? (
+                  <button
+                    type="button"
+                    className="campaign-reference-tile-choice"
+                    aria-label={design.subject}
+                    aria-pressed={selected?.id === design.id}
+                    onClick={() => setSelected(design)}
+                  >
+                    <CampaignPreview
+                      title={design.subject}
+                      channel={design.channel}
+                      html={design.html}
+                      text={design.text}
+                    />
+                  </button>
+                ) : (
+                  <CampaignPreview
+                    title={design.subject}
+                    channel={design.channel}
+                    html={design.html}
+                    text={design.text}
+                  />
+                )}
+                <div className="campaign-reference-tile-footer">
+                  <strong>{design.source}</strong>
+                  {shelf ? (
+                    <button
+                      type="button"
+                      aria-label={`Steal ${design.subject}`}
+                      onClick={() => choose(design)}
+                    >
+                      Steal
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : null}
+        {gallery ? (
+          <footer>
+            <button
+              type="button"
+              className="campaign-button"
+              disabled={!selected}
+              onClick={() => {
+                if (selected) choose(selected)
+              }}
+            >
+              Steal this email
+            </button>
+          </footer>
+        ) : null}
+      </section>
+    )
+  }
   return (
     <section
       className="campaign-section campaign-design-finder"

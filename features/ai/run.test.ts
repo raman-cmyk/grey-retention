@@ -19,6 +19,12 @@ const tenantId = '00000000-0000-4000-8000-000000000101'
 const env = (values: Record<string, string>) =>
   values as unknown as NodeJS.ProcessEnv
 const live = env({ GEMINI_API_KEY: 'test-key' })
+// The metering tests below pin the label model whose prices their numbers
+// were worked out at; the defaults are checked under aiSetup.
+const pinned = env({
+  GEMINI_API_KEY: 'test-key',
+  GEMINI_LABEL_MODEL: 'gemini-2.5-flash-lite'
+})
 const request = {
   system: 'Label the section.',
   user: '<table>hero</table>',
@@ -55,10 +61,10 @@ describe('aiSetup', () => {
     })
   })
 
-  it('picks 2.5 Flash-Lite for labels and 3.5 Flash-Lite for copy and review (D5, AI-MDL-001)', () => {
+  it('picks 3.5 Flash-Lite for labels, copy and review (D5, AI-MDL-001, INB-LBL-FIX)', () => {
     expect(aiSetup('label', live)).toMatchObject({
       provider: 'gemini',
-      model: 'gemini-2.5-flash-lite'
+      model: 'gemini-3.5-flash-lite'
     })
     for (const purpose of ['copy', 'review'] as const)
       expect(aiSetup(purpose, live)).toMatchObject({
@@ -127,7 +133,7 @@ describe('aiSetup', () => {
     expect(shown).toEqual({
       live: true,
       provider: 'gemini',
-      model: 'gemini-2.5-flash-lite',
+      model: 'gemini-3.5-flash-lite',
       reason: null
     })
     expect(JSON.stringify(shown)).not.toContain('test-key')
@@ -159,7 +165,7 @@ describe('runAi', () => {
         )
         const pending = runAi(
           { tenantId, callerKey: 'slow-design', purpose: 'label', request },
-          { ledger, env: live, fetch, timeoutMs }
+          { ledger, env: pinned, fetch, timeoutMs }
         )
         await vi.advanceTimersByTimeAsync(130_000)
         expect(await pending).toMatchObject(
@@ -186,7 +192,7 @@ describe('runAi', () => {
             purpose: 'label',
             request
           },
-          { ledger, env: live, fetch, timeoutMs }
+          { ledger, env: pinned, fetch, timeoutMs }
         )
       ).toEqual({ ok: false, code: 'rejected_request' })
       expect(fetch).not.toHaveBeenCalled()
@@ -210,7 +216,7 @@ describe('runAi', () => {
     const fetch = vi.fn(async () => geminiOk())
     const result = await runAi(
       { tenantId, callerKey: 'label:2', purpose: 'label', request },
-      { ledger, env: live, fetch }
+      { ledger, env: pinned, fetch }
     )
     expect(String((fetch.mock.calls as unknown[][])[0][0])).toContain(
       'gemini-2.5-flash-lite:generateContent'
@@ -250,7 +256,7 @@ describe('runAi', () => {
     const fetch = vi.fn()
     const result = await runAi(
       { tenantId, callerKey: 'label:3', purpose: 'label', request },
-      { ledger, env: live, fetch }
+      { ledger, env: pinned, fetch }
     )
     expect(result).toEqual({ ok: false, code: 'cap_reached' })
     expect(fetch).not.toHaveBeenCalled()
@@ -267,7 +273,7 @@ describe('runAi', () => {
     })
     const result = await runAi(
       { tenantId, callerKey: 'label:4', purpose: 'label', request },
-      { ledger, env: live, fetch: vi.fn(async () => geminiOk()) }
+      { ledger, env: pinned, fetch: vi.fn(async () => geminiOk()) }
     )
     expect(result.ok).toBe(true)
   })
@@ -279,7 +285,7 @@ describe('runAi', () => {
       { tenantId, callerKey: 'label:5', purpose: 'label', request },
       {
         ledger,
-        env: live,
+        env: pinned,
         fetch: vi.fn(
           async () =>
             new Response(
@@ -310,7 +316,7 @@ describe('runAi', () => {
       { tenantId, callerKey: 'label:6', purpose: 'label', request },
       {
         ledger,
-        env: live,
+        env: pinned,
         fetch: vi.fn(async () => new Response('{}', { status: 503 }))
       }
     )
@@ -375,7 +381,7 @@ describe('runAi', () => {
       const settle = vi.spyOn(ledger, 'settle')
       const result = await runAi(
         { tenantId, callerKey: 'unknown-billing', purpose: 'label', request },
-        { ledger, env: live, fetch: vi.fn(fetch) }
+        { ledger, env: pinned, fetch: vi.fn(fetch) }
       )
       const reservation = [...ledger.reservations.values()][0]!
       expect(result).toMatchObject({
@@ -403,7 +409,7 @@ describe('runAi', () => {
       { tenantId, callerKey: 'release-failed', purpose: 'label', request },
       {
         ledger,
-        env: live,
+        env: pinned,
         fetch: vi.fn(
           async () =>
             new Response(
@@ -427,7 +433,7 @@ describe('runAi', () => {
   it('meters every call separately, so a retry is never free', async () => {
     const ledger = new InMemoryBudgetLedger(1_000_000)
     const fetch = vi.fn(async () => geminiOk())
-    const deps = { ledger, env: live, fetch }
+    const deps = { ledger, env: pinned, fetch }
     const input = {
       tenantId,
       callerKey: 'label:7',
@@ -450,7 +456,7 @@ describe('runAi', () => {
       .mockRejectedValue(new Error('lost response'))
     const result = await runAi(
       { tenantId, callerKey: 'label:10', purpose: 'label', request },
-      { ledger, env: live, fetch: vi.fn(async () => geminiOk()) }
+      { ledger, env: pinned, fetch: vi.fn(async () => geminiOk()) }
     )
     expect(result).toMatchObject({ ok: true, settled: false })
     expect(result.accounting).toMatchObject({
@@ -474,7 +480,7 @@ describe('runAi', () => {
         { tenantId, callerKey: 'price-boundary', purpose: 'plan', request },
         {
           ledger: new InMemoryBudgetLedger(1_000_000),
-          env: live,
+          env: pinned,
           fetch: vi.fn(async () => {
             vi.setSystemTime(new Date('2027-01-01T00:00:01Z'))
             return geminiOk()
@@ -500,7 +506,7 @@ describe('runAi', () => {
       { tenantId, callerKey: 'usage-overrun', purpose: 'label', request },
       {
         ledger,
-        env: live,
+        env: pinned,
         fetch: vi.fn(
           async () =>
             new Response(
@@ -543,7 +549,7 @@ describe('runAi', () => {
       { tenantId, callerKey: 'malformed', purpose: 'label', request },
       {
         ledger,
-        env: live,
+        env: pinned,
         fetch: vi.fn(
           async () =>
             new Response(
@@ -587,7 +593,7 @@ describe('runAi', () => {
     const ledger = new InMemoryBudgetLedger(1_000_000)
     const result = await runAi(
       { tenantId, callerKey: 'lost-response', purpose: 'label', request },
-      { ledger, env: live, fetch }
+      { ledger, env: pinned, fetch }
     )
     expect(result).toMatchObject({
       ok: false,
@@ -619,7 +625,7 @@ describe('runAi', () => {
             purpose: 'label',
             request: { ...request, maxOutputTokens: bad.maxOutputTokens }
           },
-          { ledger, env: live, fetch }
+          { ledger, env: pinned, fetch }
         )
       ).toEqual({ ok: false, code: 'rejected_request' })
     expect(fetch).not.toHaveBeenCalled()
@@ -673,7 +679,7 @@ describe('runAi', () => {
         purpose: 'review',
         request: { ...request, reasoningEffort: 'medium' }
       },
-      { ledger, env: live, fetch }
+      { ledger, env: pinned, fetch }
     )
     expect(result.ok).toBe(true)
     const body = String(
@@ -740,7 +746,7 @@ describe('runAi', () => {
             purpose: 'label',
             request: { ...request, images: images as never }
           },
-          { ledger, env: live, fetch }
+          { ledger, env: pinned, fetch }
         )
       ).toEqual({ ok: false, code: 'rejected_request' })
     expect(fetch).not.toHaveBeenCalled()
@@ -751,7 +757,7 @@ describe('runAi', () => {
     const fetch = vi.fn(async () => geminiOk())
     await runAi(
       { tenantId, callerKey: 'review:1', purpose: 'review', request },
-      { ledger: new InMemoryBudgetLedger(1_000_000), env: live, fetch }
+      { ledger: new InMemoryBudgetLedger(1_000_000), env: pinned, fetch }
     )
     expect(String((fetch.mock.calls as unknown[][])[0][0])).toContain(
       'gemini-3.5-flash-lite:generateContent'
@@ -1052,7 +1058,7 @@ describe('runAi platform work', () => {
     const ledger = new InMemoryBudgetLedger(1_000_000)
     const result = await runAi(
       { tenantId: null, callerKey: 'section:abc', purpose: 'label', request },
-      { ledger, env: live, fetch: vi.fn(async () => geminiOk()) }
+      { ledger, env: pinned, fetch: vi.fn(async () => geminiOk()) }
     )
     expect(result).toMatchObject({ ok: true, costMicro: 58 })
     expect(ledger.spentMicro(null)).toBe(58)
@@ -1355,7 +1361,12 @@ describe('admin prompts on direct provider paths', () => {
           prompt: { key: 'section-labeller', version: 'v2', context }
         }
       },
-      { ledger: new InMemoryBudgetLedger(1_000_000), env: live, fetch, prompts }
+      {
+        ledger: new InMemoryBudgetLedger(1_000_000),
+        env: pinned,
+        fetch,
+        prompts
+      }
     )
     expect(result.ok).toBe(true)
     expect(result.accounting).toMatchObject({
@@ -1387,7 +1398,7 @@ describe('admin prompts on direct provider paths', () => {
       },
       {
         ledger: new InMemoryBudgetLedger(1_000_000),
-        env: live,
+        env: pinned,
         fetch,
         prompts: async () => ({
           n: 1,

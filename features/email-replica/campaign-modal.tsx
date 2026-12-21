@@ -4,23 +4,40 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   Download,
   ExternalLink,
   Link2,
   Monitor,
+  Pencil,
   Smartphone,
   X
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
+import type { Route } from 'next'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { grosRoot } from '@/components/gros/font'
 import type { ReferenceCampaignView } from './campaign-actions'
 import { localTimeCandidates } from '@/lib/local-time'
+import {
+  runStealSkill,
+  stealClaudeUrl,
+  stealEmailDesignSkillName
+} from '@/features/client-design/skill'
+import { StealSteps } from '@/features/campaign-workspace/steal-flow'
+import { SectionEditor } from './section-editor'
+import { CampaignCopyEditor } from './copy-editor'
 import {
   campaignEditSchema,
   campaignIsActive,
   type CampaignEdits
 } from './campaign-contract'
+import {
+  DesignConversation,
+  type DesignRevisionReply
+} from './design-conversation'
+import { applyDraftRevision } from './draft-revision'
 import './campaign-modal.css'
 
 const subscribeClient = () => () => {}
@@ -66,10 +83,12 @@ function reviewDestination(from: string, to: string) {
 
 function HtmlCampaignPreview({
   html,
-  phone
+  phone,
+  title
 }: {
   html: string
   phone: boolean
+  title?: string
 }) {
   const host = useRef<HTMLDivElement>(null)
   const [available, setAvailable] = useState(600)
@@ -95,7 +114,7 @@ function HtmlCampaignPreview({
         style={{ width: Math.min(available, width) }}
       >
         <iframe
-          title={phone ? 'Your phone email HTML' : 'Your email HTML'}
+          title={title ?? (phone ? 'Your phone email HTML' : 'Your email HTML')}
           srcDoc={html}
           sandbox=""
           referrerPolicy="no-referrer"
@@ -111,20 +130,35 @@ function HtmlCampaignPreview({
 }
 
 type Reply = { campaign: ReferenceCampaignView } | { error: string }
+type CopySuggestion = { suggestion: string } | { error: string }
+export function campaignRequest(
+  op: 'suggest-copy',
+  input: unknown
+): Promise<CopySuggestion>
+export function campaignRequest(
+  op: 'revise-draft',
+  input: unknown
+): Promise<DesignRevisionReply>
+export function campaignRequest(op: string, input: unknown): Promise<Reply>
 export async function campaignRequest(
   op: string,
   input: unknown
-): Promise<Reply> {
+): Promise<Reply | CopySuggestion | DesignRevisionReply> {
   const response = await fetch('/api/v1/reference-campaigns', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ op, input })
   })
   if (!response.ok)
-    throw new Error(
-      'The campaign request could not finish. Your saved design is safe; try again.'
+    throw Object.assign(
+      new Error(
+        'The campaign request could not finish. Your saved design is safe.'
+      ),
+      { retryable: response.status === 429 || response.status >= 500 }
     )
-  return response.json() as Promise<Reply>
+  return response.json() as Promise<
+    Reply | CopySuggestion | DesignRevisionReply
+  >
 }
 const initialEdits: CampaignEdits = {
   subject: '',
@@ -137,11 +171,15 @@ const initialEdits: CampaignEdits = {
 export function ReferenceCampaignModal({
   referenceId,
   campaignId,
-  onClose
+  onClose,
+  onSwap,
+  appearance
 }: {
   referenceId?: string
   campaignId?: string
   onClose: () => void
+  onSwap?: (edits: CampaignEdits, reference?: string) => void
+  appearance?: 'campaigns'
 }) {
   const mounted = useSyncExternalStore(
     subscribeClient,
@@ -155,13 +193,16 @@ export function ReferenceCampaignModal({
   const draftCache = useRef<string | null>(null)
   const [data, setData] = useState<ReferenceCampaignView | null>(null)
   const [edits, setEdits] = useState<CampaignEdits>(initialEdits)
+  const [statusError, setStatusError] = useState('')
   const [error, setError] = useState(''),
     [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false),
-    [review, setReview] = useState(false),
-    [phone, setPhone] = useState(false)
+    [reviewRevision, setReviewRevision] = useState<number | null>(null),
+    [selectedPhone, setPhone] = useState(false)
+  const review = reviewRevision !== null && data?.revision === reviewRevision
   const [attempt, setAttempt] = useState(0)
   const [downloading, setDownloading] = useState(false)
+  const [sectionOpen, setSectionOpen] = useState(false)
   useEffect(() => {
     const el = dialog.current
     if (!el) return
@@ -178,13 +219,21 @@ export function ReferenceCampaignModal({
   useEffect(() => {
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    let droppedReads = 0
     const accept = (next: ReferenceCampaignView) => {
       if (cancelled) return
-      setData(next)
+      droppedReads = 0
+      setStatusError('')
+      setData((current) =>
+        current?.id === next.id && current.revision > next.revision
+          ? current
+          : next
+      )
       if (!draftCache.current) {
         draftCache.current = `gros-reference-edits:${next.id}`
         try {
           const stored = sessionStorage.getItem(draftCache.current)
+          if (!stored) setEdits(next.edits)
           if (stored) {
             const restored = JSON.parse(stored) as CampaignEdits
             setEdits(
@@ -193,7 +242,7 @@ export function ReferenceCampaignModal({
                     ...next.edits,
                     ...restored,
                     subject: restored.subject || next.edits.subject,
-                    preview: restored.preview || next.edits.preview,
+                    preview: restored.preview ?? next.edits.preview,
                     links: restored.links?.length
                       ? restored.links
                       : next.edits.links
@@ -223,19 +272,28 @@ export function ReferenceCampaignModal({
       try {
         const result = await campaignRequest('read', id)
         if (cancelled) return
-        if ('error' in result) setError(result.error)
+        if ('error' in result) setStatusError(result.error)
         else accept(result.campaign)
       } catch (e) {
-        if (!cancelled)
-          setError(
-            e instanceof Error
-              ? e.message
-              : 'The design status could not be read.'
-          )
+        if (cancelled) return
+        const transient =
+          e instanceof TypeError ||
+          e instanceof SyntaxError ||
+          (e instanceof Error && 'retryable' in e && e.retryable === true)
+        const delay = transient
+          ? [2500, 5000, 10000][droppedReads++]
+          : undefined
+        setStatusError(
+          delay === undefined
+            ? 'Could not refresh the design status.'
+            : 'Connection lost. Rechecking design status…'
+        )
+        if (delay !== undefined) timer = setTimeout(() => void poll(id), delay)
       }
     }
     async function start() {
       setError('')
+      setStatusError('')
       try {
         if (campaignId) {
           await poll(campaignId)
@@ -283,16 +341,18 @@ export function ReferenceCampaignModal({
         } catch {}
       return updated
     })
-    setReview(false)
+    setReviewRevision(null)
     setNotice('')
   }
   const active = data ? campaignIsActive(data.state) : true
   const ready = data?.state === 'ready'
   const locked =
     !!data &&
-    ['pushing', 'scheduling', 'scheduled', 'unknown'].includes(data.state)
-  async function save(schedule = false) {
-    if (!data) return
+    ['pushing', 'scheduling', 'scheduled', 'pulling_back', 'unknown'].includes(
+      data.state
+    )
+  async function save(schedule = false, next = edits) {
+    if (!data) return false
     setBusy(true)
     setError('')
     setNotice('')
@@ -300,32 +360,72 @@ export function ReferenceCampaignModal({
       const r = await campaignRequest('save', {
         id: data.id,
         revision: data.revision,
-        edits
+        edits: next
       })
       if ('error' in r) {
         setError(r.error)
-        return
+        return false
       }
       setData(r.campaign)
       setEdits(r.campaign.edits)
-      if (schedule) setReview(true)
+      if (draftCache.current) {
+        try {
+          sessionStorage.removeItem(draftCache.current)
+        } catch {}
+      }
+      if (schedule) setReviewRevision(r.campaign.revision)
       else setNotice('Draft saved')
+      return true
     } catch (e) {
       setError(
         e instanceof Error
           ? e.message
           : 'Your edits could not be saved. They are still here.'
       )
+      return false
     } finally {
       setBusy(false)
     }
   }
   async function schedule() {
-    if (!data) return
+    if (
+      !data ||
+      busy ||
+      reviewRevision === null ||
+      data.revision !== reviewRevision
+    )
+      return
     setBusy(true)
     setError('')
     try {
       const r = await campaignRequest('schedule', {
+        id: data.id,
+        revision: reviewRevision,
+        confirmed: true
+      })
+      if ('error' in r) {
+        setError(r.error)
+        return
+      }
+      setData(r.campaign)
+      setReviewRevision(null)
+      setAttempt((a) => a + 1)
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'The request could not be confirmed. Check the saved campaign before trying again.'
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function pullback() {
+    if (!data || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const r = await campaignRequest('pullback', {
         id: data.id,
         revision: data.revision,
         confirmed: true
@@ -335,13 +435,10 @@ export function ReferenceCampaignModal({
         return
       }
       setData(r.campaign)
-      setReview(false)
       setAttempt((a) => a + 1)
-    } catch (e) {
+    } catch {
       setError(
-        e instanceof Error
-          ? e.message
-          : 'The request could not be confirmed. Check the saved campaign before trying again.'
+        'The pullback status could not be checked. Your campaign remains locked.'
       )
     } finally {
       setBusy(false)
@@ -359,7 +456,9 @@ export function ReferenceCampaignModal({
           op: 'download',
           input: {
             id: data.id,
-            ...(campaignEditSchema.safeParse(edits).success ? { edits } : {})
+            ...(!data.mobileOnly && campaignEditSchema.safeParse(edits).success
+              ? { edits }
+              : {})
           }
         })
       })
@@ -387,22 +486,365 @@ export function ReferenceCampaignModal({
     }
   }
   const state = data?.state
+  const phone = data?.mobileOnly === true || selectedPhone
+  const campaignArtboard = appearance === 'campaigns'
+  const eligibleAudience = data?.audiences.find(
+    ({ id }) => id === edits.audience
+  )
+  const plannedAudience =
+    data?.plannedAudience?.id === edits.audience ? data.plannedAudience : null
   const canDownload = !!data?.ready && !active
-  const steps = [
-    { label: 'Capture reference', done: !!data?.reference.image },
-    { label: 'Apply your brand', done: !!data?.ready },
-    { label: 'Render previews', done: !!data?.image && !!data?.phone }
-  ]
+  const steps = data?.clientClaudeJobId
+    ? [
+        {
+          label: 'Picked up by Claude',
+          done: !data.progress.startsWith('Waiting for your Claude')
+        },
+        { label: 'Designing the email', done: !!data.ready },
+        {
+          label: 'GROS checks and preview',
+          done: !!(data.ready && data.phone)
+        },
+        { label: 'Ready to approve', done: !!(data.ready && data.phone) }
+      ]
+    : [
+        { label: 'Capture reference', done: !!data?.reference.image },
+        {
+          label: data?.clientClaudeJobId
+            ? 'Design in Claude'
+            : 'Apply your brand',
+          done: !!data?.ready
+        },
+        {
+          label: data?.mobileOnly ? 'Render phone preview' : 'Render previews',
+          done: !!data?.phone && (!!data?.image || data?.mobileOnly === true)
+        }
+      ]
   const resultImage = phone ? data?.phone : data?.image
   const ambiguous =
     !!data &&
     !!edits.date &&
     localTimeCandidates(`${edits.date}T${edits.time}`, data.timezone).length > 1
   if (!portalHost) return null
+  const sectionEditor =
+    ready && data && !locked ? (
+      <SectionEditor
+        key={data.id}
+        locations={data.sectionLocations ?? []}
+        sections={edits.sections ?? []}
+        busy={busy}
+        appearance={appearance}
+        visible={campaignArtboard ? sectionOpen : undefined}
+        onVisibleChange={campaignArtboard ? setSectionOpen : undefined}
+        save={(sections) => save(false, { ...edits, sections })}
+      />
+    ) : null
+  const campaignChat =
+    ready && data ? (
+      <details className="reference-links reference-brand-chat">
+        <summary>Talk to GROS</summary>
+        {data.copyFields?.length && !locked ? (
+          <CampaignCopyEditor
+            key={data.id}
+            fields={data.copyFields}
+            saved={edits.copy ?? []}
+            busy={busy}
+            suggest={(position, instruction) =>
+              campaignRequest('suggest-copy', {
+                id: data.id,
+                revision: data.revision,
+                position,
+                instruction
+              })
+            }
+            save={(copy) => save(false, { ...edits, copy })}
+          />
+        ) : null}
+        <div className="reference-section-item">
+          {[
+            ['Shorter copy', 'shorten'],
+            ['Swap a product', 'product'],
+            ['Change the button', 'button'],
+            ['Open full chat', '']
+          ].map(([label, edit]) => (
+            <Link
+              className="reference-secondary"
+              key={label}
+              href={
+                `/gros?campaign=${data.id}${edit ? `&edit=${edit}` : ''}` as Route
+              }
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+      </details>
+    ) : null
+  const downloadLabel = downloading
+    ? 'Preparing…'
+    : data?.mobileOnly
+      ? 'Download verified HTML'
+      : campaignArtboard
+        ? 'Download'
+        : 'Download email'
+  const downloadButton = canDownload ? (
+    <button
+      type="button"
+      className="reference-download"
+      onClick={() => void download()}
+      disabled={downloading}
+      aria-label={downloadLabel}
+      title={downloadLabel}
+    >
+      <Download size={16} />
+      {!campaignArtboard ? downloadLabel : null}
+    </button>
+  ) : null
+  const copyFields = (
+    <>
+      <label>
+        Subject line
+        <input
+          value={edits.subject}
+          maxLength={120}
+          disabled={!data?.ready || locked || busy}
+          onChange={(e) => change('subject', e.target.value)}
+          placeholder="Written for your brand"
+        />
+      </label>
+      <label>
+        Preview text
+        <textarea
+          aria-label="Preview text"
+          value={edits.preview}
+          rows={2}
+          maxLength={200}
+          disabled={!data?.ready || locked || busy}
+          onChange={(e) => change('preview', e.target.value)}
+          placeholder="The text beside your subject line"
+        />
+      </label>
+      <details className="reference-links">
+        <summary>
+          <Link2 size={16} />
+          Links attached <span>{edits.links.length || ''}</span>
+        </summary>
+        {edits.links.map((link, index) => {
+          const label = destinationLabel(
+            link.from,
+            data?.linkContexts?.[link.from]
+          )
+          const href = reviewDestination(link.from, link.to)
+          return (
+            <div className="reference-link" key={link.from}>
+              <label>
+                <span title={label}>{label}</span>
+                <input
+                  type="url"
+                  aria-label={label}
+                  value={link.to}
+                  disabled={!data?.ready || locked || busy}
+                  onChange={(e) =>
+                    change(
+                      'links',
+                      edits.links.map((l, i) =>
+                        i === index ? { ...l, to: e.target.value } : l
+                      )
+                    )
+                  }
+                />
+              </label>
+              {href ? (
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Open ${label}`}
+                >
+                  <ExternalLink size={15} />
+                </a>
+              ) : null}
+            </div>
+          )
+        })}
+        {!edits.links.length ? (
+          <p>Product and button links appear with your design.</p>
+        ) : null}
+      </details>
+    </>
+  )
+  const timingFields = (
+    <>
+      <div className="reference-date-time">
+        <label>
+          Date
+          <input
+            type="date"
+            value={edits.date}
+            disabled={locked || busy}
+            onChange={(e) => change('date', e.target.value)}
+          />
+        </label>
+        <label>
+          Time
+          <input
+            type="time"
+            value={edits.time}
+            disabled={locked || busy}
+            onChange={(e) => change('time', e.target.value)}
+          />
+        </label>
+      </div>
+      {ambiguous ? (
+        <label>
+          Time occurrence
+          <select
+            value={edits.occurrence ?? ''}
+            disabled={locked || busy}
+            onChange={(e) =>
+              change('occurrence', e.target.value as 'earlier' | 'later')
+            }
+          >
+            <option value="">Choose which occurrence</option>
+            <option value="earlier">First occurrence</option>
+            <option value="later">Second occurrence</option>
+          </select>
+        </label>
+      ) : null}
+      <p className="reference-timezone">
+        {data?.timezone ?? 'Your store timezone'}
+      </p>
+    </>
+  )
+  const audienceField = (
+    <select
+      aria-label="Audience"
+      value={edits.audience}
+      disabled={locked || busy}
+      onChange={(e) => change('audience', e.target.value)}
+    >
+      <option value="">Choose an engaged audience</option>
+      {plannedAudience && !eligibleAudience ? (
+        <option value={plannedAudience.id} disabled>
+          {plannedAudience.label}
+        </option>
+      ) : null}
+      {data?.audiences.map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.label}
+        </option>
+      ))}
+    </select>
+  )
+  const previewControls = (
+    <>
+      {!data?.mobileOnly ? (
+        <div className="reference-preview-controls" aria-label="Preview size">
+          <button
+            type="button"
+            aria-label="Desktop preview"
+            aria-pressed={!phone}
+            onClick={() => setPhone(false)}
+          >
+            <Monitor size={16} />
+          </button>
+          <button
+            type="button"
+            aria-label="Phone preview"
+            disabled={!data?.html && !data?.phone}
+            aria-pressed={phone}
+            onClick={() => setPhone(true)}
+          >
+            <Smartphone size={16} />
+          </button>
+        </div>
+      ) : null}
+    </>
+  )
+  const hasUnsavedEdits =
+    !!data && JSON.stringify(edits) !== JSON.stringify(data.edits)
+  const whenLabel = edits.date
+    ? `${new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${edits.date}T12:00:00Z`))} · ${edits.time}`
+    : 'Choose a send time'
+  const approvalActions = (
+    <div className="reference-campaign-actions">
+      <button
+        className="reference-primary"
+        type="button"
+        disabled={
+          !ready ||
+          busy ||
+          !edits.date ||
+          !eligibleAudience ||
+          !data?.schedulingEnabled
+        }
+        onClick={() => void save(true)}
+      >
+        {busy
+          ? 'Saving…'
+          : campaignArtboard
+            ? 'Approve and schedule'
+            : 'Review schedule'}
+      </button>
+      {(ready && hasUnsavedEdits) || !campaignArtboard ? (
+        <button
+          className="reference-secondary"
+          type="button"
+          disabled={!ready || busy}
+          onClick={() => void save()}
+        >
+          Save draft
+        </button>
+      ) : null}
+      {!data?.schedulingEnabled && ready ? (
+        <p className="reference-muted">
+          Klaviyo scheduling is unavailable for this draft.
+        </p>
+      ) : null}
+    </div>
+  )
+  const productParams = new URLSearchParams({ mode: 'single' })
+  if (data?.reference.id) productParams.set('reference', data.reference.id)
+  if (edits.date) productParams.set('date', edits.date)
+  const chosenChat = data ? (
+    <DesignConversation
+      key={data.id}
+      id={data.id}
+      revision={data.revision}
+      building={active}
+      editable={ready && !locked}
+      busy={busy}
+      suggest={(instruction, history) =>
+        campaignRequest('revise-draft', {
+          id: data.id,
+          revision: data.revision,
+          instruction,
+          history
+        })
+      }
+      apply={(revision) => save(false, applyDraftRevision(edits, revision))}
+      changeProducts={
+        onSwap && data.reference.id
+          ? () => onSwap(edits, data.reference.id)
+          : undefined
+      }
+      productHref={
+        data.reference.id ? (`/plan?${productParams}` as Route) : undefined
+      }
+      addSection={() => {
+        if (data.sectionLocations?.length) setSectionOpen(true)
+        else setNotice('This design has no editable section positions.')
+      }}
+    />
+  ) : null
   return createPortal(
     <dialog
       ref={dialog}
-      className={grosRoot('reference-campaign-modal')}
+      className={grosRoot(
+        campaignArtboard
+          ? 'reference-campaign-modal reference-campaign-artboard'
+          : 'reference-campaign-modal'
+      )}
       aria-labelledby="reference-campaign-title"
       onCancel={(e) => {
         e.preventDefault()
@@ -416,24 +858,28 @@ export function ReferenceCampaignModal({
         <header className="reference-campaign-header">
           <div>
             <h2 id="reference-campaign-title">
-              {state === 'scheduled'
-                ? 'Your campaign is scheduled'
-                : 'Make this design yours'}
+              {campaignArtboard
+                ? !data
+                  ? 'Opening your email'
+                  : state === 'scheduled'
+                    ? edits.subject || 'In Klaviyo'
+                    : data.journey === 'send'
+                      ? (data.title ?? 'Send an email')
+                      : data.clientClaudeJobId && !data.ready
+                        ? 'Building your email'
+                        : data.journey === 'steal'
+                          ? 'Your stolen email'
+                          : (data.title ?? 'Your stolen email')
+                : state === 'scheduled'
+                  ? 'Your campaign is scheduled'
+                  : 'Make this design yours'}
             </h2>
-            <p>{data?.reference.title ?? 'Opening your selected design…'}</p>
+            {!campaignArtboard ? (
+              <p>{data?.reference.title ?? 'Opening your selected design…'}</p>
+            ) : null}
           </div>
           <div className="reference-header-actions">
-            {canDownload ? (
-              <button
-                type="button"
-                className="reference-download"
-                onClick={() => void download()}
-                disabled={downloading}
-              >
-                <Download size={16} />
-                {downloading ? 'Preparing…' : 'Download email'}
-              </button>
-            ) : null}
+            {!campaignArtboard ? downloadButton : null}
             <button
               type="button"
               className="reference-icon-button"
@@ -444,9 +890,15 @@ export function ReferenceCampaignModal({
             </button>
           </div>
         </header>
+        {campaignArtboard && (data?.journey || data?.clientClaudeJobId) ? (
+          <StealSteps
+            journey={data.journey ?? 'steal'}
+            stage={(data.ready ? 4 : 3) + (data.journey === 'send' ? 1 : 0)}
+          />
+        ) : null}
         <div className="reference-campaign-body">
           <section className="reference-source" aria-label="Selected design">
-            <h3>Selected design</h3>
+            {!campaignArtboard ? <h3>Selected design</h3> : null}
             <div className="reference-design-scroll">
               {data?.reference.image ? (
                 <img
@@ -454,47 +906,56 @@ export function ReferenceCampaignModal({
                   alt="Full selected reference design"
                 />
               ) : data?.reference.html ? (
-                <iframe
+                <HtmlCampaignPreview
                   title="Selected reference email"
-                  srcDoc={data.reference.html}
-                  sandbox=""
-                  referrerPolicy="no-referrer"
+                  html={data.reference.html}
+                  phone={false}
                 />
               ) : (
                 <p className="reference-preview-message">Opening reference…</p>
               )}
             </div>
+            {campaignArtboard ? (
+              <div className="reference-artboard-caption">
+                <strong>
+                  {data?.reference.brand
+                    ? `Stolen from ${data.reference.brand}`
+                    : (data?.reference.title ?? 'Original design')}
+                </strong>
+                {data?.reference.date ? (
+                  <p>
+                    Sent{' '}
+                    {new Intl.DateTimeFormat('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      timeZone: data.timezone
+                    }).format(new Date(data.reference.date))}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </section>
           <section className="reference-result" aria-label="Your brand design">
             <div className="reference-result-heading">
-              <h3>Your design</h3>
-              <div
-                className="reference-preview-controls"
-                aria-label="Preview size"
-              >
-                <button
-                  type="button"
-                  aria-label="Desktop preview"
-                  aria-pressed={!phone}
-                  onClick={() => setPhone(false)}
+              {!campaignArtboard ? <h3>Your design</h3> : null}
+              {data?.figmaUrl ? (
+                <a
+                  className="reference-back"
+                  href={data.figmaUrl}
+                  target="_blank"
+                  rel="noreferrer"
                 >
-                  <Monitor size={16} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Phone preview"
-                  aria-pressed={phone}
-                  onClick={() => setPhone(true)}
-                >
-                  <Smartphone size={16} />
-                </button>
-              </div>
+                  Open in Figma
+                </a>
+              ) : null}
+              {!campaignArtboard ? previewControls : null}
             </div>
             <div
               className="reference-design-scroll reference-brand-canvas"
-              aria-busy={active}
+              aria-busy={active && !data?.cloneBudgetPaused}
             >
-              {data?.html ? (
+              {data?.html &&
+              !(data.mobileOnly && resultImage && !data.hasDesignEdits) ? (
                 <HtmlCampaignPreview html={data.html} phone={phone} />
               ) : resultImage ? (
                 <img
@@ -507,11 +968,13 @@ export function ReferenceCampaignModal({
                 />
               ) : (
                 <div className="reference-render-state">
-                  <div className="reference-render-placeholder">
-                    <div />
-                    <div />
-                    <div />
-                  </div>
+                  {!data?.cloneBudgetPaused ? (
+                    <div className="reference-render-placeholder">
+                      <div />
+                      <div />
+                      <div />
+                    </div>
+                  ) : null}
                   <p role="status">
                     {data?.progress ?? 'Opening your campaign…'}
                   </p>
@@ -530,6 +993,35 @@ export function ReferenceCampaignModal({
                 </div>
               )}
             </div>
+            {campaignArtboard ? (
+              <>
+                {data?.ready ? (
+                  <div className="reference-artboard-metadata">
+                    <dl>
+                      <dt>Subject</dt>
+                      <dd>{edits.subject}</dd>
+                      <dt>Preview</dt>
+                      <dd>{edits.preview || 'No preview text'}</dd>
+                    </dl>
+                    {ready && !locked ? (
+                      <details className="reference-artboard-copy">
+                        <summary aria-label="Edit subject, preview and links">
+                          <Pencil size={15} aria-hidden="true" />
+                        </summary>
+                        <div className="reference-artboard-copy-fields">
+                          {previewControls}
+                          {copyFields}
+                        </div>
+                      </details>
+                    ) : null}
+                  </div>
+                ) : null}
+                <div className="reference-artboard-edit">
+                  {sectionEditor}
+                  {downloadButton}
+                </div>
+              </>
+            ) : null}
             {(resultImage || data?.html) && active && !locked ? (
               <p className="reference-live-status" role="status">
                 {data?.progress}
@@ -540,6 +1032,16 @@ export function ReferenceCampaignModal({
             className="reference-campaign-settings"
             aria-label="Campaign settings"
           >
+            {state === 'unknown' && data?.canPullBack ? (
+              <button
+                type="button"
+                className="reference-primary"
+                disabled={busy}
+                onClick={() => void pullback()}
+              >
+                Check pullback status
+              </button>
+            ) : null}
             {state === 'scheduled' ? (
               <div className="reference-scheduled">
                 <Check size={30} />
@@ -549,6 +1051,30 @@ export function ReferenceCampaignModal({
                 </p>
                 <p>{data?.timezone}</p>
                 <p>{edits.subject}</p>
+                {edits.preview ? <p>{edits.preview}</p> : null}
+                {eligibleAudience || plannedAudience ? (
+                  <p>{(eligibleAudience ?? plannedAudience)?.label}</p>
+                ) : null}
+                {data?.klaviyoUrl ? (
+                  <a
+                    className="reference-secondary"
+                    href={data.klaviyoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Klaviyo
+                  </a>
+                ) : null}
+                {data?.canPullBack ? (
+                  <button
+                    type="button"
+                    className="reference-primary"
+                    disabled={busy}
+                    onClick={() => void pullback()}
+                  >
+                    Pull back to draft
+                  </button>
+                ) : null}
                 <button className="reference-primary" onClick={onClose}>
                   Done
                 </button>
@@ -558,7 +1084,7 @@ export function ReferenceCampaignModal({
                 <button
                   className="reference-back"
                   type="button"
-                  onClick={() => setReview(false)}
+                  onClick={() => setReviewRevision(null)}
                 >
                   <ChevronLeft size={16} />
                   Back to editing
@@ -571,10 +1097,7 @@ export function ReferenceCampaignModal({
                     <span>{data?.timezone}</span>
                   </dd>
                   <dt>Audience</dt>
-                  <dd>
-                    {data?.audiences.find((a) => a.id === edits.audience)
-                      ?.label ?? 'Choose an audience'}
-                  </dd>
+                  <dd>{eligibleAudience?.label ?? 'Choose an audience'}</dd>
                   <dt>Subject line</dt>
                   <dd>{edits.subject}</dd>
                   <dt>Preview text</dt>
@@ -589,171 +1112,55 @@ export function ReferenceCampaignModal({
                   {busy ? 'Saving schedule…' : 'Schedule campaign'}
                 </button>
               </div>
+            ) : campaignArtboard ? (
+              <>
+                <div className="reference-review-fields">
+                  <label>
+                    <span>Who</span>
+                    {audienceField}
+                  </label>
+                  <div className="reference-review-when">
+                    <span>When</span>
+                    <details>
+                      <summary>
+                        <span>{whenLabel}</span>
+                        <ChevronDown size={16} aria-hidden="true" />
+                      </summary>
+                      <div className="reference-review-timing">
+                        {timingFields}
+                      </div>
+                    </details>
+                  </div>
+                </div>
+                {chosenChat}
+                {locked && active ? (
+                  <p role="status">{data?.progress}</p>
+                ) : null}
+              </>
             ) : (
               <>
-                <label>
-                  Subject line
-                  <input
-                    value={edits.subject}
-                    maxLength={120}
-                    disabled={!data?.ready || locked || busy}
-                    onChange={(e) => change('subject', e.target.value)}
-                    placeholder="Written for your brand"
-                  />
-                </label>
-                <label>
-                  Preview text
-                  <textarea
-                    aria-label="Preview text"
-                    value={edits.preview}
-                    rows={2}
-                    maxLength={200}
-                    disabled={!data?.ready || locked || busy}
-                    onChange={(e) => change('preview', e.target.value)}
-                    placeholder="The text beside your subject line"
-                  />
-                </label>
-                <details className="reference-links">
-                  <summary>
-                    <Link2 size={16} />
-                    Links attached <span>{edits.links.length || ''}</span>
-                  </summary>
-                  {edits.links.map((link, index) => {
-                    const label = destinationLabel(
-                      link.from,
-                      data?.linkContexts?.[link.from]
-                    )
-                    const href = reviewDestination(link.from, link.to)
-                    return (
-                      <div className="reference-link" key={link.from}>
-                        <label>
-                          <span title={label}>{label}</span>
-                          <input
-                            type="url"
-                            aria-label={label}
-                            value={link.to}
-                            disabled={!data?.ready || locked || busy}
-                            onChange={(e) =>
-                              change(
-                                'links',
-                                edits.links.map((l, i) =>
-                                  i === index ? { ...l, to: e.target.value } : l
-                                )
-                              )
-                            }
-                          />
-                        </label>
-                        {href ? (
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`Open ${label}`}
-                          >
-                            <ExternalLink size={15} />
-                          </a>
-                        ) : null}
-                      </div>
-                    )
-                  })}
-                  {!edits.links.length ? (
-                    <p>Product and button links appear with your design.</p>
-                  ) : null}
-                </details>
+                {copyFields}
+                {sectionEditor}
+                {ready && onSwap ? (
+                  <button
+                    type="button"
+                    className="reference-secondary"
+                    disabled={busy}
+                    onClick={() => onSwap(edits)}
+                  >
+                    Swap design
+                  </button>
+                ) : null}
+                {campaignChat}
                 <div className="reference-send-settings">
                   <h3>When do you want to send it?</h3>
-                  <div className="reference-date-time">
-                    <label>
-                      Date
-                      <input
-                        type="date"
-                        value={edits.date}
-                        disabled={locked || busy}
-                        onChange={(e) => change('date', e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Time
-                      <input
-                        type="time"
-                        value={edits.time}
-                        disabled={locked || busy}
-                        onChange={(e) => change('time', e.target.value)}
-                      />
-                    </label>
-                  </div>
-                  {ambiguous ? (
-                    <label>
-                      Time occurrence
-                      <select
-                        value={edits.occurrence ?? ''}
-                        disabled={locked || busy}
-                        onChange={(e) =>
-                          change(
-                            'occurrence',
-                            e.target.value as 'earlier' | 'later'
-                          )
-                        }
-                      >
-                        <option value="">Choose which occurrence</option>
-                        <option value="earlier">First occurrence</option>
-                        <option value="later">Second occurrence</option>
-                      </select>
-                    </label>
-                  ) : null}
-                  <p className="reference-timezone">
-                    {data?.timezone ?? 'Your store timezone'}
-                  </p>
+                  {timingFields}
                 </div>
                 <label>
                   Audience
-                  <select
-                    value={edits.audience}
-                    disabled={locked || busy}
-                    onChange={(e) => change('audience', e.target.value)}
-                  >
-                    <option value="">Choose an engaged audience</option>
-                    {data?.audiences.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.label}
-                      </option>
-                    ))}
-                  </select>
+                  {audienceField}
                 </label>
-                <div className="reference-campaign-actions">
-                  <button
-                    className="reference-primary"
-                    type="button"
-                    disabled={
-                      !ready ||
-                      busy ||
-                      !edits.date ||
-                      !edits.audience ||
-                      !data?.schedulingEnabled
-                    }
-                    onClick={() => void save(true)}
-                  >
-                    {busy
-                      ? 'Saving…'
-                      : active && locked
-                        ? 'Scheduling campaign…'
-                        : 'Review schedule'}
-                  </button>
-                  <button
-                    className="reference-secondary"
-                    type="button"
-                    disabled={!ready || busy}
-                    onClick={() => void save()}
-                  >
-                    Save draft
-                  </button>
-                </div>
-                {!data?.schedulingEnabled && ready ? (
-                  <p className="reference-muted">
-                    Klaviyo scheduling is not enabled for this workspace. You
-                    can save this design as a draft.
-                  </p>
-                ) : null}
+                {approvalActions}
                 {locked && active ? (
                   <p role="status" className="reference-live-status">
                     {data?.progress}
@@ -777,10 +1184,53 @@ export function ReferenceCampaignModal({
                 {notice}
               </p>
             ) : null}
-            {error || data?.error ? (
+            {data?.clientClaudeJobId && !data.ready ? (
+              <div className="reference-save-note">
+                <p>
+                  Use <code>{stealEmailDesignSkillName}</code> in Claude for job{' '}
+                  <code>{data.clientClaudeJobId}</code>.
+                </p>
+                <button
+                  type="button"
+                  className="button-link"
+                  onClick={() => {
+                    void navigator.clipboard
+                      .writeText(runStealSkill(data.clientClaudeJobId!))
+                      .then(() => setNotice('Claude prompt copied'))
+                      .catch(() =>
+                        setNotice('Open Claude setup to copy the task prompt')
+                      )
+                  }}
+                >
+                  Copy Claude prompt
+                </button>{' '}
+                <a
+                  href={stealClaudeUrl(data.clientClaudeJobId)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in Claude
+                </a>{' '}
+                <a href="/settings/claude">Claude setup</a>
+              </div>
+            ) : null}
+            {error || statusError || data?.error ? (
               <div role="alert" className="reference-error">
-                <p>{error || data?.error}</p>
-                {!data || active ? (
+                <p>{error || statusError || data?.error}</p>
+                {data?.clonePlanGates?.length ? (
+                  <ul aria-label="Design gate failures">
+                    {data.clonePlanGates.map((gate, index) => (
+                      <li key={gate.gate + ':' + index}>
+                        <strong>{gate.gate}</strong>
+                        {gate.sectionIds.length
+                          ? ' · ' + gate.sectionIds.join(', ')
+                          : ''}
+                        : {gate.reason}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {!data || active || statusError ? (
                   <button
                     type="button"
                     onClick={() => setAttempt((a) => a + 1)}
@@ -824,6 +1274,47 @@ export function ReferenceCampaignModal({
                 ) : null}
               </div>
             ) : null}
+            {data?.editorialBrief ? (
+              <details className="reference-save-note">
+                <summary>Campaign brief</summary>
+                <dl>
+                  <dt>Audience</dt>
+                  <dd>
+                    {data.editorialBrief.audience ??
+                      'Audience selection pending'}
+                  </dd>
+                  <dt>Angle</dt>
+                  <dd>{data.editorialBrief.angle}</dd>
+                  <dt>Why now</dt>
+                  <dd>{data.editorialBrief.why_now}</dd>
+                  <dt>Featured product</dt>
+                  <dd>{data.editorialBrief.lead_product_title}</dd>
+                  <dt>Primary action</dt>
+                  <dd>
+                    <a
+                      href={data.editorialBrief.cta.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {data.editorialBrief.cta.label}
+                    </a>
+                  </dd>
+                  {data.editorialBrief.offer_code ? (
+                    <>
+                      <dt>Offer code</dt>
+                      <dd>{data.editorialBrief.offer_code}</dd>
+                    </>
+                  ) : null}
+                </dl>
+                {data.editorialBrief.proof.length ? (
+                  <ul aria-label="Campaign proof">
+                    {data.editorialBrief.proof.map((item) => (
+                      <li key={item.id}>{item.text}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </details>
+            ) : null}
             {data?.notes?.length ? (
               <ul
                 className="reference-save-note"
@@ -834,11 +1325,18 @@ export function ReferenceCampaignModal({
                 ))}
               </ul>
             ) : null}
-            <p className="reference-save-note">
-              Your design is saved. Save draft to keep your campaign edits.
-            </p>
+            {ready && !campaignArtboard ? (
+              <p className="reference-save-note">
+                Your design is saved. Save draft to keep your campaign edits.
+              </p>
+            ) : null}
           </section>
         </div>
+        {campaignArtboard && state !== 'scheduled' && !review ? (
+          <footer className="reference-artboard-footer">
+            {approvalActions}
+          </footer>
+        ) : null}
       </div>
     </dialog>,
     portalHost

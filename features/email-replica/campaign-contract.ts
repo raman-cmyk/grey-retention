@@ -1,5 +1,75 @@
 import { z } from 'zod'
+import { editorialBriefSchema } from '@/features/client-design/editorial-contract'
 import { localDateTime, resolveLocalTime } from '@/lib/local-time'
+
+export const sectionKinds = [
+  'Reviews',
+  'Products',
+  'Discount code',
+  'Founder note',
+  'Big image',
+  'Text',
+  'FAQ',
+  'Gift card',
+  'Custom'
+] as const
+const safeSectionText = (limit: number) =>
+  z
+    .string()
+    .trim()
+    .max(limit)
+    .refine((value) => !/\{[%{]/u.test(value), 'Use plain text in sections.')
+const sectionUrl = z
+  .url({ protocol: /^https$/ })
+  .max(2000)
+  .refine((value) => !/[{}]/u.test(value))
+export const campaignSectionSchema = z
+  .strictObject({
+    kind: z.enum(sectionKinds),
+    after: z.number().int().min(0).max(29),
+    heading: safeSectionText(120).refine(Boolean, 'Add a section heading.'),
+    body: safeSectionText(1000),
+    image: sectionUrl.optional(),
+    reviewLayout: z.enum(['quote', 'cards', 'photo', 'rating']).optional(),
+    rating: z.number().min(1).max(5).optional(),
+    link: sectionUrl.optional(),
+    cta: safeSectionText(48).optional()
+  })
+  .refine(
+    (section) => !!(section.body || section.image),
+    'Add copy or an image.'
+  )
+  .refine((section) => {
+    if (section.kind !== 'Reviews')
+      return !section.reviewLayout && section.rating == null
+    if (section.reviewLayout === 'rating') return section.rating != null
+    if (section.reviewLayout === 'photo') return !!section.image
+    if (section.reviewLayout === 'cards')
+      return (
+        section.body.split(/\n\s*\n/).filter((text) => text.trim()).length === 3
+      )
+    return true
+  }, 'Complete the fields for the chosen review layout.')
+export type CampaignSection = z.infer<typeof campaignSectionSchema>
+
+export const campaignCopyPosition = z.number().int().min(0).max(79)
+export const campaignCopyText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(400)
+  .refine(
+    (value) => !/\{[%{]|[\r\n]/u.test(value),
+    'Use one line of plain text.'
+  )
+const campaignCopyEditSchema = z.strictObject({
+  position: campaignCopyPosition,
+  text: campaignCopyText
+})
+export type CampaignCopyEdit = z.infer<typeof campaignCopyEditSchema>
+export type CampaignCopyField = CampaignCopyEdit & {
+  kind: 'Text' | 'Heading' | 'Link text'
+}
 
 export const campaignEditSchema = z
   .object({
@@ -21,7 +91,9 @@ export const campaignEditSchema = z
       .string()
       .regex(/^[A-Za-z0-9_-]{1,64}$/)
       .or(z.literal('')),
-    occurrence: z.enum(['earlier', 'later']).optional()
+    occurrence: z.enum(['earlier', 'later']).optional(),
+    sections: z.array(campaignSectionSchema).max(4).optional(),
+    copy: z.array(campaignCopyEditSchema).max(80).optional()
   })
   .strict()
 export type CampaignEdits = z.infer<typeof campaignEditSchema>
@@ -30,6 +102,7 @@ export const referenceCampaignSchema = z.object({
   tenant_id: z.uuid(),
   actor_id: z.uuid(),
   reference_id: z.uuid(),
+  created_at: z.string().optional(),
   revision: z.number().int().positive(),
   timezone: z.string(),
   state: z.enum([
@@ -41,6 +114,7 @@ export const referenceCampaignSchema = z.object({
     'pushing',
     'scheduling',
     'scheduled',
+    'pulling_back',
     'failed',
     'unknown'
   ]),
@@ -51,7 +125,8 @@ export const referenceCampaignSchema = z.object({
       subject: z.string(),
       preview: z.string(),
       html: z.string(),
-      links: z.array(z.string())
+      links: z.array(z.string()),
+      editorial_brief: editorialBriefSchema.nullable().catch(null).optional()
     })
     .nullable(),
   edits: campaignEditSchema.nullable(),
@@ -66,12 +141,39 @@ export const referenceCampaignSchema = z.object({
   lease_until: z.string().nullable()
 })
 export type ReferenceCampaign = z.infer<typeof referenceCampaignSchema>
+export function v9DesignBudgetStopped(
+  row: Pick<ReferenceCampaign, 'state' | 'checkpoint'> & {
+    error?: string | null
+  }
+) {
+  return (
+    row.state === 'failed' &&
+    row.checkpoint.referenceEngine === 'v9_html' &&
+    / stopped \(cap_reached\)\./.test(row.error ?? '')
+  )
+}
 /** Only explicit owner actions can restart an unconfirmed model attempt.
  * Provider delivery or scheduling intent always requires reconciliation. */
 export function canRetryCampaignGeneration(
-  row: Pick<ReferenceCampaign, 'state' | 'checkpoint' | 'draft' | 'source_path'>
+  row: Pick<
+    ReferenceCampaign,
+    'state' | 'checkpoint' | 'draft' | 'source_path'
+  > & {
+    error?: string | null
+  }
 ) {
-  if ('delivery' in row.checkpoint || row.checkpoint.scheduleStarted)
+  if (
+    row.checkpoint.referenceEngine === 'client_claude' ||
+    v9DesignBudgetStopped(row) ||
+    (row.state === 'failed' &&
+      row.checkpoint.referenceEngine === 'v9_html' &&
+      (/GROS could not use this saved model request\.$/.test(row.error ?? '') ||
+        z
+          .object({ layoutPreview: z.literal(true) })
+          .safeParse(row.checkpoint.v9).success)) ||
+    'delivery' in row.checkpoint ||
+    row.checkpoint.scheduleStarted
+  )
     return false
   if (row.state === 'failed') return true
   return (

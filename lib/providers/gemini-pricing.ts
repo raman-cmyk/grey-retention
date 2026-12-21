@@ -83,11 +83,16 @@ export type GeminiModel = keyof typeof geminiModels
  * AI-MDL-001: Google closed 2.5 Flash and 2.5 Pro to new users and shuts
  * both down on 1 December 2026 (deprecations page, read 2026-11-24), so the
  * defaults moved to the replacements Google names: 3.5 Flash-Lite for
- * copy and review, 3.8 Flash for plan. 2.5 Flash-Lite is not deprecated and
- * stays the label model. Settings can still choose any priced model.
+ * copy and review, 3.8 Flash for plan. Settings can still choose any priced
+ * model.
+ *
+ * INB-LBL-FIX: 2.5 Flash-Lite answers 404 (model not found) on the live
+ * Gemini API since 26 November 2026, so every inbox label job failed and no
+ * competitor email was labelled. The label tier moves to 3.5 Flash-Lite,
+ * the model Google recommends and the copy/review tiers already use.
  */
 export const defaultGeminiModels = {
-  label: 'gemini-2.5-flash-lite',
+  label: 'gemini-3.5-flash-lite',
   copy: 'gemini-3.5-flash-lite',
   /** Judging and second tries: inspectors, low-confidence re-tags. */
   review: 'gemini-3.5-flash-lite',

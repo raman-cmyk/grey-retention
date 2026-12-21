@@ -22,7 +22,7 @@ export type LibraryItem = {
   id: string
   tab: LibraryTab
   /** Where a picked item leads: the kind of source it is. */
-  source: 'competitor' | 'import' | 'template'
+  source: 'competitor' | 'import' | 'template' | 'catalog'
   format: ReferenceFormat
   title: string
   /** The sender's domain for a competitor email, e.g. northwind.example. */
@@ -46,6 +46,8 @@ export type LibraryItem = {
   original?: { html: string } | null
   /** GROS best picks (GROS-INS-003): the team's one sentence on why. */
   note?: string
+  /** Admin library metadata used by the Competitors gallery. */
+  catalog?: { brandKey: string | null; search: string; canUseDesign: boolean }
 }
 
 export type ShowFilter = 'all' | ReferenceFormat

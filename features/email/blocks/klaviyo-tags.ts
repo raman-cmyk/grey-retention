@@ -17,6 +17,10 @@ export const klaviyoFooterTags = {
   webView: '{% web_view "View in browser" %}'
 } as const
 
+/** Klaviyo link tags with their optional inline display text. */
+export const klaviyoUtilityTag =
+  /^\{%\s*(unsubscribe|manage_preferences|web_view)(?:\s+(?:'([^'{}<>\r\n]{1,160})'|"([^"{}<>\r\n]{1,160})"))?\s*%\}$/
+
 /** What a preview shows in place of each tag. */
 function previewParts(
   brandName: string | null
@@ -51,5 +55,18 @@ export function previewFooterTags(html: string, brandName: string | null) {
   let out = html
   for (const key of Object.keys(klaviyoFooterTags) as (keyof typeof parts)[])
     out = out.split(klaviyoFooterTags[key]).join(parts[key])
-  return out
+  out = out.replace(
+    /(href\s*=\s*["'])\{%\s*(?:unsubscribe|manage_preferences|web_view)\s*%\}(["'])/gi,
+    '$1#$2'
+  )
+  return out.replace(/\{%[^{}]*%\}/g, (tag) => {
+    const match = klaviyoUtilityTag.exec(tag)
+    if (!match) return tag
+    const text = match[2] ?? match[3]
+    if (text)
+      return `<a href="#" style="color:#555555">${text.replaceAll('&', '&amp;')}</a>`
+    if (match[1] === 'unsubscribe') return parts.unsubscribe
+    if (match[1] === 'manage_preferences') return parts.preferences
+    return parts.webView
+  })
 }

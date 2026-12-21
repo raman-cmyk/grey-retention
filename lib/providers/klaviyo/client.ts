@@ -8,6 +8,15 @@ import {
   suppressionJobPath,
   type SavingsMetrics
 } from './savings'
+import {
+  flowPath,
+  popupListBody,
+  popupListPath,
+  welcomeFlowBody,
+  welcomeFlowPath,
+  welcomeFlowStatusBody,
+  type WelcomeFlowInput
+} from './popup-setup'
 
 /**
  * The live Klaviyo client (KLV-001): JSON:API requests to Klaviyo's one
@@ -29,6 +38,7 @@ export const klaviyoRevision = '2026-10-15'
 
 export type KlaviyoScope =
   | 'accounts:read'
+  | 'sender-config:read'
   | 'campaigns:read'
   | 'catalogs:read'
   | 'events:read'
@@ -48,6 +58,8 @@ export type KlaviyoScope =
   | 'subscriptions:write'
   | 'profiles:write'
   | 'forms:write'
+  | 'lists:write'
+  | 'flows:write'
 
 export type KlaviyoFailureKind =
   /** 401: a wrong, expired or revoked key. */
@@ -339,6 +351,8 @@ export type KlaviyoClient = {
   /** Explicit owner-confirmed future campaign scheduling. Kept separate from
    * generic draft writes so existing callers cannot smuggle in send fields. */
   scheduleMessage?(messageId: string, sendAt: string): Promise<unknown>
+  /** Explicitly return one scheduled campaign to draft; cannot cancel permanently or send. */
+  revertCampaign?(campaignId: string): Promise<unknown>
   /**
    * AUD-HOME-002: creates GROS's "never engages" segment in the store's own
    * account. The body is built here (`savingsSegmentBody`), never passed in.
@@ -349,6 +363,26 @@ export type KlaviyoClient = {
    * owner confirms in GROS. Only a segment id goes in; no profiles or emails.
    */
   suppressSavingsSegment?(segmentId: string): Promise<unknown>
+  /**
+   * POP-AUTO-101: makes GROS's "Popup sign-ups" list in the store's own
+   * account, for a store with no sign-up list. The body is built here
+   * (`popupListBody`), never passed in.
+   */
+  createPopupList?(): Promise<unknown>
+  /**
+   * POP-AUTO-102: makes the popup's welcome flow as a draft (list trigger,
+   * one email with the code). The body is built here (`welcomeFlowBody`).
+   */
+  createWelcomeFlow?(input: WelcomeFlowInput): Promise<unknown>
+  /**
+   * POP-AUTO-102: one GROS welcome flow's status (Klaviyo sets the flow and
+   * all its actions): `live` only on the owner's Turn on, `draft` for an
+   * older GROS welcome flow in the same click. The body is built here.
+   */
+  setWelcomeFlowStatus?(
+    flowId: string,
+    status: 'live' | 'draft'
+  ): Promise<unknown>
   /** A GET of `path` (with its query) on Klaviyo's host; the parsed body. */
   get(path: string, scope: KlaviyoScope): Promise<unknown>
   /** Follows a `links.next` URL, only on Klaviyo's own host. */
@@ -472,6 +506,26 @@ export function klaviyoClient(
     }
   }
   return {
+    revertCampaign: async (campaignId) => {
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(campaignId))
+        throw new KlaviyoError('rejected', {
+          endpoint: '/api/campaign-send-jobs'
+        })
+      return send(
+        new URL(`/api/campaign-send-jobs/${campaignId}`, klaviyoHost),
+        'campaigns:write',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            data: {
+              type: 'campaign-send-job',
+              id: campaignId,
+              attributes: { action: 'revert' }
+            }
+          })
+        }
+      )
+    },
     scheduleMessage: async (messageId, sendAt) => {
       if (
         !/^[A-Za-z0-9_-]{1,64}$/.test(messageId) ||
@@ -522,6 +576,37 @@ export function klaviyoClient(
       }
       return send(new URL(suppressionJobPath, klaviyoHost), 'profiles:write', {
         method: 'POST',
+        body
+      })
+    },
+    createPopupList: async () =>
+      send(new URL(popupListPath, klaviyoHost), 'lists:write', {
+        method: 'POST',
+        body: JSON.stringify(popupListBody())
+      }),
+    createWelcomeFlow: async (input) => {
+      let body: string
+      try {
+        body = JSON.stringify(welcomeFlowBody(input))
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: welcomeFlowPath })
+      }
+      return send(new URL(welcomeFlowPath, klaviyoHost), 'flows:write', {
+        method: 'POST',
+        body
+      })
+    },
+    setWelcomeFlowStatus: async (flowId, status) => {
+      let body: string
+      let path: string
+      try {
+        body = JSON.stringify(welcomeFlowStatusBody(flowId, status))
+        path = flowPath(flowId)
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: '/api/flows' })
+      }
+      return send(new URL(path, klaviyoHost), 'flows:write', {
+        method: 'PATCH',
         body
       })
     },

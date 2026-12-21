@@ -9,7 +9,16 @@
  */
 
 /** Where the worker stopped last time: IMAP UIDVALIDITY and last UID. */
-export type InboundCursor = { uidValidity: number | null; lastUid: number }
+export type InboundCursor = {
+  uidValidity: number | null
+  lastUid: number
+  /**
+   * INB-OBS-SKIP: server ids already recorded. A selected source passes
+   * these without looking them up or downloading them again, so a changed
+   * selection does not make every poll re-read emails the inbox already has.
+   */
+  known?: ReadonlySet<string>
+}
 
 export type InboundListing = {
   uidValidity: number

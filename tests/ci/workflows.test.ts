@@ -60,6 +60,8 @@ const noJourneyEffect = [
   // IMG-CUT-001: run only by the cut-out worker on its own runner.
   'scripts/cutout.py',
   'scripts/cutout-requirements.txt',
+  // Private headless MCP worker; UI/server adapters are covered by features/**.
+  'workers/figma-proof/**',
   'eslint.config.mjs',
   'vitest.config.ts',
   'vitest.setup.ts',
@@ -67,6 +69,9 @@ const noJourneyEffect = [
   'vercel.json',
   '.env.example',
   '.gitignore',
+  // The private Figma container build and manual clone-fixture storage do not alter browser journeys.
+  '.dockerignore',
+  'tests/clone-fixtures/.gitignore',
   '.prettierignore',
   '.prettierrc.json',
   '.vercelignore'
@@ -307,6 +312,9 @@ describe('CI workflows', () => {
   it('keeps the scheduled-jobs workflow opt-in and at most twice an hour', () => {
     const text = read('scheduled-jobs.yml')
     expect(text).toContain("if: vars.SCHEDULED_JOBS_ENABLED == 'true'")
+    expect(text).toContain(
+      "call '/api/internal/campaign-delivery' delivery.json 170 || exit 1"
+    )
     expect(text).toContain("--proto '=https'")
     const crons = [...text.matchAll(/- cron: '([^']+)'/g)].map((m) => m[1]!)
     expect(crons).toEqual(['3,33 * * * *'])
@@ -430,6 +438,19 @@ describe('CI workflows', () => {
     expect(text.match(/secrets\.CRON_SECRET/g)).toHaveLength(1)
   })
 
+  it('keeps the Klaviyo campaigns workflow opt-in, HTTPS-only, hourly and one request a run (KLV-MIRROR)', () => {
+    const text = read('klaviyo-campaigns.yml')
+    expect(text).toContain("if: vars.SCHEDULED_JOBS_ENABLED == 'true'")
+    expect(text).toContain("--proto '=https'")
+    expect(text).toMatch(/\npermissions: \{\}\n/)
+    const crons = [...text.matchAll(/- cron: '([^']+)'/g)].map((m) => m[1]!)
+    expect(crons).toEqual(['14 * * * *'])
+    expect(text).not.toContain('actions/checkout')
+    expect(text).not.toContain('pnpm install')
+    expect(text).toContain("call '/api/internal/klaviyo/campaigns' run.json ")
+    expect(text.match(/secrets\.CRON_SECRET/g)).toHaveLength(1)
+  })
+
   it('keeps the inbox tagging workflow opt-in, HTTPS-only and one request a run', () => {
     const text = read('inbox-tagging.yml')
     expect(text).toContain("if: vars.SCHEDULED_JOBS_ENABLED == 'true'")
@@ -445,11 +466,12 @@ describe('CI workflows', () => {
   })
   it('tries each scheduled call once more after 2 minutes and says the app’s error (CI-005)', () => {
     const scheduled = [
-      ['scheduled-jobs.yml', 30],
+      ['scheduled-jobs.yml', 35],
       ['onboarding-readers.yml', 10],
       ['inbox-tagging.yml', 6],
       ['inbox-screenshots.yml', 30],
       ['klaviyo-results.yml', 10],
+      ['klaviyo-campaigns.yml', 6],
       ['design-copies.yml', 30]
     ] as const
     for (const [name, minutes] of scheduled) {
@@ -536,7 +558,9 @@ describe('CI workflows', () => {
       const flaky = runWith([
         '500 {"error":"Job run failed"}',
         '200 {"live":false,"failed":0}',
+        '200 {"checked":2,"automation":{"queued":1,"blocked":0}}',
         '200 {"photos":{"checked":3,"failed":0,"mode":"model"}}',
+        '200 {"popups":{"decided":1,"promoted":1,"started":0,"skipped":0}}',
         '200 {"processed":1}'
       ])
       expect(flaky.code).toBe(0)
@@ -544,8 +568,16 @@ describe('CI workflows', () => {
         '::warning::The app returned HTTP 500 (Job run failed). Trying again in 2 minutes.'
       )
       expect(flaky.out).toContain('{"live":false,"failed":0}')
-      // POP-FIX-105: the photo checks run right after the sweep.
+      // Delivery recovery runs after the sweep, before slower photo/design work.
+      expect(flaky.out).toContain(
+        '{"checked":2,"automation":{"queued":1,"blocked":0}}'
+      )
+      // POP-FIX-105: the photo checks follow the independent delivery lane.
       expect(flaky.out).toContain('{"checked":3,"failed":0,"mode":"model"}')
+      // POP-AUTO-103: the popup optimizer runs after the photo checks.
+      expect(flaky.out).toContain(
+        '{"decided":1,"promoted":1,"started":0,"skipped":0}'
+      )
       expect(flaky.slept).toBe('120')
       // The trimmed secret is masked, never printed bare.
       expect(flaky.out.replace(`::add-mask::${want}`, '')).not.toContain(want)
@@ -560,23 +592,59 @@ describe('CI workflows', () => {
       )
       const fine = runWith([
         '200 {"live":false,"failed":0}',
+        '200 {"checked":2,"automation":{"queued":1,"blocked":0}}',
         '200 {"photos":{"state":"skipped","reason":"no_vision_model"}}',
+        '200 {"popups":{"decided":0,"promoted":0,"started":0,"skipped":0}}',
         '200 {"processed":0}'
       ])
       expect(fine).toMatchObject({ code: 0, slept: '' })
+      const deliveryDown = runWith([
+        '200 {"live":false,"failed":0}',
+        '500 {"error":"Delivery unavailable"}',
+        '503 {"error":"Delivery unavailable"}'
+      ])
+      expect(deliveryDown.code).toBe(1)
+      expect(deliveryDown.slept).toBe('120')
+      expect(deliveryDown.out).toContain('on both tries.')
       // Photo checks that fail twice are a warning; the run goes on.
       const photosDown = runWith([
         '200 {"live":false,"failed":0}',
+        '200 {"checked":2,"automation":{"queued":1,"blocked":0}}',
         '500 {"error":"x"}',
         '500 {"error":"x"}',
+        '200 {"popups":{}}',
         '200 {"processed":0}'
       ])
       expect(photosDown.code).toBe(0)
       expect(photosDown.out).toContain(
         '::warning::The photo checks did not run; their photos stay queued.'
       )
+      // The optimizer failing twice is a warning too.
+      const optimizerDown = runWith([
+        '200 {"live":false,"failed":0}',
+        '200 {"checked":2,"automation":{"queued":1,"blocked":0}}',
+        '200 {"photos":{}}',
+        '500 {"error":"x"}',
+        '500 {"error":"x"}',
+        '200 {"processed":0}'
+      ])
+      expect(optimizerDown.code).toBe(0)
+      expect(optimizerDown.out).toContain(
+        '::warning::The popup optimizer did not run; it tries again next run.'
+      )
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('isolated MCP worker verification', () => {
+  it('installs pinned worker dependencies before tests without running package scripts', () => {
+    const ci = read('ci.yml')
+    expect(ci).toContain('npm ci --prefix workers/figma-proof --ignore-scripts')
+    expect(ci.indexOf('npm ci --prefix workers/figma-proof')).toBeLessThan(
+      ci.indexOf('pnpm test')
+    )
+    expect(ci).toContain('NODE_OPTIONS: --max-old-space-size=4096')
   })
 })

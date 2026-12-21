@@ -25,7 +25,7 @@ import { colorSlots, textSlots, type SlotValues, type TextSlot } from './slots'
  */
 
 /** SHA-256 of `popupRuntime` (base64). `runtime.test.ts` keeps it equal. */
-export const runtimeHash = 'sha256-CLwXIL/1LNGWl5SctaPBNdGEftQauBB0vKDrPpNTRM4='
+export const runtimeHash = 'sha256-SxH4lBf/9mUh616YIqDHnsYDgFttCrAYQAYtxvF2a0M='
 
 export type FontFace = {
   family: string
@@ -51,6 +51,11 @@ export type RenderOptions = {
   doneLabel?: string
   /** Keep the picture's subject in view when it is cropped (percent). */
   imageFocus?: { x: number; y: number } | null
+  /**
+   * POP-IMG-101: a library photo not checked yet: shown whole ("contain")
+   * on a soft panel of the brand's colour, never cropped.
+   */
+  imageWhole?: boolean
   /** Previews are labelled outside the popup, never inside its design. */
   mode: 'preview' | 'live'
 }
@@ -277,17 +282,23 @@ ${questionProgressStyles}
 @media (max-width: 600px) {
   .gros-root { align-items: flex-end; padding: 0; }
   .gros-dialog, .gros-dialog.gros-has-media { max-width: none; max-height: 92vh; border-radius: 12px 12px 0 0; flex-direction: column; }
-  .gros-media { flex: 0 0 auto; max-height: 140px; overflow: hidden; }
+  /* POP-IMG-101: phones keep the picture as a short strip above the words, cropped around its subject. It gets shorter only after the words and spacing were tightened, and goes only if the popup still does not fit. */
+  .gros-media { flex: 0 0 auto; height: 132px; max-height: 132px; min-height: 0; overflow: hidden; }
   .gros-body { padding: 28px 16px 16px; }
   .gros-heading { font-size: 21px; }
-  .gros-root.gros-fit-media .gros-media { display: none; }
+  .gros-root.gros-fit-media .gros-media { height: 84px; max-height: 84px; }
+  .gros-root.gros-fit-nomedia .gros-media { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gros-root *, .gros-root *::before, .gros-root *::after { transition-duration: 0.01ms !important; transition-delay: 0s !important; animation: none !important; scroll-behavior: auto !important; }
 }
 ${template.css}
 ${brandDesignStyles(values, options.design)}${
-    options.imageFocus
+    options.imageWhole
+      ? `\n.gros-root .gros-media, .gros-root img[data-gros-image="image"] { background: color-mix(in srgb, var(--gp-primary) 12%, var(--gp-surface)); }\n.gros-root .gros-image, .gros-root img[data-gros-image="image"] { object-fit: contain; object-position: 50% 50%; padding: 12px; }`
+      : ''
+  }${
+    !options.imageWhole && options.imageFocus
       ? `\n.gros-root .gros-image, .gros-root img[data-gros-image="image"] { object-position: ${Math.round(options.imageFocus.x)}% ${Math.round(options.imageFocus.y)}%; }`
       : ''
   }`

@@ -1,11 +1,31 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
+import { readCatalogReference } from '@/features/admin-email-catalog/references'
 import { observerAllowed } from '@/features/competitors/inbox/observer-access'
 import { originalPreviews } from '@/features/competitors/inbox/original-previews'
+import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
+import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 import { sectionEmail } from '@/features/competitors/inbox/sections'
 import { readCompetitorSuggestions } from '@/features/brand/onboarding/suggested-competitors'
 import { maxAgeDays } from '@/features/email/build/reference'
+
+type ReferenceOriginal = {
+  id: string
+  subject: string
+  preview: string | null
+  angle: string | null
+  emailType: string | null
+  offerType: string | null
+  html: string
+  hasOriginal: boolean
+  captureId: string | null
+  catalogImagePath?: string | null
+  catalogLeadArtwork?: boolean
+  brand?: string | null
+  receivedAt?: string
+}
 
 /** A selected original can be read before the background labeler finishes.
  * The privileged reader repeats workspace, followed-or-niche, hide and curation gates.
@@ -17,7 +37,7 @@ export async function readReferenceOriginal(
   tenant: string,
   id: string,
   now: number = Date.now()
-) {
+): Promise<ReferenceOriginal | null> {
   const [subscriptions, hidden] = await Promise.all([
     db
       .from('competitor_subscriptions')
@@ -35,7 +55,7 @@ export async function readReferenceOriginal(
     db
       .from('competitor_emails')
       .select(
-        'id,capture_id,external_id,subject,safe_html,inbox_message_id,synthetic'
+        'id,capture_id,external_id,subject,preview_text,angle,email_type,offer_type,safe_html,inbox_message_id,synthetic,received_at,competitor_captures(brand_name)'
       )
       .eq('id', id)
       .in('capture_id', captures)
@@ -57,22 +77,53 @@ export async function readReferenceOriginal(
     const nicheIds = [...new Set(niche.map((brand) => brand.captureId))].filter(
       (capture) => !denied.has(capture)
     )
-    if (!nicheIds.length) return null
-    result = await read(nicheIds)
-    if (result.error) throw Error('Reference unavailable')
-    row = result.data?.find((email) => nicheIds.includes(email.capture_id))
+    if (nicheIds.length) {
+      result = await read(nicheIds)
+      if (result.error) throw Error('Reference unavailable')
+      row = result.data?.find((email) => nicheIds.includes(email.capture_id))
+    }
   }
-  if (!row || row.synthetic || !(await observerAllowed([row])).length)
-    return null
+  if (!row) {
+    // The browser and setup both resolve catalog IDs through the same current
+    // store industry before allowing access to the private preview.
+    const service = createServiceClient()
+    return service ? readCatalogReference(service, tenant, id) : null
+  }
+  if (row.synthetic || !(await observerAllowed([row])).length) return null
   const originals = await originalPreviews([row])
-  const html = originals.get(row.inbox_message_id ?? '')?.html ?? row.safe_html
+  const original = originals.get(row.inbox_message_id ?? '')
+  const html = original?.html ?? row.safe_html
   if (!html || html.length > 2_000_000) return null
   return {
     id: row.id,
     subject: row.subject ?? 'Reference email',
+    preview: row.preview_text,
+    angle: row.angle,
+    emailType: row.email_type,
+    offerType: row.offer_type,
+    brand: row.competitor_captures?.brand_name ?? null,
+    receivedAt: row.received_at,
     html,
+    hasOriginal: !!original,
     captureId: row.capture_id
   }
+}
+
+export async function campaignOpeningReference(
+  tenant: string,
+  id: string,
+  authorizedClient?: SupabaseClient<Database>
+) {
+  const db = authorizedClient ?? createServiceClient() ?? (await createClient())
+  if (!db) return null
+  const original = await readReferenceOriginal(db, tenant, id)
+  return original
+    ? {
+        id: original.id,
+        subject: original.subject,
+        html: originalPreviewHtml(original.html)
+      }
+    : null
 }
 
 export async function originalReferenceLayout(

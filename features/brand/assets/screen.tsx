@@ -85,9 +85,11 @@ function Select({
 
 export function AssetsScreen({
   view,
+  designKit,
   assistant = defaultAssistant
 }: {
   view: AssetsView
+  designKit?: ReactNode
   assistant?: string
 }) {
   return (
@@ -108,6 +110,7 @@ export function AssetsScreen({
             <UploadCard />
             <KitCard view={view} />
           </CardRow>
+          {designKit}
           <FilesCard view={view} />
           <UploadsCard view={view} />
         </>

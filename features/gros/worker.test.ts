@@ -6,6 +6,7 @@ vi.mock('@/features/agents/runtime', () => ({ runAgent: m.agent }))
 import { runGrosTurn } from './worker'
 import { emptyCheckpoint } from './agent-contract'
 import { priorGrosEvidence, claimedTurnSchema } from './turn-store'
+import { packQuestion } from './message-context'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 const id = '00000000-0000-4000-8000-000000000101'
@@ -61,6 +62,28 @@ function database(claim: unknown = turn, prior: unknown[] = []) {
 }
 beforeEach(() => vi.clearAllMocks())
 describe('durable GROS investigation', () => {
+  it('gives the agent the current campaign context without duplicating the current user turn', async () => {
+    const context =
+      'Selected campaign date: 2026-12-25. Audience: repeat buyers.'
+    const latest = packQuestion('Make the offer clearer.', context)
+    const prior = { role: 'assistant', body: 'Here is the current draft.' }
+    const { db } = database({
+      ...turn,
+      question: latest,
+      history: [prior, { role: 'user', body: latest }]
+    })
+    m.agent.mockResolvedValueOnce(decision())
+    await runGrosTurn(db, id, { ai: vi.fn() })
+    expect(m.agent).toHaveBeenCalledWith(
+      expect.objectContaining({ reasoningEffort: 'low' }),
+      expect.objectContaining({
+        question: 'Make the offer clearer.',
+        campaignContext: context,
+        history: [prior]
+      }),
+      expect.any(Object)
+    )
+  })
   it('shares the stable turn budget with preparation calls before choosing a design', async () => {
     const { db } = database()
     const ai = vi.fn(async () => ({

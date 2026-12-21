@@ -180,6 +180,14 @@ export async function readBrandHistory(
     logger.warn('History read: no currency in the account')
     throw Object.assign(new Error('No store currency'), { code: 'no_currency' })
   }
+  // Audience identities are prerequisites for planning. Read them before
+  // message content and reports can exhaust the bounded history read.
+  const segments: PagedRead<Audience> = more()
+    ? await readAudiences(deps.client, 'segment', more)
+    : unread()
+  const lists: PagedRead<Audience> = more()
+    ? await readAudiences(deps.client, 'list', more)
+    : unread()
   const metrics = more()
     ? await findStoreMetrics(deps.client, more)
     : {
@@ -342,13 +350,6 @@ export async function readBrandHistory(
     flowReport = []
     flowReportRead = true
   }
-  const lists: PagedRead<Audience> = more()
-    ? await readAudiences(deps.client, 'list', more)
-    : unread()
-  const segments: PagedRead<Audience> = more()
-    ? await readAudiences(deps.client, 'segment', more)
-    : unread()
-
   // ONB-ORD: cancelled and refunded orders come off the emails and flows
   // Klaviyo credited with them, matched by the order's id. The orders are
   // read with their attributions only when there is something to take

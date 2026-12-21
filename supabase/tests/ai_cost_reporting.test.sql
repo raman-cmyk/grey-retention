@@ -128,13 +128,15 @@ select ok((select state='reserved' and estimate_micro=500 and actual_micro is nu
 select is((select count(*) from private.ai_call_accounting where reservation_id=current_setting('test.cost_bad')::uuid),0::bigint,'refused grouped metadata leaves no partial evidence');
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
-select lives_ok($$select public.settle_reference_design_usage_report('00000000-0000-4000-8000-000000000101',current_setting('test.cost_design')::uuid,current_setting('test.cost_bad')::uuid,700,current_setting('test.cost_known')::jsonb||'{"agent":"qa-cost-grouped","reportedCostMicro":700}'::jsonb)$$,'a grouped provider overrun is fully recorded with its usage evidence');
-select lives_ok($$select public.settle_reference_design_usage_report('00000000-0000-4000-8000-000000000101',current_setting('test.cost_design')::uuid,current_setting('test.cost_bad')::uuid,700,current_setting('test.cost_known')::jsonb||'{"agent":"qa-cost-grouped","reportedCostMicro":700}'::jsonb)$$,'identical grouped accounting replays safely');
-select throws_ok($$select public.settle_reference_design_usage_report('00000000-0000-4000-8000-000000000101',current_setting('test.cost_design')::uuid,current_setting('test.cost_bad')::uuid,700,current_setting('test.cost_known')::jsonb||'{"agent":"qa-cost-grouped","reportedCostMicro":700,"priceVersion":"changed"}'::jsonb)$$,'PT409',null,'a grouped replay cannot rewrite billing evidence');
+select lives_ok($$select public.settle_reference_design_usage_report('00000000-0000-4000-8000-000000000101',current_setting('test.cost_design')::uuid,current_setting('test.cost_bad')::uuid,700,current_setting('test.cost_known')::jsonb||'{"agent":"qa-cost-grouped","provider":"anthropic","model":"claude-opus-5-5","reportedCostMicro":700,"cacheWriteInputTokens":45}'::jsonb)$$,'a grouped provider overrun is fully recorded with its usage evidence');
+select lives_ok($$select public.settle_reference_design_usage_report('00000000-0000-4000-8000-000000000101',current_setting('test.cost_design')::uuid,current_setting('test.cost_bad')::uuid,700,current_setting('test.cost_known')::jsonb||'{"agent":"qa-cost-grouped","provider":"anthropic","model":"claude-opus-5-5","reportedCostMicro":700,"cacheWriteInputTokens":45}'::jsonb)$$,'identical grouped accounting replays safely');
+select throws_ok($$select public.settle_reference_design_usage_report('00000000-0000-4000-8000-000000000101',current_setting('test.cost_design')::uuid,current_setting('test.cost_bad')::uuid,700,current_setting('test.cost_known')::jsonb||'{"agent":"qa-cost-grouped","provider":"anthropic","model":"claude-opus-5-5","reportedCostMicro":700,"cacheWriteInputTokens":45,"priceVersion":"changed"}'::jsonb)$$,'PT409',null,'a grouped replay cannot rewrite billing evidence');
 reset role;
 select ok((select state='reconciled' and estimate_micro=700 and actual_micro=700 from public.usage_reservations where id=current_setting('test.cost_bad')::uuid),'full observed grouped cost is retained instead of being clipped to the old estimate');
 select is((select count(*) from private.ai_call_accounting where reservation_id=current_setting('test.cost_bad')::uuid),1::bigint,'grouped retries retain one immutable accounting row');
 select is((select report->>'reportedCostMicro' from private.ai_call_accounting where reservation_id=current_setting('test.cost_bad')::uuid),'700','accounting stores the same full grouped overrun');
+
+select is((select report->>'provider' from private.ai_call_accounting where reservation_id=current_setting('test.cost_bad')::uuid),'anthropic','the settlement preserves Claude provider attribution');
 
 select * from finish();
 rollback;

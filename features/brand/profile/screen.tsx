@@ -39,6 +39,7 @@ import type {
 } from './page-model'
 import { ProfileSections } from './section-cards'
 import { kindWords, type PhotoCheck } from '@/features/photo-tags/tags'
+import { photoUse, photoViewWords } from '@/features/photo-tags/labels'
 import { brandTabHref, brandTabs, type BrandTab } from './tabs'
 
 /**
@@ -148,10 +149,12 @@ function Picture({
 /** Square pictures in even columns. */
 function Gallery({
   images,
-  columns = 6
+  columns = 6,
+  productLabels = false
 }: {
   images: readonly KnownImage[]
   columns?: 4 | 6
+  productLabels?: boolean
 }) {
   return (
     <ul
@@ -162,14 +165,55 @@ function Gallery({
       }
     >
       {images.map((image) => (
-        <li
-          key={image.url}
-          className="aspect-square overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)]"
-        >
-          <Picture image={image} />
+        <li key={image.url}>
+          <div className="aspect-square overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)]">
+            <Picture
+              image={image}
+              className={productLabels ? 'size-full object-contain' : undefined}
+            />
+          </div>
+          {productLabels ? <ProductPhotoCaption image={image} /> : null}
         </li>
       ))}
     </ul>
+  )
+}
+
+function ProductPhotoCaption({ image }: { image: KnownImage }) {
+  const label = image.photoLabel
+  const states = {
+    email_or_reference: 'Ready for email',
+    reference_only: 'Artwork reference',
+    not_product_artwork: 'Packaging unavailable'
+  }
+  return (
+    <div className="mt-[var(--space-2)]">
+      <p className="type-caption break-words">{image.alt ?? 'Product photo'}</p>
+      {label ? (
+        <details>
+          <summary className="type-caption cursor-pointer text-[var(--stone)]">
+            {photoViewWords[label.view]} · {states[photoUse(label)]}
+          </summary>
+          <p className="type-caption">{label.description}</p>
+          {label.packagingText.length ? (
+            <p className="type-caption">
+              Package text · {label.packagingText.join(' · ')}
+            </p>
+          ) : null}
+          {label.promotionalWords.length ? (
+            <p className="type-caption">
+              Callouts · {label.promotionalWords.join(' · ')}
+            </p>
+          ) : null}
+        </details>
+      ) : (
+        <p className="type-caption text-[var(--stone)]">
+          {image.photoCheckFailed
+            ? 'Visual review needed'
+            : 'Waiting for a visual label'}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -768,6 +812,7 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
   const parts = [
     {
       title: 'Product photos',
+      productLabels: true,
       images: known.images.product,
       none: 'No product photos found yet.'
     },
@@ -804,7 +849,11 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
           note={count(part.images.length)}
         >
           {part.images.length ? (
-            <Gallery images={part.images} />
+            <Gallery
+              images={part.images}
+              columns={part.productLabels ? 4 : 6}
+              productLabels={part.productLabels}
+            />
           ) : (
             <Quiet>{part.none}</Quiet>
           )}

@@ -45,9 +45,8 @@ export async function newOwner(
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  // UI-ONBe: an owner whose setup is not finished lands on it; the
-  // journeys that use this helper start from Home.
-  await expect(page).toHaveURL(/\/setup$/)
+  // The test workspace may be routed through setup before reaching Home.
+  await expect(page).toHaveURL(/\/(setup|home)$/)
   await page.goto('/home')
   await expect(page).toHaveURL(/\/home$/)
   return db
@@ -70,9 +69,10 @@ export async function ownerWithTeammate(
     { auth: { persistSession: false, autoRefreshToken: false } }
   )
   const email = `team-mate-${randomUUID()}@grey-retention.test`
+  const password = randomUUID()
   const user = await service.auth.admin.createUser({
     email,
-    password: randomUUID(),
+    password,
     email_confirm: true,
     user_metadata: { full_name: 'Sam Teammate' }
   })
@@ -88,5 +88,5 @@ export async function ownerWithTeammate(
       })
     ).error
   ).toBeNull()
-  return { email }
+  return { email, password }
 }

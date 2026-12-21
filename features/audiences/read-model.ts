@@ -29,8 +29,13 @@ export function audiencesProblem(
   now: Date
 ): AudiencesProblem {
   if (data.state === 'not_connected') {
-    if (data.reason === 'expired' || data.reason === 'error')
-      return { state: 'reconnect' }
+    if (data.reason === 'expired') return { state: 'reconnect' }
+    if (data.reason === 'error')
+      return {
+        state: 'unavailable',
+        reason: 'The last Klaviyo audience sync failed.',
+        retry: true
+      }
     // A connection that could not be checked is not "not connected".
     if (data.reason === 'unknown')
       return {
@@ -53,7 +58,7 @@ export function audiencesProblem(
 export type AudiencesView =
   | {
       state: 'ready'
-      /** Made-up numbers (fake adapters or a sample connection). */
+      /** Made-up numbers (a demo, local fake adapters or a sample connection). */
       sample: boolean
       insights: StoredInsights
       /** A newer read is under way. */
@@ -125,7 +130,7 @@ export function liveView(
   }
 }
 
-/** The sample view (fake adapters, or a sample connection). */
+/** The sample view (demos, local fake adapters or a sample connection). */
 export function sampleView(now: Date): AudiencesView {
   const data = sampleCustomerData(now.getTime())
   return {
@@ -159,7 +164,13 @@ export async function audiencesReadModel(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<AudiencesView> {
   try {
-    if (getServerEnvironment().ADAPTER_MODE !== 'real') {
+    const db: Db | null = await createClient()
+    // The workspace connection is authoritative. The global fake adapter
+    // remains useful for demos, but must never hide a connected live store.
+    if (
+      getServerEnvironment().AUTH_MODE === 'demo' ||
+      (!db && getServerEnvironment().ADAPTER_MODE !== 'real')
+    ) {
       const data = await klaviyoData(
         context.tenantId,
         validTimezone(context.timezone),
@@ -169,7 +180,6 @@ export async function audiencesReadModel(
         ? sampleView(now)
         : audiencesProblem(data, now)
     }
-    const db: Db | null = await createClient()
     if (!db)
       return {
         state: 'unavailable',
@@ -184,8 +194,9 @@ export async function audiencesReadModel(
       .maybeSingle()
     if (connection.error) throw connection.error
     const status = connection.data?.status
-    if (status === 'expired' || status === 'error')
-      return { state: 'reconnect' }
+    if (status === 'expired') return { state: 'reconnect' }
+    if (status === 'error')
+      return audiencesProblem({ state: 'not_connected', reason: 'error' }, now)
     if (status !== 'connected') return { state: 'not_connected' }
     if (connection.data!.mode !== 'live') return sampleView(now)
     if (klaviyoMode(env) !== 'live')

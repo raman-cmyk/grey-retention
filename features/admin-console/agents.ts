@@ -1,8 +1,53 @@
+import {
+  clientDesignInstructions,
+  clientDesignPlaybookKey,
+  clientDesignPlaybookVersion
+} from '@/features/client-design/playbook'
 import 'server-only'
+import {
+  v9MapAgent,
+  v9SectionAgent,
+  v9ProofAgent,
+  v9PhotosAgent,
+  v9ArtAgent,
+  v9ImageCheckAgent,
+  v9BuildAgent,
+  v9ReviewAgent
+} from '@/features/email-replica/v9/prompts'
+import { cloneObjectSegmenter } from '@/features/figma-design/clone-object-segmenter'
+import { measuredFigmaDesigner } from '@/features/figma-design/clone-designer-agent'
+import {
+  measuredReferenceAnalyst,
+  measuredReferenceBatchAnalyst
+} from '@/features/figma-design/clone-reference-analysis'
+import {
+  measuredSlotMapper,
+  measuredCopyFitter
+} from '@/features/figma-design/clone-plan-agents'
+import {
+  baselineSectionReviewer,
+  baselineWholeReviewer
+} from '@/features/figma-design/clone-baseline-review'
+import {
+  cloneReferenceAnalyst,
+  cloneSlotMapper,
+  cloneCopyFitter,
+  cloneScenePlanner,
+  cloneArtCritic,
+  cloneSectionBuilder
+} from '@/features/figma-design/clone-generation-agents'
+import {
+  cloneVisualReviewer,
+  cloneWholeReviewer,
+  cloneRepairPlanner
+} from '@/features/figma-design/clone-review-agents'
+import { exactCloneAgent } from '@/features/figma-design/exact-clone'
 import { popupOptimizationAgent } from '@/features/popups/optimization-agent'
+import { popupChallengerAgent } from '@/features/popups/challenger'
 import { popupDisplayAgent } from '@/features/popups/display-agent'
 import { popupEditorAgent } from '@/features/popups/edit-agent'
 import { photoCheckAgent } from '@/features/popups/photo-check'
+import { popupPhotoRankAgent } from '@/features/popups/photo-rank'
 import type { AiPurpose } from '@/lib/providers/gemini-pricing'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import { contentLockerAgent } from '@/features/email/build/content'
@@ -29,10 +74,22 @@ import {
   replicaAgent,
   replicaRepairAgent
 } from '@/features/email-replica/agent'
+import {
+  draftRevisionInstructions,
+  draftRevisionOutput,
+  draftRevisionPromptVersion,
+  referenceCopyInstructions,
+  referenceCopyOutput,
+  referenceCopyPromptVersion
+} from '@/features/email-replica/copy-prompt'
 import { promptGuides, type PromptGuide } from './prompt-guides'
-import { photoTaggerAgent } from '@/features/photo-tags/agent'
 import { designInspectorAgent } from '@/features/email-replica/inspector'
+import {
+  designPlanAgent,
+  sectionBuilderAgent
+} from '@/features/email-replica/designer/agents'
 import { grosAgent } from '@/features/gros/agent'
+import { emailCatalogClassifier } from '@/features/admin-email-catalog/agent'
 import { emailClassifier } from '@/features/competitors/intelligence/classifier'
 import { variantMaker } from '@/features/competitors/intelligence/maker'
 import { sectionTagger } from '@/features/competitors/intelligence/tagger'
@@ -66,6 +123,7 @@ export type AgentStage =
   | 'Block library'
   | 'Ask GROS chat'
   | 'Competitor analysis'
+  | 'Popups'
 
 export type AgentEntry = {
   key: string
@@ -130,6 +188,78 @@ const d = (def: unknown) => def as AnyDef
 
 const entries: AgentEntry[] = [
   from(
+    d(emailCatalogClassifier),
+    'Admin email classifier',
+    'Profiles uploaded email files and Figma designs so GROS can recommend them as references.',
+    'Competitor analysis'
+  ),
+  {
+    key: clientDesignPlaybookKey,
+    label: 'Client Claude email design',
+    does: 'Gives the connected Claude account the reference design playbook.',
+    stage: 'Building an email',
+    codeVersion: clientDesignPlaybookVersion,
+    purpose: 'copy',
+    instructions: clientDesignInstructions,
+    locked: null,
+    tierFixed: true
+  },
+  from(
+    d(v9MapAgent),
+    'Reference master map',
+    'Maps the reference across the full canvas.',
+    'Building an email'
+  ),
+  from(
+    d(v9SectionAgent),
+    'Reference section dissection',
+    'Dissects one section from its measured evidence.',
+    'Building an email'
+  ),
+  from(
+    d(v9ProofAgent),
+    'Reference section map proof',
+    'Corrects one section against its redraw.',
+    'Building an email'
+  ),
+  from(
+    d(v9PhotosAgent),
+    'Reference photo matcher',
+    'Selects an owned asset or generation request for every slot.',
+    'Building an email'
+  ),
+  from(
+    d(v9ArtAgent),
+    'Reference asset art director',
+    'Prepares composition and label-preserving generation requests.',
+    'Building an email'
+  ),
+  from(
+    d(v9ImageCheckAgent),
+    'Reference image checker',
+    'Evaluates one generated image at its cropped email size.',
+    'Building an email'
+  ),
+  from(
+    d(v9BuildAgent),
+    'Reference HTML builder',
+    'Writes complete HTML and visual effects for the proven layout.',
+    'Building an email'
+  ),
+  from(
+    d(v9ReviewAgent),
+    'Reference email reviewer',
+    'Reviews a rendered draft against the original and returns repairs.',
+    'Building an email'
+  ),
+
+  from(
+    d(popupChallengerAgent),
+    'Popup test writer',
+    'Writes one headline or button alternative for a live popup test; code allows only those words, never the offer, list or consent.',
+    'Popups'
+  ),
+  from(
     d(popupOptimizationAgent),
     'Popup optimization preview',
     'Proposes a real-photo, headline, button or timing alternative for preview comparison; never runs a live experiment.',
@@ -148,6 +278,12 @@ const entries: AgentEntry[] = [
     'Ask GROS chat'
   ),
   from(
+    d(popupPhotoRankAgent),
+    'Popup photo chooser',
+    'Orders a popup’s clean candidate photos (small copies) for its picture: the slot’s shape, a clear subject, the product and the brand’s colours. Code accepts only an order of the photos it sent.',
+    'Popups'
+  ),
+  from(
     d(photoCheckAgent),
     'Photo check',
     'Checks each brand photo once for words, badges, arrows and watermarks, and where its subject is, so popups only use clean photos.',
@@ -157,12 +293,6 @@ const entries: AgentEntry[] = [
     d(siteReader),
     'Site reader',
     'Reads the store’s website pages.',
-    'Learning the brand'
-  ),
-  from(
-    d(photoTaggerAgent),
-    'Photo tagger',
-    'Looks at every brand photo once: what it shows, whether it has words on it, whether it may be cropped.',
     'Learning the brand'
   ),
   from(
@@ -232,9 +362,129 @@ const entries: AgentEntry[] = [
     'Building an email'
   ),
   from(
+    d(exactCloneAgent),
+    'Figma exact reference clone',
+    'Reproduces the complete original composition within measured geometry; blocks instead of substituting a remix.',
+    'Building an email'
+  ),
+  from(
+    d(measuredSlotMapper),
+    'Measured clone slot mapper',
+    'Maps owned products, colours, fonts and generated-art requests into measured reference slots.',
+    'Building an email'
+  ),
+  from(
+    d(measuredFigmaDesigner),
+    'Measured Figma section designer',
+    'Builds a source-grounded native section through the validated Figma tool adapter.',
+    'Building an email'
+  ),
+  from(
+    d(measuredCopyFitter),
+    'Measured clone copy fitter',
+    'Writes brand copy for fixed measured slots and revises it from native font measurements.',
+    'Building an email'
+  ),
+  from(
+    d(cloneReferenceAnalyst),
+    'Figma reference analyst',
+    'Labels code-measured reference elements and records every distinctive detail.',
+    'Building an email'
+  ),
+  from(
+    d(cloneObjectSegmenter),
+    'Source product segmentation',
+    'Separates physical source products into masks for independent pixel measurement.',
+    'Building an email'
+  ),
+  from(
+    d(measuredReferenceBatchAnalyst),
+    'Measured reference batch analyst',
+    'Labels bounded disjoint source measurements and preserves full-section coverage.',
+    'Building an email'
+  ),
+  from(
+    d(measuredReferenceAnalyst),
+    'Measured reference analyst',
+    'Labels actual OCR/colour/contour evidence without inventing coordinates.',
+    'Building an email'
+  ),
+  from(
+    d(cloneSlotMapper),
+    'Figma brand slot mapper',
+    'Maps owned assets, verified facts, fonts and colour roles into fixed reference slots.',
+    'Building an email'
+  ),
+  from(
+    d(cloneCopyFitter),
+    'Figma measured copy fitter',
+    'Rewrites words until code verifies their fit in the actual brand font.',
+    'Building an email'
+  ),
+  from(
+    d(cloneScenePlanner),
+    'Figma scene planner',
+    'Plans reference-shaped backdrops with locked real-product placements.',
+    'Building an email'
+  ),
+  from(
+    d(cloneArtCritic),
+    'Figma artwork critic',
+    'Rejects broken scenes, weak composition and altered product pixels.',
+    'Building an email'
+  ),
+  from(
+    d(cloneSectionBuilder),
+    'Figma measured section builder',
+    'Assembles one measured section from mapped assets and fitted copy.',
+    'Building an email'
+  ),
+  from(
+    d(cloneVisualReviewer),
+    'Figma section visual reviewer',
+    'Checks actual native renders against measured reference sections.',
+    'Building an email'
+  ),
+  from(
+    d(baselineSectionReviewer),
+    'Clone baseline section reviewer',
+    'Reviews actual fixture section images through Gemini for the phase report.',
+    'Building an email'
+  ),
+  from(
+    d(baselineWholeReviewer),
+    'Clone baseline whole-email reviewer',
+    'Checks the full baseline after every section passes.',
+    'Building an email'
+  ),
+  from(
+    d(cloneWholeReviewer),
+    'Figma whole-email reviewer',
+    'Checks scrolling rhythm and complete design resemblance after section checks.',
+    'Building an email'
+  ),
+  from(
+    d(cloneRepairPlanner),
+    'Figma targeted repair planner',
+    'Routes defects to their cause and rebuilds only failed sections within three rounds.',
+    'Building an email'
+  ),
+  from(
     d(replicaAgent),
     'Reference email replicator',
     'Rebuilds a reference design using the brand’s own identity and assets.',
+    'Building an email'
+  ),
+  from(
+    d(designPlanAgent),
+    'Reference design planner',
+    'Plans a reference rebuild section by section: purpose, block or custom, swaps, photos and one shared look.',
+    'Building an email'
+  ),
+  from(
+    d(sectionBuilderAgent),
+    'Reference section builder',
+    'Builds one planned section: fills a tested block, or writes the section to match the reference.',
     'Building an email'
   ),
   from(
@@ -243,6 +493,30 @@ const entries: AgentEntry[] = [
     'Corrects the saved replica while preserving its layout.',
     'Building an email'
   ),
+  {
+    key: 'reference-copy-rewrite',
+    label: 'Reference email copy rewrite',
+    does: 'Suggests revised copy for one line in a reference email draft.',
+    stage: 'Building an email',
+    codeVersion: referenceCopyPromptVersion,
+    purpose: 'copy',
+    instructions: referenceCopyInstructions,
+    schema: referenceCopyOutput,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: 'reference-draft-revision',
+    label: 'Campaign design conversation',
+    does: 'Suggests in-place subject, preview and email copy edits from the GROS conversation.',
+    stage: 'Building an email',
+    codeVersion: draftRevisionPromptVersion,
+    purpose: 'copy',
+    instructions: draftRevisionInstructions,
+    schema: draftRevisionOutput,
+    locked: null,
+    tierFixed: true
+  },
   from(
     d(designInspectorAgent),
     'Design inspector',
@@ -362,7 +636,8 @@ export const agentStages: AgentStage[] = [
   'Building an email',
   'Block library',
   'Competitor analysis',
-  'Ask GROS chat'
+  'Ask GROS chat',
+  'Popups'
 ]
 
 export function agentEntry(key: string): AgentEntry | null {

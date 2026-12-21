@@ -6,7 +6,7 @@ import { workRpc, workRecordSchema } from '@/features/gros/work-store'
 import { WorkEditor } from '@/features/gros/work-editor'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
 import type { Metadata } from 'next'
-import { workPreview } from '@/features/campaign-workspace/work-preview'
+import { savedFigmaPreview } from '@/features/figma-design/work-preview'
 import { replicaReview } from '@/features/email-replica/review'
 export const metadata: Metadata = { title: 'Saved work draft' }
 export const maxDuration = 120
@@ -28,7 +28,7 @@ export default async function WorkPage({
   return (
     <WorkEditor
       initial={work.data}
-      preview={workPreview(work.data.proposal)}
+      preview={await savedFigmaPreview(db, ctx.tenantId, work.data)}
       reference={await replicaReview(db, ctx.tenantId, work.data)}
       owner={ctx.tenantRole === 'owner'}
       exportEnabled={draftCreationEnabled()}

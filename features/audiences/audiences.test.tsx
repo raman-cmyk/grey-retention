@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 vi.mock('next/navigation', () => ({
@@ -37,6 +37,9 @@ import {
 import { AudiencesScreen, audienceTab } from './screen'
 
 afterEach(cleanup)
+beforeEach(() => {
+  mocks.db = null
+})
 const now = new Date('2026-12-07T15:00:00Z')
 const context = {
   tenantId: '00000000-0000-4000-8000-000000000101',
@@ -73,7 +76,7 @@ function memberDb(
 }
 
 describe('Audiences read model (AUD-INSIGHTS-001)', () => {
-  it('shows sample insights, said plainly, while the adapters are fake', async () => {
+  it('shows labelled sample insights for local fake adapters without a database', async () => {
     mocks.env.ADAPTER_MODE = 'fake'
     mocks.klaviyoData.mockResolvedValue({ state: 'sample', snapshot: {} })
     const view = await audiencesReadModel(context, now)
@@ -100,6 +103,49 @@ describe('Audiences read model (AUD-INSIGHTS-001)', () => {
         KLAVIYO_MODE: 'sample'
       } as never)
     ).toMatchObject({ state: 'unavailable', retry: false })
+  })
+
+  it('honours a live connection with fake global adapters and no audience snapshot', async () => {
+    mocks.env.ADAPTER_MODE = 'fake'
+    mocks.db = memberDb({ mode: 'live', status: 'connected' }, null)
+    mocks.klaviyoData.mockClear()
+    const view = await audiencesReadModel(context, now, {
+      KLAVIYO_MODE: 'live'
+    } as never)
+    expect(view).toEqual({ state: 'reading' })
+    expect(mocks.klaviyoData).not.toHaveBeenCalled()
+    render(<AudiencesScreen view={view} owner tab="segments" now={now} />)
+    expect(screen.getByText('From your Klaviyo account')).toBeVisible()
+    expect(screen.queryByText(/Sample data/)).toBeNull()
+    expect(screen.queryByRole('link', { name: /Connect/ })).toBeNull()
+  })
+
+  it('keeps a generic connection error separate from revoked credentials', async () => {
+    mocks.env.ADAPTER_MODE = 'fake'
+    mocks.db = memberDb({ mode: 'live', status: 'error' }, null)
+    expect(await audiencesReadModel(context, now)).toMatchObject({
+      state: 'unavailable',
+      retry: true
+    })
+  })
+
+  it('does not replace an unreadable live snapshot with sample audiences', async () => {
+    mocks.env.ADAPTER_MODE = 'fake'
+    mocks.db = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ error: { code: '503' } })
+            })
+          })
+        })
+      })
+    }
+    expect(await audiencesReadModel(context, now)).toMatchObject({
+      state: 'unavailable',
+      retry: true
+    })
   })
 
   it('tells not connected, a key that stopped working and a sample connection apart', async () => {

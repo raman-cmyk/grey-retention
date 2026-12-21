@@ -30,12 +30,15 @@ export const campaignTable = (db: CampaignDb) =>
 export const campaignRpc = (db: CampaignDb) =>
   db.rpc.bind(db) as unknown as (
     name:
-      | 'begin_reference_campaign'
+      | 'begin_client_design_campaign'
       | 'claim_reference_campaign'
       | 'save_reference_campaign_progress'
+      | 'save_reference_v9_progress'
       | 'edit_reference_campaign'
       | 'queue_reference_campaign'
-      | 'retry_reference_campaign',
+      | 'retry_reference_campaign'
+      | 'queue_reference_pullback'
+      | 'finish_reference_pullback',
     args: Record<string, Json | undefined>
   ) => PromiseLike<{
     data: Json | null

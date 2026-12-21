@@ -1,4 +1,6 @@
 import 'server-only'
+import { figmaBackendEnabled } from '@/features/figma-design/runtime'
+import { runFigmaPlannedDesign } from '@/features/figma-design/planned'
 import { learnAfterBuild } from '@/features/learning/run'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
@@ -301,6 +303,14 @@ export async function runEmailBuilds(
             taken
           },
           {
+            ...(job.step === 'design' &&
+            (await figmaBackendEnabled(db, job.tenant_id))
+              ? {
+                  nativeDesign: (
+                    input: Parameters<typeof runFigmaPlannedDesign>[2]
+                  ) => runFigmaPlannedDesign(db, job, input)
+                }
+              : {}),
             tenantId: job.tenant_id,
             callerKey: `email-build:${job.id}`,
             fallbacks,

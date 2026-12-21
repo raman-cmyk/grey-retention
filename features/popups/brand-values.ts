@@ -4,12 +4,7 @@ import {
   type SiteTokens
 } from '@/features/email/design-engine/tokens'
 import type { CompiledTemplate } from './compile'
-import {
-  cleanPhoto,
-  photoFocus,
-  pickPopupPhoto,
-  type PhotoCheck
-} from './photo-check'
+import { cleanPhoto, type PhotoCheck } from './photo-check'
 import {
   cleanOrigin,
   defaultDisplay,
@@ -19,6 +14,15 @@ import {
   type ValueSource
 } from './content'
 import type { FontFace } from './render'
+import { bestCode, mainList } from './autosetup'
+import {
+  bestPopupPhoto,
+  imageSlotOf,
+  refreshPhoto,
+  type ImageSlot,
+  type PhotoCandidate,
+  type RankContext
+} from './photo-pick'
 import {
   normalHex,
   safeImageUrl,
@@ -45,18 +49,25 @@ export type BrandInputs = {
   logo: string | null
   colors: string[]
   fonts: { family: string; roles: ('heading' | 'body')[]; faces: FontFace[] }[]
-  /** With its one-time check (POP-FIX-105); unchecked photos are never used. */
-  photos: {
-    url: string
+  /**
+   * With its one-time check (POP-FIX-105). POP-IMG-101: unchecked photos are
+   * used only as safe fallbacks (`photo-pick.ts`).
+   */
+  photos: (PhotoCandidate & {
     kind: 'product' | 'lifestyle'
     /** Its description (untrusted text), when the library has one. */
     alt?: string | null
     check?: PhotoCheck | null
-  }[]
+  })[]
   /** Library photos still waiting for their one-time check (POP-FIX-105). */
   photosChecking?: number
   /** Approved codes: active, unexpired and within the max discount. */
-  codes: { id: string; code: string; percent: number }[]
+  codes: {
+    id: string
+    code: string
+    percent: number
+    expiresAt?: string | null
+  }[]
   maxDiscountPercent: number | null
   lists: PopupList[]
   design?: SiteTokens
@@ -88,29 +99,20 @@ export function prefillPrivacy(
 }
 
 /**
- * POP-FIX-105: a popup made while its brand's photos were still being
- * checked has no picture. Once a clean photo is checked, it fills that
- * untouched blank when the editor opens (it joins the next save, like the
- * privacy link). A picture the owner removed (`owner` source) stays removed,
- * and a popup that has a picture keeps it.
+ * POP-FIX-105, POP-IMG-101: a popup with no picture gets one when the
+ * editor opens (it joins the next save, like the privacy link): the best
+ * checked clean photo, else a safe unchecked fallback shown whole. GROS's
+ * unchecked fallback that a check found words on is swapped for the next
+ * one; once checked clean it is cropped around its subject. A picture the
+ * owner removed or chose (`owner` source) stays as it is.
  */
 export function prefillPhoto(
   content: PopupContent,
-  photos: BrandInputs['photos']
+  photos: BrandInputs['photos'],
+  slot: ImageSlot = { ratio: 0.7, phoneStrip: true },
+  ctx: RankContext = {}
 ): PopupContent {
-  if (content.values.image || content.sources.image === 'owner') return content
-  const photo = pickPopupPhoto(photos.filter((p) => safeImageUrl(p.url)))
-  const url = photo ? safeImageUrl(photo.url) : null
-  if (!photo || !url) return content
-  const focus = photoFocus(photo.check)
-  const next: PopupContent = {
-    ...content,
-    values: { ...content.values, image: url },
-    sources: { ...content.sources, image: 'photo_library' }
-  }
-  if (focus) next.imageFocus = { url, x: focus.x, y: focus.y }
-  else delete next.imageFocus
-  return next
+  return refreshPhoto(content, photos, slot, ctx)
 }
 
 /**
@@ -175,12 +177,9 @@ export function pickColors(kit: readonly string[]) {
   return { main, dark, light }
 }
 
-/** The popup's lists, a likely signup list first. */
+/** The store's main sign-up list (POP-AUTO-101: one clear rule, `mainList`). */
 export function likelyList(lists: readonly PopupList[]): PopupList | null {
-  const named = lists.find((l) =>
-    /newsletter|subscri|email list|sign ?up|master|main/i.test(l.name)
-  )
-  return named ?? null
+  return mainList(lists)
 }
 
 /**
@@ -220,6 +219,16 @@ export function generateContent(
   options: {
     /** A first-party data style: start with the suggested questions. */
     askFirst?: boolean
+    /**
+     * Which approved code: the most modest (library pictures, previews) or
+     * the best one within the max discount (POP-AUTO-101, "Use this").
+     */
+    codeChoice?: 'modest' | 'best'
+    /** POP-IMG-101: pictures other popups of the store already show. */
+    usedImages?: readonly string[]
+    /** POP-IMG-101: the vision ranking's order of clean photos, when it ran. */
+    preferredImages?: readonly string[]
+    now?: Date
   } = {}
 ): {
   content: PopupContent
@@ -278,32 +287,32 @@ export function generateContent(
       label: 'Logo',
       fix: { label: 'Add your logo', href: '/brand/assets' }
     })
-  // Only a checked photo with no words, badges or watermark: a clean
-  // lifestyle photo, else a clean product photo, else none (never a bad one).
-  const photo = pickPopupPhoto(brand.photos.filter((p) => safeImageUrl(p.url)))
-  const focus = photo ? photoFocus(photo.check) : null
-  if (photo) set('image', safeImageUrl(photo.url)!, 'photo_library')
+  // POP-IMG-101: the right picture for this style: a checked clean photo,
+  // else a safe fallback (a product's main image, a website lifestyle photo)
+  // shown whole until it is checked; never a photo known to have words; a
+  // different one from the store's other popups when it can.
+  const photo = bestPopupPhoto(brand.photos, imageSlotOf(template), {
+    used: new Set(options.usedImages ?? []),
+    product: null,
+    ...(options.preferredImages ? { preferred: options.preferredImages } : {})
+  })
+  const focus = photo?.focus ?? null
+  if (photo) set('image', photo.url, 'photo_library')
   else
-    missing.push(
-      // Not "Add a photo" while the brand's photos are still being checked:
-      // a clean one is filled in when the editor next opens (`prefillPhoto`).
-      brand.photosChecking
-        ? {
-            field: 'image',
-            label: 'A photo (your photos are still being checked)',
-            fix: { label: 'Open Brand', href: '/brand' }
-          }
-        : {
-            field: 'image',
-            label: 'A photo with no words on it',
-            fix: { label: 'Add a photo', href: '/brand' }
-          }
-    )
+    missing.push({
+      field: 'image',
+      label: 'A photo with no words on it',
+      fix: { label: 'Add a photo', href: '/brand' }
+    })
 
-  // Offer: the most modest approved code; never a new one.
-  const code = [...brand.codes].sort(
-    (a, b) => a.percent - b.percent || a.code.localeCompare(b.code)
-  )[0]
+  // Offer: an approved code, never a new one. "Use this" offers the best
+  // one within the max discount; other pictures the most modest.
+  const code =
+    options.codeChoice === 'best'
+      ? (bestCode(brand.codes, options.now) ?? undefined)
+      : [...brand.codes].sort(
+          (a, b) => a.percent - b.percent || a.code.localeCompare(b.code)
+        )[0]
   const offer: PopupContent['offer'] = code
     ? { mode: 'code', codeId: code.id, code: code.code, percent: code.percent }
     : { mode: 'none' }
@@ -430,6 +439,9 @@ export function generateContent(
       questions,
       ...(photo && focus
         ? { imageFocus: { url: values.image, x: focus.x, y: focus.y } }
+        : {}),
+      ...(photo && !photo.checked
+        ? { imageUnchecked: { url: values.image } }
         : {}),
       // The owner's default: the code reaches the visitor by email.
       ...(code ? { success: { showCode: false } } : {}),

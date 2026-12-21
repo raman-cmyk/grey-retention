@@ -17,6 +17,346 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'admin-email-catalog-classifier': guide(
+    'When an admin library upload or imported Figma frame is ready for labels.',
+    [
+      'Subject, bounded email text, original PDF or ordered screenshot crops when available'
+    ],
+    'An email profile for recommendations: brand, industry, niche tags from broad to specific, product types, audience, price point, campaign or flow, email type (including product drop), sequence role (teaser, launch, last chance and more), season and exact occasion, angle, offer as shown, urgency, headline, button, tones, format, hero, ordered sections, mechanics, visual style, colours, design quality with a note, when to use it, summary and up to fifteen ranked search terms.',
+    'Uses the platform label model (Claude Haiku when the Anthropic key is set) and budget. Inputs are treated as evidence. Unknown words are dropped or fall back to unknown before storage, and low confidence remains visible for review.',
+    'features/admin-email-catalog/agent.ts',
+    'features/admin-email-catalog/worker.ts'
+  ),
+  'client-claude-email-design': guide(
+    'When a connected Claude account claims a reference design job.',
+    [
+      'GROS campaign direction, owner brief, selected products, current approved offer and supporting campaign evidence',
+      'GREY campaign and copy standards, verified brand proof, prior owner edits, customer language and competitor patterns',
+      'One full-height mobile reference, approved facts and an openable library of catalog, site, customer, founder and uploaded brand artwork'
+    ],
+    'Reviewed campaign brief and copy, email HTML, registered assets and the versioned design skill review bound to the full reference and render.',
+    'GROS records the goal, lead product, angle and offer on the claim. Claude uses those decisions to write original brand copy and uses the reference for the visual layout. GROS checks the assigned objective, offer, copy and full render. The connector supplies the image provider rule even for older claims. GROS checks inspected prior draft artwork and clean catalog photos before Gemini. If an image fails inspection, Claude checks another saved or catalog option using the rejected asset IDs. Higgsfield is an owner-authorized last resort for an essential image when GROS cannot supply one. Claude saves a draft for review when an essential item remains unresolved.',
+    'features/client-design/playbook.ts',
+    'features/client-design/engine.ts',
+    'features/client-design/campaign-direction.ts',
+    'features/client-design/image-tool-policy.ts'
+  ),
+  'reference-v9-map': guide(
+    'After capturing the complete reference at its mobile presentation width.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Ordered sections, design-system values and defining details.',
+    'Sonnet maps the full canvas on new v9 runs. This request must leave allowance for the HTML build and review.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-section': guide(
+    'For each section from the master map.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Node geometry, background layers, rows, image slots, vectors and unresolved details.',
+    'Sonnet receives the master map, section crop and focused measurements. A stalled redraw can carry a layout warning into a review-only preview. Full readiness still requires a proven map.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-proof': guide(
+    'After the backend redraws a section from its map.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Corrections and the full updated map.',
+    'The backend supplies the redraw, overlay, differences and labelled boxes. This call receives reference data without brand inputs.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-photos': guide(
+    'After every section map is proven.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'One assignment per image slot and asset gaps.',
+    'Binds each mapped packshot to an exact featured product. The worker uses the whole verified catalog photo.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-art': guide(
+    'For slots the matcher marks for generation.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Product-free scene generation instructions and crop plans.',
+    'Sonnet plans scenes using the reference for composition. The worker refuses generation requests containing product photo references or label text.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-image-check': guide(
+    'After an asset is generated and cropped.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Pass or failure with a targeted edit instruction.',
+    'Evaluates the scene at its display size and rejects product packaging. The next attempt edits the previous scene.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-build': guide(
+    'After the proven layout and asset map are available or after a review calls for repairs.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Subject, preview, section HTML, visual bakes and limitations.',
+    'Sonnet receives the proven map and verified brand inventory on new v9 runs. A single compiler repair can use the rejected candidate and exact CSS issue. Product images, CTAs and prices bind to exact catalog IDs.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'reference-v9-review': guide(
+    'After the email is rendered beside the reference.',
+    ['Reference package', 'Earlier work and the stage task'],
+    'Section scores, concrete fixes, asset actions, content flags and a product audit for every surface.',
+    'Uses the mobile render and verified packaging evidence. Code checks product audit coverage and the cited sources.',
+    'features/email-replica/v9/prompts.ts',
+    'features/email-replica/v9/run.ts'
+  ),
+  'figma-clone-source-object-segmenter': guide(
+    'When source product packages touch, overlap, or are absent from the raw colour-component inventory.',
+    ['Actual source crop', 'Optional audited product count'],
+    'Individual labelled probability masks and explicit unresolved objects.',
+    'Runs through the existing Gemini adapter, prompt history, tenant ledger and write-ahead stage receipts. Code decodes masks and independently checks pixel boundaries before computing geometry. Proposed boxes never become certified coordinates directly.',
+    'features/figma-design/clone-object-segmenter.ts',
+    'features/figma-design/clone-runtime.ts'
+  ),
+  'figma-clone-measured-batch-analyst': guide(
+    'For a large measured section, in disjoint batches of at most 25 measured elements.',
+    [
+      'Actual section image',
+      'Focused measured elements and paths',
+      'Other measured IDs and boxes for associations',
+      'Known validation failures when correcting a recorded answer'
+    ],
+    'Strict partial semantic analysis; server verifies its exact scope before merging complete section coverage.',
+    'Uses the registered measured Analyst base with bounded scope context. Geometry remains code-owned. Every batch has its own write-ahead usage receipt; the original uncertain call is retained. No retry of an unknown provider outcome is automatic.',
+    'features/figma-design/clone-reference-analysis.ts',
+    'features/figma-design/clone-runtime.ts'
+  ),
+  'figma-clone-measured-figma-designer': guide(
+    'After measured mapping, factual copy and native font fitting pass, once per section.',
+    [
+      'Actual reference crop',
+      'Canonical geometry and traced paths',
+      'Owned assets and mapped brand styles',
+      'Actual fitted text and native font receipts'
+    ],
+    'Validated native construction operations and explicit unsupported-element flags.',
+    'The vision designer selects fixed native operations. Code supplies measured geometry, paths, colours, asset bytes and text. The worker executes through use_figma and captures the actual saved result for independent review. No model-authored code executes and no source email is flattened into the deliverable. Social rows keep independently measured physical icon slots; a local fixed vector requires a matching platform and verified owned destination. Unknown networks remain flagged.',
+    'features/figma-design/clone-designer-agent.ts',
+    'features/figma-design/clone-native-build.ts',
+    'features/figma-design/clone-planning-runtime.ts'
+  ),
+  'figma-clone-measured-slot-mapper': guide(
+    'After all measured section analyses are stored; one disjoint section checkpoint per turn.',
+    [
+      'Canonical measured groups and source images',
+      'Inspected owned assets and metadata',
+      'Current approved offer, catalog facts and owner-approved category map',
+      'Brand book and learned rules'
+    ],
+    'Target slot-map JSON with per-run fonts, per-section colours, asset sources, products, offers, icons, generation requests and explicit gaps.',
+    'Uses the owner-supplied Slot Mapper base through runAgent in the secured GROS runtime. Each turn receives the whole source overview and immutable sibling product assignments, returns only its own section, and the assembled map faces the same whole-design gates. IDs, category membership, source coverage, owned URLs, product repetition, prices, offers and icon types are independently validated. Prices use integer minor units. No competitor pixels become a brand asset.',
+    'features/figma-design/clone-plan-agents.ts',
+    'features/figma-design/clone-pipeline-prompts.ts',
+    'features/figma-design/clone-runtime.ts'
+  ),
+  'figma-clone-measured-copy-fitter': guide(
+    'After the measured slot map passes its checks; again only for native text-fit failures, up to four rounds.',
+    [
+      'Fixed text slots and mapped font runs',
+      'Current product names/prices and approved offers',
+      'Email story and locked brief',
+      'Actual native-font measure_text receipts and previous copy'
+    ],
+    'Target copy proposals with run text, hard lines, fact citations and explicit could-not-fit entries.',
+    'The exact owner-supplied base is followed by execution context explaining the native tool feedback loop. Model fits booleans are never evidence. The worker measures real Figma fonts between turns; only failing slots may change. No font shrinking or invented measurement is permitted.',
+    'features/figma-design/clone-plan-agents.ts',
+    'features/figma-design/clone-pipeline-prompts.ts',
+    'features/figma-design/clone-runtime.ts'
+  ),
+  'figma-clone-measured-reference-analyst': guide(
+    'Phase 2, once per measured source region with adjacent image context.',
+    [
+      'Actual full-resolution section and neighbouring crops',
+      'Code OCR words, colour components, image candidates, contours and gradients',
+      'Section box and explicit confidence warnings'
+    ],
+    'Strict target JSON: semantic roles, text runs linked to measured words, scene briefs, edges, connectors, missed elements and distinctive details.',
+    'Uses the exact owner-supplied Analyst base through runAgent, existing prompt edits/history, tenant accounting and run logs. Paths/gradients use measured shape IDs resolved by code. Word coverage, rotation, image ratios and scene product boxes are validated against code evidence. Model-suggested missed boxes stay measured=false and never become geometry. Gemini only; unknown outcomes checkpoint and are not replayed. Brand book and brand copy are not supplied.',
+    'features/figma-design/clone-reference-analysis-prompt.ts',
+    'features/figma-design/clone-reference-analysis.ts',
+    'features/figma-design/clone-reference-analysis-schema.ts',
+    'features/figma-design/clone-reference-validation.ts',
+    'features/figma-design/clone-analysis-recovery.ts',
+    'scripts/clone-measure-reference.mjs',
+    'scripts/clone-analyse-reference.mjs'
+  ),
+  'figma-clone-baseline-section-reviewer': guide(
+    'Phase 1 fixture harness, on actual saved Figma section crops.',
+    [
+      'Reference and native section crops, side-by-side, heatmap',
+      'Code scores, element matches when available, distinctive details, build notes and gaps'
+    ],
+    'Validated handoff JSON with section_index, detail_checklist, defects and verdict.',
+    'Owner-supplied reviewer base, editable through the versioned prompt library. Runs through runAgent with a Gemini-only adapter and the existing budget ledger and run log. Missing measurements stay unverified; failed gates override a model PASS. Private fixture content is injected per call.',
+    'features/figma-design/clone-baseline-prompts.ts',
+    'features/figma-design/clone-baseline-review.ts',
+    'scripts/clone-harness.mjs'
+  ),
+  'figma-clone-baseline-whole-reviewer': guide(
+    'Phase 1 fixture harness, after all section checks pass.',
+    [
+      'Both real full emails at 300px and full width',
+      'Existing section indices'
+    ],
+    'Validated handoff JSON with same_design, verdict and section issues.',
+    'Independent Gemini judgment through runAgent, editable prompt history, budget accounting and run logs. Not called when section checks fail. Critical or major issues cannot accompany PASS.',
+    'features/figma-design/clone-baseline-prompts.ts',
+    'features/figma-design/clone-baseline-review.ts',
+    'scripts/clone-harness.mjs'
+  ),
+  ...Object.fromEntries(
+    [
+      [
+        'figma-clone-reference-analyst',
+        'One call per measured source crop, before brand mapping.',
+        [
+          'Full-resolution reference section',
+          'Code OCR/segmentation boxes',
+          'Adjacent-section context'
+        ],
+        'Semantic roles, paint order, scenes, distinctive details and explicit measurement gaps.'
+      ],
+      [
+        'figma-clone-slot-mapper',
+        'Once the measured section analyses are complete.',
+        [
+          'Complete section analyses',
+          'Inspected owned asset sheets',
+          'Brand book, catalog facts and approved rules'
+        ],
+        'A disposition for every slot, brand colour/font maps, sourced facts and generation requests.'
+      ],
+      [
+        'figma-clone-copy-fitter',
+        'After brand mapping, with at most four actual-font measurement rounds.',
+        [
+          'Fixed text slots and source line counts',
+          'Verified facts, locked copy and brand voice',
+          'Actual measure_text feedback'
+        ],
+        'Fresh brand copy, subject and preview; code alone decides whether text fits.'
+      ],
+      [
+        'figma-clone-scene-planner',
+        'For a reference scene or styled tile without a suitable existing owned image.',
+        [
+          'Reference crop and scene concept',
+          'Real product cutout IDs',
+          'Mapped palette and measured placements'
+        ],
+        'Empty-backdrop prompt and real-product composition plan.'
+      ],
+      [
+        'figma-clone-art-critic',
+        'After actual backdrop generation and immutable product compositing.',
+        [
+          'Reference crop',
+          'Real composed variants',
+          'Code product-integrity receipts'
+        ],
+        'Variant choice only when every visual score is at least four and product integrity passes; otherwise bounded fixes or an explicit flag.'
+      ],
+      [
+        'figma-clone-section-builder',
+        'Once mapping, generated art and actual-font copy fit are verified.',
+        [
+          'One reference section and immutable measured boxes',
+          'Mapped owned assets, colours, fonts and fitted copy',
+          'Actual Blueprint/artworks schema and layer budget'
+        ],
+        'A typed section document and complete element-to-native-layer map.'
+      ]
+    ].map(([key, when, inputs, output]) => [
+      key,
+      guide(
+        when as string,
+        inputs as string[],
+        output as string,
+        'Runs through the staged internal planner and injected runAgent adapter, retaining versioned edits, existing model settings, tenant spend limits and run logs. Stage results checkpoint before dependent work. Started calls without saved answers pause for reconciliation. Missing code measurements, source assets, required layer support or factual content block the clone instead of silently omitting an element. Brand book is supplied to mapping and copy only. Activation requires the native worker stage adapters; the old monolithic planner is not labelled as this engine.',
+        'features/figma-design/clone-generation-agents.ts',
+        'features/figma-design/clone-generation.ts',
+        'features/figma-design/clone-loop.ts'
+      )
+    ])
+  ),
+  'figma-clone-visual-reviewer': guide(
+    'After a staged reference clone is built and exported from Figma, once per section.',
+    [
+      'Original section crop',
+      'Actual native render crop',
+      'Side-by-side and difference heatmap',
+      'Code measurements and distinctive details'
+    ],
+    'A strict section verdict and defects keyed to measured elements.',
+    'Separate versioned reviewer call through runAgent and the existing ledger. Real image digests bind checkpoints to output. Code quality gates override a model PASS when measurements, text fit, coverage or product integrity are missing. A started call with no saved answer requires reconciliation, never an automatic retry. The fixed leased review route selects the existing OpenAI configuration as an independent family from the Gemini Designer, with actual decoded vision input and a no-dispatch reservation preflight. A design-specific spending pause preserves its checkpoint.',
+    'features/figma-design/clone-review-agents.ts',
+    'features/figma-design/clone-review-runtime.ts',
+    'features/figma-design/clone-quality.ts'
+  ),
+  'figma-clone-whole-reviewer': guide(
+    'After native section reviews, before declaring the reference clone ready.',
+    [
+      'Reference and native full-email images',
+      'Small scrolling overviews',
+      'Complete expected section IDs'
+    ],
+    'Same-design decision and remaining whole-email issues.',
+    'Uses an independent runAgent call with editable prompt history and existing spend accounting. Native/source image digests bind the checkpoint. Unknown sections or fake-provider results are rejected; no unresolved critical/major issue can pass.',
+    'features/figma-design/clone-review-agents.ts',
+    'features/figma-design/clone-review.ts'
+  ),
+  'figma-clone-repair-planner': guide(
+    'When native visual review rejects a section, for at most three repair rounds.',
+    [
+      'Failed section defects',
+      'Previous build and stage inputs',
+      'Prior tickets and outcomes'
+    ],
+    'Tickets routed to the responsible stage, affected sections and explicit escalations.',
+    'Uses runAgent, prompt edits and the budget ledger through the caller context. Code validates actual failed section/element/defect IDs, complete defect coverage and non-repeating tickets. Locked geometry and passing sections cannot be changed; unresolved defects remain blocked.',
+    'features/figma-design/clone-review-agents.ts',
+    'features/figma-design/clone-review-runtime.ts',
+    'features/figma-design/clone-loop.ts'
+  ),
+  'figma-exact-reference-clone': guide(
+    'When a Figma reference clone has the original full-length screenshot and a complete measured layout.',
+    [
+      'Original screenshot',
+      'Complete reference geometry',
+      'Full brand workspace, asset inventory and actual image inspection sheets',
+      'Verified facts and approved offers'
+    ],
+    'A complete Blueprint plus bounded editable artwork layers inside measured image slots, or an explicit blocked reason.',
+    'Runs through the versioned agent runtime, budget ledger and brand memory before native MCP writes. Plans two consecutive sections at a time with at most three calls concurrently; successful groups are checkpointed under the live job lease, then assembled and validated as a complete document. Failed or uncertain calls are not automatically retried. The original image is mandatory. Code checks section count/order/geometry and owned image URLs. This is exact composition cloning with brand substitutions, not a generic remix. The built-in model is the configured GROS planner. An authenticated connected MCP agent may instead supply a validated declarative plan through agent-plan.ts; GROS records connected-mcp-agent as its origin and makes no creative-provider call on that path. Claude Code remains MCP transport until its creative backend is separately configured.',
+    'features/figma-design/exact-clone.ts',
+    'features/figma-design/exact-layout.ts',
+    'features/figma-design/artwork.ts',
+    'features/figma-design/visual-assets.ts',
+    'features/figma-design/prepare.ts',
+    'features/figma-design/plan-job.ts',
+    'features/figma-design/section-plan.ts',
+    'features/figma-design/agent-plan.ts',
+    'workers/figma-proof/brand-workflow.mjs'
+  ),
+  'popup-challenger': guide(
+    'When the scheduled popup optimizer starts a headline or button test on a live popup (POP-AUTO-103).',
+    [
+      'The test area (headline or button) and the current words',
+      'The popup’s offer label, or none',
+      'Words already tried in earlier tests',
+      'Brand book and learned rules'
+    ],
+    'One alternative for the area’s own fields, tested on half of the visitors against the live words.',
+    'Runs through the versioned agent runtime and the budget ledger with the service client. Code (`changeAllowed`) accepts only the area’s fields, rejects any other percent, money or “free” wording, and checks the popup’s text limits; the offer, list, consent and template are never sent for change. Without a real AI provider the test area is skipped.',
+    'features/popups/challenger.ts',
+    'features/popups/optimizer.ts',
+    'features/popups/optimizer-ai.ts'
+  ),
   'popup-optimization-preview': guide(
     'When the owner creates an alternative in popup Optimization.',
     [
@@ -51,14 +391,31 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/popups/edit-agent.ts',
     'features/popups/edit-action.ts'
   ),
+  'popup-photo-ranker': guide(
+    'Once when the owner chooses a popup style (“Use this”), after the popup’s top candidate photos were checked on the spot, when two or more are clean and a vision model is set up (POP-IMG-101).',
+    [
+      'Up to five clean candidate photos (256-pixel copies)',
+      'The picture slot in words (a tall side picture, or a square one)',
+      'Brand name, brand colours and the best seller’s name'
+    ],
+    'An order of the photos, best first, and one short reason.',
+    'Runs through the versioned agent runtime and the budget ledger with the server’s own client, capped at 6 seconds. Code accepts only numbers of photos it sent, each once; without a real vision model, or on any failure, the deterministic ranking stands (checked clean first, the slot’s shape, a clear subject, the crop, best sellers, a photo no other popup shows). Never sees an unchecked or known-bad photo.',
+    'features/popups/photo-rank.ts',
+    'features/popups/photo-now.ts',
+    'features/popups/photo-pick.ts',
+    'features/popups/actions.ts'
+  ),
   'photo-check': guide(
-    'Once for each new brand photo (catalog pictures and website photos) and once for every existing photo, by the photo-check route the scheduled jobs call after each sweep.',
+    'Once for each new brand photo (catalog pictures, every photo of each product’s own gallery, and website photos), by the photo-check route the scheduled jobs call after each sweep. PHOTO-TAG-002: photos checked before the design details existed get one more look with the time left over; their popup answers stay in use meanwhile.',
     ['One brand photo (the picture only)'],
-    'Text present and coverage, photo type, badges/arrows, watermark and a focal point, stored once per photo.',
-    'The picture is data. The cheapest vision tier (label) runs through the versioned agent runtime and budget ledger. Without a vision model, production checks nothing (photos wait unused); only tests and local runs on fake providers use the sample rule, whose answers production never uses and a real model checks again. Code decides which photos a popup may use: only checked photos with no text, lifestyle first, then product, else none.',
+    'Text present and coverage, photo type, badges/arrows, watermark and a focal point for popups; for emails also the finer kind, people, plain background, crop safety and one line on what it shows. The catalog label includes the camera view, visible packaging, legible package text, other products and any promotional callouts. Code adds dimensions and flags uniform images. The existing check stores both the popup results and the catalog label.',
+    'The picture is data. The model and thinking level are the AI page’s choice for the photo tagger (Design models; Gemini 3.5 Flash-Lite by default), through the versioned agent runtime and budget ledger. The email designer never crops a photo with words on it, or one that has not had its design look yet. Without a vision model, production checks nothing (photos wait unused); only tests and local runs on fake providers use the sample rule, whose answers production never uses and a real model checks again. Code decides which photos a popup may use: checked photos with no text first; POP-IMG-101: until one is checked, a product’s main catalog image or a website lifestyle photo is used as a safe fallback, shown whole and marked unchecked, never a photo known to have words. The popup’s top candidates are also checked on the spot when the owner chooses a style or opens its Ready screen (same leases and tries).',
     'features/popups/photo-check.ts',
     'features/popups/photo-check-worker.ts',
-    'features/popups/brand-values.ts'
+    'features/popups/photo-now.ts',
+    'features/popups/brand-values.ts',
+    'features/photo-tags/galleries.ts',
+    'features/photo-tags/store.ts'
   ),
   'site-reader': guide(
     'During brand setup and a website refresh.',
@@ -163,17 +520,54 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/email-replica/agent.ts',
     'features/email-replica/run.ts'
   ),
-  'photo-tagger': guide(
-    'Every 15 minutes, for brand photos not looked at yet: the catalog’s photos, every photo of each product’s own gallery and the website’s photos, so a new brand is tagged during onboarding.',
+  'reference-copy-rewrite': guide(
+    'When a workspace owner asks GROS to rewrite a selected line in an editable reference email draft.',
     [
-      'Up to six photos at once, sent as pictures (Shopify photos asked for at 1,000 px)',
-      'Each photo’s source and the catalog product it belongs to'
+      'The selected line and its role in the email',
+      'The owner’s rewrite instruction'
     ],
-    'Per photo: kind (packshot, lifestyle, model, detail, texture, group, infographic, banner, ugc, logo, other), words printed on the photo (none, small, large), people, plain background, crop safety and a one-sentence description. Code adds the width and height read from the file.',
-    'Runs on the workspace’s own AI allowance with the model and thinking level chosen for the photo tagger on the AI page (Design models; Gemini 3.5 Flash-Lite at low thinking by default). A photo is claimed with a lease, tried three times at most, and a used-up allowance puts it back without using a try. The tags feed the Brand page’s Photo check (what is missing) and the reference designer’s photo list; code, not the model, refuses to crop a photo with words on it.',
-    'features/photo-tags/agent.ts',
-    'features/photo-tags/run.ts',
-    'app/api/internal/photo-tags/route.ts'
+    'One plain-text line, proposed for the owner to review and save.',
+    'The current text and the instruction are passed for each request. The shared reference-email budget applies, and saving the suggestion runs the usual campaign copy checks.',
+    'features/email-replica/copy-prompt.ts',
+    'features/email-replica/campaign-actions.ts'
+  ),
+  'reference-draft-revision': guide(
+    'When a workspace owner asks GROS to revise the current editable design in Campaigns.',
+    [
+      'The revision request and recent messages',
+      'The saved subject, preview and editable email lines with their positions'
+    ],
+    'A reply, optional copy changes, or a prompt to use product or section controls.',
+    'The reference-email budget covers the suggestion. Applying it uses the same owner, revision and campaign-content checks as manual edits.',
+    'features/email-replica/copy-prompt.ts',
+    'features/email-replica/campaign-actions.ts'
+  ),
+  'reference-design-planner': guide(
+    'Designer v2 (DES-V2-001), the first step of every Use this design campaign build from a library reference with measured sections (unless REFERENCE_DESIGNER=v1).',
+    [
+      'The full reference screenshot and a contact sheet of up to 15 of the brand’s own photos labelled with their ids',
+      'Each reference section’s structural blueprint and measured box',
+      'Own-brand identity, catalog, every tagged photo, facts, fonts, tokens, owner examples, approved offers and the 19 tested blocks (no footer)'
+    ],
+    'Subject, preview, one shared look (heading and body size, button style, corners) and one plan entry per section: purpose, block or custom, the block type, what it says, what replaces something the brand lacks (swap), photo ids, product ids and background colour. Code fits the plan to the reference (one entry per section, in order), drops unknown photos and products and maps colours to the palette.',
+    'Uses the Reference design model and thinking level from the AI page (Design models) and the design’s own allowance ($3 by default). The contact sheet is drawn by the browser from the brand’s photos; if it cannot be drawn the planner chooses from the tags. A plan interrupted mid-call is never repeated.',
+    'features/email-replica/designer/agents.ts',
+    'features/email-replica/designer/run.ts',
+    'features/email-replica/designer/sheet.ts'
+  ),
+  'reference-section-builder': guide(
+    'Designer v2 (DES-V2-001), after the plan: once per section, up to four sections at the same time per worker step.',
+    [
+      'The section’s plan entry, the shared look and the sections above and below',
+      'Only this section’s part of the reference screenshot, its blueprint and measured box',
+      'The section’s chosen photos and products (with their cut-outs), brand identity, facts, offers, and the tested block’s content schema when the plan picked a block'
+    ],
+    'Either the tested block’s content as JSON (drawn by the block’s own code and adapted to the designer’s email rules) or the section’s HTML fragment, plus one honest limitation.',
+    'Uses the Reference design model from the AI page at no more than medium thinking (the plan did the hard thinking), on the design’s allowance. Each section gets its share of the email’s HTML. An unusable answer (empty, wrong shape, too long, or block content that does not fit the block) is rebuilt once with the reason; a second refusal stops the design and keeps the finished sections for the owner’s retry. An email that comes out too long sends its longest sections back once to be shorter. When every section is built, the email gets exactly the same code checks, one correction and phone inspection as before. A section call whose result is unknown is never repeated.',
+    'features/email-replica/designer/agents.ts',
+    'features/email-replica/designer/run.ts',
+    'features/email-replica/designer/block-section.ts',
+    'features/email-replica/campaign-worker.ts'
   ),
   'reference-design-inspector': guide(
     'After a reference design is rendered, once per attempt: the finished phone version (375 px) is looked at like a customer would.',
@@ -181,7 +575,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'The phone render cut into up to seven slices, with where each slice and section is on the page',
       'Each section’s purpose and the photos placed, with their tags'
     ],
-    'Pass, or up to eight problems (cut-off text, cropped photo, wrong photo, stretched photo, legibility, layout, brand), each with its section and a fix. Problems on the first attempt go to the one correction pass; problems left after it are shown with the design.',
+    'Pass, or up to eight problems (cut-off text, cropped photo, wrong photo, stretched photo, legibility, layout, brand, and, compared side by side with the reference screenshot, a section that lost its design), each with its section and a fix. Problems on the first attempt go to the one correction pass; problems left after it are shown with the design.',
     'Uses the design’s own AI allowance (the admin’s design allowance, $3 by default) and the model chosen for the design inspector on the AI page (Gemini 4 Hydrogen at medium thinking by default). Only the phone version is inspected, at the owner’s request. An inspection interrupted mid-call is never repeated. Geometry checks in code still run on desktop and phone.',
     'features/email-replica/inspector.ts',
     'features/email-replica/inspect-run.ts',
@@ -284,10 +678,10 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'Question and conversation history',
       'Authorized tool observations',
-      'Available attachments, campaign context and local time'
+      'Available attachments, active campaign choices and local time'
     ],
     'A reply, structured proposal or authorized tool requests.',
-    'The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
+    'Answer the current question, use verified context, and preserve choices during edits. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
     'features/gros/agent.ts',
     'features/gros/worker.ts'
   ),

@@ -13,7 +13,7 @@ test('UI-PLAN-b owner plans the next 15 days, picks an offer and creates an emai
   await menu.getByRole('link', { name: 'Campaigns', exact: true }).click()
   await expect(page).toHaveURL(/\/plan$/)
   await expect(
-    page.getByRole('heading', { name: 'Campaigns', level: 1 })
+    page.getByRole('region', { name: 'Month calendar' })
   ).toBeVisible()
   await expect(
     menu.getByRole('link', { name: 'Campaigns', exact: true })

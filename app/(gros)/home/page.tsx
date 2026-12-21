@@ -75,7 +75,11 @@ async function Overview({ savings }: { savings: ReactNode }) {
 async function Savings() {
   const context = await requireRequestContext('client')
   const view = await audiencesReadModel(context)
-  if (view.state === 'reading' || (view.state === 'ready' && !view.sample))
+  if (
+    view.state === 'reading' ||
+    (view.state === 'ready' && !view.sample) ||
+    (view.state === 'unavailable' && view.retry)
+  )
     readCustomerInsightsSoon(createServiceClient(), context.tenantId)
   return <KlaviyoSavings view={view} owner={context.tenantRole === 'owner'} />
 }

@@ -28,7 +28,9 @@ vi.mock('./data', () => ({
   approvedCodes: reads.codes,
   readBrandPopup: reads.popup,
   readPopupAnswers: reads.answers,
-  readVersion: reads.version
+  readVersion: reads.version,
+  readPopupTests: async () => new Map(),
+  readPopupAlerts: async () => []
 }))
 vi.mock('@/features/brand/onboarding/photo-library', () => ({
   readPhotoLibrary: reads.photos

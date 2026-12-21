@@ -28,6 +28,7 @@ export default async function InspirationPage({
     brand?: string | string[]
     shown?: string | string[]
     q?: string | string[]
+    follow?: string | string[]
   }>
 }) {
   const [context, params] = await Promise.all([
@@ -53,6 +54,7 @@ export default async function InspirationPage({
       previews={emails}
       offerReports={offerReports}
       timezone={context.timezone}
+      openBrandManager={params.follow === '1' && view.owner}
       uploads={uploadCopyOn(process.env)}
       library={libraryScratchOn(process.env)}
     />

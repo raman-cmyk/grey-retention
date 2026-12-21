@@ -485,16 +485,22 @@ test('INB-002 a sample inbox email keeps its images and its 600px screenshot sho
     .getByRole('list', { name: 'Brands you follow' })
     .getByRole('listitem')
     .filter({ hasText: 'northwind.example' })
+  // The sandbox capture supplies ten references in addition to the inbox email.
   const collection = northwind.getByRole('link', {
-    name: 'View 1 email from northwind.example',
+    name: 'View 11 emails from northwind.example',
     exact: true
   })
-  await expect(collection).toHaveText('1 email')
+  await expect(collection).toHaveText('11 emails')
   await expect(collection).toHaveAttribute(
     'href',
     '/inspiration?brand=northwind.example'
   )
   await expect(northwind).toContainText('Sample')
+  await collection.click()
+  await expect(page).toHaveURL(/\/inspiration\?brand=northwind\.example$/)
+  await expect(
+    page.getByAltText('Screenshot of Spring layers are here')
+  ).toBeVisible()
 
   // Another workspace cannot read it.
   const accounts = localAccounts()

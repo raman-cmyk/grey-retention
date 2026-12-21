@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   LayoutTemplate,
+  Mail,
   LogOut,
   MessageSquareCode,
   PanelTop,
@@ -80,6 +81,12 @@ export const adminNavGroups = [
         label: 'Competitor inbox',
         href: '/admin/inbox',
         icon: Inbox
+      },
+      {
+        key: 'email-library',
+        label: 'Email library',
+        href: '/admin/templates?view=email-library',
+        icon: Mail
       },
       {
         key: 'templates',

@@ -1,3 +1,9 @@
+import { smsTable } from './sms-drafts'
+import { deliveryDb } from './delivery-store'
+import { deliveryStatus } from './delivery-status'
+import { setupTable } from './setup-store'
+import { setupInputSchema, setupMessages } from './setup-contract'
+import { setupReference } from './setup-reference'
 import 'server-only'
 import { z } from 'zod'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
@@ -8,15 +14,33 @@ import { builtEmail } from '@/features/email/build/build'
 import { htmlToText } from '@/features/email/generation/html'
 import { originalPreviewHtml } from '@/features/competitors/inbox/original-preview-html'
 import { localDateTime } from '@/lib/local-time'
+import {
+  mostClickedSection,
+  numbers
+} from '@/features/klaviyo/results/read-model'
+import type { StoredClick, StoredResult } from '@/features/klaviyo/results/sync'
 import { workPreview } from './work-preview'
 import { readAnswer } from '@/features/gros/answer'
 import { readKlaviyoHistory } from '@/features/brand/onboarding/history/read'
 import { observerAllowed } from '@/features/competitors/inbox/observer-access'
+import { maxAgeDays } from '@/features/email/build/reference'
 import { originalPreviews } from '@/features/competitors/inbox/original-previews'
 import { campaignTable } from '@/features/email-replica/campaign-store'
 import { referenceCampaignSchema } from '@/features/email-replica/campaign-contract'
 import { previewFooterTags } from '@/features/email/blocks/klaviyo-tags'
 import { monthValue, type CampaignCard } from './contracts'
+import { removalDb } from './removal-store'
+import {
+  readMirrorCampaigns,
+  readMirrorSync
+} from '@/features/klaviyo-mirror/read'
+import { klaviyoOnlyCards } from '@/features/klaviyo-mirror/cards'
+
+/** KLV-MIRROR: when Klaviyo campaigns were last pulled (the toolbar pill). */
+export type KlaviyoSyncView = {
+  pulledAt: string | null
+  state: 'ready' | 'paused' | 'failed' | null
+}
 
 export async function campaignPageData(
   context: ClientRequestContext,
@@ -37,6 +61,7 @@ export async function campaignPageData(
       ...base,
       cards: [] as CampaignCard[],
       holidays: null,
+      klaviyoSync: null as KlaviyoSyncView | null,
       references: [],
       error: 'Sign in to read your saved campaigns.'
     }
@@ -50,7 +75,13 @@ export async function campaignPageData(
     brand,
     subscriptions,
     savedPlans,
-    history
+    history,
+    setups,
+    submittedSms,
+    hidden,
+    removals,
+    mirrorOpen,
+    mirrorSync
   ] = await Promise.all([
     db
       .from('email_builds')
@@ -68,7 +99,9 @@ export async function campaignPageData(
       .limit(50),
     db
       .from('campaigns')
-      .select('id,title,channel,planned_at,copy_revision,copy_state,synthetic')
+      .select(
+        'id,title,channel,planned_at,copy_revision,copy_state,delivery_state,synthetic'
+      )
       .eq('tenant_id', t)
       .eq('synthetic', false)
       .is('superseded_by_plan', null)
@@ -107,16 +140,52 @@ export async function campaignPageData(
       .like('body', '%"campaignUi"%')
       .order('created_at', { ascending: false })
       .limit(100),
-    readKlaviyoHistory(db, t).catch(() => null)
+    readKlaviyoHistory(db, t).catch(() => null),
+    setupTable(db)
+      .select('id,input,timezone')
+      .eq('tenant_id', t)
+      .eq('actor_id', context.userId)
+      .eq('state', 'submitted')
+      .order('updated_at', { ascending: false })
+      .limit(60),
+    smsTable(db)
+      .select('*')
+      .eq('tenant_id', t)
+      .eq('actor_id', context.userId)
+      .order('send_at')
+      .limit(300),
+    withReferences
+      ? db.from('competitor_hidden').select('capture_id').eq('tenant_id', t)
+      : null,
+    removalDb(db)
+      .from('campaign_list_removals')
+      .select('card_id,state,provider_campaign_id,error,cancelled_schedule')
+      .eq('tenant_id', t),
+    // KLV-MIRROR: Klaviyo's own drafts, sends in progress and cancelled
+    // ones (sent and scheduled come with the history).
+    readMirrorCampaigns(db, t, ['draft', 'sending', 'cancelled']),
+    readMirrorSync(db, t)
   ])
+  const syncedAt =
+    [history?.readAt, mirrorSync?.pulled_at]
+      .filter((v): v is string => !!v)
+      .sort()
+      .at(-1) ?? null
   const ids = (builds.data ?? []).map((b) => b.id)
   const cids = (campaigns.data ?? []).map((c) => c.id)
-  const captures = (subscriptions.data ?? []).map((s) => s.capture_id)
-  const [synced, content, holidays, refs] = await Promise.all([
+  const hiddenCaptures = new Set(
+    (hidden?.data ?? []).map((row) => row.capture_id)
+  )
+  const captures = (subscriptions.data ?? [])
+    .map((s) => s.capture_id)
+    .filter((id) => !hiddenCaptures.has(id))
+  const [synced, content, holidays, refs, deliveries] = await Promise.all([
     ids.length
       ? db
           .from('klaviyo_email_results')
-          .select('build_id,status,scheduled_for,sent_at')
+          .select(
+            'build_id,status,scheduled_for,sent_at,results,clicks,checked_at,sample'
+          )
           .eq('tenant_id', t)
           .in('build_id', ids)
       : null,
@@ -136,16 +205,29 @@ export async function campaignPageData(
       days: 62,
       industry: brand.data?.positioning ?? ''
     }),
-    captures.length && withReferences
+    captures.length && withReferences && !hidden?.error
       ? db
           .from('competitor_emails')
           .select('id,subject,safe_html,inbox_message_id,synthetic')
           .in('capture_id', captures)
           .is('removed_at', null)
           .eq('synthetic', false)
+          .gte(
+            'received_at',
+            new Date(Date.now() - maxAgeDays * 86400000).toISOString()
+          )
           .order('received_at', { ascending: false })
           .limit(9)
-      : null
+      : null,
+    deliveryDb(db)
+      .from('build_delivery_jobs')
+      .select('build_id,intent,state,send_at,progress')
+      .eq('tenant_id', t)
+      .eq('actor_id', context.userId)
+      .in(
+        'build_id',
+        ids.length ? ids : ['00000000-0000-0000-0000-000000000000']
+      )
   ])
   const cards: CampaignCard[] = []
   const plans = new Map((runs.data ?? []).map((r) => [r.id, r.plan]))
@@ -168,16 +250,18 @@ export async function campaignPageData(
         }
       | undefined
     const slot = plan?.slots?.[b.slot]
-    const state = synced?.data?.find((s) => s.build_id === b.id)
-    const actualAt =
-      state?.status === 'sent'
-        ? state.sent_at
-        : state?.status === 'scheduled'
-          ? state.scheduled_for
-          : null
-    const actualLocal = actualAt
-      ? localDateTime(actualAt, context.timezone)
+    const state = synced?.data?.find((s) => s.build_id === b.id && !s.sample)
+    const delivery = deliveryStatus(
+      state,
+      deliveries.data?.find((d) => d.build_id === b.id)
+    )
+    const actualLocal = delivery.at
+      ? localDateTime(delivery.at, context.timezone)
       : null
+    const totals =
+      state?.status === 'sent' && Array.isArray(state.results)
+        ? numbers(state.results as unknown as StoredResult[])
+        : null
     cards.push({
       id: b.id,
       title: email.success
@@ -188,15 +272,14 @@ export async function campaignPageData(
           ? 'email_text'
           : 'email_design',
       state:
-        state?.status === 'scheduled'
-          ? 'scheduled'
-          : state?.status === 'sent'
-            ? 'sent'
-            : b.state === 'failed'
-              ? 'failed'
-              : b.state === 'drafted'
-                ? 'ready'
-                : 'working',
+        delivery.at || delivery.state === 'sent'
+          ? delivery.state
+          : b.state === 'failed'
+            ? 'failed'
+            : b.state === 'drafted'
+              ? 'ready'
+              : 'working',
+      statusLabel: delivery.label,
       date: actualLocal?.slice(0, 10) ?? slot?.date ?? null,
       time: actualLocal?.slice(11, 16) ?? slot?.time ?? null,
       subject: email.success ? email.data.subject : null,
@@ -204,7 +287,37 @@ export async function campaignPageData(
       text: email.success
         ? (email.data.text ?? htmlToText(email.data.html))
         : null,
-      href: `/plan/email/${b.id}`
+      href: `/plan/email/${b.id}`,
+      removal: { kind: 'build' },
+      klaviyoCampaignId: b.klaviyo_campaign_id ?? undefined,
+      ...(email.success
+        ? {
+            previewText: email.data.preheader,
+            audienceLabel: history?.live
+              ? history.history.audiences.find(
+                  (a) => a.id === email.data.audienceId
+                )?.name
+              : undefined,
+            reuse: {
+              productIds: email.data.productIds.slice(0, 3),
+              audience: email.data.audienceId,
+              offerCode: email.data.code
+            }
+          }
+        : {}),
+      ...(totals
+        ? {
+            results: {
+              ...totals,
+              currency: history?.live ? history.history.currency : null,
+              readAt: state?.checked_at ?? null,
+              topSection: Array.isArray(state?.clicks)
+                ? mostClickedSection(state.clicks as unknown as StoredClick[])
+                    ?.block
+                : undefined
+            }
+          }
+        : {})
     })
   }
   for (const c of campaigns.data ?? []) {
@@ -217,13 +330,20 @@ export async function campaignPageData(
       title: c.title,
       channel: c.channel === 'email_text' ? 'email_text' : 'email_design',
       state:
-        c.copy_state === 'writing' ? 'working' : copy?.body ? 'ready' : 'draft',
+        c.delivery_state === 'sent' || c.delivery_state === 'scheduled'
+          ? c.delivery_state
+          : c.copy_state === 'writing'
+            ? 'working'
+            : copy?.body
+              ? 'ready'
+              : 'draft',
       date: local.slice(0, 10),
       time: local.slice(11, 16),
       subject: copy?.subject ?? null,
       html: null,
       text: copy?.body ?? null,
-      href: `/plan/draft/${c.id}`
+      href: `/plan/draft/${c.id}`,
+      removal: { kind: 'campaign' }
     })
   }
   const latestPlan = z
@@ -274,12 +394,17 @@ export async function campaignPageData(
     const parsed = referenceCampaignSchema.safeParse(raw)
     if (!parsed.success) continue
     const c = parsed.data
+    const setup = setupReference(c.checkpoint)
     const date = c.send_at
       ? localDateTime(c.send_at, c.timezone).slice(0, 10)
-      : c.edits?.date || null
+      : c.edits?.date || setup?.date || null
     cards.push({
       id: c.id,
-      title: c.edits?.subject || c.draft?.subject || 'Your reference design',
+      title:
+        c.edits?.subject ||
+        c.draft?.subject ||
+        setup?.title ||
+        'Your reference design',
       channel: 'email_design',
       state:
         c.state === 'scheduled'
@@ -289,18 +414,106 @@ export async function campaignPageData(
             : c.state === 'ready'
               ? 'draft'
               : 'working',
+      statusLabel:
+        c.state === 'pulling_back'
+          ? 'Pulling back'
+          : ['pushing', 'scheduling'].includes(c.state)
+            ? 'Checking schedule'
+            : c.state === 'unknown'
+              ? !c.draft &&
+                !['delivery', 'scheduleStarted', 'pullbackStarted'].some(
+                  (key) => key in (c.checkpoint ?? {})
+                )
+                ? 'Design stopped'
+                : 'Check provider status'
+              : undefined,
       date,
       time: c.send_at
         ? localDateTime(c.send_at, c.timezone).slice(11)
-        : (c.edits?.time ?? null),
+        : (c.edits?.time ?? setup?.time ?? null),
       subject: c.edits?.subject ?? c.draft?.subject ?? null,
       html: c.draft
         ? originalPreviewHtml(previewFooterTags(c.draft.html, null))
         : null,
       text: null,
       href: `/campaign-design/${c.id}`,
-      referenceCampaign: c.id
+      referenceCampaign: c.id,
+      removal: { kind: 'reference' },
+      referenceDesign: c.reference_id,
+      audienceLabel: setup?.audience.label,
+      previewText: c.edits?.preview ?? c.draft?.preview,
+      ...(setup
+        ? {
+            reuse: {
+              productIds: setup.products.map((p) => p.id),
+              audience: setup.audience.id,
+              offerCode: setup.offer?.code ?? null
+            }
+          }
+        : {}),
+      klaviyoCampaignId: z
+        .object({ campaignId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) })
+        .safeParse(c.checkpoint.delivery).data?.campaignId
     })
+  }
+  for (const sms of submittedSms.data ?? []) {
+    const local = localDateTime(sms.send_at, context.timezone)
+    cards.push({
+      id: sms.id,
+      title: sms.title,
+      channel: 'sms',
+      state:
+        sms.klaviyo_draft_attempt && !sms.klaviyo_campaign_id
+          ? 'working'
+          : 'draft',
+      statusLabel: sms.klaviyo_campaign_id
+        ? 'Klaviyo draft created'
+        : sms.klaviyo_draft_attempt
+          ? 'Checking Klaviyo draft'
+          : 'Planned SMS',
+      date: local.slice(0, 10),
+      time: local.slice(11, 16),
+      subject: null,
+      html: null,
+      text: sms.body || 'Add SMS copy in the saved setup.',
+      href: '/plan',
+      setupId: sms.setup_id
+    })
+  }
+  for (const row of setups.data ?? []) {
+    const parsed = setupInputSchema.safeParse(row.input)
+    if (!parsed.success) continue
+    try {
+      for (const message of setupMessages(
+        parsed.data,
+        row.timezone,
+        -Infinity
+      )) {
+        if (
+          message.skipped ||
+          message.channel !== 'sms' ||
+          submittedSms.data?.some(
+            (s) => s.setup_id === row.id && s.position === message.index
+          )
+        )
+          continue
+        cards.push({
+          id: `setup-${row.id}-${message.index}`,
+          title: message.title,
+          channel: 'sms',
+          state: 'draft',
+          date: message.date,
+          time: message.time,
+          subject: null,
+          html: null,
+          text: message.reason,
+          href: '/plan',
+          setupId: row.id
+        })
+      }
+    } catch {
+      /* Older unsupported setups cannot produce campaign rows. */
+    }
   }
   const plannedChats = new Set<string>()
   for (const message of savedPlans.data ?? []) {
@@ -334,11 +547,86 @@ export async function campaignPageData(
     }
   }
   if (history?.live) {
-    const builtCampaigns = new Set(
-      (builds.data ?? []).map((b) => b.klaviyo_campaign_id).filter(Boolean)
+    const mapped = new Map(
+      cards.flatMap((c) =>
+        c.klaviyoCampaignId ? [[c.klaviyoCampaignId, c] as const] : []
+      )
     )
+    const sentIds = new Set<string>()
+    for (const email of history.history.sent ?? []) {
+      if (email.campaignId && sentIds.has(email.campaignId)) continue
+      if (email.campaignId) sentIds.add(email.campaignId)
+      const local = localDateTime(
+        email.sentAt,
+        email.strategy === 'local' ? 'UTC' : context.timezone
+      )
+      const existing = email.campaignId
+        ? mapped.get(email.campaignId)
+        : undefined
+      const results = {
+        currency: history.history.currency,
+        revenue: email.revenue,
+        orders: email.orders,
+        openRate: email.openRate,
+        clickRate: email.clickRate,
+        recipients: email.recipients,
+        readAt: syncedAt
+      }
+      if (existing) {
+        existing.state = 'sent'
+        existing.statusLabel = undefined
+        existing.date = local.slice(0, 10)
+        existing.time = local.slice(11, 16)
+        existing.results ??= results
+        // Sent campaigns use the read-only campaign preview, never the editable reference modal.
+        existing.referenceCampaign = undefined
+        existing.removal = undefined
+        continue
+      }
+      if (local.slice(0, 7) !== month) continue
+      cards.push({
+        id: `klaviyo-sent-${email.id}`,
+        title: email.name ?? email.subject ?? 'Klaviyo campaign',
+        channel: 'email_design',
+        state: 'sent',
+        date: local.slice(0, 10),
+        time: local.slice(11, 16),
+        subject: email.subject,
+        html: null,
+        text: email.preview,
+        href: email.campaignId
+          ? `/results/campaigns/${encodeURIComponent(email.campaignId)}`
+          : '/results',
+        klaviyoCampaignId: email.campaignId ?? undefined,
+        results
+      })
+    }
     for (const email of history.history.scheduled) {
-      if (email.campaignId && builtCampaigns.has(email.campaignId)) continue
+      if (email.campaignId && sentIds.has(email.campaignId)) continue
+      const existing = email.campaignId
+        ? mapped.get(email.campaignId)
+        : undefined
+      if (existing) {
+        const job = deliveries.data?.find(
+          (entry) => entry.build_id === existing.id
+        )
+        if (
+          existing.state === 'sent' ||
+          job?.intent === 'pullback' ||
+          existing.statusLabel === 'Pulling back'
+        )
+          continue
+        if (existing.state !== 'scheduled') {
+          existing.state = 'scheduled'
+          existing.removal = { kind: 'provider', message: email.id }
+        } else if (
+          existing.removal?.kind === 'build' &&
+          job?.state !== 'scheduled'
+        ) {
+          existing.removal = { kind: 'provider', message: email.id }
+        }
+        continue
+      }
       const local = localDateTime(email.sendAt, context.timezone)
       cards.push({
         id: `klaviyo-${email.id}`,
@@ -350,12 +638,26 @@ export async function campaignPageData(
         subject: email.subject,
         html: null,
         text: null,
+        klaviyoCampaignId: email.campaignId ?? undefined,
+        removal: email.campaignId
+          ? { kind: 'provider', message: email.id }
+          : undefined,
         href: email.campaignId
           ? `https://www.klaviyo.com/campaign/${encodeURIComponent(email.campaignId)}/wizard`
           : 'https://www.klaviyo.com/campaigns'
       })
     }
   }
+  cards.push(
+    ...klaviyoOnlyCards(mirrorOpen, {
+      month,
+      timezone: context.timezone,
+      today,
+      known: new Set(
+        cards.flatMap((c) => (c.klaviyoCampaignId ? [c.klaviyoCampaignId] : []))
+      )
+    })
+  )
   let referencesUnavailable = false
   const allowedReferences = await observerAllowed(refs?.data ?? []).catch(
     () => {
@@ -379,12 +681,42 @@ export async function campaignPageData(
       synced,
       content,
       refs,
-      savedPlans
+      savedPlans,
+      setups,
+      submittedSms,
+      hidden,
+      deliveries,
+      removals
     ].some((r) => r?.error)
   return {
     ...base,
-    cards,
+    cards: cards.filter((card) => {
+      if (card.state === 'sent') return true
+      const removal = removals.data?.find(
+        (row) =>
+          row.card_id === card.id ||
+          (row.provider_campaign_id &&
+            row.provider_campaign_id === card.klaviyoCampaignId)
+      )
+      if (
+        removal?.state === 'removed' &&
+        (card.state !== 'scheduled' || removal.cancelled_schedule)
+      )
+        return false
+      if (removal?.state === 'pending') {
+        card.removalPending = true
+        card.statusLabel = 'Pulling back to delete'
+      }
+      if (removal?.state === 'blocked')
+        card.statusLabel = removal.error ?? 'Check delivery before deleting'
+      if (card.state !== 'scheduled') card.removal ??= { kind: 'local' }
+      return true
+    }),
     holidays,
+    klaviyoSync: {
+      pulledAt: mirrorSync?.pulled_at ?? null,
+      state: mirrorSync?.state ?? null
+    } as KlaviyoSyncView | null,
     references: allowedReferences.map((r) => ({
       id: r.id,
       subject: r.subject,

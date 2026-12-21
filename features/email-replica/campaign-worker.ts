@@ -1,4 +1,12 @@
+import {
+  setupReference,
+  setupReferenceBrief
+} from '@/features/campaign-workspace/setup-reference'
 import 'server-only'
+import { figmaBackendEnabled } from '@/features/figma-design/runtime'
+import { readCloneRuntime } from '@/features/figma-design/clone-stage-store'
+import { requestNativeDesign } from '@/features/figma-design/prepare'
+import { resolveLocalTime } from '@/lib/local-time'
 import {
   SupabaseMemoryStore,
   SupabaseRunLog
@@ -26,7 +34,9 @@ import {
 import { replicaCheckpointSchema } from './contracts'
 import { readReplicaSource, type ReplicaSource } from './source'
 import { runCampaignReplica } from './run'
-import { captureDesign, type CaptureDesign } from './capture'
+import { runV9Campaign } from './v9/campaign'
+import { clientDesignCutover } from '@/features/client-design/config'
+import { captureCrops, captureDesign, type CaptureDesign } from './capture'
 import { schedulePreflight } from './campaign-checks'
 import { replicaAgent, replicaRepairAgent } from './agent'
 import {
@@ -38,15 +48,54 @@ import { renderedFidelityIssues } from './rendered-fidelity'
 import { readDesignChoices } from '@/features/ai/design-models'
 import { stepProviderEnv } from '@/features/ai/step-env'
 import { inspectPhone, type PhoneInspection } from './inspect-run'
+import {
+  designerApplies,
+  runDesignerStep,
+  type DesignerShots,
+  type DesignerStep
+} from './designer/run'
+
+/** Claude sees an overview and readable slices of the same source, in one call. */
+async function addClaudeReferenceDetails(source: ReplicaSource) {
+  const image = source.images[0]
+  const layout = source.layout
+  if (!image || !layout || layout.height <= 1600) return
+  const height = Math.max(1200, Math.ceil(layout.height / 5))
+  const boxes = Array.from(
+    { length: Math.ceil(layout.height / height) },
+    (_, i) => {
+      const y = i * height
+      return { y, height: Math.min(height, layout.height - y) }
+    }
+  )
+  const crops = await captureCrops(
+    Buffer.from(image.base64, 'base64'),
+    layout.width,
+    boxes
+  )
+  for (const [i, bytes] of crops.entries()) {
+    source.images.push({
+      mediaType: 'image/jpeg',
+      base64: Buffer.from(bytes).toString('base64')
+    })
+    source.visualMap.push(
+      `Visual ${i + 2}: detail from y=${boxes[i]!.y} of visual 1. Read the crops in order; they are parts of the same email.`
+    )
+  }
+}
 
 export async function runReferenceCampaign(
   db: CampaignDb,
   id: string | null,
   deps: {
+    nativeDesign?: typeof requestNativeDesign
     capture?: CaptureDesign
     replicate?: typeof runCampaignReplica
     preflight?: typeof schedulePreflight
     inspect?: typeof inspectPhone
+    /** DES-V2-001: one Designer v2 step, and its browser pictures. */
+    design?: typeof runDesignerStep
+    shots?: DesignerShots
   } = {}
 ) {
   const claim = await campaignRpc(db)('claim_reference_campaign', {
@@ -57,15 +106,191 @@ export async function runReferenceCampaign(
   const cp = { ...row.checkpoint }
   const save = (patch: Record<string, unknown>, release = false) =>
     saveCampaignProgress(db, row, { ...patch, checkpoint: cp }, release)
+  const setup = setupReference(cp)
   const request = {
     source: 'library' as const,
     id: row.reference_id,
-    title: 'Your campaign',
+    title: setup?.title ?? 'Your campaign',
     brief:
+      setupReferenceBrief(cp) ??
       'Rebuild the full selected reference composition for our brand using real products and brand DNA. Choose a suitable catalog product and truthful non-discount angle unless an approved offer is suitable.',
-    plannedDate: row.edits?.date || null
+    plannedDate: row.edits?.date || setup?.date || null,
+    ...(setup
+      ? {
+          selection: {
+            productIds: setup.products.map((p) => p.id),
+            offerCode: setup.offer?.code ?? null
+          }
+        }
+      : {})
   }
   try {
+    if (row.state === 'pulling_back') {
+      const delivery = cp.delivery as PushProgress | undefined
+      if (!delivery?.campaignId || !delivery.messageId)
+        throw new Error('The saved Klaviyo campaign identity is unavailable.')
+      const client = await liveSource(db).client(row.tenant_id)
+      if (!client)
+        throw new Error('Reconnect Klaviyo before checking the pullback.')
+      const remote = await readDraft(client, delivery.messageId)
+      if (!remote || remote.campaignId !== delivery.campaignId)
+        throw new Error(
+          'The campaign identity changed in Klaviyo. Review it there.'
+        )
+      if (remote.status === 'draft') {
+        const done = await campaignRpc(db)('finish_reference_pullback', {
+          campaign: row.id,
+          lease: row.lease_token!,
+          remote_campaign: delivery.campaignId,
+          remote_message: delivery.messageId
+        })
+        if (done.error)
+          throw new Error(
+            'The campaign changed before pullback was saved. Reopen it to check the current state.'
+          )
+        return
+      }
+      if (remote.status !== 'scheduled')
+        throw new Error(
+          'This campaign is sending, sent, cancelled or changed. It cannot be reopened for editing.'
+        )
+      if (cp.pullbackStarted) {
+        const checks = Number(cp.pullbackChecks ?? 0) + 1
+        cp.pullbackChecks = checks
+        await save(
+          checks >= 6
+            ? {
+                state: 'unknown',
+                progress: 'Pullback needs a status check',
+                error:
+                  'Klaviyo has not confirmed that the campaign is a draft. No second request was sent.'
+              }
+            : {
+                progress:
+                  'Waiting for Klaviyo to return this campaign to draft',
+                available_at: new Date(Date.now() + 5000).toISOString()
+              },
+          true
+        )
+        return
+      }
+      if (!draftCreationEnabled() || !client.revertCampaign)
+        throw new Error(
+          'Klaviyo campaign changes are disabled. The scheduled campaign has not been changed.'
+        )
+      cp.pullbackStarted = true
+      await save({ progress: 'Requesting pullback in Klaviyo' })
+      await client.revertCampaign(delivery.campaignId)
+      await save(
+        {
+          progress: 'Checking the campaign is a draft in Klaviyo',
+          available_at: new Date(Date.now() + 5000).toISOString()
+        },
+        true
+      )
+      return
+    }
+    const designing = [
+      'capturing',
+      'generating',
+      'repairing',
+      'rendering'
+    ].includes(row.state)
+    const savedReplica = replicaCheckpointSchema.safeParse(cp.replica)
+    if (
+      designing &&
+      !(row.state === 'rendering' && row.draft) &&
+      clientDesignCutover()
+    ) {
+      if (cp.referenceEngine === 'client_claude') {
+        await save({ available_at: 'infinity' }, true)
+        return
+      }
+      await save(
+        {
+          state: savedReplica.data?.inFlight ? 'unknown' : 'failed',
+          progress: 'Designs now build in your Claude account',
+          error: 'Open the reference again to create a Claude design job.'
+        },
+        true
+      )
+      return
+    }
+    const settings =
+      !cp.figmaJob &&
+      (row.state === 'capturing' ||
+        (designing && cp.referenceEngine === 'v9_html'))
+        ? await readCloneRuntime(db, row.tenant_id)
+        : null
+    const v9Setting = settings?.referenceOutput === 'v9_html'
+    const since = settings?.referenceV9?.enabledSince
+    const v9ForNewCampaign =
+      v9Setting &&
+      (!since ||
+        (!!row.created_at && Date.parse(row.created_at) >= Date.parse(since)))
+    if (designing && (cp.referenceEngine === 'v9_html' || v9ForNewCampaign)) {
+      await runV9Campaign(db, row, cp, settings?.referenceV9)
+      return
+    }
+    // The previous HTML engine remains pinned for in-progress campaigns.
+    const claudeHtml =
+      savedReplica.data?.engine === 'claude_html' ||
+      settings?.referenceOutput === 'claude_html' ||
+      (v9Setting && !v9ForNewCampaign)
+    const native =
+      designing &&
+      !claudeHtml &&
+      !savedReplica.success &&
+      !(row.state === 'rendering' && row.draft)
+        ? (deps.nativeDesign ??
+          ((await figmaBackendEnabled(db, row.tenant_id))
+            ? requestNativeDesign
+            : null))
+        : null
+    if (native) {
+      const status = await native(
+        db,
+        {
+          tenantId: row.tenant_id,
+          actorId: row.actor_id,
+          kind: 'reference_campaign',
+          id: row.id,
+          revision: row.revision
+        },
+        {
+          referenceId: row.reference_id,
+          subject: row.edits?.subject || undefined,
+          preview: row.edits?.preview,
+          ...(setup
+            ? {
+                campaignSetup: {
+                  brief: setup.brief,
+                  goal: setup.goal,
+                  productIds: setup.products.map((product) => product.id),
+                  offerCode: setup.offer?.code ?? null
+                },
+                sendAt: resolveLocalTime(
+                  `${row.edits?.date || setup.date}T${row.edits?.time || setup.time}`,
+                  row.timezone,
+                  row.edits?.occurrence ?? setup.occurrence
+                )
+              }
+            : {})
+        }
+      )
+      if (status.kind === 'blocked') throw new Error(status.message)
+      if (status.kind === 'waiting') {
+        cp.figmaJob = status.job
+        await save(
+          {
+            progress: status.message,
+            available_at: new Date(Date.now() + 60000).toISOString()
+          },
+          true
+        )
+      }
+      return
+    }
     if (row.state === 'capturing') {
       const source = await readReplicaSource(db, row.tenant_id, row.id, request)
       const image = source.images[0]!
@@ -80,11 +305,12 @@ export async function runReferenceCampaign(
         db,
         row,
         'source.json',
-        Buffer.from(JSON.stringify(source)),
+        Buffer.from(JSON.stringify({ ...source, claudeHtml: !!claudeHtml })),
         'application/json'
       )
       cp.replica = replicaCheckpointSchema.parse({
         request,
+        ...(claudeHtml ? { engine: 'claude_html' } : {}),
         digest: source.digest
       })
       await save(
@@ -102,7 +328,12 @@ export async function runReferenceCampaign(
         throw new Error(
           'This reference is no longer available. Choose another design.'
         )
-      const progress = replicaCheckpointSchema.parse(cp.replica)
+      let progress = replicaCheckpointSchema.parse(cp.replica)
+      if (claudeHtml && progress.claudeStarted && !progress.inFlight) {
+        throw new Error(
+          'Claude already attempted this HTML draft. Start a new design to run Claude again.'
+        )
+      }
       if (progress.inFlight) {
         await save(
           {
@@ -121,15 +352,19 @@ export async function runReferenceCampaign(
       const purpose = (correction ? replicaRepairAgent : replicaAgent).purpose
       // PHOTO-TAG-001: the admin's model and thinking level for this step
       // (AI page, Design models); else the deployment setting or default.
-      const choice = (await readDesignChoices(db))[
-        correction ? 'reference_repair' : 'reference_design'
-      ]
-      const env = replicaProviderEnv(
-        purpose,
-        correction,
-        process.env,
-        choice.source === 'admin' ? choice : undefined
-      )
+      const choice = claudeHtml
+        ? null
+        : (await readDesignChoices(db))[
+            correction ? 'reference_repair' : 'reference_design'
+          ]
+      const env = claudeHtml
+        ? { ...process.env, AI_V2_PROVIDER: 'anthropic' }
+        : replicaProviderEnv(
+            purpose,
+            correction,
+            process.env,
+            choice?.source === 'admin' ? choice : undefined
+          )
       const setup = aiSetup(purpose, env)
       if (!setup.ready || setup.provider === 'fake')
         throw new Error(
@@ -143,41 +378,123 @@ export async function runReferenceCampaign(
           'The captured reference could not be reopened. Start this design again.'
         )
       const reference = JSON.parse(await cached.data.text()) as ReplicaSource
+      // DES-V2-001: plan first, then build section by section.
+      const designer = !claudeHtml && designerApplies(progress, reference)
+      if (claudeHtml) {
+        await addClaudeReferenceDetails(reference)
+        progress = { ...progress, claudeStarted: true }
+      }
       cp.replica = { ...progress, inFlight: true }
       cp.modelProvider = setup.provider
       cp.modelName = setup.model
       await save({
-        progress:
-          row.state === 'repairing'
+        progress: claudeHtml
+          ? 'Claude is writing the complete HTML email'
+          : row.state === 'repairing'
             ? 'Refining the layout after brand and email checks'
-            : 'Designing your email from the full reference'
+            : !designer
+              ? 'Designing your email from the full reference'
+              : progress.designer
+                ? `Building sections (${progress.designer.built.length} of ${progress.designer.plan.sections.length} done)`
+                : 'Planning your email section by section'
       })
       const ledger = new SupabaseBudgetLedger(db)
-      const result = await (deps.replicate ?? runCampaignReplica)(
-        db,
-        {
-          tenant: row.tenant_id,
-          chat: row.id,
-          turn: `${row.id}:${row.revision}`,
-          progress,
-          reference
-        },
-        {
-          ai: (call) =>
-            runAi(replicaProviderCall(call, textCorrection, setup.provider), {
-              ledger,
-              env,
-              // Full email generation/repair can exceed chat's timeout.
-              // Every selected provider retains its metered reservation.
-              timeoutMs: 240000
-            }),
-          memory: new SupabaseMemoryStore(db),
-          log: new SupabaseRunLog(db),
-          reasoning: choice.reasoning
+      const runInput = {
+        tenant: row.tenant_id,
+        chat: row.id,
+        turn: `${row.id}:${row.revision}`,
+        progress,
+        reference
+      }
+      const runCtx = {
+        ai: (call: Parameters<typeof runAi>[0]) =>
+          runAi(replicaProviderCall(call, textCorrection, setup.provider), {
+            ledger,
+            env,
+            // Full email generation/repair can exceed chat's timeout.
+            // Every selected provider retains its metered reservation.
+            timeoutMs: 240000
+          }),
+        memory: new SupabaseMemoryStore(db),
+        log: new SupabaseRunLog(db),
+        reasoning: choice?.reasoning ?? ('low' as const)
+      }
+      let result: Awaited<ReturnType<typeof runCampaignReplica>>
+      if (designer) {
+        const step: DesignerStep = await (deps.design ?? runDesignerStep)(
+          db,
+          runInput,
+          {
+            ...runCtx,
+            shots: deps.shots ?? {
+              sheet: async (html) => (await captureDesign(html, 600)).bytes,
+              crops: captureCrops
+            }
+          }
+        )
+        if (step.kind === 'continue') {
+          // Real progress (the plan, or more built sections) starts the
+          // 16-claim count again; a wait or a shortening does not.
+          const built = (v: typeof progress) =>
+            v.designer ? v.designer.built.length : -1
+          const progressMade = built(step.progress) > built(progress)
+          cp.replica = step.progress
+          if (step.retryAfterSeconds !== undefined) {
+            const retries = Number(cp.providerRetries ?? 0)
+            if (retries >= 2) {
+              await save(
+                {
+                  state: 'failed',
+                  progress: 'The design model is still busy',
+                  error:
+                    'The design model is busy right now. Your reference is saved; try again shortly.'
+                },
+                true
+              )
+              return
+            }
+            cp.providerRetries = retries + 1
+          }
+          await save(
+            {
+              progress: step.message,
+              ...(progressMade ? { progressMade: true } : {}),
+              ...(step.retryAfterSeconds !== undefined
+                ? {
+                    available_at: new Date(
+                      Date.now() + Math.max(step.retryAfterSeconds, 10) * 1000
+                    ).toISOString()
+                  }
+                : {})
+            },
+            true
+          )
+          return
         }
-      )
+        // A stop keeps the sections already built (and paid for); the
+        // owner's retry continues from them.
+        if (step.kind === 'blocked' && step.progress) {
+          progress = step.progress
+          if (step.uncertain) cp.replica = { ...step.progress, inFlight: true }
+        }
+        result =
+          step.kind === 'ready'
+            ? {
+                kind: 'ready',
+                draft: step.design,
+                limitations: step.limitations,
+                progress: step.progress
+              }
+            : step
+      } else
+        result = await (deps.replicate ?? runCampaignReplica)(
+          db,
+          runInput,
+          runCtx
+        )
       if (result.kind === 'blocked') {
         if (
+          !claudeHtml &&
           result.billing === 'none' &&
           result.settled === true &&
           !result.uncertain &&
@@ -228,6 +545,11 @@ export async function runReferenceCampaign(
       }
       if (result.kind === 'repair') {
         cp.replica = result.progress
+        if (claudeHtml)
+          throw new Error(
+            'Claude’s HTML needs changes before it can be used. ' +
+              result.progress.issues.slice(0, 3).join(' ')
+          )
         await save(
           {
             state: 'repairing',
@@ -268,7 +590,10 @@ export async function runReferenceCampaign(
         throw new Error(
           'The captured reference could not be read for layout checks. Retry the render.'
         )
-      const source = JSON.parse(await cached.data.text()) as ReplicaSource
+      const source = JSON.parse(await cached.data.text()) as ReplicaSource & {
+        claudeHtml?: boolean
+      }
+      const reviewHtml = claudeHtml || source.claudeHtml === true
       if (
         progress.success &&
         progress.data.digest &&
@@ -284,14 +609,22 @@ export async function runReferenceCampaign(
       const prior = cp.inspection as
         { attempt?: number; inFlight?: boolean } | undefined
       let visual: PhoneInspection
-      const inspectorChoice = (await readDesignChoices(db)).design_inspector
-      const inspectorEnv = stepProviderEnv(
-        'review',
-        inspectorChoice,
-        process.env
-      )
-      const inspectorSetup = aiSetup('review', inspectorEnv)
-      if (prior?.inFlight && prior.attempt === attempt)
+      const inspectorChoice = reviewHtml
+        ? null
+        : (await readDesignChoices(db)).design_inspector
+      const inspectorEnv = inspectorChoice
+        ? stepProviderEnv('review', inspectorChoice, process.env)
+        : null
+      const inspectorSetup = inspectorEnv
+        ? aiSetup('review', inspectorEnv)
+        : null
+      if (reviewHtml)
+        visual = {
+          state: 'unscored',
+          reason: 'Claude HTML uses browser checks and owner review.',
+          issues: []
+        }
+      else if (prior?.inFlight && prior.attempt === attempt)
         visual = {
           state: 'unscored',
           reason:
@@ -306,7 +639,12 @@ export async function runReferenceCampaign(
           reason: 'The phone version overflows the screen.',
           issues: []
         }
-      else if (!inspectorSetup.ready || inspectorSetup.provider === 'fake')
+      else if (
+        !inspectorChoice ||
+        !inspectorEnv ||
+        !inspectorSetup?.ready ||
+        inspectorSetup.provider === 'fake'
+      )
         visual = {
           state: 'unscored',
           reason: 'The design inspector model is not connected.',
@@ -327,7 +665,9 @@ export async function runReferenceCampaign(
             attempt,
             html: row.draft.html,
             brand: 'this store',
-            candidate: progress.success ? progress.data.candidate : null
+            candidate: progress.success ? progress.data.candidate : null,
+            // DES-V2-001: compare side by side with the reference.
+            reference: source.images[0] ?? null
           },
           phone,
           {
@@ -341,7 +681,7 @@ export async function runReferenceCampaign(
         cp.inspection = { attempt, inFlight: false, state: visual.state }
       }
       const visualQuality = {
-        method: 'phone-inspector-v1',
+        method: 'phone-inspector-v2',
         state: visual.state,
         issues: visual.issues,
         ...(visual.state === 'unscored' ? { reason: visual.reason } : {})
@@ -388,7 +728,12 @@ export async function runReferenceCampaign(
           phoneWidth: phone.width,
           visual: visualQuality
         }
-        if (issues.length) {
+        if (issues.length && reviewHtml) {
+          cp.limitations = [
+            ...((cp.limitations as string[] | undefined) ?? []),
+            ...geometry.slice(0, 3)
+          ]
+        } else if (issues.length) {
           if (
             progress.success &&
             progress.data.candidate &&

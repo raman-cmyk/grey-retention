@@ -19,12 +19,20 @@ export type RenderedLayout = {
   sections?: RenderedSection[]
   overflow?: boolean
   hiddenSections?: number[]
+  leadArtwork?: boolean
 }
 
 /** Self-contained: Playwright serializes this function into its safe renderer. */
 export async function measureRenderedLayout(
-  canvasWidth: number
+  input:
+    | number
+    | {
+        canvasWidth: number
+        inspectArtwork: boolean
+        tolerateBrokenImages?: boolean
+      }
 ): Promise<RenderedLayout> {
+  const canvasWidth = typeof input === 'number' ? input : input.canvasWidth
   await Promise.all(
     Array.from(document.images, (image) =>
       image.decode().catch(() => undefined)
@@ -32,6 +40,7 @@ export async function measureRenderedLayout(
   )
   await document.fonts.ready
   if (
+    !(typeof input === 'object' && input.tolerateBrokenImages) &&
     Array.from(document.images).some(
       (image) => !image.complete || image.naturalWidth === 0
     )
@@ -206,8 +215,27 @@ export async function measureRenderedLayout(
     })
   }
   const width = Math.max(canvasWidth, document.documentElement.scrollWidth)
+  const leadArtwork =
+    typeof input === 'object' && input.inspectArtwork
+      ? Array.from(
+          document.querySelectorAll('img, table, td, div, section, header')
+        ).some((element) => {
+          if (hiddenByCss(element)) return false
+          const bounds = box(element)
+          return (
+            bounds.y < 500 &&
+            bounds.width >= canvasWidth * 0.58 &&
+            bounds.height >= 96 &&
+            (element.tagName === 'IMG' ||
+              /(?:url|gradient)\(/i.test(
+                getComputedStyle(element).backgroundImage
+              ))
+          )
+        })
+      : undefined
   return {
     width,
+    ...(leadArtwork !== undefined ? { leadArtwork } : {}),
     height: Math.max(
       1,
       document.documentElement.scrollHeight,

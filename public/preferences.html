@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email settings — GROS</title>
+<meta name="claude:search" content="Email settings page for people who get emails from GROS, an email autopilot for Klaviyo stores built by Grey Retention. It has three switches: early access news, product updates and tips for better emails, plus a button to unsubscribe from everything. Saving is not connected on this preview, so nothing is changed.">
+<meta name="description" content="Choose which emails you get from GROS, or unsubscribe from everything.">
+<meta property="og:title" content="Email settings — GROS">
+<meta property="og:description" content="Choose which emails you get from GROS, or unsubscribe from everything.">
+<meta property="og:image" content="/og.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F2F3F0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%2314401F'/%3E%3Cpath d='M28.5 14.2A10.5 10.5 0 1 0 30.5 20' stroke='%23B9F26C' stroke-width='4.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/fonts/urbanist.css">
+<link rel="stylesheet" href="/site.css">
+<script src="/loader.js"></script>
+</head>
+<body>
+<div class="page">
+
+  <!-- LOGO ONLY -->
+  <header class="solo">
+    <a class="brand" href="/">
+      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#14401F"/><path d="M28.5 14.2A10.5 10.5 0 1 0 30.5 20" stroke="#B9F26C" stroke-width="4.2" stroke-linecap="round"/></svg>
+      <span>GROS</span>
+    </a>
+  </header>
+
+  <main>
+    <section class="st">
+      <div class="st-card">
+
+        <!-- STATE 1: the switches -->
+        <div class="form-card" id="prefs">
+          <h1 class="st-h" id="prefs-h" tabindex="-1" style="outline:none">Your <span class="hl"><span class="mk" aria-hidden="true"></span><span>email settings</span></span></h1>
+          <p class="muted" style="margin-top:12px">Pick what GROS sends you</p>
+
+          <form class="form" id="prefs-form" data-endpoint="" method="post" novalidate style="margin-top:28px">
+            <div class="sw-list" role="group" aria-label="Emails from GROS">
+              <label class="sw-row" for="p-early">
+                <span><strong>Early access news</strong><small>Your invite and where things stand</small></span>
+                <input class="sw" type="checkbox" role="switch" id="p-early" name="early_access" checked>
+              </label>
+              <label class="sw-row" for="p-product">
+                <span><strong>Product updates</strong><small>What's new in GROS</small></span>
+                <input class="sw" type="checkbox" role="switch" id="p-product" name="product_updates" checked>
+              </label>
+              <label class="sw-row" for="p-tips">
+                <span><strong>Tips for better emails</strong><small>What the Grey team learns running Klaviyo</small></span>
+                <input class="sw" type="checkbox" role="switch" id="p-tips" name="tips" checked>
+              </label>
+            </div>
+            <button type="submit" class="btn btn-forest btn-lg btn-block">Save settings</button>
+            <div class="notice" id="save-note" role="status" tabindex="-1" hidden style="text-align:left">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#14401F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 7.5h.01"/></svg>
+              <div><strong>Saving isn't connected on this preview yet</strong>Nothing was changed.</div>
+            </div>
+            <div style="padding-top:20px;border-top:1px solid #E3E6DE">
+              <button type="button" class="btn btn-mist btn-lg btn-block" id="unsub">Unsubscribe from everything</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- STATE 2: unsubscribed. Scout waves goodbye -->
+        <div class="form-card" id="gone" hidden>
+          <div class="st-scene wv slow" aria-hidden="true" style="background:#E6F1FF">
+            <span class="flt" style="--r:-12deg;position:absolute;left:10%;top:16%;display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:999px;background:#FFFFFF"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#14401F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4Zm0 1 8 6 8-6"/></svg></span>
+            <span class="flt" style="--r:10deg;animation-delay:-2.4s;position:absolute;right:12%;top:22%;width:16px;height:16px;border-radius:999px;background:#B9F26C"></span>
+            <span class="flt" style="--r:0deg;animation-delay:-3.6s;position:absolute;left:22%;bottom:18%;width:12px;height:12px;border-radius:999px;background:#FFFFFF"></span>
+            <div class="st-stage" style="height:204px">
+              <svg class="bob" viewBox="0 0 120 120" fill="none" style="width:150px;max-width:none">
+                <ellipse cx="60" cy="110" rx="30" ry="4" fill="#0F1410" opacity=".08"/>
+                <path d="M47 94v11h-6M73 94v11h6" stroke="#0F1410" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M23 68l-9 9" stroke="#0F1410" stroke-width="4" stroke-linecap="round"/>
+                <path class="arm" style="transform-origin:0% 100%" d="M97 68l11-12" stroke="#0F1410" stroke-width="4" stroke-linecap="round"/>
+                <rect x="22" y="34" width="76" height="60" rx="14" fill="#FFFFFF" stroke="#0F1410" stroke-width="3"/>
+                <path d="M25 40c0-3 3-5 6-5h58c3 0 6 2 6 5L64 65a6 6 0 0 1-8 0Z" fill="#B9F26C" stroke="#0F1410" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M42 71.5l9-3M78 71.5l-9-3" stroke="#0F1410" stroke-width="2.5" stroke-linecap="round"/>
+                <g class="lid"><circle cx="48" cy="78" r="4.5" fill="#0F1410"/><circle cx="72" cy="78" r="4.5" fill="#0F1410"/><circle cx="49.6" cy="76.4" r="1.4" fill="#FFFFFF"/><circle cx="73.6" cy="76.4" r="1.4" fill="#FFFFFF"/></g>
+                <ellipse cx="38" cy="85" rx="4" ry="2.5" fill="#FFD3B6"/>
+                <path class="tear" d="M82 80.5c2.2 3 3.4 4.6 3.4 6.4a3.4 3.4 0 0 1-6.8 0c0-1.8 1.2-3.4 3.4-6.4Z" fill="#CFE6FF" stroke="#0F1410" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M55 88q5-4.5 10 0" stroke="#0F1410" stroke-width="2.5" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </div>
+
+          <h1 class="st-h" id="gone-h" tabindex="-1" style="margin-top:28px;outline:none">You're <span class="hl"><span class="mk still" aria-hidden="true"></span><span>unsubscribed</span></span></h1>
+          <p class="muted" style="margin-top:12px">No more news, updates or tips from GROS. Scout will miss you</p>
+          <div class="notice" role="status" style="margin-top:20px;text-align:left">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#14401F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 7.5h.01"/></svg>
+            <div><strong>Unsubscribing isn't connected on this preview yet</strong>Nothing was changed.</div>
+          </div>
+          <div class="st-again">
+            <span>Changed your mind?</span>
+            <button type="button" class="btn btn-forest" id="resub">Turn emails back on</button>
+          </div>
+        </div>
+
+        <p style="margin-top:20px"><a class="back" href="/"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back to GROS</a></p>
+
+      </div>
+    </section>
+  </main>
+
+  <footer class="solo-foot">© 2026 Grey Ecom Marketing LLC · GROS by Grey Retention</footer>
+
+</div>
+<script>
+{
+  // Email settings: there is no backend yet. Every action shows an honest notice. Nothing is saved or changed.
+  // To connect: fill data-endpoint on the form, load the person's real settings into the switches
+  // (identify them from a signed token in the link, never from a plain email in the URL), then replace the marked lines.
+  const form = document.getElementById('prefs-form');
+  const prefs = document.getElementById('prefs'), gone = document.getElementById('gone');
+  const saveNote = document.getElementById('save-note');
+  const switches = Array.from(form.querySelectorAll('.sw'));
+  let before = switches.map((s) => s.checked);
+
+  const view = (unsubscribed) => {
+    prefs.hidden = unsubscribed;
+    gone.hidden = !unsubscribed;
+    document.getElementById(unsubscribed ? 'gone-h' : 'prefs-h').focus();
+  };
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    // All three switched off is the same as unsubscribing
+    if (!switches.some((s) => s.checked)) { before = [true, true, true]; view(true); return; }
+    // CONNECT HERE: post new FormData(form) to form.dataset.endpoint, then show a real "Saved" result.
+    saveNote.hidden = false;
+    saveNote.focus();
+  });
+  switches.forEach((s) => s.addEventListener('change', () => { saveNote.hidden = true; }));
+
+  document.getElementById('unsub').addEventListener('click', () => {
+    before = switches.map((s) => s.checked);
+    if (!before.some(Boolean)) before = [true, true, true];
+    switches.forEach((s) => { s.checked = false; });
+    saveNote.hidden = true;
+    // CONNECT HERE: post an unsubscribe-from-everything request to form.dataset.endpoint, then show this state only if it worked.
+    view(true);
+  });
+
+  document.getElementById('resub').addEventListener('click', () => {
+    switches.forEach((s, i) => { s.checked = before[i]; });
+    // CONNECT HERE: post the restored settings to form.dataset.endpoint.
+    view(false);
+  });
+}
+</script>
+</body>
+</html>

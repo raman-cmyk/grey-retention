@@ -16,9 +16,44 @@ export const teamNames = {
   'popup-display-optimizer': 'The popup display optimizer',
   'popup-editor': 'The popup editor',
   'photo-check': 'The photo check',
+  'popup-challenger': 'The popup test writer',
+  'popup-photo-ranker': 'The popup photo chooser',
   'reference-email-replicator': 'The reference email builder',
+  'reference-v9-map': 'The reference mapper',
+  'reference-v9-section': 'The section mapper',
+  'reference-v9-proof': 'The section map reviewer',
+  'reference-v9-photos': 'The photo matcher',
+  'reference-v9-art': 'The asset art director',
+  'reference-v9-image-check': 'The image reviewer',
+  'reference-v9-build': 'The reference email builder',
+  'reference-v9-review': 'The reference email reviewer',
+  'figma-exact-reference-clone': 'Rebuilding the reference in Figma',
+  'figma-clone-measured-batch-analyst': 'Reading a measured reference section',
+  'figma-clone-source-object-segmenter': 'Separating the reference products',
+  'figma-clone-reference-analyst': 'Reading the reference design',
+  'figma-clone-measured-figma-designer':
+    'GROS could not finish this native Figma section. Its saved progress remains available.',
+  'figma-clone-measured-slot-mapper':
+    'Choosing brand content for the measured design',
+  'figma-clone-measured-copy-fitter':
+    'Fitting brand copy to the measured design',
+  'figma-clone-measured-reference-analyst':
+    'Reading the measured reference design',
+  'figma-clone-slot-mapper': 'Matching your brand to the design',
+  'figma-clone-copy-fitter': 'Fitting your email copy',
+  'figma-clone-scene-planner': 'Planning the product artwork',
+  'figma-clone-art-critic': 'Checking the product artwork',
+  'figma-clone-section-builder': 'Building the email section',
+  'figma-clone-visual-reviewer': 'Comparing the finished section',
+  'figma-clone-whole-reviewer': 'Checking the complete email',
+  'figma-clone-baseline-section-reviewer':
+    'Reviewing the reference test section',
+  'figma-clone-baseline-whole-reviewer':
+    'Reviewing the complete reference test',
+  'figma-clone-repair-planner': 'Planning the design corrections',
   'reference-design-inspector': 'The design inspector',
-  'photo-tagger': 'The photo tagger',
+  'reference-design-planner': 'The design planner',
+  'reference-section-builder': 'The section builder',
   // Planning the next 15 days.
   'brand-pulse': 'The store check',
   'competitor-mapper': 'The competitor check',
@@ -59,6 +94,7 @@ export const teamNames = {
   'klaviyo-historian': 'Reading your Klaviyo history',
   'section-tagger': 'Reading inspiration emails',
   'email-classifier': 'Reading inspiration emails',
+  'admin-email-catalog-classifier': 'Labelling an uploaded email',
   'email-inspector': 'The email check',
   'variant-maker': 'Making block variations'
 } as const satisfies Record<string, string>

@@ -40,7 +40,7 @@ const genericWords = new Set(
   )
 )
 
-function intendedProducts(text: string, catalog: LinkCatalog) {
+export function intendedProducts(text: string, catalog: LinkCatalog) {
   const label = ` ${phrase(text)} `
   const products = catalog.products.filter((p) => p.featurable)
   const exact = products.filter((p) => {
@@ -80,8 +80,29 @@ function intendedProducts(text: string, catalog: LinkCatalog) {
  * again after owner edits, so changing a URL cannot bypass product matching.
  * No network calls or model inference are required.
  */
-export function replicaLinkIssues(html: string, catalog: LinkCatalog) {
+export function replicaLinkIssues(
+  html: string,
+  catalog: LinkCatalog,
+  approvedHtml?: string
+) {
   const document = parse(html)
+  const approvedLinks = new Map<string, Set<string>>()
+  if (approvedHtml) {
+    const pending = [...parse(approvedHtml).childNodes]
+    while (pending.length) {
+      const node = pending.pop()!
+      if (!('tagName' in node)) continue
+      if (node.tagName === 'a') {
+        const url = attr(node, 'href')
+        if (url) {
+          const labels = approvedLinks.get(url) ?? new Set<string>()
+          labels.add(textOf(node))
+          approvedLinks.set(url, labels)
+        }
+      }
+      pending.push(...node.childNodes)
+    }
+  }
   const issues = new Set<string>()
   const allowed = new Set([
     catalog.brand.site,
@@ -109,15 +130,17 @@ export function replicaLinkIssues(html: string, catalog: LinkCatalog) {
         parentLink = node
         const destination = attr(node, 'href')
         const label = textOf(node)
+        const approvedLabels = approvedLinks.get(destination)
         if (!destination)
           issues.add(
             'Every email button and navigation link needs a real supplied destination; remove unavailable links instead of drawing dead buttons.'
           )
-        else if (!allowed.has(destination))
+        else if (!approvedLabels && !allowed.has(destination))
           issues.add(
             'Every link must use an exact supplied brand or featurable product URL; do not invent collection or social destinations.'
           )
         if (
+          !approvedLabels?.has(label) &&
           /^(?:ig|fb|tt|yt|instagram|facebook|tik\s?tok|you\s?tube|pinterest|twitter|x)$/i.test(
             label
           )
@@ -125,12 +148,16 @@ export function replicaLinkIssues(html: string, catalog: LinkCatalog) {
           issues.add(
             'Remove social links when their real saved destinations are unavailable; a social icon must not lead to the store homepage.'
           )
-        const intended = intendedProducts(label, catalog)
+        const intended = approvedLabels?.has(label)
+          ? []
+          : intendedProducts(label, catalog)
         if (
           destination &&
           intended.length &&
           new Set(intended.map((p) => p.url)).size === 1 &&
-          destination !== intended[0]!.url
+          destination !== intended[0]!.url &&
+          (!approvedLabels ||
+            destination.split('?')[0] !== intended[0]!.url.split('?')[0])
         )
           issues.add(
             `Link the ${intended[0]!.title} button to its matching catalog product page, not the homepage or another product.`

@@ -22,7 +22,7 @@ export type AiUsageReport = {
   version: 1
   agent: string
   promptVersion?: string
-  provider: 'gemini' | 'openai'
+  provider: 'gemini' | 'openai' | 'anthropic'
   /** The configured model whose rates were used. */
   model: string
   /** Provider-returned alias, when supplied. */
@@ -34,6 +34,7 @@ export type AiUsageReport = {
   inputTokens?: number
   outputTokens?: number
   cachedInputTokens?: number
+  cacheWriteInputTokens?: number
   outcome: 'ok' | 'failed'
   priceVersion?: string
 }

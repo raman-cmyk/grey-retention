@@ -1,0 +1,210 @@
+import { localTimeCandidates } from '@/lib/local-time'
+import 'server-only'
+import { listCatalog } from '@/features/brand/onboarding/catalog/read'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
+import { klaviyoReader } from '@/features/klaviyo/connections/klaviyo-reader'
+import { readAudiences } from '@/lib/providers/klaviyo/history'
+import { readKlaviyoHistory } from '@/features/brand/onboarding/history/read'
+import {
+  campaignAudiences,
+  safeEngagedName
+} from '@/features/email-replica/campaign-checks'
+import { readReferenceOriginal } from './reference-layout'
+import {
+  setupMessages,
+  type SetupInput,
+  type SetupPreview
+} from './setup-contract'
+import type { SetupDb } from './setup-store'
+
+/** Recover missing cached segments with a bounded read; never create or invent a segment. */
+export async function setupAudiences(
+  db: SetupDb,
+  tenant: string,
+  service?: () => SetupDb | null
+) {
+  const cached = await campaignAudiences(db, tenant)
+  if (cached.some((a) => /(?:^|[^0-9])90(?![0-9])/.test(a.label))) return cached
+  try {
+    // The member client cannot decrypt provider credentials. The caller
+    // supplies worker access only after authenticating the workspace owner.
+    const worker = service?.()
+    if (!worker) return cached
+    const client = await klaviyoReader(worker, tenant)
+    if (!client) return cached
+    const deadline = Date.now() + 8000
+    const [fresh, saved] = await Promise.all([
+      readAudiences(client, 'segment', () => Date.now() < deadline),
+      readKlaviyoHistory(db, tenant)
+    ])
+    if (!fresh.complete || fresh.skipped) return cached
+    const excluded = new Set(
+      saved?.history.audiences.filter((a) => a.excludedOnly).map((a) => a.id) ??
+        []
+    )
+    return fresh.records
+      .filter((a) => a.active && !excluded.has(a.id) && safeEngagedName(a.name))
+      .map((a) => ({ id: a.id, label: a.name }))
+  } catch {
+    return cached
+  }
+}
+export async function setupOptions(
+  db: SetupDb,
+  tenant: string,
+  service?: () => SetupDb | null
+) {
+  const [store, offers, audiences, catalog] = await Promise.all([
+    ownStoreSource(db).read(tenant),
+    new SupabaseOfferSource(db).managed(tenant),
+    setupAudiences(db, tenant, service),
+    listCatalog(db, tenant, { synthetic: false, featurableOnly: true }).catch(
+      () => []
+    )
+  ]).catch(() => {
+    throw new Error(
+      'Your brand sources could not be read. Refresh and try again.'
+    )
+  })
+  if (store.sample)
+    throw new Error(
+      'Connect your real brand and Klaviyo catalog before creating campaigns.'
+    )
+  const sales = new Map(
+    catalog.map((product) => [product.id, product.unitsSold90d])
+  )
+  return {
+    timezone: store.timezone,
+    products: store.products
+      .filter((p) => p.featurable)
+      .map((p) => {
+        const unitsSold90d = sales.get(p.id)
+        return {
+          id: p.id,
+          title: p.title,
+          ...(unitsSold90d ? { unitsSold90d } : {})
+        }
+      }),
+    offers: (offers?.codes ?? [])
+      .filter(
+        (c) =>
+          !c.ended &&
+          offers?.maxDiscountPercent != null &&
+          c.percent <= offers.maxDiscountPercent
+      )
+      .map((c) => ({
+        id: c.id,
+        code: c.code,
+        percent: c.percent,
+        expiresAt: c.expiresAt
+      })),
+    audiences
+  }
+}
+/** Reads current sources again for both preview and submission. Nothing here calls AI or writes to Klaviyo. */
+export async function prepareSetup(
+  db: SetupDb,
+  tenant: string,
+  timezone: string,
+  input: SetupInput,
+  now = Date.now(),
+  service?: () => SetupDb | null
+): Promise<SetupPreview> {
+  if (input.brief.length < 2) throw new Error('Add a brief before reviewing.')
+  if (input.mode === 'steal' && !input.reference)
+    throw new Error('Choose a reference design before reviewing.')
+  const options = await setupOptions(db, tenant, service)
+  if (options.timezone !== timezone)
+    throw new Error(
+      'Your brand timezone changed. Reopen the setup and review its dates.'
+    )
+  const messages = setupMessages(input, timezone, now)
+  if (!messages.some((m) => !m.skipped))
+    throw new Error('Keep at least one message.')
+  const hasEmail = messages.some((m) => !m.skipped && m.channel !== 'sms')
+  if (hasEmail && (!input.productIds.length || !input.audience))
+    throw new Error(
+      'Choose at least one product and an audience for your email.'
+    )
+  if (
+    messages.some(
+      (m) =>
+        !m.skipped &&
+        m.channel !== 'sms' &&
+        !m.reference &&
+        localTimeCandidates(`${m.date}T${m.time}`, timezone).length > 1
+    )
+  )
+    throw new Error(
+      'Choose an unambiguous send time for this email. Its draft builder cannot retain a repeated clock hour.'
+    )
+  const products = input.productIds.map((id) => {
+    const product = options.products.find((p) => p.id === id)
+    if (!product)
+      throw new Error(
+        'A selected product is no longer available to feature. Choose another product.'
+      )
+    return product
+  })
+  const audience = hasEmail
+    ? options.audiences.find((a) => a.id === input.audience)
+    : { id: '', label: 'Choose a verified SMS segment before Klaviyo export' }
+  if (!audience)
+    throw new Error(
+      'Choose a verified engaged audience. Other segments need eligibility and exposure checks before delivery.'
+    )
+  const offer =
+    input.offerCode === null
+      ? null
+      : options.offers.find((o) => o.code === input.offerCode)
+  if (offer === undefined)
+    throw new Error(
+      'This offer is no longer approved or exceeds your discount limit.'
+    )
+  for (const message of messages.filter((m) => !m.skipped)) {
+    if (
+      offer?.expiresAt &&
+      Date.parse(offer.expiresAt) <= Date.parse(message.instant)
+    )
+      throw new Error(
+        `The selected offer expires before ${message.title}. Choose a different offer or date.`
+      )
+  }
+  const references = [
+    ...new Set(
+      messages
+        .filter((m) => !m.skipped)
+        .map((m) => m.reference)
+        .filter((r): r is string => !!r)
+    )
+  ]
+  const reads = await Promise.all(
+    references.map((id) => readReferenceOriginal(db, tenant, id))
+  ).catch(() => {
+    throw new Error(
+      'Reference designs could not be read. Refresh and try again.'
+    )
+  })
+  if (reads.some((r) => !r))
+    throw new Error(
+      'A selected reference is no longer available. Pick another design from Competitors.'
+    )
+  return {
+    timezone,
+    messages,
+    products,
+    audience,
+    offer: offer
+      ? { id: offer.id, code: offer.code, percent: offer.percent }
+      : null,
+    warnings: [
+      ...(messages.some((m) => !m.skipped && m.channel === 'sms')
+        ? [
+            'Save SMS copy and an opted-in segment, then review and schedule in Klaviyo.'
+          ]
+        : []),
+      'Emails are created as drafts. Scheduling requires the finished content, current audience and calendar checks.'
+    ]
+  }
+}

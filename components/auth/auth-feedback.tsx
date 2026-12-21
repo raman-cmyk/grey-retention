@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { Highlight } from '@/components/site/site-chrome'
 import type { AuthActionState } from '@/features/auth/domain/types'
 
 /**
@@ -22,9 +23,26 @@ export function AuthFeedback({ state }: { state: AuthActionState }) {
   )
 }
 
-/** The one title of a focused screen (BRAND.md: one to four words). */
-export function AuthTitle({ text }: { text: string }) {
-  return <h1 className="type-title">{text}</h1>
+/**
+ * The one title of a focused screen (BRAND.md: one to four words). On the
+ * website-look screens (SITE-002) its last word can sit on a lime mark,
+ * as on the website; the title reads the same either way.
+ */
+export function AuthTitle({
+  text,
+  highlightLast = false
+}: {
+  text: string
+  highlightLast?: boolean
+}) {
+  const cut = text.lastIndexOf(' ')
+  if (!highlightLast || cut < 0) return <h1 className="type-title">{text}</h1>
+  return (
+    <h1 className="type-title">
+      {text.slice(0, cut + 1)}
+      <Highlight>{text.slice(cut + 1)}</Highlight>
+    </h1>
+  )
 }
 
 /**

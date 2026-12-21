@@ -51,6 +51,8 @@ export type Touchpoint = {
   level: 1 | 2 | 3
   title: string
   goal: string
+  /** A native follow-up requires the original campaign and its actual recipients. */
+  needsNonOpeners?: boolean
 }
 export type Playbook = {
   id: string
@@ -72,8 +74,16 @@ const t = (
   channel: CampaignFormat,
   level: 1 | 2 | 3,
   title: string,
-  goal: string
-): Touchpoint => ({ day, channel, level, title, goal })
+  goal: string,
+  needsNonOpeners = false
+): Touchpoint => ({
+  day,
+  channel,
+  level,
+  title,
+  goal,
+  ...(needsNonOpeners ? { needsNonOpeners } : {})
+})
 
 export const playbooks: Playbook[] = [
   // Launches
@@ -122,7 +132,8 @@ export const playbooks: Playbook[] = [
         T,
         3,
         'Resend to non-openers',
-        'Plain resend of the reveal to people who did not open it.'
+        'Plain resend of the reveal to people who did not open it.',
+        true
       ),
       t(1, D, 3, 'First reviews', 'Early reactions from the first buyers.'),
       t(
@@ -518,7 +529,14 @@ export const playbooks: Playbook[] = [
       ),
       t(0, S, 2, 'We’re live', 'Short text when the sale opens.'),
       t(1, D, 2, 'Best sellers', 'Most popular items in the sale.'),
-      t(1, T, 3, 'Still on', 'Plain reminder for people who have not opened.'),
+      t(
+        1,
+        T,
+        3,
+        'Still on',
+        'Plain reminder for people who have not opened.',
+        true
+      ),
       t(2, D, 3, 'Final day', 'Last day of the sale.'),
       t(2, S, 1, 'Final reminder', 'Hours left. One short text.')
     ]
@@ -540,7 +558,8 @@ export const playbooks: Playbook[] = [
         T,
         2,
         'Resend to non-openers',
-        'Plain resend for people who did not open.'
+        'Plain resend for people who did not open.',
+        true
       ),
       t(1, S, 2, 'Hours left', 'Short reminder on the last day.'),
       t(1, D, 3, 'Ending tonight', 'Final email before it closes.')
@@ -749,7 +768,8 @@ export const playbooks: Playbook[] = [
         T,
         3,
         'Still going',
-        'Plain reminder for people who have not opened.'
+        'Plain reminder for people who have not opened.',
+        true
       ),
       t(2, D, 2, 'Weekend picks', 'Best sellers in the sale.'),
       t(3, D, 1, 'Cyber Monday', 'Cyber Monday offer or extension.'),

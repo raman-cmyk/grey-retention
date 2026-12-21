@@ -10,7 +10,16 @@ import { adminAlsoMember } from '@/features/auth/application/admin-member'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { blockKinds } from '@/features/email/design-engine/blocks'
 
-export const metadata: Metadata = { title: 'Templates' }
+type AdminTemplateSearch = Record<string, string | string[] | undefined>
+
+export async function generateMetadata({
+  searchParams
+}: {
+  searchParams: Promise<AdminTemplateSearch>
+}): Promise<Metadata> {
+  const { view } = await searchParams
+  return { title: view === 'email-library' ? 'Email library' : 'Templates' }
+}
 
 /**
  * The email block library (ADM-TEMPLATES, owner pick 12): see every shared
@@ -19,26 +28,24 @@ export const metadata: Metadata = { title: 'Templates' }
 export default async function AdminTemplatesPage({
   searchParams
 }: {
-  searchParams: Promise<{
-    kind?: string
-    state?: string
-    page?: string
-    category?: string
-    q?: string
-  }>
+  searchParams: Promise<AdminTemplateSearch>
 }) {
   await requireRequestContext('admin')
   const q = await searchParams
+  if (q.view === 'email-library') {
+    const { EmailLibraryPage } =
+      await import('@/features/admin-email-catalog/page')
+    return <EmailLibraryPage raw={q} />
+  }
   const kind = z.enum(blockKinds).safeParse(q.kind)
   const state = z.enum(blockStates).safeParse(q.state)
   const page = z.coerce.number().int().min(1).max(1000).safeParse(q.page)
+  const category = z.string().max(150).safeParse(q.category)
   const filter = {
     kind: kind.success ? kind.data : null,
     state: state.success ? state.data : ('in_use' as const),
     page: page.success ? page.data : 1,
-    category: z.string().max(150).safeParse(q.category).success
-      ? (q.category ?? null)
-      : null,
+    category: category.data ?? null,
     search: typeof q.q === 'string' ? q.q.slice(0, 100).trim() : ''
   }
   const [library, member] = await Promise.all([

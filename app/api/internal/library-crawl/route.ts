@@ -16,7 +16,15 @@ export async function GET(request: Request) {
   const db = createServiceClient()
   if (!db)
     return NextResponse.json({ error: 'Worker unavailable' }, { status: 503 })
+  const emailLibrary =
+    new URL(request.url).searchParams.get('feature') === 'email-library'
   after(async () => {
+    if (emailLibrary) {
+      const { drainCatalog } =
+        await import('@/features/admin-email-catalog/http')
+      await drainCatalog(db).catch(() => undefined)
+      return
+    }
     const result = await runLibraryCrawl(db)
     if (result.processed > 0 && !result.error) await continueLibraryCrawl(db)
   })

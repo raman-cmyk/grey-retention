@@ -15,6 +15,8 @@ vi.mock('./data', () => ({
   listBrandPopups: mocks.popups,
   readBrandInputs: mocks.inputs,
   readVersion: mocks.version,
+  readPopupTests: async () => new Map(),
+  readPopupAlerts: async () => [],
   approvedCodes: vi.fn(),
   readBrandPopup: vi.fn(),
   readPopupAnswers: vi.fn()

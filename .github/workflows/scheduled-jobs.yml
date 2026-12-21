@@ -35,8 +35,9 @@ jobs:
     runs-on: ubuntu-latest
     # Two tries, 2 minutes apart, for each call (CI-005): the sweep (90 s),
     # the photo checks (130 s) and the campaign jobs (290 s) take up to about
-    # 23 minutes when every call is tried twice.
-    timeout-minutes: 30
+    # 23 minutes before the separate delivery lane; allow up to 35 minutes
+    # when every lane needs both tries.
+    timeout-minutes: 35
     steps:
       - name: Run queued jobs
         env:
@@ -83,6 +84,11 @@ jobs:
             echo "::warning::$failed workspace visit(s) stopped on an error; their jobs stay queued. See the Vercel function logs."
           fi
 
+          # Campaign delivery has its own bounded lane so model generation
+          # cannot starve checked schedules, pullbacks or mode reconciliation.
+          call '/api/internal/campaign-delivery' delivery.json 170 || exit 1
+          jq -c '.' delivery.json
+
           # POP-FIX-105: one-time brand photo checks (no words, badges or
           # watermarks in popup photos), up to 100 s each run. A failure here
           # is a warning: the photos stay queued for the next run.
@@ -90,6 +96,15 @@ jobs:
             jq -c '.photos' photos.json || true
           else
             echo "::warning::The photo checks did not run; their photos stay queued."
+          fi
+
+          # POP-AUTO-103: self-optimizing popups. Decides running tests and
+          # starts the next ones (up to 40 s). A failure here is a warning:
+          # every test step is checked again on the next run.
+          if call '/api/internal/popup-optimizer' popups.json 70; then
+            jq -c '.popups' popups.json || true
+          else
+            echo "::warning::The popup optimizer did not run; it tries again next run."
           fi
 
           # Resume only explicitly started campaign jobs after the existing sweep.
@@ -106,3 +121,13 @@ jobs:
           test -n "$secret" || exit 1
           echo "::add-mask::$secret"
           printf 'Authorization: Bearer %s\n' "$secret" | curl -H @- --proto '=https' --fail --silent --show-error --max-time 30 "$APP_URL/api/internal/library-crawl"
+      - name: Resume queued email library imports
+        if: always() && !cancelled()
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: https://grey-retention-app.vercel.app
+        run: |
+          secret=$(printf '%s' "$CRON_SECRET" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          test -n "$secret" || exit 1
+          echo "::add-mask::$secret"
+          printf 'Authorization: Bearer %s\n' "$secret" | curl -H @- --proto '=https' --fail --silent --show-error --max-time 30 "$APP_URL/api/internal/library-crawl?feature=email-library"

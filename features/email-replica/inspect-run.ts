@@ -8,6 +8,7 @@ import { readPhotoTags } from '@/features/photo-tags/store'
 import { designPhotos } from '@/features/photo-tags/tags'
 import { referenceDesignBudgetGroup } from './budget'
 import type { DesignCapture } from './capture'
+import type { AiImage } from '@/lib/providers/contracts'
 import type { ReplicaOutput } from './contracts'
 import {
   designInspectorAgent,
@@ -35,6 +36,8 @@ export async function inspectPhone(
     html: string
     brand: string
     candidate: ReplicaOutput | null
+    /** DES-V2-001: the reference picture, for the side-by-side compare. */
+    reference?: AiImage | null
   },
   phone: DesignCapture,
   ctx: {
@@ -81,7 +84,8 @@ export async function inspectPhone(
         crop: p.crop,
         about: p.about
       })),
-      brand: design.brand
+      brand: design.brand,
+      reference: design.reference ?? null
     }
     const result = await runAgent(designInspectorAgent, input, {
       tenantId: design.tenantId,

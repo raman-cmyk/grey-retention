@@ -67,6 +67,11 @@ const view = () =>
     counts: 'No visits recorded yet',
     canEdit: true
   }) as unknown as PopupEditorView
+/** Display and Optimize live under the Advanced tab (POP-AUTO-101). */
+function openAdvanced(part: 'Display' | 'Optimize') {
+  fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }))
+  fireEvent.click(screen.getByRole('button', { name: part }))
+}
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -114,7 +119,7 @@ describe('popup studio', () => {
   it('offers no teaser in automatic and manual modes, hides its settings and saves the choice', async () => {
     mocks.save.mockResolvedValue({ revision: 2, message: 'Saved' })
     render(<PopupEditor view={view()} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     const teaser = screen.getByRole('combobox', { name: 'Teaser' })
     fireEvent.change(teaser, { target: { value: 'none' } })
     expect(
@@ -151,7 +156,7 @@ describe('popup studio', () => {
       teaserClose: true
     }
     render(<PopupEditor view={data} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     const teaser = screen.getByRole('combobox', { name: 'Teaser' })
     fireEvent.change(teaser, { target: { value: 'none' } })
     fireEvent.change(teaser, { target: { value: 'before_and_after' } })
@@ -252,22 +257,55 @@ describe('popup studio', () => {
       expect(screen.getByText(/The edit could not finish/)).toBeVisible()
     )
   })
-  it('discloses native design differences and blocks sample-list publication', () => {
+  it('saves and goes to the Ready to go live screen instead of publishing here', async () => {
+    mocks.save.mockResolvedValue({ revision: 2, message: 'Saved' })
     render(<PopupEditor view={view()} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }))
-    expect(screen.getByRole('dialog')).toBeVisible()
-    expect(screen.getByText(/Native Klaviyo fields/)).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Publish now' })).toBeDisabled()
+    expect(
+      screen.queryByRole('button', { name: 'Review & publish' })
+    ).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Popup name'), {
+      target: { value: 'Renamed popup' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Ready to go live' }))
+    await waitFor(() =>
+      expect(mocks.push).toHaveBeenCalledWith(
+        '/popups/00000000-0000-4000-8000-000000000010/ready'
+      )
+    )
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Renamed popup', expected: 1 })
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it('keeps Display and Optimize under Advanced, out of the main path', () => {
+    render(<PopupEditor view={view()} />)
+    const tabs = screen.getAllByRole('tab', { name: /Make changes|Advanced/ })
+    expect(tabs.map((t) => t.textContent)).toEqual(['Make changes', 'Advanced'])
+    expect(
+      screen.queryByRole('button', { name: 'Display' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }))
+    expect(screen.getByRole('button', { name: 'Display' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Optimize' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Make changes' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }))
+    expect(screen.getByRole('button', { name: 'Optimize' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
   })
   it('allows staff to preview but disables AI and direct edits', () => {
     render(<PopupEditor view={{ ...view(), canEdit: false }} />)
     expect(screen.getByLabelText('Describe a popup change')).toBeDisabled()
     expect(
-      screen.queryByRole('button', { name: 'Review & publish' })
+      screen.queryByRole('button', { name: 'Ready to go live' })
     ).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
     expect(screen.getByLabelText('Question 1')).toBeDisabled()
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     expect(screen.getByRole('combobox', { name: 'Teaser' })).toBeDisabled()
   })
 })
@@ -290,7 +328,7 @@ describe('popup chat tools and optimization', () => {
     expect(
       screen.getByTitle('Welcome popup preview').getAttribute('srcdoc')
     ).toContain('https://meadow.example/b.jpg')
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     expect(screen.getByRole('radio', { name: 'Automatic' })).toBeChecked()
     expect(
       screen.queryByRole('spinbutton', { name: 'Shows after (seconds)' })
@@ -322,7 +360,7 @@ describe('popup chat tools and optimization', () => {
       message: 'Try this shorter headline.'
     })
     render(<PopupEditor view={data} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Optimize' }))
+    openAdvanced('Optimize')
     expect(screen.getByRole('checkbox', { name: 'Buttons' })).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Create alternative' }))
     expect(
@@ -349,7 +387,7 @@ describe('popup chat tools and optimization', () => {
       }
     })
     render(<PopupEditor view={data} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Optimize' }))
+    openAdvanced('Optimize')
     fireEvent.click(screen.getByRole('button', { name: 'Create alternative' }))
     await screen.findByRole('button', { name: 'Use this version' })
     fireEvent.click(screen.getByRole('tab', { name: 'Make changes' }))
@@ -357,7 +395,7 @@ describe('popup chat tools and optimization', () => {
     fireEvent.change(screen.getByLabelText('Headline', { exact: true }), {
       target: { value: 'My own headline' }
     })
-    fireEvent.click(screen.getByRole('tab', { name: 'Optimize' }))
+    openAdvanced('Optimize')
     expect(
       screen.queryByRole('button', { name: 'Use this version' })
     ).not.toBeInTheDocument()
@@ -386,10 +424,10 @@ describe('popup visibility and draft status', () => {
     const data = view()
     data.popup.content.display.teaser = false
     render(<PopupEditor view={data} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     fireEvent.click(screen.getByLabelText('Show teaser', { exact: true }))
-    expect(screen.getByRole('tab', { name: 'Display' })).toHaveAttribute(
-      'aria-selected',
+    expect(screen.getByRole('button', { name: 'Display' })).toHaveAttribute(
+      'aria-pressed',
       'true'
     )
     expect(screen.getByRole('tab', { name: 'Teaser' })).toBeInTheDocument()
@@ -536,7 +574,7 @@ describe('popup draft survival across deployments', () => {
     fireEvent.change(screen.getByLabelText('Headline', { exact: true }), {
       target: { value: 'A recovered headline' }
     })
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     fireEvent.click(screen.getByRole('radio', { name: 'Manual' }))
     fireEvent.change(screen.getByLabelText('Show on these pages'), {
       target: { value: '/new*\n/summer*\n\n' }
@@ -566,7 +604,7 @@ describe('popup draft survival across deployments', () => {
     expect(screen.getByLabelText('Headline', { exact: true })).toHaveValue(
       'A recovered headline'
     )
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     expect(screen.getByLabelText('Show on these pages')).toHaveValue(
       '/new*\n/summer*\n\n'
     )
@@ -695,7 +733,7 @@ describe('popup draft survival across deployments', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     const frame = screen.getByTitle(
       'Welcome popup preview'
     ) as HTMLIFrameElement
@@ -715,8 +753,8 @@ describe('popup draft survival across deployments', () => {
         }}
       />
     )
-    expect(screen.getByRole('tab', { name: 'Display' })).toHaveAttribute(
-      'aria-selected',
+    expect(screen.getByRole('button', { name: 'Display' })).toHaveAttribute(
+      'aria-pressed',
       'true'
     )
     expect(screen.getByRole('tab', { name: 'Success' })).toHaveAttribute(
@@ -824,7 +862,7 @@ describe('popup draft survival across deployments', () => {
     await waitFor(() =>
       expect(restorePopupDraft(scopeFor(data))?.name).toBe('Valid local edit')
     )
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     fireEvent.click(screen.getByRole('button', { name: 'Publishing setup' }))
     fireEvent.change(screen.getByLabelText('Privacy policy link'), {
       target: { value: 'javascript:alert(1)' }
@@ -881,7 +919,7 @@ describe('preview switches and leaving the editor', () => {
     expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
     expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument()
     // The real teaser setting in Display is untouched.
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     expect(screen.getByRole('combobox', { name: 'Teaser' })).toHaveValue('none')
   })
 
@@ -911,7 +949,7 @@ describe('preview switches and leaving the editor', () => {
     const data = view()
     data.popup.content.display.teaser = false
     render(<PopupEditor view={data} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Display' }))
+    openAdvanced('Display')
     fireEvent.change(screen.getByRole('combobox', { name: 'Teaser' }), {
       target: { value: 'after' }
     })

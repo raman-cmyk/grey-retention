@@ -1,4 +1,5 @@
 import { EMAIL_WIDTH } from '@/features/email/blocks/render'
+import { klaviyoUtilityTag } from '@/features/email/blocks/klaviyo-tags'
 import { footerProblems } from '@/features/klaviyo/push/html'
 import { gmailClipBytes } from '@/features/email/release-qa/checks'
 import { accessibilityProblems } from './accessibility'
@@ -67,8 +68,7 @@ const altOf = (tag: string) => /\balt\s*=\s*"([^"]*)"/i.exec(tag)?.[1] ?? ''
 /** A link a reader may follow, or one of Klaviyo's own tags. */
 function linkOk(href: string) {
   const h = drawnText(href)
-  if (/^\{%\s*(unsubscribe|manage_preferences|web_view)\s*%\}$/.test(h))
-    return true
+  if (klaviyoUtilityTag.test(h)) return true
   if (/^mailto:[^\s@]+@[^\s@]+$/i.test(h)) return true
   try {
     const u = new URL(h)
@@ -139,7 +139,10 @@ export function hardProblems(
     )
   const links = markup
     .filter((tag) => /^<a\b/i.test(tag))
-    .map((tag) => /\bhref\s*=\s*"([^"]*)"/i.exec(tag)?.[1] ?? '')
+    .map((tag) => {
+      const match = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag)
+      return match?.[1] ?? match?.[2] ?? ''
+    })
   const broken = links.filter((h) => !linkOk(h)).length
   const store = (input.storeHosts ?? []).map((h) => h.toLowerCase())
   const toStore = links.some((h) => {

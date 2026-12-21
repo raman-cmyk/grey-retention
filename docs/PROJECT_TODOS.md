@@ -1,5 +1,68 @@
 # Project to-dos and owner decisions
 
+- 20 Dec 2026 (CAMP-UX-014, in review). Use the same Steal brief, Claude handoff, and GROS draft review when starting from Competitors.
+
+- 20 Dec 2026 (CAMP-UX-013, in progress). Deploy the Campaigns approval update and verify live Campaigns modals and multi-round GROS edits on an unsent Steal draft.
+
+- 20 Dec 2026 (CAMP-UX-012, in review). Use the supplied Campaigns HTML for the page states and modal layout. The owner prioritized the two previews, compact send settings and visible GROS conversation on the design approval screen.
+
+- 20 Dec 2026 (CAMP-UX-011, in review). Open the Campaigns delete confirmation in the center of the viewport.
+
+- 20 Dec 2026 (ADM-EMAIL-CATALOG-002, in review). Owner decisions: categorise every incoming email with Claude Haiku (reads the whole design, not just subject lines); recommendations must be very specific, for example a skincare brand planning a product drop sees skincare brands doing product drops. Built: Haiku labelling, the email profile and ranked search in the Admin email library. Next, not built: use the same profile for inbox emails and the client-facing reference picker.
+
+- 21 Dec 2026 (ADM-EMAIL-CATALOG-003). Show labelled Admin Email Library uploads and imports in Competitors → Your niche for stores in the matching industry. Existing entries appear from their saved labels.
+- 20 Dec 2026 (ADM-EMAIL-CATALOG-001, in review). Let admins upload email files or pull Figma designs in batches. Identify niche and email type, rank up to ten keywords, and save the results for search. The hosted bulk import needs a file-content read credential for the design files.
+
+- 20 Dec 2026 (GROS-CLIENT-CLAUDE imagery, in review). Use GROS Gemini for backgrounds and sourced product images in Claude jobs. If Gemini is unavailable, reuse verified catalog or approved GROS assets instead of switching providers automatically. Product generation requires an explicit workspace opt-in.
+
+- 20 Dec 2026 (CAMP-UX-007, in review). Follow the Steal artboards from Pick through Approve, with separate choices to keep a design on schedule or open Claude immediately. Add deletion to the Campaigns list for unsent rows, with provider-confirmed pullback for scheduled sends and protection for sent campaigns.
+
+- 19 Dec 2026 (GROS-CLIENT-CLAUDE campaign direction, in review). GROS owns the objective, angle, lead product and offer before Claude designs. A Steal carries the reference’s selling idea and offer intent using this brand’s approved terms, subject to the owner’s override. Planned sends keep their chosen goal and offer mix.
+
+- 19 Dec 2026 (GROS-CHAT-012, in review). Recheck the current Campaigns workflows in Chrome and improve how GROS carries context and responds to follow-ups. Keep the work within the current pages and capabilities.
+
+- 19 Dec 2026 (CAMP-UX-005, in review). Refine Campaigns after the owner found visual and workflow issues. The Campaigns app now includes monthly proposals, a dedicated follow-brand flow and scheduled review. Live Klaviyo delivery remains governed by the existing workspace controls. Automatic creation from other brands’ new emails is represented in the standalone preview.
+
+- 19 Dec 2026 (GROS-CLIENT-CLAUDE campaign brief). The owner approved a built-in editorial brief, GREY copy standards, contextual competitor expertise and a feedback loop from saved edits and measured sends. The owner approved deployment of the brief and photo/context updates after verification. This is a draft workflow change. The next live email quality test is a separate run.
+
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE campaign evidence and photos). Give the existing Claude connector current approved offers, recorded product sales, campaign and angle evidence, and an openable brand photo library. Use sales to suggest products for new Steal drafts. Keep product imagery tied to its synced source. The owner starts the next design test.
+
+- 18 Dec 2026 (CAMP-UX-004, in review). The owner asked for a one-for-one Campaigns implementation from the updated 34-artboard design. The calendar, pipeline, search, New options and sequence review are implemented. The full-month planner and automatic scheduling from followed brands remain preview workflows.
+
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE product photos). The owner requested dependable labels for synced product photos. Show what is visible, preserve Shopify product and variant identity, and choose email-ready artwork using the saved visual label.
+
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE campaign autonomy). Treat the reference as a layout. Choose original brand copy, verify the offer and use the available products. Save a draft even when an asset needs review. The owner approved the release and will decide when to restart the saved job.
+
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE photo and copy recovery). The owner shared a failed draft with an empty balm photo list and copy receipt errors. Repair image intake and recover matching saved copy reviews. Review the balm gallery before the owner starts another Cocokind draft.
+
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE backgrounds). The owner approved GROS Gemini for decorative backgrounds in HeavenTallow and kept Higgsfield available for sourced product artwork. The owner will start the Cocokind retry.
+
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE reliability). Owner requested ordered recovery, preview, Shopify photo provenance, artwork uploads, price and footer checks, precise QA, high-resolution reference capture, brand facts and social profiles. The next live sync and design run will verify the results with current brand assets.
+
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE full reference). Send one complete reference screenshot and let Claude plan from that composition. Aim for at least 80/100 in the scored whole-email review. Validate the visual target on the owner's next live design run.
+
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE copy pass). The owner reported poor copy in a test design. New claims use saved voice guidance and customer phrasing, then review the written copy before laying it out. The owner starts the next live design test.
+
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE visual handoff). The owner supplied the installed `steal-email-design` skill and requested the live workflow use it. GROS now checks the matching skill file hashes and visual review evidence before accepting a new draft. Workspace approval for GROS-funded Gemini art and a fresh HeavenTallow design run are separate from the handoff repair.
+
+- 18 Dec 2026 (GROS-CLIENT-CLAUDE, strategy approved, first milestone in review). New reference-email designs run in the client's Claude account. GROS owns the queue, catalog and QA, and shows the submitted phone preview. The next live gate is the HeavenTallow Review pilot, beginning with the LEMME reference. Delivery, recurring monitoring, planner/sequence jobs and rollout follow their acceptance gates. See the build ledger.
+
+- 18 Dec 2026 (GROS-V9-SONNET, release and one live test approved). Keep v9 as the reference workflow. Use Sonnet for the build and review as well as preparation. The price-free test uses the same three individually approved photos and the existing design allowance.
+
+- 18 Dec 2026 (GROS-V9-RELIABILITY, release approved). Prevent recurring Steal this design retries and allowance failures. Validate the Claude finishing requests early, protect budget for completion, and serialize paid stages. Leave the saved test campaigns held during deployment.
+
+- 17 Dec 2026 (GROS-FIGMA-011, implementation in review): owner requested Claude via the Anthropic API for reference design. The new provider is opt-in for new Figma reference jobs. Live validation still requires an Anthropic connection and a measurable source.
+
+- 16 Dec 2026 (approved, AUD-STATUS-001, implemented for review): a connected live Klaviyo account must show audience sync progress or failure, never sample data or a reconnect prompt merely because audience data is missing. Live read-only diagnosis and the source repair are verified; deployment and the first recovered live sync remain pending. See [AUD-STATUS-001](handoffs/AUD-STATUS-001.md).
+
+- 16 Dec 2026 (owner correction, CAMP-UX-002, implemented for review): reproduce the supplied 24-screen Campaigns design point for point in `/plan`, with the installed brand's campaigns and Klaviyo workflows. The attached HTML supplies measurements and styling for the implementation. Evidence is in [CAMP-UX-001](handoffs/CAMP-UX-001.md#campaigns-artboard-correction).
+
+- 15 Dec 2026 (approved owner decisions, popup autopilot, Claude Code; stacked pull requests POP-AUTO-101 → 104, not merged): goal "the brand owner should only select the desired popup and it should handle the rest without any mistakes, and it should let the brand owner know that it will be self-optimizing". Approved decisions: (1) **one live path, the GROS storefront embed** (same compiled document and reviewed runtime as the preview); sign-ups still reach the brand's Klaviyo list through the server adapter; native Klaviyo form publishing leaves the owner flow (code kept, admin-only or behind a flag); install is one line per store, with a copyable snippet and short instructions to send to whoever manages the store; (2) **welcome email**: when the popup sends the code by email and no Klaviyo flow triggered by the popup's list can send it, GROS creates the welcome flow in Klaviyo **as a draft** and the owner turns it on with one click from the Go-live screen; GROS never switches an email flow live by itself; (3) **self-optimizing scope**: GROS may change headline, button text, photo (only photos that passed the photo check), timing/trigger and teaser without asking; it never changes the discount size/offer, list, consent/privacy wording or template without the owner. To-dos: (A) POP-AUTO-101 auto-setup and the Ready to go live screen — implemented, in review; (B) POP-AUTO-102 embed as the only live path, install and preflight — implemented, in review; (C) POP-AUTO-103 self-optimizing loop — implemented, in review; (D) POP-AUTO-104 live monitoring — implemented, in review. Evidence: [POPUP_STUDIO.md](POPUP_STUDIO.md#15-december-2026--popup-autopilot).
+
+- 15 Dec 2026 (approved, DES-V2-001, implemented, review): owner asked for the AI designer to make reference emails "bang on". Approved and built: (1) plan first — an art-director step looks at the reference and a contact sheet of the brand's own photos and plans every section (purpose, what replaces something the brand lacks such as social links or a free gift, photos, products, background, one shared look); (2) when a tested block is very close to the reference section it is reused instead of writing code from scratch, otherwise the section is written fresh; (3) sections are built one by one (up to six at the same time), each builder seeing only its own part of the reference; (4) the photo contact sheet; (5) the phone check now compares side by side with the reference. Owner declined: a weekly brand design sheet, learning from the owner's edits, and test sets. No enforcement for gifts. Evidence: [handoffs/DES-V2-001.md](handoffs/DES-V2-001.md).
+
+- 15 Dec 2026 (approved, PHOTO-TAG-002, implemented, review): merge the two photo checkers into one so every brand photo is looked at once. `brand_photo_checks` (the popup check) is the one check; it now also records the email designer's details (kind, people, plain background, crop safety, size, one line), reads every product's own gallery once, and gives photos checked before the merge one more look for the details while their popup answers stay in use. What the email photo tagger had already learnt is copied in; its own pipeline is retired. The photo tagger's model is chosen on the AI page. Evidence: [handoffs/PHOTO-TAG-001.md](handoffs/PHOTO-TAG-001.md#photo-tag-002--one-photo-check).
+
 - 15 Dec 2026 (approved, PHOTO-TAG-001, implemented, review): the "Make this design yours" clone was producing poor designs (a jar photo with printed labels forced into the reference's circle, labels cut off). Owner asked for: (1) photo tagging during brand onboarding — done: every catalog photo, every photo of each product's own gallery and the website's photos are looked at once (kind, words on it, people, crop safety, shape); (2) a Photo check on the Brand page saying which kinds of photo are missing — done; (3) the clone never crops a photo with words on it and uses cut-outs for circles — done, enforced in code; (4) no lifestyle photo → product-led section instead of forcing a product into a people slot — done (designer rule + inspector); (5) a "look at the result" check for cut-off text and wrong photos, on the phone version only — done; (6) higher reasoning and stronger models the admin can choose from every priced model, with a bigger design allowance — done (Admin → AI cost → Design models; defaults Gemini 4 Neon high thinking, $3 a design). Next, not built: reuse the photo tags for popups (POP-FIX-105). Evidence: [handoffs/PHOTO-TAG-001.md](handoffs/PHOTO-TAG-001.md).
 
 - 15 Dec 2026 (owner rule, Claude Code, POP-FIX-106 in review): the discount code is always sent by email unless the owner explicitly chooses "Shown on screen"; popups that never saved the choice now send it by email too (sign-up line "Enter your email and we'll send your N% off code."). Review follow-ups in the same pull request: the "Ask first" template fits every step on desktop and phone, teaser font cannot restyle the app. Evidence: [POPUP_STUDIO.md](POPUP_STUDIO.md#14-december-2026--popup-fixes).
@@ -51,6 +114,8 @@ Approved: collect shipping, gifts, bundles, multi-buy, signup, subscription, rew
 After each discussion, capture explicit owner to-dos here, deduplicate, and preserve unresolved questions. Label proposed details as proposals. Add an issue/PR link when work is assigned; record verification before marking done. Do not claim live provider health from a conversational decision.
 
 ## Confirmed direction
+
+- 17 Dec 2026 (approved, GROS-REF-V9-QA): verify each featured product’s identity, packaging, price, destination and claims before a v9 Steal design draft can be marked ready. The staged acceptance still needs the applicable brand assets and product approvals.
 
 - 9 Dec 2026 (approved, GROS-LOAD-003, in progress): the owner rejected the illustrated sci-fi loader and clarified that loading must be minimal and modern. Supersedes LOAD-002 artwork: use only the compact GROS mark, a subtle thin activity indicator and one status line. Keep shared route coverage, navigation, actual load timing and reduced-motion support.
 
@@ -380,3 +445,52 @@ Approved owner requirement: support a popup without a teaser and account for the
 ## AI cost accuracy and design efficiency
 
 - 10 Dec 2026 (approved, GROS-AI-COST-001, in review): orchestrate independent reporting, runtime accounting, design-efficiency and QA work. Include every metered AI call and background job without double counting; distinguish token-derived costs, unknown billing estimates and unclassified historical records. Investigate high design costs and reduce avoidable AI work while preserving quality. Provider invoice accuracy requires reconciliation and is not inferred from budget reservations. Local implementation and focused checks are complete; hosted full-suite/database/browser checks and release verification remain pending. See [BUILD_LEDGER.md](BUILD_LEDGER.md) for evidence and limits.
+
+### 15 December 2026 — Campaigns attachment
+
+- Approved: build the attached campaign calendar, sequence, single-message and adapted-reference workflows, including durable backend behavior and quality checks (CAMP-SETUP-001). Implementation and release evidence belong in its handoff; a design screen is not proof of live delivery.
+- Owner approved pushing and completing the remaining backend. PR #838 is published; CAMP-LIFECYCLE-001 adds checked scheduling, provider-confirmed pullback and manual/autopilot/pause controls. Full release verification and independent SMS consent/delivery remain tracked in its handoff. Do not label a planned SMS as delivered.
+- CAMP-LIFECYCLE-001 follow-up: atomic canonical SMS drafts, owner copy editing and read-only sender readiness are implemented for review. SMS send eligibility, country-specific quiet hours and delivery remain gated on the first-release country decision; no automatic SMS sending has been enabled. Add the new authenticated setup/mode browser journey to release evidence.
+
+### GROS-FIGMA-001 — Backend proof recovery
+
+- Continue the original Claude Code/Figma MCP proof. Workspace reset removed the earlier local branch, so restore from the implementation recorded in the conversation and retain a durable checkpoint.
+- Verified externally: one paid Full seat, two free View seats; paid invoice $20. No extra seats or paid credits authorized.
+- Initial OAuth reconnection completed for the real Claude Code worker. Capability discovery and a fresh-process check follow; no live design quality result is claimed.
+
+- Verified 16 December: the genuine headless worker now creates and reads editable desktop/phone Figma emails, generates one concept image from included credits and retrieves actual previews through inline MCP. No additional Claude cost. Native frame readback and visual inspection passed.
+- Ready for review: synthetic editorial sample and saved preview files. Full customer automation, reference-driven generation and email HTML delivery remain unimplemented; do not switch the production pipeline on the strength of this transport proof alone.
+
+- 2026-12-16 owner decision: each brand needs its own Figma workspace with guidelines, fonts, colors and rules. Selecting a competitor email should start a design in that workspace. Implementation fallback: per-brand files with Guidelines, References and Campaigns pages while automatic folder creation is unavailable on Professional; actual project folders remain the requested eventual organization.
+
+- 2026-12-16 verified GROS-FIGMA-002: real per-brand file with three pages and a native desktop/phone visual-reference remix, source readback and replay. Poor initial typography-only adaptation was rejected; brand image uploads, structural quality gates and phone refinements were tested. This is a private worker proof; the deployed GROS action and autonomous Claude design stage are still pending.
+
+- 2026-12-16 owner request: every email design, reference clone and steal action should design in Figma and return its output to GROS. The brand board must contain all collected logos, colors, imagery and brand knowledge. Test another the connected test brand design with the full archive.
+
+- 2026-12-16 verified GROS-FIGMA-003: complete current brand image archive (65 records / 61 unique images), fourth Assets page, source-reference archive, native desktop/phone design and native-to-email HTML round trip saved as an unsent GROS draft. Common queue routing is implemented for clone/planned/chat-library designs but remains disabled in production pending publication/deployment and persistent worker configuration. Autonomous Claude art direction, automatic Professional project folders and unmeasured chat attachments remain outstanding. No additional purchase or sending occurred. Detailed checks and limits: FIGMA_BUILD_LEDGER.md.
+
+- 2026-12-16 owner correction, GROS-FIGMA-004: the generated six-section remix does not resemble the selected reference and is rejected. Reference requests must clone the complete original composition with brand substitutions. Build an explicit exact-clone prompt; require original visual evidence; preserve every section, order, spacing, proportions and distinctive layout. Do not silently substitute a generic template.
+
+- 2026-12-16 explicitly approved GROS-FIGMA-005: publish to the public GROS repository, deploy, then clone the same selected reference for the connected test brand and show the actual design in GROS. Existing $20 Figma subscription ceiling remains; no added seat/subscription purchase.
+
+- Campaigns follow-up approved by the owner. SMS uses the sender countries available in each brand's own Klaviyo account. GROS prepares the draft and the brand reviews consent and quiet hours in Klaviyo before scheduling. See [CAMP-LIFECYCLE-001](handoffs/CAMP-LIFECYCLE-001.md) for release checks.
+
+- Campaigns product pass approved. Implement the Calendar, List, campaign previews, New paths, opportunity finder, sequence and message handoffs, reference design selection and email section editing from the attachment. Review evidence and remaining provider boundaries are in [CAMP-UX-001](handoffs/CAMP-UX-001.md).
+
+- 2026-12-16 owner approved the supplied staged reference-clone specification as GROS's internal design-engine direction: code measurements, separate reference/brand/copy/art/build/review stages, actual native-render review and at most three targeted repair rounds. Do not equate this decision with a verified automatic production rollout.
+- 2026-12-16 owner confirmed there is no existing persistent Figma worker host and requested a container setup. Prepare persistent OAuth/receipt storage and queue polling; no additional hosting subscription or spending-limit increase is authorized. Implementation and acceptance state: [FIGMA_CLONE_ENGINE.md](FIGMA_CLONE_ENGINE.md).
+- 2026-12-16 owner supplied the replacement [clone pipeline handoff](clone-pipeline.md) and instructed implementation. Follow its seven phases in order, beginning with the baseline harness and plan gates behind `clone_v2`; category-map approval and real fixture evidence are required before advancing.
+- 2026-12-16 owner approved the proposed fixture-brand category map in chat. The exact tenant/product membership and approval receipt stay in the private run configuration; approval does not enable `clone_v2` or certify a fixture result.
+- 2026-12-16 owner instructed continuation using the existing skincare fixture pulled directly from GROS. Do not wait for the missing gift screenshot. Continue measurement/analysis and subsequent implementation with the existing real fixture; keep acceptance evidence explicit.
+
+### 16 December 2026 — Direct design reuse
+
+Approved: selected designs can become drafts immediately. Make changes opens the real GROS conversation. Default audience is the real Engaged 90 Days segment; products and title are prefilled, products searchable and deduplicated. No What or Offer selector in design reuse. Implemented under CAMP-UX-003; local campaign and prompt checks passed, release verification pending.
+
+- 2026-12-16 owner directed continuation through the full staged pipeline using the Gemini setup already in GROS, and an actual skincare steal test returning its saved Figma result in GROS. Do not stop at a local measurement checkpoint or request a duplicate provider key. Existing spend limits and uncertain past reservations stay intact.
+
+- 2026-12-17 continuation: the worker/container and native/export quality adapters are connected and locally checked. The actual fixture has eighteen prepared regions and three saved mapping sections; full native/review/export acceptance is unverified. A proposed five-dollar total ceiling for this one test is awaiting the owner's answer. Existing limits and unknown holds remain unchanged; preparing scoped approval does not approve spending.
+
+- 2026-12-20 owner requested removal of the separate Your setups section from Campaigns (CAMP-UX-006).
+
+- 2026-12-20 owner: a campaign sent or drafted in Klaviyo must show on the calendar right away, not after the weekly history read. Approved split: on demand (opening Campaigns, "Sync now"), hourly light pull, daily full pull with results, weekly heavy history. Implemented under KLV-MIRROR; release verification on the live app pending.

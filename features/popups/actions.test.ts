@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({
   chosen: vi.fn(),
   brand: vi.fn(),
   revalidate: vi.fn(),
-  redirect: vi.fn()
+  redirect: vi.fn(),
+  fresh: vi.fn(),
+  used: vi.fn()
 }))
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.context
@@ -21,8 +23,10 @@ vi.mock('next/navigation', () => ({ redirect: mocks.redirect }))
 vi.mock('./data', async (original) => ({
   ...(await original<typeof import('./data')>()),
   readPublishedTemplate: mocks.chosen,
-  readBrandInputs: mocks.brand
+  readBrandInputs: mocks.brand,
+  storeImages: mocks.used
 }))
+vi.mock('./photo-now', () => ({ freshPhotos: mocks.fresh }))
 import { checkTemplate, chooseStyle, saveTemplate } from './actions'
 import { compileTemplate } from './compile'
 
@@ -45,6 +49,11 @@ const input = () => ({
 })
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.used.mockResolvedValue(new Set())
+  mocks.fresh.mockImplementation(async (_t: string, photos: unknown) => ({
+    photos,
+    preferred: null
+  }))
   mocks.context.mockResolvedValue({
     kind: 'client',
     tenantId,
@@ -125,10 +134,10 @@ describe('admin adds a popup to the library', () => {
   })
 })
 
-describe('Use for my brand', () => {
+describe('Use this', () => {
   it('reads just the selected published template and pins generation to that version and session workspace', async () => {
     await expect(chooseStyle(templateId)).rejects.toThrow(
-      `redirect:/popups/${popupId}?made=1`
+      `redirect:/popups/${popupId}/ready?made=1`
     )
     expect(mocks.chosen).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
@@ -150,6 +159,131 @@ describe('Use for my brand', () => {
         })
       })
     )
+  })
+  it('sets everything up by itself: the best approved code, the main list and a plain name (POP-AUTO-101)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-15T10:00:00Z'))
+    mocks.brand.mockResolvedValue({
+      brandName: 'Sample Store',
+      domain: 'shop.example.com',
+      logo: null,
+      colors: ['#345621'],
+      fonts: [],
+      photos: [],
+      codes: [
+        {
+          id: '00000000-0000-4000-8000-00000000c010',
+          code: 'WELCOME10',
+          percent: 10,
+          expiresAt: null
+        },
+        {
+          id: '00000000-0000-4000-8000-00000000c020',
+          code: 'WELCOME20',
+          percent: 20,
+          expiresAt: null
+        }
+      ],
+      maxDiscountPercent: 20,
+      lists: [
+        { id: 'LstVip', name: 'VIP early access', optIn: 'single' },
+        { id: 'LstNews', name: 'Newsletter', optIn: 'double' }
+      ],
+      privacyUrl: 'https://shop.example.com/policies/privacy-policy'
+    })
+    try {
+      await expect(chooseStyle(templateId)).rejects.toThrow('redirect:')
+    } finally {
+      vi.useRealTimers()
+    }
+    const args = mocks.rpc.mock.calls[0]![1] as {
+      name: string
+      content: {
+        offer: { code: string; percent: number }
+        list: { id: string }
+        origins: string[]
+        values: { privacyUrl: string; consentText: string }
+      }
+    }
+    expect(args.name).toBe('Sample Store · Sign-up · Dec 2026')
+    expect(args.content.offer).toMatchObject({ code: 'WELCOME20', percent: 20 })
+    expect(args.content.list.id).toBe('LstNews')
+    expect(args.content.origins).toEqual(['https://shop.example.com'])
+    expect(args.content.values.privacyUrl).toBe(
+      'https://shop.example.com/policies/privacy-policy'
+    )
+    expect(args.content.values.consentText).toContain('Sample Store')
+  })
+  it('POP-IMG-101: checks the candidate photos now and gives the popup a clean one no other popup shows', async () => {
+    const clean = {
+      hasText: false,
+      textCoverage: 0,
+      type: 'lifestyle' as const,
+      hasBadgesOrArrows: false,
+      hasWatermark: false,
+      focalX: 0.4,
+      focalY: 0.3
+    }
+    const photos = [
+      {
+        url: 'https://cdn.example.com/a.jpg',
+        kind: 'product',
+        source: 'catalog',
+        bestseller: 1
+      },
+      {
+        url: 'https://cdn.example.com/b.jpg',
+        kind: 'product',
+        source: 'catalog',
+        bestseller: 2
+      },
+      {
+        url: 'https://cdn.example.com/c.jpg',
+        kind: 'lifestyle',
+        source: 'site'
+      }
+    ]
+    mocks.brand.mockResolvedValue({
+      brandName: 'Sample Store',
+      domain: 'shop.example.com',
+      logo: null,
+      colors: ['#345621'],
+      fonts: [],
+      photos,
+      codes: [],
+      maxDiscountPercent: 20,
+      lists: []
+    })
+    mocks.used.mockResolvedValue(new Set(['https://cdn.example.com/a.jpg']))
+    // The check on the spot finds a.jpg and b.jpg clean.
+    mocks.fresh.mockImplementation(async (_t: string, list: typeof photos) => ({
+      photos: list.map((p) =>
+        p.url === 'https://cdn.example.com/c.jpg' ? p : { ...p, check: clean }
+      ),
+      preferred: null
+    }))
+    await expect(chooseStyle(templateId)).rejects.toThrow('redirect:')
+    expect(mocks.fresh).toHaveBeenCalledWith(
+      tenantId,
+      photos,
+      expect.anything(),
+      expect.objectContaining({ brandName: 'Sample Store' })
+    )
+    const args = mocks.rpc.mock.calls[0]![1] as {
+      content: {
+        values: { image: string }
+        imageUnchecked?: unknown
+        imageFocus?: unknown
+      }
+    }
+    // a.jpg is already in another popup: a different clean one.
+    expect(args.content.values.image).toBe('https://cdn.example.com/b.jpg')
+    expect(args.content.imageUnchecked).toBeUndefined()
+    expect(args.content.imageFocus).toEqual({
+      url: 'https://cdn.example.com/b.jpg',
+      x: 40,
+      y: 30
+    })
   })
   it('rejects staff before looking at templates or brand data', async () => {
     mocks.context.mockResolvedValue({ tenantId, tenantRole: 'staff' })

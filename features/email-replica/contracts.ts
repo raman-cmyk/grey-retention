@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { designerProgressSchema } from './designer/plan-schema'
 
 export const replicaOutputMaxBytes = 48000
 // Leave room for JSONB serialization below the existing 60 KB storage guard.
@@ -15,7 +16,14 @@ export const replicaRequestSchema = z.object({
   id: z.uuid(),
   title: z.string().trim().min(2).max(120),
   brief: z.string().trim().min(1).max(2000),
-  plannedDate: z.iso.date().nullable()
+  plannedDate: z.iso.date().nullable(),
+  selection: z
+    .object({
+      productIds: z.array(z.string().min(1).max(120)).min(1).max(3),
+      offerCode: z.string().max(40).nullable()
+    })
+    .strict()
+    .optional()
 })
 export type ReplicaRequest = z.infer<typeof replicaRequestSchema>
 
@@ -50,5 +58,11 @@ export const replicaCheckpointSchema = z.object({
   digest: z.string().nullable().default(null),
   storeDigest: z.string().nullable().optional(),
   candidate: replicaOutputSchema.nullable().default(null),
-  issues: z.array(z.string().max(300)).max(20).default([])
+  issues: z.array(z.string().max(300)).max(20).default([]),
+  /** DES-V2-001: the plan and the sections built so far. */
+  designer: designerProgressSchema.nullable().optional(),
+  /** DES-V2-001: Designer v2 was refused; this build uses one call. */
+  designerOff: z.boolean().optional(),
+  engine: z.literal('claude_html').optional(),
+  claudeStarted: z.boolean().optional()
 })

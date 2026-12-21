@@ -116,6 +116,10 @@
   font-size: 12px;
   margin-top: 4px;
 }
+.templateInfo p.recommended {
+  color: var(--forest);
+  font-weight: 600;
+}
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -192,4 +196,16 @@
   .previewHead > div {
     margin-left: auto;
   }
+}
+
+.testing {
+  margin-top: 10px;
+  font-size: 13px;
+  color: #606b59;
+}
+
+.alert {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--signal-ink);
 }

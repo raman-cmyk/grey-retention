@@ -81,7 +81,9 @@ describe('the Terms draft (POLICY-DRAFT)', () => {
       .flatMap(files)
       .filter((f) => !f.startsWith(join('features', 'legal')))
       .filter((f) =>
-        /href=\{?["'`]\/(privacy|terms)["'`]|["'`]\/(privacy|terms)["'`]/.test(
+        // Privacy is published (PRIVACY-PUBLISH) and may be linked; the
+        // Terms draft may not (SITE-002 links the website to Privacy).
+        /href=\{?["'`]\/terms["'`]|["'`]\/terms["'`]/.test(
           readFileSync(f, 'utf8')
         )
       )

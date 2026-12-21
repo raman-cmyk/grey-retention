@@ -18,23 +18,37 @@ vi.mock('@/lib/providers/klaviyo/client', async (original) => ({
 }))
 vi.mock('@/lib/logger', () => ({ logger: { warn: mocks.warn } }))
 
-import { popupListsPath, readLists } from './lists'
+import { liveKlaviyoClient, popupListsPath, readLists } from './lists'
 
 const tenant = '00000000-0000-4000-8000-00000000000a'
 const live = { KLAVIYO_MODE: 'live' } as unknown as NodeJS.ProcessEnv
 
-/** A database that answers the live-connection and key reads. */
-function db(connection: { mode: string; status: string } | null, key: string) {
+/** A database that answers the member, live-connection and key reads. */
+function db(
+  connection: { mode: string; status: string } | null,
+  key: string,
+  member = true
+) {
   return {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({ data: connection, error: null })
-          })
+    auth: {
+      getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null })
+    },
+    from: (table: string) => {
+      const chain: Record<string, unknown> = {
+        select: () => chain,
+        eq: () => chain,
+        maybeSingle: async () => ({
+          data:
+            table === 'tenant_memberships'
+              ? member
+                ? { id: 'm1' }
+                : null
+              : connection,
+          error: null
         })
-      })
-    }),
+      }
+      return chain
+    },
     rpc: async () => ({ data: key, error: null })
   } as unknown as Parameters<typeof readLists>[0]
 }
@@ -172,5 +186,32 @@ describe('readLists', () => {
       error: 'Klaviyo is not connected live.'
     })
     expect(mocks.client).not.toHaveBeenCalled()
+  })
+})
+
+describe('liveKlaviyoClient (the stored key)', () => {
+  it('reads the key only for a signed-in active member, or a declared worker', async () => {
+    mocks.client.mockReturnValue(client({ data: [] }))
+    expect(
+      await liveKlaviyoClient(
+        db({ mode: 'live', status: 'connected' }, 'pk_live_key', false),
+        tenant,
+        live
+      )
+    ).toEqual({ error: 'You are not a member of this workspace.' })
+    const noUser = {
+      ...(db({ mode: 'live', status: 'connected' }, 'pk') as object),
+      auth: { getUser: async () => ({ data: { user: null }, error: null }) }
+    } as unknown as Parameters<typeof readLists>[0]
+    expect(await liveKlaviyoClient(noUser, tenant, live)).toEqual({
+      error: 'Please sign in again.'
+    })
+    // A worker (the server's own client) declares itself.
+    expect(
+      await liveKlaviyoClient(noUser, tenant, live, 1000, 'worker')
+    ).toHaveProperty('client')
+    expect(await liveKlaviyoClient(connected, tenant, live)).toHaveProperty(
+      'client'
+    )
   })
 })

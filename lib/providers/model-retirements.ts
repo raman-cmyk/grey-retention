@@ -35,11 +35,13 @@ export const deprecationPages = {
 const geminiCheckedOn = '2026-11-24'
 export const modelRetirements: Record<GeminiModel | RewriteModel, Retirement> =
   {
-    // Not deprecated; Google says it stays available until further notice.
+    // INB-LBL-FIX: the live API has answered 404 for it since 2026-11-26
+    // (seen in production agent runs), whatever the deprecations page says.
     'gemini-2.5-flash-lite': {
       provider: 'gemini',
-      shutdownOn: null,
-      checkedOn: geminiCheckedOn
+      shutdownOn: '2026-11-26',
+      replacement: 'gemini-3.5-flash-lite',
+      checkedOn: '2026-12-15'
     },
     // Closed to new users; from this date Google routes its calls to
     // 3.5 Flash-Lite, billed at that model's price.

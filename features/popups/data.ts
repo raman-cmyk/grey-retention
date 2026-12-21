@@ -30,6 +30,7 @@ import {
   samplesAllowed,
   type PhotoCheck
 } from './photo-check'
+import type { PhotoCandidate, PhotoLookDetails } from './photo-pick'
 import type { Issue } from './issues'
 import { readLists } from './lists'
 import { brandPrivacyUrl } from './privacy'
@@ -364,8 +365,27 @@ export async function approvedCodes(
   db: Db,
   tenantId: string
 ): Promise<{ codes: ApprovedCode[]; maxDiscountPercent: number | null }> {
+  return (
+    (await approvedCodesOrNull(db, tenantId)) ?? {
+      codes: [],
+      maxDiscountPercent: null
+    }
+  )
+}
+
+/**
+ * The approved codes, or null when they could not be read (POP-AUTO-104:
+ * the monitor never takes "could not read" for "no longer approved").
+ */
+export async function approvedCodesOrNull(
+  db: Db,
+  tenantId: string
+): Promise<{
+  codes: ApprovedCode[]
+  maxDiscountPercent: number | null
+} | null> {
   const managed = await new SupabaseOfferSource(db).managed(tenantId)
-  if (!managed) return { codes: [], maxDiscountPercent: null }
+  if (!managed) return null
   const { maxDiscountPercent } = discountCap(managed)
   return {
     maxDiscountPercent,
@@ -485,7 +505,11 @@ export async function readBrandInputs(
         tenantId,
         photos.map((p) => p.url)
       ),
-    { done: new Map<string, PhotoCheck>(), waiting: 0 }
+    {
+      done: new Map<string, PhotoCheck>(),
+      waiting: 0,
+      looks: new Map<string, PhotoLookDetails>()
+    }
   )
   const site = hostOf(profile?.domain ?? '')
   const privacyUrl = withPrivacy
@@ -515,8 +539,15 @@ export async function readBrandInputs(
     photos: photos.map((p) => ({
       url: p.url,
       kind: p.kind === 'product' ? 'product' : 'lifestyle',
+      source: p.source,
       alt: p.alt,
-      check: checks.done.get(p.url) ?? null
+      check: checks.done.get(p.url) ?? null,
+      look: checks.looks?.get(p.url) ?? null,
+      // The catalog lists its products best sellers first.
+      bestseller:
+        p.source === 'catalog'
+          ? photos.filter((x) => x.source === 'catalog').indexOf(p) + 1
+          : null
     })),
     photosChecking: checks.waiting,
     codes: offers.codes,
@@ -542,7 +573,12 @@ export async function readPhotoChecks(
   db: Db,
   tenantId: string,
   urls: readonly string[]
-): Promise<{ done: Map<string, PhotoCheck>; waiting: number }> {
+): Promise<{
+  done: Map<string, PhotoCheck>
+  waiting: number
+  /** POP-IMG-101: the checks' design details, for picking the right one. */
+  looks?: Map<string, PhotoLookDetails>
+}> {
   const wanted = [...new Set(urls)].filter((u) => u.length <= 2000)
   const groups: string[][] = []
   for (let i = 0; i < wanted.length; i += 40)
@@ -552,7 +588,7 @@ export async function readPhotoChecks(
       const { data, error } = await untyped(db)
         .from('brand_photo_checks')
         .select(
-          'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y'
+          'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y,kind,people,plain_background,crop_safe,width,height'
         )
         .eq('tenant_id', tenantId)
         .in('url', group)
@@ -561,6 +597,7 @@ export async function readPhotoChecks(
     })
   )
   const done = new Map<string, PhotoCheck>()
+  const looks = new Map<string, PhotoLookDetails>()
   let waiting = 0
   const samples = samplesAllowed()
   for (const row of pages.flat()) {
@@ -583,7 +620,249 @@ export async function readPhotoChecks(
       focalX: Number(row.focal_x),
       focalY: Number(row.focal_y)
     })
-    if (check.success) done.set(row.url, check.data)
+    if (check.success) {
+      done.set(row.url, check.data)
+      const n = (v: unknown) =>
+        typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
+      looks.set(row.url, {
+        kind: typeof row.kind === 'string' ? row.kind : null,
+        people: typeof row.people === 'boolean' ? row.people : null,
+        plainBackground:
+          typeof row.plain_background === 'boolean'
+            ? row.plain_background
+            : null,
+        cropSafe: typeof row.crop_safe === 'boolean' ? row.crop_safe : null,
+        width: n(row.width),
+        height: n(row.height)
+      })
+    }
   }
-  return { done, waiting }
+  return { done, waiting, looks }
+}
+
+/** POP-AUTO-103: a popup's tests, as the owner sees them. */
+export type PopupTests = {
+  running: {
+    area: string
+    summary: string
+    startedAt: string
+    viewsA: number
+    viewsB: number
+  } | null
+  history: {
+    area: string
+    status: 'won' | 'lost' | 'stopped'
+    summary: string
+    lift: number | null
+    reason: string
+    endedAt: string
+    /** The final counts the database kept (visitors and sign-ups per arm). */
+    viewsA: number
+    signupsA: number
+    viewsB: number
+    signupsB: number
+  }[]
+  lifts: number[]
+}
+
+/** Every popup's running test and finished tests (members; never throws). */
+export async function readPopupTests(
+  db: Db,
+  tenantId: string
+): Promise<Map<string, PopupTests>> {
+  const { data, error } = await untyped(db).rpc('brand_popup_tests', {
+    t: tenantId
+  })
+  const out = new Map<string, PopupTests>()
+  if (error || !data || typeof data !== 'object') {
+    if (error) logger.warn('popups.tests_unavailable', { code: error.code })
+    return out
+  }
+  for (const [id, raw] of Object.entries(data as Record<string, unknown>)) {
+    const r = (raw ?? {}) as Record<string, unknown>
+    const running = r.running as Record<string, unknown> | null
+    out.set(id, {
+      running: running
+        ? {
+            area: String(running.area),
+            summary: String(running.summary ?? ''),
+            startedAt: String(running.startedAt),
+            viewsA: Number(running.viewsA ?? 0),
+            viewsB: Number(running.viewsB ?? 0)
+          }
+        : null,
+      history: (Array.isArray(r.history) ? r.history : []).map((h) => {
+        const x = h as Record<string, unknown>
+        return {
+          area: String(x.area),
+          status: x.status as 'won' | 'lost' | 'stopped',
+          summary: String(x.summary ?? ''),
+          lift: x.lift == null ? null : Number(x.lift),
+          reason: String(x.reason ?? ''),
+          endedAt: String(x.endedAt ?? ''),
+          viewsA: Number(x.viewsA ?? 0),
+          signupsA: Number(x.signupsA ?? 0),
+          viewsB: Number(x.viewsB ?? 0),
+          signupsB: Number(x.signupsB ?? 0)
+        }
+      }),
+      lifts: (Array.isArray(r.lifts) ? r.lifts : [])
+        .map(Number)
+        .filter(Number.isFinite)
+    })
+  }
+  return out
+}
+
+/** POP-AUTO-104: a live popup's open alert, as the owner reads it. */
+export type PopupAlert = { popupId: string; kind: string; message: string }
+
+/** The store's open popup alerts, newest first (members; never throws). */
+export async function readPopupAlerts(
+  db: Db,
+  tenantId: string,
+  popupId?: string
+): Promise<PopupAlert[]> {
+  let query = untyped(db)
+    .from('popup_alerts')
+    .select('popup_id,kind,message,created_at')
+    .eq('tenant_id', tenantId)
+    .eq('open', true)
+  if (popupId) query = query.eq('popup_id', popupId)
+  const { data, error } = await query
+    .order('created_at', { ascending: false })
+    .limit(50)
+  if (error) {
+    logger.warn('popups.alerts_unavailable', { code: error.code })
+    return []
+  }
+  return (data ?? []).map((r) => ({
+    popupId: String(r.popup_id),
+    kind: String(r.kind),
+    message: String(r.message)
+  }))
+}
+
+/**
+ * POP-AUTO-103/104: the scheduled workers' reads. The popup tables are
+ * closed to the service role (20260914090137), so the optimizer and the
+ * monitor read through service-only database functions.
+ */
+export type WorkerPopupRow = {
+  id: string
+  tenant_id: string
+  name: string
+  status: string
+  revision: number
+  published_revision: number | null
+  published_at: string | null
+  content: unknown
+  published_payload: Record<string, unknown> | null
+  template_id: string
+  template_version: number
+}
+
+export type WorkerPopup = {
+  popup: WorkerPopupRow
+  version: TemplateVersion | null
+  /** Test areas resting after GROS could not make a usable change. */
+  resting: Record<string, string>
+}
+
+/** Live popups of active stores, by id after `after` (a cursor). Throws. */
+export async function listLivePopups(
+  db: Db,
+  after: string | null,
+  max = 50
+): Promise<{ id: string; tenant: string }[]> {
+  const { data, error } = await untyped(db).rpc('popup_worker_live', {
+    after,
+    max
+  })
+  if (error) throw new Error(error.message ?? 'live popups')
+  return (Array.isArray(data) ? data : []).map((r) => ({
+    id: String((r as { id: unknown }).id),
+    tenant: String((r as { tenant: unknown }).tenant)
+  }))
+}
+
+/** One popup with its template version; null when it does not exist. Throws. */
+export async function readWorkerPopup(
+  db: Db,
+  tenantId: string,
+  popupId: string
+): Promise<WorkerPopup | null> {
+  const { data, error } = await untyped(db).rpc('popup_worker_read', {
+    t: tenantId,
+    popup: popupId
+  })
+  if (error) throw new Error(error.message ?? 'popup')
+  if (!data || typeof data !== 'object') return null
+  const r = data as { popup?: unknown; version?: unknown; resting?: unknown }
+  if (!r.popup || typeof r.popup !== 'object') return null
+  return {
+    popup: r.popup as WorkerPopupRow,
+    version:
+      r.version && typeof r.version === 'object'
+        ? toVersion(r.version as Row)
+        : null,
+    resting:
+      r.resting && typeof r.resting === 'object'
+        ? (r.resting as Record<string, string>)
+        : {}
+  }
+}
+
+/**
+ * POP-IMG-101: the pictures the store's other popups show (not archived),
+ * so a new popup can show a different one. Empty when they can't be read.
+ */
+export async function storeImages(
+  db: Db,
+  tenantId: string,
+  except?: string
+): Promise<Set<string>> {
+  const { data, error } = await untyped(db)
+    .from('brand_popups')
+    .select('id,content')
+    .eq('tenant_id', tenantId)
+    .neq('status', 'archived')
+    .limit(50)
+  if (error) return new Set()
+  return new Set(
+    ((data ?? []) as { id: string; content: unknown }[])
+      .filter((r) => r.id !== except)
+      .map(
+        (r) =>
+          (r.content as { values?: { image?: unknown } } | null)?.values?.image
+      )
+      .filter((u): u is string => typeof u === 'string' && u.length > 0)
+  )
+}
+
+/**
+ * POP-IMG-101: the photo library with each photo's check, for a worker
+ * (the server's own client, after the caller chose the workspace). Throws
+ * when the library cannot be read.
+ */
+export async function readPhotoCandidates(
+  db: Db,
+  tenantId: string
+): Promise<PhotoCandidate[]> {
+  const photos = await readPhotoLibrary(db, tenantId)
+  const checks = await readPhotoChecks(
+    db,
+    tenantId,
+    photos.map((p) => p.url)
+  )
+  const catalog = photos.filter((p) => p.source === 'catalog')
+  return photos.map((p) => ({
+    url: p.url,
+    kind: p.kind === 'product' ? 'product' : 'lifestyle',
+    source: p.source,
+    alt: p.alt,
+    check: checks.done.get(p.url) ?? null,
+    look: checks.looks?.get(p.url) ?? null,
+    bestseller: p.source === 'catalog' ? catalog.indexOf(p) + 1 : null
+  }))
 }

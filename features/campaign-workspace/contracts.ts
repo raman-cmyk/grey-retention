@@ -40,6 +40,7 @@ export type CampaignCard = {
   title: string
   channel: CampaignFormat
   state: 'scheduled' | 'sent' | 'ready' | 'draft' | 'working' | 'failed'
+  statusLabel?: string
   date: string | null
   time: string | null
   subject: string | null
@@ -47,7 +48,54 @@ export type CampaignCard = {
   text: string | null
   href: string
   chat?: string
+  setupId?: string
   referenceCampaign?: string
+  referenceDesign?: string
+  klaviyoCampaignId?: string
+  /**
+   * KLV-MIRROR: a campaign that lives only in Klaviyo and is not sent or
+   * scheduled (made there, or cancelled there).
+   */
+  klaviyoStatus?: 'draft' | 'cancelled'
+  removal?: {
+    kind: 'local' | 'reference' | 'build' | 'campaign' | 'provider'
+    message?: string
+  }
+  removalPending?: boolean
+  audienceLabel?: string
+  previewText?: string
+  reuse?: {
+    productIds: string[]
+    audience: string
+    offerCode: string | null
+  }
+  results?: {
+    currency: string | null
+    revenue: number | null
+    orders: number | null
+    openRate: number | null
+    clickRate: number | null
+    recipients: number | null
+    readAt: string | null
+    topSection?: string
+  }
+}
+export const campaignStateLabels: Record<CampaignCard['state'], string> = {
+  scheduled: 'Scheduled',
+  sent: 'Sent',
+  ready: 'Ready · unscheduled',
+  draft: 'Draft',
+  working: 'Creating',
+  failed: 'Needs attention'
+}
+
+export function compareCampaigns(a: CampaignCard, b: CampaignCard) {
+  return (
+    (a.date ?? '9999').localeCompare(b.date ?? '9999') ||
+    (a.time ?? '99:99').localeCompare(b.time ?? '99:99') ||
+    a.title.localeCompare(b.title) ||
+    a.id.localeCompare(b.id)
+  )
 }
 export const formatLabel: Record<CampaignFormat, string> = {
   email_design: 'Designed email',

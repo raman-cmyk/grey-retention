@@ -1,4 +1,5 @@
 import 'server-only'
+import { imageSlotOf } from './photo-pick'
 import { headers } from 'next/headers'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
@@ -9,6 +10,7 @@ import {
   type BrandInputs
 } from './brand-values'
 import { libraryPreview } from './library-preview'
+import { bestFor, popupKind, recommendedStyle } from './autosetup'
 import { cleanPhotos, photoFocus } from './photo-check'
 import { readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
@@ -21,10 +23,14 @@ import {
   readBrandInputs,
   readBrandPopup,
   readGallery,
+  readPopupAlerts,
+  readPopupTests,
   readVersion,
   type BrandPopup,
-  type PopupStats
+  type PopupStats,
+  type PopupTests
 } from './data'
+import { liftWords, testingWords } from './experiment'
 import type { GalleryItem, PopupRow } from './gallery'
 import { brandFonts } from '@/features/brand/onboarding/brand-fonts'
 
@@ -59,9 +65,8 @@ export function stateWords(
         return `Waiting: archived in GROS; Klaviyo has not confirmed it is off. ${p.klaviyo.note ?? ''}`.trim()
       return 'Archived'
     case 'published':
-      return p.klaviyo.state === 'live'
-        ? `Live: Klaviyo shows it on your website${changed}`
-        : `Waiting: published in GROS, not in Klaviyo yet. ${p.klaviyo.note ?? ''}`.trim()
+      // The GROS embed shows it (POP-AUTO-102): no Klaviyo form to wait for.
+      return `Live: your store shows it${changed}`
   }
 }
 
@@ -83,12 +88,20 @@ export async function popupsPage(context: ClientRequestContext) {
   )
   // Library cards are filled with this brand's look: no Klaviyo lists or
   // privacy lookup are needed for a picture.
-  const [gallery, popups, brand, fromKlaviyo] = await Promise.all([
-    readGallery(client),
-    popupsRead,
-    libraryBrand(client, context),
-    numbersRead
-  ])
+  const [gallery, popups, brand, fromKlaviyo, tests, alerts] =
+    await Promise.all([
+      readGallery(client),
+      popupsRead,
+      libraryBrand(client, context),
+      numbersRead,
+      // POP-AUTO-103: what GROS is testing and has won, per popup.
+      readPopupTests(client, context.tenantId),
+      // POP-AUTO-104: what needs the owner, per popup.
+      readPopupAlerts(client, context.tenantId)
+    ])
+  const alertOf = new Map<string, string>()
+  for (const a of alerts)
+    if (!alertOf.has(a.popupId)) alertOf.set(a.popupId, a.message)
   const brandName = brand?.brandName ?? context.tenantName
   const titles = new Map(gallery.map((g) => [g.template.id, g.template.title]))
   const versions = new Map(gallery.map((g) => [g.template.id, g.version]))
@@ -115,12 +128,28 @@ export async function popupsPage(context: ClientRequestContext) {
         state: stateWords(popup),
         style: `${titles.get(popup.templateId) ?? 'Style'} v${popup.templateVersion}`,
         counts: countWords(fromKlaviyo.get(popup.id) ?? stats),
+        ...optimizingWords(popup.status, tests.get(popup.id)),
+        ...(alertOf.has(popup.id) ? { alert: alertOf.get(popup.id) } : {}),
         ...(own ? { preview: own } : {})
       }
     })
   )
+  // POP-AUTO-101: one line each on what a style is best for, and one
+  // style recommended by a simple rule (a discount code → the card game).
+  const kinds = new Map(
+    gallery.map(({ template, version }) => [
+      template.id,
+      popupKind(template, version.compiled)
+    ])
+  )
+  const recommended = recommendedStyle(
+    [...kinds].map(([id, kind]) => ({ id, kind })),
+    (brand?.codes.length ?? 0) > 0
+  )
   const items: GalleryItem[] = gallery.map(({ template, version }) => ({
     id: template.id,
+    bestFor: bestFor[kinds.get(template.id)!],
+    recommended: template.id === recommended,
     version: version.version,
     title: template.title,
     description: template.description,
@@ -138,6 +167,20 @@ export async function popupsPage(context: ClientRequestContext) {
     gallery: items,
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
     missing: []
+  }
+}
+
+/** "Testing now: Headline, 40% done" and "+12% since launch" (live popups). */
+export function optimizingWords(
+  status: BrandPopup['status'],
+  tests: PopupTests | undefined,
+  now = new Date()
+): { testing?: string; lift?: string } {
+  if (status !== 'published' || !tests) return {}
+  const lift = liftWords(tests.lifts)
+  return {
+    ...(tests.running ? { testing: testingWords(tests.running, now) } : {}),
+    ...(lift ? { lift } : {})
   }
 }
 
@@ -190,7 +233,7 @@ async function klaviyoNumbers(
 }
 
 /** Where the embed script is served from (this deployment). */
-async function appOrigin() {
+export async function appOrigin() {
   // The configured app address wins; the request's host is the fallback.
   if (process.env.NEXT_PUBLIC_APP_URL)
     return new URL(process.env.NEXT_PUBLIC_APP_URL).origin
@@ -249,7 +292,8 @@ export async function popupEditorPage(
     ['owner', 'admin'].includes(context.tenantRole)
       ? prefillPhoto(
           prefillPrivacy(found.popup.content, inputs.privacyUrl),
-          inputs.photos
+          inputs.photos,
+          imageSlotOf(found.version.compiled)
         )
       : found.popup.content
   const prefilledPrivacy = nextContent !== found.popup.content

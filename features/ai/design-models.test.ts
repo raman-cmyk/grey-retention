@@ -31,7 +31,7 @@ describe('design models', () => {
     })
     expect(choices.photo_tagger).toEqual({
       model: 'gemini-3.5-flash-lite',
-      reasoning: 'low',
+      reasoning: 'none',
       source: 'default'
     })
   })

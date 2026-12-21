@@ -207,6 +207,23 @@
   font-weight: 600;
   box-shadow: 0 2px #234427;
 }
+.advancedSwitch {
+  display: flex;
+  gap: 6px;
+  padding: 14px 20px 0;
+}
+.advancedSwitch button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: #6c7168;
+  cursor: pointer;
+}
+.advancedSwitch button[aria-pressed='true'] {
+  background: #eef0eb;
+  color: #234427;
+  font-weight: 600;
+}
 .panelBody {
   flex: 1;
   min-height: 0;

@@ -1,6 +1,10 @@
 import type { NextConfig } from 'next'
 import { realpathSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import {
+  clientDesignConsentHeaders,
+  clientDesignConsentPath
+} from './features/client-design/consent-policy'
 
 const isDevelopment = process.env.NODE_ENV === 'development'
 
@@ -67,6 +71,7 @@ const oldClientPages: [source: string, destination: string][] = [
   ['/results', '/plan'],
   ['/reports', '/plan'],
   // Following brands and their emails are on Inspiration.
+  ['/competitors', '/inspiration'],
   ['/competitor-agent', '/inspiration'],
   ['/competitor-agent/:subscriptionId', '/inspiration'],
   ['/email-library', '/inspiration'],
@@ -105,6 +110,21 @@ const klaviyoPages: [source: string, destination: string][] = [
   ['/metrics/:metricId', '/results/metrics/:metricId']
 ]
 
+/** SITE-001: marketing website addresses and the static file each serves. */
+export const marketingPages: [source: string, destination: string][] = [
+  ['/', '/index.html'],
+  ['/pricing', '/pricing.html'],
+  ['/about', '/about.html'],
+  ['/contact', '/contact.html'],
+  ['/demo', '/demo.html'],
+  ['/changelog', '/changelog.html'],
+  // SITE-002: the planned-maintenance page, email settings and the
+  // previews of the account emails.
+  ['/maintenance', '/maintenance.html'],
+  ['/preferences', '/preferences.html'],
+  ['/email-previews', '/email-previews.html']
+]
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
@@ -129,6 +149,18 @@ const nextConfig: NextConfig = {
     ].map((route) => [route, captureRuntimeFiles])
   ),
   experimental: { serverActions: { bodySizeLimit: '12mb' } },
+  // SITE-001: the public marketing website is static files in public/.
+  // The home page shows it (checked before app/page.tsx, which only sent
+  // visitors to /login); its pages answer at short addresses. The app's
+  // own pages (/login, /signup, /privacy, /terms …) are unchanged.
+  async rewrites() {
+    return {
+      beforeFiles: marketingPages.map(([source, destination]) => ({
+        source,
+        destination
+      }))
+    }
+  },
   // UI-HOMEb: the old dashboard is retired; its address (and old
   // bookmarks and emails pointing at it) opens Home.
   async redirects() {
@@ -207,6 +239,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/(.*)', headers: securityHeaders },
+      {
+        source: clientDesignConsentPath,
+        headers: Object.entries(clientDesignConsentHeaders).map(
+          ([key, value]) => ({
+            key,
+            value
+          })
+        )
+      },
       // Email downloads are untrusted markup: later rules win, so the
       // attachment keeps an opaque sandbox instead of the app policy.
       ...[

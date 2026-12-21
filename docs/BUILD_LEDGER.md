@@ -4,6 +4,139 @@ The current tasks, blockers and migration rules. Trimmed on 4 December 2026 (cle
 
 Every task updates only its own row and appends a handoff entry. Never mark an item complete without verification evidence.
 
+## Work merged from main, 15–21 December 2026
+
+Copied from `main`'s ledger when the cleanup caught up (21 December 2026). Each task keeps its own entry.
+
+- ADM-EMAIL-CATALOG-003 · Codex · Review. Show labelled Admin email library entries in Competitors → Your niche.
+
+- CAMP-UX-014 · Codex · Review. Route Competitors references through the shared Campaigns Steal workflow.
+
+- CAMP-UX-013 · Codex · In progress. Verify the Campaigns release in Chrome and close gaps against the supplied HTML.
+
+- CAMP-UX-012 · Codex · Review. Align Campaigns with the supplied HTML export and support in-place design revisions with GROS.
+
+- CAMP-UX-011 · Codex · Review. Center the Campaigns delete confirmation in the viewport.
+
+- CAMP-UX-010 · Codex · Review. Keep regular-price Steal drafts clear of false offer holds.
+
+- CAMP-UX-009 · Codex · Review. Match the reference’s Steal progress and keep the Check actions in view.
+
+- CAMP-UX-008 · Codex · Review. Correct the design tracker status found during production Steal verification.
+
+- CAMP-UX-007 · Codex · Review. Restore the Steal check and build handoff and add deletion from the Campaigns list.
+
+- CAMP-UX-006 · Codex · Review. Remove the separate Your setups section from Campaigns.
+- GROS-CHAT-012 · Codex · Review. Repair the existing GROS conversation and Campaigns planner handoffs.
+- CAMP-UX-005 · Codex · Review. Refine Campaigns navigation, month planning, brand following, scheduled review and delivery recovery after the owner reported workflow issues.
+- CAMP-UX-004 · Codex · Review. Update Campaigns on `/plan` for the owner’s 34-artboard design and verify the calendar, pipeline and entry points.
+
+- ADM-EMAIL-CATALOG-002 · Claude Code · Review. Label every email with Claude Haiku 5.5 when the Anthropic key is set, save a recommendation-grade email profile (niche tags, purpose, sequence stage, occasion, offer, sections, mechanics, design quality, when to use it) and rank library searches such as "skincare product drop teaser". Shared contract: the `label` purpose now prefers Anthropic (`AI_LABEL_PROVIDER=gemini` keeps Gemini). See [the handoff](handoffs/ADM-EMAIL-CATALOG-002.md).
+
+- ADM-EMAIL-CATALOG-001 · Codex · Review. Import whole email files and Figma designs into the searchable Admin email library. The private catalog uses the existing platform queue and metered label model. File indexing and Figma image exports are separate restartable jobs. Repeat uploads or Figma frame imports keep one entry per source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-001.md).
+
+## Reference clone execution engine
+
+Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference designer with a queue fulfilled by the client's Claude account. Historical Figma and v9 work below records previous decisions.
+
+| Task                   | Owner | Status      | Scope                                                                                                                             |
+| ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| GROS-CLIENT-CLAUDE     | Codex | review      | Reuse verified product art before Gemini. Reserve Higgsfield for an authorized last resort.                                       |
+| GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
+| GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
+| GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
+| GROS-V9-PROOF-TYPE     | Codex | review      | Use measured reference typography in the v9 redraw and preserve already billed proof receipts.                                    |
+| GROS-V9-SONNET         | Codex | review      | Keep the staged HTML engine and reduce the cost of mapping, building and reviewing new v9 drafts.                                 |
+| GROS-V9-RELIABILITY    | Codex | review      | Validate request readiness early, protect the finishing allowance and dispatch one v9 model request per lease.                    |
+| GROS-V9-STATUS         | Codex | review      | Recover interrupted campaign status reads and display a stopped v9 allowance accurately.                                          |
+| GROS-V9-MAP            | Codex | review      | Bound mapper evidence and recover the original mapper only from a verified local rejection.                                       |
+| GROS-V9-FONTS          | Codex | review      | Accept the saved brand font faces that the v9 campaign input already supplies.                                                    |
+| GROS-REF-V9-QA         | Codex | review      | Require catalog and packaging proof before any v9 product design is marked ready.                                                 |
+| GROS-CLAUDE-HTML       | Codex | review      | Generate and render the full reference email with one Claude request.                                                             |
+| GROS-FIGMA-010         | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
+| GROS-CLONE-P1          | Codex | in progress | Follow the replacement seven-phase handoff: baseline harness and G1/G2/G3/G9 behind clone_v2; no planner prompt or worker change. |
+| GROS-CLONE-P2          | Codex | in progress | Measure the existing skincare fixture from GROS: C2 elements, C7 shapes, Gemini reference analysis and debug overlays.            |
+
+Global decisions (GROS-CLONE-RUNTIME): worker batch inventory may inspect pending stages without executing them; the unchanged atomic lease/input/recovery checks still govern execution. Final acceptance now also binds the actual phone preview digest. The shared capture adapter has an optional fixed attribute marker for checking visible live text; normal captures are unchanged. New CLI-generated migrations `20261216213312` and `20261216213321` add explicit owner-approved single-design ceilings and durable budget pauses. Preparing this mechanism does not approve or create any override.
+
+Global decisions (GROS-FIGMA-010): measured evidence and actual native renders determine readiness. Model declarations alone cannot pass geometry, text fit or image integrity. Keep existing tenant leases, budget reservations and prompt editing. Unknown calls are never automatically replayed. A failed clone remains visibly blocked, without a generic remix fallback. No additional subscription, seat, budget increase or send is authorized by this build.
+
+Global decisions (GROS-CLONE-P1): the owner supplied `docs/clone-pipeline.md` as the replacement staged build handoff. Phase 1 establishes real fixture reports; the later skincare continuation instruction below overrides the original implementation pause. `clone_v2` is default-off and tenant-scoped. Category approvals bind the exact map revision; missing or stale evidence blocks rather than guessing categories. No new dependency, worker change, planner-prompt change or paid host is required for Phase 1. The owner explicitly requested the supplied specification in the repository; private images, account records, catalog snapshots and run reports stay outside the public checkout.
+
+### 2026-12-16 — GROS-CLONE-P1 — Plan gates and real diagnostic reports
+
+Owner scope update (GROS-CLONE-P2): continue with the existing skincare fixture, retrieved directly from GROS. The absent gift fixture is not a blocker to continued implementation. This changes the fixture requirement for current work; it does not retroactively certify a visual/model/HTML acceptance test. Keep the full screenshot including any unmapped tail and explicit low-confidence measurement gaps. No budget or hosting purchase is added.
+
+Global decisions (GROS-CLONE-P2): add versioned measured-region and semantic-analysis contracts, without changing the planner document or database. Worker OCR gains an additive detailed word API; its existing measurement API and native transport remain intact. Traced SVG paths use section coordinates and zero transform rotation, with physical tilt retained separately. Model output may reference code-owned path/gradient IDs and measured words, but cannot create verified geometry. No new dependency or migration.
+
+### 2026-12-16 — GROS-CLONE-P2 — Skincare measurements and Analyst adapter
+
+- Status: in progress; code checkpoint ready for review, real Gemini acceptance unverified. Branch/worktree: `codex/gros-clone-review-engine`, isolated clone-engine checkout. Commit: this Phase 2 checkpoint in draft PR #856.
+- Pulled the existing source and canonical snapshot read-only from GROS. Cold offline OCR/C2/C7 processed all 19 regions of the 600 × 5415 screenshot, including the 165px unmapped tail. Source-pixel verification passes for all crops; geometry and element coverage remain uncertified. Candidate grouping retains every raw component. Ribbon tilt, the hand-drawn arrow candidate and closing gradient are measured from pixels, not model guesses.
+- Added the registered editable exact Reference Analyst base, strict semantic/scene/run validation, metered Gemini adapter and explicit diagnostic runner using existing tenant authorization and reference-email accounting. Per-region outputs survive a sibling failure; write-ahead checkpoints prevent unknown paid calls being repeated. Private source packets and full reports remain outside the public checkout.
+- Changed contracts: new worker-only detailed OCR API and versioned measured-element/shape/analysis types; see the Global decision above. No migration, dependency, live provider activation, production flag change, hosting purchase, budget increase or email send.
+- Verification: 276 focused checks passed before the final crop-dimension regression; the full final suite passed 7,750 tests with 43 environment-gated skips. TypeScript, changed-file ESLint, formatting and the production Webpack build pass. The browser loaded all 19 SVG overlays without page errors.
+- Known limits: the saved map still needs canonical refresh. Local secure Gemini credentials are unavailable and the existing deployment CLI login is expired; no real semantic response or native reconstruction was fabricated. Font estimates are not native text-fit receipts. Next consumer: secure-runtime Gemini validation and element/scene inspection, then Phase 3; see `clone-phase-2-report.md`.
+
+- Status: in progress; Phase 1 code is implemented, acceptance is blocked. Added the complete owner handoff as Markdown, a current-flow capture/replay harness, C1/C5 region reports, registered editable Gemini section/whole reviewer prompts with target JSON validation, and tenant-scoped `clone_v2` plan gates G1/G2/G3/G9. No changes to the current planner base prompt or worker transport.
+- Runtime: generated, cached and connected-agent plans gate before dispatch. Failed documents/reasons checkpoint under the existing tenant/lease; GROS reads only the scoped error projection. Gates read current catalog and approved offers independently. Real evidence showed an approved code was active while the old packet had `offer:null`. Unknown product-cutout identities block category checks; clipped seam copies are deduplicated by physical geometry. No budget cap changes.
+- Owner approved the proposed seven-category map in chat. Observed Shopify types were mostly blank, so automatic seeding left them unassigned. Exact approved membership, receipt and default-disabled rollout configuration are private. Added existing `compare_at_minor` to the archive catalog projection; no database schema or access-policy change. CI's explicit no-journey list now includes the private container ignore file and manual-fixture ignore file; no browser/app code is excluded.
+- Actual diagnostic runs: the saved skincare source, planner, native image and HTML produce 19 comparison regions and fail G1/G2/G3/G9 with concrete reasons. The historical native height is 165px short. Gift fixture has only an extracted-text source preview; it is recorded as missing, never substituted as the visual reference. No real Gemini judgment or new paid build was run. End-to-end historical time/cost remain unknown. See `clone-phase-1-report.md`; private HTML/image reports are outside the checkout.
+- Validation: TypeScript, changed-file lint and production Webpack build passed. Initial broad run passed 7715 checks with 43 skips; its sole failure identified the previously tracked Docker ignore file missing from CI path classification. Added the narrow non-journey entries and the CI regression passes. The staged-tree broad run passed 7717 checks with 43 skips and one timeout in the unchanged pathological HTML nesting test; its isolated regression and the affected suites are checked separately. No test timeout or coverage guard was relaxed. No migration, deployment, host purchase, production activation, paid generation, email push or send occurred.
+- Historical acceptance is unverified. The owner's subsequent instruction allows implementation to continue on the existing GROS skincare fixture; do not wait for the missing gift screenshot. Restore canonical measurements and preserve existing spend controls and complete receipts for live verification. The Phase 2 checkpoint above records current progress.
+- Final focused verification: 256 checks across the Figma engine, capture harness, prompt inventory, campaign gate display, CI guards and unchanged HTML-preview regressions pass. The previously timed-out nesting case passes in this run. TypeScript, changed-file lint and the production Webpack build pass. Both private reports render locally with 19 sections and 38 comparison/heatmap images in the skincare report; the gift report remains explicitly blocked for its missing visual source.
+
+Shared contract decision (GROS-FIGMA-010): preserve measured outer header/footer regions up to 2000 px instead of truncating at 400 px; larger unsectioned regions fail explicitly. `ENGINE_VERSION` is `2026-12-16.1`, allowing the existing capture jobs to refresh canonical source maps. Existing completed drafts are preserved. No SQL migration or access-policy change.
+
+### 2026-12-16 — GROS-FIGMA-010 — Core and persistent container checkpoint
+
+- Status: in progress. Owner selected a container setup because no persistent Figma worker host exists. The staged planner and native review/repair core have typed worker ports; production button dispatch has not been relabelled or switched to an incomplete staged implementation.
+- Built registered, editable prompts for analysis, mapping, copy fit, scene planning/critique, section build, native section/whole review and targeted repair. Added bounded checkpoints, coverage/geometry/SSIM/integrity gates, fixed native paths/gradients/text runs/corners/masks, immutable product compositing, actual-font measurement code and pinned offline English OCR. Full contour detection, font-ink/native-frame binding, worker adapters, targeted native repair, hybrid live-content export and real-email acceptance remain required. See `FIGMA_CLONE_ENGINE.md`.
+- Real unbilled baseline found a source screenshot/blueprint height mismatch. The old 400px outer-region clamp accounts for the missing extent; canonical remeasurement must precede another paid planner attempt. Intake and native completion now reject inconsistent source geometry. No private source, campaign, account identifier or asset URL is committed.
+- Container: built `gros-figma-worker:clone-engine` locally. Offline Linux checks loaded Sharp and the checkpoint runtime, measured source text using local language data, and verified the actual CLI's `mcp login --no-browser` command. Compose validates. Persistent OAuth/receipts use a volume, the runner checks connection before claiming jobs, and unknown outcomes stay paused. No worker host was provisioned and no live daemon was started against GROS.
+- Validation at checkpoint: 208 affected checks, TypeScript and the production Webpack build pass. Broad application run passed 7637 tests with 43 skips and one new agent-name backstop failure; all missing owner-facing names were added and its focused regression passes. Changed-file lint passes. No application test was disabled. No new paid model call, image-generation purchase, budget change or email send occurred.
+- Integration: incorporated the latest direct-design-reuse changes from main, preserving both owner decisions in the documentation. All 420 checks across campaign workspace, Figma design, worker and owner words pass after integration; TypeScript passes.
+
+## Audience connection and sync status
+
+| Task           | Owner | Status | Scope                                                                                                     |
+| -------------- | ----- | ------ | --------------------------------------------------------------------------------------------------------- |
+| AUD-STATUS-001 | Codex | review | Separate live connection, audience sync and sample states; recover planner audiences through read access. |
+
+Global decisions (AUD-STATUS-001): `KLAVIYO_MODE` and the persisted workspace connection govern audience reads independently of the global sample adapter and draft-writing switch. Generic read errors do not prove expired credentials. Setup source preparation accepts an optional lazy worker-client factory, supplied after owner authorization for the session tenant. No connection, write-lock, model or provider-account change is part of this repair.
+
+## Campaign setup backend
+
+| Task               | Owner | Status | Scope                                                                                                                                     |
+| ------------------ | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| CAMP-SETUP-001     | Codex | review | Implement the attached Campaigns workflows with versioned setup persistence, validated server preparation and atomic existing build jobs. |
+| CAMP-LIFECYCLE-001 | Codex | review | Integrate campaign delivery with current main and hand SMS drafts to each brand's connected Klaviyo account.                              |
+| CAMP-UX-001        | Codex | review | Connect the attached Campaigns journeys to the authenticated GROS workspace, including list, sent, setup and reference editing.           |
+| CAMP-UX-002        | Codex | review | Match the live Campaigns interface to the owner's supplied artboards and retain the connected workflows.                                  |
+
+Global decisions (CAMP-SETUP-001): additive `campaign_setups` table and `/api/v1/campaign-setups`. Only the application server submits normalized plans; existing build/reference workers own generation and provider mutation. SMS remains explicitly planned until a verified consent/delivery adapter exists. Creating drafts never claims they are scheduled. No new model or dependency.
+
+## Marketing website
+
+| Task     | Owner       | Status | Scope                                                                                                                                                                                                                                       |
+| -------- | ----------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SITE-001 | Claude Code | done   | Owner-approved GROS marketing website as static files on the home page; Log in and Get early access open the app's own pages.                                                                                                               |
+| SITE-002 | Claude Code | review | Owner asked for every designed page live: sign in, sign up, reset, Not found, error and Privacy in the website look around the app's own working forms; maintenance, email settings and email previews (`/email-previews`) as static pages. |
+
+See [handoffs/SITE-001.md](handoffs/SITE-001.md) and [handoffs/SITE-002.md](handoffs/SITE-002.md).
+
+Global decisions (SITE-001): `next.config.ts` gains `beforeFiles` rewrites (`/` → `/index.html` and five short addresses) and exports `marketingPages`; `.prettierignore` and `eslint.config.mjs` ignore `public/`. The content security policy is unchanged (the font is self-hosted).
+
+Global decisions (SITE-002): new `components/site/` (website top bar, footer, account-screen shells); `AuthTitle` and `SignInPanel` gain optional props (defaults unchanged, so admin and designer sign-in look the same); the website no longer links the Terms draft, and `features/legal/drafts.test.ts` now guards only `/terms` (Privacy is published). Content security policy unchanged: the email previews show pictures instead of frames.
+
+| Task                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Owner       | Status | Scope                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PHOTO-TAG-001                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Claude Code | review | Tag every brand photo at onboarding, Brand page photo check, crop-safe photo picking with cut-outs in the reference clone, phone-only design inspector, admin-chosen design models.  |
+| PHOTO-TAG-002                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Claude Code | review | Merge the email photo tags into the popup photo check: one look per photo, design details, product galleries, second look for older checks.                                          |
+| DES-V2-001                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Claude Code | review | Designer v2 for the reference clone: plan first with a photo contact sheet, reuse a tested block when it matches, build section by section, side-by-side compare in the phone check. |
+| See [handoffs/PHOTO-TAG-001.md](handoffs/PHOTO-TAG-001.md) and [handoffs/DES-V2-001.md](handoffs/DES-V2-001.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Global decisions (DES-V2-001): `replicaCheckpointSchema` gains optional `designer` (plan, built sections, retries, failed, planned photo addresses). `compile.ts` exports `fragmentIssues`, `replicaTags`, `replicaAttrs`, `replicaCssProperty`, `replicaPalette` and `replicaColourCheck` (no behaviour change except `Times` is now an allowed font fallback). `blocks/catalog.ts` exports `blockContentJsonSchema`. `run.ts` exports `prepareDesign`, `checkCandidate` and `blockedFromAgent` (split out of `buildReplica`, same behaviour). `capture.ts` adds `captureCrops`. `InspectorInput` gains optional `reference`; the inspector has a new area `reference_mismatch`. `REFERENCE_DESIGNER=v1` switches Designer v2 off for new builds (a build already planned finishes in v2). Migration `20261215140000_reference_design_progress.sql` replaces `save_reference_campaign_progress`: a patch with `progressMade: true` in the generating stage resets `attempts` only when the saved list of built sections really grew (checked in SQL). `checkCandidate` progress always clears `designer`. |
+
 ## Blocked, needs Raman
 
 Work that waits for the owner's decision or OK (master handoff: ask Raman only for these). Each line says what is waiting and what happens after the OK. The rest of the queue goes on meanwhile.
@@ -404,6 +537,16 @@ AUD-HOME-002 — review, Claude: Home finds never-engaging profiles itself and s
 
 PHOTO-TAG-001 — review, Claude Code: tag every brand photo at onboarding, Brand page photo check, crop-safe photo picking with cut-outs in reference designs, phone inspector and admin-chosen design models. See `docs/handoffs/PHOTO-TAG-001.md`. Migration `20261215010000_photo_tags_design_models.sql`.
 
+POP-IMG-101 — review, Claude Code: Every popup gets the right picture: checks on the spot, safe unchecked fallback (main product image, shown whole), ranking for the slot, phone strip, Change photo.
+
+POP-AUTO-104 — review, Claude Code: Live monitoring: not showing, views without sign-ups (stop test, put back GROS's change), ended offer (pause), welcome email off; notices.
+
+POP-AUTO-103 — review, Claude Code: Self-optimizing loop: one test at a time, sticky visitor arms, 500 views + 7 days + 95% rule with early stop, promotion as a new revision, owner history.
+
+POP-AUTO-102 — review, Claude Code: GROS embed as the only live path, one install line per store with waiting/live states, preflight, draft welcome flow with Turn on, smart display rules.
+
+POP-AUTO-101 — review, Claude Code: Auto-setup on "Use this" (best code, main list, name), Ready to go live screen with checklist and fit check, Go live with one live popup per store.
+
 POP-FIX-106 — review, Claude Code: popup review follow-ups — font policy stays app-wide, question templates fit, teaser font names, leave-guard note, code by email for older popups.
 
 CAMP-SEQ-001 — review, Claude Code: sequence library and launch planner (34 sequences in six categories in `features/campaign-workspace/playbooks.ts`).
@@ -474,6 +617,22 @@ PLN-040b — review, Claude Code (offer ladder memory, after PICK-WIRE-PLAN): a 
 
 ## Rules still in force
 
+- ADM-EMAIL-CATALOG-002 (20 Dec 2026): the `label` AI purpose prefers Claude Haiku 5.5 (`claude-haiku-5-5`) whenever `ANTHROPIC_API_KEY` is set and no caller pins a provider with `AI_V2_PROVIDER`. `AI_LABEL_PROVIDER=gemini` keeps Gemini labelling. A label step whose admin design-model choice is a Gemini model keeps it. The Anthropic adapter sends PDFs as document blocks and slices tall pictures for Haiku only.
+
+- GROS-CLIENT-CLAUDE (20 December 2026). The shared MCP image policy keeps verified draft artwork, clean catalog photos and GROS Gemini ahead of Higgsfield. Higgsfield requires workspace owner authorization and an essential image GROS cannot supply. Older connector tool lists use the same server-side reuse checks through the existing artwork tool.
+
+- POP-AUTO-104 (15 December 2026): new table `popup_alerts` (one open per popup and kind) and service-only RPCs `popup_monitor_signals`, `raise_popup_alert` (posts a notice through `private.post_notice`, event `popup_alert:<alert id>`), `resolve_popup_alerts`, `pause_popup_for_safety`, `revert_popup_revision`. New notice kind `popup_alert` in `noticeKinds` (in-app only; notice emails still cover plans and drafts). `/api/internal/popup-optimizer` runs the monitor before the optimizer and answers `{ popups, monitor }`.
+
+- POP-AUTO-103 (15 December 2026): new tables `popup_tests` and `popup_test_events`; `popup_public_config` and `popup_store_config` also return the running test (`test: {id, challenger}`), and the storefront config answers `test: {id, b: {document, display, teaser}}`; the events and sign-up requests accept `test` and `arm`. New service-only RPCs `start_popup_test`, `record_popup_test_event`, `popup_test_counts`, `finish_popup_test` (promotion is a new published revision with no actor) and member RPC `brand_popup_tests`. New agent `popup-challenger` in the admin prompt library (new stage "Popups"). The scheduled jobs workflow calls `/api/internal/popup-optimizer` after the photo checks.
+- POP-AUTO-103 review follow-up (15 December 2026): test events are `exposure` (once per visitor and test, sent by the embed when the popup may show on that page) and `signup` (tied to a new `popup_signups` row by an exposed visitor); `record_popup_test_event(public_id, test, arm, kind, visitor, origin, ip_hash, signup)` and a new `record_popup_event(public_id, kind, dedupe, origin, ip_hash)` limit counts per connection hash; `finish_popup_test(test, status, probability, lift, reason, content, payload)` locks the tenant first, counts in the database, deletes the test's events and refuses a winner on other terms (`private.popup_same_terms`); new service-only worker reads `popup_worker_live(after, max)` and `popup_worker_read(t, popup)` (data.ts `listLivePopups`, `readWorkerPopup`) and `rest_popup_test_area` with table `popup_test_backoffs`; `decide` stops on a sample-ratio mismatch. Decision: the optimizer (and POP-AUTO-104's monitor) runs from a cron route (`/api/internal/popup-optimizer`, scheduled jobs workflow) instead of the leased job queue: each step is one idempotent database command that re-checks state, the run has a 40-second deadline, and overlapping runs change nothing twice; moving it onto the job queue is a later integration task if per-tenant retries are needed. Second review: the four-argument `record_popup_event` is dropped (the popup library pgTAP calls the five-argument one); trigger `popup_tests_follow_delivery` stops a running test when the live payload's `success` (code delivery) changes (`private.stop_running_popup_test`); connection hashes are an HMAC keyed from an existing server secret (`POPUP_VISITOR_SECRET`, else `CRON_SECRET`, else the service key; no new required setting) and `clear_popup_ip_hashes()` (service only, called by each optimizer run) clears them after 24 hours in `popup_events` and `popup_test_events` (`popup_signups.ip_hash` is a required column from 20260914090137 and is not cleared here).
+- POP-AUTO-104 review follow-up (15 December 2026): `popup_monitor_signals(t, popup)` (tenant-checked, time-bounded, with `viewsPrevDay`, `viewsWeek`, `everSeen`, `storeSeenAt`) and index `popup_events(popup_id, kind, created_at)`; new service-only `popup_worker_revision` and `show_popup_code_on_screen`; `revert_popup_revision` requires the same terms; trigger `popup_alerts_follow_status` closes a popup's open alerts when its status or live version changes; alert action `code_on_screen`. `monitorPlan` takes `offer: ok|ended|none|unknown`, `welcome: WelcomeCheck` and `emailDelivery`, and returns alerts with done/not-done words; `checkWelcomeFlow` (welcome-server) re-reads GROS's live welcome flow in Klaviyo. `data.ts` gains `approvedCodesOrNull`. `liveKlaviyoClient` (features/popups/lists.ts) reads the stored key with the service client after the caller's own client checked the connection: `klaviyo_api_key` is service-only, so popup reads and writes made with a member's client could not get the key before (a fix to code from before this work; live mode only). Second review: `popup_alerts_follow_status` ignores changes made by the server's own role (promotions, put-backs, safety pauses); `checkWelcomeFlow` treats a draft or retired GROS row for the live list and code as off and reads Klaviyo as a `worker`; a running test stops when the delivery changes (POP-AUTO-103 trigger), covered in `popup_monitoring.test.sql`.
+- POP-IMG-101 (15 December 2026): popups always get a picture. New `features/popups/photo-pick.ts` (pure: `rankPopupPhotos`, `bestPopupPhoto`, `refreshPhoto`, `photoAlternatives`, `photosToCheckNow`, `withPhoto`, `knownBadPhoto`, `fallbackPhoto`); `PopupContent.imageUnchecked` marks GROS's unchecked fallback (rendered `imageWhole`: contain-fit on a soft brand-colour panel). `BrandInputs.photos` carry `source`, `look` and `bestseller`; `readPhotoChecks` also returns `looks`; `generateContent` takes `usedImages` and `preferredImages`; `prefillPhoto(content, photos, slot, ctx)` now refreshes (fills, swaps a fallback found to have words, crops it once checked clean); `autoFill` changes `image` the same way. New `features/popups/photo-now.ts` (`checkPhotosNow`, `rankPhotosWithAi`, `freshPhotos`) runs at "Use this" and on the Ready screen for owners and admins; the worker's per-photo step is shared (`checkClaimedPhoto`); `photoChecker` and `pictureFor` take tighter limits. New agent `popup-photo-ranker` (admin library, stage Popups). New server action `choosePopupPhoto`; `ReadyView.photo`. Runtime fit order: words and spacing before the picture, which shrinks to a strip and goes last (`gros-fit-nomedia`; new `runtimeHash`). The monitor swaps a live popup's unchecked fallback found to have words (`swap_popup_photo`). Photo tests use the ranked clean photos not tried before. New service-only RPCs `claim_named_photo_checks(t, addresses)` and `swap_popup_photo(t, popup, expected, content, payload)`; `data.ts` gains `storeImages`, `readPhotoCandidates`. Review follow-up: `photoChange`/`changeAllowed` never test away an owner-picked photo and `applyChange` keeps an `owner` source; `checkPhotosNow` takes `budgetMs`, wraps the checker in `quickChecker` (any failure is released with a short wait, never `fail_photo_check`), throttles a photo for five minutes and finishes late checks with `after`; `freshPhotos` has one deadline (10 s at "Use this", ranking only with at least 3.5 s left; the Ready screen 5 s, no ranking); `swap_popup_photo` swaps from the live (published) version and, with unsaved edits, changes only the live payload (and the draft's photo only while it shows that fallback); new alert kind `photo_text` for a live photo with words GROS may not swap; the monitor reads the popup again after a swap and goes on with its other checks.
+
+- POP-AUTO-102 (15 December 2026): the Klaviyo client gains `createWelcomeFlow` (`POST /api/flows`, fixed body) and `setWelcomeFlowLive` (`PATCH /api/flows/{id}`, status live, owner click only), scope `flows:write`; documented in docs/KLAVIYO_WRITE_LOCK.md. New tables `popup_store_embeds` and `popup_welcome_flows` (RLS, members read, writes only through security-definer RPCs). The embed accepts `data-gros-store` and calls `/api/popups/v1/store/<id>/config`; it never shows on cart, checkout or account pages, to a visitor GROS or Klaviyo already knows, and in automatic display waits for exit intent or at least 10 s (desktop) / 8 s (phone). `publishBrandPopup` runs only with `POPUP_KLAVIYO_FORMS=on`. `defaultDisplay.exclude` adds `/account*`. Popup state words no longer mention Klaviyo forms.
+
+- POP-AUTO-101 review follow-up (15 December 2026): `go_live_brand_popup(t, popup, expected, payload, replace_ids uuid[])` pauses exactly the agreed popups or refuses (PT409); `publish_brand_popup` keeps one live popup; `set_brand_popup_status` resume re-checks `popup_payload_ok`; new `popup_signup_lists` claim (`claim_popup_signup_list`, `finish_popup_signup_list`); `goLivePopup` takes `replace` ids, `listId` and requires `fit: 'ok'` (the browser's measured fit result, checked by the server, not a server-side measurement), and answers `pickList`; `klaviyoFormsOn()` (`POPUP_KLAVIYO_FORMS=on`) gates native Klaviyo form publishing; the key-setup words ask for Lists write. Second review: `claim_popup_signup_list` restarts (back to creating, no list, new token) when the list was recorded at least two minutes ago and the caller's exact-name lookup no longer finds it in Klaviyo.
+- POP-AUTO-102 review follow-up (15 December 2026): `popup_welcome_flows` is one row per (tenant, list, code) with states creating/draft/live/off/retired/failed; `claim_popup_welcome_flow(t, list, code)` returns a token (owner/admin), `finish_popup_welcome_flow` (creating → draft|failed, with the token; the flow id never changes) and `mark_popup_welcome_flow` (draft/off/retired → live, live → off, any → retired) are service-only. The Klaviyo client's `setWelcomeFlowLive` becomes `setWelcomeFlowStatus(flowId, 'live' | 'draft')`; `welcomeFlowBody` creates the email action with `status: draft` and the account's default sender. New server action `makeWelcomeEmail`; `turnOnWelcomeEmail` is owner only and republishes the live popup with email delivery; `goLivePopup` makes nothing in Klaviyo for the welcome email and publishes the code on screen until GROS's flow for the current code is live (`withDelivery`). `ReadyView` gains `isOwner`; the Ready screen only reads the store embed. The key-setup words ask for Flows write. Second review: `turnOnWelcome(db, tenant, list, code, liveByEmail)` switches GROS's older flows on the list to draft before turning the new one on and refuses while a live popup still sends one of them by email; new `retireUnusedWelcomeFlows` runs after Go live; `liveKlaviyoClient(db, tenant, env, timeout, access)` checks an active membership for `member` callers (default) and reads the key with the service client (`klaviyo_api_key` is service-only); the storefront sign-up says `worker`.
+- POP-AUTO-101 (15 December 2026): the Klaviyo client gains `createPopupList()` (fixed body "Popup sign-ups", `POST /api/lists`, scope `lists:write`; refused while the write lock is on; recorded in docs/KLAVIYO_WRITE_LOCK.md). The popup runtime sends a preview-only `fit` message (`step`, `ok`) after it fits a step (new `runtimeHash`). New authenticated RPC `go_live_brand_popup(t, popup, expected, payload, replace_live)` publishes and, only with `replace_live`, pauses the store's other live popups in the same transaction; `set_brand_popup_status` refuses `resume` while another popup of the store is live. `generateContent` takes `codeChoice: 'best'` for "Use this"; `likelyList` now follows `mainList`.
 - Global decisions (PHOTO-TAG-001): `AiProviderRequest.reasoningEffort` and `AgentDefinition.reasoningEffort` gain `high` (Gemini `HIGH` level with 32k thinking room; OpenAI `high`). `CaptureDesign` takes an optional third argument `{ tiles }`. `ReplicaInput.store.photos` carries tagged photos. The reference design's default model moves from Gemini 3.5 Flash-Lite to Gemini 4 Neon (admin-chosen on Admin → AI cost → Design models), and its hard ceiling from a fixed $1 to the admin's design allowance ($3 default) read by `reserve_reference_design_usage`. Migration `20261215010000_photo_tags_design_models.sql`.
 - Global decision POP-FIX-106 (15 Dec 2026): `font-src 'self' data: https:` stays app-wide (as POP-FIX-102). A popup-screens-only rule was tried and dropped: Next `<Link>` navigation keeps the first page's policy, so an owner arriving at /popups from the sidebar would lose brand fonts in previews and the teaser. Fonts cannot run code. Also: a popup that never saved its code choice now sends the code by email (`showsSuccessCode` is true only for an explicit "Shown on screen"; the frame's `data-show-code` is `on` only then).
 - Global decision POP-FIX-102: the app Content-Security-Policy now allows `font-src https:` (was `'self' data:`). Popup preview frames are `srcdoc` documents that inherit the app policy, so brand font files on the store's own https host could never load in previews or the teaser preview. Fonts cannot run code; scripts, connections and frames are unchanged.
@@ -535,7 +694,18 @@ New migrations after the hosted project reached `20260914090016` use the next `2
 Use a valid 14-digit Supabase migration version inside the assigned UTC-hour namespace, for example `20260914010000_create_tenants.sql`, then increment seconds monotonically. The namespace is an ordering device, not a claim about wall-clock creation time.
 
 No numbers are reserved (D24): GEM-002 and GEM-003 merged as `090046` and `090047`; the `090060`/`090061` reservation they once had is void.
-On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013), `090122` (BDI-002), `090123` (BDI-003), `090124` (BDI-004), `090125`–`090126` (ADM-CONSOLE), `090127` (ADM-SUPPORT), `090128` (ADM-PROMPTS), `090132` (ADM-PLANS), `090133` (ADM-TEMPLATES), `090134` (AUD-INSIGHTS-001), `090135` (IMG-CUT-001), `090136` (INS-BRK-001), `090137`–`090139` (POP-001), `090140` (BRAND-FRESH-001), `090141` (POP-002), `090142` (META-ADS-001), `090143` (GROS-REPLICA-002), `090144` (GROS-REPLICA-003), `090145` (GROS-REPLICA-005), `090146` (GROS-REPLICA-005 audit). `20260914090147` (GROS-BLOCKS-005), `20261209190348` (ADM-STORE-TOOLS, a timestamp-style number that sorts after every `20260914…` file). `20261209211812` (BRAND-OFFERS-001), `20261209214038` (BRAND-FRESH-002). `20261209231320` (popup cleanup and privacy intake, #797). `20261210001945` (GROS-REPLICA-012). `20261210105218` (GROS-AI-COST-001). `20261214120000` (POP-FIX-105). `20261215010000` (PHOTO-TAG-001). Open: `20261215010001` (CLEANUP-F, `20261215010001_drop_retired_functions.sql`), after main's newest, `20261215010000`; renamed at merge if another migration lands first (D24).
+On `main`: `090113`–`090114` (GROS-INS-003), `090115` (GROS-CHAT-010), `090116` (GROS-CHAT-011), `090117`–`090118` (GROS-CONN-001), `090119`–`090120` (GROS-CHAT-013), `090122` (BDI-002), `090123` (BDI-003), `090124` (BDI-004), `090125`–`090126` (ADM-CONSOLE), `090127` (ADM-SUPPORT), `090128` (ADM-PROMPTS), `090132` (ADM-PLANS), `090133` (ADM-TEMPLATES), `090134` (AUD-INSIGHTS-001), `090135` (IMG-CUT-001), `090136` (INS-BRK-001), `090137`–`090139` (POP-001), `090140` (BRAND-FRESH-001), `090141` (POP-002), `090142` (META-ADS-001), `090143` (GROS-REPLICA-002), `090144` (GROS-REPLICA-003), `090145` (GROS-REPLICA-005), `090146` (GROS-REPLICA-005 audit). `20260914090147` (GROS-BLOCKS-005), `20261209190348` (ADM-STORE-TOOLS, a timestamp-style number that sorts after every `20260914…` file). `20261209211812` (BRAND-OFFERS-001), `20261209214038` (BRAND-FRESH-002). `20261209231320` (popup cleanup and privacy intake, #797). `20261210001945` (GROS-REPLICA-012). `20261210105218` (GROS-AI-COST-001). `20261214120000` (POP-FIX-105). `20261215010000` (PHOTO-TAG-001). `20261215030000`–`20261221015053` (popups, Figma/clone, campaigns, client design, catalog; see each task). Open: `20261221015054` (CLEANUP-F, `20261221015054_drop_retired_functions.sql`), after main's newest, `20261221015053`; renamed at merge if another migration lands first (D24).
+
+Open: `20261215100000_popup_go_live.sql` (POP-AUTO-101, after main's newest `20261215030000`); rename at merge to the next number after main's newest if main moves past it (D24).
+
+Open: `20261215110000_popup_store_embed.sql` (POP-AUTO-102, after POP-AUTO-101's `20261215100000`); renamed at merge to the next number after main's newest (D24).
+
+Open: `20261215120000_popup_tests.sql` (POP-AUTO-103, after POP-AUTO-102's `20261215110000`); renamed at merge to the next number after main's newest (D24).
+
+Open: `20261215130000_popup_monitoring.sql` (POP-AUTO-104, after POP-AUTO-103's `20261215120000`); renamed at merge to the next number after main's newest (D24).
+Open: `20261215150000_popup_photo_pick.sql` (POP-IMG-101, after main's newest `20261215140000_reference_design_progress.sql`; renamed from `20261215140000` at the merge with main, D24); renamed again at merge if main moves.
+
+Open: `20261215140000_reference_design_progress.sql` (DES-V2-001, after main's newest `20261215130000`); rename at merge to the next number after main's newest if main moves past it (D24).
 
 ## Handoff log
 
@@ -571,7 +741,7 @@ Append entries using this exact shape:
 - Branch/worktree: `claude/amazing-keller-r297yu`
 - Commit(s): this change
 - Changed contracts: 35 `public` functions are dropped (list in `docs/CLEANUP_PLAN.md`, Part F). No live code, script or database function calls them. Tables are unchanged (D3).
-- Migrations: `20261215010001_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
+- Migrations: `20261221015054_drop_retired_functions.sql` (drops by name from `pg_proc`, no `cascade`; fails unless exactly 35 are dropped).
 - Verification run: local Postgres 16 with a Supabase shim (no Docker here): all migrations apply; pgTAP 83 files, 4,382 checks, all pass except `brand_timezone` 21 (PG16 timezone names; fails the same without this migration). New `retired_tables.test.sql` (48: privacy rules of the kept tables, the live digest and learning finishers). Ten test files deleted, `email_studio_waits` → `picture_waits`, six edited (`core_campaigns`, `identity_rls`, `integration_acceptance`, `email_copies`, `assets_onboarding`, `email_file_import`).
 - Known issues: `database.types.ts` still lists the dropped functions until `pnpm supabase:types` runs with Docker. The old email rewrite and first-draft functions (`claim_email_generation`, `create_first_draft`, `enqueue_copy` …) are now used only by two CI scripts; a later cleanup can drop them with those scripts. The `rls-migration-reviewer` found nothing blocking; its leftover-functions list is in `docs/CLEANUP_PLAN.md` Part F.
 - Next consumer: CI `test:db` on the PR; regenerate the types in a session with Docker.
@@ -595,7 +765,7 @@ Append entries using this exact shape:
 - Changed contracts: the GROS chat no longer offers "Schedule the campaign", "Cancel the campaign" or "Ask for an assignment" (their jobs no longer run; scheduling happens in Klaviyo, D17; designers are retired, D3). Old proposals of those kinds still show with their labels. `Composer` and the chat card lose the `owner` prop.
 - Migrations: none.
 - Verification run: typecheck, lint, unit tests. The STAB-001 sweep journeys (`tests/e2e/scheduled-sweep.spec.ts`) now queue their own health-check jobs instead of the retired `copy.generate` jobs; run on the PR's browser job.
-- Known issues: merging applies `20261215010001` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
+- Known issues: merging applies `20261221015054` before Vercel finishes deploying, so for a few minutes the old app's sweep can fail on `queue_ready_l1`; the next sweep after the deploy is fine.
 - Next consumer: CI on the PR.
 
 ### 2026-12-05 — GROS-OBS-004 — Unblock Observer original ingestion
@@ -892,6 +1062,61 @@ CSV upload, file-only submission, download after refresh and privacy checks pass
 - Migrations: none.
 - Verification run: format, lint, typecheck and unit tests locally; `tests/e2e/popup-fit.spec.ts` run locally with Chrome (all 8 checks pass; the new question-template check failed on the phone size before the fix). Production build and the full browser suite run in CI (Google Fonts cannot be reached here).
 - Known issues: older live popups get the code-by-email words when next published. The tight fit level makes answer buttons 40 px tall on small phones only when needed.
+- Next consumer: none.
+
+### 2026-12-15 — POP-AUTO-101 — Popup auto-setup and Ready to go live
+
+- Status: review
+- Branch/worktree: claude/pop-auto-101-ready-to-go-live (from main e5c72e1)
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions POP-AUTO-101 (`createPopupList`, runtime `fit` message and hash, `go_live_brand_popup`, `set_brand_popup_status` resume rule, `generateContent` `codeChoice`). New server action `goLivePopup`; `chooseStyle` redirects to `/popups/<id>/ready`.
+- Migrations: `20261215100000_popup_go_live.sql` (+ `supabase/tests/popup_go_live.test.sql`, 25 assertions after the second review).
+- Verification run: format, lint, typecheck and unit tests locally; the migration and both functions run on a local Postgres 16 stub schema (go live, refusal without Replace, Replace pausing, resume refusal); `tests/e2e/popup-fit.spec.ts` run locally with Chrome (12 checks, including the new fit reports). Production build, pgTAP and the app browser journeys run in CI (Google Fonts and Docker cannot be reached here).
+- Known issues: native Klaviyo forms only with `POPUP_KLAVIYO_FORMS=on`; the welcome email line is a note until POP-AUTO-102. A store that already has two live popups keeps both until the owner next goes live. No AI, prompt or dependency change.
+- Next consumer: POP-AUTO-102 (embed-only live path, install, preflight, welcome flow).
+
+### 2026-12-15 — POP-AUTO-102 — Embed-only live path, install and preflight
+
+- Status: review
+- Branch/worktree: claude/pop-auto-102-embed-install-preflight (stacked on POP-AUTO-101)
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions POP-AUTO-102 and its review follow-up. New server actions `makeWelcomeEmail` and `turnOnWelcomeEmail` (owner only); `goLivePopup` runs the preflight, publishes to the embed only (the code on screen until GROS's welcome email for the current code is on) and answers `installed`; `checkInstall` reads the store's line first.
+- Migrations: `20261215110000_popup_store_embed.sql` (+ `supabase/tests/popup_store_embed.test.sql`, 33 assertions).
+- Verification run: format, lint, typecheck and unit tests locally; the migration and its functions run on a local Postgres 16 stub schema (store id, config for allowed and other websites, seen recording, claim once). pgTAP, build and browser journeys in CI.
+- Known issues: the welcome flow body follows Klaviyo's Create Flow schema (revision 2026-10-15) but is not yet tried against a real account (no live calls in this work); the flow and its email are drafts, and Turn on is one flow-status change (Klaviyo sets the flow and all its actions). Klaviyo's `__kla_id` cookie is read only for an identity field; its format is Klaviyo's and may change.
+- Next consumer: POP-AUTO-103 (self-optimizing loop), POP-AUTO-104 (live monitoring reads `popup_store_embeds.last_seen_at`).
+
+### 2026-12-15 — POP-AUTO-103 — Self-optimizing popups
+
+- Status: review
+- Branch/worktree: claude/pop-auto-103-self-optimizing (stacked on POP-AUTO-102)
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions POP-AUTO-103.
+- Migrations: `20261215120000_popup_tests.sql` (+ `supabase/tests/popup_tests.test.sql`, 44 assertions).
+- Verification run: format, lint, typecheck and unit tests locally (statistics, allowed changes, optimizer decide/promote/stop/start, storefront arms, owner screens); the migration and its functions run on a local Postgres 16 stub schema (start, one at a time, arm counting, promotion as a new revision, finish once, owner read). pgTAP, build and browser journeys in CI.
+- Known issues: nothing runs until the scheduled jobs workflow is enabled and popups are live; headline and button tests need a real AI provider (skipped otherwise). The arm split is 50/50 by the visitor's browser; a visitor who clears storage may see the other arm (and counts again). The optimizer runs from a cron route, not the job queue (Global decisions, review follow-up).
+- Next consumer: POP-AUTO-104 (monitoring pauses a test or reverts when a live popup gets views and no sign-ups).
+
+### 2026-12-15 — POP-AUTO-104 — Live popup monitoring
+
+- Status: review
+- Branch/worktree: claude/pop-auto-104-live-monitoring (stacked on POP-AUTO-103)
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions POP-AUTO-104 and its review follow-up.
+- Migrations: `20261215130000_popup_monitoring.sql` (+ `supabase/tests/popup_monitoring.test.sql`, 29 assertions).
+- Verification run: format, lint, typecheck and unit tests locally (rules, runner actions, notices list, owner screens); the migration and its functions run on a local Postgres 16 stub schema (signals, raise once, resolve and raise again, revert only GROS's change, pause once). pgTAP, build and browser journeys in CI.
+- Known issues: thresholds (a day, two quiet days on a low-traffic store, 300 views) are safe defaults, not learned per store. The welcome check reads Klaviyo only when it is connected live and only for a welcome email GROS made and turned on; otherwise it says nothing. Notice emails do not include popup alerts yet.
+- Next consumer: none.
+
+### 2026-12-15 — POP-IMG-101 — Every popup gets the right picture
+
+- Status: review
+- Branch/worktree: claude/pop-img-101-always-an-image (from main after POP-AUTO-104)
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions POP-IMG-101.
+- Migrations: `20261215150000_popup_photo_pick.sql` (+ `supabase/tests/popup_photo_pick.test.sql`, 21 assertions).
+- Verification run: format, lint, typecheck and unit tests locally (ranking, fallbacks, refresh and swap, checks on the spot with budget release, vision ranking guard, Ready screen Change photo, render and fit order, monitor swap); the popup fit browser spec locally in Chrome (phone strip); the new migration on a local Postgres 16 stub schema. pgTAP, build and the full browser journeys in CI.
+- Known issues: an unchecked fallback is a product's main catalog image or a website lifestyle photo, never a gallery or website product picture; it can still have words GROS cannot know until it is checked (it is then swapped, or shown whole meanwhile). Checks on the spot and the ranking call need a real vision model (with none, the deterministic ranking and the fallback are used). Uploading a file is not offered on the Ready screen (brand uploads are private files a public popup cannot show); the owner can paste a public image link. Live swaps of GROS's own fallback do not post a notice (an owner-picked photo with words does).
 - Next consumer: none.
 
 ## Release checklist
@@ -5688,3 +5913,493 @@ This file is the durable cross-task memory. Every implementation task must updat
 - Migrations: none. No prompt, model call, dependency or provider change.
 - Verification run: format check, lint and typecheck passed; `features/email-replica`, `app/api` and `features/campaign-workspace` tests passed (35 files, 286 tests) including new `campaign-download.test.ts` and `campaign-modal-download.test.tsx`. Full unit suite and `pnpm build` could not finish in the sandbox (2-core timeout, Google Fonts blocked); hosted CI runs both.
 - Known issues: images in the file still load from their hosted addresses, so the file needs internet to show images.
+
+### 2026-12-15 — INB-LBL-FIX — Competitor emails get labelled again
+
+- Status: review (owner request in chat: "if the labeller is not working make it work, every email that comes through, make it labelled")
+- Branch/worktree: `claude/inbox-label-model`
+- Commit(s): see branch
+- Changed contracts: `defaultGeminiModels.label` is now `gemini-3.5-flash-lite` (was `gemini-2.5-flash-lite`). `modelRetirements['gemini-2.5-flash-lite']` now records a shutdown on 2026-11-26 with 3.5 Flash-Lite as the replacement.
+- What changed: production read-only checks showed that no inbox email had ever been labelled (0 of 173). Every Section tagger call since 2026-11-26 failed with `rejected_request:http_404` on `gemini-2.5-flash-lite` (283 failed agent runs); the live Gemini API no longer serves that model. Copy and review already used 3.5 Flash-Lite successfully. The label tier now uses it too. The 90 assigned emails already have label jobs waiting (`retry_wait`/`queued`), so they are retried by the normal Inbox tagging runs once this is deployed; no migration or data change is needed. The 83 unassigned emails are 2023 mail with no sender match and mostly no sections, so they are not queued.
+- Migrations: none. No prompt text, dependency or provider credential change. Tests that check metering arithmetic now pin `GEMINI_LABEL_MODEL=gemini-2.5-flash-lite` so their numbers stay the same; the default-model tests expect 3.5 Flash-Lite.
+- Verification run: format check, lint, typecheck and the full unit suite passed locally (697 files, 6963 tests). `pnpm build` could not finish in the sandbox only because Google Fonts is blocked; hosted CI runs it.
+- Known issues: label calls cost more per email on 3.5 Flash-Lite than on 2.5, and the platform's daily AI budget (GEM-003) was already being reached, so the backlog may take a few days. The Inbox tagging workflow is scheduled every 15 minutes but GitHub has only been running it about twice a day. No new inbox email has arrived since 2026-12-04 although polling succeeds; that is a separate issue to check.
+- Next consumer: Inspiration lane — confirm labels appear on the 90 assigned emails after deploy; look into the inbox polling gap and the tagging schedule.
+
+### 2026-12-15 — INB-OBS-SKIP — New competitor emails stopped arriving after 4 December
+
+- Status: review (owner request in chat: "check why we haven't got any new emails since Dec 4")
+- Branch/worktree: `claude/inbox-observer-skip`
+- Commit(s): see branch
+- Changed contracts: `InboundCursor` gains optional `known` (server ids already recorded). The Observer transport passes those rows without a Gmail lookup. `pollInbox` reads the mailbox's stored `observer:` transport ids (paged, 1,000 at a time) before listing; a failed read skips nothing, as before.
+- What changed: production read-only checks showed every inbox poll since 5 December recorded exactly one duplicate and reported `more`. The Observer cursor is tied to a version of the whole approved Sheet selection, so any change to the Sheet restarts it at the first row, and discovery has a 2-second budget with a Gmail search per row per folder. Each poll therefore re-downloaded one of the 90 emails it already had and never reached newer rows. With the scheduled sweep only running about twice a day on GitHub, reaching row 91 would take weeks; on 4 December 86 polls ran by hand to import the first 90. Stored rows are now skipped without a lookup, so a new approved email is fetched on the next poll. All approval, identity and read-only Gmail checks are unchanged.
+- Migrations: none. No dependency, provider credential, prompt or model change.
+- Verification run: format check, lint, typecheck; `features/inbox` and `lib/providers` tests passed (66 files, 573 tests) including new tests for the skip in `observer.test.ts` and `worker.test.ts`. `pnpm build` runs in hosted CI.
+- Known issues: the GitHub `scheduled-jobs` workflow is set for every 30 minutes but has run about twice a day since 26 November (Vercel Hobby cron is daily), so a new email can still take up to about 12 hours. A reliable scheduler (for example a free external cron calling `/api/internal/jobs`, or Supabase pg_cron with the secret in Vault) needs the owner's setup. Whether Observer has added new approved rows since 4 December could not be checked from here (the Sheet is private).
+- Next consumer: Inspiration lane — after deploy, confirm the next poll records new rows instead of a duplicate; choose a reliable scheduler.
+
+### 2026-12-15 — OPS-WATCH-001 — A watchdog so silent pipeline failures are reported
+
+- Status: review (owner request in chat after INB-LBL-FIX and INB-OBS-SKIP: "make a system due to which this never happens again")
+- Branch/worktree: `claude/pipeline-watchdog`
+- Commit(s): see branch
+- Changed contracts: new `features/operations/pipeline-watch.ts` (`assessPipelines`, `readPipelineFacts`, `watchPipelines`), new cron-secret route `GET /api/internal/watch`, new workflow `.github/workflows/pipeline-watch.yml` (permissions: `issues: write` only). `aiSetup` now swaps a code-default model whose recorded shutdown day has come for its recorded, priced replacement (`liveModel`); explicitly configured models are unchanged.
+- What changed: the labeller failed every call for three weeks and the inbox took no new email for eleven days while every run reported success. The watch reads counts and codes from `platform_jobs`, `agent_runs` and `inbox_messages` plus the existing model retirement watch, and reports: sweep stale (6 h), inbox stuck (3 polls re-reading only stored mail) or failing (3 in a row), an agent with ≥5 failures and no success in 24 h (cause in plain words), assigned emails unlabelled after 24 h, jobs that gave up in 24 h, ≥10 daily-budget stops, and retired/soon/unpriced/unchecked models. The workflow keeps one public issue, "GROS pipeline alarm": opens it, comments only when a new kind of problem appears, edits it quietly otherwise, and closes it when all clear; an app that does not answer is itself reported. No email content, brand names or customer data are read or posted.
+- Migrations: none. No dependency, provider, prompt or secret change.
+- Verification run: lint, typecheck, format and the full unit suite passed locally (714 files, 7,154 tests). New tests `features/operations/pipeline-watch.test.ts` (10, including a replay of the December incident that raises exactly inbox_stuck, the section-tagger 404 and labels_waiting) and `features/ai/live-model.test.ts` (4) and `app/api/internal/watch/route.test.ts` (3). After code review: the workflow only trusts an issue it opened itself (public repo), lists issues without the search index, `inbox_failing` ignores polls that succeeded after a retry or are still waiting, and agent failure codes are reduced to code characters before they can reach the issue.
+- Known issues: the watch is triggered from GitHub Actions, whose schedule has been running about twice a day, so an alarm can take hours to appear; until a reliable external scheduler calls the app, the watch will keep reporting "The scheduled sweep is not running" whenever gaps pass 6 hours (that is a true problem). Delivery depends on GitHub notification settings for the repository owner.
+- Next consumer: Operations — set up a reliable scheduler; consider showing the same report on the admin Operations page.
+
+### 2026-12-15 — CAMP-SETUP-001 — Durable campaign setup backend
+
+- Status: review; branch `codex/campaigns-complete-backend`, baseline `1bc1e303`. Implements the core setup backend requested with the Campaigns HTML attachment. The complete attachment is not declared shipped: SMS delivery, automatic scheduling, provider-confirmed pause/pullback and full visual parity remain unfinished.
+- Added strict owner/session-scoped setup operations, versioned autosave/resume, preview, atomic idempotent submission, per-message design selection and server-rebuilt sequence dates. Current catalog, offer/code expiry, engaged audience, reference authorization and timezone/DST are checked before queueing. Long sequences split into the existing builder's 15-day/10-slot batches; real-store flags are explicit. Existing leased jobs, registered agents/prompts, spending checks, safe retries, content QA and provider locks remain authoritative. Reference selection mechanically limits products and discounts; retry preserves setup settings. SMS remains planned and visible on the calendar.
+- Added evidence-backed opportunity reads and the existing leased customer-data refresh. No sample opportunities, summed overlapping revenue promise, invented competitor metrics or silent audience substitution. The existing audience intent/review flow remains in place.
+- Shared contracts: optional reference-request `selection`, optional calendar-card `setupId`, the setup API and additive owner-private table. Migration `20261215160000_campaign_setups.sql` is provisional until merge-time D24 recheck. New AI prompt bases: none; only dynamic data passed to existing registered agents. Runtime/package/lockfile changes: none. Optional PGlite smoke script uses a separately installed test tool through `PGLITE_MODULE` and adds no dependency.
+- Verification: production build passed with a 4 GB TypeScript heap; repository ESLint, standalone TypeScript, formatting and whitespace checks passed. Focused campaign/reference/API run passed 456 tests with 8 gated skips; later UI/API/runtime tests passed after final fixes. Isolated PostgreSQL passed 26 assertions covering RLS/permissions, revision conflicts, exact idempotent batches, rollback, reference/SMS separation, retry preservation, timezone drift and revoked owners. Full unit attempt passed 7,350 tests with 43 gated skips and one timeout in the existing HTTPS photo test. The unchanged seven-test photo suite passed with `NODE_USE_ENV_PROXY=0`, which allows its intended custom-DNS loopback connection; no assertion or timeout was changed. See the handoff for the discarded run affected by a dependency-root switch and the recovered stable-root verification.
+- Release gates pending: full Supabase migration/pgTAP and authenticated browser/provider acceptance; local Docker/Supabase and test accounts are unavailable. Production was not migrated, deployed or connected to a provider; no paid model call or customer message was made. Publication approval was requested for a branch and draft PR; no push is authorized unless that answer arrives.
+- Next consumer: Campaigns/integration lane. Read [handoffs/CAMP-SETUP-001.md](handoffs/CAMP-SETUP-001.md) for migration ordering, API/data contracts, verification limits and the remaining product work.
+
+### 2026-12-15 — CAMP-LIFECYCLE-001 — Scheduling lifecycle completion
+
+- Owner approved pushing CAMP-SETUP-001 and continuing the remaining backend. Core implementation published in draft PR #838, remote commit `39e0c9bda4f67c4e94375028492ddaf6df37b41a`. Work continues on the same branch. Status: in progress.
+- Owned paths: campaign lifecycle/control services, reference state/worker/modal, narrowly typed Klaviyo lifecycle operations, additive migrations and focused/DB checks. Existing prompt bases, model budgets and global provider write locks stay unchanged. No live message or provider activation is part of implementation testing.
+- Lifecycle implementation: provider-confirmed pullback, durable existing-build scheduling, manual/autopilot/pause modes and current-mode mutation guards; calendar now prioritizes fresh delivery truth over lagging sync. Owner confirmation gates autopilot activation. Database commands, RLS, leases, immutable snapshots and uncertainty handling are covered in `handoffs/CAMP-LIFECYCLE-001.md`.
+- Focused regression: 619 passing tests, 8 gated skips. PGlite PostgreSQL smoke: 45 assertions. New hosted pgTAP RLS/grant checks authored; full-suite/build and hosted verification in progress. SMS remains planned-only pending its independent consent/delivery implementation. No production mutation or provider activation.
+- Full stable-root suite: 7,386 passed, 43 environment/credential-gated skips; TypeScript and ESLint passed. Lifecycle published as `a3aa32e28229e1ee931ffe644306a3b90891837d`; PR #838 made ready to run full Supabase/database/browser checks. Initial lifecycle CI stopped on ledger Markdown formatting; correcting the formatting before the next push. No test or quality gate was disabled.
+- Lifecycle follow-up: fresh provider recipient binding now checks the exact campaign, message and included audience before scheduling; subject/HTML fingerprints alone cannot detect recipient changes. Workspace sweeps rotate; held/processed builds are filtered in SQL and failed checks back off so later work is reachable. Queued builds retain their timezone and stop for review after a timezone change. Switching the selected campaign resets its delivery controls before actions are available.
+- SMS preparation now persists canonical slots atomically with submission, with owner-private, revision-checked copy editing; it never labels those drafts scheduled or treats an email segment as SMS consent. Read-only configuration/sender checks use the published 2026-10-15 sender-config API and require an active account plus an approved carrier registration. Missing scope or incomplete pagination fails closed. Migration `20261215190000_campaign_sms_drafts.sql` follows the three campaign migrations; no runtime dependency or new AI prompt was added. SMS delivery rules await the requested first-release country scope.
+- Verification follow-up: stable-root full suite passed 7,419 tests with 43 gated skips before the final SMS storage changes. Isolated PostgreSQL assertions now pass 58, including atomic SMS persistence/rollback, duplicate submission, owner edits, stale copies and cross-tenant denial. The earlier lifecycle commit passed full hosted Supabase migration reset and pgTAP; latest migration, authenticated journey and final source checks are rerunning before release. Ledger formatting was corrected after CI caught its blank-line discrepancy.
+- Scheduling hardening: compare the exact recorded variation ids as well as fingerprints/templates; duplicate-subject added variations and changed automatic-winner allocation are refused. Recheck every stored design/subject variant against current brand rules. Provider-only delivery now has its own bounded `/api/internal/campaign-delivery` lane in the existing scheduled workflow, so AI generation cannot starve it. The workflow timeout increases to 35 minutes to retain both existing bounded attempts; schedule cadence, enablement variable and credentials are unchanged. This narrowly justified shared CI change is required for lifecycle recovery.
+- Explicit generated-email delivery continues after the response through a bounded awaited runner over the persisted job. Status polling accelerates only an already queued owned intent; uncertain/blocked results stop, and no new schedule is inferred from a read. Lease reclaim and the independent sweep remain recovery paths. Provider pullback/scheduling claims take priority over generation.
+- Full local suite passed 7,424 tests with 43 gated skips before these final scheduling guards; production build, TypeScript and the 58 PostgreSQL assertions passed. Full hosted migration reset and pgTAP also passed for the SMS preparation head `38e9180e65e3472f0bb7538303cd300bf53bba92`. The last CI failure was a non-idempotently formatted mock chain in the SMS editor test; the second formatting pass corrected it and a whole-repository format check passed. Final focused/source and hosted checks are rerunning; SMS send-country scope remains pending.
+
+### 2026-12-16 — CAMP-LIFECYCLE-001 — Klaviyo SMS draft handoff
+
+- Status is review. The owner confirmed per-brand country coverage through Klaviyo. The branch incorporates newer Figma work from main and preserves saved setup constraints in the native reference queue.
+- Global decisions for this task. The existing setup API adds owner-confirmed SMS draft export and a read-only provider status check. An explicit subscribed-SMS segment and approved brand sender are required. The provider owns delivery and per-recipient quiet hours through its campaign review.
+- Migrations `20261216093948` through `20261216093952` follow current main. Only service commands can reserve or confirm a provider draft. The application never resubmits a possibly accepted write.
+- Local PostgreSQL smoke passed 71 assertions, including stale and competing claims, tenant and role checks, and a confirmed receipt that cannot be reset or reassigned. See [CAMP-LIFECYCLE-001](handoffs/CAMP-LIFECYCLE-001.md) for remaining release checks.
+
+### 2026-12-16 — CAMP-UX-001 — Campaigns design and workflow completion
+
+- Owner asked to implement and test the full attached Campaigns page in GROS. Continued PR #838 and incorporated the newer editable Figma design work from main.
+- The month list opens the same campaigns as Calendar, with explicit states and a day view for calendar overflow. Confirmed sent campaigns use available Klaviyo results and stay outside scheduling controls.
+- The New menu, sequence wizard, GROS suggestions and reference search lead to reviewable saved setups. SMS-only setups choose their verified SMS audience at Klaviyo draft preparation. Non-opener actions use the original campaign in Klaviyo and are excluded from broad-audience batches.
+- Reference campaigns now support revision-checked section additions, preview and download of those edits, swapping into a new design setup, and draft-specific GROS chat. Figma visual sheets honor selected product assets.
+- This UI pass adds no migration. It uses the existing provider settings and release process. The new reference edit schema adds optional section data read safely by older campaign records. See [CAMP-UX-001](handoffs/CAMP-UX-001.md) for the screen audit and verification.
+- The reference copy rewrite now resolves the editable, versioned `reference-copy-rewrite` prompt from the admin library. It still returns a suggestion against the current draft revision for the owner to review and save.
+
+### 2026-12-16 — CAMP-UX-002 — Campaigns artboard fidelity
+
+- Owner directed GROS to reproduce the supplied Campaigns artboards point for point. The authenticated `/plan` screen now uses their typography, grid, layout, control shapes and visual hierarchy, including the calendar/list, creation and setup dialogs, reference previews and campaign status panels.
+- Calendar dates, campaigns, references and results come from the active workspace. Durable setups and Klaviyo actions keep the existing authorization and explicit confirmation paths. The route-specific presentation also preserves the shared chat and reference-editor entry points.
+- See [CAMP-UX-001](handoffs/CAMP-UX-001.md#campaigns-artboard-correction) for the comparison fixture and verification scope.
+- The hosted browser run exposed a Chromium Escape edge case in sequence search and an assertion still using the old pause label. The focused follow-up keeps the artboard's Paused control and closes the planner on the first Escape from its search field.
+
+### 2026-12-16 — CAMP-UX-003 — Direct design reuse
+
+- Owner: Codex. Status: review. Owned paths: campaign setup, screen chat composition, related styles and focused checks.
+- Approved: use a selected design immediately; reveal real GROS conversation for edits; prefer Engaged 90 Days; prefill products and title with searchable products; remove What and Offer controls from design reuse. Preserve server validation and draft-only creation.
+
+### 2026-12-16 — CAMP-UX-003 — Direct design reuse handoff
+
+- Status: review
+- Branch/worktree: fix/steal-design-flow
+- Commit(s): release commit pending
+- Changed contracts: no API or database changes; client composition supplies the existing GROS conversation to the setup panel. Immediate creation retains save, server preview validation and revision-bound submission.
+- Migrations: none
+- Verification run: 247 campaign workspace tests passed; five prompt inventory checks passed; TypeScript and changed-file ESLint passed. Production compilation passed; final build and hosted checks pending.
+- Known issues: a missing real Engaged 90 Days segment remains a visible setup prerequisite; no synthetic audience ID is used. Chat produces revised editable work through the existing GROS workflow; Back to original returns to the untouched reference setup. No live paid generation was used for verification.
+- Next consumer: hosted CI and production UI verification.
+
+### 2026-12-16 — AUD-STATUS-001 — Separate connection readiness from audience sync
+
+- Status: review. Branch/worktree: `codex/audience-sync-status-20261216`, isolated linked checkout. Owner requested diagnosis and repair of sample/reconnect prompts on a connected account and the planner's missing engaged audience.
+- Changed contracts: optional lazy worker-client factory on setup source preparation, supplied only after owner authorization for the session tenant. Live audience reads use their dedicated reading switch and persisted connection; generic sync errors offer retry. Segment identities are read ahead of slower history details, and cached segment completeness is verified separately from campaign-recipient completeness.
+- Migrations: none. No dependency, prompt, model or provider-setting change. Production diagnosis was read-only; no reconnect, provider mutation, paid call or deployment occurred.
+- Verification: 7,608 passing tests in the full attempt; its five missing-worker-dependency suites passed after installing their existing lockfile dependencies in the final 892-test focused run. TypeScript, production webpack build and changed-file ESLint/formatting passed. Forty-three full-suite and eight focused tests remain environment-gated. Live SQL confirmed the sync records and worker-only credential-read grants.
+- Known issues: production has not received this repair; the first recovered live sync and authenticated provider acceptance remain release checks.
+- Next consumer: release review; see [AUD-STATUS-001](handoffs/AUD-STATUS-001.md).
+
+### 2026-12-16 — GROS-CLONE-RUNTIME — Existing provider runtime
+
+- Added service-only rollout configuration and atomic per-stage intent/result receipts, with tenant, actor, digest and live-lease checks. The worker calls Gemini through GROS; no provider key is copied to the worker. All prior uncertain reservations and existing caps remain intact.
+- Verified the actual archived HTML measures 600 × 5415 with unchanged sixteen section heights; fresh outer spacing is 151px/569px. Historical completed job packets remain unchanged.
+- The existing Figma authorization was refreshed successfully. Preflight now clears one stale negative connection cache and preserves the OS account names needed for Keychain, while scrubbing all provider and hosting keys. Fresh SDK discovery is connected.
+- Validation: full suite 7,777 passed / 43 gated skips before the final connection-cache regression; focused connection regression 6/6; TypeScript, lint and production Webpack build pass. Actual migration SQL also passed isolated PostgreSQL lease/input/replay/revocation/grant assertions. Applied migration through the existing Supabase connection; the local filename matches remote version 20261216164748. Live RLS, private configuration, direct-update denial and RPC grants verified. Full pipeline/native acceptance still in progress.
+- Live continuation: production deployment and all hosted checks passed, including browser. One owner-requested skincare draft reached the staged worker and all eighteen regions matched the refreshed source geometry. The initial Analyst call was rejected with `schema_rejected`, explicitly settled with no billing. The clone-only provider format now omits grammar bounds and patterns; unchanged Zod and source-validation checks still enforce the complete contract after generation. No generic provider fallback or quality threshold changed. Fourteen focused checks, TypeScript and changed-file lint passed; the remaining native pipeline is still in progress.
+
+### 2026-12-16 — GROS-CLONE-NATIVE — Measured planning and native construction
+
+- Status: in progress. Owner asked to use the existing Gemini setup and keep building until the actual skincare design can be tested in GROS and Figma. Worktree remains the isolated clone-engine checkout; no source mirror files were changed.
+- Contracts: secured fixed worker actions for mapping, font probes, copy/fit feedback, native section design and precise failure reporting. Service-only measurement revisions preserve previous receipts. Database-only rollout now applies the same legacy intake gates. Native completion requires a source/frame/render/HTML-bound acceptance checkpoint; no failing staged result can become ready through the legacy completion path.
+- Existing product cutouts are reused with actual alpha/subject metadata. Native text uses measured brand-font ink before construction; the vision Designer's output is executed by validated constructors and bounded, checkpointed batches. Prompts are registered, editable and wired to the real calls. Gemini is used for the Designer under the owner's existing-provider direction; independent model-family review is still an explicit acceptance issue.
+- Live evidence: production schema repair passed the full verification suite and a real Gemini section analysis. A second section exposed a low-confidence truncated OCR word. Its paid model answer was recovered privately; bounded 3× local OCR recovered the complete CTA at over 96% confidence. All eighteen source regions were remeasured without changing their canonical geometry. No provider key, cap, email send or purchased hosting was added.
+- Validation: focused clone suite passed 157 checks before the final completion guard; additional readiness/revision checks passed. Full run found six outdated database mocks after the rollout query was added; those mocks were corrected and all 23 affected checks passed. Full rerun and hosted verification are required on the release head. Production Webpack build passed. Full native/review/export acceptance remains in progress; see FIGMA_CLONE_ENGINE.md.
+- Integration verification also reproduced an existing Settings focus race: its deferred heading focus interrupted a newly selected input during typing. The narrow navigation guard now moves focus only while the clicked navigation link still owns it; the existing edit-preservation regression remains the acceptance check.
+- Release verification: full rerun passed 7,792 checks with 43 gated skips; four subsequently added asset/gate/native-cache checks passed separately. TypeScript, changed-file lint/formatting and production Webpack build passed. PR #858's remaining hosted browser suite also passed. Final native/review/export acceptance is still in progress.
+- Live recovery follow-up: the improved measurement bundle is stored as revision one. A real successful model answer failed the local rotation equality check because the model copied unknown as zero. Source-owned rotation, ratio, product-slot boxes and OCR strings are now rebound deterministically before the unchanged strict validator. A unique recorded successful Gemini answer can complete its existing intent under the same live lease; absent/ambiguous results still stop and never trigger another paid call. Direct operator SQL completion was denied by the server-worker RPC guard and made no mutation; recovery stays in the authenticated GROS worker route. Focused recovery/binding/receipt checks passed; hosted release verification follows.
+
+### 2026-12-17 — GROS-CLONE-HYBRID — Native evidence and bounded source continuation
+
+- Status: in progress. Continue the owner-authorized skincare run with existing GROS providers and unchanged budgets. Large source analyses now have disjoint measured batches; a server-side merge enforces complete coverage. Known successful answers with semantic reference errors may receive at most three explicit corrective calls, each checkpointed separately. Unknown calls remain held. Identical completed inputs can be reused across measurement revisions.
+- Source refinement measures missed regions from real pixels. One-pixel divider regression and an actual missed split background were recovered; model candidate boxes never directly become certified geometry. Planning now refuses unresolved source analyses.
+- Native result evidence is tenant/file/job bound and available through a canonical Open in Figma link. Missing phone evidence keeps its preview control disabled. The hybrid exporter reads actual saved Figma styles and 2× native graphic slices, retaining flat-background text as HTML; it remains outside final readiness until mobile, independent review and G10 acceptance are connected.
+- A temporary native API smoke preserved original text visibility, removed its temporary clones, and matched a Chromium HTML render above 0.9999 masked SSIM. This is an export-mechanism proof, not the full skincare acceptance. Existing production OpenAI configuration was confirmed by variable name only for independent-family review; no secret was revealed/copied.
+- Validation: TypeScript, changed-file ESLint and production Webpack build passed. Full suite passed 7,812 checks with 43 gated skips; its one missing owner-facing agent name was corrected and all three affected checks passed. Focused batch/recovery/evidence/font/pixel/UI and prompt inventory checks passed. Hosted release verification follows. Full customer-native/review/export acceptance remains in progress. No email was sent, cap raised or hosting/seat purchased.
+
+### 2026-12-17 — GROS-CLONE-REVIEW — Source measurement and independent-review adapters
+
+- Status: in progress. All eighteen actual source regions now have checkpointed semantic answers. The original timed-out hero request retains its reservation. The source still needs corrected object separation, missed text/curves and typography; no full skincare frame has been accepted.
+- Native readback now reads actual saved styles, fonts, text and image hashes. A disposable real-Figma proof passed, removed its temporary nodes, and used no creative model turn. The earlier Figma-to-HTML proof also passed an unmasked comparison at 0.9962; neither proof is the full customer design.
+- OpenAI image input is an explicit fixed-server opt-in. Ordinary calls remain text-only. Actual decoded dimensions provide a conservative reservation and short-context guard before dispatch. Existing provider keys/settings and accounting remain authoritative.
+- Source measurement distinguishes measured watermark paths, packaging OCR diagnostics and duplicate model-reported misses from missing geometry. Actual glyph counters are assigned to their measured text rather than painted over replacement words. Missing text can receive bounded local OCR refinement. Independent pixel checks reject object-mask proposals whose boundaries do not match the source. The source segmenter uses the existing label-purpose Gemini configuration and its registered editable prompt; its masks remain proposals until code verification.
+- The isolated Docker rembg download probe was stopped; no Python dependency or model was added to the worker image. The native OS mask probe was not adopted because it merged touching products. No inaccurate mask was promoted to geometry.
+- Verification: full suite 7,825 passed / 43 gated skips before the final segmentation adapter wiring. Focused segmentation/prompt/owner-label checks passed. Final type/lint/build and hosted checks follow. Full automatic native/review/export acceptance remains in progress.
+
+- Global decision (GROS-CLONE-REVIEW): source evidence may include audited per-section physical package counts and repeated source positions. A new client product may repeat only at those exact audited source positions; product-pair repetition remains blocked. This avoids allowing a merged two-product crop to satisfy coverage. Existing explicit identity-specific repeat limits retain their bounds.
+- Release verification: 7,827 checks passed with 43 gated skips; TypeScript, changed-file ESLint/formatting and production Webpack build passed. Source package segmentation is ready for a real existing-Gemini check; final native/review/export acceptance is still in progress.
+
+### 2026-12-17 — GROS-CLONE-MASK-FORMAT — Existing-model segmentation correction
+
+- Status: in progress. The actual configured Gemini label model returned five empty PNG mask strings; the output was rejected and cost was reconciled. No masks or source geometry were accepted. The supported normalized polygon format is now accepted, rasterized privately and held to the same independent source-edge test. Empty or displaced masks still fail. A bounded correction can proceed only from a unique recorded known invalid empty-mask answer; missing, ambiguous or uncertain outcomes still stop.
+- Validation: polygon/PNG boundary regressions, recorded-analysis recovery, source binding and prompt inventory passed (8 checks); TypeScript and changed-file lint passed. Production Webpack build passed. No cap, key, model-setting or dependency change. Full native/review/export remains in progress.
+
+### 2026-12-17 — GROS-CLONE-SOURCE-PREP — Pixel recovery and native text fidelity
+
+- Status: in progress. All nineteen physical skincare packages now have source-edge-verified masks, with separate completeness and overlap checks. Proposals come from the existing configured Gemini label model; local graph cuts and watershed resolve actual pixels, including pale caps, pumps and foreground occlusion. No additional image model or model weights are installed.
+- Necessary dependency decision: the prepared worker container adds hash-pinned CPU-only OpenCV 4.12.0.88 and NumPy 2.0.2 in an isolated Python environment. This implements C2/C7 pixel segmentation specified by the handoff. The Linux container builds and imports both versions successfully. Root JavaScript dependencies are unchanged.
+- Global contracts: source measurements may retain code-derived text-ink verification, physical component ownership, split-parent and recovery provenance. Original raw measurements and semantic receipts remain available. Spatially separate text blocks preserve known runs where unambiguous; new ambiguous fragments use the existing registered batch analyst and ordinary tenant/design accounting. Unknown provider calls remain held. Prepared source checkpoints gate mapping and carry exact measured paths to the native worker.
+- Native text now keeps sale and comparison prices separate. Raised cents use separate editable native text nodes at measured ink positions; comparison prices use writable native strikethrough and live HTML decoration. A real disposable Figma proof confirmed all three text nodes and strikethrough, removed its temporary frame, and used zero creative-model cost. Actual available brand font styles are checkpointed before mapping; absent weights/italics fail G6.
+- Validation: the full suite passed 7,831 checks with 43 gated skips before the final source checkpoint adapter adjustments; source/pixel/fragment/primitive/font regressions pass. Final lint, typecheck, build and hosted verification follow. These are measurement and mechanism proofs, not full customer Figma/review/export acceptance. No email was sent, spending cap raised or hosting/seat purchased.
+
+- Release checks: full suite 7,831 passed / 43 gated skips, followed by 28 focused checks after the last source-recovery adjustments; TypeScript, changed-file ESLint/Prettier and production Webpack build passed. Previous PR #865 completed both hosted verify and browser suites successfully. The native price proof also passed against the real saved Figma API, with temporary nodes removed.
+
+### 2026-12-17 — GROS-CLONE-SOURCE-CONTINUATION — Saved source recovery
+
+- Status: in progress. Continued the authorized fixture with existing configured providers and unchanged design/tenant ceilings. Complete source groups now retire only when all their measured raw members have a new owner; partial ownership fails explicitly. A newly classified connector is traced from original source pixels before text validation and retains its split-parent provenance.
+- Source revisions reuse prepared results only when their raw section measurements are identical. Unchanged scoped labels may carry forward with the same measured word IDs; unknown started calls still require reconciliation. Pixel-derived measurements remain separate from original semantic receipts.
+- Native banner text uses its measured ribbon angle only when actual word baselines agree. Font probes use deprojected ink height, native placement rotates glyph offsets, and canonical text removes duplicate observations while keeping mixed styles. Mapping inspection omits irrelevant photography when every image slot requires a cutout or logo; every eligible owned cutout remains available.
+- Validation: focused source/geometry/native/font/prompt checks, TypeScript, changed-file lint and production build are required before release. The live run still needs native construction, independent review and export acceptance. Local source checks are not customer Figma acceptance.
+- Mapping continuation: the whole-email response ceiling alone would exceed the fixture's remaining reservation headroom. The registered mapper now processes disjoint section checkpoints with the same model purpose and full source overview; sibling product decisions stay visible and immutable. Assembly rejects cross-section writes and still runs all global coverage, category, repeat, price and brand gates. No rate, cap, unknown hold or gate changed.
+- Release evidence: 7,834 full-suite checks passed with 43 gated skips; the subsequent mapping change has focused assembly/scope, pipeline and prompt inventory checks. Source geometry tests, TypeScript and changed-file lint passed. Production build is repeated on the release changes.
+
+### 2026-12-17 — GROS-CLONE-NATIVE-IMAGES — Actual alpha placement and request preflight
+
+- Status: in progress. All eighteen regions of the live fixture are now prepared and stored. The final two source labels were recovered by local OCR and measured against original source pixels; cached semantic answers were reused without a new paid call.
+- Native image construction measures oriented visible-mask bounds, inspects the owned asset's actual alpha and existing tilt, preserves its aspect ratio and padding, and places an editable image inside the fixed logical slot. Native readback now reads descendant image hashes, fit and actual image geometry. Uploaded asset receipts retain the inspection and byte digest for identity checks. No source screenshot becomes artwork.
+- Mapping's first request was rejected before dispatch by the existing design ceiling: the run log records null provider/model and zero cost. The compact section request uses one asset inventory joined to sheet cells by asset ID, omits duplicate brand/catalog structures, and has a versioned checkpoint distinct from that known unbilled attempt. A fixed read-only preflight builds the actual registered prompt through its normal resolver and reports its unchanged conservative reservation ceiling, without provider, ledger or persistent run-log changes.
+- Global contract addition: native readback may include actual nested image geometry. Source-mask and native construction remain code-derived. No budget ceiling, unknown reservation or quality threshold changed.
+- Validation: full suite 7,838 passed / 43 gated skips before the compact-request addition, followed by 22 focused geometry, asset, scope, native-evidence, worker and prompt/preflight checks. TypeScript passed; final changed-file lint and production build follow. Actual native customer capture, independent review and export acceptance remain outstanding.
+- Request shape follow-up: sheet cells reference inventory IDs once, mapped source groups omit duplicate raw-member/OCR strings, and native construction receives its canonical operation inputs rather than a second full raw analysis. The scoped mapper uses the configured planning model at LOW reasoning; full-design gates and independent render review retain authority over quality. This bounds the smaller per-section task without changing the provider, model tier, prices or spending ceiling.
+
+### 2026-12-17 — GROS-CLONE-RUNTIME — Resumable worker, native checks and export acceptance
+
+- Status: in progress. The live source has eighteen prepared regions, nineteen independently verified package masks and three completed mapping sections. Its next conservative reservation exceeds remaining headroom at the existing three-dollar design ceiling. An explicit five-dollar ceiling for this one test was proposed in chat and remains unapplied pending the owner's answer. The uncertain original timeout hold is retained.
+- Fixed the owned-logo fetch rejection using standard Node request headers with the same DNS/host/redirect/byte/type guards. Supplemental C3 inspections retain original contact-sheet evidence. Effective mapping resolves only independently proved owned logos and the explicitly approved required ribbon offer; other gaps remain blocked.
+- Connected the container runner to source-state resume, sequential scoped mapping, actual-font fitting, measured native construction, immediate GROS native evidence, retained C4 glyph upload, independent existing-OpenAI section/whole review, and server-computed G10 acceptance. Actual native properties, paint order, gradient stops, glyph visibility, product identity/placement and section uniqueness tighten model verdicts. Known unbilled budget rejections may resume through ordinary accounting; unknown calls cannot replay.
+- Durable spending pauses release the lease on the same queued job. Insufficient jobs remain unclaimable; real funded headroom resumes the same consumer/revision with a new lease. Saved stages and held usage survive. The GROS canvas exposes its paused progress without an indefinite busy placeholder. Scoped approval is active-owner checked, auditable, service-only, RLS protected and leaves global and tenant/package limits intact. No production override has been created.
+- Export acceptance requires successful independent native quality, unchanged actual native text/links, visible live text at desktop and phone widths, no horizontal overflow, actual HTML-to-Figma SSIM of at least 0.95, and exact source/frame/HTML/both-preview digests. Fixed-width or otherwise failing mobile export stays blocked. Generated artwork, targeted visual repair and responsive composition still need live fixture evidence; connected adapters are not proof that these pass.
+- Verification: full JavaScript/TypeScript suite passed 7,866 checks with 43 gated skips before the final pending-batch/UI regressions. Focused glyph/source resume, font-cache separation, native structure, exact export/content/acceptance and quality/budget tests pass. The updated Linux worker image builds, and its modules import with the standard loader. Isolated PostgreSQL tests pass for owner authorization, one-design scope, unknown holds, stricter tenant caps, revoked approvals, durable same-job pause/resume, stale leases and uncertain expiry. Final type/lint/build and hosted checks follow. Actual customer native construction, independent visual review and full G10 acceptance remain unverified.
+
+- Source inspection follow-up: the real footer's six fragments were incorrectly collapsed into one 479px social row. Canonicalization now clusters overlapping physical icon fragments and retains four measured icon slots, without treating OCR “letters” inside logos as live copy. A fixed six-platform vector set is pinned to a public Simple Icons revision and attributed under its upstream CC0 license. Native ICON requires a matching platform, mapped owned URL and approved destination; unsupported or missing links remain blocked. Designer context/version and its editable prompt guide are updated together. Real source canonicalization confirms four icons at the measured widths; focused grouping/vector/ownership checks pass. No brand social account is invented.
+
+- Release evidence: the final full suite passes 7,873 checks with 43 gated skips. TypeScript, scoped ESLint/Prettier and the production Webpack build pass. The Linux image builds and imports both worker entry modules; its pinned OpenCV/NumPy runtime imports successfully. A real native API proof renders six editable platform vectors, verifies scaling, removes the temporary frame and records zero creative-model cost. This proof is not the customer email frame. Hosted CI/database/browser and deployed pause checks follow.
+
+- Pause status follow-up: shared native polling now preserves the paused message, and the campaign view derives that message from the validated queued-job marker even if an older consumer wrote a generic progress line. The final full suite passes 7,874 checks with 43 gated skips, plus TypeScript, scoped lint and production build. Hosted database checks passed before this message-only follow-up. Production migrations are applied with zero approval rows and the unchanged three-million-micro-dollar default; applied SQL was matched byte-for-byte before aligning deployment history to the reviewed CLI-generated migration IDs.
+
+### 2026-12-17 — GROS-FIGMA-011 — Claude reference design provider
+
+- Owner requested Claude for email design through the Anthropic API. New Figma reference jobs pin Claude at creation time for the workspace that explicitly enables it. The server key alone cannot enable Claude for any workspace. Existing jobs keep their provider and checkpoints.
+- The Messages adapter preserves source images and measured-layout contracts and uses the existing atomic reservation and accounting flow. Independent review and actual Figma construction retain their separate responsibilities. Apply the accounting migration before enabling the server setting.
+- Status: review. No production secret, live Claude dispatch, approval, or budget change is part of local integration.
+
+### 2026-12-17 — GROS-FIGMA-012 — First reference run inspects assets before refreshing them
+
+- Status: review. The live Opus test reached its saved source but stopped before model dispatch because the worker requested an asset refresh before it had an inspection receipt. The planner now initializes that receipt through its mapping inventory, refreshes unavailable assets, and then starts the first paid batch. The existing lease, provider selection, and budget controls apply throughout.
+- The focused worker tests reproduce a new mapping run and verify the order before its first model call.
+
+- Live baseline: Opus completed the first mapping request. The hero stopped at its output ceiling and recorded measured usage. The recovery keeps Opus for editable layer planning and uses Sonnet for mapping and copy. Mapping receives the current crop and the full measured overview, without sending the tall source image on every request. The same design identity and reservations carry forward. A saved, known billed Opus truncation can have one compact recovery; unknown outcomes still require reconciliation.
+
+### 2026-12-17 — GROS-FIGMA-013 — Share reference mapping context through Claude prompt caching
+
+- Status: review. The live Claude test had seven saved mapping sections when the runner stopped dispatching. GROS reconciled $1.545212 and no request remained outstanding. Repeated brand data and asset sheets dominated the next estimate.
+- Claude mapping now separates the same verified asset sheets and workspace data from the section being mapped. The budget reserves for a miss and records five-minute cache writes and reads at the provider's distinct rates. The existing source measurements, accepted mapping results, lease and design budget carry forward.
+
+### 2026-12-17 — GROS-CLAUDE-HTML — Direct reference email generation
+
+- The workspace can opt into Claude Opus for new reference campaigns. The existing HTML prompt receives the full reference, detail crops, brand assets, catalog and verified offers.
+- The campaign saves the generation attempt before dispatch under its existing design allowance. The captured source and generated result drive the desktop and phone previews. Link, asset and copy checks still apply. Layout findings are visible during draft review.
+- Global contract addition: the workspace clone settings can select `referenceOutput: "claude_html"`. The existing reference campaign checkpoint pins this choice and prevents reuse of the model call.
+
+### 2026-12-17 — GROS-REF-V9 — Staged HTML prompt pack and reference measurements
+
+- Added the eight v9 Claude templates to the prompt library and to a staged prompt runner. The brand-independent mapping calls precede asset work. JSON validation, a single retry after billed and settled parse failures, and resumable attempt receipts protect the stage handoffs. The GROS model adapter uses the existing Opus, Sonnet and design ledger.
+- Added fixed-width and reflowing 3× Chrome captures, image-only scaling and OCR coordinates, 40px section crop margins, candidate shape measurement, map redraw diagnostics, measured node placement, and 3× vector and crop processing. The sandbox comparison confirms a 600 × 2196 canvas at 1×. OCR locates both expected text lines. The original 2× file and the independent One Jar fixture are still needed for full fixture coverage. The screenshot box detector currently includes some attached artwork in its boundaries.
+- Global contract addition. The v9 module defines typed inputs and independently checked outputs for the HTML pipeline, stored in a private worker volume during local runs. Brand preflight requires assets for both light and dark backgrounds and confirmed label text. The live HeavenTallow data includes fonts and a light-background logo. The dark-background logo and confirmed catalog labels need a source.
+- Added a Nano Banana 2.1 adapter with a read-only model probe, owned product references, edit retries and separate token accounting on the design ledger. Provider behavior is verified with test doubles.
+- Pending production work includes a campaign worker entry point with private artifact storage, full evidence and tool delivery within model request limits, live Nano Banana entitlement and asset storage, wiring the v9 compiler to the approved Klaviyo snippet inventory, and measured inbox acceptance. The scoped compiler preserves gradients, checked Outlook fallbacks and approved bakes and removes map markers for delivery. Existing campaign creation still serves the one-call Claude route.
+- Local verification. Chrome recaptured the actual downloaded HeavenTallow sandbox HTML at 600 × 2195 CSS pixels (1800 × 6585 raster). Its two large source images needed the new 3× per-image allowance within the existing total capture budget. The 175px-to-199px card regression also produced a visible proof heatmap. TypeScript, lint, the Webpack production build and the application test suite passed.
+
+### 2026-12-17 — GROS-REF-V9 — Campaign worker integration
+
+- GROS Campaigns can route Steal design through v9 using the workspace reference output setting. The normal campaign lease controls each stage. Private Storage records request inputs, outcomes and visual proof, a separate step receipt protects each model dispatch, and successful handoffs reset the normal campaign retry count. The v9 phone draft is held from delivery.
+- Migration `20261217130355` adds a private artifact bucket and lease-protected monotonic v9 progress. Added the reference and brand input adapters, section crops and proof images, campaign-owned asset publishing, browser checks, and HTML compiler path. A worker-only image fixture upload accepts an inert campaign and cannot activate it. The existing Claude and Figma paths remain available to other workspace configurations.
+- Remaining acceptance before sending includes exact original image verification, owner-confirmed brand inputs, practical map fidelity, missing-input and asset repair behavior, and inbox testing. This change checks deployment and queues the next fixture without purchasing model generations.
+
+### 2026-12-17 — GROS-REF-V9-QA — Product verification for Steal design
+
+- The worker verifies the selected live-catalog items in order before dispatch and again before marking the draft ready. A missing item, changed price, changed destination or stale packaging approval blocks readiness. A saved draft attempt from the older contract cannot be redispatched under the new one.
+- Packaging approval in the existing workspace runtime config binds each catalog ID to its exact title, the SHA-256 of the source photo bytes and confirmed label lines. Previous text-only entries remain readable and require photo confirmation before generation.
+- Each packshot uses the full approved photo. Generated imagery is limited to scenes and props. The compiler checks exact product links, names, prices and map placements. The existing review call audits the subject, preview and every section and cites the matching catalog or packaging evidence for product claims. A flagged or incomplete product audit keeps the draft unready.
+- Tests cover product substitutions, variant changes, stale catalog values, link and image mismatches, invented prices, incorrect label evidence and missing review coverage. The owner approved deploying the checks, and the staged live fixture remains held for a separate acceptance run.
+- The v9 download route checks the original product evidence against the current catalog and returns the verified HTML. Preview edits that have not passed the v9 review do not enter that download.
+- Campaign-specific packaging confirmations use the campaign ID and product ID together in the existing private approval inventory. Other campaigns can only use their own confirmations or separately approved workspace evidence. An approved price-free setup also blocks catalog prices and reference price thresholds in the compiled draft.
+
+### 2026-12-18 — GROS-V9-FONTS — Accept saved font faces during preparation
+
+- The worker was supplying each saved font role with its face files, while the strict v9 validator accepted only the role and family. The validator now checks the existing studio face shape and HTTPS file URLs. Empty file lists and inputs saved without files remain valid.
+- The v9 runner regression includes saved faces with different weights, a system font, and an older font entry. The stopped draft reached validation before any paid dispatch.
+
+### 2026-12-18 — GROS-V9-MAP — Bound reference evidence before Claude dispatch
+
+- The initial HTML mapper exceeded the local request estimate before reserving usage or calling the provider. Keep the full capture private. Send the whole screenshot, representative measurements for the overview and bounded local CSS measurements with each section crop.
+- New inputs use versioned bounded evidence. Legacy progress retains its original format. A user retry can advance a blocked initial mapper to its next receipt only after matching the original attempt to the failed agent run with zero cost and no assigned provider.
+- The regression exercises the Claude adapter limits on dense HTML measurements and checks receipt recovery for both verified and unverified outcomes.
+
+### 2026-12-18 — GROS-V9-STATUS — Resume interrupted campaign status checks
+
+- A temporary network error previously stopped the campaign modal from reading status. Retry transient reads with bounded backoff and clear the temporary message on the next successful read. A stored v9 budget rejection appears as an allowance stop with its saved work and has no ineffective generation retry.
+- The regression follows a running campaign through a disconnected status read to its actual terminal result. The verification uses fake read responses and does not dispatch a model request.
+
+### 2026-12-18 — GROS-V9-RELIABILITY — Guard the v9 campaign before and between paid stages
+
+- New v9 campaign preparations pin the budget-v1 execution policy. Sonnet handles prep and Opus handles the HTML build and final review. Stage-specific output limits bound short replies. One lease admits one new provider request, and each section must pass the existing redraw proof before the next starts. Crops and completed receipts are reused on worker handoffs.
+- Global contract addition. Before mapping, the existing Claude request estimator validates the known finishing envelope without contacting a model or making a persistent reservation. Preparation, image generation and the HTML build each check that their own reservation leaves headroom for the finishing stages that follow. Estimates cover the evidence available at that point. The exact request still goes through the atomic ledger, including tenant caps. Known image reservation refusals are saved as stopped outcomes. Prior preparations and their fingerprints stay compatible.
+- Existing product assignment, catalog and packaging checks, redraw thresholds and final review still gate readiness. Verification covers the finishing request envelope, one dispatch per lease, fail-fast section proof, spend refusal and receipt reuse. The owner approved the release. Saved test campaigns are held and no paid fixture call is part of this release.
+
+### 2026-12-18 — GROS-V9-SONNET — Keep staged v9 with Sonnet through final review
+
+- New preparations pin the Sonnet execution policy. Existing paid receipts and proven map caches retain their original identities. Preparation, the HTML build and final review use Sonnet. The no-charge estimates use the dispatch model and the existing design allowance.
+- Focused section calls receive measured crops and the already completed master map. They avoid paying to resend the uncropped reference on every section call. Screenshots, redraw proof, approved product photography and independent HTML review still gate readiness.
+- The existing HTML builder can make one bounded correction using a safe section-specific CSS diagnostic. The compiler validates the repaired result and rejects unsupported markup as before. Focused tests cover model selection, proof inputs, one compiler repair and continued rejection after the repair.
+- The owner approved live deployment and one price-free test scoped to the previously approved photos. Older paid drafts and their receipts are excluded from replay.
+
+### 2026-12-18 — GROS-V9-PROOF-TYPE — Restore measured reference type in the redraw
+
+- The live Sonnet test completed the master map, first section map and two first-section proof calls. The redraw stalled after feedback changed the font family. The original capture can embed reference fonts, while the redraw previously received only family names supplied by the model.
+- Reference-only redraws now use the actual captured typography for uniquely matching text and the source font declarations through the existing guarded capture path. The measured section geometry, pixel comparison threshold and product checks still apply.
+- New preparations use measured typography from the first proof. Existing Sonnet preparations preserve their original proof artifacts and fingerprints and try the measured redraw locally if an existing proof stalls. Paid decisions remain on the same design and allowance.
+- Focused tests verify quote escaping and measured type, a proof retry that reaches the passing redraw, and the existing fail-closed paths.
+
+### 2026-12-18 — GROS-V9-REVIEW-PREVIEW — Show the checked render when a reference redraw stalls
+
+- New Sonnet v9 runs can continue with a structurally valid map after a stalled pixel comparison. Each flagged section is recorded and its map is excluded from the proven cache. Reference fidelity still gates draft readiness.
+- The worker keeps the exact catalog-photo, current catalog, compiler and product-audit checks. A product-clean render with unresolved reference fidelity is stored only as a phone preview. The saved state has no delivery draft or download and does not offer an identical generation retry.
+- Covered with a redraw-stall preview regression and the existing product, receipt and campaign checks. The authorized price-free Cocokind test retained its initial four settled calls and original allowance across the follow-up.
+
+### 2026-12-18 — GROS-V9-REDRAW-ASSETS — Keep local redraw resources outside the markup limit
+
+- The live Sonnet run progressed past the first section but embedded enough section two PNG bytes to exceed the HTML capture limit. Redraws now hand the existing bounded image loader verified local PNGs under digest-keyed URLs.
+- The loader cannot request other assets or make network requests. Existing per-image and aggregate image limits, raster type checking, browser network isolation and the original HTML limit apply.
+- The regression verifies a large asset stays outside the source markup, the local loader returns the original bytes, and oversize or unknown images are rejected.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Connector and Steal preview
+
+- Global decision. GROS queues and checks reference designs. The client Claude account builds them through a workspace-owner OAuth grant that can access design jobs for its own store. The editable Steal playbook lives in the admin prompt library. This path uses no GROS design-model calls.
+- Branch `codex/gros-client-claude` adds migration `20261218092027` with private jobs, versioned submissions, asset storage, events, and hashed credentials. Reference start and setup submission atomically park new reference jobs so the legacy worker cannot claim them. Existing records and receipts are retained.
+- The connector exposes the brief, catalog, reference layout and phone capture. GROS verifies submitted HTML and catalog assets, persists the phone preview after QA and makes it available for owner review. Klaviyo delivery stays gated in this milestone.
+- Local verification passed 7,949 application tests with 43 gated skips, all 6,121 isolated database tests, and the production build. A production-server smoke test exercised discovery, PKCE exchange, job listing, claim conflicts, the pinned playbook and the delivery gate against the isolated database.
+- The live connector sign-in and HeavenTallow Review pilot are the next acceptance gates. Work after those gates covers full delivery QA, slicing, Klaviyo, unattended monitoring, and additional job types. No live generation, provider connection or delivery was performed during implementation.
+
+- The owner authorized production release on 18 December. Production applied the verified SQL as `20261218092027`. The checked-in filename matches the applied version, and the SQL hash matched byte for byte. Read-back confirmed five protected tables, a private asset bucket, and zero connected accounts or queued jobs at migration time.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Browser approval recovery
+
+- The owner reported an invalid request after clicking Allow Claude. The consent page now preserves the same-origin form Origin header and permits the registered Claude callback in its form policy. The consent POST still checks the exact origin, owner session and one-time form cookie before creating a grant.
+- The reproduction used Chromium and the production build with an isolated Supabase owner. The original policy returned the reported error. The corrected browser flow reached the intercepted Claude callback, exchanged the code and listed jobs behind the connector's authentication. All 7,949 application tests passed with 43 gated skips. No database migration is required for this correction.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Use the installed Steal email design skill
+
+- The owner supplied the installed `steal-email-design` export after a HeavenTallow test passed mail QA with a materially different design. New job claims pin the exact skill and v9 prompt-pack fingerprints. GROS requests the hashes calculated in Claude's skill environment and the matching map and review evidence. The private skill text and bundled scripts stay in Claude.
+- The connector returns private reference and candidate image tiles as MCP image content. It also supplies the brand's saved logos and catalog photo alternatives. An image-led reference needs artwork in the rendered draft. Approval requires the reviewed candidate and reference hashes, a section map that covers the reference, a passing visual review, and review of the images for unapproved promotional text.
+- Owners can copy the skill-specific launch prompt from the campaign. The optional GROS image tool uses the existing Gemini adapter and budget ledger with at most one background call per job. Workspace opt-in is separate from the connector release. Nothing about the draft review changes the delivery hold.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Review brand copy before layout
+
+- The owner reported weak copy on the first design after the skill handoff. The latest test stopped at asset selection and submitted no copy to GROS. Direct launches without products had defaulted to the first available catalog item, even for a reference about another product category.
+- Global decision. Preserve explicit product selections. When a reference subject names a recognizable category, prefer an available catalog product from that category. New claims pass saved brand voice, owner-rated examples and customer phrasing to a separate copy review before layout.
+- The versioned connector requires a passing `review_copy` receipt in the preview and submission. That receipt binds the reviewed subject, preview and marked body blocks. The tool checks the selected lead, repeated inbox text, common filler and the existing approved-facts rules. Earlier claim formats remain valid. The receipt uses the private campaign bucket with no schema change or new provider call.
+- Verification covers the catalog selection, voice handoff, copy QA and exact HTML binding. No live draft was restarted or sent as part of this repair.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Review the complete email
+
+- The owner requested one full screenshot for the Claude handoff and an 80/100 visual target. Comparing the actual mobile captures exposed missing repeated rows and a materially shorter overall composition.
+- Global decision. The connector sends one complete image for the reference and one for the resulting preview. It retains the original capture dimensions and digest. Exceptionally tall captures are resized proportionally for transport, and the signed reference link still points to the native full capture.
+- New playbook claims require Claude to compare both complete screens and report four visual scores. GROS calculates the weighted minimum and independently checks overall proportions. Existing visual map, catalog and claims checks still protect submissions. The preview includes the full draft image even when proportions need repair.
+- The connected Claude account remains the copy author. The brief calls for distinct points from the store's saved voice and facts, and the existing pre-layout copy review still applies. Verification uses local captures and fixtures. No new provider call, migration, or live design generation is required for the release.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Recovery, imagery and brand evidence
+
+- The owner requested the eleven reliability changes in sequence following a HeavenTallow draft review. Reported problems preserve the lease and allow a review-only draft. Lease renewals retain owner and claim checks, and the worker never treats a held draft as approved.
+- Global decision. Product provenance comes from the workspace's synced catalog or the exact source photo ID recorded on a derived asset. The existing gallery sweep imports Shopify storefront records and variant associations. The photo check records promotional words and uniformly blank pixels. Internal cutout placeholders stay inside the older compiler and are absent from the Claude connector.
+- Diagnostic preview captures use the same isolated browser on either QA outcome. Registered media is read from private Storage. Unavailable media is called out in the preview result. New HTML reference captures use 2× density, and a signed HTML download accompanies the complete screenshot.
+- Artwork uploads use a job-scoped signed staging path and a rasterized public asset endpoint. Large URLs are compressed server-side. Catalog price and compare-at values are checked by section. Legal tag forms, actionable QA evidence, an owner-approved facts sheet and the brand social kit are available through the same connector.
+- Database changes are additive migrations numbered 20261218124500 through 20261218125800. No provider credentials, paid design generation, Klaviyo send, or production database changes are required to verify this branch.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — GROS Gemini imagery
+
+- The MCP server sends its image provider rule at initialization, in get_job, and alongside current and pinned playbooks. GROS image tools take precedence over the installed skill’s provider choice. If GROS cannot generate, the default is verified catalog or approved GROS imagery. The skill and its review hashes remain valid.
+- Product generation requires a separate workspace opt-in, a claimed design and a synced photo of the exact selected product. Each product has one budgeted attempt per job, and a saved asset is reused on repeat calls. Claude must inspect the result before layout and submission.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Workspace Gemini backgrounds
+
+- The owner requested Gemini backgrounds for HeavenTallow and will start the Cocokind retry. The app can read a server-only workspace opt-in alongside its deployment allowlist. Both require the existing Gemini credential.
+- The connector directs Claude to the existing budgeted background tool when the workspace is enabled and the design needs new scenery. Product artwork still comes from catalog photos or a client tool with a synced source photo. The owner's connector settings show background availability.
+- Migration 20261218135918 adds the workspace opt-in. The rollout requires no Claude reauthorization or paid test.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Product photos and copy review recovery
+
+- Shopify served the requested gallery as AVIF even though the original URLs ended in PNG. The photo worker now requests a vision-compatible format and can transcode an AVIF response. The catalog handoff retains provenance from legacy gallery rows linked to the selected product and uses only that workspace’s photo checks.
+- Background generation stops before a provider call when a featured product has no synced source. A claim-free catalog image or a source-linked derivative still passes the existing product verification.
+- Copy QA recovers an omitted receipt from the same campaign when the subject, preview and marked text match a saved review. A supplied receipt is still validated directly, and recovered copy still goes through the campaign checks.
+
+- Product-linked artwork sections now receive individual QA, so a verified product photo in one section cannot satisfy the hero and repeated cards elsewhere. New claims get the updated playbook and QA flag.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Original campaign and draft handoff
+
+- Use the reference for layout and visual rhythm. The brief no longer inherits the competitor's headline or price promise. Claude works with the selected products, verifies any sale against the catalog and chooses only an active permitted code when it needs an offer.
+- Catalog photos stranded by the old format checker can be decoded and handed off as reference-only images. The job receives a signed preview from the exact synced product. An image with unknown or printed claims still requires a sourced derivative before it can be shown in the email.
+- Claude should finish and save a draft before returning a blocker. A review note saves the draft with approval disabled. A shorter assortment can produce a shorter email while retaining whole-email visual review.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Product photo labels
+
+- Extend the shared photo check with the view, recognizable packaging, readable package text and other products in the frame. Shopify product and variant links remain the source of identity. Visual labels distinguish complete product artwork, source references and images without recognizable packaging.
+- Persist one label against the synced image URL. An inspected label stays in place when the automated photo checker reruns. Show the labels in Brand images and attach matching variant names to the Claude handoff. Promotional graphics and partial packaging cannot satisfy a direct product placement.
+- A direct inspection of the eighteen synced images for the balm, serum and deodorant found three clean email options. The balm gallery has recognizable jar references with added callouts and badges.
+
+### 2026-12-18 — GROS-CLIENT-CLAUDE — Campaign evidence and brand photo access
+
+- Add job-scoped MCP reads for campaign evidence and the photo library. Give the active claimant inline photo previews, private signed reference downloads and registered email assets for eligible photos.
+- Rank current products by recorded 90-day unit sales for suggestions. Keep current authorized offers and historical results distinct. Show the brand’s angle ideas, measured angles from finalized sends, and measurable campaign examples with their sample sizes.
+- Reuse selected product and variant provenance, the current website photo library, kept customer and founder images, the brand kit and real workspace uploads. Reference-only artwork can be opened without granting placement or product credit. Use email-safe re-encoding for storefront AVIF responses.
+- Global decision. The new tools use the existing OAuth scope and job lease. The release needs no migration, new authorization, paid generation, job retry or send.
+
+### 2026-12-19 — GROS-CLIENT-CLAUDE — Editorial brief and feedback
+
+- Use the selected audience, campaign objective, verified proof, available lead product, destination, comparable campaigns and customer language to make the brief inside the existing Claude run. GREY’s campaign and copy standards are paraphrased in the versioned playbook.
+- Global decision. Newly claimed jobs review the brief alongside copy before layout. The copy receipt ties the brief to the exact candidate, and render QA checks the primary CTA against it. The approved or held draft shows its brief in GROS. Earlier copy receipts and leases remain readable.
+- Competitor context uses followed and niche-authorized, visible, curated messages from the past 90 days. Counts measure adoption by independent brands. Only structural tags travel in comparative examples. The whole selected reference remains the visual input.
+- Later briefs can use recorded owner copy edits and measured outcomes joined to the exact Klaviyo campaign and final subject and preview. Treat outcomes as campaign observations. Unknown audience exposure, incomplete reports and missing sources remain explicit.
+- This change reuses existing draft JSON, copy receipts, the current connector and tenant-scoped cached evidence. No migration or new model request is required.
+
+### 2026-12-18 — CAMP-UX-004 — Updated Campaigns artboard
+
+- The owner asked for a one-for-one match with the linked Campaigns design. The app changes cover calendar status details and colors, the five-stage List pipeline, the four New options, shelf search, and the dated sequence review. The Claude status reads the current owner's connector check time.
+- Plan my month opens the existing 15-day strategy flow. Follow a brand opens the existing Competitors manager. Full-month planning and automatic scheduling from followed brands are represented in the standalone preview. The app uses its existing campaign data, permissions and delivery controls.
+- The local production build and TypeScript passed, as did focused lint and 301 tests. Chromium exercised populated Calendar and List, sent results, New, sequence search and sequence review. All 34 artboards rendered in the separate local preview.
+
+### 2026-12-19 — CAMP-UX-005 — Campaigns workflow refinement
+
+- The owner asked to refine the Campaigns screens and their operations after reviewing the earlier build. Calendar and List retain the month and selected day across navigation. Incoming links open the right planner, saved setup or design picker. A sequence retains its choices when going back from setup.
+- Monthly planning collects cadence, offers, key dates and focus products, then hands the brief to the existing GROS campaign proposal flow. The followed-brand picker previews available references and uses the existing authorized follow action. Scheduled Review uses connected campaign state and the current delivery controls. Review checkmarks are personal to the current browser and tied to the campaign’s visible draft details.
+- A read failure in campaign delivery can be retried without attempting another send. Reference scheduling confirmation binds to the reviewed saved revision. A successful draft save clears its local scratch edits.
+- Verified locally against a freshly migrated synthetic Supabase database with fake providers. Desktop and mobile Chromium both passed calendar, creation, month planning, follow, and Review entry journeys. The 314 affected tests passed. All 34 standalone artboards rendered, with simulated calendar and planning, sequence, brand, and draft interactions exercised separately.
+
+### 2026-12-19 — GROS-CHAT-012 — Campaign conversation continuity
+
+- Keep the user's question readable when Campaigns passes dates and choices into GROS. The same chat can revise selected work, render its answers and suggested follow-ups, and paginate without leaving the campaign planner. Campaign editing offers revision prompts specific to the existing draft.
+- Preserve prior campaign choices, dates and reference IDs in the agent's bounded context. Apply the conversational guidance through the existing prompt registry and preserve its editable prompt version. The same evidence, authorization, metering, and approval checks apply.
+- Global decision. At turn admission a bounded, marked context suffix travels through the existing question RPC. The chat read model removes it from the visible transcript, and the worker passes it separately to the agent. Existing unmarked conversations remain readable. No migration is required.
+- The followed-brand browser check verifies all eleven visible sample emails and opens the brand collection to locate the imported email.
+- Calendar and List switch immediately using the browser URL and the already loaded month. Privacy browser tests use a fresh workspace for each device and retain the normal assistant rate limit.
+
+### 2026-12-19 — GROS-CLIENT-CLAUDE — Campaign direction before design
+
+- The owner wants GROS to decide what each campaign should achieve before Claude designs it. Keep the planned goal and offer already chosen for a calendar or sequence send. For Steal, adapt the selling idea and mechanics from the selected reference to the client’s current brand and catalog.
+- Store the goal, objective, angle, lead product and offer decision with the existing Claude job claim. Use the owner’s override first. Otherwise use authorized reference evidence and this brand’s eligible offers, catalog sales and comparable send history. If the reference requires terms GROS cannot verify for this send, save the draft for review.
+- Copy review checks the assigned direction, and approval checks it again against current offer eligibility. Existing claims keep their saved playbook. The connector uses its current authorization, lease and review workflow.
+
+### 2026-12-20 — CAMP-UX-006 — Remove Your setups
+
+- Removed the separate Campaigns setup list, its fetch, and its refresh on close. Campaign rows with a saved setup still open it. Setup storage and routes are untouched.
+- Verification: 261 Campaigns tests passed, including opening a saved setup from the list. Lint passed for the changed TypeScript files.
+
+### 2026-12-20 — CAMP-UX-007 — Steal handoff and campaign list deletion
+
+- Follow the reference’s Pick, Check, Build and Approve progression. Check shows the original and the empty new-email preview alongside editable campaign details. Keep it on schedule queues the Claude design. Design it right now opens a prefilled Claude tab and leaves the campaign tracker accessible from GROS.
+- Owners can delete unsent rows from Campaigns. Scheduled rows stay visible until the provider confirms pullback. Use the existing delivery commands for managed campaigns and persist the request and provider write marker for campaigns scheduled directly in Klaviyo. Keep sent rows visible even if an older removal record exists.
+- Migration `20261220102000` records removals, enforces owner access, and blocks scheduling a removed campaign or claiming its queued Claude design. Verified with unit tests, desktop and mobile Chromium, and a disposable local database. The flow uses the existing connector authorization and campaign approval.
+
+### 2026-12-20 — CAMP-UX-008 — Accurate Steal tracker status
+
+- Display an opening state until the tracker loads. Show the saved-design message once a design is ready for editing.
+- Chrome reproduced the premature saved message during a production Claude run. The 28 focused component tests cover the loading, building and saved states alongside the Steal handoff.
+
+### 2026-12-20 — CAMP-UX-009 — Steal Check layout
+
+- Show completed and active step indicators. Keep the Check progress and both build choices in view while the preview and campaign controls scroll.
+- Group the two preview columns and show a layout placeholder until the new design exists. Keep the scheduled option visually secondary, as in the reference.
+- The 24 focused component tests, TypeScript and lint on the touched TypeScript files passed.
+- Production Chrome verified both build choices stay visible. Contain the scaled email preview so it cannot paint across the action bar when the Check panel scrolls.
+- Display the audience selected during Check on the saved Steal draft, even when the delivery integration exposes no eligible send audience. Require a currently eligible audience before schedule review.
+
+### 2026-12-20 — CAMP-UX-010 — Regular-price Steal references
+
+- A set-shopping navigation label no longer creates a bundle offer. Explicit discount terms and direct bundle deals still reach the offer decision.
+- The Steal regression covers a product comparison whose footer links to sets. GROS chooses regular pricing whether the brand has eligible offers or none. All 392 focused tests, lint on the changed files, and TypeScript passed.
+
+### 2026-12-20 — CAMP-UX-011 — Campaign delete confirmation placement
+
+- Center the delete confirmation in the viewport using the same automatic margins as the other Campaigns dialogs.
+- A Chromium layout check reproduced the offset with the original stylesheet and measured zero offset with the fix at desktop and phone widths. Added a centering assertion to the existing Campaigns deletion journey. The 17 focused Campaigns tests passed.
+
+### 2026-12-20 — CAMP-UX-012 — Campaigns approval and GROS conversation
+
+- Use the supplied HTML for the Send and Steal progress, the approval panel, the two previews, the section picker and the placement of audience and timing. Keep the GROS composer and the approval action in view on shorter desktop windows.
+- GROS proposes subject, preview and email-copy changes in the design modal. Applying them uses the existing revision check and draft validation. Product and section requests open the existing design controls.
+- Designed Send drafts now use Check and the Claude handoff after a design is selected. Saved send settings and the confirmed scheduling action use the existing delivery workflow.
+
+### 2026-12-20 — CAMP-UX-013 — Chrome release check
+
+- Match the supplied sequence picker’s white circular message icons, dashed connectors and Info needed summary.
+- Let the desktop preview panes shrink around longer subject and preview copy so the section and download actions remain visible. Keep the GROS composer in the same viewport.
+- Open the immediate Claude handoff in its compact confirmation dialog. Close, Escape, and Got it lead to the real job tracker.
+- Preserve the tracked links and hosted assets verified for a Claude draft when GROS edits it. Use the reviewed copy markers for body rewrites and section placements. Continue to validate new links, images and changed copy.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — Product artwork reuse and Gemini receipts
+
+- The GROS MCP searches the client's saved artwork for the exact product before checking clean catalog photos and cutouts. It requires saved image inspection, current source provenance and a clean product review. The paid product tool runs the same lookup before dispatch.
+- Single-image Gemini responses can use verified aggregate image tokens. Client artwork calls with unconfirmed billing settle at their reservation limit, preserve usable returned images, and record that cost was unconfirmed. The authenticated release probe uses one fictional product and a unique platform operation.
+
+### 2026-12-20 — KLV-MIRROR — Fresh Klaviyo campaigns on the calendar
+
+- Problem: Campaigns only showed Klaviyo campaigns from the weekly history read, and only sent or scheduled ones. A campaign the owner sent or drafted in Klaviyo yesterday could be missing for up to a week, and drafts and cancelled campaigns never showed.
+- New light mirror beside the weekly history (migration `20261220153000`): `klaviyo_campaigns` keeps every campaign message of any status (draft, scheduled, sending, sent, cancelled); `klaviyo_campaign_syncs` keeps the last pull times, a 90-second lease so two pulls never overlap, and the day's report-question count. Members read their own workspace; only the service role writes.
+- When it pulls: on demand when Campaigns opens (skipped if the last pull is under 2 minutes old) and on "Sync now" in the toolbar (20 seconds); every hour a light pull (5 to 8 GET requests); once a day a full pull plus one batched results report (last 30 days). GROS asks at most 24 report questions a day per workspace (Klaviyo allows 225, shared with the store's other apps). The heavy history read (a year of sends, orders, refunds, flows) stays weekly.
+- `readKlaviyoHistory` merges the mirror in, so the calendar, "Plan next 15 days" and the other history readers see yesterday's sends, newer results, sends that left the scheduled days and reschedules. Klaviyo-only drafts, sends in progress and cancelled sends show as their own cards ("Draft in Klaviyo", "Sending now", "Cancelled in Klaviyo") with "Open in Klaviyo". A GROS email is never shown twice.
+- Hourly runs go through `/api/internal/klaviyo/campaigns` and the new `klaviyo-campaigns.yml` workflow (opt-in with `SCHEDULED_JOBS_ENABLED`, same `CRON_SECRET`). All reads use the existing live Klaviyo source (`KLAVIYO_MODE=live` and a live connection), so fake workspaces pull nothing.
+- Verified: unit tests for the pull plan, pruning, results budget, lease, merge, cards, pill and workflow; TypeScript and lint; migration applied to a disposable Postgres 16 with stubbed Supabase roles (member reads, member writes refused). The local Supabase stack could not be started in this session (its images are blocked), so `test:db` did not run.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — Last-resort image provider
+
+- Publish the image order at MCP initialization and on each claim's job and playbook reads. Clients with older tool lists can use the existing product artwork tool and get the same reuse and catalog preflight.
+- Keep the Higgsfield path conditional on required artwork missing after GROS and workspace owner authorization. The prompt library guide describes the same order.
+- Check the most recent draft first. This keeps older seasonal artwork behind newer inspected product shots for the same product.
+
+### 2026-12-20 — CAMP-UX-014 — Competitors Steal entry
+
+- Use the Campaigns Check route when an owner chooses a live design in Competitors, including the full-email viewer. The same campaign setup owns the brief, build options, Claude handoff, and GROS review.
+- Read the exact reference alongside the recent shelf and recheck eligibility when loading a saved setup. Prevent build and autosave when the chosen reference is unavailable.
+- The /competitors address opens the Competitors page. The sample workspace’s planned-email demo still uses its fixture flow.
+- Desktop and mobile Chromium verified that the tenth-newest reference opens Check, clicking the gallery action does not start a job, the handoff carries the returned Claude job ID, and a hidden reference cannot build.
+
+### 2026-12-20 — GROS-CLIENT-CLAUDE — Retry reuse after image inspection
+
+- Carry a product's rejected registered image IDs through subsequent artwork lookups. GROS excludes those images and their registered sources before considering the next saved or catalog option.
+- The paid artwork tool accepts the same IDs. A prior Gemini result that has already failed inspection does not trigger another dispatch. Keep the authorized last-resort rule for essential images.
+
+### 2026-12-21 — ADM-EMAIL-CATALOG-003 — Admin emails in Your niche
+
+Competitors reads the Admin Email Library alongside Grey Observer for live stores in the matching industry. Existing and new labelled uploads and individual Figma imports appear without duplication by intake. The gallery shows catalog provenance, supports brand, format and keyword filters, and opens reusable visuals in the shared Steal flow. Full previews use short-lived signed links or sanitized HTML. PDF entries without a rendered preview show their saved profile. The service-only catalog and private originals keep their access controls. Migration `20261221015053` extends the existing atomic setup submission to accept current visual catalog references. The application repeats the store industry and source checks for direct links and design jobs. Focused application and database suites passed, including mismatched-industry and demo denial, deferred image signing and the regular Claude job for a catalogue design.

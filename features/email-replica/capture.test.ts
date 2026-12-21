@@ -51,6 +51,17 @@ describe('isolated automatic full-design capture', () => {
     expect((result.match(/src="data:image\/png;base64/g) ?? []).length).toBe(74)
     expect(result).not.toContain('src="https:')
   })
+  it('allows high-density source artwork while keeping the ordinary fetch limit', async () => {
+    const fetch = vi.fn<
+      import('@/lib/providers/image-fetch').ImageFetcher['fetch']
+    >(async () => ({ ok: true as const, bytes: png }))
+    const html = '<img src="https://cdn.example/art.png">'
+    await captureDocument(html, { fetch })
+    await captureDocument(html, { fetch }, { highDensity: true })
+    expect(fetch.mock.calls.map(([, request]) => request.maxBytes)).toEqual([
+      3_000_000, 12_000_000
+    ])
+  })
   it('removes active code and external CSS without executing or fetching them', async () => {
     const fetch = vi.fn<
       import('@/lib/providers/image-fetch').ImageFetcher['fetch']
@@ -62,6 +73,24 @@ describe('isolated automatic full-design capture', () => {
     expect(safe).not.toMatch(/<script|<iframe|onerror|@import/)
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(fetch.mock.calls[0]![0]).toBe('https://cdn.example/a.png')
+  })
+  it('renders a diagnostic capture with the reachable image when another file fails', async () => {
+    const onMissingResource = vi.fn()
+    const result = await captureDocument(
+      '<img src="https://cdn.example/missing.png"><img src="https://gros.example/api/client-design/assets/fixture">',
+      {
+        fetch: async (url) =>
+          url.includes('missing')
+            ? { ok: false, failure: 'broken' }
+            : { ok: true, bytes: png }
+      },
+      { onMissingResource }
+    )
+    expect(onMissingResource).toHaveBeenCalledWith(
+      'https://cdn.example/missing.png'
+    )
+    expect(result).toContain('src="data:image/gif;base64,')
+    expect(result).toContain('src="data:image/png;base64,')
   })
   it('does not hide a failed visual resource behind an incomplete design', async () => {
     await expect(

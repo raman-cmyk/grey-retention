@@ -6,17 +6,26 @@ import {
   waitFor
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import type { ReferenceCampaignView } from './campaign-actions'
 const m = vi.hoisted(() => ({ fetch: vi.fn() }))
 vi.mock('@/components/gros/navigation-link', () => ({
   NavigationLink: (props: ComponentProps<'a'>) => <a {...props} />
 }))
 import { UseReferenceDesign } from './use-reference'
+import { ReferenceCampaignModal } from './campaign-modal'
 const id = '00000000-0000-4000-8000-000000000001'
 const base: ReferenceCampaignView = {
+  sectionLocations: [],
+  copyFields: [
+    { position: 0, kind: 'Heading', text: 'Your everyday collection' }
+  ],
   canRetryGeneration: false,
+  canPullBack: false,
   notes: [],
+  title: 'Your everyday collection',
+  journey: null,
+  hasDesignEdits: false,
   id,
   revision: 1,
   state: 'ready',
@@ -32,6 +41,9 @@ const base: ReferenceCampaignView = {
     audience: 'Engaged90'
   },
   reference: {
+    id,
+    brand: null,
+    date: null,
     title: 'Selected competitor campaign',
     html: '<p>Reference</p>',
     image: 'https://images.example/reference.jpg'
@@ -64,6 +76,22 @@ beforeEach(() => {
   })
   m.fetch.mockImplementation(async (_url: string, init: RequestInit) => {
     const { op, input } = JSON.parse(init.body as string)
+    if (op === 'suggest-copy')
+      return new Response(
+        JSON.stringify({ suggestion: 'Feel at home in your routine' })
+      )
+    if (op === 'revise-draft')
+      return new Response(
+        JSON.stringify({
+          draftRevision: {
+            reply: 'The headline can be shorter.',
+            changes: [
+              { target: 'line', position: 0, text: 'Everyday essentials' }
+            ],
+            next: null
+          }
+        })
+      )
     if (op === 'save') {
       saved = { ...saved, revision: saved.revision + 1, edits: input.edits }
     }
@@ -77,15 +105,120 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
-function open() {
-  render(<UseReferenceDesign id={id} href="/inspiration/use" />)
-  fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
+function TestReferenceEditor() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open reference editor
+      </button>
+      {open ? (
+        <ReferenceCampaignModal
+          referenceId={id}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
+  )
 }
+
+function open() {
+  render(<TestReferenceEditor />)
+  fireEvent.click(screen.getByRole('button', { name: 'Open reference editor' }))
+}
+
+it('links to Campaigns Check without starting a design from the gallery', () => {
+  render(<UseReferenceDesign id={id} />)
+  const link = screen.getByRole('link', { name: 'Use this design' })
+  expect(link).toHaveAttribute('href', `/plan?mode=single&reference=${id}`)
+  fireEvent.click(link, { ctrlKey: true })
+  expect(m.fetch).not.toHaveBeenCalled()
+})
+
+it('keeps the reference, send settings and editable GROS conversation in the approval modal', async () => {
+  saved = {
+    ...saved,
+    journey: 'send',
+    title: 'Digital gift cards',
+    edits: { ...saved.edits, date: '2027-01-20' }
+  }
+  render(
+    <ReferenceCampaignModal
+      campaignId={id}
+      appearance="campaigns"
+      onClose={() => {}}
+    />
+  )
+  const modal = await screen.findByRole('dialog', {
+    name: 'Digital gift cards'
+  })
+  expect(modal).toBeVisible()
+  expect(
+    screen.getByRole('list', { name: 'Send an email progress' })
+  ).toHaveTextContent('Approve')
+  expect(screen.getByRole('combobox', { name: 'Audience' })).toHaveValue(
+    'Engaged90'
+  )
+  expect(screen.getByText(/Jan 20.*10:00/)).toBeVisible()
+  expect(screen.getByAltText('Full selected reference design')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Shorter copy' }))
+  expect(
+    screen.getByRole('textbox', { name: 'Tell GROS what to change' })
+  ).toHaveValue('Make the email copy shorter.')
+  fireEvent.click(screen.getByRole('button', { name: 'Send to GROS' }))
+  expect(await screen.findByText('The headline can be shorter.')).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: 'Shorter copy' })
+  ).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }))
+  expect(
+    await screen.findByText('Your version has been updated.')
+  ).toBeVisible()
+  const requests = m.fetch.mock.calls.map(([, init]) => JSON.parse(init.body))
+  expect(
+    requests.find((entry) => entry.op === 'revise-draft').input
+  ).toMatchObject({
+    id,
+    revision: 1,
+    instruction: 'Make the email copy shorter.',
+    history: []
+  })
+  expect(
+    requests.find((entry) => entry.op === 'save').input.edits.copy
+  ).toEqual([{ position: 0, text: 'Everyday essentials' }])
+  expect(requests.some((entry) => entry.op === 'schedule')).toBe(false)
+})
 describe('dedicated reference campaign modal', () => {
-  it('opens over Competitors, starts the exact selected design and never navigates to chat', async () => {
-    render(<UseReferenceDesign id={id} href="/inspiration/use" />)
-    expect(m.fetch).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
+  it('asks GROS for a copy revision and requires explicit acceptance before saving it', async () => {
+    open()
+    fireEvent.click(await screen.findByText('Talk to GROS'))
+    fireEvent.change(screen.getByLabelText('What should GROS change?'), {
+      target: { value: 'Make the headline warmer' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest a rewrite' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText('Email copy')).toHaveValue(
+        'Feel at home in your routine'
+      )
+    )
+    expect(saved.edits.copy).toBeUndefined()
+    expect(JSON.parse(m.fetch.mock.calls.at(-1)![1].body)).toEqual({
+      op: 'suggest-copy',
+      input: {
+        id,
+        revision: 1,
+        position: 0,
+        instruction: 'Make the headline warmer'
+      }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save copy' }))
+    expect(await screen.findByText('Draft saved')).toBeVisible()
+    expect(saved.edits.copy).toEqual([
+      { position: 0, text: 'Feel at home in your routine' }
+    ])
+  })
+  it('starts the exact selected design when opened explicitly', async () => {
+    open()
     expect(
       await screen.findByRole('dialog', { name: 'Make this design yours' })
     ).toBeVisible()
@@ -95,12 +228,6 @@ describe('dedicated reference campaign modal', () => {
       input: { reference: id, request: expect.any(String) }
     })
     expect(screen.getByAltText('Full selected reference design')).toBeVisible()
-    expect(screen.queryByText(/Ask GROS/)).toBeNull()
-  })
-  it('keeps normal modified-click behavior without starting billable work', () => {
-    render(<UseReferenceDesign id={id} href="/inspiration/use" />)
-    fireEvent.click(screen.getByRole('link'), { ctrlKey: true })
-    expect(m.fetch).not.toHaveBeenCalled()
   })
   it('shows real capture/render progress while keeping the selected email visible', async () => {
     saved = {
@@ -199,7 +326,9 @@ describe('dedicated reference campaign modal', () => {
       screen.getByRole('button', { name: 'Close campaign designer' })
     )
     expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(screen.getByRole('link', { name: 'Use this design' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open reference editor' })
+    )
     await waitFor(() =>
       expect(screen.getByLabelText('Subject line')).toHaveValue(
         'Keep this edit'

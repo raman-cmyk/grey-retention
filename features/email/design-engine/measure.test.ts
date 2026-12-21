@@ -194,6 +194,28 @@ describe('the measuring tool', () => {
   const result = blueprintFrom(classicEmail())
   if (!result.ok) throw new Error(result.error)
   const bp = result.blueprint
+  it('preserves a long unsectioned footer instead of silently cutting it to 400px', () => {
+    const measured = classicEmail()
+    const body = measured.nodes.find((n) => n.tag === 'body')!
+    const original = blueprintFrom(measured)
+    if (!original.ok) throw Error(original.error)
+    const total =
+      original.blueprint.margin.top +
+      original.blueprint.sections.reduce(
+        (height, s) => height + s.gapBefore + s.height,
+        0
+      ) +
+      original.blueprint.bottom
+    body.box!.h = total + 565 - body.box!.y
+    const preserved = blueprintFrom(measured)
+    expect(preserved.ok).toBe(true)
+    if (preserved.ok) expect(preserved.blueprint.margin.bottom).toBe(565)
+    body.box!.h = total + 2500 - body.box!.y
+    const oversized = blueprintFrom(measured)
+    expect(oversized.ok).toBe(false)
+    if (!oversized.ok)
+      expect(oversized.error).toContain('no source content was truncated')
+  })
 
   it('finds the email box, its width, its fills and the page around it', () => {
     expect(bp).toMatchObject({

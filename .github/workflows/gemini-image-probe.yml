@@ -1,0 +1,24 @@
+name: Gemini product image probe
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Generate and decode one fictional product image
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          secret=$(printf '%s' "$CRON_SECRET" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          test -n "$secret" || exit 1
+          echo "::add-mask::$secret"
+          printf 'Authorization: Bearer %s\n' "$secret" |
+            curl -H @- --proto '=https' --request POST --silent --show-error --fail-with-body --max-time 210 \
+              'https://grey-retention-app.vercel.app/api/internal/reference-campaigns?check=gemini-product-image'
+          echo

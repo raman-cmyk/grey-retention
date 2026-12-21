@@ -4,14 +4,15 @@ Background work — sample copy drafts, design renders, sample scheduling and ca
 
 ## How it works
 
-| Piece                                  | What it does                                                                                                       |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/internal/jobs`               | The worker. Needs `Authorization: Bearer <CRON_SECRET>`; anything else gets `401` and runs nothing.                |
-| `.github/workflows/scheduled-jobs.yml` | Calls the worker every 30 minutes (minute 3 and 33) once switched on. This is the frequent trigger.                |
-| `vercel.json` cron                     | Calls the worker once a day, some time between 01:00 and 02:00 UTC (Hobby crons are not minute-exact). A backstop. |
-| `features/cron/scheduler.ts`           | Visits workspaces in bounded batches: waiting work first, then daily housekeeping for the rest.                    |
-| `POST /api/internal/jobs` (unchanged)  | Loopback-only test dispatch for one workspace; refused anywhere but a local fake stack.                            |
-| `GET /api/internal/photo-checks`       | POP-FIX-105: one-time brand photo checks, up to 100 s; the workflow calls it right after the worker. Same secret.  |
+| Piece                                  | What it does                                                                                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/internal/jobs`               | The worker. Needs `Authorization: Bearer <CRON_SECRET>`; anything else gets `401` and runs nothing.                                                          |
+| `.github/workflows/scheduled-jobs.yml` | Calls the worker every 30 minutes (minute 3 and 33) once switched on. This is the frequent trigger.                                                          |
+| `vercel.json` cron                     | Calls the worker once a day, some time between 01:00 and 02:00 UTC (Hobby crons are not minute-exact). A backstop.                                           |
+| `features/cron/scheduler.ts`           | Visits workspaces in bounded batches: waiting work first, then daily housekeeping for the rest.                                                              |
+| `POST /api/internal/jobs` (unchanged)  | Loopback-only test dispatch for one workspace; refused anywhere but a local fake stack.                                                                      |
+| `GET /api/internal/photo-checks`       | POP-FIX-105: one-time brand photo checks, up to 100 s; the workflow calls it right after the worker. Same secret.                                            |
+| `GET /api/internal/popup-optimizer`    | POP-AUTO-103: self-optimizing popups, up to 40 s: decides running tests and starts the next ones; the workflow calls it after the photo checks. Same secret. |
 
 One request visits at most 100 workspaces, claims at most 4 jobs per workspace per visit (up to 3 visits when a workspace still has more), and starts no new visit after 40 seconds (the route may run for 60). Workspaces it did not reach are reported as `deferred` and picked up by the next run.
 
@@ -65,6 +66,14 @@ A server function cannot run a browser, so the **600px screenshot** of each new 
 - **Its log shows counts only**, for example `Screenshots taken: 3. Failed: 0.`
 - **Check it:** GitHub → Actions → **Inbox screenshots** → "Run workflow".
 - **Stop reading the real inbox without a code change:** set `INBOX_TRANSPORT=fake` in Vercel, then redeploy (Deployments → latest → Redeploy) so the app sees it.
+
+## The pipeline watch (OPS-WATCH-001)
+
+The **Pipeline watch** workflow asks the app what looks broken (`/api/internal/watch`) every hour and after every Scheduled jobs run, and keeps one GitHub issue, **GROS pipeline alarm**, in step with the answer. GitHub emails Raman when the issue opens and when a new kind of problem appears; the issue closes itself when everything is healthy. It needs nothing new: the same `CRON_SECRET` secret and `SCHEDULED_JOBS_ENABLED=true` variable.
+
+It reports, in plain words: the sweep not running for 6 hours; the inbox stuck re-reading old emails or failing three times in a row; an AI agent failing every call for a day (with the likely cause, e.g. a shut-down model answering HTTP 404); competitor emails unlabelled for more than a day; jobs that gave up; the daily AI budget stopping work; and AI models that are shut down, shutting down soon, or not rechecked in 90 days. It reads counts and codes only, never email content or names, because the issue is public.
+
+A code-default AI model whose shutdown day in `lib/providers/model-retirements.ts` has come is replaced automatically by the replacement recorded there. A model set explicitly in the environment is kept, and the watch raises an alarm for it instead.
 
 ## Not covered yet
 

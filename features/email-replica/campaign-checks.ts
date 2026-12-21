@@ -1,3 +1,5 @@
+import { assertUnchangedDraft } from '@/lib/providers/klaviyo/unchanged-draft'
+import { assertDraftAudience } from '@/lib/providers/klaviyo/draft-audience'
 import 'server-only'
 import { checkCopy } from '@/features/email/copy-qa/check'
 import { hardProblems } from '@/features/email/build/hard-checks'
@@ -30,7 +32,12 @@ export const safeEngagedName = (name: string) =>
   )
 export async function campaignAudiences(db: CampaignDb, tenant: string) {
   const saved = await readKlaviyoHistory(db, tenant)
-  if (!saved?.live || !saved.history.parts.audiences) return []
+  if (
+    !saved?.live ||
+    !saved.history.parts.segments ||
+    !saved.history.parts.audiences
+  )
+    return []
   return saved.history.audiences
     .filter(
       (a) =>
@@ -78,12 +85,19 @@ export async function checkCampaignContent(
     productNames: store.products.map((p) => p.title),
     sendAt: at
   })
+  const approvedHtml =
+    row.checkpoint.referenceEngine === 'client_claude'
+      ? row.draft.html
+      : undefined
   const problems = [
-    ...replicaLinkIssues(content.html, store),
+    ...replicaLinkIssues(content.html, store, approvedHtml),
     ...qa.failures.map((f) => f.reason),
     ...hardProblems(content.html, {
       maxDiscountPercent: offers.maxDiscountPercent,
-      known: store.products.map((p) => p.title),
+      known: [
+        ...store.products.map((p) => p.title),
+        ...store.facts.approvedClaims
+      ],
       brandName: store.brand.name,
       subject: content.subject,
       preheader: content.preview
@@ -99,8 +113,11 @@ export async function checkCampaignContent(
     products: featurable,
     photos: brand.photos
   })
+  // Client Claude's successful submission verified the exact hosted artwork
+  // against this job. An edit still needs approval for any new image source.
+  const approvedImages = new Set(approvedHtml ? imageSources(approvedHtml) : [])
   const allowed = (image: string) => {
-    if (assets.has(image)) return true
+    if (assets.has(image) || approvedImages.has(image)) return true
     const path = storagePath(image)
     return !!path && brand.cutoutPaths.has(path)
   }
@@ -115,6 +132,10 @@ export async function schedulePreflight(
   db: CampaignDb,
   row: ReferenceCampaign
 ) {
+  if (row.checkpoint.referenceEngine === 'v9_html')
+    throw new Error(
+      'Review the v9 HTML draft in your inbox before creating a send.'
+    )
   const checked = await checkCampaignContent(db, row)
   const { store, content, at } = checked
   if (
@@ -126,11 +147,51 @@ export async function schedulePreflight(
     throw new Error(
       'Review the completed desktop and phone render and the saved send time.'
     )
+  const client = await checkSendWindow(
+    db,
+    row.tenant_id,
+    row.timezone,
+    at,
+    row.edits!.audience,
+    (row.checkpoint.delivery as { messageId?: string } | undefined)?.messageId
+  )
+  const delivery = row.checkpoint.delivery as
+    { campaignId?: string; messageId?: string } | undefined
+  if (delivery?.messageId) {
+    if (!delivery.campaignId)
+      throw new Error('The saved provider campaign identity is incomplete.')
+    if (row.state === 'scheduling')
+      await assertUnchangedDraft(
+        client,
+        delivery.campaignId,
+        delivery.messageId,
+        row.checkpoint.delivery as Record<string, unknown>
+      )
+    await assertDraftAudience(
+      client,
+      delivery.campaignId,
+      delivery.messageId,
+      row.edits!.audience
+    )
+  }
+  await checkCampaignLinks(content.html, store.brand.site)
+  return { ...checked, client }
+}
+
+/** Shared current-audience, occupied-date, blackout and exposure checks. */
+export async function checkSendWindow(
+  db: CampaignDb,
+  tenant: string,
+  timezone: string,
+  at: string,
+  audienceId: string,
+  ownMessage?: string
+) {
   const source = liveSource(db)
-  const client = await source.client(row.tenant_id)
+  const client = await source.client(tenant)
   if (!client)
     throw new Error('Reconnect Klaviyo before scheduling this campaign.')
-  const day = localDateTime(at, row.timezone).slice(0, 10)
+  const day = localDateTime(at, timezone).slice(0, 10)
   const deadline = Date.now() + 25000
   const [scheduled, audiences, strategy] = await Promise.all([
     readCampaignMessages(
@@ -140,7 +201,7 @@ export async function schedulePreflight(
       () => Date.now() < deadline
     ),
     readAudiences(client, 'segment', () => Date.now() < deadline),
-    onboardedStrategyData(db).load({ tenantId: row.tenant_id, start: day })
+    onboardedStrategyData(db).load({ tenantId: tenant, start: day })
   ])
   if (
     !scheduled.complete ||
@@ -152,20 +213,17 @@ export async function schedulePreflight(
     throw new Error(
       'Current Klaviyo audiences and scheduled campaigns could not be checked completely. Refresh the connection and try again.'
     )
-  const audience = audiences.records.find((a) => a.id === row.edits!.audience)
+  const audience = audiences.records.find((a) => a.id === audienceId)
   if (!audience || !safeEngagedName(audience.name))
     throw new Error(
       'Choose a current Engaged 90 or 180 day segment for this campaign.'
     )
-  const ownMessage = (
-    row.checkpoint.delivery as { messageId?: string } | undefined
-  )?.messageId
   if (
     scheduled.records.some(
       (message) =>
         message.id !== ownMessage &&
         (!message.sendAt ||
-          localDateTime(message.sendAt, row.timezone).slice(0, 10) === day)
+          localDateTime(message.sendAt, timezone).slice(0, 10) === day)
     )
   )
     throw new Error(
@@ -182,7 +240,10 @@ export async function schedulePreflight(
     throw new Error(
       'That week has reached your campaign frequency limit. Choose a later date.'
     )
-  const host = new URL(store.brand.site).hostname.replace(/^www\./, '')
+  return client
+}
+export async function checkCampaignLinks(html: string, site: string) {
+  const host = new URL(site).hostname.replace(/^www\./, '')
   const fetcher = createImageFetcher({
     types: /^(?:text\/html|application\/xhtml\+xml)/i,
     accept: 'text/html',
@@ -190,7 +251,7 @@ export async function schedulePreflight(
     ports: ['443'],
     allowHost: (h) => h.replace(/^www\./, '') === host
   })
-  const links = emailLinks(content.html)
+  const links = emailLinks(html)
   const checks = await Promise.all(
     links.map(async (url) => {
       const got = await fetcher.fetch(url, {
@@ -208,5 +269,4 @@ export async function schedulePreflight(
     throw new Error(
       'A campaign link is unavailable or redirects away from its intended page. Fix the link before scheduling.'
     )
-  return { ...checked, client }
 }

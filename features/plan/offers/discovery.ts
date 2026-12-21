@@ -73,7 +73,7 @@ export function discoverOffers(
       ],
       [
         'bundle',
-        /\b(?:bundle|kit|set)\s*(?:&|and)\s*save\b|\bsave.{0,30}\b(?:bundle|kit|set)s?\b|\bbundle (?:deal|discount|offer)\b/i,
+        /\b(?:bundle|kit|set)\s*(?:&|and)\s*save\b|\bbundle (?:deal|discount|offer)\b/i,
         'Bundle offer'
       ],
       [

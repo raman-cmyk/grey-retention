@@ -24,7 +24,7 @@ export type FetchedImage =
       /** Where the link ended after redirects, when the fetcher knows. */
       url?: string
     }
-  | { ok: false; failure: ImageFailure }
+  | { ok: false; failure: ImageFailure; status?: number; contentType?: string }
 
 export interface ImageFetcher {
   fetch(

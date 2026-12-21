@@ -1,0 +1,218 @@
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
+vi.mock('@/features/campaign-workspace/reference-layout', () => ({
+  readReferenceOriginal: vi.fn()
+}))
+vi.mock('@/features/brand/onboarding/store-source', () => ({
+  ownStoreSource: vi.fn()
+}))
+vi.mock('./campaign-context', () => ({ readCampaignContext: vi.fn() }))
+vi.mock('./brand-kit', async (original) => ({
+  ...(await original<typeof import('./brand-kit')>()),
+  readDesignFacts: async () => [],
+  readBrandSocials: async () => []
+}))
+vi.mock('./product-photos', async (original) => ({
+  ...(await original<typeof import('./product-photos')>()),
+  readClientProductPhotos: async () => []
+}))
+import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
+import { ownStoreSource } from '@/features/brand/onboarding/store-source'
+import { sampleStoreSource } from '@/features/email/build/ports'
+import { SupabaseOfferSource } from '@/features/plan/offers/source'
+import { clientDesignTools } from './engine'
+import { readCampaignContext } from './campaign-context'
+import type { ClientDesignDb, DesignJob } from './store'
+
+const jobId = '4828aef0-7c08-41e1-a1f2-34f4aca2f659'
+const lease = 'a8a49bd2-73a1-4767-9fae-0166f6b1f8c1'
+const actor = { id: 'connection', actor_id: 'owner', tenant_id: 'tenant' }
+
+function connector(row: object | null) {
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null })
+  }
+  const from = vi.fn().mockReturnValue(query)
+  return {
+    query,
+    from,
+    tools: clientDesignTools(
+      { from } as unknown as ClientDesignDb,
+      actor,
+      'https://gros.example'
+    )
+  }
+}
+
+describe('campaign and photo MCP tools require a fresh tenant-scoped claim', () => {
+  for (const tool of [
+    'get_campaign_context',
+    'list_brand_photos',
+    'open_brand_photo'
+  ] as const) {
+    const args = {
+      job_id: jobId,
+      lease_token: lease,
+      ...(tool === 'open_brand_photo' ? { photo_id: 'a'.repeat(64) } : {})
+    }
+    it(tool + ' cannot open another workspace’s job', async () => {
+      const client = connector(null)
+      await expect(client.tools[tool].call(args)).rejects.toThrow(
+        'job is unavailable'
+      )
+      expect(client.query.eq.mock.calls).toEqual([
+        ['tenant_id', actor.tenant_id],
+        ['id', jobId]
+      ])
+      expect(client.from.mock.calls).toEqual([['client_design_jobs']])
+    })
+    it(
+      tool +
+        ' rejects a job leased to another user before reading any evidence',
+      async () => {
+        const client = connector({
+          worker: 'other-owner',
+          lease,
+          status: 'claimed',
+          lease_until: '2099-12-18T00:00:00Z'
+        })
+        await expect(client.tools[tool].call(args)).rejects.toThrow(
+          'Claim this design job'
+        )
+        expect(client.from.mock.calls).toEqual([['client_design_jobs']])
+      }
+    )
+  }
+})
+
+it('pins the GROS campaign direction on the MCP claim and returns the same offer on later evidence reads', async () => {
+  const tenant = 'bea58105-bfa1-43f1-ab2c-959d9d9ceed0'
+  const owner = '49dd3d77-289d-4c46-a74a-be1fd8f1aa38'
+  const campaignId = '3ed0768a-70cc-48bd-b076-1324cefebece'
+  const referenceId = 'ca404d7f-7ab3-4f2e-9159-97ad07b98654'
+  const brandOffer = { code: 'OURS10', percent: 10, expiresAt: null }
+  const store = { ...(await sampleStoreSource.read('fixture')), sample: false }
+  vi.mocked(ownStoreSource).mockReturnValue({ read: async () => store })
+  const offers = vi
+    .spyOn(SupabaseOfferSource.prototype, 'offers')
+    .mockResolvedValue({ maxDiscountPercent: 10, codes: [brandOffer] })
+  vi.mocked(readReferenceOriginal).mockResolvedValue({
+    id: referenceId,
+    subject: '20% off gifts for winter',
+    preview: null,
+    angle: 'gifting',
+    emailType: 'gift_guide',
+    offerType: 'percent_off',
+    hasOriginal: true,
+    captureId: 'fixture',
+    html: '<h1>20% off gifts for winter</h1>'
+  })
+  vi.mocked(readCampaignContext).mockResolvedValue({
+    offers: { history_status: 'unavailable', historical_evidence: [] },
+    angles: { brand_book: [], measured_angles: [] },
+    winning_products: []
+  } as unknown as Awaited<ReturnType<typeof readCampaignContext>>)
+  const campaign = {
+    id: campaignId,
+    tenant_id: tenant,
+    actor_id: owner,
+    reference_id: referenceId,
+    revision: 1,
+    timezone: 'UTC',
+    state: 'generating',
+    progress: 'Queued',
+    error: null,
+    draft: null,
+    edits: null,
+    checkpoint: {},
+    send_at: null,
+    image_path: null,
+    phone_path: null,
+    source_path: null,
+    lease_token: null,
+    lease_until: null
+  }
+  let job: Partial<DesignJob> = {
+    id: jobId,
+    campaign_id: campaignId,
+    tenant_id: tenant,
+    status: 'queued',
+    playbook: null
+  }
+  const from = (table: string) => {
+    const select = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+      maybeSingle: vi.fn(async () => ({
+        data:
+          table === 'client_design_jobs'
+            ? job
+            : table === 'reference_campaigns'
+              ? campaign
+              : table === 'competitor_emails'
+                ? { subject: '20% off gifts for winter' }
+                : null,
+        error: null
+      }))
+    }
+    return select
+  }
+  const rpc = vi.fn(
+    async (_name: string, args: { p_playbook: DesignJob['playbook'] }) => {
+      job = {
+        ...job,
+        status: 'claimed',
+        worker: owner,
+        lease,
+        lease_until: '2099-12-18T00:00:00.000Z',
+        playbook: args.p_playbook
+      }
+      return { data: job, error: null }
+    }
+  )
+  try {
+    const tools = clientDesignTools(
+      { from, rpc } as unknown as ClientDesignDb,
+      { id: 'connector', tenant_id: tenant, actor_id: owner },
+      'https://gros.example'
+    )
+    await tools.claim_job.call({ job_id: jobId, claim_request: lease })
+    const direction = job.playbook?.campaign_direction
+    expect(direction).toMatchObject({
+      objective: 'product_discovery',
+      angle: expect.stringContaining('choose a gift'),
+      offer: { kind: 'percent', code: 'OURS10', percent: 10 }
+    })
+    const handoff = await tools.get_campaign_context.call({
+      job_id: jobId,
+      lease_token: lease
+    })
+    expect(handoff).toMatchObject({ campaign_direction: direction })
+    expect(vi.mocked(readCampaignContext).mock.lastCall?.[2]).toMatchObject({
+      offer: brandOffer,
+      eligibleOffers: [brandOffer]
+    })
+    await tools.claim_job.call({ job_id: jobId, claim_request: lease })
+    expect(vi.mocked(readReferenceOriginal)).toHaveBeenCalledTimes(1)
+    expect(job.playbook?.campaign_direction).toEqual(direction)
+
+    offers.mockResolvedValue({ maxDiscountPercent: 10, codes: [] })
+    const expired = await tools.get_campaign_context.call({
+      job_id: jobId,
+      lease_token: lease
+    })
+    expect(expired).toMatchObject({
+      campaign_direction: { offer: { kind: 'needs_review' } }
+    })
+    expect(vi.mocked(readCampaignContext).mock.lastCall?.[2]).toMatchObject({
+      offer: null,
+      eligibleOffers: []
+    })
+  } finally {
+    offers.mockRestore()
+  }
+})

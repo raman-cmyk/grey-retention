@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 vi.mock('server-only', () => ({}))
@@ -266,6 +267,76 @@ describe('the photo check worker', () => {
     attempts: 1
   })
   const far = () => Date.now() + 60_000
+
+  it('PHOTO-TAG-002: with time left, gives older checks their design details, and never uses a try on a budget wait', async () => {
+    const calls: Call[] = []
+    const details = [
+      row('https://cdn.example.com/old.jpg'),
+      {
+        ...row('https://cdn.example.com/capped.jpg'),
+        tenant_id: '00000000-0000-4000-8000-000000000102'
+      }
+    ]
+    const db = {
+      rpc: async (fn: string, args?: Record<string, unknown>) => {
+        calls.push({ fn, args })
+        if (fn === 'claim_photo_checks') return { data: [], error: null }
+        if (fn === 'claim_photo_details')
+          return {
+            data: details.splice(0, Number(args?.max_rows ?? 1)),
+            error: null
+          }
+        return { data: null, error: null }
+      }
+    }
+    const look = {
+      ...check(),
+      kind: 'packshot' as const,
+      people: false,
+      plainBackground: true,
+      cropSafe: true,
+      about: 'A jar on white',
+      width: 800,
+      height: 800
+    }
+    const run = await runPhotoChecks(db as never, {
+      deadline: far(),
+      concurrency: 1,
+      details: true,
+      checker: {
+        mode: 'model',
+        check: async ({ url }) =>
+          url.endsWith('old.jpg')
+            ? { ok: true, check: look, by: 'model', model: 'test-model' }
+            : {
+                ok: false,
+                code: 'ai_cap_reached',
+                wait: { scope: 'tenant', delaySeconds: 3600 }
+              }
+      }
+    })
+    expect(run).toEqual({
+      checked: 0,
+      failed: 0,
+      deferred: 1,
+      mode: 'model',
+      detailed: 1
+    })
+    const finish = calls.find((c) => c.fn === 'finish_photo_detail')!
+    expect(finish.args).toMatchObject({
+      address: 'https://cdn.example.com/old.jpg',
+      result: {
+        kind: 'packshot',
+        cropSafe: true,
+        width: 800,
+        checkedBy: 'model'
+      }
+    })
+    expect(calls.find((c) => c.fn === 'end_photo_detail')!.args).toMatchObject({
+      address: 'https://cdn.example.com/capped.jpg',
+      used: false
+    })
+  })
 
   it('stores each claimed check once and gives back a failed try', async () => {
     const { db, calls } = fakeDb([
@@ -588,12 +659,42 @@ describe('the photo check worker', () => {
     expect(picture).toMatchObject({ mediaType: 'image/jpeg' })
   })
 
+  it('converts a Shopify AVIF to a vision-compatible raster', async () => {
+    const avif = await sharp({
+      create: { width: 60, height: 40, channels: 3, background: '#805036' }
+    })
+      .avif()
+      .toBuffer()
+    const picture = await pictureFor(
+      { fetch: async () => ({ ok: true, bytes: avif }) },
+      'https://cdn.shopify.com/s/files/1/packshot.png',
+      { width: 30 }
+    )
+    expect(picture).toMatchObject({ mediaType: 'image/webp' })
+    if ('failure' in picture) throw new Error(picture.failure)
+    expect(
+      await sharp(Buffer.from(picture.base64, 'base64')).metadata()
+    ).toMatchObject({
+      format: 'webp',
+      width: 30,
+      height: 20
+    })
+  })
+
   it('sends the picture to the vision agent on the cheapest tier and keeps its answer', async () => {
     const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0])
     const fetcher: ImageFetcher = {
       fetch: async () => ({ ok: true, bytes: jpeg })
     }
-    const answer = check({ type: 'product', focalX: 0.2 })
+    // PHOTO-TAG-002: one look also answers the email designer's questions.
+    const answer = {
+      ...check({ type: 'product', focalX: 0.2 }),
+      kind: 'packshot',
+      people: false,
+      plainBackground: true,
+      cropSafe: false,
+      about: 'A jar on a white background'
+    }
     const seen: { purpose?: string; images?: number } = {}
     const checker = modelChecker({
       fetcher,
@@ -653,15 +754,35 @@ describe('while photos are still being checked', () => {
     check: check({ focalX: 0.3, focalY: 0.2 })
   }
 
-  it('says the photos are being checked instead of asking for a photo', () => {
-    const { content, missing } = generateContent(template, {
-      ...store([{ url: 'https://cdn.example.com/a.jpg', kind: 'lifestyle' }]),
+  it('POP-IMG-101: uses a safe unchecked photo meanwhile, shown whole, never an unchecked website product picture', () => {
+    const { content } = generateContent(template, {
+      ...store([
+        {
+          url: 'https://cdn.example.com/a.jpg',
+          kind: 'lifestyle',
+          source: 'site'
+        }
+      ]),
       photosChecking: 1
     })
-    expect(content.values.image).toBeFalsy()
-    expect(missing.find((m) => m.field === 'image')).toMatchObject({
-      label: 'A photo (your photos are still being checked)',
-      fix: { label: 'Open Brand' }
+    expect(content.values.image).toBe('https://cdn.example.com/a.jpg')
+    expect(content.imageUnchecked).toEqual({
+      url: 'https://cdn.example.com/a.jpg'
+    })
+    expect(content.imageFocus).toBeUndefined()
+    const none = generateContent(template, {
+      ...store([
+        {
+          url: 'https://cdn.example.com/p.jpg',
+          kind: 'product',
+          source: 'site'
+        }
+      ]),
+      photosChecking: 1
+    })
+    expect(none.content.values.image).toBeFalsy()
+    expect(none.missing.find((m) => m.field === 'image')).toMatchObject({
+      label: 'A photo with no words on it'
     })
   })
 

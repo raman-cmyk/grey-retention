@@ -58,7 +58,7 @@ afterEach(() => {
 })
 
 describe('noticesReadModel (PICK-107)', () => {
-  it('reads the person’s own notices of the three kinds, with the unread count and the email switch', async () => {
+  it('reads the person’s own notices of the four kinds, with the unread count and the email switch', async () => {
     const { client: db, filters } = client({
       list: {
         data: [
@@ -99,7 +99,7 @@ describe('noticesReadModel (PICK-107)', () => {
       'in',
       'notifications',
       'kind',
-      ['plan_ready', 'drafts_ready', 'results_in']
+      ['plan_ready', 'drafts_ready', 'results_in', 'popup_alert']
     ])
     expect(filters).toContainEqual(['is', 'notifications', 'read_at', null])
   })
