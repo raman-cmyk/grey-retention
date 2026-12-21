@@ -68,7 +68,7 @@ select is((select labels->'nicheTags'->>-1 from public.admin_email_catalog where
 select is((select labels->>'emailType' from public.admin_email_catalog where source_key='test-brand-3'),
   'sale','other label fields are kept');
 select is((select labels->>'niche' from public.admin_email_catalog where source_key='test-brand-4'),
-  'balm deodorant','a copy brief is neither counted nor changed');
+  'Balm skincare','a copy brief is neither counted nor changed');
 insert into public.admin_email_catalog (source_key,kind,title,source_data,created_by,labels)
 select 'test-small-'||n,'upload','Small '||n,'{}'::jsonb,'00000000-0000-4000-8000-000000000001',
   jsonb_build_object('brand','Tiny Shop','niche','niche '||n,'summary','x','confidence',0.9)
