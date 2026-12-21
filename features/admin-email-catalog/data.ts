@@ -56,7 +56,8 @@ const rpc = (db: CatalogDb) =>
       | 'enqueue_admin_email_catalog'
       | 'finish_admin_email_catalog'
       | 'defer_admin_email_catalog'
-      | 'search_admin_email_catalog',
+      | 'search_admin_email_catalog'
+      | 'align_admin_email_catalog_niche',
     args: Record<string, Json | undefined>
   ) => PromiseLike<{ data: Json | null; error: unknown }>
 
@@ -116,6 +117,28 @@ export async function readCatalogItem(db: CatalogDb, id: string) {
   return entryRow.nullable().parse(result.data)
 }
 
+/** ADM-EMAIL-CATALOG-003: copy briefs and blank canvases never show. */
+export const shownLabels =
+  'labels.is.null,labels->>isCopyBrief.is.null,labels->>isCopyBrief.neq.true'
+
+/**
+ * ADM-EMAIL-CATALOG-003: give every email from one brand that brand's most
+ * common niche, so a brand's emails are found together. Best effort: a
+ * failure leaves the labels as the model wrote them.
+ */
+export async function alignBrandNiche(db: CatalogDb, brand: string) {
+  if (!brand.trim()) return 0
+  try {
+    const { data, error } = await rpc(db)('align_admin_email_catalog_niche', {
+      brand
+    })
+    if (error) return 0
+    return z.number().int().catch(0).parse(data)
+  } catch {
+    return 0
+  }
+}
+
 /** Labelled individual emails from the shared catalog. Batch records stay in Admin. */
 export async function readCatalogIndustry(db: CatalogDb, industry: Industry) {
   const result = await readPages((from, to) =>
@@ -123,6 +146,7 @@ export async function readCatalogIndustry(db: CatalogDb, industry: Industry) {
       .select(select)
       .in('kind', ['upload', 'figma_frame'])
       .eq('labels->>industry', industry)
+      .or(shownLabels)
       .order('created_at', { ascending: false })
       .order('id')
       .range(from, to)
@@ -148,6 +172,7 @@ export async function readCatalog(
   let query = table(db)
     .select(select, { count: 'exact' })
     .in('kind', ['upload', 'figma_frame'])
+    .or(shownLabels)
   // ADM-EMAIL-CATALOG-002: a search finds emails sharing any of its words,
   // then ranks them by how well the profile matches (niche, purpose, stage,
   // moment) and how good a reference each one is.
