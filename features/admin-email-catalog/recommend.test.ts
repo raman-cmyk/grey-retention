@@ -123,6 +123,18 @@ describe('the stored profile', () => {
     expect(labels.summary).toHaveLength(400)
   })
 
+  it('takes the season from a named occasion', () => {
+    const season = (value: string, occasion: string) =>
+      storedCatalogLabelsSchema.parse({
+        ...emptyCatalogLabels,
+        season: value,
+        occasion
+      }).season
+    expect(season('mothers_day', "Father's Day gift guide")).toBe('fathers_day')
+    expect(season('autumn', 'Halloween sale')).toBe('halloween')
+    expect(season('summer', 'first weekend of summer')).toBe('summer')
+  })
+
   it('still reads labels saved by the first version', () => {
     const old = storedCatalogLabelsSchema.parse({
       brand: 'Example',
