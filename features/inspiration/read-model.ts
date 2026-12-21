@@ -16,9 +16,10 @@ import {
   referenceLibrary,
   type ReferenceLibraryData
 } from '@/features/library/reference-library/data'
-import type {
-  LibraryItem,
-  ShowFilter
+import {
+  emailTypeName,
+  type LibraryItem,
+  type ShowFilter
 } from '@/features/library/reference-library/model'
 import {
   readCompetitorSuggestions,
@@ -62,6 +63,8 @@ export type InspirationSelection = {
   shown?: number
   /** Search words in the subject, sender and readable email body. */
   q?: string
+  /** What the emails are for (sale, launch, welcome…); absent, any. */
+  type?: string
 }
 export const allEmails: InspirationSelection = {
   source: 'competitors',
@@ -83,10 +86,12 @@ export function selectionOf(params: {
   brand?: string | string[]
   shown?: string | string[]
   q?: string | string[]
+  type?: string | string[]
 }): InspirationSelection {
   const source = one(params.source)
   const show = one(params.show)
   const brand = one(params.brand)
+  const type = one(params.type)
   const q = (Array.isArray(params.q) ? params.q[0] : params.q)
     ?.replace(/\s+/g, ' ')
     .trim()
@@ -105,6 +110,7 @@ export function selectionOf(params: {
         ? brand
         : null,
     ...(q ? { q } : {}),
+    ...(/^[a-z][a-z_]{1,39}$/.test(type) ? { type } : {}),
     ...(shown > emailsPerPage &&
     shown <= mostEmails &&
     shown % emailsPerPage === 0
@@ -146,6 +152,9 @@ export type BrandSection = {
 /** A brand in the brand filter, with how many listed emails it has. */
 export type InspirationBrand = { domain: string; name: string; emails: number }
 
+/** An email type in the type filter, with how many listed emails it has. */
+export type InspirationType = { type: string; name: string; emails: number }
+
 /**
  * Inspiration (master handoff section 11): the brands the workspace
  * follows, brands like the store it could follow or hide (REAL-01a), and
@@ -175,6 +184,8 @@ export type InspirationView = {
   niche: string | null
   /** The brands of the chosen source that have emails, for the brand filter. */
   brands: InspirationBrand[]
+  /** The email types among the chosen source's emails, for the type filter. */
+  types: InspirationType[]
   /**
    * The chosen source's emails after the filters, newest first (best
    * picks: brands near the store first, then the newest picks).
@@ -234,8 +245,24 @@ export function inspirationView(input: InspirationInput): InspirationView {
   const shown = source.filter(
     (i) => selection.show === 'all' || i.format === selection.show
   )
+  const brandOf = (i: LibraryItem) => i.domain ?? i.catalog?.brandKey
+  // Each filter lists what the other filters leave: the types of the chosen
+  // brand, and the brands that sent the chosen type.
+  const perType = new Map<string, InspirationType>()
+  for (const item of shown) {
+    if (!item.emailType) continue
+    if (selection.brand && brandOf(item) !== selection.brand) continue
+    const type = perType.get(item.emailType) ?? {
+      type: item.emailType,
+      name: emailTypeName(item.emailType),
+      emails: 0
+    }
+    type.emails++
+    perType.set(item.emailType, type)
+  }
   const perBrand = new Map<string, InspirationBrand>()
   for (const item of shown) {
+    if (selection.type && item.emailType !== selection.type) continue
     const key = item.domain ?? item.catalog?.brandKey
     if (!key) continue
     const brand = perBrand.get(key) ?? {
@@ -252,11 +279,8 @@ export function inspirationView(input: InspirationInput): InspirationView {
     .split(/\s+/)
     .filter(Boolean)
   const matching = shown.filter((i) => {
-    if (
-      selection.brand &&
-      (i.domain ?? i.catalog?.brandKey) !== selection.brand
-    )
-      return false
+    if (selection.brand && brandOf(i) !== selection.brand) return false
+    if (selection.type && i.emailType !== selection.type) return false
     if (!searchWords.length) return true
     const text =
       `${i.title} ${i.from} ${i.domain ?? ''} ${i.text} ${i.catalog?.search ?? ''}`.toLocaleLowerCase()
@@ -297,6 +321,11 @@ export function inspirationView(input: InspirationInput): InspirationView {
     brands: distinctNames([...perBrand.values()]).sort((a, b) =>
       a.name.localeCompare(b.name)
     ),
+    types: [...perType.values()].sort(
+      (a, b) =>
+        Number(a.type === 'other') - Number(b.type === 'other') ||
+        a.name.localeCompare(b.name)
+    ),
     // Your competitors lists its emails brand by brand.
     emails: competitors
       ? sections.flatMap((s) => s.emails)
@@ -323,7 +352,7 @@ export function brandSections(
   stored: Record<string, StoredBrand>,
   selection: InspirationSelection
 ): BrandSection[] {
-  const filtered = selection.show !== 'all' || !!selection.q
+  const filtered = selection.show !== 'all' || !!selection.q || !!selection.type
   const byDomain = new Map<string, LibraryItem[]>()
   for (const item of matching)
     if (item.domain && item.source === 'competitor') {

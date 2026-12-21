@@ -8,6 +8,7 @@ import { isSampleDomain } from '@/features/library/inspirations/domain'
 import { toSafePreview } from '@/features/email-generation/to-safe-preview'
 import {
   emailFormat,
+  taggedEmailType,
   type LibraryItem
 } from '@/features/library/reference-library/model'
 import type { Database } from '@/lib/supabase/database.types'
@@ -51,7 +52,7 @@ export async function nicheEmails(
       service
         .from('competitor_emails')
         .select(
-          'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height,format_override'
+          'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height,format_override,labels_state,email_type'
         )
         .eq('capture_id', b.captureId)
         // GROS-INS-003: an email the team removed is not shown.
@@ -110,6 +111,7 @@ export async function nicheEmails(
       preview: toSafePreview(email.safe_html),
       text: email.text_content,
       sample: email.synthetic,
+      emailType: taggedEmailType(email),
       original: originals.get(email.inbox_message_id ?? '') ?? null,
       screenshot:
         email.screenshot_path && shotUrl.has(email.screenshot_path)

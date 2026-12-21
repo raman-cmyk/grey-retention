@@ -4,16 +4,27 @@ import { useRouter } from 'next/navigation'
 import type { Route } from 'next'
 import { useId, useTransition, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
-import type { InspirationBrand, InspirationSelection } from './read-model'
+import type {
+  InspirationBrand,
+  InspirationSelection,
+  InspirationType
+} from './read-model'
+import { emailTypeName } from '@/features/library/reference-library/model'
 
-/** Search and brand changes live in the address and work with browser Back. */
+/**
+ * Search, brand and email type changes live in the address and work with
+ * browser Back.
+ */
 export function BrowseFilters({
   selection,
   brands,
+  types = [],
   formats
 }: {
   selection: InspirationSelection
   brands: InspirationBrand[]
+  /** The email types the listed emails have; none hides the type filter. */
+  types?: InspirationType[]
   formats?: ReactNode
 }) {
   const searchId = useId()
@@ -21,7 +32,7 @@ export function BrowseFilters({
   const [pending, startTransition] = useTransition()
   const navigate = (data: FormData) => {
     const params = new URLSearchParams()
-    for (const key of ['source', 'show', 'brand', 'q']) {
+    for (const key of ['source', 'show', 'brand', 'type', 'q']) {
       const value = String(data.get(key) ?? '').trim()
       if (
         value &&
@@ -37,6 +48,21 @@ export function BrowseFilters({
       })
     )
   }
+  // Picking from a list goes at once, with the choice captured in this event
+  // instead of depending on a second submit event.
+  const pick = (name: 'brand' | 'type', select: HTMLSelectElement) => {
+    if (!select.form) return
+    const data = new FormData(select.form)
+    data.set(name, select.value)
+    navigate(data)
+  }
+  const selectKey = [
+    selection.source,
+    selection.show,
+    selection.brand ?? '',
+    selection.type ?? '',
+    selection.q ?? ''
+  ].join(':')
   return (
     <form
       role="search"
@@ -80,22 +106,9 @@ export function BrowseFilters({
         <span className="sr-only">Brand</span>
         <select
           name="brand"
-          key={[
-            selection.source,
-            selection.show,
-            selection.brand ?? '',
-            selection.q ?? ''
-          ].join(':')}
+          key={selectKey}
           defaultValue={selection.brand ?? ''}
-          onChange={(event) => {
-            const select = event.currentTarget
-            if (!select.form) return
-            const data = new FormData(select.form)
-            // Capture the choice in this event instead of depending on a
-            // second submit event and a controlled select being restored.
-            data.set('brand', select.value)
-            navigate(data)
-          }}
+          onChange={(event) => pick('brand', event.currentTarget)}
           className="type-body h-[var(--control-sm)] w-full max-w-[18rem] rounded-[var(--radius-sm)] bg-[var(--mist)] px-3"
         >
           <option value="">All brands</option>
@@ -110,6 +123,30 @@ export function BrowseFilters({
           ))}
         </select>
       </label>
+      {types.length || selection.type ? (
+        <label className="max-w-full min-w-[min(100%,10rem)] sm:max-w-[13rem]">
+          <span className="sr-only">Email type</span>
+          <select
+            name="type"
+            key={selectKey}
+            defaultValue={selection.type ?? ''}
+            onChange={(event) => pick('type', event.currentTarget)}
+            className="type-body h-[var(--control-sm)] w-full max-w-[18rem] rounded-[var(--radius-sm)] bg-[var(--mist)] px-3"
+          >
+            <option value="">All email types</option>
+            {selection.type && !types.some((t) => t.type === selection.type) ? (
+              <option value={selection.type}>
+                {emailTypeName(selection.type)}
+              </option>
+            ) : null}
+            {types.map((t) => (
+              <option key={t.type} value={t.type}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       {formats}
     </form>
   )
