@@ -1,5 +1,5 @@
 begin;
-select plan(23);
+select plan(26);
 
 select ok(not has_table_privilege('authenticated', 'public.admin_email_catalog', 'select'),
   'the catalog table cannot be read by client accounts');
@@ -42,8 +42,17 @@ select is((select count(*) from public.admin_email_catalog
   1::bigint,'the profile stage and use-when words are searchable');
 select is((select count(*) from public.search_admin_email_catalog('teaser | drop | camera')),
   1::bigint,'ranked search finds an email sharing any word');
+select is((select count(*) from public.search_admin_email_catalog('teaser | drop',
+  label_match => '{"emailType":"sale","keywords":["tallow balm"]}')),
+  1::bigint,'a label filter keeps an email holding those values, list fields included');
+select is((select count(*) from public.search_admin_email_catalog('teaser | drop',
+  label_match => '{"season":"halloween"}')),
+  0::bigint,'a label filter drops an email without that value');
+select is((select count(*) from public.search_admin_email_catalog('teaser | drop',
+  min_quality => 4)),
+  0::bigint,'a minimum design quality drops an email without a high enough score');
 select ok(not has_function_privilege('authenticated',
-  'public.search_admin_email_catalog(text,text,text,text,integer)', 'execute'),
+  'public.search_admin_email_catalog(text,text,text,text,integer,jsonb,integer)', 'execute'),
   'ranked search is service only');
 select is(public.enqueue_admin_email_catalog(
   '[{"kind":"upload","title":"Duplicate","source_key":"test-catalog-1","source_data":{"name":"fixture.html"}}]'::jsonb,
