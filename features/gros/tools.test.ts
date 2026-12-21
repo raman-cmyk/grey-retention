@@ -2,6 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({ connected: vi.fn(), execute: vi.fn() }))
+const offers = vi.hoisted(() => ({ read: vi.fn() }))
+vi.mock('@/features/offers/source', () => ({
+  SupabaseOfferSource: class {
+    offers = offers.read
+  }
+}))
 vi.mock('./mcp-connection', () => ({
   connectedMcp: m.connected,
   executeMcpRead: m.execute
@@ -22,6 +28,74 @@ function database() {
   return { db: { rpc } as unknown as SupabaseClient<Database>, rpc }
 }
 beforeEach(() => vi.clearAllMocks())
+describe('workspace snapshot', () => {
+  it('stays inside the tool size limit for a long brand profile and many campaigns', async () => {
+    const long = 'x'.repeat(5000)
+    const campaigns = Array.from({ length: 12 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      title: 't'.repeat(300),
+      goal: 'g'.repeat(1000),
+      delivery_state: 'draft',
+      copy_state: 'ready',
+      calendar_state: 'planned'
+    }))
+    const tables: Record<string, unknown> = {
+      brand_profiles: {
+        brand_name: 'Cedar & Co',
+        domain: 'example.com',
+        positioning: long,
+        voice: long,
+        prohibitions: long,
+        synthetic: false,
+        updated_at: '2026-12-21T00:00:00Z'
+      },
+      campaigns,
+      workspace_connections: null
+    }
+    const limit = vi.fn()
+    const db = {
+      from: (table: string) => {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          is: () => query,
+          order: () => query,
+          limit: async (n: number) => {
+            limit(n)
+            return { data: tables[table], error: null }
+          },
+          maybeSingle: async () => ({ data: tables[table], error: null })
+        }
+        return query
+      }
+    } as unknown as SupabaseClient<Database>
+    offers.read.mockResolvedValueOnce({
+      maxDiscountPercent: 20,
+      codes: Array.from({ length: 30 }, (_, i) => ({
+        code: `CODE${i}`,
+        percent: 10,
+        expiresAt: null
+      }))
+    })
+    const result = await databaseGrosTools(db, tenant).execute({
+      name: 'workspace',
+      question: null,
+      id: null
+    })
+    const data = result.data as {
+      brand: { voice: string }
+      campaigns: { goal: string }[]
+      offers: { codes: unknown[] }
+    }
+    expect(limit).toHaveBeenCalledWith(12)
+    expect(data.brand.voice.startsWith('xxx')).toBe(true)
+    expect(Array.from(data.brand.voice)).toHaveLength(1201)
+    expect(data.campaigns).toHaveLength(12)
+    expect(data.campaigns[0]!.goal).toHaveLength(121)
+    expect(data.offers.codes).toHaveLength(10)
+    expect(JSON.stringify(data).length).toBeLessThan(10000)
+  })
+})
 describe('real-brand campaign planning', () => {
   it.each(['plan', 'pulse'])(
     'does not hand the assistant example facts from a sample %s',

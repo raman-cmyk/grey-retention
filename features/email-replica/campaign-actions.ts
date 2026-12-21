@@ -609,7 +609,8 @@ export async function suggestReferenceDraftRevision(input: unknown) {
             lines,
             ...brandContext
           }),
-          maxOutputTokens: 3000,
+          // Room for a whole-email rewrite (up to 80 lines) as JSON.
+          maxOutputTokens: 6000,
           temperature: 0.35,
           responseKind: 'json',
           schema: draftRevisionOutput

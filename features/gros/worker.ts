@@ -248,8 +248,9 @@ export async function runGrosTurn(
       })
     const priorEvidence = await priorGrosEvidence(db, turn)
     const files = turn.hasFiles ? await loadGrosFiles(db, turn.id) : undefined
-    // Ground every step in the brand's own facts without spending a model
-    // step on the workspace tool. A failed read only leaves it out.
+    // Ground the reply in the brand's own facts without spending a model
+    // step on the workspace tool. Read once per worker run; a failed read
+    // only leaves it out.
     const workspace = await workspaceSnapshot(
       options.snapshot ??
         (options.tools
@@ -458,8 +459,9 @@ export async function runGrosTurn(
   }
 }
 
-/** The workspace snapshot, bounded so it never crowds out the question. A
- * failed or oversized read is left out; the model can still call the tool. */
+/** The workspace snapshot. The workspace tool already bounds its own size;
+ * this is a second guard. A failed or oversized read is left out and the
+ * model can still call the tool. */
 export async function workspaceSnapshot(
   read: (() => Promise<unknown>) | undefined
 ) {
