@@ -6,7 +6,8 @@ const f = vi.hoisted(() => ({
   read: vi.fn(),
   finish: vi.fn(),
   defer: vi.fn(),
-  enqueue: vi.fn()
+  enqueue: vi.fn(),
+  align: vi.fn()
 }))
 vi.mock('@/features/competitors/intelligence/live', () => ({
   inboxTagging: () => ({ ask: f.ask, pictures: true })
@@ -15,7 +16,8 @@ vi.mock('./data', () => ({
   readCatalogItem: f.read,
   finishCatalog: f.finish,
   deferCatalog: f.defer,
-  enqueueCatalog: f.enqueue
+  enqueueCatalog: f.enqueue,
+  alignBrandNiche: f.align
 }))
 import { runCatalogQueue } from './worker'
 import type { CatalogDb } from './data'
@@ -98,6 +100,10 @@ it('labels a real uploaded email with the catalog prompt and saves ranked, uniqu
         keywords: ['balm', 'dry skin']
       }
     })
+  ) // ADM-EMAIL-CATALOG-003: the brand's emails then share one niche.
+  expect(f.align).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    label.brand
   )
 })
 
@@ -119,4 +125,36 @@ it('defers a rate limited model instead of saving incomplete labels or continuin
     'ai_rate_limited',
     480
   )
+})
+
+it('saves a copy brief without aligning its brand and survives a failed alignment', async () => {
+  f.ask.mockResolvedValue({
+    ok: true,
+    content: { ...label, isCopyBrief: true },
+    provider: 'gemini',
+    model: 'fixture'
+  })
+  await runCatalogQueue(dbWithUpload())
+  expect(f.align).not.toHaveBeenCalled()
+
+  vi.resetAllMocks()
+  f.read.mockResolvedValue({
+    id: subject,
+    kind: 'upload',
+    title: 'example.html',
+    source_path: 'originals/example',
+    source_data: { name: 'example.html' }
+  })
+  f.ask.mockResolvedValue({
+    ok: true,
+    content: label,
+    provider: 'gemini',
+    model: 'fixture'
+  })
+  f.align.mockRejectedValue(new Error('offline'))
+  await expect(runCatalogQueue(dbWithUpload())).resolves.toEqual({
+    processed: 1,
+    deferred: false
+  })
+  expect(f.finish).toHaveBeenCalledOnce()
 })

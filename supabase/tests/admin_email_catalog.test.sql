@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(23);
 
 select ok(not has_table_privilege('authenticated', 'public.admin_email_catalog', 'select'),
   'the catalog table cannot be read by client accounts');
@@ -50,5 +50,37 @@ select is(public.enqueue_admin_email_catalog(
   '00000000-0000-4000-8000-000000000001'),0,'a labelled source is never requeued');
 select is((select count(*) from public.platform_jobs where kind='admin.email_catalog'),
   1::bigint,'retry reuses the existing queue entry');
+insert into public.admin_email_catalog (source_key,kind,title,source_data,created_by,labels)
+select 'test-brand-'||n,'upload','Brand '||n,'{}'::jsonb,'00000000-0000-4000-8000-000000000001',
+  jsonb_build_object('brand', case when n=3 then 'Meadow Balm' else 'MeadowBalm' end,
+    'niche', case when n=3 then 'balm deodorant' else 'Balm skincare' end,
+    'nicheTags', case when n=3 then '["skincare","balm deodorant"]'::jsonb else '["skincare","balm skincare"]'::jsonb end,
+    'emailType','sale','summary','x','confidence',0.9,
+    'isCopyBrief', n=4)
+from generate_series(1,4) n;
+select is(public.align_admin_email_catalog_niche('meadow balm'),3,
+  'the brand is matched without case or spaces and its niche settles on the most common one');
+select is((select count(distinct labels->>'niche') from public.admin_email_catalog
+  where source_key in ('test-brand-1','test-brand-2','test-brand-3')),1::bigint,
+  'every finished email of the brand now has one niche');
+select is((select labels->'nicheTags'->>-1 from public.admin_email_catalog where source_key='test-brand-3'),
+  'balm skincare','the most specific niche tag follows the niche');
+select is((select labels->>'emailType' from public.admin_email_catalog where source_key='test-brand-3'),
+  'sale','other label fields are kept');
+select is((select labels->>'niche' from public.admin_email_catalog where source_key='test-brand-4'),
+  'Balm skincare','a copy brief is neither counted nor changed');
+insert into public.admin_email_catalog (source_key,kind,title,source_data,created_by,labels)
+select 'test-small-'||n,'upload','Small '||n,'{}'::jsonb,'00000000-0000-4000-8000-000000000001',
+  jsonb_build_object('brand','Tiny Shop','niche','niche '||n,'summary','x','confidence',0.9)
+from generate_series(1,3) n;
+select is(public.align_admin_email_catalog_niche('Tiny Shop'),0,
+  'three different niches give no majority, so nothing changes');
+select is(public.align_admin_email_catalog_niche('!'),0,'a brand without letters is skipped');
+reset request.jwt.claim.role;
+select throws_ok($$select public.align_admin_email_catalog_niche('meadow balm')$$,'42501',null,
+  'niche alignment refuses callers other than the service');
+select ok(not has_function_privilege('authenticated',
+  'public.align_admin_email_catalog_niche(text)', 'execute'),
+  'niche alignment is service only');
 select * from finish();
 rollback;
