@@ -4,6 +4,7 @@ vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({ agent: vi.fn() }))
 vi.mock('@/features/agents/runtime', () => ({ runAgent: m.agent }))
 import { runGrosTurn } from './worker'
+import type { AiCall } from '@/features/agents/runtime'
 import { emptyCheckpoint } from './agent-contract'
 import { priorGrosEvidence, claimedTurnSchema } from './turn-store'
 import { packQuestion } from './message-context'
@@ -83,6 +84,113 @@ describe('durable GROS investigation', () => {
       }),
       expect.any(Object)
     )
+  })
+  it('gives every step a fresh brand snapshot without a tool step', async () => {
+    const { db } = database()
+    const snapshot = {
+      brand: { brand_name: 'Cedar & Co' },
+      offers: { maxDiscountPercent: 15, codes: ['WELCOME10'] },
+      campaigns: Array.from({ length: 20 }, (_, i) => ({ id: String(i) }))
+    }
+    const execute = vi.fn()
+    m.agent.mockResolvedValueOnce(decision())
+    await runGrosTurn(db, id, {
+      ai: vi.fn(),
+      tools: { execute },
+      snapshot: async () => snapshot
+    })
+    const input = m.agent.mock.calls[0]![1]
+    expect(input.workspace.brand).toEqual(snapshot.brand)
+    expect(input.workspace.campaigns).toHaveLength(15)
+    expect(execute).not.toHaveBeenCalled()
+  })
+  it('leaves out a failed or oversized snapshot and still answers', async () => {
+    for (const read of [
+      async () => ({ error: 'workspace_unavailable' }),
+      async () => {
+        throw new Error('offline')
+      },
+      async () => ({ brand: { voice: 'x'.repeat(13000) } })
+    ]) {
+      m.agent.mockResolvedValueOnce(decision())
+      await runGrosTurn(database().db, id, {
+        ai: vi.fn(),
+        tools: { execute: vi.fn() },
+        snapshot: read
+      })
+      expect(m.agent.mock.lastCall![1].workspace).toBeUndefined()
+    }
+  })
+  const okRun = (model: string) => ({
+    ok: true as const,
+    content: {},
+    provider: 'anthropic' as const,
+    model,
+    costMicro: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    settled: true
+  })
+  const call = {
+    tenantId: id,
+    callerKey: 'step',
+    purpose: 'copy' as const,
+    request: {
+      system: 's',
+      user: 'u',
+      responseKind: 'json' as const,
+      maxOutputTokens: 10,
+      temperature: 0
+    }
+  }
+  it('sends a hard question to the deep model and an easy one to the cheap model', async () => {
+    for (const [question, expected] of [
+      ['Why did revenue drop in November?', 'deep'],
+      ['Write a short subject line for our candle', 'cheap']
+    ] as const) {
+      const ai = vi.fn<AiCall>(async () => okRun('cheap'))
+      const deepAi = vi.fn<AiCall>(async () => okRun('deep'))
+      m.agent.mockResolvedValueOnce(decision())
+      await runGrosTurn(database({ ...turn, question, history: [] }).db, id, {
+        ai,
+        deepAi,
+        tools: { execute: vi.fn() }
+      })
+      const result = await m.agent.mock.lastCall![2].ai(call)
+      expect(result.model).toBe(expected)
+      expect((expected === 'deep' ? deepAi : ai).mock.calls[0]![0]).toEqual(
+        expect.objectContaining({
+          budgetGroup: { kind: 'reference-email', id: turn.id }
+        })
+      )
+    }
+  })
+  it('falls back to the cheap model when the deep model fails, but not past the allowance', async () => {
+    const ai = vi.fn(async () => okRun('cheap'))
+    const deepAi = vi.fn(async () => ({
+      ok: false as const,
+      code: 'unavailable' as const
+    }))
+    m.agent.mockResolvedValueOnce(decision())
+    await runGrosTurn(
+      database({ ...turn, question: 'audit my flows', history: [] }).db,
+      id,
+      { ai, deepAi, tools: { execute: vi.fn() } }
+    )
+    expect((await m.agent.mock.lastCall![2].ai(call)).model).toBe('cheap')
+    const capped = vi.fn(async () => ({
+      ok: false as const,
+      code: 'cap_reached' as const
+    }))
+    const cheap = vi.fn(async () => okRun('cheap'))
+    m.agent.mockResolvedValueOnce(decision())
+    await runGrosTurn(
+      database({ ...turn, question: 'audit my flows', history: [] }).db,
+      id,
+      { ai: cheap, deepAi: capped, tools: { execute: vi.fn() } }
+    )
+    expect((await m.agent.mock.lastCall![2].ai(call)).code).toBe('cap_reached')
+    expect(cheap).not.toHaveBeenCalled()
   })
   it('shares the stable turn budget with preparation calls before choosing a design', async () => {
     const { db } = database()
