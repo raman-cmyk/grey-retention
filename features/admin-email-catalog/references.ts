@@ -38,7 +38,7 @@ function htmlUpload(row: CatalogRow) {
 
 function libraryItem(row: CatalogRow): LibraryItem | null {
   const labels = row.labels
-  if (!labels) return null
+  if (!labels || labels.isCopyBrief) return null
   const design = labels.format !== 'plain_text' || !!wholeImage(row)
   return {
     id: row.id,

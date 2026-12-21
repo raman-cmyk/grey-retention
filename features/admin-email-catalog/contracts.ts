@@ -241,6 +241,16 @@ export const catalogLabelsSchema = z.object({
   pricePoint: oneOf(pricePoints, 'unknown'),
   sendType: oneOf(sendTypes, 'unknown'),
   emailType: oneOf(catalogEmailTypes, 'other'),
+  /**
+   * ADM-EMAIL-CATALOG-003: does the email itself say something is new,
+   * coming, live or limited? Only a yes keeps product_drop or launch. Null on
+   * labels saved before this check existed.
+   */
+  announcesRelease: z.boolean().nullable().catch(null),
+  /** The best type that is not product_drop or launch, used when it is not a release. */
+  secondType: oneOf(catalogEmailTypes, 'other'),
+  /** An undesigned copy brief, wireframe, draft or blank canvas: hidden from the library. */
+  isCopyBrief: z.boolean().catch(false),
   sequenceRole: oneOf(sequenceRoles, 'unknown'),
   season: oneOf(seasons, 'none'),
   /** The exact moment, such as Black Friday early access or World Photo Day. */
@@ -314,6 +324,28 @@ export function withNamedSeason<T extends { season: string; occasion: string }>(
     : labels
 }
 
+const releaseTypes = new Set<string>(['product_drop', 'launch'])
+
+/**
+ * ADM-EMAIL-CATALOG-003: product_drop and launch need the email to announce
+ * a release. When the model says it does not, its best other type is used
+ * (other when that is a release type too). Older labels (null) are kept.
+ */
+export function withReleaseCheck<
+  T extends {
+    emailType: string
+    secondType: string
+    announcesRelease: boolean | null
+  }
+>(labels: T): T {
+  if (labels.announcesRelease !== false || !releaseTypes.has(labels.emailType))
+    return labels
+  return {
+    ...labels,
+    emailType: releaseTypes.has(labels.secondType) ? 'other' : labels.secondType
+  }
+}
+
 export type CatalogLabels = z.infer<typeof catalogLabelsSchema>
 
 /** The answer form the model is shown: every field, with its allowed words. */
@@ -327,6 +359,9 @@ export const catalogAnswerSchema = z.object({
   pricePoint: z.enum(pricePoints),
   sendType: z.enum(sendTypes),
   emailType: z.enum(catalogEmailTypes),
+  announcesRelease: z.boolean(),
+  secondType: z.enum(catalogEmailTypes),
+  isCopyBrief: z.boolean(),
   sequenceRole: z.enum(sequenceRoles),
   season: z.enum(seasons),
   occasion: z.string().max(80),
@@ -419,6 +454,9 @@ export const emptyCatalogLabels = {
   pricePoint: 'unknown',
   sendType: 'unknown',
   emailType: 'other',
+  announcesRelease: null,
+  secondType: 'other',
+  isCopyBrief: false,
   sequenceRole: 'unknown',
   season: 'none',
   occasion: '',
@@ -455,4 +493,4 @@ export const storedCatalogLabelsSchema = z
         : value,
     catalogLabelsSchema
   )
-  .transform(withNamedSeason)
+  .transform((labels) => withReleaseCheck(withNamedSeason(labels)))

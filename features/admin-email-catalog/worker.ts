@@ -14,6 +14,7 @@ import {
   figmaTargetSchema
 } from './contracts'
 import {
+  alignBrandNiche,
   deferCatalog,
   enqueueCatalog,
   finishCatalog,
@@ -233,6 +234,7 @@ async function processCatalogJob(
       preview,
       outcome: { review: labels.confidence < 0.6 ? 'low_confidence' : null }
     })
+    if (!labels.isCopyBrief) await alignBrandNiche(db, labels.brand)
     return false
   } catch (error) {
     const delay = waitFor(error)

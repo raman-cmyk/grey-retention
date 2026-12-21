@@ -6,7 +6,8 @@ const f = vi.hoisted(() => ({
   read: vi.fn(),
   finish: vi.fn(),
   defer: vi.fn(),
-  enqueue: vi.fn()
+  enqueue: vi.fn(),
+  align: vi.fn()
 }))
 vi.mock('@/features/intelligence/live', () => ({
   inboxTagging: () => ({ ask: f.ask, pictures: true })
@@ -15,7 +16,8 @@ vi.mock('./data', () => ({
   readCatalogItem: f.read,
   finishCatalog: f.finish,
   deferCatalog: f.defer,
-  enqueueCatalog: f.enqueue
+  enqueueCatalog: f.enqueue,
+  alignBrandNiche: f.align
 }))
 import { runCatalogQueue } from './worker'
 import type { CatalogDb } from './data'
@@ -98,6 +100,10 @@ it('labels a real uploaded email with the catalog prompt and saves ranked, uniqu
         keywords: ['balm', 'dry skin']
       }
     })
+  ) // ADM-EMAIL-CATALOG-003: the brand's emails then share one niche.
+  expect(f.align).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    label.brand
   )
 })
 

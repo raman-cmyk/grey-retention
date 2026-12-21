@@ -155,4 +155,53 @@ describe('the stored profile', () => {
       designQuality: 3
     })
   })
+
+  it('keeps product drop only when the email announces a release', () => {
+    const type = (over: Record<string, unknown>) =>
+      storedCatalogLabelsSchema.parse({ ...emptyCatalogLabels, ...over })
+        .emailType
+    expect(
+      type({
+        emailType: 'product_drop',
+        announcesRelease: true,
+        secondType: 'sale'
+      })
+    ).toBe('product_drop')
+    expect(
+      type({
+        emailType: 'product_drop',
+        announcesRelease: false,
+        secondType: 'education'
+      })
+    ).toBe('education')
+    expect(
+      type({
+        emailType: 'launch',
+        announcesRelease: false,
+        secondType: 'product_drop'
+      })
+    ).toBe('other')
+    expect(
+      type({
+        emailType: 'sale',
+        announcesRelease: false,
+        secondType: 'bestsellers'
+      })
+    ).toBe('sale')
+    // Labels saved before the check existed are kept as they are.
+    expect(type({ emailType: 'product_drop', secondType: 'other' })).toBe(
+      'product_drop'
+    )
+  })
+
+  it('marks copy briefs and reads older labels as finished designs', () => {
+    expect(
+      storedCatalogLabelsSchema.parse({
+        ...emptyCatalogLabels,
+        isCopyBrief: true
+      }).isCopyBrief
+    ).toBe(true)
+    const { isCopyBrief: _drop, ...older } = emptyCatalogLabels
+    expect(storedCatalogLabelsSchema.parse(older).isCopyBrief).toBe(false)
+  })
 })

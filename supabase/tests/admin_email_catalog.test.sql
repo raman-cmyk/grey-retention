@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(17);
 
 select ok(not has_table_privilege('authenticated', 'public.admin_email_catalog', 'select'),
   'the catalog table cannot be read by client accounts');
@@ -50,5 +50,17 @@ select is(public.enqueue_admin_email_catalog(
   '00000000-0000-4000-8000-000000000001'),0,'a labelled source is never requeued');
 select is((select count(*) from public.platform_jobs where kind='admin.email_catalog'),
   1::bigint,'retry reuses the existing queue entry');
+insert into public.admin_email_catalog (source_key,kind,title,source_data,created_by,labels)
+select 'test-brand-'||n,'upload','Brand '||n,'{}'::jsonb,'00000000-0000-4000-8000-000000000001',
+  jsonb_build_object('brand', case when n=3 then 'Heaven Tallow' else 'HeavenTallow' end,
+    'niche', case when n=3 then 'tallow deodorant' else 'tallow skincare' end,'summary','x','confidence',0.9)
+from generate_series(1,3) n;
+select is(public.align_admin_email_catalog_niche('heaven tallow'),1,
+  'the odd niche of a brand is aligned, matching the brand without case or spaces');
+select is((select count(distinct labels->>'niche') from public.admin_email_catalog
+  where source_key like 'test-brand-%'),1::bigint,'every email of the brand now has one niche');
+select ok(not has_function_privilege('authenticated',
+  'public.align_admin_email_catalog_niche(text)', 'execute'),
+  'niche alignment is service only');
 select * from finish();
 rollback;
