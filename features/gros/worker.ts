@@ -36,6 +36,8 @@ export async function runGrosTurn(
     tools?: GrosTools
     now?: () => number
     replicate?: typeof runReplica
+    /** Reads the brand/offers/campaigns snapshot given to every step. */
+    snapshot?: () => Promise<unknown>
   } = {}
 ) {
   const now = options.now ?? Date.now
@@ -246,6 +248,21 @@ export async function runGrosTurn(
       })
     const priorEvidence = await priorGrosEvidence(db, turn)
     const files = turn.hasFiles ? await loadGrosFiles(db, turn.id) : undefined
+    // Ground every step in the brand's own facts without spending a model
+    // step on the workspace tool. A failed read only leaves it out.
+    const workspace = await workspaceSnapshot(
+      options.snapshot ??
+        (options.tools
+          ? undefined
+          : async () =>
+              (
+                await tools.execute({
+                  name: 'workspace',
+                  question: null,
+                  id: null
+                })
+              ).data)
+    )
     while (checkpoint.steps < 8 && now() + 30000 < until) {
       if (!checkpoint.pendingTools.length) {
         // Leave time to persist a slow model's decision before the slice ends.
@@ -271,6 +288,7 @@ export async function runGrosTurn(
             checkpoint,
             priorEvidence,
             campaign: turn.campaign,
+            workspace,
             attachments: files?.files,
             images: files?.images
           },
@@ -437,5 +455,24 @@ export async function runGrosTurn(
     await finishError(
       'The assistant lost access to part of this investigation. Your question and completed work are saved. Send a new message to try again.'
     ).catch(() => undefined)
+  }
+}
+
+/** The workspace snapshot, bounded so it never crowds out the question. A
+ * failed or oversized read is left out; the model can still call the tool. */
+export async function workspaceSnapshot(
+  read: (() => Promise<unknown>) | undefined
+) {
+  if (!read) return undefined
+  try {
+    const data = await read()
+    if (!data || typeof data !== 'object' || 'error' in data) return undefined
+    const value = data as Record<string, unknown>
+    const fitted = Array.isArray(value.campaigns)
+      ? { ...value, campaigns: value.campaigns.slice(0, 15) }
+      : value
+    return JSON.stringify(fitted).length <= 12000 ? fitted : undefined
+  } catch {
+    return undefined
   }
 }

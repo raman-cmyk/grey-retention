@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 21 Dec 2026 (GROS-CHAT-014, in review). The owner asked to check every GROS chat and make it smart. Approved decision: keep Gemini Flash-Lite for all chats (no cost change); improve instructions and context instead. To verify after deploy: ask the main chat, the Campaigns chat, the email design chat and the popup chat a few loose questions on a real workspace.
+
 - 20 Dec 2026 (CAMP-UX-014, in review). Use the same Steal brief, Claude handoff, and GROS draft review when starting from Competitors.
 
 - 20 Dec 2026 (CAMP-UX-013, in progress). Deploy the Campaigns approval update and verify live Campaigns modals and multi-round GROS edits on an unsent Steal draft.

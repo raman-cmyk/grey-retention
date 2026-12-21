@@ -84,6 +84,42 @@ describe('durable GROS investigation', () => {
       expect.any(Object)
     )
   })
+  it('gives every step a fresh brand snapshot without a tool step', async () => {
+    const { db } = database()
+    const snapshot = {
+      brand: { brand_name: 'Cedar & Co' },
+      offers: { maxDiscountPercent: 15, codes: ['WELCOME10'] },
+      campaigns: Array.from({ length: 20 }, (_, i) => ({ id: String(i) }))
+    }
+    const execute = vi.fn()
+    m.agent.mockResolvedValueOnce(decision())
+    await runGrosTurn(db, id, {
+      ai: vi.fn(),
+      tools: { execute },
+      snapshot: async () => snapshot
+    })
+    const input = m.agent.mock.calls[0]![1]
+    expect(input.workspace.brand).toEqual(snapshot.brand)
+    expect(input.workspace.campaigns).toHaveLength(15)
+    expect(execute).not.toHaveBeenCalled()
+  })
+  it('leaves out a failed or oversized snapshot and still answers', async () => {
+    for (const read of [
+      async () => ({ error: 'workspace_unavailable' }),
+      async () => {
+        throw new Error('offline')
+      },
+      async () => ({ brand: { voice: 'x'.repeat(13000) } })
+    ]) {
+      m.agent.mockResolvedValueOnce(decision())
+      await runGrosTurn(database().db, id, {
+        ai: vi.fn(),
+        tools: { execute: vi.fn() },
+        snapshot: read
+      })
+      expect(m.agent.mock.lastCall![1].workspace).toBeUndefined()
+    }
+  })
   it('shares the stable turn budget with preparation calls before choosing a design', async () => {
     const { db } = database()
     const ai = vi.fn(async () => ({

@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- GROS-CHAT-014 · Claude Code · Review. Make every GROS chat smarter on the existing Flash-Lite model: brand snapshot before the first step, clearer reasoning rules, brand-aware email design chat and better popup chat judgement.
+
 - ADM-EMAIL-CATALOG-003 · Codex · Review. Show labelled Admin email library entries in Competitors → Your niche.
 
 - CAMP-UX-014 · Codex · Review. Route Competitors references through the shared Campaigns Steal workflow.
@@ -7121,3 +7123,13 @@ The owner explicitly approved pushing to `raman-cmyk/grey-retention`, deployment
 ### 2026-12-21 — ADM-EMAIL-CATALOG-003 — Admin emails in Your niche
 
 Competitors reads the Admin Email Library alongside Grey Observer for live stores in the matching industry. Existing and new labelled uploads and individual Figma imports appear without duplication by intake. The gallery shows catalog provenance, supports brand, format and keyword filters, and opens reusable visuals in the shared Steal flow. Full previews use short-lived signed links or sanitized HTML. PDF entries without a rendered preview show their saved profile. The service-only catalog and private originals keep their access controls. Migration `20261221015053` extends the existing atomic setup submission to accept current visual catalog references. The application repeats the store industry and source checks for direct links and design jobs. Focused application and database suites passed, including mismatched-industry and demo denial, deferred image signing and the regular Claude job for a catalogue design.
+
+### 2026-12-21 — GROS-CHAT-014 — Smarter GROS chats
+
+Owner request: check every GROS chat and make it smart. Owner decision in this session: keep Gemini 3.5 Flash-Lite for all chats (no model or cost change). The audit found five chat surfaces: the main GROS page (also opened from Home and Refine with GROS), the Campaigns modal chat, the campaign setup chat (all three use `gros-assistant`), the email design chat (`reference-draft-revision`) and the popup editor chat (`popup-editor`).
+
+- `gros-assistant` 2026-12-21.1: the worker reads the workspace snapshot (brand profile, approved offers and discount limit, recent GROS campaigns, Klaviyo connection) through the existing workspace tool before each model step and passes it as `workspace`. It costs no AI call and saves the model step it used to spend asking for it. A failed or oversized read (over 12,000 characters after keeping 15 campaigns) is left out. New HOW TO THINK rules: read intent from loose wording, plan tools and request them together, recommend one option with the brand's own evidence, assume rather than over-ask, and write plainly.
+- `reference-draft-revision` 2026-12-21.1: the design chat now receives the brand name, positioning, voice and words to avoid, approved codes and max discount at the send time, and the email's saved direction (objective, angle, audience, lead product, offer code, proof) from `features/email-replica/design-chat-context.ts`. All reads use the owner's own client and fail to null. The prompt handles tone rewrites across the email, vague requests, questions, and product or section handoffs. The change limit is 40 (was 12, the saved copy limit is 80) and output 3,000 tokens. Applying a change still runs the same campaign-content checks.
+- `popup-editor` 2026-12-21.1: guidance for vague style requests and questions. Protected fields and patch validation are unchanged.
+- No SQL, provider, model, permission or sending change. Prompt guides updated in `features/admin-console/prompt-guides.ts`.
+- Verification: format, lint, typecheck and build passed. Unit tests: 8,086 passed. 13 Figma worker files fail the same way on clean `main` in this container (`@anthropic-ai/claude-agent-sdk` is not installed here), so they are unrelated. No live model run was made (session forces fake AI), so answer quality on the real model is not yet verified.
