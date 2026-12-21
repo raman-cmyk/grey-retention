@@ -201,7 +201,8 @@ describe('the stored profile', () => {
         isCopyBrief: true
       }).isCopyBrief
     ).toBe(true)
-    const { isCopyBrief: _drop, ...older } = emptyCatalogLabels
+    const older: Record<string, unknown> = { ...emptyCatalogLabels }
+    delete older.isCopyBrief
     expect(storedCatalogLabelsSchema.parse(older).isCopyBrief).toBe(false)
   })
 })
