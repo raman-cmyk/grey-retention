@@ -178,73 +178,73 @@ export function CatalogScreen({
     filters.stage
   )
   const toolbar = (
-    <form
-      action={catalogPage}
-      role="search"
-      className="flex flex-wrap items-center gap-3"
-    >
+    <form action={catalogPage} role="search" className="flex flex-col gap-3">
       <input type="hidden" name="view" value="email-library" />
-      <div
-        className={`${field} flex min-w-64 flex-1 items-center gap-2 focus-within:border-[var(--forest)]`}
-      >
-        <Search size={18} aria-hidden className="text-[var(--stone)]" />
-        <input
-          type="search"
-          name="q"
-          aria-label="Search emails"
-          defaultValue={filters.q}
-          placeholder="Search, e.g. skincare product drop"
-          className="min-w-0 flex-1 bg-transparent outline-none"
-        />
-      </div>
-      <select
-        className={field}
-        name="niche"
-        aria-label="Niche"
-        defaultValue={filters.niche ?? ''}
-      >
-        <option value="">All niches</option>
-        {industries.map((industry) => (
-          <option key={industry} value={industry}>
-            {industryName(industry)}
-          </option>
-        ))}
-      </select>
-      <select
-        className={field}
-        name="type"
-        aria-label="Email type"
-        defaultValue={filters.type ?? ''}
-      >
-        <option value="">All types</option>
-        {catalogEmailTypes.map((type) => (
-          <option key={type} value={type}>
-            {words(type)}
-          </option>
-        ))}
-      </select>
-      <select
-        className={field}
-        name="stage"
-        aria-label="Stage"
-        defaultValue={filters.stage ?? ''}
-      >
-        <option value="">Any stage</option>
-        {sequenceRoles.map((role) => (
-          <option key={role} value={role}>
-            {words(role)}
-          </option>
-        ))}
-      </select>
-      <Button type="submit" kind="outline" size="row" label="Search" />
-      {filtered ? (
-        <Link
-          href={`${catalogPage}?view=email-library` as Route}
-          className={buttonClasses('quiet')}
+      <div className="flex gap-3">
+        <div
+          className={`${field} flex min-w-0 flex-1 items-center gap-2 focus-within:border-[var(--forest)]`}
         >
-          Clear
-        </Link>
-      ) : null}
+          <Search size={18} aria-hidden className="text-[var(--stone)]" />
+          <input
+            type="search"
+            name="q"
+            aria-label="Search emails"
+            defaultValue={filters.q}
+            placeholder="Search, e.g. skincare product drop"
+            className="min-w-0 flex-1 bg-transparent outline-none"
+          />
+        </div>
+        <Button type="submit" kind="outline" size="row" label="Search" />
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <select
+          className={field}
+          name="niche"
+          aria-label="Niche"
+          defaultValue={filters.niche ?? ''}
+        >
+          <option value="">All niches</option>
+          {industries.map((industry) => (
+            <option key={industry} value={industry}>
+              {industryName(industry)}
+            </option>
+          ))}
+        </select>
+        <select
+          className={field}
+          name="type"
+          aria-label="Email type"
+          defaultValue={filters.type ?? ''}
+        >
+          <option value="">All types</option>
+          {catalogEmailTypes.map((type) => (
+            <option key={type} value={type}>
+              {words(type)}
+            </option>
+          ))}
+        </select>
+        <select
+          className={field}
+          name="stage"
+          aria-label="Stage"
+          defaultValue={filters.stage ?? ''}
+        >
+          <option value="">Any stage</option>
+          {sequenceRoles.map((role) => (
+            <option key={role} value={role}>
+              {words(role)}
+            </option>
+          ))}
+        </select>
+        {filtered ? (
+          <Link
+            href={`${catalogPage}?view=email-library` as Route}
+            className={buttonClasses('quiet')}
+          >
+            Clear
+          </Link>
+        ) : null}
+      </div>
     </form>
   )
   return (
