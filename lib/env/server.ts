@@ -58,7 +58,9 @@ const serverEnvironmentSchema = z.object({
   // checks the values and never logs them. `fake` (default) or `gmail_imap`.
   INBOX_TRANSPORT: z.string().optional(),
   INBOX_IMAP_USER: z.string().optional(),
-  INBOX_IMAP_APP_PASSWORD: z.string().optional()
+  INBOX_IMAP_APP_PASSWORD: z.string().optional(),
+  INBOX_MANUAL_IMAP_USER: z.string().optional(),
+  INBOX_MANUAL_IMAP_APP_PASSWORD: z.string().optional()
 })
 
 let parsedEnvironment: z.infer<typeof serverEnvironmentSchema> | undefined

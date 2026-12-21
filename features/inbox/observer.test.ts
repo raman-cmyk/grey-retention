@@ -577,3 +577,98 @@ describe('GROS display and use gates', () => {
     ).rejects.toThrow('source offline')
   })
 })
+
+describe('Manual collector inbox (INB-MANUAL)', () => {
+  const manualUser = 'manual.signups@gmail.com'
+  const manualRow = () => {
+    const r = row()
+    r[0] = 'manual-1'
+    r[6] = manualUser
+    return r
+  }
+
+  it('admits a row whose alias is the configured manual inbox, and only then', () => {
+    expect(selectedObserverRows([headers, manualRow()])).toEqual([])
+    expect(
+      selectedObserverRows([headers, manualRow()], undefined, manualUser)
+    ).toEqual([{ ...entry, id: 'manual-1', alias: manualUser }])
+    // A different plain address is still personal mail.
+    const other = manualRow()
+    other[6] = 'someone.else@gmail.com'
+    expect(
+      selectedObserverRows([headers, other], undefined, manualUser)
+    ).toEqual([])
+    // Brand ratings still decide for manual rows.
+    expect(
+      selectedObserverRows(
+        [headers, manualRow()],
+        [brandHeaders, brandRow('Good')],
+        manualUser
+      )
+    ).toEqual([])
+  })
+
+  it('reads manual rows from the manual inbox and aliased rows from the main one', async () => {
+    const manualEntry = { ...entry, id: 'manual-1', alias: manualUser }
+    const main = fakeClient(mime()),
+      manual = fakeClient(mime(manualUser))
+    const users: string[] = []
+    const session = await observerGmailTransport(
+      { user: 'capture@gmail.com', password: 'a'.repeat(16) },
+      { read: async () => [entry, manualEntry] },
+      (o) => {
+        const user = (o.auth as { user: string }).user
+        users.push(user)
+        return (user === manualUser ? manual : main) as unknown as ObserverImap
+      },
+      { user: manualUser, password: 'b'.repeat(16) }
+    ).open()
+    const listing = await session.list({ uidValidity: null, lastUid: 0 }, 25)
+    expect(listing.messages.map((m) => m.uid)).toEqual([1, 2])
+    expect(users).toEqual(['capture@gmail.com', manualUser])
+    expect(Buffer.from(await session.fetchRaw(1, 10000)).toString()).toBe(
+      mime()
+    )
+    expect(Buffer.from(await session.fetchRaw(2, 10000)).toString()).toBe(
+      mime(manualUser)
+    )
+    expect(manual.fetchOne).toHaveBeenCalled()
+    expect(manual.messageFlagsAdd).not.toHaveBeenCalled()
+    await session.close()
+    expect(main.logout).toHaveBeenCalled()
+    expect(manual.logout).toHaveBeenCalled()
+  })
+
+  it('never contacts the manual inbox when no row belongs to it', async () => {
+    const main = fakeClient(mime())
+    const connect = vi.fn(() => main as unknown as ObserverImap)
+    const session = await observerGmailTransport(
+      { user: 'capture@gmail.com', password: 'a'.repeat(16) },
+      { read: async () => [entry] },
+      connect,
+      { user: manualUser, password: 'b'.repeat(16) }
+    ).open()
+    await session.list({ uidValidity: null, lastUid: 0 }, 25)
+    expect(connect).toHaveBeenCalledTimes(1)
+    await session.close()
+  })
+
+  it('rejects a malformed manual inbox setting in words', () => {
+    const base = {
+      INBOX_IMAP_USER: 'capture@gmail.com',
+      INBOX_IMAP_APP_PASSWORD: 'a'.repeat(16),
+      OBSERVER_SOURCE: 'sheet',
+      NEXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co'
+    }
+    expect(
+      inboxConfig({ ...base, INBOX_MANUAL_IMAP_USER: 'not-an-address' })
+    ).toMatchObject({ ready: false })
+    expect(
+      inboxConfig({
+        ...base,
+        INBOX_MANUAL_IMAP_USER: manualUser,
+        INBOX_MANUAL_IMAP_APP_PASSWORD: 'short'
+      })
+    ).toMatchObject({ ready: false })
+  })
+})

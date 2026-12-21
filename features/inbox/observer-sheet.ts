@@ -65,6 +65,13 @@ export function selectedObserverBrands(values: unknown[][]): ObserverBrand[] {
       : []
   )
 }
+/** INB-MANUAL: the second collector inbox, when one is configured. */
+export function manualInboxUser(
+  env: Record<string, string | undefined> = process.env
+): string | undefined {
+  const user = (env.INBOX_MANUAL_IMAP_USER ?? '').trim().toLowerCase()
+  return /^[^@\s+]+@(gmail|googlemail)\.com$/.test(user) ? user : undefined
+}
 export const observerEnabled = (
   env: Record<string, string | undefined> = process.env
 ) => !!env.OBSERVER_SOURCE?.trim() && env.OBSERVER_SOURCE.trim() !== 'off'
@@ -76,8 +83,13 @@ const failed = () =>
  */
 export function selectedObserverRows(
   values: unknown[][],
-  brandValues?: unknown[][]
+  brandValues?: unknown[][],
+  /** INB-MANUAL: a second collector inbox (its plain Gmail address). Rows
+   * whose Audit alias is exactly this address are admitted like aliased
+   * rows; their originals are read from that inbox. */
+  manualInbox?: string
 ): ObserverEmail[] {
+  const manual = manualInbox?.trim().toLowerCase() || undefined
   const brands = brandRatings(brandValues)
   const header = values[0] ?? []
   for (const [i, name] of [
@@ -126,7 +138,11 @@ export function selectedObserverRows(
       )
     )
       return []
-    if (!/^[^@\s]+\+greyobserver-[^@\s]+@gmail\.com$/.test(alias)) return []
+    if (
+      !/^[^@\s]+\+greyobserver-[^@\s]+@gmail\.com$/.test(alias) &&
+      !(manual && alias === manual)
+    )
+      return []
     if (
       !/^[a-f0-9]{1,16}$/.test(gmailId) &&
       !/^<[^<>\s\x00-\x1f]+@[^<>\s\x00-\x1f]+>$/.test(messageId)
@@ -277,7 +293,11 @@ export function observerSelection(
           ...(response.valueRanges[j].values ?? [])
         )
     }
-    const emails = selectedObserverRows(values, brandGrid ? brands : undefined)
+    const emails = selectedObserverRows(
+      values,
+      brandGrid ? brands : undefined,
+      manualInboxUser(env)
+    )
     return {
       emails,
       brands: brandGrid

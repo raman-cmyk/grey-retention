@@ -31,9 +31,13 @@ const same = (a: ObserverEmail, b: ObserverEmail) =>
 export function observerGmailTransport(
   config: ImapConfig,
   selection: ObserverSelection,
-  connect: (o: ImapFlowOptions) => ObserverImap = (o) => new ImapFlow(o)
+  connect: (o: ImapFlowOptions) => ObserverImap = (o) => new ImapFlow(o),
+  /** INB-MANUAL: a second collector inbox. Rows whose alias is exactly its
+   * address are read from it; every other row from the main inbox. */
+  manual?: ImapConfig
 ): InboundCaptureTransport {
   const at = config.user.lastIndexOf('@')
+  const manualUser = manual?.user.toLowerCase()
   return {
     kind: 'gmail_imap',
     mailbox: 'gmail',
@@ -47,35 +51,67 @@ export function observerGmailTransport(
           a.id.localeCompare(b.id)
         ),
         version = selectionVersion(rows)
+      type Box = {
+        client: ObserverImap
+        folders: string[]
+        release?: () => void
+        ready?: Promise<void>
+      }
+      const boxes = new Map<'main' | 'manual', Box>()
+      const which = (entry: ObserverEmail) =>
+        manual && entry.alias === manualUser ? 'manual' : 'main'
       const selected = new Map<
         number,
         { entry: ObserverEmail; folder: string; uid: number }
       >()
-      const client = connect(gmailOptions(config))
-      client.on('error', () => {})
-      let release: (() => void) | undefined
-      try {
-        if (rows.length) await client.connect()
-        const folders = rows.length
-          ? (await client.list())
+      // Open a mailbox only when a row needs it, so an inbox with no
+      // selected rows is never contacted.
+      const box = async (name: 'main' | 'manual') => {
+        let b = boxes.get(name)
+        if (!b) {
+          const client = connect(
+            gmailOptions(name === 'manual' ? manual! : config)
+          )
+          client.on('error', () => {})
+          b = { client, folders: [] }
+          boxes.set(name, b)
+          const opened = b
+          b.ready = (async () => {
+            await client.connect()
+            opened.folders = (await client.list())
               .filter((f) =>
                 ['\\All', '\\Junk', '\\Trash'].includes(f.specialUse ?? '')
               )
               .map((f) => f.path)
-          : []
-        if (rows.length && !folders.length) throw refuse()
-        const lock = async (folder: string) => {
-          release?.()
-          release = undefined
-          release = (await client.getMailboxLock(folder, { readOnly: true }))
-            .release
+            if (!opened.folders.length) throw refuse()
+          })().catch((error) => {
+            throw imapError(error)
+          })
         }
-        const approved = async (entry: ObserverEmail) => {
-          const current = (await selection.read()).find(
-            (e) => e.id === entry.id
-          )
-          if (!current || !same(current, entry)) throw refuse()
+        await b.ready
+        return b
+      }
+      const lock = async (b: Box, folder: string) => {
+        b.release?.()
+        b.release = undefined
+        b.release = (
+          await b.client.getMailboxLock(folder, { readOnly: true })
+        ).release
+      }
+      const closeAll = async () => {
+        for (const b of boxes.values()) {
+          b.release?.()
+          await b.client.logout().catch(() => {})
         }
+      }
+      const approved = async (entry: ObserverEmail) => {
+        const current = (await selection.read()).find((e) => e.id === entry.id)
+        if (!current || !same(current, entry)) throw refuse()
+      }
+      try {
+        // The main inbox keeps its earlier behaviour: connected up front
+        // whenever any row is selected for it.
+        if (rows.some((r) => which(r) === 'main')) await box('main')
         return {
           async list(cursor, limit) {
             const start = cursor.uidValidity === version ? cursor.lastUid : 0,
@@ -93,10 +129,11 @@ export function observerGmailTransport(
               const entry = rows[i]
               // Already in the inbox: skip it without a Gmail lookup.
               if (cursor.known?.has('observer:' + entry.id)) continue
+              const b = await box(which(entry))
               let found: { folder: string; uid: number } | undefined
-              for (const folder of folders) {
-                await lock(folder)
-                const ids = await client.search(
+              for (const folder of b.folders) {
+                await lock(b, folder)
+                const ids = await b.client.search(
                   /^[a-f0-9]{1,16}$/.test(entry.gmailId)
                     ? { emailId: BigInt('0x' + entry.gmailId).toString() }
                     : { gmailraw: 'rfc822msgid:' + entry.messageId },
@@ -109,8 +146,8 @@ export function observerGmailTransport(
                 }
               }
               if (!found) continue
-              await lock(found.folder)
-              const meta = await client.fetchOne(
+              await lock(b, found.folder)
+              const meta = await b.client.fetchOne(
                 String(found.uid),
                 { size: true, internalDate: true },
                 { uid: true }
@@ -137,8 +174,9 @@ export function observerGmailTransport(
             const match = selected.get(uid)
             if (!match) throw refuse()
             await approved(match.entry)
-            await lock(match.folder)
-            const result = await client.fetchOne(
+            const b = await box(which(match.entry))
+            await lock(b, match.folder)
+            const result = await b.client.fetchOne(
               String(match.uid),
               { source: { maxLength: maxBytes + 1 } },
               { uid: true }
@@ -168,16 +206,14 @@ export function observerGmailTransport(
             return selected.get(uid)?.entry.domain ?? null
           },
           async markProcessed() {
-            /* Observer's receiving mailbox is never mutated. */
+            /* Observer's receiving mailboxes are never mutated. */
           },
           async close() {
-            release?.()
-            await client.logout().catch(() => {})
+            await closeAll()
           }
         }
       } catch (error) {
-        release?.()
-        await client.logout().catch(() => {})
+        await closeAll()
         throw imapError(error)
       }
     }
