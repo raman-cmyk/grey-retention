@@ -25,6 +25,8 @@
 - CAMP-UX-005 · Codex · Review. Refine Campaigns navigation, month planning, brand following, scheduled review and delivery recovery after the owner reported workflow issues.
 - CAMP-UX-004 · Codex · Review. Update Campaigns on `/plan` for the owner’s 34-artboard design and verify the calendar, pipeline and entry points.
 
+- ADM-EMAIL-CATALOG-004 · Claude Code · Review. More Admin Email library filters: season, offer, campaign or flow, plus "More filters" for format, style, mechanic, hero, tone, background, price, urgency and minimum design quality. Picking a filter applies it at once. Migration `20261221120000` lets ranked search apply them before its 400-match cut.
+
 - ADM-EMAIL-CATALOG-002 · Claude Code · Review. Label every email with Claude Haiku 5.5 when the Anthropic key is set, save a recommendation-grade email profile (niche tags, purpose, sequence stage, occasion, offer, sections, mechanics, design quality, when to use it) and rank library searches such as "skincare product drop teaser". Shared contract: the `label` purpose now prefers Anthropic (`AI_LABEL_PROVIDER=gemini` keeps Gemini). See [the handoff](handoffs/ADM-EMAIL-CATALOG-002.md).
 - ADM-EMAIL-CATALOG-003 · Claude Code · Review. Ask the labeller two yes/no checks: does the email announce a release (only a yes keeps product drop or launch) and is it an undesigned copy brief or blank canvas (hidden from the library and the reference picker). After each label, every email of the brand gets its most common niche (migration `20261221110000`). See [the handoff](handoffs/ADM-EMAIL-CATALOG-003.md).
 
@@ -7128,6 +7130,14 @@ Competitors reads the Admin Email Library alongside Grey Observer for live store
 ### 2026-12-21 — INS-TYPE-001 — Email type filter on Competitors
 
 Owner request (21 Dec 2026): filter Competitors emails by email or campaign type. A new "Email type" dropdown sits next to the brand filter on all three sources (Your competitors, Your niche, GROS best picks) and lives in the address as `?type=` (for example `?source=niche&type=sale`), so links and Back keep it. Types come from the existing labels: `competitor_emails.email_type` when `labels_state = 'tagged'`, and `labels.emailType` for Admin Email Library entries (which also carry flow types such as welcome and abandoned cart). The dropdown lists only types present among the listed emails, narrowed to the chosen brand; the brand list narrows to brands that sent the chosen type. It hides while no listed email is labelled. Email cards show the type next to Design/Text. No migration, no model call; untagged emails stay visible under "All email types". Focused inspiration, library, catalog and campaign-workspace suites, typecheck, lint and format passed.
+
+### 2026-12-21 — ADM-EMAIL-CATALOG-004 — More Email library filters
+
+- Problem: the Admin Email library only filtered by niche, type and stage, though every email profile already stores season, offer, send type, format, style, mechanics, hero, tone, background, price, urgency and design quality.
+- First row: niche, type, stage, season, offer, campaign or flow. "More filters" (opens by itself when one is on, with a count): format, visual style, mechanic, hero image, tone, background, price point, urgency and minimum design quality (3/5, 4/5, 5/5). Picking any filter applies it right away; the search box still waits for Search or Enter. Page links keep every filter. "Clear" is now "Clear all".
+- `features/admin-email-catalog/filters.ts` holds the filter list, URL parsing (unknown values ignored) and the containment match. List fields (style, mechanics, tone) match when they include the value.
+- Migration `20261221120000` replaces `search_admin_email_catalog` with two more optional arguments, `label_match jsonb` (`labels @> match`) and `min_quality integer`, so a ranked search filters before keeping the closest 400. Old five-argument calls still resolve. Adds a `jsonb_path_ops` GIN index on `labels`. Unranked browsing uses the same match through PostgREST `cs`.
+- Verified: unit tests for parsing, match, links and field names; format, lint, typecheck, unit tests and `pnpm build` (Google Fonts stubbed locally because the host is blocked here); the migration run against an in-memory Postgres (PGlite) with stub roles: list containment, scalar match, minimum quality and the old call style. pgTAP gained three cases; the local Supabase stack could not run here (no Docker daemon), so `test:db` did not run.
 
 ### 2026-12-21 — GROS-CHAT-014 — Smarter GROS chats
 
