@@ -188,7 +188,7 @@ export async function prepareSetup(
   })
   if (reads.some((r) => !r))
     throw new Error(
-      'A selected reference is no longer available. Pick a design from a followed brand.'
+      'A selected reference is no longer available. Pick another design from Competitors.'
     )
   return {
     timezone,

@@ -1,5 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
+import { readPages } from '@/lib/db/read-pages'
+import type { Industry } from '@/features/intelligence/taxonomy'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import { anyWordQuery, queryWords, rankCatalog, type Match } from './recommend'
@@ -112,6 +114,21 @@ export async function readCatalogItem(db: CatalogDb, id: string) {
   const result = await table(db).select(select).eq('id', id).maybeSingle()
   if (result.error) throw result.error
   return entryRow.nullable().parse(result.data)
+}
+
+/** Labelled individual emails from the shared catalog. Batch records stay in Admin. */
+export async function readCatalogIndustry(db: CatalogDb, industry: Industry) {
+  const result = await readPages((from, to) =>
+    table(db)
+      .select(select)
+      .in('kind', ['upload', 'figma_frame'])
+      .eq('labels->>industry', industry)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to)
+  )
+  if (result.error) throw result.error
+  return z.array(entryRow).parse(result.data)
 }
 
 export const rowsPerPage = 25

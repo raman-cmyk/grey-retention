@@ -10,6 +10,7 @@
 
 - 20 Dec 2026 (ADM-EMAIL-CATALOG-002, in review). Owner decisions: categorise every incoming email with Claude Haiku (reads the whole design, not just subject lines); recommendations must be very specific, for example a skincare brand planning a product drop sees skincare brands doing product drops. Built: Haiku labelling, the email profile and ranked search in the Admin email library. Next, not built: use the same profile for inbox emails and the client-facing reference picker.
 
+- 21 Dec 2026 (ADM-EMAIL-CATALOG-003). Show labelled Admin Email Library uploads and imports in Competitors → Your niche for stores in the matching industry. Existing entries appear from their saved labels.
 - 20 Dec 2026 (ADM-EMAIL-CATALOG-001, in review). Let admins upload email files or pull Figma designs in batches. Identify niche and email type, rank up to ten keywords, and save the results for search. The hosted bulk import needs a file-content read credential for the design files.
 
 - 20 Dec 2026 (GROS-CLIENT-CLAUDE imagery, in review). Use GROS Gemini for backgrounds and sourced product images in Claude jobs. If Gemini is unavailable, reuse verified catalog or approved GROS assets instead of switching providers automatically. Product generation requires an explicit workspace opt-in.

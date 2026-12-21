@@ -280,7 +280,8 @@ function EmailsCard({
     selection.show !== 'all' || !!selection.brand || !!selection.q
   const unread =
     selection.source === 'niche'
-      ? view.unread.includes('niche') || view.unread.includes('suggestions')
+      ? view.emails.length === 0 &&
+        (view.unread.includes('niche') || view.unread.includes('suggestions'))
       : selection.source === 'picks'
         ? view.unread.includes('picks')
         : view.unread.includes('library')
@@ -652,7 +653,7 @@ function EmptyResults({
         {filtered
           ? 'Try fewer search words or clear your filters to see the full collection.'
           : selection.source === 'niche'
-            ? `No emails from brands like yours yet. As our team adds brands${view.niche ? ` in ${view.niche}` : ' of your industry'} and rates them Exemplary, their emails appear here.`
+            ? `No emails from brands like yours yet. New references${view.niche ? ` in ${view.niche}` : ' for your industry'} appear here as the collection grows.`
             : selection.source === 'picks'
               ? 'No best picks yet. Our team picks the best emails by hand, and they appear here.'
               : pending
@@ -696,7 +697,10 @@ function galleryItem(
   const followed = view.followed.includes(email.domain ?? '')
   const nicheDesign =
     email.source === 'competitor' && view.selection.source === 'niche'
-  const usable = email.source === 'competitor' && (followed || nicheDesign)
+  const usable =
+    (email.source === 'competitor' && (followed || nicheDesign)) ||
+    !!email.catalog?.canUseDesign
+  const brandKey = email.domain ?? email.catalog?.brandKey
   const action = !view.owner ? null : usable && !email.sample ? (
     <UseReferenceDesign id={email.id} />
   ) : usable ? (
@@ -718,26 +722,28 @@ function galleryItem(
   ) : null
   const help = !view.owner
     ? 'Only the workspace owner can follow brands and create emails.'
-    : !nicheDesign && view.unread.includes('library')
-      ? 'We could not check your followed brands. Reopen Competitors in a minute.'
-      : usable
-        ? email.sample && !nicheDesign
-          ? 'Choose a planned campaign next. GROS adapts this design to your brand.'
-          : null
-        : email.source === 'import'
-          ? 'Manage your uploaded emails from Add your own email.'
-          : followed
-            ? null
-            : view.slotsLeft > 0
-              ? 'Follow this brand to use its email designs. Your collection updates automatically.'
-              : `You follow ${view.limit} brands. Stop one in Manage brands to follow another.`
+    : email.source === 'catalog'
+      ? null
+      : !nicheDesign && view.unread.includes('library')
+        ? 'We could not check your followed brands. Reopen Competitors in a minute.'
+        : usable
+          ? email.sample && !nicheDesign
+            ? 'Choose a planned campaign next. GROS adapts this design to your brand.'
+            : null
+          : email.source === 'import'
+            ? 'Manage your uploaded emails from Add your own email.'
+            : followed
+              ? null
+              : view.slotsLeft > 0
+                ? 'Follow this brand to use its email designs. Your collection updates automatically.'
+                : `You follow ${view.limit} brands. Stop one in Manage brands to follow another.`
   return {
     email,
     date: arrived(email.at, timezone),
     action,
     help,
-    brandHref: email.domain
-      ? choose(view.selection, { brand: email.domain, q: undefined })
+    brandHref: brandKey
+      ? choose(view.selection, { brand: brandKey, q: undefined })
       : null
   }
 }

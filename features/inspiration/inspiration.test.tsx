@@ -28,6 +28,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 const mocks = vi.hoisted(() => ({
   referenceLibrary: vi.fn(),
   readCompetitorSuggestions: vi.fn(),
+  readWorkspaceNiche: vi.fn(),
+  readCatalogNiche: vi.fn(),
   setBrandHidden: vi.fn(),
   createClient: vi.fn(),
   createServiceClient: vi.fn(),
@@ -40,6 +42,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/features/inbox/original-previews', () => ({
   originalPreviews: mocks.originalPreviews
 }))
+vi.mock('@/features/admin-email-catalog/references', () => ({
+  readCatalogNiche: mocks.readCatalogNiche
+}))
 vi.mock('./niche-read', () => ({ nicheEmails: mocks.nicheEmails }))
 vi.mock('./picks-read', () => ({ bestPicks: mocks.bestPicks }))
 vi.mock('@/features/library/reference-library/data', async (original) => ({
@@ -50,6 +55,7 @@ vi.mock('@/features/library/reference-library/data', async (original) => ({
 }))
 vi.mock('@/features/onboarding/suggested-competitors', () => ({
   readCompetitorSuggestions: mocks.readCompetitorSuggestions,
+  readWorkspaceNiche: mocks.readWorkspaceNiche,
   setBrandHidden: mocks.setBrandHidden
 }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
@@ -92,7 +98,10 @@ const render = (ui: Parameters<typeof renderPage>[0]) => {
 
 beforeAll(installDialogPolyfill)
 afterEach(cleanup)
-beforeEach(() => vi.resetAllMocks())
+beforeEach(() => {
+  vi.resetAllMocks()
+  mocks.readWorkspaceNiche.mockResolvedValue(null)
+})
 
 const context = {
   kind: 'client' as const,
@@ -244,6 +253,46 @@ describe('inspirationReadModel: Your niche (GROS-INS-002)', () => {
       { originals: expect.any(Function) }
     )
     expect(view.emails.map((e) => e.id)).toEqual(['n1'])
+  })
+
+  it('finds uploads by brand and niche even when no inbox brands are suggested', async () => {
+    const service = { service: true }
+    mocks.createClient.mockResolvedValue({ member: true })
+    mocks.createServiceClient.mockReturnValue(service)
+    mocks.referenceLibrary.mockResolvedValue(library())
+    mocks.readWorkspaceNiche.mockResolvedValue({
+      live: true,
+      industry: 'skincare'
+    })
+    mocks.readCompetitorSuggestions.mockResolvedValue([])
+    mocks.nicheEmails.mockResolvedValue([])
+    const upload = item('upload', '2026-12-12', {
+      source: 'catalog',
+      domain: null,
+      from: 'Example Skincare',
+      catalog: {
+        brandKey: 'library:example skincare',
+        search: 'skincare halloween',
+        canUseDesign: true
+      }
+    })
+    const hydrate = vi.fn(async () => [upload])
+    mocks.readCatalogNiche.mockResolvedValue({ items: [upload], hydrate })
+    const selection = selectionOf({
+      source: 'niche',
+      brand: 'library:example skincare',
+      q: 'skincare halloween'
+    })
+    const view = await inspirationReadModel(context, selection)
+    expect(mocks.readCatalogNiche).toHaveBeenCalledWith(service, 'skincare')
+    expect(hydrate).toHaveBeenCalledWith([upload])
+    expect(view).toMatchObject({
+      niche: 'Skincare',
+      brands: [
+        { name: 'Example Skincare', domain: 'library:example skincare' }
+      ],
+      emails: [upload]
+    })
   })
 
   it('reads no niche without suggestions, and says when it could not be read', async () => {
@@ -1065,7 +1114,7 @@ describe('Competitors sources and filters (GROS-INS-002)', () => {
       />
     )
     expect(region('Latest emails')).toHaveTextContent(
-      'No emails from brands like yours yet. As our team adds brands in Pet and rates them Exemplary, their emails appear here.'
+      'No emails from brands like yours yet. New references in Pet appear here as the collection grows.'
     )
     cleanup()
     render(

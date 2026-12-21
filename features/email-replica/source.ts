@@ -189,6 +189,11 @@ export async function readReplicaSource(
       throw new ReplicaSourceError(
         'This reference is hidden, removed or unavailable to this workspace. Choose another email from Competitors.'
       )
+    if (!original.captureId)
+      return sourceFromHtml(original.html, {
+        subject: original.subject,
+        names: original.brand ? [original.brand] : []
+      })
     const brand = await db
       .from('competitor_captures')
       .select('brand_name,domain')

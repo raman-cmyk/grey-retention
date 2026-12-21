@@ -16,6 +16,8 @@ import { setupReference } from '@/features/campaign-workspace/setup-reference'
 import { referenceBrief } from '@/features/campaign-workspace/setup-defaults'
 import { setupTable } from '@/features/campaign-workspace/setup-store'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
+import { catalogBucket } from '@/features/admin-email-catalog/contracts'
+import { readCatalogReferenceEntry } from '@/features/admin-email-catalog/references'
 import { ownStoreSource } from '@/features/onboarding/store-source'
 import { offersAt } from '@/features/email-build/ports'
 import { SupabaseOfferSource } from '@/features/offers/source'
@@ -180,6 +182,28 @@ async function readReferenceVisual(
     )
   if (Buffer.byteLength(html) > 1_500_000)
     throw new Error('This reference is too large to render safely.')
+  if (source.catalogImagePath) {
+    const { data, error } = await db.storage
+      .from(catalogBucket)
+      .download(source.catalogImagePath)
+    if (error || !data)
+      throw new Error('The library preview could not be opened.')
+    const bytes = new Uint8Array(await data.arrayBuffer())
+    const path = await storeCampaignFile(
+      db,
+      campaign,
+      `claude-reference-${visualDigest(bytes)}.jpg`,
+      bytes,
+      'image/jpeg'
+    )
+    return {
+      path,
+      subject: source.subject,
+      html,
+      bytes,
+      leadArtwork: source.catalogLeadArtwork ?? false
+    }
+  }
   const file = `claude-reference-${scale === 1 ? '' : `${scale}x-`}${visualDigest(html)}.jpg`
   const path = `${tenant}/${campaign.id}/${file}`
   const storage = db.storage.from('reference-campaigns')
@@ -256,9 +280,19 @@ async function campaignInputs(
     .select('subject')
     .eq('id', campaign.reference_id)
     .maybeSingle()
-  if (reference.error || !reference.data)
+  if (reference.error) throw new Error('The campaign reference is unavailable.')
+  const catalog = reference.data
+    ? null
+    : await readCatalogReferenceEntry(
+        db,
+        actor.tenant_id,
+        campaign.reference_id
+      )
+  if (!reference.data && !catalog)
     throw new Error('The campaign reference is unavailable.')
-  const referenceSubject = reference.data.subject ?? ''
+  const referenceSubject =
+    reference.data?.subject ??
+    (catalog?.labels?.headline || catalog?.title || '')
   const setup = setupReference(campaign.checkpoint)
   const selected = setup?.products.map((item) => item.id)
   const featured = store.products.filter(
