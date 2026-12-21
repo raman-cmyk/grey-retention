@@ -13,7 +13,10 @@ import {
 } from 'react'
 import { buttonClasses } from '@/components/gros/button'
 import { ActionAnswers } from '@/components/gros/action'
-import type { LibraryItem } from '@/features/library/reference-library/model'
+import {
+  emailTypeName,
+  type LibraryItem
+} from '@/features/library/reference-library/model'
 import { hoverPreview, hoverPreviewMessage } from './hover-preview'
 
 export type GalleryEmail = {
@@ -161,6 +164,9 @@ export function EmailGallery({
                 {[
                   email.from,
                   email.format === 'design' ? 'Design' : 'Text',
+                  email.emailType && email.emailType !== 'other'
+                    ? emailTypeName(email.emailType)
+                    : '',
                   date,
                   email.source === 'import' ? 'Added by you' : '',
                   email.sample ? 'Sample' : ''

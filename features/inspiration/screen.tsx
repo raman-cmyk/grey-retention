@@ -253,6 +253,7 @@ export function selectionHref(selection: InspirationSelection): Route {
   if (selection.show !== 'all') params.set('show', selection.show)
   if (selection.brand) params.set('brand', selection.brand)
   if (selection.q) params.set('q', selection.q)
+  if (selection.type) params.set('type', selection.type)
   if (selection.shown && selection.shown > emailsPerPage)
     params.set('shown', String(selection.shown))
   return (
@@ -277,7 +278,10 @@ function EmailsCard({
 }) {
   const { selection } = view
   const filtered =
-    selection.show !== 'all' || !!selection.brand || !!selection.q
+    selection.show !== 'all' ||
+    !!selection.brand ||
+    !!selection.q ||
+    !!selection.type
   const unread =
     selection.source === 'niche'
       ? view.emails.length === 0 &&
@@ -315,6 +319,7 @@ function EmailsCard({
         <BrowseFilters
           selection={selection}
           brands={view.brands}
+          types={view.types}
           formats={
             <nav
               aria-label="Kind of email"
@@ -664,7 +669,12 @@ function EmptyResults({
       </p>
       {filtered ? (
         <ButtonLink
-          href={choose(selection, { show: 'all', brand: null, q: undefined })}
+          href={choose(selection, {
+            show: 'all',
+            brand: null,
+            q: undefined,
+            type: undefined
+          })}
           label="Clear filters"
           kind="outline"
           size="row"

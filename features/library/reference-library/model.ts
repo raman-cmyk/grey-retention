@@ -49,6 +49,38 @@ export type LibraryItem = {
   note?: string
   /** Admin library metadata used by the Competitors gallery. */
   catalog?: { brandKey: string | null; search: string; canUseDesign: boolean }
+  /**
+   * What the email is for, as GROS's labelling read it: sale, launch,
+   * welcome, abandoned_cart… Null or absent while it is not labelled yet.
+   */
+  emailType?: string | null
+}
+
+/** A labelled email's type; nothing while it is untagged or unread. */
+export function taggedEmailType(email: {
+  labels_state?: string | null
+  email_type?: string | null
+}): string | null {
+  return email.labels_state === 'tagged' && email.email_type
+    ? email.email_type
+    : null
+}
+
+const typeNames: Record<string, string> = {
+  bogo: 'Buy one get one',
+  faq: 'FAQ',
+  ugc: 'UGC',
+  winback: 'Win-back',
+  bestsellers: 'Bestsellers',
+  other: 'Other'
+}
+
+/** An email type for a person: new_arrivals → New arrivals. Pure. */
+export function emailTypeName(type: string) {
+  const named = typeNames[type]
+  if (named) return named
+  const words = type.replaceAll('_', ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 export type ShowFilter = 'all' | ReferenceFormat
