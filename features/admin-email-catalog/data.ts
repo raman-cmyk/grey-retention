@@ -5,6 +5,7 @@ import type { Industry } from '@/features/intelligence/taxonomy'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import { anyWordQuery, queryWords, rankCatalog, type Match } from './recommend'
+import { labelMatch, qualityValues, type CatalogFilters } from './filters'
 import {
   catalogJob,
   catalogLabelsSchema,
@@ -135,16 +136,10 @@ export const rowsPerPage = 25
 /** Matches ranked per search; the best of them are shown page by page. */
 export const rankPool = 400
 const emptyId = '00000000-0000-0000-0000-000000000000'
-export async function readCatalog(
-  db: CatalogDb,
-  filters: {
-    q: string
-    niche: string | null
-    type: string | null
-    stage?: string | null
-    page: number
-  }
-) {
+export async function readCatalog(db: CatalogDb, filters: CatalogFilters) {
+  const { niche, type, stage } = filters.picks
+  const match = labelMatch(filters)
+  const qualities = qualityValues(filters.quality)
   let query = table(db)
     .select(select, { count: 'exact' })
     .in('kind', ['upload', 'figma_frame'])
@@ -157,9 +152,11 @@ export async function readCatalog(
   if (ranked) {
     const closest = await rpc(db)('search_admin_email_catalog', {
       query: terms,
-      industry: filters.niche ?? undefined,
-      email_type: filters.type ?? undefined,
-      stage: filters.stage ?? undefined,
+      industry: niche,
+      email_type: type,
+      stage,
+      label_match: match ?? undefined,
+      min_quality: filters.quality ?? undefined,
       max_rows: rankPool
     })
     if (closest.error) throw new Error('catalog_read_unavailable')
@@ -169,9 +166,11 @@ export async function readCatalog(
       .map((row) => row.id)
     query = query.in('id', ids.length ? ids : [emptyId])
   }
-  if (filters.niche) query = query.eq('labels->>industry', filters.niche)
-  if (filters.type) query = query.eq('labels->>emailType', filters.type)
-  if (filters.stage) query = query.eq('labels->>sequenceRole', filters.stage)
+  if (niche) query = query.eq('labels->>industry', niche)
+  if (type) query = query.eq('labels->>emailType', type)
+  if (stage) query = query.eq('labels->>sequenceRole', stage)
+  if (match) query = query.contains('labels', match)
+  if (qualities) query = query.in('labels->>designQuality', qualities)
   const start = (filters.page - 1) * rowsPerPage
   const [results, imports, catalogFailures, pending] = await Promise.all([
     ranked
