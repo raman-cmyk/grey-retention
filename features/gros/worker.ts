@@ -27,6 +27,7 @@ import { loadGrosFiles } from './file-store'
 import { runReplica } from '@/features/email-replica/run'
 import { ReplicaSourceError } from '@/features/email-replica/source'
 import { unpackQuestion } from './message-context'
+import { chatTier, deepChatEnv } from './model-route'
 
 export async function runGrosTurn(
   db: SupabaseClient<Database>,
@@ -36,6 +37,10 @@ export async function runGrosTurn(
     tools?: GrosTools
     now?: () => number
     replicate?: typeof runReplica
+    /** The model for hard steps; defaults to Sonnet when configured. */
+    deepAi?: AiCall
+    /** Reads the brand/offers/campaigns snapshot given to every step. */
+    snapshot?: () => Promise<unknown>
   } = {}
 ) {
   const now = options.now ?? Date.now
@@ -88,6 +93,37 @@ export async function runGrosTurn(
         ...call,
         budgetGroup: { kind: 'reference-email', id: turn.id }
       })
+    // GROS-CHAT-014: hard steps (analysis, audits, strategy, plans) use
+    // Claude Sonnet; everything else stays on the cheap copy model. A Sonnet
+    // step that fails falls back to the cheap model when time remains, so
+    // the owner still gets an answer.
+    const deepEnv = options.ai ? null : deepChatEnv()
+    const deepUngrouped: AiCall | null =
+      options.deepAi ??
+      (deepEnv
+        ? (call) =>
+            runAi(call, {
+              ledger,
+              env: cappedAiEnv(call.purpose, deepEnv, 50000),
+              // Sonnet, not the design model.
+              claudePreparation: true
+            })
+        : null)
+    const deepAi: AiCall | null = deepUngrouped
+      ? async (call) => {
+          const result = await deepUngrouped({
+            ...call,
+            budgetGroup: { kind: 'reference-email', id: turn.id }
+          })
+          if (
+            result.ok ||
+            result.code === 'cap_reached' ||
+            now() + 40000 >= until
+          )
+            return result
+          return ai(call)
+        }
+      : null
     if (checkpoint.replica && nativeDesignEnabled) {
       const request = checkpoint.replica.request
       const native = await requestNativeDesign(
@@ -246,6 +282,22 @@ export async function runGrosTurn(
       })
     const priorEvidence = await priorGrosEvidence(db, turn)
     const files = turn.hasFiles ? await loadGrosFiles(db, turn.id) : undefined
+    // Ground the reply in the brand's own facts without spending a model
+    // step on the workspace tool. Read once per worker run; a failed read
+    // only leaves it out.
+    const workspace = await workspaceSnapshot(
+      options.snapshot ??
+        (options.tools
+          ? undefined
+          : async () =>
+              (
+                await tools.execute({
+                  name: 'workspace',
+                  question: null,
+                  id: null
+                })
+              ).data)
+    )
     while (checkpoint.steps < 8 && now() + 30000 < until) {
       if (!checkpoint.pendingTools.length) {
         // Leave time to persist a slow model's decision before the slice ends.
@@ -271,6 +323,7 @@ export async function runGrosTurn(
             checkpoint,
             priorEvidence,
             campaign: turn.campaign,
+            workspace,
             attachments: files?.files,
             images: files?.images
           },
@@ -280,7 +333,19 @@ export async function runGrosTurn(
             callerKey: `turn:${turn.id}:${checkpoint.steps}`,
             memory: new SupabaseMemoryStore(db),
             log: new SupabaseRunLog(db),
-            ai
+            ai:
+              deepAi &&
+              checkpoint.steps < 5 &&
+              chatTier({
+                question,
+                campaignContext,
+                observations: checkpoint.observations,
+                hasTable: files?.files.some((file) =>
+                  /csv|tab-separated/i.test(file.mediaType)
+                )
+              }) === 'deep'
+                ? deepAi
+                : ai
           }
         )
         if (!result.ok) {
@@ -437,5 +502,25 @@ export async function runGrosTurn(
     await finishError(
       'The assistant lost access to part of this investigation. Your question and completed work are saved. Send a new message to try again.'
     ).catch(() => undefined)
+  }
+}
+
+/** The workspace snapshot. The workspace tool already bounds its own size;
+ * this is a second guard. A failed or oversized read is left out and the
+ * model can still call the tool. */
+export async function workspaceSnapshot(
+  read: (() => Promise<unknown>) | undefined
+) {
+  if (!read) return undefined
+  try {
+    const data = await read()
+    if (!data || typeof data !== 'object' || 'error' in data) return undefined
+    const value = data as Record<string, unknown>
+    const fitted = Array.isArray(value.campaigns)
+      ? { ...value, campaigns: value.campaigns.slice(0, 15) }
+      : value
+    return JSON.stringify(fitted).length <= 12000 ? fitted : undefined
+  } catch {
+    return undefined
   }
 }

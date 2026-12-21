@@ -25,7 +25,7 @@ const revisionChange = z.discriminatedUnion('target', [
 
 export const draftRevisionSchema = z.strictObject({
   reply: z.string().trim().min(1).max(600),
-  changes: z.array(revisionChange).max(12),
+  changes: z.array(revisionChange).max(80),
   next: z.enum(['products', 'section']).nullable()
 })
 export type DraftRevision = z.infer<typeof draftRevisionSchema>

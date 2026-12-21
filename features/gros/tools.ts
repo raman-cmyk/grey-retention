@@ -75,6 +75,10 @@ function providerFailure(error: unknown) {
     return 'Klaviyo’s request limit was reached. Try this analysis again later.'
   return 'Klaviyo could not complete this request. No result was obtained.'
 }
+const clipText = (value: string, max: number) =>
+  Array.from(value).length > max
+    ? Array.from(value).slice(0, max).join('') + '…'
+    : value
 /** Bounded summaries, never customer PII or a model-selected URL. */
 export function summarizeKlaviyo(body: unknown) {
   const page = body as { data?: unknown; links?: { next?: unknown } }
@@ -266,7 +270,7 @@ export function databaseGrosTools(
             .eq('tenant_id', tenant)
             .is('superseded_by_plan', null)
             .order('created_at', { ascending: false })
-            .limit(25),
+            .limit(12),
           new SupabaseOfferSource(db).offers(tenant),
           db
             .from('workspace_connections')
@@ -277,10 +281,22 @@ export function databaseGrosTools(
         ])
         if (profile.error || campaigns.error || connection.error)
           throw new Error('workspace_unavailable')
+        // Keep the read inside the 10,000-character tool limit: brand text
+        // can hold 5,000 characters per field.
+        const brand = profile.data && {
+          ...profile.data,
+          positioning: clipText(profile.data.positioning, 900),
+          voice: clipText(profile.data.voice, 1200),
+          prohibitions: clipText(profile.data.prohibitions, 800)
+        }
         return {
-          brand: profile.data,
-          campaigns: campaigns.data,
-          offers,
+          brand,
+          campaigns: campaigns.data.map((c) => ({
+            ...c,
+            title: clipText(c.title, 100),
+            goal: clipText(c.goal, 120)
+          })),
+          offers: offers && { ...offers, codes: offers.codes.slice(0, 10) },
           connection: connection.data
         }
       }

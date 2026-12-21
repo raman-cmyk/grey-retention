@@ -537,12 +537,16 @@ export const promptGuides: Record<string, PromptGuide> = {
     'When a workspace owner asks GROS to revise the current editable design in Campaigns.',
     [
       'The revision request and recent messages',
-      'The saved subject, preview and editable email lines with their positions'
+      'The saved subject, preview and editable email lines with their positions',
+      'The brand name, positioning, voice and words to avoid',
+      'Approved discount codes and the max discount at the send time',
+      'The email’s saved direction: objective, angle, audience, lead product, offer code and proof'
     ],
     'A reply, optional copy changes, or a prompt to use product or section controls.',
     'The reference-email budget covers the suggestion. Applying it uses the same owner, revision and campaign-content checks as manual edits.',
     'features/email-replica/copy-prompt.ts',
-    'features/email-replica/campaign-actions.ts'
+    'features/email-replica/campaign-actions.ts',
+    'features/email-replica/design-chat-context.ts'
   ),
   'reference-design-planner': guide(
     'Designer v2 (DES-V2-001), the first step of every Use this design campaign build from a library reference with measured sections (unless REFERENCE_DESIGNER=v1).',
@@ -679,13 +683,15 @@ export const promptGuides: Record<string, PromptGuide> = {
     'For each step of an Ask GROS conversation.',
     [
       'Question and conversation history',
+      'A fresh workspace snapshot: brand profile, approved offers and discount limit, recent GROS campaigns and the Klaviyo connection',
       'Authorized tool observations',
       'Available attachments, active campaign choices and local time'
     ],
     'A reply, structured proposal or authorized tool requests.',
-    'Answer the current question, use verified context, and preserve choices during edits. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
+    'Answer the current question, use verified context, and preserve choices during edits. Hard steps (account analysis, audits, strategy, segments, flows, month or sequence plans, uploaded tables, reading account evidence) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
     'features/gros/agent.ts',
-    'features/gros/worker.ts'
+    'features/gros/worker.ts',
+    'features/gros/model-route.ts'
   ),
   'section-labeller': {
     ...guide(

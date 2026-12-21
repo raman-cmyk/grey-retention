@@ -54,6 +54,7 @@ import {
   referenceCopyPromptVersion
 } from './copy-prompt'
 import { draftRevisionSchema } from './draft-revision'
+import { designChatContext } from './design-chat-context'
 import {
   campaignCopyFields,
   campaignSectionLocations
@@ -586,6 +587,8 @@ export async function suggestReferenceDraftRevision(input: unknown) {
       ...line,
       text: saved.get(line.position) ?? line.text
     }))
+    // The owner's own workspace reads; the service client only meters.
+    const brandContext = await designChatContext(db, context.tenantId, row)
     const result = await runAi(
       {
         tenantId: context.tenantId,
@@ -603,9 +606,11 @@ export async function suggestReferenceDraftRevision(input: unknown) {
             history,
             subject: row.edits?.subject ?? row.draft.subject,
             preview: row.edits?.preview ?? row.draft.preview,
-            lines
+            lines,
+            ...brandContext
           }),
-          maxOutputTokens: 1500,
+          // Room for a whole-email rewrite (up to 80 lines) as JSON.
+          maxOutputTokens: 6000,
           temperature: 0.35,
           responseKind: 'json',
           schema: draftRevisionOutput
