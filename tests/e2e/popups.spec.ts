@@ -162,9 +162,13 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
   await expect(
     page.getByRole('heading', { name: 'Ready to go live', exact: true })
   ).toBeVisible()
-  // Sample Klaviyo data: the one fix is connecting Klaviyo, and Go live waits.
+  // No real Klaviyo here (sample data, or not connected at all, since the
+  // old fixture controls that switched it on are gone): the fix is
+  // connecting Klaviyo, and Go live waits.
   const checklist = page.getByRole('list', { name: 'What GROS set up' })
-  await expect(checklist).toContainText('Connect your Klaviyo account first')
+  await expect(checklist).toContainText(
+    /Connect your Klaviyo account first|Klaviyo is not connected\./
+  )
   await expect(
     checklist.getByRole('link', { name: 'Connect Klaviyo' })
   ).toHaveAttribute('href', '/connections')
