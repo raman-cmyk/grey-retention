@@ -57,6 +57,7 @@ function libraryItem(row: CatalogRow): LibraryItem | null {
     preview: null,
     text: labels.summary,
     sample: false,
+    emailType: labels.emailType || null,
     catalog: {
       brandKey: labels.brand ? `library:${labels.brand.toLowerCase()}` : null,
       search: [

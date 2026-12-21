@@ -8,6 +8,7 @@ import { observerEnabled } from '@/features/competitors/inbox/observer-sheet'
 import { isSampleDomain } from '@/features/competitors/library/inspirations/domain'
 import {
   emailFormat,
+  taggedEmailType,
   type LibraryItem
 } from '@/features/competitors/library/reference-library/model'
 import type { Database } from '@/lib/supabase/database.types'
@@ -66,7 +67,7 @@ export async function bestPicks(
       service
         .from('competitor_emails')
         .select(
-          'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height,format_override'
+          'id,capture_id,external_id,inbox_message_id,subject,text_content,safe_html,received_at,synthetic,screenshot_path,screenshot_width,screenshot_height,format_override,labels_state,email_type'
         )
         .in('id', ids)
         .is('removed_at', null)
@@ -145,6 +146,7 @@ export async function bestPicks(
       preview: null,
       text: email.text_content,
       sample: email.synthetic,
+      emailType: taggedEmailType(email),
       original: originals.get(email.inbox_message_id ?? '') ?? null,
       note: noteOf.get(email.id) ?? '',
       screenshot:
