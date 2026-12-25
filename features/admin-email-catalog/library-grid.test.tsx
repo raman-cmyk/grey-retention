@@ -10,6 +10,7 @@ const card = (patch: Partial<LibraryCard>): LibraryCard => ({
   file: 'night-before.png',
   meta: 'Sample Brand · sale · Halloween sale',
   thumb: '/preview.jpg',
+  htmlPreview: null,
   download: '/download',
   figma: null,
   status: null,
@@ -30,9 +31,88 @@ beforeAll(() => {
     this.open = false
   }
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('LibraryGrid', () => {
+  it('opens HTML uploads without a screenshot in an isolated preview', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({ html: '<p>Full email</p>' })
+    )
+    vi.stubGlobal('fetch', fetch)
+    render(
+      <LibraryGrid
+        cards={[card({ thumb: null, htmlPreview: '/source&view=html' })]}
+      />
+    )
+    expect(fetch).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /The night before/ }))
+    const preview = await screen.findByTitle('Preview of The night before')
+    expect(preview.getAttribute('srcdoc')).toBe('<p>Full email</p>')
+    expect(preview.getAttribute('sandbox')).toBe('')
+    expect(preview.getAttribute('referrerpolicy')).toBe('no-referrer')
+  })
+
+  it('previews the whole HTML instead of a single embedded-image thumbnail', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ html: '<p>Full email</p>' }))
+    )
+    render(<LibraryGrid cards={[card({ htmlPreview: '/source&view=html' })]} />)
+    fireEvent.click(screen.getByRole('button', { name: /The night before/ }))
+    expect(await screen.findByTitle('Preview of The night before'))
+    expect(screen.queryByAltText('Preview of The night before')).toBeNull()
+  })
+
+  it('offers the original download when the preview cannot load', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 404 }))
+    )
+    render(
+      <LibraryGrid cards={[card({ thumb: null, htmlPreview: '/missing' })]} />
+    )
+    fireEvent.click(screen.getByRole('button', { name: /The night before/ }))
+    expect(
+      await screen.findByText(
+        'Preview unavailable. Download the original to view it.'
+      )
+    )
+    expect(screen.getByRole('link', { name: 'Download' }))
+  })
+
+  it('does not show an older email when its delayed request finishes after Next', async () => {
+    let finishFirst!: (response: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              finishFirst = resolve
+            })
+        )
+        .mockImplementationOnce(async () =>
+          Response.json({ html: '<p>Second email</p>' })
+        )
+    )
+    render(
+      <LibraryGrid
+        cards={[
+          card({ htmlPreview: '/first' }),
+          card({ id: 'second', title: 'Second email', htmlPreview: '/second' })
+        ]}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: /The night before/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next email' }))
+    const preview = await screen.findByTitle('Preview of Second email')
+    finishFirst(Response.json({ html: '<p>First email</p>' }))
+    expect(preview.getAttribute('srcdoc')).toBe('<p>Second email</p>')
+  })
   it('shows each email as a short card and opens its details', () => {
     render(<LibraryGrid cards={[card({})]} />)
     expect(screen.getByText('Sample Brand · sale · Halloween sale'))

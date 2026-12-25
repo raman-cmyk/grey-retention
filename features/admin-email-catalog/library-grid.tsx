@@ -13,6 +13,7 @@ export type LibraryCard = {
   file: string
   meta: string
   thumb: string | null
+  htmlPreview: string | null
   download: string | null
   figma: string | null
   /** Queued, processing or a problem: shown instead of the labels. */
@@ -45,6 +46,48 @@ function Thumb({ card, eager }: { card: LibraryCard; eager: boolean }) {
         </span>
       )}
     </span>
+  )
+}
+
+function HtmlPreview({ url, title }: { url: string; title: string }) {
+  const [html, setHtml] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch(url, { signal: controller.signal, cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('preview_unavailable')
+        const body: unknown = await response.json()
+        if (
+          !body ||
+          typeof body !== 'object' ||
+          !('html' in body) ||
+          typeof body.html !== 'string'
+        )
+          throw new Error('preview_unavailable')
+        if (!controller.signal.aborted) setHtml(body.html)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true)
+      })
+    return () => controller.abort()
+  }, [url])
+  if (!html)
+    return (
+      <p role="status" className="type-body text-[var(--stone)]">
+        {failed
+          ? 'Preview unavailable. Download the original to view it.'
+          : 'Loading preview…'}
+      </p>
+    )
+  return (
+    <iframe
+      title={`Preview of ${title}`}
+      srcDoc={html}
+      sandbox=""
+      referrerPolicy="no-referrer"
+      className="mx-auto block h-full min-h-[65dvh] w-full max-w-[600px] border-0 bg-white"
+    />
   )
 }
 
@@ -147,7 +190,13 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
             </header>
             <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden">
               <div className="bg-[var(--mist)] p-5 lg:overflow-y-auto">
-                {chosen.thumb ? (
+                {chosen.htmlPreview ? (
+                  <HtmlPreview
+                    key={chosen.id}
+                    title={chosen.title}
+                    url={chosen.htmlPreview}
+                  />
+                ) : chosen.thumb ? (
                   // eslint-disable-next-line @next/next/no-img-element -- private stored preview, no image optimization required
                   <img
                     key={chosen.id}

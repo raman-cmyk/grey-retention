@@ -8,6 +8,7 @@ import { LibraryGrid, type LibraryCard } from './library-grid'
 import { FilterForm } from './filter-form'
 import {
   catalogAdminEndpoint,
+  catalogFileKind,
   catalogPage,
   figmaLink,
   figmaTargetSchema
@@ -90,6 +91,14 @@ function card(
     id: row.id,
     file: row.title,
     thumb: row.preview_path ? `${source}&preview=1` : null,
+    htmlPreview:
+      row.source_path &&
+      row.kind === 'upload' &&
+      ['html', 'eml', 'text'].includes(
+        catalogFileKind(String(row.source_data.name ?? row.title)) ?? ''
+      )
+        ? `${source}&view=html`
+        : null,
     download: row.source_path ? source : null,
     figma: row.kind === 'figma_frame' ? frameLink(row) : null,
     canRetry: retry

@@ -116,7 +116,7 @@ export async function readCatalogNiche(db: CatalogDb, industry: Industry) {
   }
 }
 
-async function parseCatalogUpload(db: CatalogDb, row: CatalogRow) {
+export async function parseCatalogUpload(db: CatalogDb, row: CatalogRow) {
   const kind = uploadKind(row)
   if (!kind || kind === 'image' || kind === 'pdf' || !row.source_path)
     return null
