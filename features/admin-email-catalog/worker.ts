@@ -154,6 +154,14 @@ async function processCatalogJob(
   try {
     const row = await readCatalogItem(db, lease.subject_key)
     if (!row) throw new SourceUnreadable('catalog_source_missing')
+    if (row.deleted_at) {
+      const result = await db.rpc('finish_platform_job', {
+        ...claim,
+        outcome: { skipped: 'deleted', review: 'deleted' }
+      })
+      if (result.error) throw result.error
+      return false
+    }
     stage = row.kind
     if (row.kind === 'figma_file') {
       await finishCatalog(db, {

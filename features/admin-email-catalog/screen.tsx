@@ -311,11 +311,11 @@ export function CatalogScreen({
             ? 'No emails match these filters'
             : 'No emails yet. Add files or a Figma link to start'}
         </p>
-      ) : (
-        <LibraryGrid
-          cards={data.entries.map((entry) => card(entry, canUpload))}
-        />
-      )}
+      ) : null}
+      <LibraryGrid
+        canDelete={canUpload}
+        cards={data.entries.map((entry) => card(entry, canUpload))}
+      />
       {pages > 1 && (
         <nav
           aria-label="Email library pages"

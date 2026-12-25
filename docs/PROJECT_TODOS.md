@@ -500,3 +500,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 26 Dec 2026 (ADM-EMAIL-CATALOG-005, review). Restore the missing preview for existing uploaded HTML emails. Implemented and covered by focused regression tests. Owner approved merging and deployment once checks pass, followed by live verification.
 
 - 26 Dec 2026 (ADM-EMAIL-CATALOG-006, review). Show email designs on library cards without opening every email. Implemented responsive, isolated HTML thumbnails with viewport-based loading and existing fallback images. Release and live card verification follow the approved preview release workflow.
+
+- 26 Dec 2026 (ADM-EMAIL-CATALOG-007, review). Add a small delete button to every library email and the full viewer, with confirmation and Undo. Implemented recoverable server-authorized deletion; release checks and live verification follow.

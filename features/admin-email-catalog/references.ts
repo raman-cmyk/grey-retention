@@ -161,6 +161,7 @@ export async function readCatalogReferenceEntry(
   const row = await readCatalogItem(db, id)
   if (
     !row ||
+    row.deleted_at ||
     !row.labels ||
     row.labels.isCopyBrief ||
     (row.kind !== 'upload' && row.kind !== 'figma_frame')

@@ -30,7 +30,8 @@ const entryRow = z.object({
   preview_path: z.string().nullable(),
   source_data: z.record(z.string(), z.json()),
   created_by: z.uuid(),
-  created_at: z.string()
+  created_at: z.string(),
+  deleted_at: z.string().nullable().optional()
 })
 export type CatalogRow = z.infer<typeof entryRow>
 export type CatalogDb = SupabaseClient<Database>
@@ -48,7 +49,7 @@ type CatalogDatabase = Database & {
 }
 
 const select =
-  'id,source_key,title,kind,labels,source_path,preview_path,source_data,created_by,created_at'
+  'id,source_key,title,kind,labels,source_path,preview_path,source_data,created_by,created_at,deleted_at'
 const table = (db: CatalogDb) =>
   (db as unknown as SupabaseClient<CatalogDatabase>).from('admin_email_catalog')
 const rpc = (db: CatalogDb) =>
@@ -58,7 +59,8 @@ const rpc = (db: CatalogDb) =>
       | 'finish_admin_email_catalog'
       | 'defer_admin_email_catalog'
       | 'search_admin_email_catalog'
-      | 'align_admin_email_catalog_niche',
+      | 'align_admin_email_catalog_niche'
+      | 'trash_admin_email_catalog',
     args: Record<string, Json | undefined>
   ) => PromiseLike<{ data: Json | null; error: unknown }>
 
@@ -118,6 +120,24 @@ export async function readCatalogItem(db: CatalogDb, id: string) {
   return entryRow.nullable().parse(result.data)
 }
 
+export async function trashCatalogItem(
+  db: CatalogDb,
+  id: string,
+  actor: string,
+  restoreAt?: string
+) {
+  const result = await rpc(db)('trash_admin_email_catalog', {
+    entry: id,
+    actor,
+    restore_at: restoreAt ?? null
+  })
+  if (result.error) throw new Error('catalog_delete_unavailable')
+  return z
+    .object({ id: z.uuid(), deletedAt: z.string().nullable() })
+    .nullable()
+    .parse(result.data)
+}
+
 /** ADM-EMAIL-CATALOG-003: copy briefs and blank canvases never show. */
 export const shownLabels =
   'labels.is.null,labels->>isCopyBrief.is.null,labels->>isCopyBrief.neq.true'
@@ -146,6 +166,7 @@ export async function readCatalogIndustry(db: CatalogDb, industry: Industry) {
     table(db)
       .select(select)
       .in('kind', ['upload', 'figma_frame'])
+      .is('deleted_at', null)
       .eq('labels->>industry', industry)
       .or(shownLabels)
       .order('created_at', { ascending: false })
@@ -167,6 +188,7 @@ export async function readCatalog(db: CatalogDb, filters: CatalogFilters) {
   let query = table(db)
     .select(select, { count: 'exact' })
     .in('kind', ['upload', 'figma_frame'])
+    .is('deleted_at', null)
     .or(shownLabels)
   // ADM-EMAIL-CATALOG-002: a search finds emails sharing any of its words,
   // then ranks them by how well the profile matches (niche, purpose, stage,

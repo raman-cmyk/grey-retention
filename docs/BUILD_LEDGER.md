@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ADM-EMAIL-CATALOG-007 · Codex · Review. Add small per-email delete controls, confirmation and versioned Undo. Remove deleted emails from browsing, search, references and new label jobs.
+
 - ADM-EMAIL-CATALOG-006 · Codex · Review. Show isolated, responsive HTML previews directly on library cards, loading only near the viewport. Owned paths: admin-email-catalog library grid and tests.
 
 - ADM-EMAIL-CATALOG-005 · Codex · Review. Restore previews for HTML, EML and text uploads from archived source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-005.md).
@@ -961,6 +963,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+- ADM-EMAIL-CATALOG-007: nullable `admin_email_catalog.deleted_at` and `deleted_by` retain original files for recovery. The service-only `trash_admin_email_catalog(entry,actor,restore_at)` command soft-deletes individual uploads/frames or restores only the exact deletion timestamp. The existing super-admin, same-origin POST endpoint accepts validated delete/restore actions. Browsing and ranked search exclude deleted rows before limiting; source/reference reads deny them, and queued workers finish without another model call. Migration `20261226050500` follows the current main sequence and must be rechecked at merge. No broader table grant or RLS change.
 
 - ADM-EMAIL-CATALOG-005: `LibraryCard.htmlPreview` uses the existing admin source endpoint with `view=html`, returning sanitized HTML as JSON for an empty-sandbox `srcDoc` frame. Reuse MIME parsing and the original-email sanitizer. No schema, model, storage, permission or global header change.
 
@@ -7177,4 +7181,11 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 
 - Owner follow-up: show previews directly on cards so browsing does not require opening each email. HTML/EML/text cards now display the same sanitized source as an isolated, noninteractive thumbnail. Render at the email’s 600px desktop width and scale to each card with ResizeObserver; preserve the full modal when clicked.
 - Load the source only when its card is within 200px of the viewport, then retain it while mounted. Existing image/icon fallback remains if the source is unavailable. No hover animation, server rendering job, AI call, dependency, schema, permission or shared contract change.
-- Verification: 49 focused catalog/sanitizer tests pass, including lazy admission, scaling after resize, sandbox/referrer rules, fallback and full-view click. TypeScript and changed-file lint pass; hosted CI and browser suites gate release. Continue the approved preview release workflow, then verify the cards live.
+- Verification: 49 focused catalog/sanitizer tests pass, including lazy admission, scaling after resize, sandbox/referrer rules, fallback and full-view click. TypeScript and changed-file lint are checked before publication; hosted CI and browser suites gate release. Continue the approved preview release workflow, then verify the cards live.
+
+### 2026-12-26 — ADM-EMAIL-CATALOG-007 — Delete email controls and Undo
+
+- Owner requested a small delete control for any library email. Cards and the full viewer expose it only to super admins. A centered confirmation precedes the server write, successful deletion removes the card and refreshes counts, and Undo restores the exact deleted version. Failed writes preserve the card and show the server error.
+- Source files and labels are retained. Deleted rows stay out of the Admin library, ranked results, niche recommendations and source downloads. Queued labelling work skips deleted entries without model calls. Existing campaign snapshots and storage objects are untouched.
+- Contracts and migration are recorded under Global decisions. Validation: 69 focused catalog/sanitizer tests pass; the migration was executed against isolated Postgres-compatible PGlite and passed deletion, idempotency, versioned Undo, search exclusion, retained source and service-only access checks. Added 16 pgTAP assertions. Hosted CI, Database and Browser checks gate the combined card-preview/delete release. TypeScript and changed-file lint pass.
+- Release scope is the same authorized preview follow-up. Live verification will inspect card artwork, delete confirmation/cancellation and the full viewer without deleting existing user emails.

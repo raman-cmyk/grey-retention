@@ -1,9 +1,10 @@
 'use client'
 
-import { ChevronLeft, ChevronRight, Mail, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Mail, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { buttonClasses } from '@/components/gros/button'
 import { CatalogRetry } from './intake-form'
+import { useCatalogDeletion } from './delete-email'
 
 /** One email in the admin library, ready to draw (built on the server). */
 export type LibraryCard = {
@@ -164,11 +165,19 @@ function HtmlPreview({ url, title }: { url: string; title: string }) {
   )
 }
 
-export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
+export function LibraryGrid({
+  cards,
+  canDelete = false
+}: {
+  cards: LibraryCard[]
+  canDelete?: boolean
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const [selected, setSelected] = useState<number | null>(null)
-  const chosen = selected === null ? null : cards[selected]
+  const deletion = useCatalogDeletion(() => setSelected(null))
+  const visibleCards = cards.filter((card) => !deletion.hidden.has(card.id))
+  const chosen = selected === null ? null : visibleCards[selected]
 
   useEffect(() => {
     const element = dialog.current
@@ -181,14 +190,18 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
     setSelected((current) =>
       current === null
         ? current
-        : Math.min(cards.length - 1, Math.max(0, current + step))
+        : Math.min(visibleCards.length - 1, Math.max(0, current + step))
     )
 
   return (
     <>
-      <ul className="grid grid-cols-2 gap-x-5 gap-y-8 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-        {cards.map((card, index) => (
-          <li key={card.id} className="min-w-0">
+      {deletion.notice}
+      <ul
+        hidden={!visibleCards.length}
+        className="grid grid-cols-2 gap-x-5 gap-y-8 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
+      >
+        {visibleCards.map((card, index) => (
+          <li key={card.id} className="relative min-w-0">
             <button
               type="button"
               onClick={() => setSelected(index)}
@@ -204,6 +217,17 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
                 {card.status ?? card.meta}
               </span>
             </button>
+            {canDelete ? (
+              <button
+                type="button"
+                aria-label={`Delete ${card.title}`}
+                disabled={deletion.busy}
+                onClick={() => deletion.request(card)}
+                className="absolute top-2 right-2 z-10 inline-flex size-9 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--white)] text-[var(--stone)] hover:text-red-700 disabled:opacity-40"
+              >
+                <Trash2 size={16} aria-hidden />
+              </button>
+            ) : null}
             {card.canRetry ? (
               <span className="type-caption mt-2 flex flex-wrap gap-2">
                 <CatalogRetry id={card.id} />
@@ -246,7 +270,7 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
                   type="button"
                   className={iconButton}
                   aria-label="Next email"
-                  disabled={selected === cards.length - 1}
+                  disabled={selected === visibleCards.length - 1}
                   onClick={() => move(1)}
                 >
                   <ChevronRight size={20} aria-hidden />
@@ -328,6 +352,16 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
                   </dl>
                 ) : null}
                 <div className="mt-auto flex flex-wrap items-center gap-2">
+                  {canDelete ? (
+                    <button
+                      type="button"
+                      onClick={() => deletion.request(chosen)}
+                      disabled={deletion.busy}
+                      className={buttonClasses('quiet')}
+                    >
+                      <Trash2 size={16} aria-hidden /> Delete
+                    </button>
+                  ) : null}
                   {chosen.download ? (
                     <a
                       href={chosen.download}
@@ -356,6 +390,7 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
           </>
         ) : null}
       </dialog>
+      {deletion.confirmation}
     </>
   )
 }

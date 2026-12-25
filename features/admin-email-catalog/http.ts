@@ -15,7 +15,12 @@ import {
   figmaLink,
   parseFigmaTarget
 } from './contracts'
-import { enqueueCatalog, readCatalogItem, type CatalogDb } from './data'
+import {
+  enqueueCatalog,
+  readCatalogItem,
+  trashCatalogItem,
+  type CatalogDb
+} from './data'
 import { figmaConfigured } from './figma'
 import { runCatalogQueue } from './worker'
 
@@ -104,11 +109,43 @@ export async function submitCatalog(request: Request) {
       wake?: boolean
       retry?: string
       figmaUrl?: string
+      action?: string
+      id?: string
+      deletedAt?: string
     } | null
+    if (body?.action === 'delete' || body?.action === 'restore') {
+      const parsed = z
+        .object({
+          action: z.enum(['delete', 'restore']),
+          id: z.uuid(),
+          deletedAt: z.iso.datetime({ offset: true }).optional()
+        })
+        .safeParse(body)
+      if (
+        !parsed.success ||
+        (parsed.data.action === 'restore' && !parsed.data.deletedAt)
+      )
+        return response({ error: 'The delete request is invalid.' }, 400)
+      const result = await trashCatalogItem(
+        db,
+        parsed.data.id,
+        auth.userId,
+        parsed.data.action === 'restore' ? parsed.data.deletedAt : undefined
+      )
+      if (!result)
+        return response(
+          {
+            error:
+              'This email changed or is no longer available. Reload and try again.'
+          },
+          409
+        )
+      return response(result)
+    }
     if (body?.retry) {
       const id = z.uuid().safeParse(body.retry)
       const row = id.success ? await readCatalogItem(db, id.data) : null
-      if (!row)
+      if (!row || row.deleted_at)
         return response({ error: 'Email library entry is missing.' }, 404)
       const queued = await enqueueCatalog(db, auth.userId, [
         {
@@ -151,6 +188,9 @@ export async function submitCatalog(request: Request) {
     wake(db)
     return response({ queued })
   } catch {
-    return response({ error: 'Could not queue the email. Try again.' }, 503)
+    return response(
+      { error: 'The email library request failed. Try again.' },
+      503
+    )
   }
 }

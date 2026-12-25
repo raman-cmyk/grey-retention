@@ -1,4 +1,12 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+  waitFor
+} from '@testing-library/react'
 import {
   afterEach,
   beforeAll,
@@ -70,6 +78,105 @@ afterEach(() => {
 })
 
 describe('LibraryGrid', () => {
+  it('confirms deletion, removes the card, and restores it through Undo', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ deletedAt: '2026-12-26T05:00:00.000Z' })
+      )
+      .mockResolvedValueOnce(Response.json({ deletedAt: null }))
+    vi.stubGlobal('fetch', fetch)
+    render(<LibraryGrid canDelete cards={[card({})]} />)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete The night before' })
+    )
+    expect(screen.getByRole('alertdialog', { name: 'Delete email?' }))
+    expect(fetch).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete email' }))
+    const undo = await screen.findByRole('button', { name: 'Undo' })
+    expect(
+      screen.queryByRole('button', { name: /The night before/ })
+    ).toBeNull()
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+      action: 'delete',
+      id: card({}).id
+    })
+    fireEvent.click(undo)
+    expect(
+      await screen.findByRole('button', { name: 'Delete The night before' })
+    )
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toMatchObject({
+      action: 'restore',
+      deletedAt: '2026-12-26T05:00:00.000Z'
+    })
+  })
+
+  it('cancels deletion without changing the library', () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    render(<LibraryGrid canDelete cards={[card({})]} />)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete The night before' })
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(fetch).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Delete The night before' }))
+  })
+
+  it('keeps Undo available when a refresh returns an empty last page', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ deletedAt: '2026-12-26T05:00:00.000Z' })
+      )
+      .mockResolvedValueOnce(Response.json({ deletedAt: null }))
+    vi.stubGlobal('fetch', fetch)
+    const view = render(<LibraryGrid canDelete cards={[card({})]} />)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete The night before' })
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete email' }))
+    await screen.findByRole('button', { name: 'Undo' })
+    view.rerender(<LibraryGrid canDelete cards={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    )
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(fetch.mock.calls[1]![1].body).action).toBe('restore')
+  })
+
+  it('keeps the email when deletion fails and shows the server error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ error: 'Could not delete email.' }, { status: 503 })
+      )
+    )
+    render(<LibraryGrid canDelete cards={[card({})]} />)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete The night before' })
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete email' }))
+    expect(await screen.findByText('Could not delete email.'))
+    expect(document.querySelector('li'))
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+  })
+
+  it('shows deletion inside the full viewer only when authorized', () => {
+    const view = render(<LibraryGrid cards={[card({})]} />)
+    expect(
+      screen.queryByRole('button', { name: 'Delete The night before' })
+    ).toBeNull()
+    view.rerender(<LibraryGrid canDelete cards={[card({})]} />)
+    fireEvent.click(screen.getByRole('button', { name: /^The night before/ }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Delete'
+      })
+    )
+    expect(screen.getByRole('alertdialog', { name: 'Delete email?' }))
+  })
   it('shows the email design on its card before opening the full viewer', async () => {
     vi.stubGlobal(
       'fetch',

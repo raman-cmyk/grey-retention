@@ -56,6 +56,16 @@ const services = () => {
 beforeEach(() => vi.resetAllMocks())
 
 describe('Admin Email Library references', () => {
+  it('refuses a deleted reference before reading workspace data or storage', async () => {
+    mock.byId.mockResolvedValue({
+      ...image,
+      deleted_at: '2026-12-26T05:00:00Z'
+    })
+    const { db, bucket } = services()
+    expect(await readCatalogReference(db, 'tenant', id)).toBeNull()
+    expect(mock.workspace).not.toHaveBeenCalled()
+    expect(bucket.download).not.toHaveBeenCalled()
+  })
   it('projects the existing catalogue and signs only the visible preview', async () => {
     const { db, bucket } = services()
     mock.byIndustry.mockResolvedValue([

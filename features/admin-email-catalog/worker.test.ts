@@ -70,6 +70,23 @@ beforeEach(() => {
   })
 })
 
+it('finishes a deleted entry without downloading or labelling it', async () => {
+  f.read.mockResolvedValue({
+    id: subject,
+    kind: 'upload',
+    deleted_at: '2026-12-26T05:00:00Z'
+  })
+  const db = dbWithUpload()
+  await runCatalogQueue(db)
+  expect(f.ask).not.toHaveBeenCalled()
+  expect(f.finish).not.toHaveBeenCalled()
+  expect(db.rpc).toHaveBeenCalledWith('finish_platform_job', {
+    job,
+    lease,
+    outcome: { skipped: 'deleted', review: 'deleted' }
+  })
+})
+
 it('labels a real uploaded email with the catalog prompt and saves ranked, unique keywords', async () => {
   f.ask.mockResolvedValue({
     ok: true,
