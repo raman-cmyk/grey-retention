@@ -15,6 +15,7 @@ import { readInboxMessage } from './mime'
 import { manualBrandForSender } from './manual-subscriptions'
 import {
   selectionVersion,
+  type ObserverCatalog,
   type ObserverEmail,
   type ObserverSelection
 } from './observer-sheet'
@@ -107,9 +108,20 @@ export function observerGmailTransport(
           await b.client.logout().catch(() => {})
         }
       }
+      // One short-lived approval snapshot per collection batch avoids two
+      // full Sheet reads per original. Display/use still recheck fresh.
+      let manualApproval: Promise<ObserverCatalog> | undefined
+      let manualApprovalAt = 0
       const approved = async (entry: ObserverEmail) => {
         if (entry.id.startsWith('manual-') && manual && selection.readCatalog) {
-          const current = await selection.readCatalog()
+          if (!manualApproval || Date.now() - manualApprovalAt >= 5000) {
+            manualApprovalAt = Date.now()
+            manualApproval = selection.readCatalog().catch((error) => {
+              manualApproval = undefined
+              throw error
+            })
+          }
+          const current = await manualApproval
           if (
             entry.alias === manualUser &&
             manualBrandForSender(current.manual ?? [], entry.sender)?.domain ===
