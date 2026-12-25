@@ -760,7 +760,8 @@ describe('while photos are still being checked', () => {
         {
           url: 'https://cdn.example.com/a.jpg',
           kind: 'lifestyle',
-          source: 'site'
+          source: 'site',
+          shape: 'photo'
         }
       ]),
       photosChecking: 1

@@ -861,6 +861,41 @@ export async function goLivePopup(input: {
   }
 }
 
+const shapesInput = z
+  .array(
+    z.object({
+      url: z
+        .string()
+        .max(2000)
+        .regex(/^https:\/\//),
+      shape: z.enum(['photo', 'icon']),
+      reason: z.string().regex(/^[a-z_]{0,40}$/),
+      width: z.number().int().min(1).max(20000).optional(),
+      height: z.number().int().min(1).max(20000).optional()
+    })
+  )
+  .min(1)
+  .max(12)
+
+/**
+ * POP-IMG-102: the Ready screen's browser measured these pictures (a real
+ * photo or an icon) where the server could not tell. Owner or admin; the
+ * answers only decide which pictures GROS may use for this store.
+ */
+export async function reportPhotoShapes(input: unknown): Promise<ActionAnswer> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  const valid = shapesInput.safeParse(input)
+  if (!valid.success) return { error: 'Reload the page and try again.' }
+  const { context, db } = session
+  const { error } = await untyped(db).rpc('report_photo_shapes', {
+    t: context.tenantId,
+    shapes: valid.data
+  })
+  if (error) return { error: explain(error, 'Not saved.') }
+  return { message: 'Saved.' }
+}
+
 const photoInput = z.object({
   id: z.uuid(),
   expected: z.number().int().min(1),

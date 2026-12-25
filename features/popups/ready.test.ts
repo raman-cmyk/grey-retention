@@ -369,7 +369,7 @@ describe('the popup’s photo on the Ready screen (POP-IMG-101)', () => {
         content: unchecked(),
         photos: [
           { url: a, kind: 'product', source: 'catalog', check: words },
-          { url: b, kind: 'product', source: 'catalog' }
+          { url: b, kind: 'product', source: 'catalog', shape: 'photo' }
         ]
       })
     )
@@ -384,7 +384,7 @@ describe('the popup’s photo on the Ready screen (POP-IMG-101)', () => {
     }
     const filled = input({
       content: bare,
-      photos: [{ url: a, kind: 'product', source: 'catalog' }]
+      photos: [{ url: a, kind: 'product', source: 'catalog', shape: 'photo' }]
     })
     const fill = autoFill(filled)
     expect(fill.content.values.image).toBe(a)
@@ -392,5 +392,55 @@ describe('the popup’s photo on the Ready screen (POP-IMG-101)', () => {
     const photo = readyChecklist(filled, fill).find((i) => i.id === 'photo')
     expect(photo).toMatchObject({ state: 'note' })
     expect(photo!.value).toMatch(/shown whole until GROS has checked it/)
+  })
+})
+
+describe('the Photo line without a vision model (POP-IMG-102)', () => {
+  it('says plainly that photos are checked by AI once it is connected', () => {
+    const a = 'https://cdn.example.com/a.jpg'
+    const bare = {
+      ...brandContent(),
+      values: { ...brandContent().values, image: '' }
+    }
+    const filled = input({
+      content: bare,
+      photos: [{ url: a, kind: 'product', source: 'catalog', shape: 'photo' }],
+      visionReady: false
+    })
+    const photo = readyChecklist(filled, autoFill(filled)).find(
+      (i) => i.id === 'photo'
+    )
+    expect(photo!.value).toBe(
+      'Your product photo, shown whole. Photos are checked by AI once it’s connected.'
+    )
+    // Local and test runs (the fake AI): only the practice check runs.
+    const practice = input({
+      content: bare,
+      photos: [{ url: a, kind: 'product', source: 'catalog', shape: 'photo' }],
+      visionReady: false,
+      visionPractice: true
+    })
+    expect(
+      readyChecklist(practice, autoFill(practice)).find(
+        (i) => i.id === 'photo'
+      )!.value
+    ).toBe(
+      'Your product photo, shown whole. Only a practice check runs here: no AI is connected.'
+    )
+    // An icon or an add-on is never filled in: no photo instead.
+    const iconOnly = input({
+      content: bare,
+      photos: [
+        { url: a, kind: 'product', source: 'catalog', shape: 'icon' },
+        {
+          url: 'https://cdn.example.com/b.jpg',
+          kind: 'product',
+          source: 'catalog',
+          shape: 'photo',
+          addOn: true
+        }
+      ]
+    })
+    expect(autoFill(iconOnly).content.values.image).toBe('')
   })
 })

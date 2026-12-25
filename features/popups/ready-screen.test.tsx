@@ -16,7 +16,8 @@ const mocks = vi.hoisted(() => ({
   install: vi.fn(),
   turnOn: vi.fn(),
   make: vi.fn(),
-  photo: vi.fn()
+  photo: vi.fn(),
+  shapes: vi.fn()
 }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() })
@@ -27,7 +28,8 @@ vi.mock('./actions', () => ({
   checkInstall: mocks.install,
   turnOnWelcomeEmail: mocks.turnOn,
   makeWelcomeEmail: mocks.make,
-  choosePopupPhoto: mocks.photo
+  choosePopupPhoto: mocks.photo,
+  reportPhotoShapes: mocks.shapes
 }))
 import { FitCheck, ReadyScreen, optimizingWords } from './ready-screen'
 import type { ReadyView } from './ready-model'
@@ -73,7 +75,13 @@ const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
   },
   canEdit: true,
   isOwner: true,
-  photo: { current: null, checked: false, alternatives: [] },
+  photo: {
+    current: null,
+    checked: false,
+    alternatives: [],
+    visionReady: true,
+    probe: []
+  },
   ...extra
 })
 
@@ -526,7 +534,9 @@ describe('Change photo (POP-IMG-101)', () => {
           photo: {
             current: a,
             checked: false,
-            alternatives: [{ url: b, checked: true }]
+            alternatives: [{ url: b, checked: true }],
+            visionReady: true,
+            probe: []
           }
         })}
       />
@@ -558,5 +568,69 @@ describe('Change photo (POP-IMG-101)', () => {
     unmount()
     render(<ReadyScreen view={view({ canEdit: false })} />)
     expect(screen.queryByRole('heading', { name: 'Change photo' })).toBeNull()
+  })
+})
+
+describe('photos without AI (POP-IMG-102)', () => {
+  it('says plainly when no vision model checks photos', () => {
+    render(
+      <ReadyScreen
+        view={view({
+          photo: {
+            current: 'https://cdn.example.com/a.jpg',
+            checked: false,
+            alternatives: [],
+            visionReady: false,
+            probe: []
+          }
+        })}
+      />
+    )
+    expect(
+      screen.getByText(/Photos are checked by AI once it’s connected/)
+    ).toBeVisible()
+  })
+
+  it('says when only the practice check runs (no AI connected)', () => {
+    render(
+      <ReadyScreen
+        view={view({
+          photo: {
+            current: 'https://cdn.example.com/a.jpg',
+            checked: false,
+            alternatives: [],
+            visionReady: false,
+            visionPractice: true,
+            probe: []
+          }
+        })}
+      />
+    )
+    expect(
+      screen.getByText(/Only a practice check runs here: no AI is connected/)
+    ).toBeVisible()
+  })
+
+  it('measures unknown pictures in the browser and reports icons (an SVG at once)', async () => {
+    mocks.shapes.mockResolvedValue({ message: 'Saved.' })
+    render(
+      <ReadyScreen
+        view={view({
+          photo: {
+            current: null,
+            checked: false,
+            alternatives: [],
+            visionReady: true,
+            probe: ['https://cdn.example.com/box.svg']
+          }
+        })}
+      />
+    )
+    await vi.waitFor(() =>
+      expect(mocks.shapes).toHaveBeenCalledWith([
+        { url: 'https://cdn.example.com/box.svg', shape: 'icon', reason: 'svg' }
+      ])
+    )
+    await vi.waitFor(() => expect(mocks.refresh).toHaveBeenCalled())
   })
 })

@@ -6,7 +6,8 @@ vi.mock('./catalog/read', async (original) => ({
   ...(await original<typeof import('./catalog/read')>()),
   listCatalog: reads.catalog
 }))
-const { photoLibrary, readPhotoLibrary } = await import('./photo-library')
+const { photoLibrary, readPhotoLibrary, storeShares } =
+  await import('./photo-library')
 
 const cdn = 'https://cdn.shopify.com/s/files/1'
 const tenantId = '00000000-0000-4000-8000-000000000101'
@@ -228,5 +229,53 @@ describe('readPhotoLibrary (ONB-059b)', () => {
       ).rejects.toMatchObject({
         code: 'PGRST000'
       })
+  })
+})
+
+describe('storeShares (POP-IMG-102)', () => {
+  it('gives each product its price against the store’s median and its units against everything else’s', () => {
+    const shares = storeShares([
+      { id: 'protect', amount: 2.98, unitsSold90d: 600 },
+      { id: 'a', amount: 30, unitsSold90d: 400 },
+      { id: 'b', amount: 40, unitsSold90d: 300 },
+      { id: 'c', amount: 50, unitsSold90d: 200 },
+      { id: 'd', amount: 60, unitsSold90d: 100 },
+      { id: 'e', amount: 0, unitsSold90d: 0 }
+    ])
+    // Median of the five priced products: 40.
+    expect(shares.get('protect')!.priceVsMedian).toBeCloseTo(0.0745, 3)
+    expect(shares.get('protect')!.unitsVsOthers).toBeCloseTo(0.6, 3)
+    expect(shares.get('b')!.priceVsMedian).toBe(1)
+    expect(shares.get('b')!.unitsVsOthers).toBeCloseTo(300 / 1300, 5)
+    expect(shares.get('e')!.priceVsMedian).toBeNull()
+  })
+
+  it('cannot tell a usual price from fewer than five priced products', () => {
+    const shares = storeShares([
+      { id: 'a', amount: 3, unitsSold90d: 10 },
+      { id: 'b', amount: 40, unitsSold90d: 0 }
+    ])
+    expect(shares.get('a')).toEqual({
+      priceVsMedian: null,
+      unitsVsOthers: null
+    })
+  })
+
+  it('passes them on with each catalog photo', () => {
+    const library = photoLibrary(
+      ['a', 'b', 'c', 'd', 'e'].map((id, i) => ({
+        id,
+        title: id,
+        image: `${cdn}/${id}.jpg`,
+        hiddenReason: null,
+        amount: (i + 1) * 10,
+        unitsSold90d: 10
+      })),
+      []
+    )
+    expect(library[0]).toMatchObject({
+      priceVsMedian: 1 / 3,
+      unitsVsOthers: 0.25
+    })
   })
 })

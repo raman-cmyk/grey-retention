@@ -15,7 +15,8 @@ import {
   imageSlotOf,
   knownBadPhoto,
   refreshPhoto,
-  uncheckedImage
+  uncheckedImage,
+  unusablePhoto
 } from './photo-pick'
 import type { WelcomeCheck } from './welcome-server'
 
@@ -327,10 +328,15 @@ async function photoCheck(
     return false
   }
   const own = photos.find((p) => p.url === image)
-  if (!own || !knownBadPhoto(own)) return false
   const ours =
     uncheckedImage(content) && content.sources.image === 'photo_library'
+  // POP-IMG-102: GROS's own fallback goes when it has words, is an add-on
+  // (shipping protection, a gift card …), is an icon, or left the library.
+  // The owner's own pick is only ever reported, and only for words.
+  if (ours ? !!own && !unusablePhoto(own) : !own || !knownBadPhoto(own))
+    return false
   if (!ours || !rebuildable) {
+    if (!own || !knownBadPhoto(own)) return false
     // Never GROS's to change: the owner is told (once while it is open).
     const raised = await untyped(db).rpc('raise_popup_alert', {
       t: popup.tenant_id,

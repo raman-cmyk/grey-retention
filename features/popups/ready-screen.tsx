@@ -17,6 +17,7 @@ import {
   checkInstall,
   choosePopupPhoto,
   goLivePopup,
+  reportPhotoShapes,
   makeWelcomeEmail,
   setBrandPopupStatus,
   turnOnWelcomeEmail,
@@ -27,6 +28,15 @@ import { canGoLive, type ReadyItem } from './ready'
 import type { ReadyStep, ReadyView } from './ready-model'
 import { frameSandbox } from './render'
 import styles from './ready.module.css'
+import {
+  isSvg,
+  naturalSize,
+  shapeCopy,
+  shapeFromPixels,
+  shapeSampleSide,
+  tooSmall,
+  type ShapeAnswer
+} from './photo-shape'
 
 /**
  * POP-AUTO-101: "Ready to go live". The popup GROS set up, playing through
@@ -286,6 +296,9 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
             </label>
           ) : null}
           {view.canEdit ? <ChangePhoto view={view} /> : null}
+          {view.canEdit && view.photo.probe.length ? (
+            <PhotoProbe urls={view.photo.probe} />
+          ) : null}
           {live && view.install.snippet ? <Install view={view} /> : null}
           {view.canEdit ? (
             <div className={styles.actions}>
@@ -851,7 +864,11 @@ export function ChangePhoto({ view }: { view: ReadyView }) {
           <span>
             {checked
               ? 'Now in your popup'
-              : 'Now in your popup, shown whole until GROS has checked it for words'}
+              : view.photo.visionReady
+                ? 'Now in your popup, shown whole until GROS has checked it for words'
+                : view.photo.visionPractice
+                  ? 'Now in your popup, shown whole. Only a practice check runs here: no AI is connected.'
+                  : 'Now in your popup, shown whole. Photos are checked by AI once it’s connected.'}
           </span>
         </p>
       ) : (
@@ -902,4 +919,90 @@ export function ChangePhoto({ view }: { view: ReadyView }) {
       <Answer error={answer.error} message={answer.message} />
     </section>
   )
+}
+
+/**
+ * POP-IMG-102: measures, in the browser, the shape of pictures the server
+ * could not tell apart (a real photo or an icon): its own size, SVG, and
+ * how flat it is (64 × 64 sample). Pictures whose host does not allow
+ * reading their pixels are skipped. The answers go to the server, and the
+ * page reloads once so GROS can use (or drop) them.
+ */
+export function PhotoProbe({ urls }: { urls: string[] }) {
+  const router = useRouter()
+  const key = urls.join('|')
+  useEffect(() => {
+    let stop = false
+    const measure = (url: string) =>
+      new Promise<(ShapeAnswer & { url: string }) | null>((resolve) => {
+        if (isSvg(url)) return resolve({ url, shape: 'icon', reason: 'svg' })
+        const img = new Image()
+        img.crossOrigin = 'anonymous'
+        img.decoding = 'async'
+        const timer = setTimeout(() => resolve(null), 8000)
+        img.onerror = () => {
+          clearTimeout(timer)
+          resolve(null)
+        }
+        // The original (never a copy the store shrank), 512 pixels wide.
+        const copy = shapeCopy(url)
+        img.onload = () => {
+          clearTimeout(timer)
+          const width = img.naturalWidth,
+            height = img.naturalHeight
+          if (
+            naturalSize(copy.url, copy.resizedTo, width) &&
+            tooSmall(width, height)
+          )
+            return resolve({
+              url,
+              shape: 'icon',
+              reason: 'small',
+              width,
+              height
+            })
+          try {
+            // Nearest pixel, no smoothing: a flat ink keeps its colour.
+            const columns = Math.max(1, Math.min(width, shapeSampleSide))
+            const rows = Math.max(1, Math.min(height, shapeSampleSide))
+            const canvas = document.createElement('canvas')
+            canvas.width = columns
+            canvas.height = rows
+            const ctx = canvas.getContext('2d')
+            if (!ctx) return resolve(null)
+            ctx.imageSmoothingEnabled = false
+            ctx.drawImage(img, 0, 0, columns, rows)
+            const px = ctx.getImageData(0, 0, columns, rows).data
+            resolve({ url, ...shapeFromPixels(px, columns), width, height })
+          } catch {
+            // The host does not allow reading the pixels: left unknown.
+            resolve(null)
+          }
+        }
+        img.src = copy.url
+      })
+    void Promise.all(urls.slice(0, 12).map(measure)).then(async (all) => {
+      const shapes = all.filter(
+        (a): a is ShapeAnswer & { url: string; shape: 'photo' | 'icon' } =>
+          !!a && !!a.shape
+      )
+      if (stop || !shapes.length) return
+      const result = await reportPhotoShapes(
+        shapes.map((a) => ({
+          url: a.url,
+          shape: a.shape,
+          reason: a.reason,
+          ...(a.width ? { width: a.width } : {}),
+          ...(a.height ? { height: a.height } : {})
+        }))
+      ).catch(() => ({ error: 'failed' }))
+      if (!stop && !('error' in result && result.error)) router.refresh()
+    })
+    return () => {
+      stop = true
+    }
+    // The list of addresses, not its array identity, decides a new look.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return null
 }

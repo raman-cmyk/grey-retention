@@ -47,6 +47,13 @@ export type ReadyInputs = {
   welcome?: WelcomeState | null
   /** POP-IMG-101: pictures the store's other popups show. */
   usedImages?: readonly string[]
+  /**
+   * POP-IMG-102: a vision model checks photos for words; without one the
+   * Photo line says so instead of promising a check.
+   */
+  visionReady?: boolean
+  /** POP-IMG-102: only the practice check runs (fake AI provider). */
+  visionPractice?: boolean
 }
 
 export type AutoFill = {
@@ -307,7 +314,11 @@ export function readyChecklist(
                 id: 'photo',
                 label: 'Photo',
                 value:
-                  'Your product photo, shown whole until GROS has checked it for words',
+                  input.visionReady === false
+                    ? input.visionPractice
+                      ? 'Your product photo, shown whole. Only a practice check runs here: no AI is connected.'
+                      : 'Your product photo, shown whole. Photos are checked by AI once it’s connected.'
+                    : 'Your product photo, shown whole until GROS has checked it for words',
                 state: 'note'
               }
             : check

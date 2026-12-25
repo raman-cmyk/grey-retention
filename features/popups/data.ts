@@ -8,7 +8,10 @@ import {
 } from '@/features/onboarding/brand-book-corrections'
 import { givenTokens, resolveTokens } from '@/features/design-engine/tokens'
 import { brandFonts } from '@/features/onboarding/brand-fonts'
-import { readPhotoLibrary } from '@/features/onboarding/photo-library'
+import {
+  readPhotoLibrary,
+  type LibraryPhoto
+} from '@/features/onboarding/photo-library'
 import { hostOf } from '@/features/onboarding/suggested-competitors'
 import { discountCap } from '@/features/offers/cap'
 import { SupabaseOfferSource } from '@/features/offers/source'
@@ -28,6 +31,8 @@ import {
   type PhotoCheck
 } from './photo-check'
 import type { PhotoCandidate, PhotoLookDetails } from './photo-pick'
+import type { PhotoShape } from './photo-shape'
+import { isAddOn } from './photo-addon'
 import type { Issue } from './issues'
 import { readLists } from './lists'
 import { brandPrivacyUrl } from './privacy'
@@ -494,6 +499,16 @@ export async function readBrandInputs(
     soft('design', () => brandTokens(db, tenantId), null),
     soft('design corrections', () => listCorrections(db, tenantId), [])
   ])
+  const shapes = await soft(
+    'photo shapes',
+    () =>
+      readPhotoShapes(
+        db,
+        tenantId,
+        photos.map((p) => p.url)
+      ),
+    new Map<string, PhotoShape | null>()
+  )
   const checks = await soft(
     'photo checks',
     () =>
@@ -533,19 +548,7 @@ export async function readBrandInputs(
         italic: x.italic ?? false
       }))
     })),
-    photos: photos.map((p) => ({
-      url: p.url,
-      kind: p.kind === 'product' ? 'product' : 'lifestyle',
-      source: p.source,
-      alt: p.alt,
-      check: checks.done.get(p.url) ?? null,
-      look: checks.looks?.get(p.url) ?? null,
-      // The catalog lists its products best sellers first.
-      bestseller:
-        p.source === 'catalog'
-          ? photos.filter((x) => x.source === 'catalog').indexOf(p) + 1
-          : null
-    })),
+    photos: toCandidates(photos, checks, shapes),
     photosChecking: checks.waiting,
     codes: offers.codes,
     maxDiscountPercent: offers.maxDiscountPercent,
@@ -847,19 +850,76 @@ export async function readPhotoCandidates(
   tenantId: string
 ): Promise<PhotoCandidate[]> {
   const photos = await readPhotoLibrary(db, tenantId)
-  const checks = await readPhotoChecks(
-    db,
-    tenantId,
-    photos.map((p) => p.url)
-  )
-  const catalog = photos.filter((p) => p.source === 'catalog')
-  return photos.map((p) => ({
-    url: p.url,
-    kind: p.kind === 'product' ? 'product' : 'lifestyle',
-    source: p.source,
-    alt: p.alt,
-    check: checks.done.get(p.url) ?? null,
-    look: checks.looks?.get(p.url) ?? null,
-    bestseller: p.source === 'catalog' ? catalog.indexOf(p) + 1 : null
-  }))
+  const urls = photos.map((p) => p.url)
+  const [checks, shapes] = await Promise.all([
+    readPhotoChecks(db, tenantId, urls),
+    readPhotoShapes(db, tenantId, urls)
+  ])
+  return toCandidates(photos, checks, shapes)
+}
+
+/**
+ * POP-IMG-102: what is known about each picture's shape (a real photo or
+ * an icon), measured without AI; null while unknown. Throws on a failed
+ * read.
+ */
+export async function readPhotoShapes(
+  db: Db,
+  tenantId: string,
+  urls: readonly string[]
+): Promise<Map<string, PhotoShape | null>> {
+  const wanted = [...new Set(urls)].filter((u) => u.length <= 2000)
+  const out = new Map<string, PhotoShape | null>()
+  for (let i = 0; i < wanted.length; i += 40) {
+    const { data, error } = await untyped(db)
+      .from('popup_photo_shapes')
+      .select('url,shape')
+      .eq('tenant_id', tenantId)
+      .in('url', wanted.slice(i, i + 40))
+    if (error) throw new Error(error.message ?? 'photo shapes')
+    for (const r of (data ?? []) as { url: string; shape: unknown }[])
+      out.set(r.url, r.shape === 'photo' || r.shape === 'icon' ? r.shape : null)
+  }
+  return out
+}
+
+/**
+ * The library as popup candidates: each photo's check, design details and
+ * shape; add-ons (shipping protection, gift cards …) marked and left out of
+ * the best-seller places.
+ */
+export function toCandidates(
+  photos: readonly LibraryPhoto[],
+  checks: {
+    done: Map<string, PhotoCheck>
+    looks?: Map<string, PhotoLookDetails>
+  },
+  shapes: Map<string, PhotoShape | null>
+): (PhotoCandidate & { kind: 'product' | 'lifestyle' })[] {
+  let place = 0
+  return photos.map((p) => {
+    const addOn =
+      p.source === 'catalog' &&
+      isAddOn({
+        title: p.alt,
+        url: p.productUrl,
+        price: p.price,
+        priceVsMedian: p.priceVsMedian,
+        unitsVsOthers: p.unitsVsOthers
+      })
+    // The catalog lists its products best sellers first.
+    const bestseller = p.source === 'catalog' && !addOn ? ++place : null
+    return {
+      url: p.url,
+      kind:
+        p.kind === 'product' ? ('product' as const) : ('lifestyle' as const),
+      source: p.source,
+      alt: p.alt,
+      check: checks.done.get(p.url) ?? null,
+      look: checks.looks?.get(p.url) ?? null,
+      bestseller,
+      ...(addOn ? { addOn: true } : {}),
+      ...(shapes.has(p.url) ? { shape: shapes.get(p.url)! } : {})
+    }
+  })
 }
