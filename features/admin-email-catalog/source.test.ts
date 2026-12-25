@@ -49,6 +49,15 @@ beforeEach(() => {
 })
 
 describe('catalog source previews', () => {
+  it('does not serve archived source files or previews', async () => {
+    mock.row.mockResolvedValue({
+      deleted_at: '2026-12-26T05:00:00Z',
+      source_path: 'originals/example'
+    })
+    expect((await readCatalogSource(request())).status).toBe(404)
+    expect((await readCatalogSource(request(''))).status).toBe(404)
+    expect(mock.download).not.toHaveBeenCalled()
+  })
   it('renders an existing HTML source without a thumbnail, stripping active content', async () => {
     const response = await readCatalogSource(request())
     expect(response.status).toBe(200)

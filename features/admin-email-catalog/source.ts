@@ -19,6 +19,7 @@ export async function readCatalogSource(request: Request) {
   const db = createServiceClient()
   if (!id.success || !db) return new Response(null, { status: 404, headers })
   const row = await readCatalogItem(db, id.data).catch(() => null)
+  if (row?.deleted_at) return new Response(null, { status: 404, headers })
   if (query.get('view') === 'html') {
     const upload = row
       ? await parseCatalogUpload(db, row).catch(() => null)

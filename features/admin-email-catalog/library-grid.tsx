@@ -1,9 +1,10 @@
 'use client'
 
-import { ChevronLeft, ChevronRight, Mail, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Mail, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { buttonClasses } from '@/components/gros/button'
 import { CatalogRetry } from './intake-form'
+import { useCatalogDeletion } from './delete-email'
 
 /** One email in the admin library, ready to draw (built on the server). */
 export type LibraryCard = {
@@ -31,7 +32,7 @@ const iconButton =
 
 function Thumb({ card, eager }: { card: LibraryCard; eager: boolean }) {
   return (
-    <span className="block aspect-[3/4] overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)]">
+    <span className="relative block aspect-[3/4] overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)]">
       {card.thumb ? (
         // eslint-disable-next-line @next/next/no-img-element -- private stored preview, no image optimization required
         <img
@@ -45,14 +46,18 @@ function Thumb({ card, eager }: { card: LibraryCard; eager: boolean }) {
           <Mail size={28} strokeWidth={1.5} aria-hidden />
         </span>
       )}
+      {card.htmlPreview ? (
+        <HtmlThumbnail url={card.htmlPreview} title={card.title} />
+      ) : null}
     </span>
   )
 }
 
-function HtmlPreview({ url, title }: { url: string; title: string }) {
+function usePreviewSource(url: string, enabled = true) {
   const [html, setHtml] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
+    if (!enabled) return
     const controller = new AbortController()
     void fetch(url, { signal: controller.signal, cache: 'no-store' })
       .then(async (response) => {
@@ -71,7 +76,76 @@ function HtmlPreview({ url, title }: { url: string; title: string }) {
         if (!controller.signal.aborted) setFailed(true)
       })
     return () => controller.abort()
-  }, [url])
+  }, [url, enabled])
+  return { html, failed }
+}
+
+function HtmlThumbnail({ url, title }: { url: string; title: string }) {
+  const container = useRef<HTMLSpanElement>(null)
+  const [visible, setVisible] = useState(false)
+  const [scale, setScale] = useState(0.4)
+  const { html } = usePreviewSource(url, visible)
+
+  useEffect(() => {
+    const element = container.current
+    if (!element || visible) return
+    if (typeof IntersectionObserver !== 'function') {
+      const frame = requestAnimationFrame(() => setVisible(true))
+      return () => cancelAnimationFrame(frame)
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '200px' }
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [visible])
+
+  useEffect(() => {
+    const element = container.current
+    if (!element) return
+    const resize = () => {
+      if (element.clientWidth > 0) setScale(element.clientWidth / 600)
+    }
+    resize()
+    if (typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(resize)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <span
+      ref={container}
+      aria-hidden
+      className="pointer-events-none absolute inset-0 block overflow-hidden"
+    >
+      {html ? (
+        <iframe
+          title={`Card preview of ${title}`}
+          srcDoc={html}
+          sandbox=""
+          referrerPolicy="no-referrer"
+          tabIndex={-1}
+          aria-hidden
+          width={600}
+          height={800}
+          scrolling="no"
+          style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
+          className="pointer-events-none absolute top-0 left-0 border-0 bg-white"
+        />
+      ) : null}
+    </span>
+  )
+}
+
+function HtmlPreview({ url, title }: { url: string; title: string }) {
+  const { html, failed } = usePreviewSource(url)
   if (!html)
     return (
       <p role="status" className="type-body text-[var(--stone)]">
@@ -91,11 +165,19 @@ function HtmlPreview({ url, title }: { url: string; title: string }) {
   )
 }
 
-export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
+export function LibraryGrid({
+  cards,
+  canDelete = false
+}: {
+  cards: LibraryCard[]
+  canDelete?: boolean
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const [selected, setSelected] = useState<number | null>(null)
-  const chosen = selected === null ? null : cards[selected]
+  const deletion = useCatalogDeletion(() => setSelected(null))
+  const visibleCards = cards.filter((card) => !deletion.hidden.has(card.id))
+  const chosen = selected === null ? null : visibleCards[selected]
 
   useEffect(() => {
     const element = dialog.current
@@ -108,14 +190,18 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
     setSelected((current) =>
       current === null
         ? current
-        : Math.min(cards.length - 1, Math.max(0, current + step))
+        : Math.min(visibleCards.length - 1, Math.max(0, current + step))
     )
 
   return (
     <>
-      <ul className="grid grid-cols-2 gap-x-5 gap-y-8 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-        {cards.map((card, index) => (
-          <li key={card.id} className="min-w-0">
+      {deletion.notice}
+      <ul
+        hidden={!visibleCards.length}
+        className="grid grid-cols-2 gap-x-5 gap-y-8 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
+      >
+        {visibleCards.map((card, index) => (
+          <li key={card.id} className="relative min-w-0">
             <button
               type="button"
               onClick={() => setSelected(index)}
@@ -131,6 +217,17 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
                 {card.status ?? card.meta}
               </span>
             </button>
+            {canDelete ? (
+              <button
+                type="button"
+                aria-label={`Delete ${card.title}`}
+                disabled={deletion.busy}
+                onClick={() => deletion.request(card)}
+                className="absolute top-2 right-2 z-10 inline-flex size-9 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--white)] text-[var(--stone)] hover:text-red-700 disabled:opacity-40"
+              >
+                <Trash2 size={16} aria-hidden />
+              </button>
+            ) : null}
             {card.canRetry ? (
               <span className="type-caption mt-2 flex flex-wrap gap-2">
                 <CatalogRetry id={card.id} />
@@ -173,7 +270,7 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
                   type="button"
                   className={iconButton}
                   aria-label="Next email"
-                  disabled={selected === cards.length - 1}
+                  disabled={selected === visibleCards.length - 1}
                   onClick={() => move(1)}
                 >
                   <ChevronRight size={20} aria-hidden />
@@ -255,6 +352,16 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
                   </dl>
                 ) : null}
                 <div className="mt-auto flex flex-wrap items-center gap-2">
+                  {canDelete ? (
+                    <button
+                      type="button"
+                      onClick={() => deletion.request(chosen)}
+                      disabled={deletion.busy}
+                      className={buttonClasses('quiet')}
+                    >
+                      <Trash2 size={16} aria-hidden /> Delete
+                    </button>
+                  ) : null}
                   {chosen.download ? (
                     <a
                       href={chosen.download}
@@ -283,6 +390,7 @@ export function LibraryGrid({ cards }: { cards: LibraryCard[] }) {
           </>
         ) : null}
       </dialog>
+      {deletion.confirmation}
     </>
   )
 }
