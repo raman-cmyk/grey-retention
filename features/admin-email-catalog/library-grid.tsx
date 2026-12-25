@@ -31,7 +31,7 @@ const iconButton =
 
 function Thumb({ card, eager }: { card: LibraryCard; eager: boolean }) {
   return (
-    <span className="block aspect-[3/4] overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)]">
+    <span className="relative block aspect-[3/4] overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)]">
       {card.thumb ? (
         // eslint-disable-next-line @next/next/no-img-element -- private stored preview, no image optimization required
         <img
@@ -45,14 +45,18 @@ function Thumb({ card, eager }: { card: LibraryCard; eager: boolean }) {
           <Mail size={28} strokeWidth={1.5} aria-hidden />
         </span>
       )}
+      {card.htmlPreview ? (
+        <HtmlThumbnail url={card.htmlPreview} title={card.title} />
+      ) : null}
     </span>
   )
 }
 
-function HtmlPreview({ url, title }: { url: string; title: string }) {
+function usePreviewSource(url: string, enabled = true) {
   const [html, setHtml] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
+    if (!enabled) return
     const controller = new AbortController()
     void fetch(url, { signal: controller.signal, cache: 'no-store' })
       .then(async (response) => {
@@ -71,7 +75,76 @@ function HtmlPreview({ url, title }: { url: string; title: string }) {
         if (!controller.signal.aborted) setFailed(true)
       })
     return () => controller.abort()
-  }, [url])
+  }, [url, enabled])
+  return { html, failed }
+}
+
+function HtmlThumbnail({ url, title }: { url: string; title: string }) {
+  const container = useRef<HTMLSpanElement>(null)
+  const [visible, setVisible] = useState(false)
+  const [scale, setScale] = useState(0.4)
+  const { html } = usePreviewSource(url, visible)
+
+  useEffect(() => {
+    const element = container.current
+    if (!element || visible) return
+    if (typeof IntersectionObserver !== 'function') {
+      const frame = requestAnimationFrame(() => setVisible(true))
+      return () => cancelAnimationFrame(frame)
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '200px' }
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [visible])
+
+  useEffect(() => {
+    const element = container.current
+    if (!element) return
+    const resize = () => {
+      if (element.clientWidth > 0) setScale(element.clientWidth / 600)
+    }
+    resize()
+    if (typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(resize)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <span
+      ref={container}
+      aria-hidden
+      className="pointer-events-none absolute inset-0 block overflow-hidden"
+    >
+      {html ? (
+        <iframe
+          title={`Card preview of ${title}`}
+          srcDoc={html}
+          sandbox=""
+          referrerPolicy="no-referrer"
+          tabIndex={-1}
+          aria-hidden
+          width={600}
+          height={800}
+          scrolling="no"
+          style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
+          className="pointer-events-none absolute top-0 left-0 border-0 bg-white"
+        />
+      ) : null}
+    </span>
+  )
+}
+
+function HtmlPreview({ url, title }: { url: string; title: string }) {
+  const { html, failed } = usePreviewSource(url)
   if (!html)
     return (
       <p role="status" className="type-body text-[var(--stone)]">

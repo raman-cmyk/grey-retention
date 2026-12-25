@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ADM-EMAIL-CATALOG-006 · Codex · Review. Show isolated, responsive HTML previews directly on library cards, loading only near the viewport. Owned paths: admin-email-catalog library grid and tests.
+
 - ADM-EMAIL-CATALOG-005 · Codex · Review. Restore previews for HTML, EML and text uploads from archived source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-005.md).
 
 - GROS-CHAT-014 · Claude Code · Review. Make every GROS chat smarter on the existing Flash-Lite model: brand snapshot before the first step, clearer reasoning rules, brand-aware email design chat and better popup chat judgement.
@@ -7170,3 +7172,9 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Changed contracts: additive `LibraryCard.htmlPreview` and `view=html` JSON mode on the existing admin-only source endpoint, documented above. Original downloads are unchanged.
 - Validation: 45 focused catalog/sanitizer tests and changed-file ESLint pass. Standalone TypeScript and production compilation pass (TypeScript with a 4 GiB Node heap after earlier memory-limited attempts). A complete production build is being rerun. The broad test run was stopped after timeout failures outside the changed feature (copy words, pathological nesting, local HTTPS photo transport and prompt inventory). No check was disabled.
 - Owner explicitly approved merging and deployment once checks pass, followed by live verification. See [handoff](handoffs/ADM-EMAIL-CATALOG-005.md).
+
+### 2026-12-26 — ADM-EMAIL-CATALOG-006 — Designs on email library cards
+
+- Owner follow-up: show previews directly on cards so browsing does not require opening each email. HTML/EML/text cards now display the same sanitized source as an isolated, noninteractive thumbnail. Render at the email’s 600px desktop width and scale to each card with ResizeObserver; preserve the full modal when clicked.
+- Load the source only when its card is within 200px of the viewport, then retain it while mounted. Existing image/icon fallback remains if the source is unavailable. No hover animation, server rendering job, AI call, dependency, schema, permission or shared contract change.
+- Verification: 49 focused catalog/sanitizer tests pass, including lazy admission, scaling after resize, sandbox/referrer rules, fallback and full-view click. TypeScript and changed-file lint pass; hosted CI and browser suites gate release. Continue the approved preview release workflow, then verify the cards live.
