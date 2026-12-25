@@ -4,6 +4,8 @@ import { InboundTransportError } from '@/lib/providers/inbound-capture'
 import { bareAddress } from './addresses'
 import {
   manualSubscriptions,
+  manualSignupDomains,
+  manualBrandForSender,
   type ManualSubscription
 } from './manual-subscriptions'
 
@@ -314,12 +316,26 @@ export function observerSelection(
           ...(response.valueRanges[j].values ?? [])
         )
     }
+    const subscriptions = manualGrid ? manualSubscriptions(manual) : []
+    const manualDomains = manualGrid
+      ? manualSignupDomains(manual)
+      : new Set<string>()
+    const manualUser = manualInboxUser(env)
     const emails = selectedObserverRows(
       values,
       brandGrid ? brands : undefined,
-      manualInboxUser(env)
-    )
-    const subscriptions = manualGrid ? manualSubscriptions(manual) : []
+      manualUser
+    ).filter((email) => {
+      if (manualUser && email.alias === manualUser)
+        return (
+          manualBrandForSender(subscriptions, email.sender)?.domain ===
+          email.domain
+        )
+      return (
+        !manualDomains.has(email.domain) ||
+        subscriptions.some((brand) => brand.domain === email.domain)
+      )
+    })
     const approvedBrands = brandGrid
       ? selectedObserverBrands(brands)
       : [...new Set(emails.map((e) => e.domain))].map((domain) => ({
@@ -329,9 +345,7 @@ export function observerSelection(
     return {
       emails,
       brands: [
-        ...approvedBrands.filter(
-          (b) => !subscriptions.some((s) => s.domain && s.domain === b.domain)
-        ),
+        ...approvedBrands.filter((b) => !manualDomains.has(b.domain)),
         ...subscriptions
       ],
       ...(manualGrid ? { manual: subscriptions } : {})
