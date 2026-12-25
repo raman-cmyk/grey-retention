@@ -1,8 +1,17 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
-const mocks = vi.hoisted(() => ({ collect: vi.fn(), service: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  collect: vi.fn(),
+  service: vi.fn(),
+  schedule: vi.fn(),
+  consume: vi.fn()
+}))
 vi.mock('@/features/inbox/collect-run', () => ({ collectInbox: mocks.collect }))
+vi.mock('@/features/inbox/collection-schedule', () => ({
+  ensureInboxSchedule: mocks.schedule,
+  consumeInboxScheduleToken: mocks.consume
+}))
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: mocks.service
 }))
@@ -20,6 +29,7 @@ describe('automatic inbox collection endpoint', () => {
     vi.stubEnv('CRON_SECRET', 'x'.repeat(40))
     expect((await GET(request())).status).toBe(401)
     expect(mocks.service).not.toHaveBeenCalled()
+    expect(mocks.schedule).not.toHaveBeenCalled()
   })
   it('runs the existing idempotent collector with cron authorization and exposes counts only', async () => {
     const secret = 'x'.repeat(40)
@@ -30,6 +40,18 @@ describe('automatic inbox collection endpoint', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ state: 'done', recorded: 2 })
     expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(mocks.schedule).toHaveBeenCalledWith({})
+  })
+  it('accepts a one-use database token and rejects its replay', async () => {
+    vi.stubEnv('CRON_SECRET', 'x'.repeat(40))
+    mocks.service.mockReturnValue({})
+    mocks.consume.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    mocks.collect.mockResolvedValue({ state: 'done', recorded: 0, more: false })
+    const authorization = 'Bearer ' + 'a'.repeat(64)
+    expect((await GET(request(authorization))).status).toBe(200)
+    expect((await GET(request(authorization))).status).toBe(401)
+    expect(mocks.collect).toHaveBeenCalledTimes(1)
+    expect(mocks.consume).toHaveBeenCalledWith({}, 'a'.repeat(64))
   })
   it('reports a collector failure without provider text', async () => {
     const secret = 'x'.repeat(40)
