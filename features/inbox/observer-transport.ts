@@ -12,8 +12,10 @@ import {
   type ImapConfig
 } from './imap'
 import { readInboxMessage } from './mime'
+import { manualBrandForSender } from './manual-subscriptions'
 import {
   selectionVersion,
+  type ObserverCatalog,
   type ObserverEmail,
   type ObserverSelection
 } from './observer-sheet'
@@ -47,7 +49,9 @@ export function observerGmailTransport(
       domain: config.user.slice(at + 1)
     },
     async open(): Promise<InboundSession> {
-      const rows = (await selection.read()).sort((a, b) =>
+      const catalog = await selection.readCatalog?.()
+      const subscriptions = catalog?.manual ?? []
+      const rows = (catalog?.emails ?? (await selection.read())).sort((a, b) =>
           a.id.localeCompare(b.id)
         ),
         version = selectionVersion(rows)
@@ -62,7 +66,7 @@ export function observerGmailTransport(
         manual && entry.alias === manualUser ? 'manual' : 'main'
       const selected = new Map<
         number,
-        { entry: ObserverEmail; folder: string; uid: number }
+        { entry: ObserverEmail; folder: string; uid: number; manual?: boolean }
       >()
       // Open a mailbox only when a row needs it, so an inbox with no
       // selected rows is never contacted.
@@ -104,7 +108,28 @@ export function observerGmailTransport(
           await b.client.logout().catch(() => {})
         }
       }
+      // One short-lived approval snapshot per collection batch avoids two
+      // full Sheet reads per original. Display/use still recheck fresh.
+      let manualApproval: Promise<ObserverCatalog> | undefined
+      let manualApprovalAt = 0
       const approved = async (entry: ObserverEmail) => {
+        if (entry.id.startsWith('manual-') && manual && selection.readCatalog) {
+          if (!manualApproval || Date.now() - manualApprovalAt >= 5000) {
+            manualApprovalAt = Date.now()
+            manualApproval = selection.readCatalog().catch((error) => {
+              manualApproval = undefined
+              throw error
+            })
+          }
+          const current = await manualApproval
+          if (
+            entry.alias === manualUser &&
+            manualBrandForSender(current.manual ?? [], entry.sender)?.domain ===
+              entry.domain
+          )
+            return
+          throw refuse()
+        }
         const current = (await selection.read()).find((e) => e.id === entry.id)
         if (!current || !same(current, entry)) throw refuse()
       }
@@ -114,7 +139,10 @@ export function observerGmailTransport(
         if (rows.some((r) => which(r) === 'main')) await box('main')
         return {
           async list(cursor, limit) {
-            const start = cursor.uidValidity === version ? cursor.lastUid : 0,
+            const start =
+                cursor.uidValidity === version
+                  ? Math.min(cursor.lastUid, rows.length)
+                  : 0,
               messages = []
             let scannedThrough = start
             // Leave most of the worker's eight-second budget for fetching,
@@ -163,11 +191,102 @@ export function observerGmailTransport(
                 ).toISOString()
               })
             }
+            // Discover new mail directly. No hand-entered message IDs or ratings
+            // are needed. Gmail's stable message ID deduplicates folder copies.
+            if (
+              manual &&
+              subscriptions.some((s) => s.domain) &&
+              messages.length < limit &&
+              scannedThrough >= rows.length
+            ) {
+              const b = await box('manual')
+              const seen = new Set<string>()
+              const deadline = Date.now() + 20_000
+              const senderDomains = [
+                ...new Set(
+                  subscriptions
+                    .filter((s) => s.domain)
+                    .flatMap((s) => [s.domain, ...s.senders])
+                )
+              ]
+              for (const folder of b.folders) {
+                if (messages.length >= limit || Date.now() >= deadline) break
+                await lock(b, folder)
+                const uids = await b.client.search(
+                  { or: senderDomains.map((from) => ({ from })) },
+                  { uid: true }
+                )
+                if (uids === false) throw refuse()
+                // Metadata only, bounded batches; originals are downloaded later.
+                for (
+                  let offset = 0;
+                  offset < uids.length &&
+                  messages.length < limit &&
+                  Date.now() < deadline;
+                  offset += 200
+                ) {
+                  const batch = []
+                  for await (const m of b.client.fetch(
+                    uids.slice(offset, offset + 200),
+                    {
+                      uid: true,
+                      envelope: true,
+                      size: true,
+                      internalDate: true
+                    },
+                    { uid: true }
+                  ))
+                    batch.push(m)
+                  for (const m of batch.sort((a, b) => a.uid - b.uid)) {
+                    if (!m.emailId || !/^\d+$/.test(String(m.emailId))) continue
+                    const gmailId = BigInt(m.emailId).toString(16)
+                    const id = 'manual-' + gmailId
+                    if (seen.has(id) || cursor.known?.has('observer:' + id))
+                      continue
+                    seen.add(id)
+                    const sender =
+                      m.envelope?.from?.[0]?.address?.toLowerCase() ?? ''
+                    const brand = manualBrandForSender(subscriptions, sender)
+                    if (!brand) continue
+                    // Persist a stable UID per folder/original. A page-relative
+                    // position would collide with the next collection batch.
+                    const uid: number =
+                      rows.length +
+                      1 +
+                      b.folders.indexOf(folder) * 2 ** 32 +
+                      m.uid
+                    const entry = {
+                      id,
+                      domain: brand.domain,
+                      alias: manualUser!,
+                      sender,
+                      gmailId,
+                      messageId: m.envelope?.messageId ?? ''
+                    }
+                    selected.set(uid, {
+                      entry,
+                      folder,
+                      uid: m.uid,
+                      manual: true
+                    })
+                    messages.push({
+                      uid,
+                      size: m.size ?? 0,
+                      transportId: 'observer:' + id,
+                      internalDate: new Date(
+                        m.internalDate ?? Date.now()
+                      ).toISOString()
+                    })
+                    if (messages.length >= limit) break
+                  }
+                }
+              }
+            }
             return {
               uidValidity: version,
               messages,
               scannedThrough,
-              more: scannedThrough < rows.length
+              more: scannedThrough < rows.length || messages.length >= limit
             }
           },
           async fetchRaw(uid, maxBytes) {

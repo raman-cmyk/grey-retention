@@ -1,0 +1,30 @@
+name: Inbox collection
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: inbox-collection
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: vars.SCHEDULED_JOBS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Collect incoming newsletters
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: https://grey-retention-app.vercel.app
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          secret = os.environ['CRON_SECRET'].strip()
+          if not secret:
+              raise SystemExit('Missing collector authorization')
+          request = urllib.request.Request(os.environ['APP_URL'] + '/api/internal/inbox/collect', headers={'Authorization': 'Bearer ' + secret})
+          with urllib.request.urlopen(request, timeout=70) as response:
+              result = json.load(response)
+          print(json.dumps({k: result[k] for k in ('state', 'recorded', 'duplicates', 'unassigned', 'skipped', 'more', 'code') if k in result}))
+          PY

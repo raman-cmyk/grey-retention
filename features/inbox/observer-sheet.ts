@@ -2,6 +2,10 @@ import 'server-only'
 import { createHash, createSign } from 'node:crypto'
 import { InboundTransportError } from '@/lib/providers/inbound-capture'
 import { bareAddress } from './addresses'
+import {
+  manualSubscriptions,
+  type ManualSubscription
+} from './manual-subscriptions'
 
 export type ObserverEmail = {
   id: string
@@ -11,11 +15,15 @@ export type ObserverEmail = {
   gmailId: string
   messageId: string
 }
-export type ObserverSelection = { read(): Promise<ObserverEmail[]> }
-export type ObserverBrand = { id: string; domain: string }
+export type ObserverSelection = {
+  read(): Promise<ObserverEmail[]>
+  readCatalog?(): Promise<ObserverCatalog>
+}
+export type ObserverBrand = { id: string; domain: string; name?: string }
 export type ObserverCatalog = {
   brands: ObserverBrand[]
   emails: ObserverEmail[]
+  manual?: ManualSubscription[]
 }
 const schema = 'observer-email-review-v1'
 const idShape = /^[a-zA-Z0-9_-]{1,80}$/
@@ -252,11 +260,18 @@ export function observerSelection(
       (s: { properties: { title: string } }) =>
         s.properties.title === 'Brand ratings'
     )?.properties.gridProperties
+    const manualGrid = metadata.sheets?.find(
+      (s: { properties: { title: string } }) =>
+        s.properties.title === 'Manual signup'
+    )?.properties.gridProperties
+    if (manualGrid && (manualGrid.columnCount < 11 || manualGrid.rowCount < 2))
+      throw failed()
     if (brandGrid && (brandGrid.columnCount < 9 || brandGrid.rowCount < 6))
       throw failed()
     const values: unknown[][] = [],
       brands: unknown[][] = [],
-      pages: { range: string; brand: boolean }[] = []
+      manual: unknown[][] = [],
+      pages: { range: string; brand: boolean; manual?: boolean }[] = []
     for (const spec of [
       { title: 'Email review', grid, last: 'V', brand: false },
       ...(brandGrid
@@ -276,6 +291,12 @@ export function observerSelection(
         range: `'${spec.title}'!A6:${spec.last}${spec.grid.rowCount}`,
         brand: spec.brand
       })
+    if (manualGrid)
+      pages.push({
+        range: `'Manual signup'!A2:K${manualGrid.rowCount}`,
+        brand: false,
+        manual: true
+      })
     for (let i = 0; i < pages.length; i += 4) {
       const batch = pages.slice(i, i + 4),
         response = await read(
@@ -289,7 +310,7 @@ export function observerSelection(
       )
         throw failed()
       for (let j = 0; j < batch.length; j++)
-        (batch[j].brand ? brands : values).push(
+        (batch[j].manual ? manual : batch[j].brand ? brands : values).push(
           ...(response.valueRanges[j].values ?? [])
         )
     }
@@ -298,14 +319,22 @@ export function observerSelection(
       brandGrid ? brands : undefined,
       manualInboxUser(env)
     )
+    const subscriptions = manualGrid ? manualSubscriptions(manual) : []
+    const approvedBrands = brandGrid
+      ? selectedObserverBrands(brands)
+      : [...new Set(emails.map((e) => e.domain))].map((domain) => ({
+          id: domain,
+          domain
+        }))
     return {
       emails,
-      brands: brandGrid
-        ? selectedObserverBrands(brands)
-        : [...new Set(emails.map((e) => e.domain))].map((domain) => ({
-            id: domain,
-            domain
-          }))
+      brands: [
+        ...approvedBrands.filter(
+          (b) => !subscriptions.some((s) => s.domain && s.domain === b.domain)
+        ),
+        ...subscriptions
+      ],
+      ...(manualGrid ? { manual: subscriptions } : {})
     }
   }
   return {

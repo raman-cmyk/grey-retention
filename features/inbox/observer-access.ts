@@ -2,6 +2,7 @@ import 'server-only'
 import { cache } from 'react'
 import { createServiceClient } from '@/lib/supabase/service'
 import { messageKey } from './addresses'
+import { manualBrandForSender } from './manual-subscriptions'
 import {
   observerEnabled,
   observerSelection,
@@ -21,6 +22,7 @@ type Row = {
  * kept across requests.
  */
 const currentSelection = cache(() => observerSelection().read())
+const currentCatalog = cache(() => observerSelection().readCatalog())
 
 /** Recheck on display AND reference use. Derived GROS records never own ratings.
  * Caller has already read rows through workspace membership/follow/hide rules.
@@ -32,7 +34,13 @@ export async function observerAllowed<T extends Row>(
 ): Promise<T[]> {
   if (!rows.length) return rows
   if (!source && !observerEnabled()) return rows
-  const selected = await (source ? source.read() : currentSelection())
+  const catalog = source?.readCatalog
+    ? await source.readCatalog()
+    : !source
+      ? await currentCatalog()
+      : undefined
+  const selected =
+    catalog?.emails ?? (await (source ? source.read() : currentSelection()))
   const ids = new Set(selected.map((r) => 'observer:' + r.id))
   const keys = new Set(
     selected
@@ -50,11 +58,39 @@ export async function observerAllowed<T extends Row>(
     for (let i = 0; i < list.length; i += 100) {
       const result = await service
         .from('inbox_messages')
-        .select('id,transport_id')
+        .select('id,transport_id,capture_id,from_address')
         .in('id', list.slice(i, i + 100))
       if (result.error) throw Error('Observer provenance unavailable')
-      for (const row of result.data ?? [])
-        if (ids.has(row.transport_id ?? '')) permitted.add(row.id)
+      const manualRows = (result.data ?? []).filter((r) =>
+        /^observer:manual-[a-f0-9]{1,16}$/.test(r.transport_id ?? '')
+      )
+      const domains = new Map<string, string>()
+      if (manualRows.length && catalog?.manual?.length) {
+        const captures = await service
+          .from('competitor_captures')
+          .select('id,domain')
+          .in('id', [
+            ...new Set(
+              manualRows
+                .map((r) => r.capture_id)
+                .filter((id): id is string => !!id)
+            )
+          ])
+        if (captures.error) throw Error('Manual provenance unavailable')
+        for (const capture of captures.data ?? [])
+          domains.set(capture.id, capture.domain)
+      }
+      for (const row of result.data ?? []) {
+        if (
+          ids.has(row.transport_id ?? '') ||
+          (/^observer:manual-[a-f0-9]{1,16}$/.test(row.transport_id ?? '') &&
+            !!row.capture_id &&
+            manualBrandForSender(catalog?.manual ?? [], row.from_address ?? '')
+              ?.domain === domains.get(row.capture_id) &&
+            domains.has(row.capture_id))
+        )
+          permitted.add(row.id)
+      }
     }
   }
   return rows.filter(

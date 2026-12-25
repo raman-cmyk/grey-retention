@@ -25,10 +25,10 @@ export async function saveCuratedNiche(
   try {
     const catalog = await observerSelection().readCatalog()
     const brand = catalog.brands.find((b) => b.id === input.data.brand)
-    if (!brand)
+    if (!brand?.domain)
       return {
         error:
-          'This brand is no longer rated Exemplary in the Sheet. Refresh the page.'
+          'This brand needs a subscribed row and website in the Sheet. Refresh the page.'
       }
     const current = await db
       .from('competitor_captures')

@@ -29,6 +29,7 @@ export type CuratedAdminData = {
   matchingEmails: number
   requests: FollowedBrand[]
   collector: Collector
+  manualConnected?: boolean
 }
 
 /** Admin-session reads only. The fresh Sheet catalog determines every brand;
@@ -43,7 +44,7 @@ export async function curatedAdminData(
   const config = inboxConfig()
   const [captures, mailbox, requests] = await Promise.all([
     readInBatches(
-      catalog.brands.map((b) => b.domain),
+      catalog.brands.map((b) => b.domain).filter(Boolean),
       (domains) =>
         db
           .from('competitor_captures')
@@ -78,7 +79,8 @@ export async function curatedAdminData(
   )
   if (read.error) throw Error('Competitor emails unavailable')
   const approved = await observerAllowed(read.data, {
-    read: async () => catalog.emails
+    read: async () => catalog.emails,
+    readCatalog: async () => catalog
   })
   const picks = approved.length
     ? await readInBatches(
@@ -101,7 +103,7 @@ export async function curatedAdminData(
     return {
       ...b,
       captureId: capture?.id ?? null,
-      name: capture?.brand_name?.trim() || b.domain,
+      name: b.name || capture?.brand_name?.trim() || b.domain,
       niche: industries.includes(capture?.niche as Industry)
         ? (capture!.niche as Industry)
         : null,
@@ -165,6 +167,12 @@ export async function curatedAdminData(
     totalEmails: approved.filter((e) => !e.removed_at).length,
     matchingEmails: filtered.length,
     collector: collectorOf(process.env, mailbox.data),
+    manualConnected:
+      !catalog.manual?.length ||
+      !!(
+        process.env.INBOX_MANUAL_IMAP_USER?.trim() &&
+        process.env.INBOX_MANUAL_IMAP_APP_PASSWORD?.trim()
+      ),
     // Only genuine store requests, and only pending: already approved brands
     // are managed in Brands instead of appearing twice.
     requests: requests.data
