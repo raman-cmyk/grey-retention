@@ -28,7 +28,7 @@ export async function saveCuratedNiche(
     if (!brand?.domain)
       return {
         error:
-          'This brand needs a subscribed row and website in the Sheet. Refresh the page.'
+          'This brand needs an Exemplary approval and website in the Sheet. Refresh the page.'
       }
     const current = await db
       .from('competitor_captures')

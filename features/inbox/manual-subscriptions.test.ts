@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   manualSubscriptions,
+  manualSignupDomains,
   manualBrandForSender
 } from './manual-subscriptions'
 const header = [
@@ -22,10 +23,10 @@ const row = (
   outcome: string,
   domain = '',
   sender = '',
-  rating = ''
+  rating = 'Exemplary emails'
 ) => [name, '', '', '', outcome, '', '', domain, sender, '', rating]
 describe('manual subscriptions', () => {
-  it('admits every subscribed rating, retains unresolved names and excludes errors or untouched rows', () => {
+  it('admits only Exemplary brands and excludes every lower or missing rating', () => {
     const brands = manualSubscriptions([
       header,
       row(
@@ -33,15 +34,32 @@ describe('manual subscriptions', () => {
         'Subscribed',
         'northwind.example',
         'news.northwind.example',
-        'Should outreach'
+        'Exemplary emails'
       ),
       row('Unresolved', 'Subscribed'),
-      row('Error', 'Error', 'bad.example'),
-      row('Unvisited', '', 'later.example')
+      ...[
+        'Should outreach',
+        'Decent emails',
+        '',
+        'Exemplary',
+        'exemplary emails'
+      ].map((rating, i) =>
+        row(
+          'Unapproved ' + i,
+          'Subscribed',
+          `unapproved${i}.example`,
+          '',
+          rating
+        )
+      ),
+      row('Already subscribed', 'Error', 'existing.example'),
+      row('Error', 'Error', 'bad.example', '', ''),
+      row('Unvisited', '', 'later.example', '', '')
     ])
     expect(brands.map((b) => [b.name, b.domain])).toEqual([
       ['Northwind', 'northwind.example'],
-      ['Unresolved', '']
+      ['Unresolved', ''],
+      ['Already subscribed', 'existing.example']
     ])
     expect(
       manualBrandForSender(brands, 'hello@news.northwind.example')?.name
@@ -49,6 +67,21 @@ describe('manual subscriptions', () => {
     expect(
       manualBrandForSender(brands, 'hello@notnorthwind.example')
     ).toBeUndefined()
+  })
+  it('blocks conflicting duplicate approvals and tracks unapproved domains for legacy fallback denial', () => {
+    const values = [
+      header,
+      row('Northwind', 'Subscribed', 'northwind.example'),
+      row(
+        'Northwind duplicate',
+        'Subscribed',
+        'northwind.example',
+        '',
+        'Decent emails'
+      )
+    ]
+    expect(manualSubscriptions(values)).toEqual([])
+    expect(manualSignupDomains(values)).toEqual(new Set(['northwind.example']))
   })
   it('normalizes actual URLs, merges duplicate domains and refuses shared sender ambiguity', () => {
     const brands = manualSubscriptions([

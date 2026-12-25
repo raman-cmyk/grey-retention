@@ -52,7 +52,7 @@ const data = (): CuratedAdminData => ({
   }
 })
 describe('clean competitor admin', () => {
-  it('shows a subscribed brand without a website and explains an unconnected manual mailbox', () => {
+  it('shows an approved Exemplary brand without a website and explains an unconnected manual mailbox', () => {
     const d = data()
     d.brands.push({
       id: 'manual-unresolved',
@@ -66,7 +66,7 @@ describe('clean competitor admin', () => {
     d.manualConnected = false
     render(<CuratedInboxScreen data={d} selection={curatedSelection({})} />)
     expect(
-      screen.getByRole('heading', { name: 'Subscribed brands' })
+      screen.getByRole('heading', { name: 'Exemplary brands' })
     ).toBeInTheDocument()
     expect(screen.getByText('Unresolved brand')).toBeInTheDocument()
     expect(screen.getByText('Website missing in Sheet')).toBeInTheDocument()

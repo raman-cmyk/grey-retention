@@ -6,8 +6,32 @@ import type { ObserverCatalog } from './observer-sheet'
 import { manualSubscriptions } from './manual-subscriptions'
 
 const subscriptions = manualSubscriptions([
-  ['Website', '', '', '', 'Outcome', '', '', 'Brand domain'],
-  ['Northwind', '', '', '', 'Subscribed', '', '', 'northwind.example']
+  [
+    'Website',
+    '',
+    '',
+    '',
+    'Outcome',
+    '',
+    '',
+    'Brand domain',
+    '',
+    '',
+    'Brand fit'
+  ],
+  [
+    'Northwind',
+    '',
+    '',
+    '',
+    'Subscribed',
+    '',
+    '',
+    'northwind.example',
+    '',
+    '',
+    'Exemplary emails'
+  ]
 ])
 const user = 'manual-capture@gmail.com'
 const raw = (to = user, sender = 'news@northwind.example') =>
@@ -147,6 +171,17 @@ describe('automatic manual email flow', () => {
       'observer_message_not_approved'
     )
     expect(client.fetchOne).not.toHaveBeenCalled()
+    await session.close()
+  })
+  it('rechecks approval immediately after a successful import, without retaining a positive batch cache', async () => {
+    const { transport, withdraw } = setup()
+    const session = await transport.open()
+    const page = await session.list({ uidValidity: null, lastUid: 0 }, 25)
+    await session.fetchRaw(page.messages[0].uid, 1000)
+    withdraw()
+    await expect(session.fetchRaw(page.messages[0].uid, 1000)).rejects.toThrow(
+      'observer_message_not_approved'
+    )
     await session.close()
   })
 })

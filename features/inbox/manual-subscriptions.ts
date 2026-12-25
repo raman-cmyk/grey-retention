@@ -22,29 +22,44 @@ export function websiteDomain(value: unknown): string {
   }
 }
 
-/** Outcome admits a subscription; ratings never gate manual collection. */
-export function manualSubscriptions(values: unknown[][]): ManualSubscription[] {
+function validateManualHeader(values: unknown[][]) {
   const header = values[0] ?? []
   if (
     header[0] !== 'Website' ||
     header[4] !== 'Outcome' ||
-    header[7] !== 'Brand domain'
+    header[7] !== 'Brand domain' ||
+    header[10] !== 'Brand fit'
   )
     throw Error('manual_signup_schema_invalid')
+}
+
+/** A manual review must not fall back to a stale legacy approval. */
+export function manualSignupDomains(values: unknown[][]): Set<string> {
+  validateManualHeader(values)
+  return new Set(
+    values
+      .slice(1)
+      .map((row) => websiteDomain(row[7]) || websiteDomain(row[0]))
+      .filter(Boolean)
+  )
+}
+
+/** The Sheet's explicit quality approval decides; signup status is tracking. */
+export function manualSubscriptions(values: unknown[][]): ManualSubscription[] {
+  validateManualHeader(values)
   const brands = new Map<string, ManualSubscription>()
+  const blocked = new Set<string>()
   for (const row of values.slice(1)) {
-    if (
-      String(row[4] ?? '')
-        .trim()
-        .toLowerCase() !== 'subscribed'
-    )
-      continue
+    const domain = websiteDomain(row[7]) || websiteDomain(row[0])
     const name = String(row[0] ?? '')
       .trim()
       .slice(0, 120)
-    if (!name) continue
-    const domain = websiteDomain(row[7]) || websiteDomain(row[0])
     const key = domain || name.toLowerCase()
+    if (String(row[10] ?? '').trim() !== 'Exemplary emails') {
+      blocked.add(key)
+      continue
+    }
+    if (!name) continue
     const senders = String(row[8] ?? '')
       .split(/[,;\s]+/)
       .map(websiteDomain)
@@ -62,7 +77,9 @@ export function manualSubscriptions(values: unknown[][]): ManualSubscription[] {
         senders
       })
   }
-  return [...brands.values()]
+  return [...brands]
+    .filter(([key]) => !blocked.has(key))
+    .map(([, brand]) => brand)
 }
 
 /** Only unambiguous, explicit website or sender-domain mappings. */

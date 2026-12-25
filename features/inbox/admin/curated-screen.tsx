@@ -55,7 +55,7 @@ export function CuratedInboxScreen({
         <div className="flex flex-col gap-[var(--space-6)]">
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div className="flex flex-col gap-2">
-              <h2 className="type-heading">Subscribed brands</h2>
+              <h2 className="type-heading">Exemplary brands</h2>
               <p className="type-body text-[var(--stone)]">
                 {data.brands.length} brands · {missing} need a niche ·{' '}
                 {data.totalEmails} emails
@@ -214,15 +214,14 @@ export function CuratedInboxScreen({
           {selection.view === 'brands' ? (
             <>
               <p className="type-caption text-[var(--stone)]">
-                Subscribed brands and their incoming emails appear
-                automatically. Choose a niche to show their emails to matching
-                stores.
+                Only Sheet-approved Exemplary brands and their emails appear
+                here. Choose a niche to show their emails to matching stores.
               </p>
               {!brands.length ? (
                 <p className="type-body text-[var(--stone)]">
                   {data.brands.length
                     ? 'No brands match these filters.'
-                    : 'No subscribed brands yet. Mark a signup Subscribed in the Sheet.'}
+                    : 'No Exemplary brands yet. Tag a brand Exemplary emails in the Sheet.'}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
