@@ -55,11 +55,21 @@ export function CuratedInboxScreen({
         <div className="flex flex-col gap-[var(--space-6)]">
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div className="flex flex-col gap-2">
-              <h2 className="type-heading">Exemplary brands</h2>
+              <h2 className="type-heading">Subscribed brands</h2>
               <p className="type-body text-[var(--stone)]">
                 {data.brands.length} brands · {missing} need a niche ·{' '}
                 {data.totalEmails} emails
               </p>
+              {data.manualConnected === false ? (
+                <p
+                  role="alert"
+                  className="type-caption text-[var(--signal-ink)]"
+                >
+                  The manual signup mailbox is not connected. Add its Gmail
+                  address and app password in the private server settings to
+                  receive emails.
+                </p>
+              ) : null}
               <p className="type-caption text-[var(--stone)]">
                 {data.collector.address ?? 'Collector not connected'} · Last
                 synced {age(data.collector.lastReadAt).toLowerCase()}
@@ -204,14 +214,15 @@ export function CuratedInboxScreen({
           {selection.view === 'brands' ? (
             <>
               <p className="type-caption text-[var(--stone)]">
-                Brands appear automatically when rated Exemplary in the Sheet.
-                Choose a niche to show their emails to matching stores.
+                Subscribed brands and their incoming emails appear
+                automatically. Choose a niche to show their emails to matching
+                stores.
               </p>
               {!brands.length ? (
                 <p className="type-body text-[var(--stone)]">
                   {data.brands.length
                     ? 'No brands match these filters.'
-                    : 'No Exemplary brands yet. Rate a brand in the Sheet to add it here.'}
+                    : 'No subscribed brands yet. Mark a signup Subscribed in the Sheet.'}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -249,12 +260,18 @@ export function CuratedInboxScreen({
                             ) : null}
                             {!b.emails ? (
                               <span className="type-caption block text-[var(--stone)]">
-                                Waiting for emails
+                                {b.domain
+                                  ? 'Waiting for emails'
+                                  : 'Website missing in Sheet'}
                               </span>
                             ) : null}
                           </th>
                           <td className="py-4 pr-5">
-                            <CuratedNicheForm brand={b} />
+                            {b.domain ? (
+                              <CuratedNicheForm brand={b} />
+                            ) : (
+                              'Add website in Sheet'
+                            )}
                           </td>
                           <td className="py-4 pr-5">{b.emails}</td>
                           <td className="type-caption py-4 pr-5 text-[var(--stone)]">

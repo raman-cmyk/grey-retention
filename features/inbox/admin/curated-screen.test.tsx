@@ -52,6 +52,31 @@ const data = (): CuratedAdminData => ({
   }
 })
 describe('clean competitor admin', () => {
+  it('shows a subscribed brand without a website and explains an unconnected manual mailbox', () => {
+    const d = data()
+    d.brands.push({
+      id: 'manual-unresolved',
+      domain: '',
+      name: 'Unresolved brand',
+      captureId: null,
+      niche: null,
+      emails: 0,
+      lastEmailAt: null
+    })
+    d.manualConnected = false
+    render(<CuratedInboxScreen data={d} selection={curatedSelection({})} />)
+    expect(
+      screen.getByRole('heading', { name: 'Subscribed brands' })
+    ).toBeInTheDocument()
+    expect(screen.getByText('Unresolved brand')).toBeInTheDocument()
+    expect(screen.getByText('Website missing in Sheet')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('combobox', { name: 'Niche for Unresolved brand' })
+    ).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'manual signup mailbox is not connected'
+    )
+  })
   it('opens with brand and niche management, without sender backlog or technical sections', () => {
     render(
       <CuratedInboxScreen data={data()} selection={curatedSelection({})} />
