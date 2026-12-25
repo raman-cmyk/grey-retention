@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ADM-EMAIL-CATALOG-005 · Codex · Review. Restore previews for HTML, EML and text uploads from archived source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-005.md).
+
 - GROS-CHAT-014 · Claude Code · Review. Make every GROS chat smarter on the existing Flash-Lite model: brand snapshot before the first step, clearer reasoning rules, brand-aware email design chat and better popup chat judgement.
 
 - ADM-EMAIL-CATALOG-003 · Codex · Review. Show labelled Admin email library entries in Competitors → Your niche.
@@ -957,6 +959,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+- ADM-EMAIL-CATALOG-005: `LibraryCard.htmlPreview` uses the existing admin source endpoint with `view=html`, returning sanitized HTML as JSON for an empty-sandbox `srcDoc` frame. Reuse MIME parsing and the original-email sanitizer. No schema, model, storage, permission or global header change.
 
 - ADM-EMAIL-CATALOG-002 (20 Dec 2026): the `label` AI purpose prefers Claude Haiku 5.5 (`claude-haiku-5-5`) whenever `ANTHROPIC_API_KEY` is set and no caller pins a provider with `AI_V2_PROVIDER`. `AI_LABEL_PROVIDER=gemini` keeps Gemini labelling. A label step whose admin design-model choice is a Gemini model keeps it. The Anthropic adapter sends PDFs as document blocks and slices tall pictures for Haiku only.
 
@@ -7159,3 +7163,10 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Docs: `docs/OBSERVER_SOURCE.md` § Manual collector inbox.
 - No SQL, prompt or sending change. Without the two new variables nothing changes.
 - Verification: `features/inbox` 44 files, 343 tests pass (4 new: manual alias gate, routing between two inboxes, manual inbox untouched when unused, malformed settings). Format, lint and typecheck pass. The full suite is run by CI. Fake IMAP and Sheets only; no live inbox.
+
+### 2026-12-26 — ADM-EMAIL-CATALOG-005 — Uploaded email previews
+
+- Reproduced the missing preview on live HTML uploads. The dialog only supported image thumbnails. Existing HTML, EML and text uploads now open on demand in an isolated full-email frame; no reimport or label job needed.
+- Changed contracts: additive `LibraryCard.htmlPreview` and `view=html` JSON mode on the existing admin-only source endpoint, documented above. Original downloads are unchanged.
+- Validation: 45 focused catalog/sanitizer tests and changed-file ESLint pass. Production compilation passes; the full build/typecheck attempts hit memory limits. The broad test run was stopped after timeout failures outside the changed feature (copy words, pathological nesting, local HTTPS photo transport and prompt inventory). Separate type verification is pending. No check was disabled.
+- Release and live verification await explicit owner approval. See [handoff](handoffs/ADM-EMAIL-CATALOG-005.md).

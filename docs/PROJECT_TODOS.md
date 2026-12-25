@@ -496,3 +496,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 2026-12-20 owner requested removal of the separate Your setups section from Campaigns (CAMP-UX-006).
 
 - 2026-12-20 owner: a campaign sent or drafted in Klaviyo must show on the calendar right away, not after the weekly history read. Approved split: on demand (opening Campaigns, "Sync now"), hourly light pull, daily full pull with results, weekly heavy history. Implemented under KLV-MIRROR; release verification on the live app pending.
+
+- 26 Dec 2026 (ADM-EMAIL-CATALOG-005, review). Restore the missing preview for existing uploaded HTML emails. Implemented and covered by focused regression tests; release approval and live verification pending.

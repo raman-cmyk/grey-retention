@@ -3,6 +3,9 @@ import { resolveRequestContext } from '@/features/auth/application/request-conte
 import { readCatalogItem } from '@/features/admin-email-catalog/data'
 import { catalogBucket } from '@/features/admin-email-catalog/contracts'
 import { createServiceClient } from '@/lib/supabase/service'
+import { escapeHtml } from '@/features/blocks/render'
+import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { parseCatalogUpload } from './references'
 
 const headers = {
   'Cache-Control': 'private, no-store',
@@ -16,6 +19,18 @@ export async function readCatalogSource(request: Request) {
   const db = createServiceClient()
   if (!id.success || !db) return new Response(null, { status: 404, headers })
   const row = await readCatalogItem(db, id.data).catch(() => null)
+  if (query.get('view') === 'html') {
+    const upload = row
+      ? await parseCatalogUpload(db, row).catch(() => null)
+      : null
+    const html =
+      upload?.html ??
+      (upload?.text
+        ? `<pre style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(upload.text)}</pre>`
+        : null)
+    if (!html) return new Response(null, { status: 404, headers })
+    return Response.json({ html: originalPreviewHtml(html) }, { headers })
+  }
   const preview = query.get('preview') === '1'
   const path = preview ? row?.preview_path : row?.source_path
   if (!path) return new Response(null, { status: 404, headers })
