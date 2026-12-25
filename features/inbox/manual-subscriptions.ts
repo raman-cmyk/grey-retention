@@ -55,8 +55,11 @@ export function manualSubscriptions(values: unknown[][]): ManualSubscription[] {
       .trim()
       .slice(0, 120)
     const key = domain || name.toLowerCase()
-    if (String(row[10] ?? '').trim() !== 'Exemplary emails') {
-      blocked.add(key)
+    const rating = String(row[10] ?? '').trim()
+    if (rating !== 'Exemplary emails') {
+      // An unreviewed queue duplicate grants no approval and must not erase
+      // an explicit review. Conflicting actual ratings still fail closed.
+      if (rating) blocked.add(key)
       continue
     }
     if (!name) continue
