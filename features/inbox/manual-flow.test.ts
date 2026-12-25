@@ -61,6 +61,39 @@ function setup() {
 }
 afterEach(() => vi.clearAllMocks())
 describe('automatic manual email flow', () => {
+  it('uses distinct persistent UIDs as consecutive batches import new originals', async () => {
+    const { transport, client } = setup()
+    client.search.mockResolvedValue([71, 72])
+    client.fetch.mockImplementation(async function* () {
+      for (const [uid, emailId] of [
+        [71, '42'],
+        [72, '43']
+      ] as const)
+        yield {
+          uid,
+          emailId,
+          size: 250,
+          internalDate: new Date(),
+          envelope: {
+            from: [{ address: 'news@northwind.example' }],
+            messageId: '<first@northwind.example>'
+          }
+        }
+    })
+    const session = await transport.open()
+    const first = await session.list({ uidValidity: null, lastUid: 0 }, 1)
+    const second = await session.list(
+      {
+        uidValidity: first.uidValidity,
+        lastUid: first.messages[0].uid,
+        known: new Set(['observer:manual-2a'])
+      },
+      1
+    )
+    expect(first.messages[0].uid).not.toBe(second.messages[0].uid)
+    expect(second.messages[0].transportId).toBe('observer:manual-2b')
+    await session.close()
+  })
   it('discovers and imports a newsletter with no review row, deduplicates folders and never mutates Gmail', async () => {
     const { transport, client, connect } = setup()
     const session = await transport.open()

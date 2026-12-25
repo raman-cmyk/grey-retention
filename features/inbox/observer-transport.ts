@@ -248,7 +248,13 @@ export function observerGmailTransport(
                       m.envelope?.from?.[0]?.address?.toLowerCase() ?? ''
                     const brand = manualBrandForSender(subscriptions, sender)
                     if (!brand) continue
-                    const uid: number = rows.length + messages.length + 1
+                    // Persist a stable UID per folder/original. A page-relative
+                    // position would collide with the next collection batch.
+                    const uid: number =
+                      rows.length +
+                      1 +
+                      b.folders.indexOf(folder) * 2 ** 32 +
+                      m.uid
                     const entry = {
                       id,
                       domain: brand.domain,
