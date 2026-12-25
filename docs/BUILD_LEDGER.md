@@ -964,7 +964,7 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 ## Global decisions
 
-- ADM-EMAIL-CATALOG-007: nullable `admin_email_catalog.deleted_at` and `deleted_by` retain original files for recovery. The service-only `trash_admin_email_catalog(entry,actor,restore_at)` command soft-deletes individual uploads/frames or restores only the exact deletion timestamp. The existing super-admin, same-origin POST endpoint accepts validated delete/restore actions. Browsing and ranked search exclude deleted rows before limiting; source/reference reads deny them, and queued workers finish without another model call. Migration `20261226050500` follows the current main sequence and must be rechecked at merge. No broader table grant or RLS change.
+- ADM-EMAIL-CATALOG-007: nullable `admin_email_catalog.deleted_at` and `deleted_by` retain original files for recovery. The service-only `trash_admin_email_catalog(entry,actor,restore_at)` command soft-deletes individual uploads/frames or restores only the exact deletion timestamp. The existing super-admin, same-origin POST endpoint accepts validated delete/restore actions. Browsing and ranked search exclude deleted rows before limiting; source/reference reads deny them, and queued workers finish without another model call. Migration `20261225233204` follows the current main sequence and must be rechecked at merge. No broader table grant or RLS change.
 
 - ADM-EMAIL-CATALOG-005: `LibraryCard.htmlPreview` uses the existing admin source endpoint with `view=html`, returning sanitized HTML as JSON for an empty-sandbox `srcDoc` frame. Reuse MIME parsing and the original-email sanitizer. No schema, model, storage, permission or global header change.
 
