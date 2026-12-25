@@ -83,6 +83,19 @@ describe('manual subscriptions', () => {
     expect(manualSubscriptions(values)).toEqual([])
     expect(manualSignupDomains(values)).toEqual(new Set(['northwind.example']))
   })
+  it('does not let blank queue duplicates erase an explicit approval, while clearing that approval still blocks the brand', () => {
+    const approved = row('Northwind', 'Subscribed', 'northwind.example')
+    const queued = row('northwind.example', '', 'northwind.example', '', '')
+    for (const rows of [
+      [approved, queued],
+      [queued, approved]
+    ])
+      expect(
+        manualSubscriptions([header, ...rows]).map((b) => b.domain)
+      ).toEqual(['northwind.example'])
+    approved[10] = ''
+    expect(manualSubscriptions([header, approved, queued])).toEqual([])
+  })
   it('normalizes actual URLs, merges duplicate domains and refuses shared sender ambiguity', () => {
     const brands = manualSubscriptions([
       header,
