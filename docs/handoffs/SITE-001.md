@@ -13,7 +13,7 @@ Owner request, 15 December 2026: put the new GROS marketing website live. The ow
 ## Known limits (honest preview behaviour)
 
 - The Contact and Book a demo forms validate, then say "isn't connected on this preview yet". Nothing is sent or saved. Each has `data-endpoint=""` and a `// CONNECT HERE` line.
-- The Klaviyo, Shopify and Gmail logo tiles show the brand name in text until official logo files are added at `public/logos/klaviyo.svg`, `shopify.svg`, `gmail.svg`. WooCommerce stays text (its trademark rules forbid logo use without a licence).
+- WooCommerce stays plain text: Woo's trademark guidelines allow the name in text, not the logo.
 - `og:image` is the relative `/og.png`; some link previews need the full address once the domain is final.
 - Pricing shows plans without prices (prices not final).
 
@@ -22,3 +22,10 @@ Owner request, 15 December 2026: put the new GROS marketing website live. The ow
 - `pnpm verify` (format check, lint, typecheck, unit tests, build).
 - The pages were checked earlier in a browser at 1440 px and 390 px (no errors, no sideways scroll, gravity hero, menu, FAQ and form notices working).
 - No database, provider, email or AI change.
+
+## Follow-up, 26 December 2026: real logos (owner request)
+
+- `public/logos/klaviyo.svg` (from klaviyo.com), `shopify.svg` and `gmail.svg` (gilbarbara/logos icon set) fill the "Works with your stack" tiles.
+- `public/logos/brands/` holds eight real brand logos taken from each brand's own website and drawn in one colour. They replace the invented brands in the gravity hero, the "Your competitors, in one inbox" strip and the About page card. All eight are senders in the GROS competitor inbox. They are shown as brands GROS watches, never as customers.
+- The sample emails still use the invented brand Northpeak, so no made-up email is attributed to a real company.
+- To remove a brand, delete its row in the hero list in `public/index.html`, its two pills in the strip and, for the first three, its About page pill.
