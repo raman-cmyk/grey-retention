@@ -411,11 +411,18 @@ export function welcomeItem(
         action: 'make_welcome'
       }
     case 'other':
+      // The brand's own flow is never touched (POP-UX-201): it stays on.
+      if (welcome.live)
+        return {
+          ...base,
+          value: `Your own “${welcome.name}” stays on. The popup shows the code on screen, so nobody misses it.`,
+          state: 'ok'
+        }
       return {
         ...base,
         value: `Your list’s own email (“${welcome.name}”) may not send this code, so the popup shows the code on screen.`,
         state: 'note',
-        ...(welcome.live ? {} : { action: 'make_welcome' as const })
+        action: 'make_welcome'
       }
     case 'missing':
       return {

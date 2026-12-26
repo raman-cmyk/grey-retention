@@ -5,31 +5,35 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
-  within
+  waitFor
 } from '@testing-library/react'
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
   goLive: vi.fn(),
-  status: vi.fn(),
   refresh: vi.fn(),
   install: vi.fn(),
   turnOn: vi.fn(),
   make: vi.fn(),
-  photo: vi.fn()
+  pages: vi.fn(),
+  forms: vi.fn(),
+  line: vi.fn()
 }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() })
 }))
 vi.mock('./actions', () => ({
   goLivePopup: mocks.goLive,
-  setBrandPopupStatus: mocks.status,
   checkInstall: mocks.install,
   turnOnWelcomeEmail: mocks.turnOn,
-  makeWelcomeEmail: mocks.make,
-  choosePopupPhoto: mocks.photo
+  makeWelcomeEmail: mocks.make
 }))
-import { FitCheck, ReadyScreen, optimizingWords } from './ready-screen'
+vi.mock('./store-check-actions', () => ({
+  checkStorePages: mocks.pages,
+  checkKlaviyoPopups: mocks.forms,
+  readyLine: mocks.line
+}))
+import { FitCheck } from './fit-check'
+import { ReadyScreen } from './ready-screen'
 import type { ReadyView } from './ready-model'
 
 const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
@@ -60,9 +64,11 @@ const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
       state: 'checking'
     }
   ],
-  otherLive: null,
+  others: [],
+  otherDocument: null,
+  host: 'shop.example.com',
+  listName: 'Newsletter',
   alerts: [],
-  optimizing: { testing: null, lift: null, history: [] },
   install: {
     snippet:
       '<script async src="https://app.example.com/api/popups/v1/embed" data-gros-store="gs_0123456789abcdef0123456789abcdef"></script>',
@@ -73,12 +79,19 @@ const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
   },
   canEdit: true,
   isOwner: true,
-  photo: { current: null, checked: false, alternatives: [] },
   ...extra
 })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.pages.mockResolvedValue({ line: 'found', pages: 3, tools: [] })
+  mocks.forms.mockResolvedValue({ read: true, forms: [] })
+  mocks.install.mockResolvedValue({ seen: false, origin: null, at: null })
+  mocks.line.mockResolvedValue({
+    snippet: '<script async src="https://app.example.com/x"></script>',
+    steps: ['In Shopify, open Online Store → Themes.'],
+    forClaude: 'Please add one line to my Shopify store'
+  })
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -120,32 +133,94 @@ async function passFit() {
   vi.useRealTimers()
 }
 
-describe('Ready to go live (POP-AUTO-101)', () => {
-  it('lists what GROS set up, one Go live button and the self-optimizing promise', async () => {
+const goLive = () => screen.getByRole('button', { name: 'Go live' })
+const checks = () => screen.getByRole('list', { name: 'What GROS checks' })
+
+describe('Check before going live (POP-UX-201)', () => {
+  it('ticks each check when it is really done, then opens Go live', async () => {
+    let answer!: (v: unknown) => void
+    mocks.pages.mockReturnValue(new Promise((r) => (answer = r)))
     render(<ReadyScreen view={view()} />)
-    // Go live waits for the measured fit.
-    expect(screen.getByRole('button', { name: 'Go live' })).toBeDisabled()
-    expect(screen.getByText(/Checking that it fits/)).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'GROS is checking' })
+    ).toBeDisabled()
+    expect(checks()).toHaveTextContent('Looking for it in your store')
     await passFit()
-    expect(
-      screen.getByRole('heading', { name: 'Ready to go live' })
-    ).toBeVisible()
-    const list = screen.getByRole('list', { name: 'What GROS set up' })
-    expect(within(list).getByText('20% off (WELCOME20)')).toBeVisible()
-    expect(within(list).getByText('Newsletter')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Go live' })).toBeEnabled()
-    expect(screen.getByText(optimizingWords)).toBeVisible()
-    expect(optimizingWords).toMatch(/never change without you/)
-    expect(
-      screen.getByRole('link', { name: 'Change something' })
-    ).toHaveAttribute('href', '/popups/00000000-0000-4000-8000-000000000010')
-    // No technical words for owners.
-    expect(document.body.textContent).not.toMatch(
-      /form blocks|onsite script|storefront embed/i
-    )
+    await act(async () => answer({ line: 'found', pages: 3, tools: [] }))
+    expect(screen.getByRole('heading', { name: 'All clear' })).toBeVisible()
+    expect(checks()).toHaveTextContent('It is in your store')
+    expect(checks()).toHaveTextContent('Only your new one')
+    expect(checks()).toHaveTextContent('20% off (WELCOME20)')
+    expect(goLive()).toBeEnabled()
   })
 
-  it('shows one clear fix beside anything not ready, and waits for it', () => {
+  it('never says all clear when it could not look', async () => {
+    mocks.pages.mockResolvedValue({ line: 'unknown', pages: 0, tools: [] })
+    mocks.forms.mockResolvedValue({ read: false, forms: [] })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
+    await screen.findByText(/I could not open your store myself/)
+    expect(screen.queryByText('All clear')).toBeNull()
+    // Not the owner's to fix, so it never blocks.
+    expect(goLive()).toBeEnabled()
+  })
+
+  it('turns off the old Klaviyo popup only with Go live, and can undo that', async () => {
+    mocks.forms.mockResolvedValue({
+      read: true,
+      forms: [{ id: 'Form1', name: 'Old 10% popup' }]
+    })
+    mocks.goLive.mockResolvedValue({ live: true, installed: true })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
+    expect(
+      await screen.findByRole('button', { name: 'Fix 1 to go live' })
+    ).toBeDisabled()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Turn off Old 10% popup' })
+    )
+    expect(
+      screen.getByText('Old popup turns off when you go live')
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /^Undo/ }))
+    expect(
+      screen.getByRole('button', { name: 'Fix 1 to go live' })
+    ).toBeDisabled()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Turn off Old 10% popup' })
+    )
+    fireEvent.click(goLive())
+    await waitFor(() =>
+      expect(mocks.goLive).toHaveBeenCalledWith(
+        expect.objectContaining({ offForms: ['Form1'], fit: 'ok' })
+      )
+    )
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Your popup is on your store'
+      })
+    ).toBeVisible()
+  })
+
+  it('lets the owner keep both, and says a popup tool on the store is only a hint', async () => {
+    mocks.forms.mockResolvedValue({
+      read: true,
+      forms: [{ id: 'Form1', name: 'Back in stock' }]
+    })
+    mocks.pages.mockResolvedValue({ line: 'found', pages: 1, tools: ['Privy'] })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Keep Back in stock on' })
+    )
+    expect(screen.getByText(/If it shows a popup/)).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'The Privy popup is off' })
+    )
+    expect(goLive()).toBeEnabled()
+  })
+
+  it('shows one clear fix beside anything not ready, and waits for it', async () => {
     render(
       <ReadyScreen
         view={view({
@@ -153,311 +228,203 @@ describe('Ready to go live (POP-AUTO-101)', () => {
             {
               id: 'offer',
               label: 'Offer',
-              value:
-                'This popup shows a discount. Add a discount code within your max discount.',
+              value: 'This popup shows a discount.',
               state: 'fix',
               fix: { label: 'Add a discount code', href: '/settings' }
-            }
+            },
+            ...view().items.slice(1)
           ]
         })}
       />
     )
+    await passFit()
     expect(
       screen.getByRole('link', { name: 'Add a discount code' })
     ).toHaveAttribute('href', '/settings')
-    expect(screen.getByRole('button', { name: 'Go live' })).toBeDisabled()
+    expect(
+      await screen.findByRole('button', { name: 'Fix 1 to go live' })
+    ).toBeDisabled()
   })
 
-  it('goes live, and asks "Replace your current popup?" when another one is live', async () => {
-    mocks.goLive
-      .mockResolvedValueOnce({
-        replace: {
-          ids: ['00000000-0000-4000-8000-0000000000aa'],
-          names: ['Spring popup']
-        }
-      })
-      .mockResolvedValueOnce({
-        live: true,
-        message: 'Live. Your previous popup is paused.'
-      })
-    render(<ReadyScreen view={view()} />)
-    await passFit()
-    fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Replace your current popup?'
-    })
-    expect(dialog).toHaveTextContent('“Spring popup” is live on your store now')
-    expect(mocks.goLive).toHaveBeenLastCalledWith({
-      id: '00000000-0000-4000-8000-000000000010',
-      expected: 2,
-      fit: 'ok'
-    })
-    fireEvent.click(
-      await within(dialog).findByRole('button', { name: 'Replace and go live' })
-    )
-    await waitFor(() =>
-      expect(mocks.goLive).toHaveBeenLastCalledWith({
-        id: '00000000-0000-4000-8000-000000000010',
-        expected: 2,
-        fit: 'ok',
-        replace: ['00000000-0000-4000-8000-0000000000aa']
-      })
+  it('asks to swap the live popup first, then goes live with exactly that one', async () => {
+    mocks.goLive.mockResolvedValue({ live: true, installed: true })
+    render(
+      <ReadyScreen
+        view={view({ others: [{ id: 'old', name: 'Holiday gift' }] })}
+      />
     )
     expect(
-      await screen.findByText('Live. Your previous popup is paused.')
+      screen.getByRole('heading', {
+        name: 'Go live with Sample Store · Card game · Dec 2026?'
+      })
     ).toBeVisible()
-    expect(mocks.refresh).toHaveBeenCalled()
+    expect(screen.getByText('Turns off')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Check and go live' }))
+    await passFit()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go live' }))
+    await waitFor(() =>
+      expect(mocks.goLive).toHaveBeenCalledWith(
+        expect.objectContaining({ replace: ['old'] })
+      )
+    )
+  })
+
+  it('asks again when another popup went live in between', async () => {
+    mocks.goLive.mockResolvedValue({
+      replace: { ids: ['new'], names: ['Someone else’s'] }
+    })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go live' }))
+    expect(await screen.findByText('Someone else’s')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Check and go live' })
+    ).toBeEnabled()
   })
 
   it('asks the owner to pick a list when GROS cannot make one, then goes live with it', async () => {
     mocks.goLive
       .mockResolvedValueOnce({
-        error:
-          'Klaviyo changes are switched off. Choose one of your Klaviyo lists for the sign-ups instead.',
-        pickList: [
-          { id: 'LstVip', name: 'VIP early access', optIn: 'single' },
-          { id: 'LstAll', name: 'Everyone', optIn: 'single' }
-        ]
+        error: 'Choose one of your lists.',
+        pickList: [{ id: 'L9', name: 'Newsletter', optIn: 'single' }]
       })
-      .mockResolvedValueOnce({ live: true, message: 'Live.' })
+      .mockResolvedValueOnce({ live: true, installed: true })
     render(<ReadyScreen view={view()} />)
     await passFit()
-    fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
-    const pick = await screen.findByRole('combobox', { name: 'Sign-ups go to' })
-    fireEvent.change(pick, { target: { value: 'LstAll' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Go live' }))
+    expect(await screen.findByLabelText('Sign-ups go to')).toHaveValue('L9')
+    fireEvent.click(await screen.findByRole('button', { name: 'Go live' }))
     await waitFor(() =>
       expect(mocks.goLive).toHaveBeenLastCalledWith(
-        expect.objectContaining({ listId: 'LstAll' })
+        expect.objectContaining({ listId: 'L9' })
       )
     )
   })
 
-  it('a live popup offers Pause, and Update only when there are changes', async () => {
-    render(
-      <ReadyScreen
-        view={view({
-          popup: { ...view().popup, status: 'published', publishedRevision: 2 }
-        })}
-      />
-    )
-    expect(
-      screen.getByRole('heading', { name: 'Live · add one line to your store' })
-    ).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Go live' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled()
-    cleanup()
-    render(
-      <ReadyScreen
-        view={view({
-          popup: {
-            ...view().popup,
-            status: 'published',
-            revision: 3,
-            publishedRevision: 2
-          }
-        })}
-      />
-    )
-    await passFit()
-    expect(
-      screen.getByRole('button', { name: 'Update live popup' })
-    ).toBeEnabled()
-  })
-
-  it('staff see the screen but no actions', () => {
-    render(<ReadyScreen view={view({ canEdit: false })} />)
-    expect(screen.queryByRole('button', { name: 'Go live' })).toBeNull()
+  it('staff see the screen but start nothing', () => {
+    render(<ReadyScreen view={view({ canEdit: false, isOwner: false })} />)
     expect(screen.getByText('View only')).toBeVisible()
+    expect(mocks.pages).not.toHaveBeenCalled()
+    expect(mocks.forms).not.toHaveBeenCalled()
   })
 
-  it('lets the owner pause the preview and pick a step', () => {
+  it('says what is left in Klaviyo when the old popup did not turn off', async () => {
+    mocks.goLive.mockResolvedValue({
+      live: true,
+      installed: true,
+      warning: 'GROS could not turn off your old popup in Klaviyo.'
+    })
     render(<ReadyScreen view={view()} />)
-    const steps = screen.getByRole('group', { name: 'Visitor steps' })
-    fireEvent.click(within(steps).getByRole('button', { name: 'Sign-up' }))
+    await passFit()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go live' }))
     expect(
-      within(steps).getByRole('button', { name: 'Sign-up' })
-    ).toHaveAttribute('aria-pressed', 'true')
-    expect(
-      screen.getByRole('button', { name: 'Play the preview' })
+      await screen.findByText(/could not turn off your old popup/)
     ).toBeVisible()
   })
 })
 
-describe('install and the welcome email (POP-AUTO-102)', () => {
-  const liveView = (seenAt: string | null = null) =>
-    view({
-      popup: { ...view().popup, status: 'published', publishedRevision: 2 },
-      install: {
-        ...view().install,
-        seenAt,
-        origin: seenAt ? 'https://shop.example.com' : null
-      }
-    })
-
-  it('asks for one line, with copy buttons and steps, then waits for the store', async () => {
-    vi.useFakeTimers()
-    mocks.install
-      .mockResolvedValueOnce({ seen: false })
-      .mockResolvedValueOnce({ seen: true, origin: 'https://shop.example.com' })
-    render(<ReadyScreen view={liveView()} />)
-    const install = screen.getByRole('region', {
-      name: 'Add this one line to your store'
-    })
-    expect(install).toHaveTextContent('data-gros-store="gs_')
-    expect(
-      within(install).getByRole('button', { name: 'Copy the line' })
-    ).toBeVisible()
-    expect(
-      within(install).getByRole('button', { name: 'Send these instructions' })
-    ).toBeVisible()
-    expect(install).toHaveTextContent('In Shopify, open Online Store')
-    expect(screen.getByText('Waiting for your store…')).toBeVisible()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000)
-    })
-    expect(screen.getByText('Waiting for your store…')).toBeVisible()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000)
-    })
-    expect(mocks.install).toHaveBeenCalledWith(view().popup.id)
-    expect(screen.getByText(/Live on shop\.example\.com/)).toBeVisible()
-    expect(mocks.refresh).toHaveBeenCalled()
-  })
-
-  it('shows Live ✓ and no line once the store has loaded it', () => {
-    render(<ReadyScreen view={liveView('2026-12-15T10:00:00Z')} />)
-    expect(
-      screen.getByRole('heading', { name: 'Live on your store' })
-    ).toBeVisible()
-    expect(
-      screen.queryByRole('region', { name: 'Add this one line to your store' })
-    ).toBeNull()
-  })
-
-  const welcomeLine = (action: 'turn_on_welcome' | 'make_welcome') => ({
-    id: 'welcome' as const,
-    label: 'Welcome email',
-    value: 'Until then, the popup shows the code on screen.',
-    state: 'note' as const,
-    action
-  })
-
-  it('turns the draft welcome email on with the owner’s one click', async () => {
-    mocks.turnOn.mockResolvedValue({ message: 'Your welcome email is on.' })
-    render(
-      <ReadyScreen view={view({ items: [welcomeLine('turn_on_welcome')] })} />
-    )
+describe('One line in your store (POP-UX-201)', () => {
+  it('comes up only when GROS opened the store and the line is not there', async () => {
+    mocks.pages.mockResolvedValue({ line: 'missing', pages: 1, tools: [] })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
     fireEvent.click(
-      screen.getByRole('button', { name: 'Turn on the welcome email' })
+      await screen.findByRole('button', { name: 'Show me the line' })
     )
-    expect(await screen.findByText('Your welcome email is on.')).toBeVisible()
-    expect(mocks.turnOn).toHaveBeenCalledWith(view().popup.id)
-    // Beside Turn on: who gets it.
     expect(
-      screen.getByText(/goes to everyone added to this list in Klaviyo/)
+      screen.getByRole('heading', { name: 'One line in your store' })
+    ).toBeVisible()
+    expect(await screen.findByText(/app\.example\.com\/x/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Check my store' }))
+    expect(await screen.findByText(/the line is not there yet/)).toBeVisible()
+    mocks.pages.mockResolvedValue({ line: 'found', pages: 1, tools: [] })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Check my store' })
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Check before going live' })
     ).toBeVisible()
   })
 
-  it('shows Turn on only to the owner; an admin is told the owner turns it on', () => {
+  it('copies a ready request for the owner’s own Claude', async () => {
+    const write = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText: write } })
     render(
       <ReadyScreen
-        view={view({ isOwner: false, items: [welcomeLine('turn_on_welcome')] })}
+        view={view({ popup: { ...view().popup, status: 'published' } })}
       />
     )
-    expect(
-      screen.queryByRole('button', { name: 'Turn on the welcome email' })
-    ).toBeNull()
-    expect(screen.getByText('The workspace owner turns it on.')).toBeVisible()
-  })
-
-  it('makes the welcome email on the Ready screen, before Go live', async () => {
-    mocks.make.mockResolvedValue({
-      message:
-        'Your welcome email is in Klaviyo as a draft. Turn it on when you are ready.'
+    const ask = await screen.findByRole('button', {
+      name: 'Ask your Claude to do it'
     })
-    render(
-      <ReadyScreen view={view({ items: [welcomeLine('make_welcome')] })} />
+    await waitFor(() => expect(ask).toBeEnabled())
+    fireEvent.click(ask)
+    await screen.findByText('Copied. Paste it to your Claude')
+    expect(write).toHaveBeenCalledWith(
+      'Please add one line to my Shopify store'
     )
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Make the welcome email' })
-    )
-    expect(
-      await screen.findByText(
-        'Your welcome email is in Klaviyo as a draft. Turn it on when you are ready.'
-      )
-    ).toBeVisible()
-    expect(mocks.make).toHaveBeenCalledWith(view().popup.id)
-    expect(mocks.refresh).toHaveBeenCalled()
   })
-})
 
-describe('how GROS is improving it (POP-AUTO-103)', () => {
-  it('shows the test now, the lift since launch and the history', () => {
+  it('a live popup already on the store says so', () => {
     render(
       <ReadyScreen
         view={view({
           popup: { ...view().popup, status: 'published', publishedRevision: 2 },
-          optimizing: {
-            testing: 'Testing now: Photo, 40% done',
-            lift: '+18% since launch',
-            history: [
-              {
-                status: 'won',
-                summary: 'Headline: “Flip 3 cards” instead of “Pick 3 cards”',
-                lift: 0.18,
-                reason: '',
-                endedAt: '2026-12-14T00:00:00Z'
-              },
-              {
-                status: 'lost',
-                summary: 'Button: “Send it” instead of “Claim my reward”',
-                lift: -0.05,
-                reason: '',
-                endedAt: '2026-12-10T00:00:00Z'
-              }
-            ]
-          }
+          install: { ...view().install, seenAt: '2026-12-26T00:00:00Z' }
         })}
       />
     )
-    const section = screen.getByRole('region', {
-      name: 'How GROS is improving it'
-    })
-    expect(section).toHaveTextContent('+18% since launch')
-    expect(section).toHaveTextContent('Testing now: Photo, 40% done')
-    expect(section).toHaveTextContent(
-      'Kept · Headline: “Flip 3 cards” instead of “Pick 3 cards” (+18% sign-ups)'
-    )
-    expect(section).toHaveTextContent('Your version did better.')
-  })
-  it('says nothing before the first test', () => {
-    render(<ReadyScreen view={view()} />)
     expect(
-      screen.queryByRole('region', { name: 'How GROS is improving it' })
-    ).toBeNull()
+      screen.getByRole('heading', { name: 'Your popup is on your store' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: 'See it on my store' })
+    ).toHaveAttribute('href', 'https://shop.example.com')
   })
 })
 
-describe('what needs the owner now (POP-AUTO-104)', () => {
-  it('shows open alerts above the checklist', () => {
-    render(
-      <ReadyScreen
-        view={view({
-          popup: { ...view().popup, status: 'paused', publishedRevision: 2 },
-          alerts: [
-            {
-              kind: 'offer_ended',
-              message:
-                'GROS paused “Spring”: its code WELCOME20 is no longer active or is above your max discount. Add an active code, then go live again.'
-            }
-          ]
-        })}
-      />
+describe('the welcome email', () => {
+  const withWelcome = (
+    action: 'turn_on_welcome' | 'make_welcome',
+    isOwner = true
+  ) =>
+    view({
+      isOwner,
+      items: [
+        ...view().items,
+        {
+          id: 'welcome',
+          label: 'Welcome email',
+          value: 'Made as a draft.',
+          state: 'note',
+          action
+        }
+      ]
+    })
+  it('turns on with the owner’s one click, and only the owner’s', async () => {
+    mocks.turnOn.mockResolvedValue({ message: 'On.' })
+    const first = render(<ReadyScreen view={withWelcome('turn_on_welcome')} />)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Turn on the welcome email' })
     )
-    const section = screen.getByRole('region', { name: 'Needs your attention' })
-    expect(section).toHaveTextContent('WELCOME20 is no longer active')
-    expect(screen.getByRole('heading', { name: 'Paused' })).toBeVisible()
+    await waitFor(() => expect(mocks.turnOn).toHaveBeenCalled())
+    expect(
+      screen.getByText(/goes to everyone added to this list in Klaviyo/)
+    ).toBeVisible()
+    first.unmount()
+    render(<ReadyScreen view={withWelcome('turn_on_welcome', false)} />)
+    expect(screen.getByText('The workspace owner turns it on.')).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Turn on the welcome email' })
+    ).toBeNull()
+  })
+  it('is made here, before Go live', async () => {
+    mocks.make.mockResolvedValue({ message: 'Made.' })
+    render(<ReadyScreen view={withWelcome('make_welcome')} />)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Make the welcome email' })
+    )
+    await waitFor(() => expect(mocks.make).toHaveBeenCalled())
   })
 })
 
@@ -512,51 +479,5 @@ describe('Fits desktop and phone', () => {
       vi.advanceTimersByTime(5000)
     })
     expect(results).toEqual([])
-  })
-})
-
-describe('Change photo (POP-IMG-101)', () => {
-  const a = 'https://cdn.example.com/a.jpg'
-  const b = 'https://cdn.example.com/b.jpg'
-  it('shows the photo now and switches to another with one tap', async () => {
-    mocks.photo.mockResolvedValue({ message: 'Photo changed.' })
-    render(
-      <ReadyScreen
-        view={view({
-          photo: {
-            current: a,
-            checked: false,
-            alternatives: [{ url: b, checked: true }]
-          }
-        })}
-      />
-    )
-    expect(
-      screen.getByText(/shown whole until GROS has checked it for words/)
-    ).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: 'Use photo 1' }))
-    expect(await screen.findByText('Photo changed.')).toBeVisible()
-    expect(mocks.photo).toHaveBeenCalledWith({
-      id: view().popup.id,
-      expected: view().popup.revision,
-      url: b
-    })
-    expect(mocks.refresh).toHaveBeenCalled()
-  })
-
-  it('takes a pasted image link, and is not shown to staff', async () => {
-    mocks.photo.mockResolvedValue({ message: 'Photo changed.' })
-    const { unmount } = render(<ReadyScreen view={view()} />)
-    fireEvent.change(screen.getByLabelText('Or paste an image link'), {
-      target: { value: 'https://images.example.com/x.jpg' }
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Use this link' }))
-    await screen.findByText('Photo changed.')
-    expect(mocks.photo).toHaveBeenCalledWith(
-      expect.objectContaining({ url: 'https://images.example.com/x.jpg' })
-    )
-    unmount()
-    render(<ReadyScreen view={view({ canEdit: false })} />)
-    expect(screen.queryByRole('heading', { name: 'Change photo' })).toBeNull()
   })
 })

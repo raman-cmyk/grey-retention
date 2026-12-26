@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 26 Dec 2026 (approved, POP-UX-201, in review): rebuild Popups to match the owner's canvas exactly. Approved decisions: no describe step; the builder is closed without Klaviyo, a live popup always stays in reach; the store's own welcome flow stays on by default; sign-ups that miss Klaviyo are sent again and the owner is told; GROS looks at the store and at Klaviyo's live popups before going live; details fold away to leave room to chat; the teaser has an on/off switch. Next, approved and not built (POP-OFFER-202): more offer types than percent off, a different offer for different shoppers, confirmed once in onboarding and editable on a Brand page. Open question for the owner: which code the welcome email sends when shoppers get different offers.
+
 - 21 Dec 2026 (GROS-CHAT-014, in review). The owner asked to check every GROS chat and make it smart. Approved decisions: keep Gemini Flash-Lite for everyday chat; send only the hard work (analysis, audits, strategy, segments, flows, month and sequence plans) to Claude Sonnet. `GROS_DEEP_CHAT=off` turns Sonnet routing off. To verify after deploy: ask the main chat, the Campaigns chat, the email design chat and the popup chat a few loose questions on a real workspace.
 
 - 20 Dec 2026 (CAMP-UX-014, in review). Use the same Steal brief, Claude handoff, and GROS draft review when starting from Competitors.

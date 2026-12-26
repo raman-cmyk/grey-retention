@@ -50,6 +50,8 @@ type Query = Result<Row[]> & {
   eq(column: string, value: unknown): Query
   in(column: string, values: unknown[]): Query
   neq(column: string, value: unknown): Query
+  like(column: string, pattern: string): Query
+  gt(column: string, value: unknown): Query
   order(column: string, options?: { ascending?: boolean }): Query
   limit(n: number): Query
   maybeSingle(): Result<Row>
@@ -301,6 +303,22 @@ export async function listBrandPopups(db: Db, tenantId: string) {
     const p = toPopup(r)
     return { popup: p, stats: byId[p.id] ?? null }
   })
+}
+
+/** One popup's counts, or null when they cannot be read. */
+export async function readPopupStats(
+  db: Db,
+  tenantId: string,
+  id: string
+): Promise<PopupStats | null> {
+  const { data, error } = await untyped(db).rpc('brand_popup_stats', {
+    t: tenantId
+  })
+  if (error) {
+    logger.warn('popups.stats_unavailable', { code: error.code })
+    return null
+  }
+  return ((data ?? {}) as Record<string, PopupStats>)[id] ?? null
 }
 
 /** What visitors answered in a popup's questions: counts per answer. */

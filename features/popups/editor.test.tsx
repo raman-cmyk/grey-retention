@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -24,7 +25,8 @@ vi.mock('./actions', () => ({
   saveBrandPopup: mocks.save,
   setBrandPopupStatus: vi.fn()
 }))
-import { PopupEditor } from './editor'
+import { PopupEditor, playMs } from './editor'
+import { keepFirstRequest, takeFirstRequest } from './first-request'
 import { popupCodeChoice, popupTeaserChoice } from './editor-chat'
 import { compileTemplate } from './compile'
 import { parseContent } from './content'
@@ -65,13 +67,33 @@ const view = () =>
     ],
     stateWords: 'Draft',
     counts: 'No visits recorded yet',
+    stats: null,
+    answers: [],
+    alerts: [],
+    testing: null,
+    lift: null,
+    tested: 0,
     canEdit: true
   }) as unknown as PopupEditorView
-/** Display and Optimize live under the Advanced tab (POP-AUTO-101). */
+/** Display opens from Details, another version from the … menu (POP-UX-201). */
 function openAdvanced(part: 'Display' | 'Optimize') {
-  fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }))
-  fireEvent.click(screen.getByRole('button', { name: part }))
+  if (part === 'Display') {
+    const details = screen.getByRole('button', { name: /^Details/ })
+    if (details.getAttribute('aria-expanded') !== 'true')
+      fireEvent.click(details)
+    fireEvent.click(screen.getByRole('button', { name: /^When: / }))
+    return
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Try another version' }))
 }
+const backToChat = () =>
+  fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }))
+const teaserSwitch = () =>
+  screen.getByRole('switch', { name: 'Show teaser button' })
+/** The title says so while something is not saved. */
+const expectSaved = () =>
+  expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -123,14 +145,14 @@ describe('popup studio', () => {
     const teaser = screen.getByRole('combobox', { name: 'Teaser' })
     fireEvent.change(teaser, { target: { value: 'none' } })
     expect(
-      screen.queryByRole('tab', { name: 'Teaser' })
+      screen.queryByRole('tab', { name: 'Button' })
     ).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Teaser text')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Teaser position')).not.toBeInTheDocument()
     expect(screen.getByText(/Closing it leaves no floating tab/)).toBeVisible()
     fireEvent.click(screen.getByRole('radio', { name: 'Manual' }))
     expect(teaser).toHaveValue('none')
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
     await waitFor(() =>
       expect(mocks.save).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -166,18 +188,18 @@ describe('popup studio', () => {
     expect(
       screen.getByLabelText('Allow visitors to dismiss the teaser')
     ).toBeChecked()
-    expect(screen.getByRole('tab', { name: 'Teaser' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Button' })).toBeVisible()
   })
   it('removes a selected teaser through chat without AI and supports undo', () => {
     render(<PopupEditor view={view()} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Teaser' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Button' }))
     fireEvent.change(screen.getByLabelText('Describe a popup change'), {
       target: { value: 'Remove the teaser' }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
     expect(mocks.edit).not.toHaveBeenCalled()
     expect(
-      screen.queryByRole('tab', { name: 'Teaser' })
+      screen.queryByRole('tab', { name: 'Button' })
     ).not.toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Questions' })).toHaveAttribute(
       'aria-selected',
@@ -185,7 +207,7 @@ describe('popup studio', () => {
     )
     expect(screen.getByTitle('Welcome popup preview')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Undo last change' }))
-    expect(screen.getByRole('tab', { name: 'Teaser' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Button' })).toBeVisible()
     expect(
       screen.getByRole('button', { name: 'Reveal your reward' })
     ).toBeVisible()
@@ -201,19 +223,16 @@ describe('popup studio', () => {
     const teaser = screen.getByRole('combobox', { name: 'Teaser' })
     expect(teaser).toHaveValue('none')
     fireEvent.change(teaser, { target: { value: 'after' } })
-    expect(screen.getByRole('tab', { name: 'Teaser' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Button' })).toBeVisible()
     expect(mocks.edit).not.toHaveBeenCalled()
   })
   it('starts with chat and keeps teaser settings and every visitor step reachable', () => {
     render(<PopupEditor view={view()} />)
-    expect(screen.getByRole('tab', { name: 'Make changes' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    )
+    expect(screen.getByText('Want to change anything?')).toBeVisible()
     expect(
       screen.queryByLabelText('Headline', { exact: true })
     ).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'Teaser' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Button' }))
     expect(
       screen.getByRole('button', { name: 'Reveal your reward' })
     ).toBeVisible()
@@ -223,8 +242,8 @@ describe('popup studio', () => {
       target: { value: 'Open my offer' }
     })
     expect(screen.getByRole('button', { name: 'Open my offer' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
-    fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
+    expect(screen.getByText('Unsaved changes')).toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: /^(Your code|Thanks)$/ }))
     expect(screen.getByLabelText('Success headline')).toBeVisible()
   })
   it('applies an AI edit as an undoable draft and shows failures without claiming success', async () => {
@@ -266,7 +285,7 @@ describe('popup studio', () => {
     fireEvent.change(screen.getByLabelText('Popup name'), {
       target: { value: 'Renamed popup' }
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Ready to go live' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
     await waitFor(() =>
       expect(mocks.push).toHaveBeenCalledWith(
         '/popups/00000000-0000-4000-8000-000000000010/ready'
@@ -277,31 +296,97 @@ describe('popup studio', () => {
     )
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
-  it('keeps Display and Optimize under Advanced, out of the main path', () => {
+  it('keeps the details folded until asked, and folds them when the owner chats (POP-UX-201)', () => {
     render(<PopupEditor view={view()} />)
-    const tabs = screen.getAllByRole('tab', { name: /Make changes|Advanced/ })
-    expect(tabs.map((t) => t.textContent)).toEqual(['Make changes', 'Advanced'])
+    const details = screen.getByRole('button', { name: /^Details/ })
+    expect(details).toHaveAttribute('aria-expanded', 'false')
+    expect(details).toHaveTextContent('Every page but checkout')
+    fireEvent.click(details)
+    expect(details).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /^Shows on: / })).toBeVisible()
+    fireEvent.focus(screen.getByLabelText('Describe a popup change'))
+    expect(details).toHaveAttribute('aria-expanded', 'false')
+  })
+  it('plays the steps by itself, once', () => {
+    vi.useFakeTimers()
+    render(<PopupEditor view={view()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Play it' }))
+    const now = () =>
+      screen
+        .getAllByRole('tab')
+        .find(
+          (t) =>
+            t.ariaSelected === 'true' ||
+            t.getAttribute('aria-selected') === 'true'
+        )!.textContent
+    expect(now()).toBe('Button')
+    for (const step of ['Questions', 'Email', 'Thanks']) {
+      act(() => void vi.advanceTimersByTime(playMs))
+      expect(now()).toBe(step)
+    }
+    act(() => void vi.advanceTimersByTime(playMs))
+    expect(screen.getByRole('button', { name: 'Play it' })).toBeVisible()
+    vi.useRealTimers()
+  })
+  it('sends the words from "What popup are we building today?" to the chat once', async () => {
+    keepFirstRequest('Make it feel like a holiday gift')
+    mocks.edit.mockResolvedValue({ message: 'Done.' })
+    render(<PopupEditor view={view()} />)
     expect(
-      screen.queryByRole('button', { name: 'Display' })
-    ).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }))
-    expect(screen.getByRole('button', { name: 'Display' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Optimize' }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Make changes' }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }))
-    expect(screen.getByRole('button', { name: 'Optimize' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
+      await screen.findByText('Make it feel like a holiday gift')
+    ).toBeVisible()
+    await screen.findByText('Done.')
+    expect(mocks.edit).toHaveBeenCalledTimes(1)
+    expect(takeFirstRequest()).toBe('')
+  })
+  it('waits for what only the owner can fix before Go live', () => {
+    const data = view()
+    data.popup.content.values.consentText = ''
+    render(<PopupEditor view={data} />)
+    expect(screen.getByText('Add the consent wording')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Fix 1 to go live' })
+    ).toBeDisabled()
+  })
+  it('shows a live popup’s results and folds them to chat', () => {
+    const data = view()
+    data.popup.status = 'published'
+    data.popup.publishedRevision = 1
+    data.stateWords = 'Live: your store shows it'
+    data.stats = {
+      views: 8078,
+      submissions: 412,
+      held: 0,
+      requested: 412,
+      failed: 0
+    }
+    data.answers = [
+      {
+        question: 'Skin type?',
+        answers: [
+          { answer: 'Dry', count: 3 },
+          { answer: 'Oily', count: 1 }
+        ]
+      }
+    ]
+    data.alerts = [{ kind: 'signups_waiting', message: '2 emails wait.' }]
+    render(<PopupEditor view={data} />)
+    expect(screen.getByText('8,078')).toBeVisible()
+    expect(screen.getByText('5.1%')).toBeVisible()
+    expect(screen.getByText('75%')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Connect Klaviyo' })).toBeVisible()
+    fireEvent.focus(screen.getByLabelText('Describe a popup change'))
+    const results = screen.getByRole('button', { name: /^Results/ })
+    expect(results).toHaveAttribute('aria-expanded', 'false')
+    expect(results).toHaveTextContent('412 new emails')
+    expect(screen.getByRole('button', { name: 'Turn off' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
   })
   it('allows staff to preview but disables AI and direct edits', () => {
     render(<PopupEditor view={{ ...view(), canEdit: false }} />)
     expect(screen.getByLabelText('Describe a popup change')).toBeDisabled()
     expect(
-      screen.queryByRole('button', { name: 'Ready to go live' })
+      screen.queryByRole('button', { name: 'Go live' })
     ).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
     expect(screen.getByLabelText('Question 1')).toBeDisabled()
@@ -343,7 +428,7 @@ describe('popup chat tools and optimization', () => {
     )
     fireEvent.click(screen.getByRole('radio', { name: 'Automatic' }))
     expect(screen.getByText('15 seconds')).toBeVisible()
-    fireEvent.click(screen.getByRole('tab', { name: 'Make changes' }))
+    backToChat()
     expect(screen.getByText('Change the photo')).toBeVisible()
     expect(screen.getByAltText('Current popup picture')).toHaveAttribute(
       'src',
@@ -372,11 +457,11 @@ describe('popup chat tools and optimization', () => {
         areas: ['image', 'headline', 'cta', 'timing']
       })
     )
-    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    expectSaved()
     fireEvent.click(screen.getByRole('button', { name: 'Current' }))
     fireEvent.click(screen.getByRole('button', { name: 'Alternative' }))
     fireEvent.click(screen.getByRole('button', { name: 'Use this version' }))
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    expect(screen.getByText('Unsaved changes')).toBeVisible()
   })
   it('rejects stale alternatives after another edit', async () => {
     const data = view()
@@ -390,7 +475,7 @@ describe('popup chat tools and optimization', () => {
     openAdvanced('Optimize')
     fireEvent.click(screen.getByRole('button', { name: 'Create alternative' }))
     await screen.findByRole('button', { name: 'Use this version' })
-    fireEvent.click(screen.getByRole('tab', { name: 'Make changes' }))
+    backToChat()
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
     fireEvent.change(screen.getByLabelText('Headline', { exact: true }), {
       target: { value: 'My own headline' }
@@ -425,12 +510,9 @@ describe('popup visibility and draft status', () => {
     data.popup.content.display.teaser = false
     render(<PopupEditor view={data} />)
     openAdvanced('Display')
-    fireEvent.click(screen.getByLabelText('Show teaser', { exact: true }))
-    expect(screen.getByRole('button', { name: 'Display' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
-    expect(screen.getByRole('tab', { name: 'Teaser' })).toBeInTheDocument()
+    fireEvent.click(teaserSwitch())
+    expect(screen.getByRole('combobox', { name: 'Teaser' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Button' })).toBeInTheDocument()
     expect(screen.queryByText('Automatic display')).not.toBeInTheDocument()
     expect(screen.queryByText(/0 views/)).not.toBeInTheDocument()
   })
@@ -445,28 +527,19 @@ describe('popup visibility and draft status', () => {
     }
     data.popup.content.success = { showCode: true }
     render(<PopupEditor view={data} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
-    expect(
-      screen.getByLabelText('Show discount code', { exact: true })
-    ).toBeChecked()
+    fireEvent.click(screen.getByRole('tab', { name: /^(Your code|Thanks)$/ }))
     fireEvent.change(screen.getByLabelText('Describe a popup change'), {
       target: { value: "Don't show code at the end" }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
-    expect(
-      screen.getByLabelText('Show discount code', { exact: true })
-    ).not.toBeChecked()
     expect(mocks.edit).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Undo last change' }))
-    expect(
-      screen.getByLabelText('Show discount code', { exact: true })
-    ).toBeChecked()
     fireEvent.change(screen.getByLabelText('Describe a popup change'), {
       target: { value: "Don't show code at the end" }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
     mocks.save.mockResolvedValueOnce({ revision: 2 })
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
     await waitFor(() =>
       expect(mocks.save).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -485,11 +558,18 @@ describe('popup visibility and draft status', () => {
     fireEvent.change(screen.getByLabelText('Popup name'), {
       target: { value: 'New name' }
     })
-    expect(screen.getByText('Live · Unsaved changes')).toBeInTheDocument()
+    expect(screen.getByText('Live')).toBeInTheDocument()
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
     mocks.save.mockResolvedValueOnce({ revision: 2 })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() =>
-      expect(screen.getByText('Live · Unpublished changes')).toBeInTheDocument()
+      expect(
+        screen.getByText('Saved, not on your store yet')
+      ).toBeInTheDocument()
+    )
+    // The live popup changes only after the check.
+    expect(mocks.push).toHaveBeenCalledWith(
+      '/popups/00000000-0000-4000-8000-000000000010/ready'
     )
   })
 
@@ -499,9 +579,8 @@ describe('popup visibility and draft status', () => {
     data.popup.content.values.privacyUrl = 'https://store.example/privacy'
     data.popup.content.sources.privacyUrl = 'site_privacy'
     render(<PopupEditor view={data} />)
-    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
-    expect(screen.getByText('Draft', { exact: true })).toBeInTheDocument()
-    expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument()
+    expectSaved()
+    expect(screen.getByText('Saved', { exact: true })).toBeInTheDocument()
     mocks.save.mockResolvedValueOnce({ revision: 2 })
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
@@ -544,7 +623,7 @@ describe('popup draft survival across deployments', () => {
     fireEvent.change(screen.getByLabelText('Popup name'), {
       target: { value: 'Keep my work' }
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
     expect(
       await screen.findByText(
         /The editor was updated. Your unsaved changes are backed up/
@@ -553,7 +632,7 @@ describe('popup draft survival across deployments', () => {
     expect(screen.getByRole('button', { name: 'Reload editor' })).toBeVisible()
     expect(screen.getByLabelText('Popup name')).toHaveValue('Keep my work')
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+      expect(screen.getByText('Unsaved changes')).toBeVisible()
     )
     expect(restorePopupDraft(scopeFor(data))?.name).toBe('Keep my work')
     expect(mocks.save).toHaveBeenCalledWith(
@@ -615,7 +694,7 @@ describe('popup draft survival across deployments', () => {
     expect(
       screen.getByLabelText('Websites allowed to show it (one per line)')
     ).toHaveValue('https://store.example\nhttps://www.store.example\n')
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    expect(screen.getByText('Unsaved changes')).toBeVisible()
   })
 
   it('never restores old local work over a newer server revision or a read-only popup', async () => {
@@ -625,9 +704,7 @@ describe('popup draft survival across deployments', () => {
     current.popup.revision = 2
     current.popup.name = 'Newer saved name'
     const rendered = render(<PopupEditor view={current} />)
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
-    )
+    await waitFor(() => expectSaved())
     expect(screen.getByLabelText('Popup name')).toHaveValue('Newer saved name')
     expect(
       screen.queryByText(/Restored your unsaved changes/)
@@ -651,7 +728,7 @@ describe('popup draft survival across deployments', () => {
     fireEvent.change(screen.getByLabelText('Popup name'), {
       target: { value: 'Still here' }
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
     expect(
       await screen.findByText(/this browser could not back up your edits/)
     ).toBeVisible()
@@ -660,7 +737,7 @@ describe('popup draft survival across deployments', () => {
       screen.queryByRole('button', { name: 'Reload editor' })
     ).not.toBeInTheDocument()
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+      expect(screen.getByText('Unsaved changes')).toBeVisible()
     )
   })
 
@@ -670,7 +747,7 @@ describe('popup draft survival across deployments', () => {
     fireEvent.change(screen.getByLabelText('Popup name'), {
       target: { value: 'Retry this name' }
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
     expect(
       await screen.findByText(
         /Your changes could not be saved. Your edits are still here/
@@ -688,10 +765,8 @@ describe('popup draft survival across deployments', () => {
     mocks.save.mockResolvedValueOnce({ revision: 2, message: 'Saved' })
     render(<PopupEditor view={data} />)
     await screen.findByText(/Restored your unsaved changes/)
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
+    await waitFor(() => expectSaved())
     expect(sessionStorage.getItem(popupDraftKey(scopeFor(data)))).toBeNull()
     expect(
       screen.queryByText(/Restored your unsaved changes/)
@@ -732,7 +807,7 @@ describe('popup draft survival across deployments', () => {
       target: { value: 'No teaser' }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
+    fireEvent.click(screen.getByRole('tab', { name: /^(Your code|Thanks)$/ }))
     openAdvanced('Display')
     const frame = screen.getByTitle(
       'Welcome popup preview'
@@ -740,10 +815,8 @@ describe('popup draft survival across deployments', () => {
     const previewInput = frame.contentDocument!.createElement('input')
     previewInput.value = 'visitor@example.com'
     frame.contentDocument!.body.appendChild(previewInput)
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
+    await waitFor(() => expectSaved())
     const saved = mocks.save.mock.calls[0]![0]
     rendered.rerender(
       <PopupEditor
@@ -753,23 +826,19 @@ describe('popup draft survival across deployments', () => {
         }}
       />
     )
-    expect(screen.getByRole('button', { name: 'Display' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
-    expect(screen.getByRole('tab', { name: 'Success' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    )
+    expect(screen.getByRole('combobox', { name: 'Teaser' })).toBeVisible()
+    expect(
+      screen.getByRole('tab', { name: /^(Your code|Thanks)$/ })
+    ).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTitle('Welcome popup preview')).toBe(frame)
     expect(frame.contentDocument!.body.contains(previewInput)).toBe(true)
     expect(previewInput.value).toBe('visitor@example.com')
-    fireEvent.click(screen.getByRole('tab', { name: 'Make changes' }))
+    backToChat()
     expect(screen.getByText('No teaser', { exact: true })).toBeVisible()
     fireEvent.change(screen.getByLabelText('Popup name'), {
       target: { value: 'Second edit' }
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
     await waitFor(() =>
       expect(mocks.save).toHaveBeenLastCalledWith(
         expect.objectContaining({ expected: 2, name: 'Second edit' })
@@ -799,7 +868,7 @@ describe('popup draft survival across deployments', () => {
     ).toBeVisible()
     expect(screen.getByLabelText('Popup name')).toHaveValue('My unsaved name')
     mocks.save.mockResolvedValueOnce({ error: 'This popup changed elsewhere.' })
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
     await screen.findByText('This popup changed elsewhere.')
     expect(mocks.save).toHaveBeenLastCalledWith(
       expect.objectContaining({ expected: 1, name: 'My unsaved name' })
@@ -870,7 +939,7 @@ describe('popup draft survival across deployments', () => {
     mocks.save.mockRejectedValueOnce(
       new Error('Failed to find Server Action "old-build"')
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
     await screen.findByText(/this browser could not back up your edits/)
     expect(
       screen.queryByRole('button', { name: 'Reload editor' })
@@ -901,65 +970,30 @@ describe('preview switches and leaving the editor', () => {
     return data
   }
 
-  it('changes only the preview and never marks the popup unsaved', () => {
-    const data = view()
-    data.popup.content.display.teaser = false
-    data.popup.content.offer = codeOffer
-    data.popup.content.success = { showCode: true }
-    render(<PopupEditor view={data} />)
-    const teaser = screen.getByLabelText('Show teaser', { exact: true })
-    expect(teaser).not.toBeChecked()
-    fireEvent.click(teaser)
-    expect(screen.getByRole('tab', { name: 'Teaser' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
-    const code = screen.getByLabelText('Show discount code', { exact: true })
-    expect(code).toBeChecked()
-    fireEvent.click(code)
-    expect(code).not.toBeChecked()
-    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
-    expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument()
-    // The real teaser setting in Display is untouched.
+  it('turns the teaser off for real with its switch, as an unsaved change', () => {
+    render(<PopupEditor view={view()} />)
+    expect(teaserSwitch()).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(teaserSwitch())
+    expect(
+      screen.queryByRole('tab', { name: 'Button' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('Unsaved changes')).toBeVisible()
     openAdvanced('Display')
     expect(screen.getByRole('combobox', { name: 'Teaser' })).toHaveValue('none')
   })
 
-  it('opens popup B as saved with its own settings after previewing popup A', () => {
-    const a = view()
-    a.popup.content.display.teaser = false
-    a.popup.content.offer = codeOffer
-    const rendered = render(<PopupEditor view={a} />)
-    fireEvent.click(screen.getByLabelText('Show teaser', { exact: true }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Success' }))
-    fireEvent.click(
-      screen.getByLabelText('Show discount code', { exact: true })
-    )
+  it('opens popup B as saved with its own settings after changing popup A', () => {
+    const rendered = render(<PopupEditor view={view()} />)
+    fireEvent.click(teaserSwitch())
     rendered.rerender(<PopupEditor view={other()} />)
     expect(screen.getByLabelText('Popup name')).toHaveValue('Second popup')
-    expect(
-      screen.getByLabelText('Show teaser', { exact: true })
-    ).not.toBeChecked()
-    expect(
-      screen.queryByRole('tab', { name: 'Teaser' })
-    ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
-    expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument()
-  })
-
-  it('follows the real teaser setting once it changes in Display', () => {
-    const data = view()
-    data.popup.content.display.teaser = false
-    render(<PopupEditor view={data} />)
-    openAdvanced('Display')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Teaser' }), {
-      target: { value: 'after' }
-    })
-    expect(screen.getByLabelText('Show teaser', { exact: true })).toBeChecked()
-    expect(screen.getByText('Draft · Unsaved changes')).toBeInTheDocument()
+    expect(teaserSwitch()).toHaveAttribute('aria-checked', 'false')
+    expectSaved()
   })
 
   it('leaves straight away from the back arrow when nothing changed', () => {
     render(<PopupEditor view={view()} />)
-    const back = screen.getByRole('link', { name: 'Back to popups' })
+    const back = screen.getByRole('link', { name: 'Close' })
     // jsdom cannot load another page; only the editor's reaction matters here.
     back.addEventListener('click', (event) => event.preventDefault())
     const click = new MouseEvent('click', { bubbles: true, cancelable: true })
@@ -975,8 +1009,8 @@ describe('preview switches and leaving the editor', () => {
     data.popup.content.values.privacyUrl = 'https://store.example/privacy'
     data.popup.content.sources.privacyUrl = 'site_privacy'
     render(<PopupEditor view={data} />)
-    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
-    const back = screen.getByRole('link', { name: 'Back to popups' })
+    expectSaved()
+    const back = screen.getByRole('link', { name: 'Close' })
     back.addEventListener('click', (event) => event.preventDefault())
     back.dispatchEvent(
       new MouseEvent('click', { bubbles: true, cancelable: true })
@@ -992,7 +1026,7 @@ describe('preview switches and leaving the editor', () => {
     fireEvent.change(screen.getByLabelText('Popup name'), {
       target: { value: 'Edited name' }
     })
-    fireEvent.click(screen.getByRole('link', { name: 'Back to popups' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Close' }))
     const dialog = screen.getByRole('dialog', { name: 'Save your changes?' })
     expect(mocks.push).not.toHaveBeenCalled()
 
@@ -1000,7 +1034,7 @@ describe('preview switches and leaving the editor', () => {
     expect(dialog).not.toBeInTheDocument()
     expect(screen.getByLabelText('Popup name')).toHaveValue('Edited name')
 
-    fireEvent.click(screen.getByRole('link', { name: 'Back to popups' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Close' }))
     mocks.save.mockResolvedValueOnce({ revision: 2 })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/popups'))
@@ -1023,7 +1057,7 @@ describe('preview switches and leaving the editor', () => {
     await waitFor(() =>
       expect(restorePopupDraft(scope)?.name).toBe('Throw me away')
     )
-    fireEvent.click(screen.getByRole('link', { name: 'Back to popups' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Close' }))
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
     expect(mocks.push).toHaveBeenCalledWith('/popups')
     expect(mocks.save).not.toHaveBeenCalled()
@@ -1035,7 +1069,7 @@ describe('preview switches and leaving the editor', () => {
     fireEvent.change(screen.getByLabelText('Popup name'), {
       target: { value: 'Edited name' }
     })
-    fireEvent.click(screen.getByRole('link', { name: 'Back to popups' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Close' }))
     mocks.save.mockResolvedValueOnce({ error: 'Someone else saved first.' })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await screen.findByText('Someone else saved first.')

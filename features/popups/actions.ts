@@ -409,7 +409,7 @@ export async function chooseStyle(
       )
     }
   revalidatePath('/popups')
-  redirect(`/popups/${String(data)}/ready?made=1`)
+  redirect(`/popups/${String(data)}`)
 }
 
 /** Checks an owner's content against what they may use: approved codes only. */
@@ -584,6 +584,8 @@ export type GoLiveAnswer = ActionAnswer & {
   replace?: { ids: string[]; names: string[] }
   /** It is live now. */
   live?: boolean
+  /** Live, but something in Klaviyo is still the owner's to do. */
+  warning?: string
   /** The store's website has already loaded its popup (one line added). */
   installed?: boolean
   /** GROS could not make a sign-up list: the owner picks one of his own. */
@@ -599,6 +601,11 @@ const goLiveInput = z.object({
   listId: z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    .optional(),
+  /** Klaviyo popups the owner asked GROS to turn off (POP-UX-201). */
+  offForms: z
+    .array(z.string().regex(/^[A-Za-z0-9]{1,32}$/))
+    .max(8)
     .optional(),
   /** The Ready screen measured the popup at desktop and phone size. */
   fit: z.literal('ok')
@@ -638,6 +645,7 @@ export async function goLivePopup(input: {
   expected: number
   replace?: string[]
   listId?: string
+  offForms?: string[]
   fit?: 'ok'
 }): Promise<GoLiveAnswer> {
   const session = await editorSession()
@@ -651,7 +659,7 @@ export async function goLivePopup(input: {
             'Wait until GROS has checked that the popup fits desktop and phone.'
         }
       : { error: 'Reload the page and try again.' }
-  const { id, expected: opened, replace, listId } = valid.data
+  const { id, expected: opened, replace, listId, offForms } = valid.data
   const found = await readBrandPopup(db, context.tenantId, id)
   if (!found?.version)
     return { error: 'This popup could not be read. Reload the page.' }
@@ -842,6 +850,16 @@ export async function goLivePopup(input: {
   const oldEmail = stuck.length
     ? ` GROS could not switch off your earlier welcome email (${stuck.join(', ')}) in Klaviyo: turn it off there so visitors don’t get an old code.`
     : ''
+  // The Klaviyo popups the owner turned off on the check screen, only now
+  // that the new one is live, so the store is never without a popup.
+  const stillOn: string[] = []
+  for (const form of new Set(offForms ?? [])) {
+    const off = await takePopupFormOffline(db, context.tenantId, form)
+    if (off.state !== 'off') stillOn.push(form)
+  }
+  const oldPopup = stillOn.length
+    ? ' GROS could not turn off your old popup in Klaviyo. Turn it off there, under Sign-up forms, so shoppers do not see two.'
+    : ''
   // The store's one embed line (made the first time).
   const embed = await ensureStoreEmbed(db, context.tenantId)
   revalidatePath('/popups')
@@ -851,13 +869,17 @@ export async function goLivePopup(input: {
   return {
     live: true,
     installed,
+    ...(oldEmail || oldPopup
+      ? { warning: `${oldEmail}${oldPopup}`.trim() }
+      : {}),
     message:
       (paused.length
         ? 'Live. Your previous popup is paused.'
         : installed
           ? 'Live.'
           : 'Live. Add the line below to your store so visitors see it.') +
-      oldEmail
+      oldEmail +
+      oldPopup
   }
 }
 

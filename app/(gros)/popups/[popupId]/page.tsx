@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { PopupEditor } from '@/features/popups/editor'
 import { popupEditorPage } from '@/features/popups/page-model'
+import { StudioPage } from '@/features/popups/studio-page'
 
 export const metadata: Metadata = { title: 'Popup' }
 
@@ -21,11 +21,11 @@ export default async function PopupPage({
   const view = await popupEditorPage(context, popupId)
   if (!view) notFound()
   return (
-    <AppPage current="popups" title={view.popup.name} hideHeading>
+    <StudioPage>
       <PopupEditor
         key={`${view.popup.id}-${view.popup.templateVersion}`}
         view={view}
       />
-    </AppPage>
+    </StudioPage>
   )
 }
