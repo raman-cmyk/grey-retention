@@ -7,9 +7,11 @@ import {
 import {
   backgrounds,
   catalogEmailTypes,
+  catalogOrigins,
   formats,
   heroTypes,
   mechanics,
+  originNames,
   pricePoints,
   sendTypes,
   sequenceRoles,
@@ -169,8 +171,16 @@ export const filterDefs: readonly FilterDef[] = [
   }
 ]
 
+/** Not a label: where the email was collected, stored beside the labels. */
+export const originOptions = [...catalogOrigins, 'unknown'].map((value) => ({
+  value,
+  label: originNames[value]
+}))
+
 export type CatalogFilters = {
   q: string
+  /** Where the email was collected, or null for any source. */
+  origin: string | null
   /** Chosen value per filter key; a missing key means "any". */
   picks: Record<string, string>
   /** Lowest design quality, 1 to 5. */
@@ -192,8 +202,12 @@ export function parseFilters(raw: Raw): CatalogFilters {
   }
   const quality = Number(one(raw, 'quality'))
   const page = Number(one(raw, 'page'))
+  const origin = one(raw, 'source')
   return {
     q: (one(raw, 'q') ?? '').trim().slice(0, 120),
+    origin: originOptions.some((option) => option.value === origin)
+      ? origin!
+      : null,
     picks,
     quality:
       Number.isInteger(quality) && quality >= 1 && quality <= 5
@@ -229,12 +243,17 @@ export function activeCount(filters: CatalogFilters, more?: boolean) {
     (def) =>
       filters.picks[def.key] && (more === undefined || !!def.more === more)
   ).length
-  return picks + (filters.quality && more !== false ? 1 : 0)
+  return (
+    picks +
+    (filters.quality && more !== false ? 1 : 0) +
+    (filters.origin && more !== true ? 1 : 0)
+  )
 }
 
 export function filterParams(filters: CatalogFilters, page = 1) {
   const url = new URLSearchParams({ view: 'email-library' })
   if (filters.q) url.set('q', filters.q)
+  if (filters.origin) url.set('source', filters.origin)
   for (const def of filterDefs) {
     const value = filters.picks[def.key]
     if (value) url.set(def.key, value)

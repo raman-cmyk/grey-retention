@@ -8,6 +8,7 @@ import { safeFileName } from '@/features/email-import/limits'
 import { readBounded } from '@/lib/providers/bounded-read'
 import {
   catalogBucket,
+  catalogOrigins,
   catalogFileBytes,
   catalogFileKind,
   catalogJob,
@@ -72,7 +73,14 @@ export async function submitCatalog(request: Request) {
         catalogFileBytes + 32_768
       )
         return response({ error: 'Use files up to 4 MB.' }, 413)
-      const file = (await request.formData()).get('file')
+      const form = await request.formData()
+      const file = form.get('file')
+      const origin = z
+        .enum(catalogOrigins)
+        .optional()
+        .safeParse(form.get('origin') || undefined)
+      if (!origin.success)
+        return response({ error: 'Choose a source from the list.' }, 400)
       if (!(file instanceof File) || !file.size || file.size > catalogFileBytes)
         return response({ error: 'Choose a file up to 4 MB.' }, 400)
       const name = safeFileName(file.name)
@@ -96,7 +104,10 @@ export async function submitCatalog(request: Request) {
           source_key: `upload:${kind}:${sha}`,
           title: name,
           source_path: path,
-          source_data: { name }
+          source_data: {
+            name,
+            ...(origin.data ? { origin: origin.data } : {})
+          }
         }
       ])
       return response({ queued })

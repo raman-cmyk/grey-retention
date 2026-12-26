@@ -18,6 +18,26 @@ export const catalogAdminEndpoint =
   '/api/v1/admin/library-crawl?feature=email-library'
 export const catalogQueueEndpoint =
   '/api/internal/library-crawl?feature=email-library'
+/**
+ * ADM-EMAIL-CATALOG-010: where an email was collected. Picked at upload;
+ * without a pick the database reads the collector's file name, and stores
+ * nothing when that does not say.
+ */
+export const catalogOrigins = [
+  'milled',
+  'really_good_emails',
+  'email_donut',
+  'figma',
+  'other'
+] as const
+export const originNames: Record<string, string> = {
+  milled: 'Milled',
+  really_good_emails: 'Really Good Emails',
+  email_donut: 'Email Donut',
+  figma: 'Figma',
+  other: 'Other',
+  unknown: 'Not known'
+}
 export const catalogFileBytes = fileLimits.rawBytes
 export const acceptedCatalogFiles =
   '.eml,.html,.htm,.txt,.png,.jpg,.jpeg,.webp,.pdf'

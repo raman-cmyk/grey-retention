@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
+
 - ADM-EMAIL-CATALOG-009 · Claude Code · Review. Label uploaded emails until the queue is empty with a database timer, and show headlines instead of file names on Competitors. Owned paths: admin-email-catalog schedule, title and references, internal library-crawl route, `20261226074500`.
 
 - ADM-EMAIL-CATALOG-008 · Claude Code · Review. Show 200 emails per Admin Email library page and tidy the filter pills. Owned paths: admin-email-catalog screen, filter pill, page size.
@@ -967,6 +969,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+- ADM-EMAIL-CATALOG-010: generated column `admin_email_catalog.origin` reads `source_data.origin` (picked at upload), else the collector's file name, else null. `search_admin_email_catalog` takes an optional `from_origin`; the service-only `count_admin_email_catalog` returns totals per niche, type and source under the same filters. Migration `20261226170000`.
 
 - ADM-EMAIL-CATALOG-007: nullable `admin_email_catalog.deleted_at` and `deleted_by` retain original files for recovery. The service-only `trash_admin_email_catalog(entry,actor,restore_at)` command soft-deletes individual uploads/frames or restores only the exact deletion timestamp. The existing super-admin, same-origin POST endpoint accepts validated delete/restore actions. Browsing and ranked search exclude deleted rows before limiting; source/reference reads deny them, and queued workers finish without another model call. Migration `20261225233204` follows the current main sequence and must be rechecked at merge. No broader table grant or RLS change.
 
@@ -7206,3 +7210,14 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Migration `20261226074500_catalog_label_timer.sql`: job `gros-catalog-labels` checks each minute and calls the existing internal endpoint only when an email is ready and fewer than nine are in progress. One-use, two-minute token in its own private table; it opens only the email library lane. Production arms the timer through `ensure_catalog_label_schedule()`. The daily AI cap is unchanged by this task.
 - Names: Competitors showed raw upload file names. `catalogTitle` uses the labelled headline, else a tidied file name, in the client gallery, references and the admin library.
 - Verification: focused unit tests, format, lint and typecheck; pgTAP and the full suite run in hosted CI before merge. No prompt, permission or sending change.
+
+### 2026-12-26 — ADM-EMAIL-CATALOG-010 — Library counts and source filter
+
+- Status: review
+- Branch/worktree: `claude/adm-email-catalog-010-counts-and-sources`
+- Owner request: an area showing how many different emails the library holds, how many per niche and category, and a filter for Milled and Really Good Emails with counts. The owner's request overrides the general "no collection counts" rule for this admin screen.
+- Changed contracts: additive, listed under Global decisions. No AI, prompt, client screen or table grant change.
+- Migrations: `20261226170000_admin_email_catalog_origin.sql`. Earlier uploads are backfilled from evidence: the first batch was exported from Figma, the numbered batches were saved from Milled (their HTML loads Milled's image host), the `Brand__Subject__hash` batch has an Email Donut README, and page-name files match reallygoodemails.com links. One numbered-with-hyphens batch is attributed to Email Donut from that README's exclusion note. Anything else shows as "Not known".
+- Verification run: focused catalog tests, lint, format and typecheck; migration and count assertions executed on an isolated Postgres-compatible PGlite. pgTAP, the full suite and browser checks run in hosted CI before merge.
+- Known issues: a hand-named upload in lower-case-with-hyphens style is read as Really Good Emails unless a source is picked at upload.
+- Next consumer: none.
