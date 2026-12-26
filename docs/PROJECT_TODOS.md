@@ -1,5 +1,14 @@
 # Project to-dos and owner decisions
 
+- 26 Dec 2026 (Flows by customer journey, design stage, no app code yet). Owner decisions:
+  - Recognise a flow the store already has by what starts it and what it sends, never by its name. Keep it where it is and show it as live.
+  - Use flow filters so one person does not get clashing flows.
+  - When a store does not send a signal (for example delivered or card failed), a Setup page in the dashboard asks the owner to connect the right platform to Klaviyo.
+  - Let Klaviyo's Smart Sending skip messages. Its switch lives in brand settings, not in each flow.
+  - Text consent is collected in the popup.
+  - Proposed by the owner ("maybe"): an AI chat that can change any flow.
+  - Still to build: flows with several emails, texts, waits and conditions, and picking up a build after the client's Claude stops halfway.
+
 - 21 Dec 2026 (GROS-CHAT-014, in review). The owner asked to check every GROS chat and make it smart. Approved decisions: keep Gemini Flash-Lite for everyday chat; send only the hard work (analysis, audits, strategy, segments, flows, month and sequence plans) to Claude Sonnet. `GROS_DEEP_CHAT=off` turns Sonnet routing off. To verify after deploy: ask the main chat, the Campaigns chat, the email design chat and the popup chat a few loose questions on a real workspace.
 
 - 20 Dec 2026 (CAMP-UX-014, in review). Use the same Steal brief, Claude handoff, and GROS draft review when starting from Competitors.
