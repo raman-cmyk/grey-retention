@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ADM-EMAIL-CATALOG-008 · Claude Code · Review. Show 200 emails per Admin Email library page and tidy the filter pills. Owned paths: admin-email-catalog screen, filter pill, page size.
+
 - ADM-EMAIL-CATALOG-007 · Codex · Review. Add small per-email delete controls, confirmation and versioned Undo. Remove deleted emails from browsing, search, references and new label jobs.
 
 - ADM-EMAIL-CATALOG-006 · Codex · Review. Show isolated, responsive HTML previews directly on library cards, loading only near the viewport. Owned paths: admin-email-catalog library grid and tests.
@@ -7189,3 +7191,9 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Source files and labels are retained. Deleted rows stay out of the Admin library, ranked results, niche recommendations and source downloads. Queued labelling work skips deleted entries without model calls. Existing campaign snapshots and storage objects are untouched.
 - Contracts and migration are recorded under Global decisions. Validation: 69 focused catalog/sanitizer tests pass; the migration was executed against isolated Postgres-compatible PGlite and passed deletion, idempotency, versioned Undo, search exclusion, retained source and service-only access checks. Added 16 pgTAP assertions. Hosted CI, Database and Browser checks gate the combined card-preview/delete release. TypeScript and changed-file lint pass.
 - Release scope is the same authorized preview follow-up. Live verification will inspect card artwork, delete confirmation/cancellation and the full viewer without deleting existing user emails.
+
+### 2026-12-26 — ADM-EMAIL-CATALOG-008 — Bigger library pages and tidier filters
+
+- Owner request: more than 100 emails on one page, and filter pills whose arrow is not far from the words. Pages now hold 200 (was 25). Card pictures and HTML previews already load only near the viewport. Ranked search keeps its 400-match pool, so it has at most two pages.
+- `FilterPill` replaces the bare selects: width follows the chosen value (`field-sizing: content`; older browsers fall back to the widest option), the arrow sits beside the text and a filter that is on is lime. No SQL, permission, AI or shared contract change.
+- Verification: focused catalog tests, typecheck, lint and format; hosted CI gates the release.
