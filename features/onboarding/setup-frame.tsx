@@ -2,7 +2,7 @@ import { Check } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { grosRoot } from '@/components/gros/font'
-import { Mark } from '@/components/gros/mark'
+import { Logo } from '@/components/gros/mark'
 import type { Step } from '@/components/gros/steps'
 import styles from './setup.module.css'
 
@@ -28,8 +28,7 @@ export function SetupFrame({
     <div className={grosRoot(styles.frame)}>
       <aside aria-label="Where you are" className={styles.rail}>
         <div className={styles.identity}>
-          <Mark size={36} decorative />
-          <span>GROS</span>
+          <Logo />
         </div>
         <div className={styles.journey}>
           <p className={styles.welcome}>Make it yours</p>

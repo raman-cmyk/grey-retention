@@ -343,7 +343,10 @@ describe('the Brand step (UI-ONBc)', () => {
       />
     )
     expect(screen.getAllByText('Not found')).toHaveLength(3)
-    expect(screen.queryByRole('img')).toBeNull()
+    // Only the GROS logo: no picture stands in for the missing brand.
+    expect(
+      screen.queryAllByRole('img').map((el) => el.getAttribute('aria-label'))
+    ).toEqual(['GROS'])
   })
 
   it('shows the readers while they read, each failure in its own words, with Try again', () => {
