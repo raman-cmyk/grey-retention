@@ -338,7 +338,9 @@ describe('One line in your store (POP-UX-201)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check my store' }))
     expect(await screen.findByText(/the line is not there yet/)).toBeVisible()
     mocks.pages.mockResolvedValue({ line: 'found', pages: 1, tools: [] })
-    fireEvent.click(screen.getByRole('button', { name: 'Check my store' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Check my store' })
+    )
     expect(
       await screen.findByRole('heading', { name: 'Check before going live' })
     ).toBeVisible()

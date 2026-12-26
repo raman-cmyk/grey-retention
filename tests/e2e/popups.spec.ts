@@ -224,7 +224,6 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   await expect(
     styles.getByRole('listitem').filter({ hasText: templateTitle })
   ).toBeVisible()
-  await page.goto('/popups')
   const nine = styles
     .getByRole('listitem')
     .filter({ hasText: 'Nine-card reveal' })
@@ -238,7 +237,8 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
 
   // The game is recommended when the store has a discount code.
   await expect(nine).toContainText('Most sign-ups for discount offers')
-  await nine.getByRole('button', { name: /^Use this/ }).click()
+  await nine.getByRole('button').click()
+  await page.getByRole('button', { name: 'Use this popup' }).click()
   await expect(page).toHaveURL(popupPath, { timeout: 20_000 })
   popupUrl = new URL(page.url()).pathname
   // GROS named it and set it up.
