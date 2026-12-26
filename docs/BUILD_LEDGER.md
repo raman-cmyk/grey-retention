@@ -7221,3 +7221,14 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: focused catalog tests, lint, format and typecheck; migration and count assertions executed on an isolated Postgres-compatible PGlite. pgTAP, the full suite and browser checks run in hosted CI before merge.
 - Known issues: a hand-named upload in lower-case-with-hyphens style is read as Really Good Emails unless a source is picked at upload.
 - Next consumer: none.
+
+### 2026-12-26 — ADM-EMAIL-CATALOG-011 — Remove source counts from the library panel
+
+- Status: review
+- Branch/worktree: `claude/adm-email-catalog-011-hide-source-counts`
+- Owner request: remove the Source row from the counts panel. Niche and Type counts stay. The "All sources" filter, the source picked at upload and the stored data are unchanged.
+- Changed contracts: none. `count_admin_email_catalog` still returns source totals; the panel does not show them.
+- Migrations: none.
+- Verification run: focused catalog tests, lint, format and typecheck; the full suite runs in hosted CI.
+- Known issues: none.
+- Next consumer: none.
