@@ -8,6 +8,7 @@ import { LibraryGrid, type LibraryCard } from './library-grid'
 import { FilterForm } from './filter-form'
 import { catalogTitle } from './title'
 import { FilterPill } from './filter-pill'
+import { LibraryCounts } from './library-counts'
 import {
   catalogAdminEndpoint,
   catalogFileKind,
@@ -15,11 +16,12 @@ import {
   figmaLink,
   figmaTargetSchema
 } from './contracts'
-import { rowsPerPage, type readCatalog } from './data'
+import { rowsPerPage, type CatalogCounts, type readCatalog } from './data'
 import {
   activeCount,
   filterDefs,
   filterParams,
+  originOptions,
   qualityOptions,
   type CatalogFilters as Filters,
   type FilterDef
@@ -165,11 +167,13 @@ const field =
 
 export function CatalogScreen({
   data,
+  counts,
   filters,
   canUpload,
   figmaReady
 }: {
   data: Data
+  counts: CatalogCounts | null
   filters: Filters
   canUpload: boolean
   figmaReady: boolean
@@ -207,6 +211,13 @@ export function CatalogScreen({
         <Button type="submit" kind="outline" size="row" label="Search" />
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        <FilterPill
+          name="source"
+          label="Source"
+          all="All sources"
+          value={filters.origin ?? ''}
+          options={originOptions}
+        />
         {filterDefs.filter((def) => !def.more).map(select)}
         {filtered ? (
           <Link
@@ -242,6 +253,7 @@ export function CatalogScreen({
       ) : (
         toolbar
       )}
+      {counts ? <LibraryCounts counts={counts} filters={filters} /> : null}
       {!!data.imports.length && (
         <details className="type-caption -mt-[var(--space-4)]">
           <summary className="cursor-pointer text-[var(--stone)]">

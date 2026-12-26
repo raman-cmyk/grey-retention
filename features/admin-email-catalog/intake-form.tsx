@@ -12,7 +12,9 @@ import { Button, buttonClasses } from '@/components/gros/button'
 import {
   acceptedCatalogFiles,
   catalogAdminEndpoint,
-  catalogFileBytes
+  catalogFileBytes,
+  catalogOrigins,
+  originNames
 } from './contracts'
 
 async function post(body: FormData | object) {
@@ -51,6 +53,7 @@ export function CatalogIntake({
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<File[]>([])
+  const [origin, setOrigin] = useState('')
   const [figmaUrl, setFigmaUrl] = useState('')
   const [operation, setOperation] = useState<'upload' | 'figma' | null>(null)
   const [progress, setProgress] = useState('')
@@ -73,6 +76,7 @@ export function CatalogIntake({
         }
         const body = new FormData()
         body.set('file', file)
+        if (origin) body.set('origin', origin)
         try {
           const result = await post(body)
           if (result.queued) added++
@@ -170,6 +174,20 @@ export function CatalogIntake({
                   setFiles(Array.from(event.currentTarget.files ?? []))
                 }
               />
+              <select
+                aria-label="Where these emails are from"
+                value={origin}
+                disabled={operation !== null}
+                onChange={(event) => setOrigin(event.currentTarget.value)}
+                className="h-11 cursor-pointer rounded-[var(--radius-pill)] border border-[var(--line)] bg-[var(--white)] px-4 text-[15px]"
+              >
+                <option value="">Source</option>
+                {catalogOrigins.map((value) => (
+                  <option key={value} value={value}>
+                    {originNames[value]}
+                  </option>
+                ))}
+              </select>
               <span className="type-caption min-w-0 flex-1 truncate text-[var(--stone)]">
                 {chosen}
               </span>

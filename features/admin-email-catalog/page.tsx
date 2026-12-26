@@ -6,7 +6,7 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { createServiceClient } from '@/lib/supabase/service'
 import { catalogPageHref } from './contracts'
 import { parseFilters } from './filters'
-import { readCatalog } from '@/features/admin-email-catalog/data'
+import { countCatalog, readCatalog } from '@/features/admin-email-catalog/data'
 import { figmaConfigured } from '@/features/admin-email-catalog/figma'
 import { CatalogScreen } from '@/features/admin-email-catalog/screen'
 
@@ -18,8 +18,9 @@ export async function EmailLibraryPage({
   const auth = await requireRequestContext('admin')
   const filters = parseFilters(raw)
   const db = createServiceClient()
-  const [data, member] = await Promise.all([
+  const [data, counts, member] = await Promise.all([
     db ? readCatalog(db, filters).catch(() => null) : null,
+    db ? countCatalog(db, filters) : null,
     adminAlsoMember()
   ])
   return (
@@ -27,6 +28,7 @@ export async function EmailLibraryPage({
       {data ? (
         <CatalogScreen
           data={data}
+          counts={counts}
           filters={filters}
           canUpload={auth.adminRole === 'super_admin'}
           figmaReady={figmaConfigured()}

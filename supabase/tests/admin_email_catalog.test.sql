@@ -52,7 +52,7 @@ select is((select count(*) from public.search_admin_email_catalog('teaser | drop
   min_quality => 4)),
   0::bigint,'a minimum design quality drops an email without a high enough score');
 select ok(not has_function_privilege('authenticated',
-  'public.search_admin_email_catalog(text,text,text,text,integer,jsonb,integer)', 'execute'),
+  'public.search_admin_email_catalog(text,text,text,text,integer,jsonb,integer,text)', 'execute'),
   'ranked search is service only');
 select is(public.enqueue_admin_email_catalog(
   '[{"kind":"upload","title":"Duplicate","source_key":"test-catalog-1","source_data":{"name":"fixture.html"}}]'::jsonb,

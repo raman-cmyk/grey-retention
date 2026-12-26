@@ -23,6 +23,7 @@ describe('email library filters', () => {
     })
     expect(filters).toEqual({
       q: 'skincare drop',
+      origin: null,
       picks: { niche: 'skincare', season: 'halloween', mechanic: 'countdown' },
       quality: null,
       page: 3
@@ -56,6 +57,16 @@ describe('email library filters', () => {
     expect(activeCount(filters)).toBe(2)
     expect(activeCount(filters, true)).toBe(2)
     expect(activeCount(filters, false)).toBe(0)
+  })
+
+  it('reads a known source, keeps it in links and ignores others', () => {
+    const filters = parseFilters({ source: 'milled' })
+    expect(filters.origin).toBe('milled')
+    expect(activeCount(filters)).toBe(1)
+    expect(activeCount(filters, true)).toBe(0)
+    expect(labelMatch(filters)).toBeNull()
+    expect(filterParams(filters).get('source')).toBe('milled')
+    expect(parseFilters({ source: 'pinterest' }).origin).toBeNull()
   })
 
   it('turns a minimum quality into the stored scores that pass', () => {

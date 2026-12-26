@@ -39,7 +39,7 @@ type CatalogDatabase = Database & {
   public: {
     Tables: {
       admin_email_catalog: {
-        Row: CatalogRow & { search_words: string }
+        Row: CatalogRow & { search_words: string; origin: string | null }
         Insert: never
         Update: never
         Relationships: []
@@ -59,6 +59,7 @@ const rpc = (db: CatalogDb) =>
       | 'finish_admin_email_catalog'
       | 'defer_admin_email_catalog'
       | 'search_admin_email_catalog'
+      | 'count_admin_email_catalog'
       | 'align_admin_email_catalog_niche'
       | 'trash_admin_email_catalog',
     args: Record<string, Json | undefined>
@@ -177,6 +178,40 @@ export async function readCatalogIndustry(db: CatalogDb, industry: Industry) {
   return z.array(entryRow).parse(result.data)
 }
 
+const tally = z.record(z.string(), z.number().int())
+const countsRow = z.object({
+  total: z.number().int(),
+  brands: z.number().int(),
+  niches: tally,
+  types: tally,
+  origins: tally
+})
+export type CatalogCounts = z.infer<typeof countsRow>
+
+/**
+ * ADM-EMAIL-CATALOG-010: how many emails match, per source, niche and type.
+ * Null when the count fails, so the library itself still opens.
+ */
+export async function countCatalog(
+  db: CatalogDb,
+  filters: CatalogFilters
+): Promise<CatalogCounts | null> {
+  try {
+    const { data, error } = await rpc(db)('count_admin_email_catalog', {
+      query: anyWordQuery(queryWords(filters.q)) || undefined,
+      industry: filters.picks.niche,
+      email_type: filters.picks.type,
+      stage: filters.picks.stage,
+      label_match: labelMatch(filters) ?? undefined,
+      min_quality: filters.quality ?? undefined,
+      from_origin: filters.origin ?? undefined
+    })
+    return error ? null : (countsRow.safeParse(data).data ?? null)
+  } catch {
+    return null
+  }
+}
+
 /** ADM-EMAIL-CATALOG-008: card pictures load near the viewport, so a long page stays light. */
 export const rowsPerPage = 200
 /** Matches ranked per search; the best of them are shown page by page. */
@@ -205,6 +240,8 @@ export async function readCatalog(db: CatalogDb, filters: CatalogFilters) {
       stage,
       label_match: match ?? undefined,
       min_quality: filters.quality ?? undefined,
+      // Sent only when chosen, so search keeps working while a release lands.
+      ...(filters.origin ? { from_origin: filters.origin } : {}),
       max_rows: rankPool
     })
     if (closest.error) throw new Error('catalog_read_unavailable')
@@ -219,6 +256,8 @@ export async function readCatalog(db: CatalogDb, filters: CatalogFilters) {
   if (stage) query = query.eq('labels->>sequenceRole', stage)
   if (match) query = query.contains('labels', match)
   if (qualities) query = query.in('labels->>designQuality', qualities)
+  if (filters.origin === 'unknown') query = query.is('origin', null)
+  else if (filters.origin) query = query.eq('origin', filters.origin)
   const start = (filters.page - 1) * rowsPerPage
   const [results, imports, catalogFailures, pending] = await Promise.all([
     ranked
