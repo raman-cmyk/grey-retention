@@ -1,0 +1,88 @@
+# Plan: the first journey flow, "Left a cart"
+
+Status: **proposed, 26 Dec 2026. Nothing here is built.** Owner decisions behind it are in `docs/PROJECT_TODOS.md` (Flows by customer journey).
+
+## Goal
+
+The owner clicks **Build** on "Left a cart". The client's own Claude designs the emails, GROS shows them, and GROS saves one complete flow in the store's Klaviyo as a draft. It sends only after the owner clicks **Turn on**.
+
+## The flow
+
+| Part           | Value                                                                              |
+| -------------- | ---------------------------------------------------------------------------------- |
+| Starts when    | Someone adds to cart (Klaviyo's Added to Cart event)                               |
+| Stops when     | They start checkout or place an order after entering                               |
+| Email 1        | 1 hour later: their product and a link back                                        |
+| Email 2        | 1 day after they added to cart: common doubts such as fit, shipping and returns    |
+| Coming back in | At most once every 30 days for one person (proposed; Klaviyo support to be proved) |
+| Discount       | None in the first version                                                          |
+| Smart Sending  | From brand settings, on by default                                                 |
+| Not included   | Texts, chat changes, flow results, other flows                                     |
+
+## What exists and what is missing
+
+| Need                  | Today                                                                                         | Missing                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Create a flow         | `createWelcomeFlow` in `lib/providers/klaviyo/client.ts`: list trigger, one email, fixed body | Event trigger, exit filters, waits, two emails                                     |
+| Never make it twice   | Claim token and lookup by exact name in `features/popups/welcome-server.ts`                   | The same for journey flows                                                         |
+| Turn on or off        | `setWelcomeFlowStatus`, only for a flow GROS made                                             | The same for journey flows                                                         |
+| Design in Claude      | `client_design_jobs`: 60-minute lease, reclaim after it ends, 3 attempts                      | A job belongs to exactly one campaign (`campaign_id` is required and unique)       |
+| Know what a flow does | `readFlows` keeps the name, status and trigger type                                           | Which event starts it, and its messages                                            |
+| Know the signals      | `lib/providers/klaviyo/catalog.ts` reads metrics and events                                   | A check that Added to Cart arrives, and when it last did                           |
+| Show the left product | Emails use fixed catalog products                                                             | A product block filled from the cart event, with a safe version if data is missing |
+
+## Steps, one pull request each
+
+### 1. Signal and existing-flow check (read only)
+
+- Find the Added to Cart, Started Checkout and Placed Order metrics by name and source. Read recent events and the product fields they carry.
+- Signal states: arriving, quiet, missing, unknown. A failed read is "unknown", never "missing".
+- Recognise an existing cart flow by the event that starts it, never by its name. A flow started by checkout is a different flow.
+- Show both on the Journey and Setup screens.
+- **Done when:** a renamed cart flow is recognised, a checkout flow is not mistaken for one, and a store without the event sees Connect.
+
+### 2. Design job
+
+- New tenant-scoped tables for a journey flow and its messages, with RLS and pgTAP tests. Choose migration numbers at merge time.
+- **Each email is its own design job.** Email 1 stays saved if Claude stops, and Continue only reopens the unfinished email. Reuse the lease, assets, quality checks and submissions; do not copy the engine.
+- Continue works once the old lease has ended or been released. Handle the 3-attempt limit with a clear message.
+- The email's product block uses the cart event's own fields, escaped, with a plain version when a field is missing. Preview with sample data.
+- Register every new prompt in the admin prompt library (`features/admin-console/agents.ts` and `prompt-guides.ts`).
+- **Done when:** stopping after email 1 and clicking Continue gives two emails and no duplicate.
+
+### 3. Save in Klaviyo as a draft
+
+- Add one typed client method with a fixed shape for this flow. Do not add `/api/flows` to the general write list.
+- Order: claim, check again for an existing cart flow, create two templates, create the flow, record the ids. After a lost answer, look up by exact name before trying again.
+- Clear messages for: write lock on, missing permission, busy, refused.
+- Update `docs/KLAVIYO_WRITE_LOCK.md` with the new write.
+- **Done when:** two quick clicks and a lost answer each leave exactly one draft flow.
+
+### 4. Turn on, turn off, and the Smart Sending setting
+
+- Owner click only, and only for a flow GROS made. Check for another live cart flow right before turning on, and stop if there is one.
+- Read the status back from Klaviyo before showing Live.
+- Add the email Smart Sending switch to brand settings. Changing it applies to new flows; say so on the screen.
+- **Done when:** a second live cart flow blocks Turn on, and Off is confirmed by Klaviyo.
+
+### 5. Real test
+
+- On a test store with a test shopper: add to cart and leave (both emails arrive), add to cart then order (no further email), add to cart then start checkout (no further email).
+- Check the product, link, unsubscribe and phone layout in a real inbox.
+
+## Must be proved first
+
+These come from Klaviyo's documentation or are assumptions; none has been tried from GROS.
+
+1. Klaviyo's create-flow call accepts an event trigger, profile filters, waits and two emails together. Its overview shows an event flow with a wait and an email, but as a response.
+2. The API can set how often a person may re-enter. If not, use a filter or leave the setting to the owner.
+3. Reading a flow's full definition is available at the pinned API revision.
+4. The Added to Cart event carries the product name, picture, price and link for this store. Fields differ by platform.
+
+Prove 3 and 4 with reads in step 1. Prove 1 and 2 with one draft flow in a test account at the start of step 3, before building the rest of it.
+
+## Owner approvals needed
+
+- Reading real events of a named store (step 1).
+- Releasing the Klaviyo write lock for the environment used (step 3). It covers every allowed write in that environment, not only this flow.
+- Turning the flow on and sending the test emails (step 5).

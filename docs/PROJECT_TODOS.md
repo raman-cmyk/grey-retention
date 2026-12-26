@@ -8,6 +8,7 @@
   - Text consent is collected in the popup.
   - Proposed by the owner ("maybe"): an AI chat that can change any flow.
   - Still to build: flows with several emails, texts, waits and conditions, and picking up a build after the client's Claude stops halfway.
+  - The owner asked for a plan of the first flow, Left a cart: [FLOW_LEFT_A_CART_PLAN.md](FLOW_LEFT_A_CART_PLAN.md) (proposed, not approved or built).
 
 - 21 Dec 2026 (GROS-CHAT-014, in review). The owner asked to check every GROS chat and make it smart. Approved decisions: keep Gemini Flash-Lite for everyday chat; send only the hard work (analysis, audits, strategy, segments, flows, month and sequence plans) to Claude Sonnet. `GROS_DEEP_CHAT=off` turns Sonnet routing off. To verify after deploy: ask the main chat, the Campaigns chat, the email design chat and the popup chat a few loose questions on a real workspace.
 
