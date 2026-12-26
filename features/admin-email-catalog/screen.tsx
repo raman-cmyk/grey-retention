@@ -6,6 +6,7 @@ import { industryName } from '@/features/intelligence/taxonomy'
 import { CatalogIntake, CatalogRefresh, CatalogRetry } from './intake-form'
 import { LibraryGrid, type LibraryCard } from './library-grid'
 import { FilterForm } from './filter-form'
+import { FilterPill } from './filter-pill'
 import {
   catalogAdminEndpoint,
   catalogFileKind,
@@ -176,20 +177,14 @@ export function CatalogScreen({
   const filtered = !!filters.q || activeCount(filters) > 0
   const moreCount = activeCount(filters, true)
   const select = (def: FilterDef) => (
-    <select
+    <FilterPill
       key={def.key}
-      className={field}
       name={def.key}
-      aria-label={def.aria}
-      defaultValue={filters.picks[def.key] ?? ''}
-    >
-      <option value="">{def.all}</option>
-      {def.options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+      label={def.aria}
+      all={def.all}
+      value={filters.picks[def.key] ?? ''}
+      options={def.options}
+    />
   )
   const toolbar = (
     <FilterForm action={catalogPage}>
@@ -210,7 +205,7 @@ export function CatalogScreen({
         </div>
         <Button type="submit" kind="outline" size="row" label="Search" />
       </div>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {filterDefs.filter((def) => !def.more).map(select)}
         {filtered ? (
           <Link
@@ -225,21 +220,15 @@ export function CatalogScreen({
         <summary className="type-caption w-fit cursor-pointer text-[var(--stone)]">
           {moreCount ? `More filters · ${moreCount} on` : 'More filters'}
         </summary>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           {filterDefs.filter((def) => def.more).map(select)}
-          <select
-            className={field}
+          <FilterPill
             name="quality"
-            aria-label="Design quality"
-            defaultValue={filters.quality ? String(filters.quality) : ''}
-          >
-            <option value="">Any design quality</option>
-            {qualityOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            label="Design quality"
+            all="Any design quality"
+            value={filters.quality ? String(filters.quality) : ''}
+            options={qualityOptions}
+          />
         </div>
       </details>
     </FilterForm>

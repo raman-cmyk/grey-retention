@@ -177,7 +177,8 @@ export async function readCatalogIndustry(db: CatalogDb, industry: Industry) {
   return z.array(entryRow).parse(result.data)
 }
 
-export const rowsPerPage = 25
+/** ADM-EMAIL-CATALOG-008: card pictures load near the viewport, so a long page stays light. */
+export const rowsPerPage = 200
 /** Matches ranked per search; the best of them are shown page by page. */
 export const rankPool = 400
 const emptyId = '00000000-0000-0000-0000-000000000000'
