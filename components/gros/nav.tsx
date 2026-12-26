@@ -155,20 +155,32 @@ export function TopBar({
  */
 export function PageFrame({
   bar,
+  surface = 'mist',
   children
 }: {
   bar: ReactNode
+  /** `white`: a white page with mist cards on it (Popups). */
+  surface?: 'mist' | 'white'
   children: ReactNode
 }) {
   return (
-    <div className={grosRoot('min-h-dvh')}>
+    <div
+      className={grosRoot(
+        cn('min-h-dvh', surface === 'white' && 'bg-[var(--white)]')
+      )}
+    >
       <a
         href="#main-content"
         className="type-body-strong sr-only rounded-[var(--radius-pill)] bg-[var(--forest)] px-[var(--space-6)] py-[var(--space-3)] text-[var(--white)] focus:not-sr-only focus:absolute focus:top-[var(--space-4)] focus:left-[var(--space-4)]"
       >
         Skip to content
       </a>
-      <div className="mx-auto w-full max-w-[calc(var(--page-max)+var(--space-6)*2)] px-[var(--space-6)] pb-[var(--space-12)]">
+      <div
+        className={cn(
+          'mx-auto w-full max-w-[calc(var(--page-max)+var(--space-6)*2)] px-[var(--space-6)] pb-[var(--space-12)]',
+          surface === 'white' && 'gros-surface-white'
+        )}
+      >
         {bar}
         <main
           id="main-content"
@@ -215,6 +227,7 @@ export function AppPage({
   assistant,
   notices,
   hideHeading = true,
+  surface,
   children
 }: {
   current?: NavPlace
@@ -224,10 +237,13 @@ export function AppPage({
   notices?: NoticeCount
   /** Page names are accessible-only by default; show unique content titles explicitly. */
   hideHeading?: boolean
+  /** The page's colour (see `PageFrame`). */
+  surface?: 'mist' | 'white'
   children: ReactNode
 }) {
   return (
     <PageFrame
+      surface={surface}
       bar={
         <TopBar
           current={current}

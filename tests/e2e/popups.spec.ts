@@ -19,11 +19,22 @@ const badHtml =
 const css = '.hello{color:#0b7a3b}'
 
 /** The live preview's frame: the one next to the Preview size toggle. */
-/** Display settings live under Advanced (POP-AUTO-101). */
+/** Display settings open from Details (POP-UX-201). */
 async function openDisplay(page: Page) {
-  await page.getByRole('tab', { name: 'Advanced', exact: true }).click()
-  await page.getByRole('button', { name: 'Display', exact: true }).click()
+  const details = page.getByRole('button', { name: /^Details/ })
+  if ((await details.getAttribute('aria-expanded')) !== 'true')
+    await details.click()
+  await page.getByRole('button', { name: /^When: / }).click()
 }
+
+const popupPath = /\/popups\/[0-9a-f-]{36}$/
+/** "Save for later" keeps the draft and goes back to Popups. */
+async function saveForLater(page: Page) {
+  await page.getByRole('button', { name: 'Save for later' }).click()
+  await expect(page).toHaveURL(/\/popups$/, { timeout: 20_000 })
+}
+const saved = (page: Page) =>
+  expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0)
 
 const previewFrame = (page: Page) =>
   page
@@ -157,23 +168,25 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
     /Original offer/
   )
   await card.getByRole('button', { name: /^Use this/ }).click()
-  // POP-AUTO-101: "Use this" lands on Ready to go live, not the editor.
-  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\/ready\?made=1$/)
+  // POP-UX-201: "Use this" lands on step 2, the popup itself.
+  await expect(page).toHaveURL(popupPath, { timeout: 20_000 })
+  // Sample Klaviyo data: the check says to connect it, and Go live waits.
+  const made = new URL(page.url()).pathname
+  await page.goto(`${made}/ready`)
   await expect(
-    page.getByRole('heading', { name: 'Ready to go live', exact: true })
+    page.getByRole('heading', { name: 'Check before going live', exact: true })
   ).toBeVisible()
-  // Sample Klaviyo data: the one fix is connecting Klaviyo, and Go live waits.
-  const checklist = page.getByRole('list', { name: 'What GROS set up' })
-  await expect(checklist).toContainText('Connect your Klaviyo account first')
   await expect(
-    checklist.getByRole('link', { name: 'Connect Klaviyo' })
+    page.getByRole('list', { name: 'What GROS checks' })
+  ).toContainText('Connect your Klaviyo account first')
+  await expect(
+    page.getByRole('link', { name: 'Connect Klaviyo' })
   ).toHaveAttribute('href', '/connections')
-  await expect(
-    page.getByRole('button', { name: 'Go live', exact: true })
-  ).toBeDisabled()
-  await expect(page.getByText(/GROS keeps improving this popup/)).toBeVisible()
-  await page.getByRole('link', { name: 'Change something' }).click()
-  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}$/)
+  await expect(page.getByRole('button', { name: /to go live$/ })).toBeDisabled({
+    timeout: 15_000
+  })
+  await page.getByRole('link', { name: 'Close', exact: true }).click()
+  await expect(page).toHaveURL(popupPath)
   const frame = previewFrame(page)
   await expect(frame).toHaveAttribute(
     'srcdoc',
@@ -184,11 +197,11 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
   await expect(
     page.getByRole('button', { name: 'Review & publish', exact: true })
   ).toHaveCount(0)
-  await page.getByRole('tab', { name: 'Success', exact: true }).click()
+  await page.getByRole('tab', { name: /^(Your code|Thanks)$/ }).click()
   await expect(
     page.frameLocator('iframe[title$=" preview"]').locator('.gros-root')
   ).toHaveAttribute('data-step', 'success')
-  await page.getByRole('tab', { name: 'Sign-up', exact: true }).click()
+  await page.getByRole('tab', { name: 'Email', exact: true }).click()
   await expect(
     page.frameLocator('iframe[title$=" preview"]').locator('.gros-root')
   ).toHaveAttribute('data-step', 'signup')
@@ -220,43 +233,30 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   )
 
   // The game is recommended when the store has a discount code.
-  await expect(nine).toContainText(
-    'Card game — most sign-ups for discount offers'
-  )
+  await expect(nine).toContainText('Most sign-ups for discount offers')
   await nine.getByRole('button', { name: /^Use this/ }).click()
-  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}\/ready\?made=1$/, {
-    timeout: 20_000
-  })
-  popupUrl = new URL(page.url()).pathname.replace(/\/ready$/, '')
-  // GROS named it and set it up; the preview plays on a desktop and a phone.
+  await expect(page).toHaveURL(popupPath, { timeout: 20_000 })
+  popupUrl = new URL(page.url()).pathname
+  // GROS named it and set it up.
+  await expect(page.getByLabel('Popup name')).toHaveValue(
+    / · Card game · [A-Z][a-z]{2} \d{4}$/
+  )
+  await expect(page.getByText('Want to change anything?')).toBeVisible()
   await expect(
-    page
-      .getByRole('paragraph')
-      .filter({ hasText: / · Card game · [A-Z][a-z]{2} \d{4}$/ })
+    page.getByText(/^Your popup is ready\.|before it can go live/)
   ).toBeVisible()
-  await expect(
-    page.getByRole('list', { name: 'What GROS set up' })
-  ).toContainText('Offer')
-  await expect(page.locator('iframe[title$=" on a desktop"]')).toHaveAttribute(
+  // The check opens it on a laptop and a phone and measures both.
+  await page.goto(`${popupUrl}/ready`)
+  await expect(page.locator('iframe[title$=" on a laptop"]')).toHaveAttribute(
     'sandbox',
     'allow-scripts'
   )
   await expect(page.locator('iframe[title$=" on a phone"]')).toBeVisible()
-  await expect(
-    page.getByRole('list', { name: 'What GROS set up' })
-  ).toContainText('Checked at 1440×900 and 375×667', { timeout: 15_000 })
-  await page.getByRole('link', { name: 'Change something' }).click()
-  await expect(page).toHaveURL(new RegExp(`${popupUrl}$`))
-  await expect(page.getByText('Draft', { exact: true })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Make changes' })).toHaveAttribute(
-    'aria-selected',
-    'true'
-  )
-  await expect(
-    page.getByRole('button', { name: 'Ready to go live' })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: /to fix$/ })).toBeVisible({
+    timeout: 15_000
+  })
+  await page.goto(popupUrl)
   await page.getByRole('button', { name: 'Edit text', exact: true }).click()
-  await expect(page.getByText(/^To go live, /)).toBeVisible()
 
   // Rename it and change the headline; both survive a reload, and the
   // headline then says it was edited by the owner.
@@ -267,14 +267,9 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   await headlineField.fill(headline)
   await openDisplay(page)
   await page.getByRole('radio', { name: 'Automatic', exact: true }).check()
-  await page.getByRole('button', { name: 'Save changes' }).click()
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Saved' })
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Saved', exact: true })
-  ).toBeDisabled()
-  await page.reload()
+  await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible()
+  await saveForLater(page)
+  await page.goto(popupUrl)
   await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
   await page.getByRole('button', { name: 'Edit text', exact: true }).click()
   await expect(headlineField).toBeVisible()
@@ -292,20 +287,17 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
     .getByRole('combobox', { name: 'Teaser', exact: true })
     .selectOption('none')
   await expect(
-    page.getByRole('tab', { name: 'Teaser', exact: true })
+    page.getByRole('tab', { name: 'Button', exact: true })
   ).toHaveCount(0)
   await expect(page.getByLabel('Teaser text')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Save changes' }).click()
-  await expect(
-    page.getByRole('button', { name: 'Saved', exact: true })
-  ).toBeDisabled()
-  await page.reload()
+  await saveForLater(page)
+  await page.goto(popupUrl)
   await openDisplay(page)
   await expect(
     page.getByRole('combobox', { name: 'Teaser', exact: true })
   ).toHaveValue('none')
   await expect(
-    page.getByRole('tab', { name: 'Teaser', exact: true })
+    page.getByRole('tab', { name: 'Button', exact: true })
   ).toHaveCount(0)
   await page.getByRole('radio', { name: 'Automatic', exact: true }).check()
   await expect(
@@ -340,7 +332,7 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
 
   // Natural runtime navigation must update the editor without rebuilding
   // the frame or sending an instruction that restarts the visitor flow.
-  await page.getByRole('tab', { name: 'Design', exact: true }).click()
+  await page.getByRole('tab', { name: 'Game', exact: true }).click()
   const visitor = page.frameLocator(`iframe[title="${popupName} preview"]`)
   for (const card of [1, 2, 3])
     await visitor
@@ -357,31 +349,24 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   )
   await visitor.getByRole('button', { name: 'Claim my reward' }).click()
   await expect(
-    page.getByRole('tab', { name: 'Sign-up', exact: true })
+    page.getByRole('tab', { name: 'Email', exact: true })
   ).toHaveAttribute('aria-selected', 'true')
   await visitor
     .getByRole('textbox', { name: 'Email address' })
     .fill('preview@example.com')
   await visitor.getByRole('button', { name: 'Sign me up' }).click()
   await expect(
-    page.getByRole('tab', { name: 'Success', exact: true })
+    page.getByRole('tab', { name: /^(Your code|Thanks)$/ })
   ).toHaveAttribute('aria-selected', 'true')
   await expect(visitor.locator('.gros-live')).toHaveText('')
-  await page.getByRole('button', { name: 'Save changes' }).click()
-  await expect(
-    page.getByRole('button', { name: 'Saved', exact: true })
-  ).toBeDisabled()
-  await expect(
-    page.getByRole('tab', { name: 'Success', exact: true })
-  ).toHaveAttribute('aria-selected', 'true')
-
   // Leaving with unsaved edits asks first: Keep editing stays put.
   const yourPopup = page
-    .getByRole('list', { name: 'Your popups' })
-    .getByRole('link', { name: popupName })
+    .getByRole('table', { name: 'Your popups' })
+    .getByRole('row')
+    .filter({ hasText: popupName })
   const leave = page.getByRole('dialog', { name: 'Save your changes?' })
   await page.getByLabel('Popup name').fill(`${popupName} unsaved`)
-  await page.getByRole('link', { name: 'Back to popups' }).click()
+  await page.getByRole('link', { name: 'Close', exact: true }).click()
   await expect(leave).toBeVisible()
   await leave.getByRole('button', { name: 'Keep editing' }).click()
   await expect(leave).toHaveCount(0)
@@ -394,9 +379,8 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   page.once('dialog', (dialog) => void dialog.accept())
   await page.goto('/popups')
   await expect(page).toHaveURL(/\/popups$/)
-  await yourPopup.click()
-  await expect(page).toHaveURL(new RegExp(`${popupUrl}/ready$`))
-  await page.getByRole('link', { name: 'Change something' }).click()
+  await expect(yourPopup).toBeVisible()
+  await page.goto(popupUrl)
   await expect(page.getByLabel('Popup name')).toHaveValue(
     `${popupName} unsaved`
   )
@@ -405,21 +389,17 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   ).toBeVisible()
 
   // Discard leaves and throws the edits and their backup away.
-  await page.getByRole('link', { name: 'Back to popups' }).click()
+  await page.getByRole('link', { name: 'Close', exact: true }).click()
   await leave.getByRole('button', { name: 'Discard' }).click()
   await expect(page).toHaveURL(/\/popups$/)
   await page.goto(popupUrl)
   await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
-  await expect(
-    page.getByRole('button', { name: 'Saved', exact: true })
-  ).toBeDisabled()
+  await saved(page)
 
-  // Preview switches never change what is saved.
-  await page.getByLabel('Show teaser', { exact: true }).click()
-  await expect(
-    page.getByRole('button', { name: 'Saved', exact: true })
-  ).toBeDisabled()
-  await page.getByRole('link', { name: 'Back to popups' }).click()
+  // Looking at another step never counts as an edit.
+  await page.getByRole('tab', { name: 'Email', exact: true }).click()
+  await saved(page)
+  await page.getByRole('link', { name: 'Close', exact: true }).click()
   await expect(page).toHaveURL(/\/popups$/)
   await expect(leave).toHaveCount(0)
 })
@@ -430,12 +410,16 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
   await login(page, 'staff')
   await page.goto('/popups')
   const row = page
-    .getByRole('list', { name: 'Your popups' })
-    .getByRole('listitem')
+    .getByRole('table', { name: 'Your popups' })
+    .getByRole('row')
     .filter({ hasText: popupName })
   await expect(row).toBeVisible()
-  await expect(row.getByRole('link', { name: popupName })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Use this/ })).toHaveCount(0)
+  await expect(row.getByRole('link')).toBeVisible()
+  await expect(page.getByLabel('Describe your popup')).toHaveCount(0)
+  for (const card of await page
+    .getByRole('button', { name: /^Use this/ })
+    .all())
+    await expect(card).toBeDisabled()
   await expect(
     page.getByRole('list', { name: 'Popup styles' }).getByRole('listitem')
   ).not.toHaveCount(0)
@@ -444,7 +428,7 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
   await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
   await expect(page.getByLabel('Popup name')).toBeDisabled()
   await expect(page.getByText('View only', { exact: true })).toBeVisible()
-  for (const name of ['Save changes', 'More actions', 'Restore'])
+  for (const name of ['Save for later', 'Go live', 'More actions', 'Restore'])
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   await expect(page.getByRole('switch', { name: 'Live' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Edit text', exact: true }).click()
@@ -461,9 +445,9 @@ test('POP-001 another workspace sees none of it', async ({ page }) => {
   await login(page, 'other')
   await page.goto('/popups')
   await expect(
-    page.getByRole('heading', { name: 'Popup library', exact: true })
+    page.getByRole('heading', { name: 'What popup are we building today?' })
   ).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Your popups' })).toHaveCount(0)
+  await expect(page.getByRole('table', { name: 'Your popups' })).toHaveCount(0)
   await expect(page.getByText(popupName)).toHaveCount(0)
   await page.goto(popupUrl)
   await expect(

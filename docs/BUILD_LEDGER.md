@@ -303,23 +303,24 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 
 ## Popup studio
 
-| Task           | Owner       | Status      | Scope                                                                                                                                                               |
-| -------------- | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POP-IMG-101    | Claude Code | review      | Every popup gets the right picture: checks on the spot, safe unchecked fallback (main product image, shown whole), ranking for the slot, phone strip, Change photo. |
-| POP-AUTO-104   | Claude Code | review      | Live monitoring: not showing, views without sign-ups (stop test, put back GROS's change), ended offer (pause), welcome email off; notices.                          |
-| POP-AUTO-103   | Claude Code | review      | Self-optimizing loop: one test at a time, sticky visitor arms, 500 views + 7 days + 95% rule with early stop, promotion as a new revision, owner history.           |
-| POP-AUTO-102   | Claude Code | review      | GROS embed as the only live path, one install line per store with waiting/live states, preflight, draft welcome flow with Turn on, smart display rules.             |
-| POP-AUTO-101   | Claude Code | review      | Auto-setup on "Use this" (best code, main list, name), Ready to go live screen with checklist and fit check, Go live with one live popup per store.                 |
-| POP-FIX-101    | Claude Code | review      | Preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.                                         |
-| POP-FIX-102    | Claude Code | review      | Code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup.   |
-| POP-FIX-103    | Claude Code | review      | Library cards and full preview use the same builder as Your popups, filled with the brand's look (sample store for gaps), whole-popup thumbnails.                   |
-| POP-FIX-104    | Claude Code | review      | Game popups fit their box at 1440×900, 960×640 and 375×667 before and after the reveal; one popup height across steps (shared shell + reviewed runtime).            |
-| POP-FIX-105    | Claude Code | review      | One-time photo check with backfill, fair queue and own route; popups use only photos with no text and crop around the subject.                                      |
-| POP-FIX-106    | Claude Code | review      | Review follow-ups: popup-only font policy, question templates fit, teaser font names, leave guard note, code by email for older popups.                             |
-| POP-TEASER-005 | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks.                                     |
-| POP-STUDIO-004 | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.                                             |
-| POP-STUDIO-003 | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.                                                |
-| POP-STUDIO-002 | Codex       | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness                                                          |
+| Task           | Owner       | Status      | Scope                                                                                                                                                                   |
+| -------------- | ----------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POP-UX-201     | Claude Code | review      | Popups redesigned to the owner's canvas: new home, pick, check, go live, live and results screens; Klaviyo gate; store and Klaviyo checks; waiting sign-ups sent again. |
+| POP-IMG-101    | Claude Code | review      | Every popup gets the right picture: checks on the spot, safe unchecked fallback (main product image, shown whole), ranking for the slot, phone strip, Change photo.     |
+| POP-AUTO-104   | Claude Code | review      | Live monitoring: not showing, views without sign-ups (stop test, put back GROS's change), ended offer (pause), welcome email off; notices.                              |
+| POP-AUTO-103   | Claude Code | review      | Self-optimizing loop: one test at a time, sticky visitor arms, 500 views + 7 days + 95% rule with early stop, promotion as a new revision, owner history.               |
+| POP-AUTO-102   | Claude Code | review      | GROS embed as the only live path, one install line per store with waiting/live states, preflight, draft welcome flow with Turn on, smart display rules.                 |
+| POP-AUTO-101   | Claude Code | review      | Auto-setup on "Use this" (best code, main list, name), Ready to go live screen with checklist and fit check, Go live with one live popup per store.                     |
+| POP-FIX-101    | Claude Code | review      | Preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.                                             |
+| POP-FIX-102    | Claude Code | review      | Code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup.       |
+| POP-FIX-103    | Claude Code | review      | Library cards and full preview use the same builder as Your popups, filled with the brand's look (sample store for gaps), whole-popup thumbnails.                       |
+| POP-FIX-104    | Claude Code | review      | Game popups fit their box at 1440×900, 960×640 and 375×667 before and after the reveal; one popup height across steps (shared shell + reviewed runtime).                |
+| POP-FIX-105    | Claude Code | review      | One-time photo check with backfill, fair queue and own route; popups use only photos with no text and crop around the subject.                                          |
+| POP-FIX-106    | Claude Code | review      | Review follow-ups: popup-only font policy, question templates fit, teaser font names, leave guard note, code by email for older popups.                                 |
+| POP-TEASER-005 | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks.                                         |
+| POP-STUDIO-004 | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.                                                 |
+| POP-STUDIO-003 | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.                                                    |
+| POP-STUDIO-002 | Codex       | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness                                                              |
 
 ## Page-title cleanup
 
@@ -980,6 +981,7 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 - GROS-CLIENT-CLAUDE (20 December 2026). The shared MCP image policy keeps verified draft artwork, clean catalog photos and GROS Gemini ahead of Higgsfield. Higgsfield requires workspace owner authorization and an essential image GROS cannot supply. Older connector tool lists use the same server-side reuse checks through the existing artwork tool.
 
+- POP-UX-201 (26 December 2026): new service-only RPCs `claim_popup_signups(max)` and `popup_signups_waiting()`; new alert kind `signups_waiting`; `/api/internal/popup-optimizer` first sends sign-ups that wait for Klaviyo again (14 days, never one Klaviyo refused) and answers `{ popups, monitor, signups }`. `goLivePopup` takes `offForms` (Klaviyo popups the owner asked to turn off, done only after the new one is live) and may answer `warning`. `chooseStyle` now lands on `/popups/<id>`. `ReadyView` has `others`, `otherDocument`, `host`, `listName` and no longer `otherLive`, `optimizing`, `photo`. `welcomeItem` treats the store's own live welcome flow as fine (`ok`): GROS never touches it and the popup shows the code on screen. New routes `/popups/new` and `/popups/<id>/tests`. `AppPage` takes `surface="white"`.
 - POP-AUTO-104 (15 December 2026): new table `popup_alerts` (one open per popup and kind) and service-only RPCs `popup_monitor_signals`, `raise_popup_alert` (posts a notice through `private.post_notice`, event `popup_alert:<alert id>`), `resolve_popup_alerts`, `pause_popup_for_safety`, `revert_popup_revision`. New notice kind `popup_alert` in `noticeKinds` (in-app only; notice emails still cover plans and drafts). `/api/internal/popup-optimizer` runs the monitor before the optimizer and answers `{ popups, monitor }`.
 
 - POP-AUTO-103 (15 December 2026): new tables `popup_tests` and `popup_test_events`; `popup_public_config` and `popup_store_config` also return the running test (`test: {id, challenger}`), and the storefront config answers `test: {id, b: {document, display, teaser}}`; the events and sign-up requests accept `test` and `arm`. New service-only RPCs `start_popup_test`, `record_popup_test_event`, `popup_test_counts`, `finish_popup_test` (promotion is a new published revision with no actor) and member RPC `brand_popup_tests`. New agent `popup-challenger` in the admin prompt library (new stage "Popups"). The scheduled jobs workflow calls `/api/internal/popup-optimizer` after the photo checks.
@@ -7232,3 +7234,14 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: focused catalog tests, lint, format and typecheck; the full suite runs in hosted CI.
 - Known issues: none.
 - Next consumer: none.
+
+### 2026-12-26 — POP-UX-201 — Popups redesigned to the owner's canvas
+
+- Status: review
+- Branch/worktree: claude/pop-ux-201-popup-redesign
+- Commit(s): see the pull request
+- Changed contracts: see Global decisions POP-UX-201.
+- Migrations: `20261227090000_popup_signup_retry.sql` (+ `supabase/tests/popup_signup_retry.test.sql`, 14 assertions).
+- Verification run: format, lint, typecheck and unit tests locally; every screen looked at in a browser with sample data at 1440, 1100 and 390 px; the migration and its two functions run on a local Postgres 16 stub schema. pgTAP, build and browser journeys in CI.
+- Known issues: the look at the store reads up to three public pages as HTML; a popup tool is a hint (the owner says it is off), and the discount code is checked against the approved codes, not in the store's cart. Not built yet: the offer types beyond percent, who-gets-what offers, the Brand offers page and onboarding step, "Seen one you like?", "Email these", and switches for what GROS may test.
+- Next consumer: POP-OFFER-202 (offers in onboarding, Brand and popups).

@@ -8,13 +8,11 @@ import {
   readBrandInputs,
   readBrandPopup,
   readPopupAlerts,
-  readPopupTests,
   storeImages,
   untyped,
   type PopupStatus
 } from './data'
 import { appOrigin } from './page-model'
-import { liftWords, testingWords } from './experiment'
 import type { Preflight } from './preflight'
 import { preflight } from './preflight-server'
 import { autoFill, readyChecklist, type ReadyItem } from './ready'
@@ -22,12 +20,7 @@ import { embedSnippet, installSteps, readStoreEmbed } from './store-embed'
 import { welcomeSendsCode, withDelivery } from './welcome-email'
 import { readWelcome } from './welcome-server'
 import { freshPhotos, nowLimits } from './photo-now'
-import {
-  imageSlotOf,
-  photoAlternatives,
-  photosToCheckNow,
-  uncheckedImage
-} from './photo-pick'
+import { imageSlotOf, photosToCheckNow } from './photo-pick'
 
 /**
  * The automatic checks fetch the popup's photo, logo, fonts and privacy
@@ -87,22 +80,16 @@ export type ReadyView = {
   /** The code a preview sign-up shows on screen (only when shown there). */
   code: string | null
   items: ReadyItem[]
-  /** The other popup live on this store now, by name. */
-  otherLive: string | null
+  /** The other popups live on this store now. */
+  others: { id: string; name: string }[]
+  /** The picture of the first one, when it can be drawn. */
+  otherDocument: string | null
+  /** The store's website, as the owner knows it. */
+  host: string | null
+  /** Where new emails go. */
+  listName: string | null
   /** POP-AUTO-104: what needs the owner now (open alerts). */
   alerts: { kind: string; message: string }[]
-  /** POP-AUTO-103: what GROS is testing now and what it learned. */
-  optimizing: {
-    testing: string | null
-    lift: string | null
-    history: {
-      status: 'won' | 'lost' | 'stopped'
-      summary: string
-      lift: number | null
-      reason: string
-      endedAt: string
-    }[]
-  }
   /** The store's one embed line and whether its website has loaded it. */
   install: {
     snippet: string | null
@@ -114,15 +101,6 @@ export type ReadyView = {
   canEdit: boolean
   /** Only the owner turns on the welcome email. */
   isOwner: boolean
-  /**
-   * POP-IMG-101: the popup's picture and the best other ones the owner can
-   * switch to with one tap (clean ones; unchecked only while none is).
-   */
-  photo: {
-    current: string | null
-    checked: boolean
-    alternatives: { url: string; checked: boolean }[]
-  }
 }
 
 export async function readyPage(
@@ -143,7 +121,8 @@ export async function readyPage(
       .eq('tenant_id', context.tenantId)
       .eq('status', 'published')
       .neq('id', popup.id)
-      .limit(1),
+      .order('id')
+      .limit(20),
     storeImages(client, context.tenantId, popup.id)
   ])
   const canEdit =
@@ -189,7 +168,7 @@ export async function readyPage(
   // The automatic checks (remembered briefly) and the welcome email
   // (POP-AUTO-102), read now. Opening the page writes nothing: the store's
   // embed line is made at Go live (or by Install), and only read here.
-  const [checks, welcome, embed, origin, tests, alerts] = await Promise.all([
+  const [checks, welcome, embed, origin, alerts] = await Promise.all([
     cachedPreflight(popup.id, content),
     sendsCodeByEmail(content) &&
     content.list &&
@@ -204,10 +183,8 @@ export async function readyPage(
       : null,
     readStoreEmbed(client, context.tenantId).catch(() => null),
     appOrigin(),
-    readPopupTests(client, context.tenantId),
     readPopupAlerts(client, context.tenantId, popup.id)
   ])
-  const own = tests.get(popup.id)
   const snippet = embed ? embedSnippet(origin, embed.publicId) : null
   const guide = snippet ? installSteps(snippet, inputs.domain) : null
   const seenAt = embed?.installedSeenAt ?? popup.installedSeenAt
@@ -235,7 +212,15 @@ export async function readyPage(
     'signup',
     'success'
   ]
-  const other = others.error ? null : others.data?.[0]
+  const live = (others.error ? [] : (others.data ?? [])).map((o) => ({
+    id: String(o.id),
+    name: String(o.name)
+  }))
+  const shown = live[0]
+    ? await readBrandPopup(client, context.tenantId, live[0].id).catch(
+        () => null
+      )
+    : null
   return {
     popup: {
       id: popup.id,
@@ -252,22 +237,16 @@ export async function readyPage(
         ? delivered.offer.code
         : null,
     items: readyChecklist({ ...input, preflight: checks, welcome }, fill),
-    otherLive: other ? String(other.name) : null,
+    others: live,
+    otherDocument: shown?.version
+      ? buildPopup(shown.version.compiled, shown.popup.content, {
+          brandName: inputs.brandName,
+          mode: 'preview'
+        }).document
+      : null,
+    host: inputs.domain,
+    listName: content.list?.name ?? null,
     alerts: alerts.map((a) => ({ kind: a.kind, message: a.message })),
-    optimizing: {
-      testing:
-        popup.status === 'published' && own?.running
-          ? testingWords(own.running)
-          : null,
-      lift: own ? liftWords(own.lifts) : null,
-      history: (own?.history ?? []).slice(0, 5).map((h) => ({
-        status: h.status,
-        summary: h.summary,
-        lift: h.lift,
-        reason: h.reason,
-        endedAt: h.endedAt
-      }))
-    },
     install: {
       snippet,
       steps: guide?.steps ?? [],
@@ -280,16 +259,6 @@ export async function readyPage(
           : null
     },
     canEdit,
-    isOwner: context.tenantRole === 'owner',
-    photo: {
-      current: content.values.image || null,
-      checked: !!content.values.image && !uncheckedImage(content),
-      alternatives: photoAlternatives(
-        inputs.photos,
-        slot,
-        content.values.image,
-        { used }
-      )
-    }
+    isOwner: context.tenantRole === 'owner'
   }
 }
