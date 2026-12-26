@@ -369,6 +369,10 @@ describe('the Brand step (UI-ONBc)', () => {
       )
     ).toBeVisible()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible()
+    // AUD-FIX-003: a refused key gets the button that fixes it.
+    expect(
+      screen.getByRole('link', { name: 'Reconnect Klaviyo' })
+    ).toHaveAttribute('href', '/setup?step=klaviyo')
   })
 
   it('says each reader’s reason by its failure', () => {

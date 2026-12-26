@@ -118,7 +118,8 @@ export function AssetsScreen({
           {designKit}
           <FilesCard view={view} />
           <UploadsCard view={view} />
-          {view.owner ? <SampleTools view={view} /> : null}
+          {/* AUD-FIX-003: a live store never sees the sample tools. */}
+          {view.owner && !view.liveKlaviyo ? <SampleTools view={view} /> : null}
         </>
       )}
     </AppPage>

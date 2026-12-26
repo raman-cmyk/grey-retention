@@ -332,10 +332,20 @@ describe('AssetsScreen', () => {
     ).toBeVisible()
   })
 
-  it('offers no sample Klaviyo with live Klaviyo on', () => {
+  it('shows no sample tools at all with live Klaviyo on (AUD-FIX-003)', () => {
     render(<AssetsScreen view={ready({ live: true })} />)
-    expect(screen.queryByRole('region', { name: 'Sample Klaviyo' })).toBeNull()
-    expect(card('Sample catalog')).toBeInTheDocument()
+    for (const name of [
+      'Sample Klaviyo',
+      'Sample catalog',
+      'Sample Drive folder',
+      'Setup jobs',
+      'Readiness',
+      'Sample kit reader'
+    ])
+      expect(screen.queryByRole('region', { name })).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Import private assets' })
+    ).toBeVisible()
   })
 
   it('says plainly when the files cannot be read', () => {
