@@ -151,7 +151,8 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
   await expect(page).toHaveURL(/\/admin\/popups\/[0-9a-f-]{36}\?saved=1$/)
   await expect(page.getByText(/Brand owners get version 1/)).toBeVisible()
   await login(page, 'owner')
-  await page.goto('/popups')
+  // Popups shows the first four designs; step 1 shows every one.
+  await page.goto('/popups/new')
   const card = page
     .getByRole('list', { name: 'Popup styles' })
     .getByRole('listitem')
@@ -167,7 +168,9 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
     'srcdoc',
     /Original offer/
   )
-  await card.getByRole('button', { name: /^Use this/ }).click()
+  await card.getByRole('button').click()
+  await expect(card.getByRole('button')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Use this popup' }).click()
   // POP-UX-201: "Use this" lands on step 2, the popup itself.
   await expect(page).toHaveURL(popupPath, { timeout: 20_000 })
   // Sample Klaviyo data: the check says to connect it, and Go live waits.
@@ -215,16 +218,17 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   // This journey includes two viewports, the visitor flow and recovery navigation.
   test.setTimeout(90_000)
   await login(page, 'owner')
-  await page.goto('/popups')
   const styles = page.getByRole('list', { name: 'Popup styles' })
+  // The style the admin published in the step before is offered too.
+  await page.goto('/popups/new')
+  await expect(
+    styles.getByRole('listitem').filter({ hasText: templateTitle })
+  ).toBeVisible()
+  await page.goto('/popups')
   const nine = styles
     .getByRole('listitem')
     .filter({ hasText: 'Nine-card reveal' })
   await expect(nine).toBeVisible()
-  // The style the admin published in the step before is offered too.
-  await expect(
-    styles.getByRole('listitem').filter({ hasText: templateTitle })
-  ).toBeVisible()
 
   // Each style is a live picture in a scripts-only sandbox.
   await expect(nine.locator('iframe')).toHaveAttribute(
