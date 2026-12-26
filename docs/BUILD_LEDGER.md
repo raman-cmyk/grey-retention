@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ADM-EMAIL-CATALOG-009 · Claude Code · Review. Label uploaded emails until the queue is empty with a database timer, and show headlines instead of file names on Competitors. Owned paths: admin-email-catalog schedule, title and references, internal library-crawl route, `20261226074500`.
+
 - ADM-EMAIL-CATALOG-008 · Claude Code · Review. Show 200 emails per Admin Email library page and tidy the filter pills. Owned paths: admin-email-catalog screen, filter pill, page size.
 
 - ADM-EMAIL-CATALOG-007 · Codex · Review. Add small per-email delete controls, confirmation and versioned Undo. Remove deleted emails from browsing, search, references and new label jobs.
@@ -7197,3 +7199,10 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Owner request: more than 100 emails on one page, and filter pills whose arrow is not far from the words. Pages now hold 200 (was 25). Card pictures and HTML previews already load only near the viewport. Ranked search keeps its 400-match pool, so it has at most two pages.
 - `FilterPill` replaces the bare selects: width follows the chosen value (`field-sizing: content`; older browsers fall back to the widest option), the arrow sits beside the text and a filter that is on is lime. No SQL, permission, AI or shared contract change.
 - Verification: focused catalog tests, typecheck, lint and format; hosted CI gates the release.
+
+### 2026-12-26 — ADM-EMAIL-CATALOG-009 — Labelling timer and readable names
+
+- Owner request: uploads stayed Queued. Live job history showed every run chain ending after about 2.5 minutes (about 70 emails) with hundreds ready and no errors; the next start was a GitHub run hours later. The cause of the chain ending is not confirmed (Vercel's recursion limit is suspected).
+- Migration `20261226074500_catalog_label_timer.sql`: job `gros-catalog-labels` checks each minute and calls the existing internal endpoint only when an email is ready and fewer than nine are in progress. One-use, two-minute token in its own private table; it opens only the email library lane. Production arms the timer through `ensure_catalog_label_schedule()`. The daily AI cap is unchanged by this task.
+- Names: Competitors showed raw upload file names. `catalogTitle` uses the labelled headline, else a tidied file name, in the client gallery, references and the admin library.
+- Verification: focused unit tests, format, lint and typecheck; pgTAP and the full suite run in hosted CI before merge. No prompt, permission or sending change.

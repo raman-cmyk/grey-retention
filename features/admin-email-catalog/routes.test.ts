@@ -16,6 +16,10 @@ const f = vi.hoisted(() => ({
   worker: vi.fn<(db: unknown) => Promise<{ processed: number }>>(async () => ({
     processed: 0
   })),
+  token: vi.fn<(db: unknown, auth: string | null) => Promise<boolean>>(
+    async (_db, auth) => auth === 'timer'
+  ),
+  arm: vi.fn<(db: unknown) => Promise<boolean>>(async () => true),
   after: vi.fn<(work: () => Promise<void>) => void>()
 }))
 
@@ -27,6 +31,10 @@ vi.mock('@/features/admin-email-catalog/source', () => ({
 vi.mock('@/features/admin-email-catalog/http', () => ({
   submitCatalog: f.intake,
   drainCatalog: f.drain
+}))
+vi.mock('@/features/admin-email-catalog/schedule', () => ({
+  consumeCatalogToken: f.token,
+  ensureCatalogSchedule: f.arm
 }))
 vi.mock('@/features/block-library/crawl-worker', () => ({
   runLibraryCrawl: f.worker
@@ -83,6 +91,24 @@ describe('shared email library routes', () => {
     )
     await f.after.mock.calls.at(-1)?.[0]()
     expect(f.worker).toHaveBeenCalledOnce()
+    expect(f.drain).toHaveBeenCalledOnce()
+  })
+
+  it('lets the timer token start labelling but never the crawler', async () => {
+    f.drain.mockClear()
+    f.after.mockClear()
+    const headers = { authorization: 'timer' }
+    const crawler = origin + '/api/internal/library-crawl'
+    expect((await runInternal(new Request(crawler, { headers }))).status).toBe(
+      401
+    )
+    expect(f.after).not.toHaveBeenCalled()
+    const target = origin + catalogQueueEndpoint
+    expect((await runInternal(new Request(target, { headers }))).status).toBe(
+      200
+    )
+    await f.after.mock.calls.at(-1)?.[0]()
+    expect(f.arm).toHaveBeenCalled()
     expect(f.drain).toHaveBeenCalledOnce()
   })
 })

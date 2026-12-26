@@ -6,6 +6,7 @@ import { industryName } from '@/features/intelligence/taxonomy'
 import { CatalogIntake, CatalogRefresh, CatalogRetry } from './intake-form'
 import { LibraryGrid, type LibraryCard } from './library-grid'
 import { FilterForm } from './filter-form'
+import { catalogTitle } from './title'
 import { FilterPill } from './filter-pill'
 import {
   catalogAdminEndpoint,
@@ -107,7 +108,7 @@ function card(
   if (!labels)
     return {
       ...base,
-      title: row.title,
+      title: catalogTitle(row),
       meta: '',
       status: note ?? jobStatus(job),
       summary: null,
@@ -142,7 +143,7 @@ function card(
     .map(([label, value]) => ({ label, value }))
   return {
     ...base,
-    title: labels.headline || row.title,
+    title: catalogTitle(row),
     meta: [
       labels.brand,
       words(labels.emailType),
