@@ -181,7 +181,7 @@ export function CatalogIntake({
                 onChange={(event) => setOrigin(event.currentTarget.value)}
                 className="h-11 cursor-pointer rounded-[var(--radius-pill)] border border-[var(--line)] bg-[var(--white)] px-4 text-[15px]"
               >
-                <option value="">Source from file name</option>
+                <option value="">Source</option>
                 {catalogOrigins.map((value) => (
                   <option key={value} value={value}>
                     {originNames[value]}
