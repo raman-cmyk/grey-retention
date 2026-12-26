@@ -13,6 +13,7 @@ import {
   type CatalogDb,
   type CatalogRow
 } from './data'
+import { catalogTitle } from './title'
 
 const previewLifetime = 3600
 const htmlLimit = 1_500_000
@@ -45,9 +46,7 @@ function libraryItem(row: CatalogRow): LibraryItem | null {
     tab: 'competitors',
     source: 'catalog',
     format: design ? 'design' : 'text',
-    title:
-      row.title.replace(/\.(?:eml|html?|txt|png|jpe?g|webp|pdf)$/i, '') ||
-      row.title,
+    title: catalogTitle(row),
     domain: null,
     from: labels.brand || 'Email library',
     at: row.created_at,
@@ -188,7 +187,7 @@ export async function readCatalogReference(
   const labels = row.labels
   const path = wholeImage(row)
   let html: string
-  let subject = labels.headline || row.title
+  let subject = catalogTitle(row)
   if (path) {
     const signed = await db.storage
       .from(catalogBucket)
