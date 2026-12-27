@@ -14,6 +14,7 @@ import {
   cloneGateReportSchema,
   type CloneGateReport
 } from '@/features/figma-design/clone-gate-report'
+import { createHash } from 'node:crypto'
 import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
@@ -260,6 +261,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     audiences,
     ...(setup ? { plannedAudience: setup.audience } : {}),
     ready: !!row.draft,
+    ...(row.draft ? { draftKey: designKey(row.draft.html) } : {}),
     title: setup?.title ?? row.draft?.subject ?? original?.subject ?? null,
     journey:
       setupRecord?.data?.input.mode === 'single'
@@ -286,10 +288,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
         : [],
     sendAt: row.send_at,
     schedulingEnabled:
-      draftCreationEnabled() &&
-      !['v9_html', 'client_claude'].includes(
-        String(row.checkpoint.referenceEngine)
-      ),
+      draftCreationEnabled() && row.checkpoint.referenceEngine !== 'v9_html',
     canRetryGeneration: canRetryCampaignGeneration(row),
     ...(canAcceptClientDraft(row) ? { canAcceptDraft: true } : {}),
     ...(canAcceptClientDraft(row) || row.checkpoint.ownerAccepted === true
@@ -320,6 +319,9 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
         : null
   }
 }
+/** Tells the pop-up when a design was replaced, so old text is not reused. */
+const designKey = (html: string) =>
+  createHash('sha256').update(html).digest('hex').slice(0, 16)
 export type ReferenceCampaignView = Awaited<ReturnType<typeof view>>
 const failure = (e: unknown) => ({
   error:
@@ -668,10 +670,6 @@ export async function scheduleReferenceCampaign(input: unknown) {
       context.userId,
       x.id
     )
-    if (row.checkpoint.referenceEngine === 'client_claude')
-      throw new Error(
-        'This Claude draft is available for review. Klaviyo delivery has not been enabled yet.'
-      )
     if (row.revision !== x.revision || row.state !== 'ready' || !row.edits)
       throw new Error('Save and review the latest design before scheduling.')
     const instant = sendInstant(row.edits, row.timezone)

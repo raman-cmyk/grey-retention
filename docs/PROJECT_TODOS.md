@@ -4,6 +4,17 @@
 
 - 27 Dec 2026 (approved, POP-OFFER-202, in review). Owner decision: "the offer we selected for a new visitor, that is what they should get, that should be decided during the onboarding". Setup's Offers step asks for it, Brand shows and edits it, and the popup and its welcome email give exactly that offer. A popup already live keeps its offer until the owner changes it. The owner then asked for the offer for each group of shoppers and for every onboarding page: people about to leave, big carts and past buyers can each get their own offer, and all setup pages were rebuilt around what GROS already reads. This answers the open question below: the welcome email sends each shopper the offer the popup showed them. To verify after deploy: one real sign-up per group on a real store, and the welcome email it gets.
 
+- 26 Dec 2026 (Flows by customer journey, design stage, no app code yet). Owner decisions:
+  - Recognise a flow the store already has by what starts it and what it sends, never by its name. Keep it where it is and show it as live.
+  - Use flow filters so one person does not get clashing flows.
+  - When a store does not send a signal (for example delivered or card failed), a Setup page in the dashboard asks the owner to connect the right platform to Klaviyo.
+  - Let Klaviyo's Smart Sending skip messages. Its switch lives in brand settings, not in each flow.
+  - Text consent is collected in the popup.
+  - Proposed by the owner ("maybe"): an AI chat that can change any flow.
+  - Still to build: flows with several emails, texts, waits and conditions, and picking up a build after the client's Claude stops halfway.
+  - The owner asked for a plan of the first flow, Left a cart: [FLOW_LEFT_A_CART_PLAN.md](FLOW_LEFT_A_CART_PLAN.md) (step 1 approved and in review; the later steps are not built).
+  - 27 Dec 2026: the owner said to build it. Step 1 (FLOW-101, in review) is read only: the journey, the store's own flows with splits, and the Setup page. Not built yet: Build, changing a flow in chat, turning a flow on, results per flow, splits made by GROS, and the one-question-at-a-time onboarding (designed only).
+
 - 26 Dec 2026 (approved, POP-UX-201, in review): rebuild Popups to match the owner's canvas exactly. Approved decisions: no describe step; the builder is closed without Klaviyo, a live popup always stays in reach; the store's own welcome flow stays on by default; sign-ups that miss Klaviyo are sent again and the owner is told; GROS looks at the store and at Klaviyo's live popups before going live; details fold away to leave room to chat; the teaser has an on/off switch. Next, approved and not built (POP-OFFER-202): more offer types than percent off, a different offer for different shoppers, confirmed once in onboarding and editable on a Brand page. Open question for the owner: which code the welcome email sends when shoppers get different offers.
 
 - 21 Dec 2026 (GROS-CHAT-014, in review). The owner asked to check every GROS chat and make it smart. Approved decisions: keep Gemini Flash-Lite for everyday chat; send only the hard work (analysis, audits, strategy, segments, flows, month and sequence plans) to Claude Sonnet. `GROS_DEEP_CHAT=off` turns Sonnet routing off. To verify after deploy: ask the main chat, the Campaigns chat, the email design chat and the popup chat a few loose questions on a real workspace.
@@ -510,3 +521,7 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 26 Dec 2026 (ADM-EMAIL-CATALOG-006, review). Show email designs on library cards without opening every email. Implemented responsive, isolated HTML thumbnails with viewport-based loading and existing fallback images. Release and live card verification follow the approved preview release workflow.
 
 - 26 Dec 2026 (ADM-EMAIL-CATALOG-007, review). Add a small delete button to every library email and the full viewer, with confirmation and Undo. Implemented recoverable server-authorized deletion; release checks and live verification follow.
+
+- 27 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: once a stolen email's design is shown, do not show the red area and do not block Approve and schedule. Implemented; the first real Klaviyo schedule of a Claude-built email is still to be verified.
+
+- 27 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: in the stolen email pop-up, bring back Add a section beside the download button at the bottom right of the design, shown on hover; same height for the competitor's email and ours; subject line at the bottom; the design scrolls while hovering. Implemented.

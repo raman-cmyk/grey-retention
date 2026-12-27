@@ -2,7 +2,19 @@
 import { expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 vi.mock('server-only', () => ({}))
-import { assetDownloadError, normalizeClientImage } from './assets'
+const rows = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: () => ({
+    from: () => ({ select: () => ({ eq: rows }) })
+  })
+}))
+vi.mock('./config', () => ({ connectorOrigin: () => 'https://gros.example' }))
+import {
+  assetDownloadError,
+  emailSafeImage,
+  normalizeClientImage,
+  registeredAssetUrls
+} from './assets'
 
 it('reduces oversized photos and preserves transparent artwork', async () => {
   for (const alpha of [1, 0.25]) {
@@ -56,4 +68,64 @@ it('distinguishes the upstream HTTP, timeout, size and type failures', () => {
       contentType: 'text/html'
     })
   ).toContain('text/html')
+})
+
+it('serves stored WebP artwork in a format Klaviyo can import', async () => {
+  for (const alpha of [undefined, 0.5]) {
+    const webp = await sharp({
+      create: {
+        width: 40,
+        height: 20,
+        channels: alpha ? 4 : 3,
+        background: { r: 180, g: 60, b: 30, ...(alpha ? { alpha } : {}) }
+      }
+    })
+      .webp()
+      .toBuffer()
+    const image = await emailSafeImage(
+      new Blob([new Uint8Array(webp)], { type: 'image/webp' })
+    )
+    const { format } = await sharp(
+      Buffer.from(await image.body.arrayBuffer())
+    ).metadata()
+    expect(`image/${format}`).toBe(image.type)
+    expect(image.type).toBe(alpha ? 'image/png' : 'image/jpeg')
+  }
+  const png = new Blob(['png'], { type: 'image/png' })
+  expect((await emailSafeImage(png)).body).toBe(png)
+})
+
+it('trusts only the finished images of this workspace and job', async () => {
+  const asset = (id: string, more: object = {}) => ({
+    id,
+    path: `tenant/job/${id}.png`,
+    role: 'design',
+    source_url: 'upload:file.png',
+    uploaded_at: '2026-12-27T10:00:00Z',
+    ...more
+  })
+  rows.mockResolvedValue({
+    error: null,
+    data: [
+      asset('done'),
+      asset('pending', { uploaded_at: null }),
+      asset('foreign', { path: 'other/job/foreign.png' }),
+      asset('catalog', {
+        role: 'catalog',
+        source_url: 'https://sample.example/a.png',
+        uploaded_at: null
+      })
+    ]
+  })
+  await expect(registeredAssetUrls('tenant', 'job')).resolves.toEqual(
+    new Set([
+      'https://gros.example/api/client-design/assets/done',
+      'https://gros.example/api/client-design/assets/catalog'
+    ])
+  )
+  expect(rows).toHaveBeenCalledWith('job_id', 'job')
+  rows.mockResolvedValue({ error: { message: 'down' }, data: null })
+  await expect(registeredAssetUrls('tenant', 'job')).rejects.toThrow(
+    'could not be checked'
+  )
 })

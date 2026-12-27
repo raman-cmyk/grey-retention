@@ -24,6 +24,14 @@ export function campaignDownloadName(subject: string) {
     .replace(/-+$/, '')
   return `${slug || 'email'}.html`
 }
+/** Claude designs save their links the way a browser writes them. */
+const normalized = (href: string) => {
+  try {
+    return new URL(href).href
+  } catch {
+    return href
+  }
+}
 export function editedCampaign(
   draft: NonNullable<ReferenceCampaign['draft']>,
   edits: CampaignEdits,
@@ -54,12 +62,12 @@ export function editedCampaign(
     for (const node of parent.childNodes) {
       if (!('tagName' in node)) continue
       for (const attr of node.attrs)
-        if (
-          node.tagName === 'a' &&
-          attr.name === 'href' &&
-          destinations.has(attr.value)
-        )
-          attr.value = destinations.get(attr.value)!
+        if (node.tagName === 'a' && attr.name === 'href') {
+          const same = normalized(attr.value)
+          const to = destinations.get(attr.value) ?? destinations.get(same)
+          // An untouched link keeps the exact spelling that was approved.
+          if (to && to !== same) attr.value = to
+        }
       if (
         node.tagName === 'title' ||
         node.attrs.some((a) => a.name === 'data-replica-preview')

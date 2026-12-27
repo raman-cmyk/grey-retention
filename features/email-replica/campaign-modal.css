@@ -545,7 +545,12 @@
 }
 .reference-campaign-artboard .reference-campaign-body {
   grid-template-columns: minmax(0, 200px) minmax(0, 200px) minmax(0, 1fr);
-  column-gap: 16px;
+  /* The designs, their captions, and what the settings need beyond them. The
+     first row is shared, so both emails always have the same height. */
+  grid-template-rows:
+    minmax(160px, clamp(190px, calc(100dvh - 415px), 560px))
+    auto minmax(0, 1fr);
+  gap: 8px 16px;
   min-height: 0;
   padding: 0 0 4px 4px;
   overflow-y: auto;
@@ -553,21 +558,60 @@
 }
 .reference-campaign-artboard .reference-source,
 .reference-campaign-artboard .reference-result {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.reference-campaign-artboard .reference-campaign-settings {
+  grid-row: 1 / -1;
+}
+.reference-campaign-artboard .reference-design-frame {
+  position: relative;
+  min-height: 0;
+}
+.reference-campaign-artboard .reference-result-caption {
+  display: grid;
   gap: 8px;
+  align-content: start;
 }
-.reference-campaign-artboard .reference-result-heading {
-  order: 1;
-  height: auto;
+.reference-result-caption .reference-section-item {
+  display: flex;
   align-items: center;
-  padding: 0 2px;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
 }
-.reference-campaign-artboard .reference-result-heading:empty {
-  display: none;
+.reference-result-caption .reference-section-item button {
+  width: auto;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+/* Over the email, so its height and scrolling stay as they are. Shown while
+   the pointer or the keyboard is on the design. */
+.reference-design-actions {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  opacity: 0;
+}
+.reference-design-frame:is(:hover, :focus-within) .reference-design-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .reference-design-actions {
+    opacity: 1;
+  }
 }
 .reference-artboard-metadata {
-  order: 2;
   display: flex;
   align-items: start;
   justify-content: space-between;
@@ -628,16 +672,10 @@
   border-radius: 8px;
   background: var(--white);
 }
-.reference-campaign-artboard .reference-artboard-edit {
-  order: 3;
-}
 .reference-campaign-artboard .reference-design-scroll {
-  height: clamp(170px, calc(100dvh - 465px), 500px);
+  height: 100%;
   min-height: 0;
   border-radius: 12px;
-}
-.reference-campaign-artboard .reference-source .reference-design-scroll {
-  height: clamp(190px, calc(100dvh - 365px), 590px);
 }
 .reference-artboard-caption {
   padding: 0 2px;
@@ -655,28 +693,28 @@
   padding-left: 12px;
   gap: 14px;
 }
-.reference-artboard-edit {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 .reference-campaign-artboard
   :is(.reference-secondary, .reference-download, .reference-primary) {
   border-radius: 999px;
 }
-.reference-artboard-edit .reference-download {
-  width: 42px;
-  min-height: 42px;
-  padding: 0;
-  justify-content: center;
-}
-.reference-artboard-edit .reference-section-editor > button {
+.reference-design-actions
+  :is(.reference-download, .reference-section-editor > button) {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 42px;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 14px;
   white-space: nowrap;
+}
+.reference-design-actions .reference-download {
+  width: 40px;
+  padding: 0;
 }
 .reference-artboard-footer {
   flex-shrink: 0;
@@ -826,25 +864,13 @@
   color: var(--stone);
 }
 @media (min-width: 801px) {
-  .reference-campaign-artboard .reference-campaign-body {
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .reference-campaign-artboard
-    :is(.reference-source, .reference-result, .reference-campaign-settings) {
+  .reference-campaign-artboard .reference-campaign-settings {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .reference-campaign-artboard
-    :is(.reference-source, .reference-result)
-    > :not(.reference-design-scroll),
   .reference-review-fields {
     flex-shrink: 0;
-  }
-  .reference-campaign-artboard
-    :is(.reference-source, .reference-result)
-    .reference-design-scroll {
-    min-height: min(160px, 23dvh);
   }
   .reference-design-chat {
     min-height: 0;
@@ -1024,9 +1050,12 @@
 }
 @media (max-width: 800px) {
   .reference-campaign-artboard .reference-campaign-body {
+    grid-template-rows: min(46dvh, 420px) auto auto;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .reference-campaign-artboard .reference-campaign-settings {
+    grid-row: 3;
+    grid-column: 1 / -1;
     padding-left: 0;
   }
   .reference-artboard-section-grid {
@@ -1040,16 +1069,12 @@
   .reference-artboard-section-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .reference-campaign-artboard
-    :is(.reference-source, .reference-result)
-    .reference-design-scroll {
-    height: min(28dvh, 220px);
-  }
   .reference-campaign-artboard .reference-campaign-shell {
     gap: 12px;
     padding: 16px;
   }
   .reference-campaign-artboard .reference-campaign-body {
+    grid-template-rows: min(28dvh, 220px) auto auto;
     padding-inline: 0;
     gap: 12px;
   }

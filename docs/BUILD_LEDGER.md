@@ -301,27 +301,34 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 - Owner asked for more controls on the Stores list. Added instant store or owner search, status and issue filters, sorting, 25-row paging, and a store-specific Manage dialog. It links to usage and billing, connections, people and support, and activity and notes. Admins can copy a store ID or edit the name, time zone and active/paused state through the existing authorized, audited update command. Creation still requires a super admin.
 - Scope: Stores list and shared store settings fields. The list uses the existing authorized store summary. No change to the database, access rules, provider operations or public contracts. The fixture browser journey edits the time zone from Manage and verifies the saved value on the correct People tab. All 116 focused admin tests passed, including combined filters, paging and store-specific actions. Hosted verification covers typechecking, the production build and browser journeys.
 
+## Customer journey flows
+
+| Task     | Owner       | Status | Scope                                                                                                                                                                                                     |
+| -------- | ----------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FLOW-101 | Claude Code | review | Flows page, read only: the customer journey with the store's own Klaviyo flows recognised by what starts them, each flow as sequence and message with every split, and which store signals reach Klaviyo. |
+
 ## Popup studio
 
-| Task           | Owner       | Status      | Scope                                                                                                                                                                   |
-| -------------- | ----------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POP-OFFER-202  | Claude Code | review      | Offers: the owner picks who gets which offer in setup (and in Brand); popups and the welcome email give exactly that. Every setup page rebuilt in the canvas style.     |
-| POP-UX-201     | Claude Code | review      | Popups redesigned to the owner's canvas: new home, pick, check, go live, live and results screens; Klaviyo gate; store and Klaviyo checks; waiting sign-ups sent again. |
-| POP-IMG-101    | Claude Code | review      | Every popup gets the right picture: checks on the spot, safe unchecked fallback (main product image, shown whole), ranking for the slot, phone strip, Change photo.     |
-| POP-AUTO-104   | Claude Code | review      | Live monitoring: not showing, views without sign-ups (stop test, put back GROS's change), ended offer (pause), welcome email off; notices.                              |
-| POP-AUTO-103   | Claude Code | review      | Self-optimizing loop: one test at a time, sticky visitor arms, 500 views + 7 days + 95% rule with early stop, promotion as a new revision, owner history.               |
-| POP-AUTO-102   | Claude Code | review      | GROS embed as the only live path, one install line per store with waiting/live states, preflight, draft welcome flow with Turn on, smart display rules.                 |
-| POP-AUTO-101   | Claude Code | review      | Auto-setup on "Use this" (best code, main list, name), Ready to go live screen with checklist and fit check, Go live with one live popup per store.                     |
-| POP-FIX-101    | Claude Code | review      | Preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.                                             |
-| POP-FIX-102    | Claude Code | review      | Code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup.       |
-| POP-FIX-103    | Claude Code | review      | Library cards and full preview use the same builder as Your popups, filled with the brand's look (sample store for gaps), whole-popup thumbnails.                       |
-| POP-FIX-104    | Claude Code | review      | Game popups fit their box at 1440×900, 960×640 and 375×667 before and after the reveal; one popup height across steps (shared shell + reviewed runtime).                |
-| POP-FIX-105    | Claude Code | review      | One-time photo check with backfill, fair queue and own route; popups use only photos with no text and crop around the subject.                                          |
-| POP-FIX-106    | Claude Code | review      | Review follow-ups: popup-only font policy, question templates fit, teaser font names, leave guard note, code by email for older popups.                                 |
-| POP-TEASER-005 | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks.                                         |
-| POP-STUDIO-004 | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.                                                 |
-| POP-STUDIO-003 | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.                                                    |
-| POP-STUDIO-002 | Codex       | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness                                                              |
+| Task               | Owner       | Status      | Scope                                                                                                                                                                   |
+| ------------------ | ----------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CLAUDE-APPROVE-001 | Claude Code | review      | A shown Claude email can be edited, approved and scheduled in one step; Claude's note is a quiet closed line, not a red block.                                          |
+| POP-OFFER-202      | Claude Code | review      | Offers: the owner picks who gets which offer in setup (and in Brand); popups and the welcome email give exactly that. Every setup page rebuilt in the canvas style.     |
+| POP-UX-201         | Claude Code | review      | Popups redesigned to the owner's canvas: new home, pick, check, go live, live and results screens; Klaviyo gate; store and Klaviyo checks; waiting sign-ups sent again. |
+| POP-IMG-101        | Claude Code | review      | Every popup gets the right picture: checks on the spot, safe unchecked fallback (main product image, shown whole), ranking for the slot, phone strip, Change photo.     |
+| POP-AUTO-104       | Claude Code | review      | Live monitoring: not showing, views without sign-ups (stop test, put back GROS's change), ended offer (pause), welcome email off; notices.                              |
+| POP-AUTO-103       | Claude Code | review      | Self-optimizing loop: one test at a time, sticky visitor arms, 500 views + 7 days + 95% rule with early stop, promotion as a new revision, owner history.               |
+| POP-AUTO-102       | Claude Code | review      | GROS embed as the only live path, one install line per store with waiting/live states, preflight, draft welcome flow with Turn on, smart display rules.                 |
+| POP-AUTO-101       | Claude Code | review      | Auto-setup on "Use this" (best code, main list, name), Ready to go live screen with checklist and fit check, Go live with one live popup per store.                     |
+| POP-FIX-101        | Claude Code | review      | Preview-only teaser/code switches, fresh popups open as Saved, Save/Discard/Keep editing before leaving with unsaved edits.                                             |
+| POP-FIX-102        | Claude Code | review      | Code sent by email when hidden (sign-up/success words, Keep shopping, clear choice, welcome-email warning), brand font fallback, preview label outside the popup.       |
+| POP-FIX-103        | Claude Code | review      | Library cards and full preview use the same builder as Your popups, filled with the brand's look (sample store for gaps), whole-popup thumbnails.                       |
+| POP-FIX-104        | Claude Code | review      | Game popups fit their box at 1440×900, 960×640 and 375×667 before and after the reveal; one popup height across steps (shared shell + reviewed runtime).                |
+| POP-FIX-105        | Claude Code | review      | One-time photo check with backfill, fair queue and own route; popups use only photos with no text and crop around the subject.                                          |
+| POP-FIX-106        | Claude Code | review      | Review follow-ups: popup-only font policy, question templates fit, teaser font names, leave guard note, code by email for older popups.                                 |
+| POP-TEASER-005     | Codex       | review      | Explicit no-teaser display choice, contextual chat controls, optional preview step and storefront/publishing regression checks.                                         |
+| POP-STUDIO-004     | Codex       | review      | Original library previews, visual popup cards, chat tools, automatic/manual display and separate optimization previews.                                                 |
+| POP-STUDIO-003     | Codex       | in progress | Major popup editor redesign, Make changes wording, explicit AI/manual display modes with bounded AI recommendations.                                                    |
+| POP-STUDIO-002     | Codex       | review      | Preview-first editor, contextual AI edits, visible teaser and steps, truthful Klaviyo publishing readiness                                                              |
 
 ## Page-title cleanup
 
@@ -972,6 +979,8 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 ## Global decisions
 
+- FLOW-101: main navigation gains `flows` (Flows, `/journey`; `/flows/:id` already redirects to Results). `lib/providers/klaviyo/flow-definitions.ts` adds read-only `readFlowDefinition`, `readMetricNames` and `readLastEvent` (`flows:read`, `metrics:read`, `events:read`). No write, schema, AI or prompt change.
+
 - ADM-EMAIL-CATALOG-010: generated column `admin_email_catalog.origin` reads `source_data.origin` (picked at upload), else the collector's file name, else null. `search_admin_email_catalog` takes an optional `from_origin`; the service-only `count_admin_email_catalog` returns totals per niche, type and source under the same filters. Migration `20261226170000`.
 
 - ADM-EMAIL-CATALOG-007: nullable `admin_email_catalog.deleted_at` and `deleted_by` retain original files for recovery. The service-only `trash_admin_email_catalog(entry,actor,restore_at)` command soft-deletes individual uploads/frames or restores only the exact deletion timestamp. The existing super-admin, same-origin POST endpoint accepts validated delete/restore actions. Browsing and ranked search exclude deleted rows before limiting; source/reference reads deny them, and queued workers finish without another model call. Migration `20261225233204` follows the current main sequence and must be rechecked at merge. No broader table grant or RLS change.
@@ -982,6 +991,7 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 - GROS-CLIENT-CLAUDE (20 December 2026). The shared MCP image policy keeps verified draft artwork, clean catalog photos and GROS Gemini ahead of Higgsfield. Higgsfield requires workspace owner authorization and an essential image GROS cannot supply. Older connector tool lists use the same server-side reuse checks through the existing artwork tool.
 
+- CLAUDE-APPROVE-001 (27 December 2026, owner request): this settles the open question from "Designs never get stuck": Claude-built (`client_claude`) emails can be scheduled through the existing Klaviyo path. A held draft counts as ready in the pop-up; the first save, chat request or approval calls `accept`. Before a send, an accepted draft's links must be on the store (HTTPS) or a saved social profile, its images must be registered to that job or be in the brand catalog, and `emailAddresses` must be able to read every address in it. Width, alt text and accessibility findings no longer stop an accepted draft; footer, links, offer, size and spam checks do. `client_design_claim` lets Claude take an accepted draft back while it is `ready` (this drops its edits and `ownerAccepted`); a design that passed its checks stays closed. Approved brand design facts count as approved claims for Claude emails. A Claude push that stops before Klaviyo has a campaign returns to `ready` with the reason. `queue_reference_campaign` resets `attempts` and `error`. Client design assets stored as WebP are served as JPEG or PNG. The Klaviyo write lock, the owner's confirmation and the other send checks are unchanged.
 - POP-OFFER-202 (27 December 2026): new tables `shopper_offers` (offers that are not a percent: kind, words, optional code, cost per order) and `offer_plans` (cost limit, never-discount groups, what a new visitor gets), written only through `add_shopper_offer`, `retire_shopper_offer` and `save_offer_plan` (which also saves the biggest discount, together or not at all). Percents stay in `discount_codes`. `private.popup_payload_ok` also takes a `reward` with an `offerId`. `PopupOffer` has a third mode, `offer`, and `picked` (the owner chose another offer for this popup). `popupOffer` in `features/popups/offer-pick.ts` is the one rule for what a popup gives. `approvedCodes` also answers `offers` and `newVisitor`. The welcome email and flow take the offer's words (`offer`), not a percent. Setup's fourth step is called Offers (key still `discount`) and is done once the limit and the new visitor's offer are saved; `SetupView.offers` is now `shop`. `/brand?tab=offers&edit=1` edits the same form. `offer_groups` holds what `leaving`, `big_cart` (with an amount) and `bought` get; `save_offer_plan` takes them as `groups` and replaces them. Popup content and the published payload may have `groups`; the public config answers `?group=` with that group's popup and never its code, and a sign-up may name its `group`. `popup_signups.offer` keeps what was promised (`keep_popup_signup_offer`, first one wins) and `claim_popup_signups` returns it. Sign-ups set the Klaviyo profile properties `GROS offer` and `GROS code`; the welcome email and its subject read them. `finishSetup` takes `next` (popup, plan).
 - POP-UX-201 (26 December 2026): new service-only RPCs `claim_popup_signups(max)` and `popup_signups_waiting()`; new alert kind `signups_waiting`; `/api/internal/popup-optimizer` first sends sign-ups that wait for Klaviyo again (14 days, never one Klaviyo refused) and answers `{ popups, monitor, signups }`. `goLivePopup` takes `offForms` (Klaviyo popups the owner asked to turn off, done only after the new one is live) and may answer `warning`. `chooseStyle` now lands on `/popups/<id>`. `ReadyView` has `others`, `otherDocument`, `host`, `listName` and no longer `otherLive`, `optimizing`, `photo`. `welcomeItem` treats the store's own live welcome flow as fine (`ok`): GROS never touches it and the popup shows the code on screen. New routes `/popups/new` and `/popups/<id>/tests`. `AppPage` takes `surface="white"`.
 - POP-AUTO-104 (15 December 2026): new table `popup_alerts` (one open per popup and kind) and service-only RPCs `popup_monitor_signals`, `raise_popup_alert` (posts a notice through `private.post_notice`, event `popup_alert:<alert id>`), `resolve_popup_alerts`, `pause_popup_for_safety`, `revert_popup_revision`. New notice kind `popup_alert` in `noticeKinds` (in-app only; notice emails still cover plans and drafts). `/api/internal/popup-optimizer` runs the monitor before the optimizer and answers `{ popups, monitor }`.
@@ -7284,6 +7294,19 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Known issues: none.
 - Next consumer: none.
 
+### 2026-12-27 — FLOW-101 — Customer journey with the store's own flows
+
+- Status: review
+- Branch/worktree: `claude/sweet-mendel-605k33`
+- Owner request: build the approved flow design. This is step 1 of `docs/FLOW_LEFT_A_CART_PLAN.md`, read only.
+- What the owner sees: a Flows page with the journey from visitors to slipping away. A flow already in Klaviyo shows as Live with its own name. Opening one shows its sequence; a split is a question with one button per path (two or more), and the email or text beside it. Setup lists which store signals reach Klaviyo and what to connect.
+- Flows are placed by the event that starts them, never by name. Flows that start with an order are told apart by the day of their first message: under 7 days Thank you, under 45 Next order, then Win back. A flow that cannot be placed is under Other flows.
+- A rule or step GROS cannot read is shown as "A rule set in Klaviyo" or "A step only Klaviyo shows", never guessed or hidden.
+- Changed contracts: see Global decisions FLOW-101. Migrations: none.
+- Verification run: format, lint, typecheck, build and the new unit tests; the new browser journey on desktop and phone against a local Supabase; every screen looked at at 1440 and 390 px with sample data. In the full unit run, only tests outside this change failed: the separate Figma worker's (its own packages are not installed here), `clone-agent-estimate` (fails the same on `main`), and four timing checks that pass when run alone. The code reviewer's findings are fixed. The journeys that use the main menu pass too (33 passed, 3 skipped by their own rules); the rest run in hosted CI.
+- Known issues: no live store has been read yet, so the flow definition shape and the signal names of real shipping and subscription apps are proved only against recorded answers. A first view reads up to 40 flows and can take several seconds; answers are remembered per server for ten minutes, not in the database, so a change made in Klaviyo can take that long to show. A store with more than 40 flows sees the rest as "Not checked yet". The product fields of a real Added to Cart event are not read yet (still open in plan step 1). People and sales per flow, and the share of people on each path, are not shown.
+- Next consumer: FLOW-102 (the design job, plan step 2).
+
 ### 2026-12-28 — GROS-CLIENT-CLAUDE — Designs never get stuck
 
 - Status: review
@@ -7299,3 +7322,18 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Failed checks are saved with the draft and shown until it is accepted; the accept event records them. An accepted draft can be edited with its known problems, but an edit cannot add one. Its own links and images are not trusted for a send (`checkpoint.ownerAccepted`).
 - Known issues: scheduling is still off for Claude-made designs. Before it is switched on, decide how an accepted draft with GROS-hosted artwork passes the send checks. If Claude stops before its first preview there is no draft yet; the job can be started again.
 - Next consumer: the owner's decision on scheduling Claude-made designs.
+
+### 2026-12-27 — CLAUDE-APPROVE-001 — Approve a shown Claude email
+
+- Status: review
+- Branch/worktree: `claude/zealous-ritchie-vy4405`
+- Owner request: stop showing the red area on a finished stolen email, and do not block Approve and schedule once the design is shown.
+- Cause: a draft saved with a note was held until "Use this draft" was clicked, with its note in a red alert. Separately, the server refused to schedule any Claude-built email.
+- Now: the note is a closed "Notes from Claude" line, chat and copy editing work at once, and Approve and schedule goes through the existing confirmation and Klaviyo path. "Use this draft" stays only while Claude is still working on the design. A job without any draft still shows its reason. If a real send check refuses an accepted draft, the reason is shown with "Open in Claude" beside it.
+- Owner follow-up (same day): the competitor's email and ours share one preview height at every size; "Add a section" and the download button sit on the design, bottom right, and show on hover or keyboard focus (always on touch); the subject and preview line are under the design. "Add a section" was missing because a Claude design without edit markers had no known positions; its layout blocks are now used, never after the footer.
+- Kept checks: discount and code rules, store links, registered images, audience, free day, frequency, footer and size. Saved social profile links are not opened by the link check.
+- Changed contracts: see Global decisions CLAUDE-APPROVE-001.
+- Migrations: `20261228110000_claude_draft_approval.sql` (replaces `queue_reference_campaign` and `client_design_claim`).
+- Verification run: format, lint, typecheck, unit tests and build; the migration on a local Postgres 16 stub schema; the pop-up in a browser with sample data. pgTAP and browser journeys need hosted CI.
+- Known issues: no Claude draft has been pushed to a real Klaviyo account yet. 13 Figma test files fail in this cloud container because optional packages are missing; the same 13 fail on a clean `main` here.
+- Next consumer: none.

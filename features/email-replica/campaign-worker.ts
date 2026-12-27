@@ -832,6 +832,7 @@ export async function runReferenceCampaign(
             delivery = { ...(delivery ?? {}), ...step } as PushProgress
             cp.delivery = delivery
             await save({
+              error: null,
               progress:
                 'Preparing and checking your exact reviewed design in Klaviyo'
             })
@@ -872,6 +873,15 @@ export async function runReferenceCampaign(
           )
           return
         }
+        // Klaviyo itself said no, so nothing waits there under this audience.
+        if (
+          result.code === 'rejected' &&
+          !result.reason &&
+          cp.referenceEngine === 'client_claude' &&
+          delivery &&
+          !delivery.campaignId
+        )
+          cp.delivery = { ...delivery, audienceId: null }
         throw new Error(
           'Klaviyo could not prepare this campaign. Your saved design remains available; check the connection and campaign rules.'
         )
@@ -958,9 +968,15 @@ export async function runReferenceCampaign(
           error instanceof Error &&
           /replica still needs|could not finish|allowance/.test(error.message)
         ))
+    // A Claude draft has no design retry: hand it back so the owner can fix
+    // what stopped it and approve again.
+    const again =
+      !uncertain &&
+      row.state === 'pushing' &&
+      cp.referenceEngine === 'client_claude'
     await save(
       {
-        state: uncertain ? 'unknown' : 'failed',
+        state: uncertain ? 'unknown' : again ? 'ready' : 'failed',
         progress: uncertain
           ? 'Your campaign needs a status check'
           : 'Your design is saved for retry',

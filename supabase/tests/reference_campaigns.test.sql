@@ -39,7 +39,11 @@ select throws_ok($$select public.queue_reference_campaign('00000000-0000-4000-80
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 select throws_ok($$select public.queue_reference_campaign('00000000-0000-4000-8000-000000000101',(select value from rc_fixture where key='job'),2,'2099-04-01T10:00:00Z',false)$$,'23514',null,'scheduling requires explicit confirmation');
 select throws_ok($$select public.queue_reference_campaign('00000000-0000-4000-8000-000000000101',(select value from rc_fixture where key='job'),1,'2099-04-01T10:00:00Z',true)$$,'PT409',null,'confirmation binds to the reviewed revision');
+reset role;
+update public.reference_campaigns set attempts=15,error='Another campaign already sends on that date.' where id=(select value from rc_fixture where key='job');
+set local role authenticated;
 select lives_ok($$select public.queue_reference_campaign('00000000-0000-4000-8000-000000000101',(select value from rc_fixture where key='job'),2,'2099-04-01T10:00:00Z',true)$$,'explicit confirmation queues intent and never marks an unconfirmed remote schedule complete');
+select is((select attempts::text||coalesce(error,'') from public.reference_campaigns where id=(select value from rc_fixture where key='job')),'0','each approval starts the attempt count again and clears the last reason');
 select is((select state from public.reference_campaigns where id=(select value from rc_fixture where key='job')),'pushing','queued intent still needs real provider confirmation');
 select is((select count(*)::integer from public.reference_campaign_events),1,'the reviewed time, version and audience are audited once');
 select throws_ok($$select public.queue_reference_campaign('00000000-0000-4000-8000-000000000101',(select value from rc_fixture where key='job'),2,'2099-04-01T10:00:00Z',true)$$,'PT409',null,'duplicate confirmation cannot queue a second provider mutation');
