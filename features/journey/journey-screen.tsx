@@ -141,8 +141,11 @@ function Stage({
           {stage.slots.flatMap((slot) => {
             const kind = kindOf(slot)
             const built = building.flows.filter((f) => f.kind === kind)
+            // A flow GROS saved in Klaviyo shows once, as the one GROS built.
+            const saved = new Set(built.map((f) => f.save?.klaviyoFlow))
+            const theirs = slot.flows.filter((f) => !saved.has(f.id))
             return [
-              ...slot.flows.map((f) => (
+              ...theirs.map((f) => (
                 <FlowRow
                   key={f.id}
                   flow={f}
@@ -151,7 +154,17 @@ function Stage({
                 />
               )),
               ...built.map((f) => (
-                <Row key={f.id} title={slot.name} line={builtLine(f)}>
+                <Row
+                  key={f.id}
+                  title={slot.name}
+                  line={builtLine(
+                    f,
+                    // Its status is Klaviyo's, read just now; gone only
+                    // when every flow was read and it is not among them.
+                    slot.flows.find((k) => k.id === f.save?.klaviyoFlow) ??
+                      (complete ? null : undefined)
+                  )}
+                >
                   <ButtonLink
                     href={builtHref(f.id)}
                     label="Open"
@@ -160,7 +173,7 @@ function Stage({
                   />
                 </Row>
               )),
-              ...(slot.flows.length || built.length
+              ...(theirs.length || built.length
                 ? []
                 : [
                     <EmptySlot

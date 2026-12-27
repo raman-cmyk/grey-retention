@@ -5,7 +5,7 @@ import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { flowClaudeUrl } from '@/features/client-design/skill'
 import { cn } from '@/lib/utils'
-import { deleteBuiltFlow } from './actions'
+import { deleteBuiltFlow, saveBuiltFlow } from './actions'
 import {
   builtPreview,
   type BuiltEmail,
@@ -38,12 +38,48 @@ const stateWords: Record<EmailState, string> = {
   ready: 'Ready'
 }
 
-/** Where the whole flow stands, for its row on the journey. */
-export function builtLine(flow: BuiltFlow) {
+/**
+ * Where the whole flow stands, for its row on the journey. `inKlaviyo` is
+ * the saved flow as Klaviyo shows it now: its status there, null when a
+ * complete read no longer finds it, undefined when GROS cannot tell.
+ */
+export function builtLine(
+  flow: BuiltFlow,
+  inKlaviyo?: { status: 'live' | 'manual' | 'draft' } | null
+) {
   const n = flow.emails.length
+  if (flow.save?.state === 'saved') {
+    const built = `GROS built this: ${n} emails`
+    if (inKlaviyo === null)
+      return `${built}, saved in Klaviyo. GROS does not see it there right now`
+    if (inKlaviyo?.status === 'live') return `${built}. Live in Klaviyo`
+    if (inKlaviyo?.status === 'manual')
+      return `${built}, saved in Klaviyo. Set to manual there`
+    return `${built}, saved in Klaviyo as a draft. Not turned on`
+  }
+  if (flow.save?.state === 'saving') return 'GROS is saving this in Klaviyo'
   return flow.ready === n
     ? `GROS built this: ${n} emails ready. Not in Klaviyo yet`
     : `GROS is building this: ${flow.ready} of ${n} emails ready`
+}
+
+/** The draft flow's own page in Klaviyo. */
+export const klaviyoFlowUrl = (id: string) =>
+  `https://www.klaviyo.com/flow/${encodeURIComponent(id)}/edit`
+
+/** The line under the flow's name. */
+function standing(flow: BuiltFlow) {
+  const n = flow.emails.length
+  const save = flow.save
+  if (save?.state === 'saved')
+    return `Saved in Klaviyo. GROS made it as a draft and does not turn it on.${save.note ? ` ${save.note}` : ''}`
+  if (save?.state === 'saving')
+    return 'GROS is saving this flow in Klaviyo. Reload in a moment. If it stopped halfway, you can go on with it after 10 minutes'
+  if (save && flow.ready === n)
+    return save.note || 'Not in Klaviyo yet: the last save did not finish'
+  return flow.ready === n
+    ? 'All emails are ready. This flow is saved in GROS only, not in Klaviyo yet'
+    : `${flow.ready} of ${n} emails ready. Your Claude designs them one by one`
 }
 
 /** The email Claude should work on next: the first one that is not ready. */
@@ -60,13 +96,16 @@ export function BuiltFlowScreen({
   asked,
   version,
   owner,
-  store
+  store,
+  canSave = false
 }: {
   flow: BuiltFlow
   asked: unknown
   version: unknown
   owner: boolean
   store: { name: string | null; site: string | null }
+  /** Save in Klaviyo is offered (FLOW-103, the owner's switch). */
+  canSave?: boolean
 }) {
   const recipe = recipes[flow.kind]
   const open =
@@ -75,6 +114,8 @@ export function BuiltFlowScreen({
     flow.emails[0]!
   const next = nextEmail(flow)
   const done = flow.ready === flow.emails.length
+  /** Saved, being saved or maybe made there: not deleted from GROS alone. */
+  const inKlaviyo = flow.save?.held ?? false
   return (
     <>
       <section
@@ -83,10 +124,8 @@ export function BuiltFlowScreen({
       >
         <div className="min-w-0">
           <h1 className="type-page-title break-words">{recipe.name}</h1>
-          <p className="type-caption text-[var(--stone)]">
-            {done
-              ? 'All emails are ready. This flow is saved in GROS only, not in Klaviyo yet'
-              : `${flow.ready} of ${flow.emails.length} emails ready. Your Claude designs them one by one`}
+          <p className="type-caption break-words text-[var(--stone)]">
+            {standing(flow)}
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-[var(--space-2)]">
@@ -96,7 +135,7 @@ export function BuiltFlowScreen({
             kind="outline"
             size="row"
           />
-          {owner ? (
+          {owner && !inKlaviyo ? (
             <ActionButton
               action={deleteBuiltFlow}
               label="Delete"
@@ -116,6 +155,34 @@ export function BuiltFlowScreen({
               {flow.emails.some((e) => e.state !== 'waiting')
                 ? 'Continue in Claude'
                 : 'Open in Claude'}
+            </a>
+          ) : null}
+          {owner &&
+          canSave &&
+          done &&
+          flow.save?.state !== 'saving' &&
+          flow.save?.state !== 'saved' ? (
+            <ActionButton
+              action={saveBuiltFlow}
+              label={
+                flow.save?.state === 'paused'
+                  ? 'Finish saving in Klaviyo'
+                  : flow.save?.state === 'failed'
+                    ? 'Try saving again'
+                    : 'Save in Klaviyo as a draft'
+              }
+              size="row"
+              fields={{ flow: flow.id }}
+            />
+          ) : null}
+          {flow.save?.state === 'saved' && flow.save.klaviyoFlow ? (
+            <a
+              href={klaviyoFlowUrl(flow.save.klaviyoFlow)}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonClasses('outline', 'row')}
+            >
+              Open in Klaviyo
             </a>
           ) : null}
         </div>

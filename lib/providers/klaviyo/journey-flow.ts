@@ -1,0 +1,188 @@
+/**
+ * FLOW-103: the one flow GROS may make in a store's own Klaviyo for a place
+ * on the customer journey. Pure request builders: the client
+ * (`createJourneyFlow`) sends exactly this body, so no caller can pass
+ * another definition. Like every write, nothing is sent while the Klaviyo
+ * write lock is on (docs/KLAVIYO_WRITE_LOCK.md).
+ *
+ * The flow is started by one event, stops for anyone who did one of the
+ * `stops` events after entering, lets a person in again only after
+ * `reentryDays`, and sends its emails after fixed waits. Klaviyo makes every
+ * new flow a draft and every email here is a draft too: nothing is sent
+ * until the owner turns it on.
+ *
+ * The shape is Klaviyo's Create Flow at revision 2026-10-15 (a metric
+ * trigger, `profile_filter`, `reentry_criteria`, `time-delay` and
+ * `send-email` actions). It has not been tried against a real account yet:
+ * docs/FLOW_LEFT_A_CART_PLAN.md, "Must be proved first".
+ */
+
+const kid = /^[A-Za-z0-9_-]{1,64}$/
+const email = /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[A-Za-z]{2,24}$/
+/** Words an email shows as they are: no template tag can be written in them. */
+const plainWords = (max: number) => new RegExp(`^[^{}<>\\r\\n]{1,${max}}$`, 'u')
+
+export const journeyFlowPath = '/api/flows'
+
+/** The flows an event starts (`flows:read`, `metrics:read`). */
+export const flowsStartedByPath = (metricId: string) => {
+  if (!kid.test(metricId)) throw new Error('Not a Klaviyo metric id')
+  return `/api/metrics/${metricId}/flow-triggers?fields[flow]=name,status,archived,trigger_type`
+}
+
+/** Flows of exactly this name (`flows:read`), for a look after a lost answer. */
+export const journeyFlowByNamePath = (name: string) => {
+  if (!/^[^"\\\r\n]{1,120}$/.test(name)) throw new Error('Not a flow name')
+  return `/api/flows?${new URLSearchParams({
+    'fields[flow]': 'name,status,archived,trigger_type',
+    filter: `equals(name,"${name}")`
+  })}`
+}
+
+/**
+ * The flow's fixed name: GROS's, the place, and the first letters of the
+ * GROS flow it was made for, so a lost answer is found again by exactly
+ * this name and never mistaken for an older flow.
+ */
+export function journeyFlowName(place: string, flowId: string) {
+  const mark = flowId.replace(/[^a-f0-9]/gi, '').slice(0, 8)
+  if (mark.length !== 8 || !plainWords(60).test(place))
+    throw new Error('Not a journey flow')
+  return `GROS · ${place} (${mark})`
+}
+
+export type JourneyFlowEmail = {
+  /** Hours after the event that starts the flow. */
+  afterHours: number
+  templateId: string
+  subject: string
+  preview: string
+}
+export type JourneyFlowInput = {
+  /** From `journeyFlowName`. */
+  name: string
+  /** The event that starts the flow. */
+  startMetricId: string
+  /** Events that take a person out once they happen after entering. */
+  stopMetricIds: string[]
+  /** A person comes in again only after this many days. */
+  reentryDays: number
+  emails: JourneyFlowEmail[]
+  smartSending: boolean
+  /** The account's default sender (Klaviyo's own), when it has one. */
+  fromEmail?: string | null
+  fromLabel?: string | null
+}
+
+const never = (metricId: string) => ({
+  conditions: [
+    {
+      type: 'profile-metric',
+      metric_id: metricId,
+      measurement: 'count',
+      measurement_filter: { type: 'numeric', operator: 'equals', value: 0 },
+      timeframe_filter: { type: 'date', operator: 'flow-start' }
+    }
+  ]
+})
+
+/** A wait in whole days when it is one, in hours otherwise. */
+const delay = (hours: number) =>
+  hours % 24 === 0
+    ? { unit: 'days', value: hours / 24 }
+    : { unit: 'hours', value: hours }
+
+/** The create-flow request. Throws on anything that is not this flow. */
+export function journeyFlowBody(input: JourneyFlowInput) {
+  const waits = input.emails.map((e) => e.afterHours)
+  if (
+    !/^GROS · [^{}<>\r\n]{1,60} \([a-f0-9]{8}\)$/i.test(input.name) ||
+    !kid.test(input.startMetricId) ||
+    input.stopMetricIds.length > 10 ||
+    !input.stopMetricIds.every((id) => kid.test(id)) ||
+    new Set(input.stopMetricIds).size !== input.stopMetricIds.length ||
+    input.stopMetricIds.includes(input.startMetricId) ||
+    !Number.isInteger(input.reentryDays) ||
+    input.reentryDays < 1 ||
+    input.reentryDays > 365 ||
+    input.emails.length < 1 ||
+    input.emails.length > 6 ||
+    typeof input.smartSending !== 'boolean' ||
+    !waits.every(
+      (h, i) =>
+        Number.isInteger(h) &&
+        h >= 0 &&
+        h <= 2160 &&
+        (i === 0 || h > waits[i - 1]!)
+    ) ||
+    !input.emails.every(
+      (e) =>
+        kid.test(e.templateId) &&
+        plainWords(300).test(e.subject) &&
+        (e.preview === '' || plainWords(300).test(e.preview))
+    ) ||
+    (input.fromEmail != null && !email.test(input.fromEmail)) ||
+    (input.fromLabel != null &&
+      (input.fromLabel.length > 100 || /[<>{}\r\n]/.test(input.fromLabel)))
+  )
+    throw new Error('Not a journey flow')
+  const actions: Record<string, unknown>[] = []
+  input.emails.forEach((e, i) => {
+    const n = i + 1
+    const wait = e.afterHours - (waits[i - 1] ?? 0)
+    if (wait > 0)
+      actions.push({
+        temporary_id: `gros-wait-${n}`,
+        type: 'time-delay',
+        links: { next: `gros-email-${n}` },
+        data: delay(wait)
+      })
+    const after = input.emails[i + 1]
+    actions.push({
+      temporary_id: `gros-email-${n}`,
+      type: 'send-email',
+      links: {
+        next: !after
+          ? null
+          : after.afterHours > e.afterHours
+            ? `gros-wait-${n + 1}`
+            : `gros-email-${n + 1}`
+      },
+      data: {
+        message: {
+          name: `Email ${n}`,
+          ...(input.fromEmail ? { from_email: input.fromEmail } : {}),
+          ...(input.fromLabel ? { from_label: input.fromLabel } : {}),
+          subject_line: e.subject,
+          preview_text: e.preview,
+          template_id: e.templateId,
+          smart_sending_enabled: input.smartSending,
+          transactional: false
+        },
+        status: 'draft'
+      }
+    })
+  })
+  return {
+    data: {
+      type: 'flow',
+      attributes: {
+        name: input.name,
+        definition: {
+          triggers: [{ type: 'metric', id: input.startMetricId }],
+          // Klaviyo joins the groups with "and": none of the stop events.
+          ...(input.stopMetricIds.length
+            ? {
+                profile_filter: {
+                  condition_groups: input.stopMetricIds.map(never)
+                }
+              }
+            : {}),
+          reentry_criteria: { duration: input.reentryDays, unit: 'day' },
+          actions,
+          entry_action_id: String(actions[0]!.temporary_id)
+        }
+      }
+    }
+  }
+}

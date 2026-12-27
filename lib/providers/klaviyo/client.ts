@@ -17,6 +17,11 @@ import {
   welcomeFlowStatusBody,
   type WelcomeFlowInput
 } from './popup-setup'
+import {
+  journeyFlowBody,
+  journeyFlowPath,
+  type JourneyFlowInput
+} from './journey-flow'
 
 /**
  * The live Klaviyo client (KLV-001): JSON:API requests to Klaviyo's one
@@ -375,6 +380,12 @@ export type KlaviyoClient = {
    */
   createWelcomeFlow?(input: WelcomeFlowInput): Promise<unknown>
   /**
+   * FLOW-103: makes one journey flow as a draft (an event trigger, its stop
+   * events, waits and draft emails). The body is built here
+   * (`journeyFlowBody`), never passed in.
+   */
+  createJourneyFlow?(input: JourneyFlowInput): Promise<unknown>
+  /**
    * POP-AUTO-102: one GROS welcome flow's status (Klaviyo sets the flow and
    * all its actions): `live` only on the owner's Turn on, `draft` for an
    * older GROS welcome flow in the same click. The body is built here.
@@ -592,6 +603,18 @@ export function klaviyoClient(
         throw new KlaviyoError('rejected', { endpoint: welcomeFlowPath })
       }
       return send(new URL(welcomeFlowPath, klaviyoHost), 'flows:write', {
+        method: 'POST',
+        body
+      })
+    },
+    createJourneyFlow: async (input) => {
+      let body: string
+      try {
+        body = JSON.stringify(journeyFlowBody(input))
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: journeyFlowPath })
+      }
+      return send(new URL(journeyFlowPath, klaviyoHost), 'flows:write', {
         method: 'POST',
         body
       })
