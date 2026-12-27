@@ -103,6 +103,9 @@ export function localEnvironment(status) {
     // DES-ENGINE-004b: Scratch picks from the block library in local fake
     // mode (the copying job runs only when a journey or a developer runs it).
     DESIGN_LIBRARY_SCRATCH: 'on',
+    // FLOW-102: Build on the Flows page in local fake mode (it only makes
+    // design tasks; nothing is sent to Klaviyo or a paid model).
+    JOURNEY_BUILD: 'on',
     CRON_SECRET: status.cronSecret
   }
 }

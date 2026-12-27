@@ -287,3 +287,136 @@ it('pins the GROS campaign direction on the MCP claim and returns the same offer
     offers.mockRestore()
   }
 })
+
+it('gives an email of a flow its flow rules, one stand-in product and no offer (FLOW-102)', async () => {
+  const tenant = 'bea58105-bfa1-43f1-ab2c-959d9d9ceed0'
+  const owner = '49dd3d77-289d-4c46-a74a-be1fd8f1aa38'
+  const campaignId = '3ed0768a-70cc-48bd-b076-1324cefebece'
+  const referenceId = 'ca404d7f-7ab3-4f2e-9159-97ad07b98654'
+  const store = { ...(await sampleStoreSource.read('fixture')), sample: false }
+  vi.mocked(ownStoreSource).mockReturnValue({ read: async () => store })
+  const offers = vi
+    .spyOn(SupabaseOfferSource.prototype, 'offers')
+    .mockResolvedValue({
+      maxDiscountPercent: 10,
+      codes: [{ code: 'OURS10', percent: 10, expiresAt: null }]
+    })
+  vi.mocked(readReferenceOriginal).mockResolvedValue({
+    id: referenceId,
+    subject: 'You left something behind',
+    preview: null,
+    angle: 'reminder',
+    emailType: 'abandoned_cart',
+    offerType: 'none',
+    hasOriginal: true,
+    captureId: 'fixture',
+    html: '<h1>You left something behind</h1>'
+  })
+  vi.mocked(readCampaignContext).mockResolvedValue({
+    offers: { history_status: 'unavailable', historical_evidence: [] },
+    angles: { brand_book: [], measured_angles: [] },
+    winning_products: []
+  } as unknown as Awaited<ReturnType<typeof readCampaignContext>>)
+  const step = {
+    flow: '0d0b0f3e-58a2-4f0e-9a43-5d5a3f1a2b10',
+    kind: 'cart',
+    position: 2,
+    of: 2,
+    waitHours: 24
+  }
+  const campaign = {
+    id: campaignId,
+    tenant_id: tenant,
+    actor_id: owner,
+    reference_id: referenceId,
+    revision: 1,
+    timezone: 'UTC',
+    state: 'generating',
+    progress: 'Waiting for your Claude design task',
+    error: null,
+    draft: null,
+    edits: null,
+    checkpoint: {
+      referenceEngine: 'client_claude',
+      autopilotHold: true,
+      journeyFlow: step
+    },
+    send_at: null,
+    image_path: null,
+    phone_path: null,
+    source_path: null,
+    lease_token: null,
+    lease_until: null
+  }
+  let job: Partial<DesignJob> = {
+    id: jobId,
+    campaign_id: campaignId,
+    tenant_id: tenant,
+    type: 'sequence_step',
+    status: 'queued',
+    playbook: null
+  }
+  const from = (table: string) => {
+    const select = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+      maybeSingle: vi.fn(async () => ({
+        data:
+          table === 'client_design_jobs'
+            ? job
+            : table === 'reference_campaigns'
+              ? campaign
+              : table === 'competitor_emails'
+                ? { subject: 'You left something behind' }
+                : null,
+        error: null
+      }))
+    }
+    return select
+  }
+  const rpc = vi.fn(
+    async (_name: string, args: { p_playbook: DesignJob['playbook'] }) => {
+      job = {
+        ...job,
+        status: 'claimed',
+        worker: owner,
+        lease,
+        lease_until: '2099-12-18T00:00:00.000Z',
+        playbook: args.p_playbook
+      }
+      return { data: job, error: null }
+    }
+  )
+  try {
+    const tools = clientDesignTools(
+      { from, rpc } as unknown as ClientDesignDb,
+      { id: 'connector', tenant_id: tenant, actor_id: owner },
+      'https://gros.example'
+    )
+    await tools.claim_job.call({ job_id: jobId, claim_request: lease })
+    const playbook = job.playbook!
+    expect(playbook.flow_step).toBe(1)
+    expect(playbook.version).toContain('+flow.')
+    expect(playbook.text).toContain('data-gros-cart="image"')
+    const direction = playbook.campaign_direction!
+    expect(direction).toMatchObject({
+      source: 'journey_flow',
+      offer: { kind: 'none' }
+    })
+    expect(
+      store.products.some(({ id }) => id === direction.lead_product_id)
+    ).toBe(true)
+
+    // Claude stopped and picks the task up again: the same stand-in, so a
+    // half-made design and its registered pictures still fit.
+    store.products = [...store.products].reverse()
+    await tools.claim_job.call({ job_id: jobId, claim_request: lease })
+    expect(job.playbook?.campaign_direction).toEqual(direction)
+  } finally {
+    offers.mockRestore()
+  }
+})

@@ -115,6 +115,8 @@ export async function campaignPageData(
       .select('*')
       .eq('tenant_id', t)
       .eq('actor_id', context.userId)
+      // FLOW-102: an email of a flow is shown with its flow, under Flows.
+      .is('checkpoint->journeyFlow', null)
       .order('updated_at', { ascending: false })
       .limit(60),
     db

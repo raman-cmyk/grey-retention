@@ -25,6 +25,8 @@ const serverEnvironmentSchema = z.object({
   KLAVIYO_WRITE_LOCK: z.string().optional(),
   /** `on` lets "Create email" ask the AI agents (REL-AI part 2), with a live model; the owner's switch, off by default. */
   EMAIL_BUILD_AGENTS: z.string().optional(),
+  /** `on` shows Build on the Flows page (FLOW-102); the owner's switch, off by default. */
+  JOURNEY_BUILD: z.string().optional(),
   /** `on` enables metered planning from the owner's action; off by default. */
   STRATEGY_AGENTS: z.string().optional(),
   /** `on` lets "Create email" design its heroes as pictures (DST-006, D25), with the agents on; the owner's switch, off by default. */
