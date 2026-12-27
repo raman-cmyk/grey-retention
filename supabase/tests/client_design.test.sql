@@ -113,6 +113,7 @@ select is((select count(*)::integer from public.client_design_events where job_i
 select is((select details->>'warnings' from public.client_design_events where job_id=(select v from cd_fixture where k='problem') and event='accepted'),'Check the offer.','the record keeps the warnings the owner saw');
 update public.reference_campaigns set edits='{"subject":"Mine","links":[]}' where id=(select v from cd_fixture where k='problem');
 set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
 select is(public.client_design_claim('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001',(select v from cd_fixture where k='problem'),'00000000-0000-4000-8000-000000001126','{"version":"v1","text":"Fixture"}')->>'status','claimed','Claude can take an accepted draft back');
 select is((select state||coalesce(checkpoint->>'ownerAccepted','')||coalesce(edits::text,'') from public.reference_campaigns where id=(select v from cd_fixture where k='problem')),'generating','a draft that is taken back is no longer accepted and drops its edits');
 select ok((select draft is not null from public.reference_campaigns where id=(select v from cd_fixture where k='problem')),'taking a draft back keeps the design');
