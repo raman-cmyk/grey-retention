@@ -37,7 +37,7 @@ export const setupSteps = [
   { key: 'store', name: 'Store' },
   { key: 'brand', name: 'Brand' },
   { key: 'klaviyo', name: 'Klaviyo' },
-  { key: 'discount', name: 'Discount' },
+  { key: 'discount', name: 'Offers' },
   { key: 'footer', name: 'Footer' },
   { key: 'rivals', name: 'Rivals' }
 ] as const
@@ -53,8 +53,11 @@ export type SetupRecords = {
   /** The website the owner confirmed the brand for (`onboarding_steps`). */
   confirmedSite: string | null
   klaviyoWorking: boolean
-  /** A max discount is saved (`brand_offers`). */
-  maxDiscountSet: boolean
+  /**
+   * The biggest discount is saved (`brand_offers`) and the owner chose what
+   * a new visitor gets (`offer_plans`, POP-OFFER-202).
+   */
+  offersSet: boolean
   /** The owner chose his emails' footer (`brand_footers`). */
   footerChosen: boolean
   /** Brands the workspace follows now. */
@@ -151,7 +154,7 @@ export function setupFlow(records: SetupRecords): SetupFlow {
     store: site !== null,
     brand: site !== null && records.confirmedSite === site,
     klaviyo: records.klaviyoWorking,
-    discount: records.maxDiscountSet,
+    discount: records.offersSet,
     footer: records.footerChosen || records.finished,
     rivals: records.following > 0 || records.rivalsSkipped
   }

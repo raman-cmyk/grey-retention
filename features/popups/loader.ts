@@ -22,6 +22,11 @@
  * phone visitor after a gentle delay. One instance per store or popup.
  * POP-AUTO-103: while GROS tests one change, each visitor stays in one arm
  * and their view and sign-up are counted in it.
+ * POP-OFFER-202: some shoppers can get another offer than a new visitor:
+ * signed in to their customer account, a big cart, or (on a computer)
+ * closing the page with an empty cart. The embed looks at Shopify's own
+ * page data and cart, asks GROS for that group's popup, and keeps it: once
+ * a shopper saw an offer, closing the popup never earns another one.
  */
 export const popupLoader = `(function () {
   'use strict';
@@ -115,11 +120,62 @@ export const popupLoader = `(function () {
     post('/events', { kind: 'exposure', visitor: who, test: test, arm: arm }).catch(function () {});
     if (state.test) { state.test.exposed = true; write(localStorage, state); }
   }
+  // POP-OFFER-202: which offer this shopper gets. '' is a new visitor.
+  var group = '', base0 = null;
+  function customer() {
+    try {
+      if (window.__st && window.__st.cid) return true;
+      var a = window.ShopifyAnalytics;
+      return !!(a && a.meta && a.meta.page && a.meta.page.customerId);
+    } catch (e) { return false; }
+  }
+  function within(ms, work) {
+    return Promise.race([work, new Promise(function (r) { setTimeout(function () { r(null); }, ms); })]).catch(function () { return null; });
+  }
+  // The cart in the store's own currency; null when the store has none to read.
+  function cartNow() {
+    return within(1000, fetch('/cart.js', { credentials: 'same-origin', headers: { accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (c) {
+        if (!c || typeof c.total_price !== 'number' || typeof c.item_count !== 'number') return null;
+        var rate = Number(window.Shopify && window.Shopify.currency && window.Shopify.currency.rate) || 1;
+        return { total: c.total_price / 100 / rate, items: c.item_count };
+      }));
+  }
+  function fits(leaving) {
+    var g = cfg.groups, seen = read(localStorage), kept = seen.group;
+    // Kept until the popup may show again; then a shopper can fit another group.
+    if (typeof kept === 'string' && Date.now() - (seen.groupAt || 0) < Math.max(1, cfg.display.dismissDays || 1) * day) return Promise.resolve(g[kept] ? kept : '');
+    if (g.bought && customer()) return Promise.resolve('bought');
+    if (!g.big_cart && !(leaving && g.leaving)) return Promise.resolve('');
+    return cartNow().then(function (cart) {
+      if (g.big_cart && cart && cart.items > 0 && cart.total >= Number(g.big_cart.over)) return 'big_cart';
+      return leaving && g.leaving && !(cart && cart.items > 0) ? 'leaving' : '';
+    });
+  }
+  function wear(name, c) {
+    group = name; cfg.document = c.document; cfg.teaser = c.teaser;
+    if (teaser) { var on = teaser.style.display !== 'none'; teaser.remove(); teaser = null; if (on) showTeaser(phaseNow); }
+  }
+  // Puts this shopper's offer in the popup, then goes on. Whatever cannot be
+  // read or loaded in time leaves the new visitor's popup.
+  function dressed(leaving, then) {
+    if (!cfg.groups || frame) return then();
+    if (!base0) base0 = { document: cfg.document, teaser: cfg.teaser };
+    fits(leaving).then(function (name) {
+      if (name === group) return;
+      if (!name) return wear('', base0);
+      return within(2500, fetch(api + '/config?group=' + name + (arm === 'b' ? '&arm=b' : ''), { mode: 'cors', credentials: 'omit' })
+        .then(function (r) { return r.ok ? r.json() : null; }))
+        .then(function (c) { if (c && typeof c.document === 'string') wear(name, c); });
+    }).catch(function () {}).then(then);
+  }
   function post(path, body) {
     return fetch(api + path, { method: 'POST', mode: 'cors', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   }
   function toFrame(m) { m.gros = 'popup'; m.v = 1; if (frame && frame.contentWindow) frame.contentWindow.postMessage(m, '*'); }
   function open() {
+    if (cfg.groups && !frame) { var s = read(localStorage); if (s.group !== group || !s.groupAt || Date.now() - s.groupAt >= Math.max(1, cfg.display.dismissDays || 1) * day) { s.group = group; s.groupAt = Date.now(); write(localStorage, s); } }
     if (teaser) teaser.style.display = 'none';
     lastFocus = document.activeElement;
     overflow = document.documentElement.style.overflow;
@@ -142,7 +198,9 @@ export const popupLoader = `(function () {
     if (frame) { if (remove) { frame.remove(); frame = null; } else frame.style.display = 'none'; }
     if (lastFocus && lastFocus.focus) try { lastFocus.focus(); } catch (e) {}
   }
+  var phaseNow = 'after';
   function showTeaser(phase) {
+    phaseNow = phase;
     var timing = cfg.display.teaserTiming || 'after';
     if (teaserClosed || (phase === 'before' && timing === 'after') || (phase === 'after' && timing === 'before')) return;
     if (!cfg.display.teaser || !cfg.teaser || !cfg.teaser.label) return;
@@ -184,7 +242,7 @@ export const popupLoader = `(function () {
       if (cfg.privacyUrl) window.open(new URL(cfg.privacyUrl, location.origin).toString(), '_blank', 'noopener,noreferrer');
     } else if (m.type === 'submit') {
       var answers = Array.isArray(m.answers) ? m.answers.slice(0, 4).map(function (a) { return { question: String((a && a.question) || '').slice(0, 80), answer: String((a && a.answer) || '').slice(0, 40) }; }) : [];
-      post('/signup', withTest({ submissionId: submission, email: String(m.email || ''), phone: m.phone ? String(m.phone) : null, smsConsent: m.smsConsent === true, answers: answers }))
+      post('/signup', withTest({ group: group || undefined, submissionId: submission, email: String(m.email || ''), phone: m.phone ? String(m.phone) : null, smsConsent: m.smsConsent === true, answers: answers }))
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { status: r.status, body: b }; }); })
         .then(function (r) {
           if (r.status >= 200 && r.status < 300 && r.body.ok) {
@@ -210,26 +268,33 @@ export const popupLoader = `(function () {
       var now = Date.now();
       if (state.submittedAt && now - state.submittedAt < rules.submitDays * day) return;
       exposed();
-      if (state.dismissedAt && now - state.dismissedAt < rules.dismissDays * day) { showTeaser('after'); return; }
+      if (state.dismissedAt && now - state.dismissedAt < rules.dismissDays * day) { dressed(false, function () { showTeaser('after'); }); return; }
       var session = read(sessionStorage);
-      if (session.shown) { showTeaser('after'); return; }
+      if (session.shown) { dressed(false, function () { showTeaser('after'); }); return; }
       var delay = Math.max(0, Math.min(120, rules.delaySeconds));
       // Automatic display: never in a visitor's face. A desktop visitor sees
       // it when leaving the page or after at least 10 seconds; a phone
       // visitor after at least 8. Manual display keeps the owner's delay.
       var automatic = rules.mode !== 'manual';
       if (automatic) delay = Math.max(delay, mobile ? 8 : 10);
-      function show() {
-        if (teaserClosed || frame) return;
+      var starting = false;
+      function show(leavingNow) {
+        if (teaserClosed || frame || starting) return;
+        starting = true;
         clearTimeout(autoTimer);
         document.removeEventListener('mouseout', leaving);
-        write(sessionStorage, { shown: true });
-        open();
+        dressed(leavingNow === true, function () {
+          if (teaserClosed || frame) return;
+          write(sessionStorage, { shown: true });
+          open();
+        });
       }
-      function leaving(e) { if (!e.relatedTarget && e.clientY <= 0) show(); }
-      if (automatic && !mobile) document.addEventListener('mouseout', leaving);
-      if (delay >= 2) setTimeout(function () { if (!frame && !teaserClosed) showTeaser('before'); }, 2000);
-      autoTimer = setTimeout(show, delay * 1000);
+      function leaving(e) { if (!e.relatedTarget && e.clientY <= 0) show(true); }
+      // The offer for shoppers about to leave needs the moment they leave,
+      // also when the owner set his own delay.
+      if ((automatic || (c.groups && c.groups.leaving)) && !mobile) document.addEventListener('mouseout', leaving);
+      if (delay >= 2) setTimeout(function () { if (!frame && !teaserClosed && !starting) dressed(false, function () { if (!frame && !teaserClosed && !starting) showTeaser('before'); }); }, 2000);
+      autoTimer = setTimeout(function () { show(false); }, delay * 1000);
     })
     .catch(function () {});
 })();`

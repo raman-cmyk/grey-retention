@@ -116,10 +116,19 @@ describe('success code preferences', () => {
       ).toBe('Our own words.')
   })
 
-  it('keeps the plain list words for a popup with no offer and no saved choice', () => {
+  it('never keeps words about a code in a popup that gives none', () => {
     const { content } = parseContent({ values: generated })
     expect(sendsCodeByEmail(content)).toBe(false)
-    expect(popupPresentationCopy(content)).toEqual(generated)
+    expect(popupPresentationCopy(content)).toMatchObject({
+      signupBody: 'Enter your email to join the list.',
+      successBody: 'We have received your sign-up.'
+    })
+    // The owner's own words are his.
+    const own = parseContent({
+      values: generated,
+      sources: { signupHeading: 'owner', successBody: 'owner' }
+    }).content
+    expect(popupPresentationCopy(own).successBody).toBe(generated.successBody)
   })
 
   it('keeps the plain list words for a popup with no offer', () => {

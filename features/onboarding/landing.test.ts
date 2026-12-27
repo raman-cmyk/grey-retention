@@ -27,7 +27,7 @@ const records: SetupRecords = {
   domain: 'cedarlane.example',
   confirmedSite: 'cedarlane.example',
   klaviyoWorking: true,
-  maxDiscountSet: true,
+  offersSet: true,
   footerChosen: true,
   following: 0,
   rivalsSkipped: false,

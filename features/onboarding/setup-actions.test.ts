@@ -12,8 +12,6 @@ const mocks = vi.hoisted(() => ({
   catalog: vi.fn(),
   history: vi.fn(),
   connectKlaviyo: vi.fn(),
-  saveMaxDiscount: vi.fn(),
-  addDiscountCode: vi.fn(),
   trackDomain: vi.fn(),
   hideBrand: vi.fn(),
   setupReadModel: vi.fn(),
@@ -44,16 +42,11 @@ vi.mock('@/features/inspiration/actions', () => ({
   hideBrand: mocks.hideBrand
 }))
 vi.mock('./flow', () => ({ setupReadModel: mocks.setupReadModel }))
-vi.mock('@/features/offers/actions', () => ({
-  saveMaxDiscount: mocks.saveMaxDiscount,
-  addDiscountCode: mocks.addDiscountCode
-}))
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }))
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }))
 
 import { setupFlow } from './flow-model'
 import {
-  addSetupCode,
   confirmBrand,
   connectSetupKlaviyo,
   finishSetup,
@@ -61,7 +54,6 @@ import {
   followSuggestion,
   hideRival,
   readStoreAgain,
-  saveSetupDiscount,
   saveStore,
   skipRivals
 } from './setup-actions'
@@ -203,12 +195,6 @@ describe('setup actions (UI-ONBb)', () => {
       expect(await connectSetupKlaviyo({}, form({ apiKey: 'pk_x' }))).toEqual(
         answer
       )
-      expect(await saveSetupDiscount({}, form({ percent: '20' }))).toEqual(
-        answer
-      )
-      expect(await addSetupCode({}, form({ code: 'WELCOME10' }))).toEqual(
-        answer
-      )
       expect(await followSuggestion({}, form({ domain: 'a.example' }))).toEqual(
         answer
       )
@@ -218,8 +204,6 @@ describe('setup actions (UI-ONBb)', () => {
     }
     expect(mocks.createClient).not.toHaveBeenCalled()
     expect(mocks.connectKlaviyo).not.toHaveBeenCalled()
-    expect(mocks.saveMaxDiscount).not.toHaveBeenCalled()
-    expect(mocks.addDiscountCode).not.toHaveBeenCalled()
     expect(mocks.trackDomain).not.toHaveBeenCalled()
     expect(mocks.hideBrand).not.toHaveBeenCalled()
   })
@@ -410,80 +394,6 @@ describe('setup actions (UI-ONBb)', () => {
     })
   })
 
-  it('saves the biggest discount with the Settings action, its refusal under the field', async () => {
-    mocks.createClient.mockResolvedValue(database().db)
-    mocks.saveMaxDiscount.mockResolvedValue({ message: 'Saved.' })
-    const discount = form({ percent: '20', revision: '0' })
-    expect(await redirected(saveSetupDiscount({}, discount))).toBe('/setup')
-    expect(mocks.saveMaxDiscount).toHaveBeenCalledWith({}, discount)
-    mocks.saveMaxDiscount.mockResolvedValue({
-      error: 'Enter a whole number from 0 to 100.'
-    })
-    expect(await saveSetupDiscount({}, discount)).toEqual({
-      fields: { percent: 'Enter a whole number from 0 to 100.' }
-    })
-  })
-
-  it('says each wrong code field under the field, before the Settings action', async () => {
-    mocks.createClient.mockResolvedValue(database().db)
-    mocks.context.mockResolvedValue({ ...owner, timezone: 'UTC' })
-    expect(
-      await addSetupCode(
-        {},
-        form({ code: 'NO SPACES', percent: '0', expires: '2026-02-30' })
-      )
-    ).toEqual({
-      fields: {
-        code: 'Enter the code exactly as it works in your store: 3 to 40 letters, numbers, - or _.',
-        percent: 'Enter a whole percent from 1 to 100.',
-        expires: 'Choose a valid end date.'
-      }
-    })
-    expect(mocks.addDiscountCode).not.toHaveBeenCalled()
-  })
-
-  it('says a passed end date under its field', async () => {
-    mocks.createClient.mockResolvedValue(database().db)
-    mocks.context.mockResolvedValue({ ...owner, timezone: 'UTC' })
-    expect(
-      await addSetupCode(
-        {},
-        form({ code: 'OLD10', percent: '10', expires: '2020-01-01' })
-      )
-    ).toEqual({
-      fields: { expires: 'That end date has passed. Choose a later one.' }
-    })
-    expect(mocks.addDiscountCode).not.toHaveBeenCalled()
-    // The Settings action's own refusal lands there too.
-    mocks.addDiscountCode.mockResolvedValue({
-      error: 'That end date has passed. Choose a later one.'
-    })
-    expect(
-      await addSetupCode({}, form({ code: 'OLD10', percent: '10' }))
-    ).toEqual({
-      fields: { expires: 'That end date has passed. Choose a later one.' }
-    })
-  })
-
-  it('adds a code with the Settings action and stays on the step', async () => {
-    mocks.createClient.mockResolvedValue(database().db)
-    mocks.addDiscountCode.mockResolvedValue({ message: 'Added WELCOME10.' })
-    expect(
-      await addSetupCode({}, form({ code: 'WELCOME10', percent: '10' }))
-    ).toEqual({
-      message: 'Added WELCOME10.'
-    })
-    expect(mocks.redirect).not.toHaveBeenCalled()
-    mocks.addDiscountCode.mockResolvedValue({
-      error: 'WELCOME10 is already in your list.'
-    })
-    expect(
-      await addSetupCode({}, form({ code: 'WELCOME10', percent: '10' }))
-    ).toEqual({
-      error: 'WELCOME10 is already in your list.'
-    })
-  })
-
   it('follows a brand with the Competitors action, by its website or its row', async () => {
     mocks.createClient.mockResolvedValue(database().db)
     mocks.trackDomain.mockResolvedValue({ message: 'Tracking a.example.' })
@@ -566,7 +476,7 @@ describe('setup actions (UI-ONBb)', () => {
       domain: 'cedarlane.example',
       confirmedSite: 'cedarlane.example',
       klaviyoWorking: true,
-      maxDiscountSet: true,
+      offersSet: true,
       footerChosen: true,
       following: 0,
       rivalsSkipped: false,
@@ -586,6 +496,16 @@ describe('setup actions (UI-ONBb)', () => {
     expect(calls.rpc).toEqual([
       ['save_onboarding_step', { t: 'tenant-1', step: 'finish' }]
     ])
+    // Or where he chose to start; anything else is Home.
+    for (const [next, to] of [
+      ['popup', '/popups/new'],
+      ['plan', '/plan'],
+      ['https://evil.example.com', '/home']
+    ] as const) {
+      const form = new FormData()
+      form.set('next', next)
+      expect(await redirected(finishSetup({}, form))).toBe(to)
+    }
     mocks.createClient.mockResolvedValue(
       database({
         data: null,

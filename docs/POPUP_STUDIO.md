@@ -239,3 +239,15 @@ One open alert per popup and problem: it is not raised again until the problem c
 - **Before going live** each line is a real look: the GROS line and other popup tools in the store's public pages, live popups in the store's Klaviyo, the welcome email, the approved code, the popup's fit at both sizes, and the list. What GROS could not look at is said, never ticked.
 - **Another popup**: a GROS popup is swapped in the same step; a Klaviyo popup the owner chose to turn off goes off right after the new one is live.
 - **Waiting sign-ups**: kept in GROS, sent again by the scheduled run for 14 days (5 minutes, then double, at most 6 hours apart), with one `signups_waiting` alert while some wait. Nothing is sent while the Klaviyo write lock is on.
+
+### POP-OFFER-202 — Who gets which offer (in review)
+
+- **Chosen once**: setup's Offers step (and Brand, Offers) asks for the limits (percent off, cost per order), one offer for new visitors, and what is never discounted. "No offer" is a choice too. A store set up before this sees "What do new visitors get?" on Popups until it chooses.
+- **Offers**: a percent code, money off, free shipping, a free gift or early access. Everything but a percent has the words shoppers see and what it costs per order; the code is optional for offers the store applies by itself. What GROS found on the website or in emails can be added with one tap, never by itself.
+- **In a popup** (`popupOffer`): every popup gives the new visitor's offer, unless the owner picked another in that popup. A popup that is live as saved keeps its offer; Brand says so and "Change it to …" opens its check screen. If the choice ends or goes above the limit, GROS asks again and never swaps in another offer.
+- **Welcome email**: sends the same code in the same words, with what it is not valid on. An offer without a code is confirmed on screen instead.
+- **Limits**: checked in the form, on the server and again in the database when a popup goes live. Lowering a limit below what a live popup gives asks first, because the monitor then turns that popup off.
+- **Other shoppers**: About to leave, Big cart (from an amount) and Bought before can each get their own offer; without one they get the new visitor's. They see the same popup with their own offer in its words (`groupContent`). A popup where the owner picked an offer himself gives that one to everyone.
+- **How the store knows**: Bought before is a shopper signed in to the store's customer account; Big cart is the total in Shopify's own cart, in the store's currency; About to leave is a mouse leaving the page at the top with an empty cart, so on a computer only. When more than one fits, in that order. The group is kept while the popup rests, so closing it never earns a better offer. Without a cart or an account to read, everyone is a new visitor.
+- **One welcome email**: each sign-up carries `GROS offer` and `GROS code` to its Klaviyo profile and the email shows those, or the new visitor's offer when they are missing. One address keeps the first offer it was promised.
+- **If any group's offer ends**, the popup is paused, as with the new visitor's.

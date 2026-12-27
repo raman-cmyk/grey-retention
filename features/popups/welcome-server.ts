@@ -15,6 +15,7 @@ import {
 } from '@/lib/providers/klaviyo/popup-setup'
 import { createServiceClient } from '@/lib/supabase/service'
 import { untyped } from './data'
+import { offerInline } from './content'
 import { liveKlaviyoClient, type Db } from './lists'
 import {
   welcomeEmailHtml,
@@ -289,7 +290,7 @@ export async function ensureWelcomeFlow(
         listId,
         templateId: template,
         code: email.code,
-        percent: email.percent,
+        offer: offerInline(email.offer).replace(/"/g, ''),
         ...sender
       })
     )

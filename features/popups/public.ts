@@ -1,6 +1,7 @@
 import 'server-only'
 import { createHash, createHmac } from 'node:crypto'
 import { z } from 'zod'
+import { shopperGroups, type ShopperGroup } from '@/features/offers/plan'
 import { logger } from '@/lib/logger'
 import type { PopupList, Question } from './content'
 import { popupDocument } from './render'
@@ -29,13 +30,27 @@ export type Answer = { status: number; body: unknown; origin: string | null }
 
 const publicId = /^gp_[a-f0-9]{32}$/
 
+type Reward = { code: string | null; label?: string | null }
+
+type GroupVersion = {
+  markup: string
+  styles: string
+  reward: Reward | null
+  success?: { showCode: boolean }
+  teaserLabel?: string
+  /** Big cart: from this amount, in the store's own currency. */
+  over?: number
+}
+
 type Payload = {
   markup: string
   styles: string
   display: Record<string, unknown>
   origins: string[]
-  reward: { code: string } | null
+  reward: Reward | null
   success?: { showCode: boolean }
+  /** What other shoppers see and get instead (POP-OFFER-202). */
+  groups?: Partial<Record<ShopperGroup, GroupVersion>>
   list: PopupList | null
   sms: { enabled: boolean }
   privacyUrl: string
@@ -55,6 +70,7 @@ type Challenger = {
   teaserLabel?: string
   primary?: string
   onPrimary?: string
+  groups?: Payload['groups']
 }
 type RunningTest = { id: string; challenger: Challenger } | null
 
@@ -98,6 +114,23 @@ export function testForStorefront(p: Payload, test: RunningTest | undefined) {
   }
 }
 
+/** Any group the embed may name; another word is no group. */
+export const groupParam = (value: string | null): ShopperGroup | null =>
+  shopperGroups.find((g) => g.key === value)?.key ?? null
+
+/**
+ * Which groups get something else, and from which cart amount. Never the
+ * offer itself: the embed asks for a group's popup once a shopper fits it.
+ */
+function groupsForStorefront(p: Payload) {
+  const names = Object.entries(p.groups ?? {})
+  return names.length
+    ? Object.fromEntries(
+        names.map(([key, g]) => [key, g.over ? { over: g.over } : {}])
+      )
+    : null
+}
+
 const allowed = (payload: Payload, origin: string | null): origin is string =>
   !!origin && payload.origins.includes(origin)
 
@@ -111,13 +144,37 @@ const notFound: Answer = {
 export async function popupConfig(
   db: Rpc,
   id: string,
-  origin: string | null
+  origin: string | null,
+  /** One group's own popup (POP-OFFER-202), in the visitor's test arm. */
+  version: { group: ShopperGroup | null; arm: 'a' | 'b' } = {
+    group: null,
+    arm: 'a'
+  }
 ): Promise<Answer> {
   if (!publicId.test(id)) return notFound
   try {
     const found = await published(db, id)
     if (!found || !allowed(found.payload, origin)) return notFound
     const p = found.payload
+    if (version.group) {
+      const tested =
+        version.arm === 'b' ? found.test?.challenger.groups : undefined
+      const g = (tested ?? p.groups)?.[version.group]
+      if (!g) return notFound
+      const c = tested ? found.test!.challenger : p
+      return {
+        status: 200,
+        origin,
+        body: {
+          document: popupDocument(g.markup, g.styles),
+          teaser: {
+            label: g.teaserLabel ?? p.teaserLabel,
+            primary: c.primary ?? p.primary,
+            onPrimary: c.onPrimary ?? p.onPrimary
+          }
+        }
+      }
+    }
     return {
       status: 200,
       origin,
@@ -131,6 +188,7 @@ export async function popupConfig(
           primary: p.primary,
           onPrimary: p.onPrimary
         },
+        groups: groupsForStorefront(p),
         test: testForStorefront(p, found.test)
       }
     }
@@ -189,6 +247,7 @@ export async function popupStoreConfig(
           primary: p.primary,
           onPrimary: p.onPrimary
         },
+        groups: groupsForStorefront(p),
         test: testForStorefront(p, found.test)
       }
     }
@@ -295,6 +354,14 @@ export async function popupEvent(
     : { status: 202, body: { ok: true, counted: true }, origin }
 }
 
+/** What a sign-up was promised, as GROS keeps it. */
+const promisedShape = z.object({
+  group: z.string(),
+  label: z.string().nullable(),
+  code: z.string().nullable()
+})
+type Promised = z.infer<typeof promisedShape>
+
 const signupBody = z.object({
   submissionId: z.uuid(),
   email: z
@@ -317,6 +384,8 @@ const signupBody = z.object({
     .max(4)
     .default([]),
   ...testArm,
+  /** The group whose popup the visitor saw; none is a new visitor. */
+  group: z.enum(['bought', 'big_cart', 'leaving']).optional().catch(undefined),
   /** The embed's visitor id, sent with a test's arm. */
   visitor: z
     .string()
@@ -447,6 +516,27 @@ export async function popupSignup(
     }
   }
   const saved = data as { id: string; new: boolean; state: string }
+  // One offer per email address: what this sign-up was promised is kept, and
+  // the same address later gets that one again, whatever it saw.
+  const seen = s.group ? p.groups?.[s.group] : undefined
+  const reward = seen ? seen.reward : p.reward
+  let promised: Promised | null = reward
+    ? {
+        group: seen ? s.group! : 'new',
+        label: reward.label ?? null,
+        code: reward.code
+      }
+    : null
+  if (p.groups && promised) {
+    const kept = await db.rpc('keep_popup_signup_offer', {
+      signup: saved.id,
+      offer: promised
+    })
+    if (kept.error)
+      logger.warn('popups.signup_offer_not_kept', { code: kept.error.code })
+    const first = promisedShape.safeParse(kept.data)
+    if (first.success) promised = first.data
+  }
   let state: 'received' | 'requested' | 'duplicate' = saved.new
     ? 'received'
     : 'duplicate'
@@ -458,7 +548,8 @@ export async function popupSignup(
         smsConsent: s.smsConsent,
         listId: p.list?.id ?? null,
         tenantId: found.tenant,
-        answers
+        answers,
+        offer: promised
       })
       .catch(() => ({
         state: 'failed' as const,
@@ -491,7 +582,7 @@ export async function popupSignup(
     body: {
       ok: true,
       state,
-      code: p.success?.showCode === false ? null : (p.reward?.code ?? null),
+      code: p.success?.showCode === false ? null : (promised?.code ?? null),
       doubleOptIn: state === 'requested' && p.list?.optIn === 'double'
     }
   }

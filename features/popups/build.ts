@@ -1,5 +1,6 @@
 import type { CompiledTemplate } from './compile'
 import {
+  offerCode,
   offerLabel,
   offerSlotValues,
   popupPresentationCopy,
@@ -7,6 +8,8 @@ import {
   showsSuccessCode,
   type PopupContent
 } from './content'
+import { groupContent } from './groups'
+import { offerIdOf } from './offer-pick'
 import { popupDocument, popupMarkup, popupStyles } from './render'
 
 /**
@@ -22,7 +25,7 @@ export function claimsDiscount(
   content: PopupContent
 ) {
   return (
-    content.offer.mode === 'code' || template.boundSlots.includes('offerValue')
+    content.offer.mode !== 'none' || template.boundSlots.includes('offerValue')
   )
 }
 
@@ -30,7 +33,8 @@ export function claimsDiscount(
 export function publishBlockers(
   template: CompiledTemplate,
   content: PopupContent,
-  approvedCodeIds: ReadonlySet<string>
+  /** The codes and offers the store may give now (`approvedOfferIds`). */
+  approvedIds: ReadonlySet<string>
 ): Blocker[] {
   const out: Blocker[] = []
   if (
@@ -42,14 +46,15 @@ export function publishBlockers(
       message:
         'This style shows a discount on its cards. Choose one of your approved offers before publishing.'
     })
-  if (
-    content.offer.mode === 'code' &&
-    !approvedCodeIds.has(content.offer.codeId)
-  )
+  const offerIds = [
+    offerIdOf(content.offer),
+    ...(content.groups ?? []).map((g) => offerIdOf(g.offer))
+  ]
+  if (offerIds.some((id) => id !== null && !approvedIds.has(id)))
     out.push({
       field: 'offer',
       message:
-        'The chosen code is no longer active or is above your max discount. Choose another offer.'
+        'The chosen offer has ended or is above your limit. Choose another offer.'
     })
   if (content.origins.length === 0)
     out.push({
@@ -100,7 +105,10 @@ export function buildPopup(
     fontFaces: content.fontFaces,
     design: content.design,
     questions: content.questions,
-    showCode: showsSuccessCode(content),
+    // An offer with no code has nothing to show.
+    showCode:
+      showsSuccessCode(content) &&
+      (content.offer.mode === 'none' || offerCode(content.offer) !== null),
     doneLabel: sendsCodeByEmail(content) ? 'Keep shopping' : 'Close',
     // A focus belongs to the picture it was found for, never a replacement.
     imageFocus:
@@ -123,6 +131,24 @@ export function buildPopup(
   return { markup, styles, note, document: popupDocument(markup, styles) }
 }
 
+/** The saved offer behind a popup's claim, as publishing checks it. */
+const rewardOf = (offer: PopupContent['offer']) =>
+  offer.mode === 'code'
+    ? {
+        codeId: offer.codeId,
+        code: offer.code,
+        percent: offer.percent,
+        label: offerLabel(offer)
+      }
+    : offer.mode === 'offer'
+      ? {
+          offerId: offer.offerId,
+          code: offer.code,
+          percent: null,
+          label: offer.label
+        }
+      : null
+
 /**
  * What publishing stores and the storefront reads: the live markup and
  * styles (the runtime is added when the frame is served), the display
@@ -142,15 +168,34 @@ export function publishPayload(
     display: content.display,
     origins: content.origins,
     claimsDiscount: claimsDiscount(template, content),
-    reward:
-      offer.mode === 'code'
-        ? {
-            codeId: offer.codeId,
-            code: offer.code,
-            percent: offer.percent,
-            label: offerLabel(offer)
-          }
-        : null,
+    reward: rewardOf(offer),
+    // The owner picked this offer for this popup alone.
+    ...(offer.picked ? { oneOffer: true } : {}),
+    // What other shoppers see instead (POP-OFFER-202).
+    ...(content.groups?.length
+      ? {
+          groups: Object.fromEntries(
+            content.groups.map((g) => {
+              const own = groupContent(content, g)
+              const version = buildPopup(template, own, {
+                brandName,
+                mode: 'live'
+              })
+              return [
+                g.group,
+                {
+                  markup: version.markup,
+                  styles: version.styles,
+                  reward: rewardOf(g.offer),
+                  success: { showCode: showsSuccessCode(own) },
+                  teaserLabel: own.values.teaserLabel,
+                  ...(g.over !== null ? { over: g.over } : {})
+                }
+              ]
+            })
+          )
+        }
+      : {}),
     list: content.list,
     sms: { enabled: content.sms.enabled },
     success: { showCode: showsSuccessCode(content) },

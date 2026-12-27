@@ -11,8 +11,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('./setup-actions', () => ({
   connectSetupKlaviyo: vi.fn(async () => ({})),
-  saveSetupDiscount: vi.fn(async () => ({})),
-  addSetupCode: vi.fn(async () => ({})),
   followRival: vi.fn(async () => ({})),
   followSuggestion: vi.fn(async () => ({
     message: 'Tracking northwind.example.'
@@ -24,6 +22,13 @@ vi.mock('./setup-actions', () => ({
   finishSetup: vi.fn(async () => ({}))
 }))
 
+vi.mock('@/features/offers/plan-actions', () => ({
+  addOffer: vi.fn(async () => ({})),
+  removeOffer: vi.fn(async () => ({})),
+  saveOfferPlan: vi.fn(async () => ({}))
+}))
+
+import type { OffersView } from '@/features/offers/page'
 import type { KlaviyoState } from '@/features/settings/read-model'
 import type { SetupView } from './flow'
 import { setupFlow } from './flow-model'
@@ -47,6 +52,24 @@ const klaviyo = (over: Partial<KlaviyoState> = {}): KlaviyoState => ({
   missingLater: [],
   ...over
 })
+const shop: OffersView = {
+  currency: 'USD',
+  maxDiscountPercent: null,
+  capPercent: null,
+  limitRevision: 0,
+  codes: [],
+  offers: [],
+  plan: null,
+  suggestions: [],
+  live: []
+}
+const plan = {
+  maxCost: 8,
+  neverDiscount: [],
+  newVisitor: { kind: 'none' as const },
+  groups: [],
+  revision: 1
+}
 function view(over: Partial<SetupView> = {}): SetupView {
   return {
     state: 'ready',
@@ -57,7 +80,7 @@ function view(over: Partial<SetupView> = {}): SetupView {
       domain: 'cedarlane.example',
       confirmedSite: 'cedarlane.example',
       klaviyoWorking: false,
-      maxDiscountSet: false,
+      offersSet: false,
       footerChosen: false,
       following: 0,
       rivalsSkipped: false,
@@ -73,13 +96,7 @@ function view(over: Partial<SetupView> = {}): SetupView {
     klaviyo: klaviyo({ status: 'none', accountLabel: null, keyHint: null }),
     liveKeys: false,
     keyCheck: 'sample',
-    offers: {
-      maxDiscountPercent: null,
-      grossMarginPercent: null,
-      marginFloorPercent: null,
-      revision: 0,
-      codes: []
-    },
+    shop,
     found: null,
     reading: null,
     ...over
@@ -130,7 +147,9 @@ describe('KlaviyoStep (UI-ONBd)', () => {
     ).toBeVisible()
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeVisible()
     expect(
-      screen.getByText('We check the key with Klaviyo, then keep it encrypted.')
+      screen.getByText(
+        'We check the key with Klaviyo, then keep it encrypted. GROS makes drafts. Nothing is sent without you.'
+      )
     ).toBeVisible()
     cleanup()
     render(
@@ -166,83 +185,37 @@ describe('KlaviyoStep (UI-ONBd)', () => {
   })
 })
 
-describe('DiscountStep (UI-ONBd)', () => {
-  it('asks for the biggest discount, filled in, with the revision the page read', () => {
-    const { container } = render(
-      <DiscountStep
-        view={view({
-          offers: {
-            maxDiscountPercent: 20,
-            grossMarginPercent: null,
-            marginFloorPercent: null,
-            revision: 3,
-            codes: []
-          }
-        })}
-      />
-    )
+describe('DiscountStep (POP-OFFER-202)', () => {
+  it('asks the owner for the limits and what new visitors get', () => {
+    render(<DiscountStep view={view()} />)
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Your discount' })
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'What can GROS offer shoppers?'
+      })
     ).toBeVisible()
-    expect(screen.getByLabelText('Biggest discount, in percent')).toHaveValue(
-      '20'
-    )
-    expect(container.querySelector('input[name="revision"]')).toHaveValue('3')
-    expect(screen.getByRole('button', { name: 'Save discount' })).toBeVisible()
     expect(
-      screen.getByText('No codes yet. Emails will not mention a code.')
+      screen.getByRole('combobox', { name: 'New visitor gets' })
     ).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Add code' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Confirm offers' })).toBeVisible()
   })
 
-  it('lists the codes still running, and says when one is above the biggest discount', () => {
+  it('gives staff what was chosen only', () => {
+    render(<DiscountStep view={view({ owner: false })} />)
+    expect(screen.getAllByText('Not set')).toHaveLength(2)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('radio')).toBeNull()
+    cleanup()
     render(
       <DiscountStep
         view={view({
-          offers: {
-            maxDiscountPercent: 15,
-            grossMarginPercent: null,
-            marginFloorPercent: null,
-            revision: 1,
-            codes: [
-              {
-                id: 'c1',
-                code: 'WELCOME10',
-                percent: 10,
-                expiresAt: null,
-                ended: false
-              },
-              {
-                id: 'c2',
-                code: 'BIG25',
-                percent: 25,
-                expiresAt: '2026-12-31T23:00:00Z',
-                ended: false
-              },
-              {
-                id: 'c3',
-                code: 'OLD5',
-                percent: 5,
-                expiresAt: '2026-01-01T00:00:00Z',
-                ended: true
-              }
-            ]
-          }
+          owner: false,
+          shop: { ...shop, maxDiscountPercent: 15, plan }
         })}
       />
     )
-    expect(screen.getByText('WELCOME10')).toBeVisible()
-    expect(screen.getByText('10% off · No end date')).toBeVisible()
-    expect(
-      screen.getByText(/25% off · Until .* · Above your biggest discount/)
-    ).toBeVisible()
-    expect(screen.queryByText('OLD5')).toBeNull()
-  })
-
-  it('gives staff the saved discount only', () => {
-    render(<DiscountStep view={view({ owner: false })} />)
-    expect(screen.getByText('Not set')).toBeVisible()
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText('15%')).toBeVisible()
+    expect(screen.getByText('No offer')).toBeVisible()
   })
 })
 
@@ -411,23 +384,17 @@ describe('FinishStep (UI-ONBe)', () => {
       <FinishStep
         view={view({
           klaviyo: klaviyo(),
-          offers: {
-            maxDiscountPercent: 0,
-            grossMarginPercent: null,
-            marginFloorPercent: null,
-            revision: 1,
-            codes: []
-          }
+          shop: { ...shop, maxDiscountPercent: 0, plan }
         })}
       />
     )
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Ready to plan' })
+      screen.getByRole('heading', { level: 1, name: 'GROS is ready' })
     ).toBeVisible()
     expect(screen.getByText('cedarlane.example')).toBeVisible()
     expect(screen.getByText('Cedar Lane sample')).toBeVisible()
-    expect(screen.getByText('0%')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Finish setup' })).toBeVisible()
+    expect(screen.getByText('No offer')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Make my popup' })).toBeVisible()
     cleanup()
     render(<FinishStep view={view({ owner: false })} />)
     expect(screen.queryByRole('button')).toBeNull()
@@ -441,7 +408,7 @@ describe('FinishStep (UI-ONBe)', () => {
         confirmedSite: null,
         siteReading: true,
         klaviyoWorking: true,
-        maxDiscountSet: true,
+        offersSet: true,
         footerChosen: true,
         following: 0,
         rivalsSkipped: true,

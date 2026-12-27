@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
-  offersPage: vi.fn(),
+  offersView: vi.fn(),
   env: { AUTH_MODE: 'supabase' as string }
 }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
-vi.mock('@/features/offers/data', () => ({ offersPage: mocks.offersPage }))
+vi.mock('@/features/offers/page', () => ({ offersView: mocks.offersView }))
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => mocks.env }))
 
-import type { ManagedOffers } from '@/features/offers/source'
+import type { OffersView } from '@/features/offers/page'
 import { setupReadModel } from './flow'
 
 const context = {
@@ -23,12 +23,26 @@ const context = {
   tenantSlug: 'cedar-lane',
   timezone: 'America/New_York'
 }
-const offers = (max: number | null): ManagedOffers => ({
+/** Offers as confirmed; `max` null: nothing was saved yet. */
+const offers = (max: number | null): OffersView => ({
+  currency: null,
   maxDiscountPercent: max,
-  grossMarginPercent: null,
-  marginFloorPercent: null,
-  revision: max === null ? 0 : 1,
-  codes: []
+  capPercent: max,
+  limitRevision: max === null ? 0 : 1,
+  codes: [],
+  offers: [],
+  plan:
+    max === null
+      ? null
+      : {
+          maxCost: null,
+          neverDiscount: [],
+          newVisitor: { kind: 'none' },
+          groups: [],
+          revision: 1
+        },
+  suggestions: [],
+  live: []
 })
 
 type Answer = { data: unknown; error: unknown }
@@ -95,11 +109,20 @@ describe('setupReadModel (UI-ONBa)', () => {
   })
   afterEach(() => vi.unstubAllEnvs())
 
+  it('keeps Offers open until the owner chose what a new visitor gets (POP-OFFER-202)', async () => {
+    mocks.createClient.mockResolvedValue(database(ready).db)
+    // The biggest discount alone, as setup saved it before.
+    mocks.offersView.mockResolvedValue({ ...offers(20), plan: null })
+    const view = await setupReadModel(context)
+    expect(view.flow!.steps[3]).toMatchObject({ name: 'Offers', done: false })
+    expect(view.flow!.current).toBe(3)
+  })
+
   it('reads the steps from the saved records, the sample Klaviyo counting while keys are not live', async () => {
     const { db, calls } = database(ready)
     mocks.createClient.mockResolvedValue(db)
     // A max discount of 0 is set: emails then offer none.
-    mocks.offersPage.mockResolvedValue(offers(0))
+    mocks.offersView.mockResolvedValue(offers(0))
     const view = await setupReadModel(context)
     expect(view.state).toBe('ready')
     expect(view.owner).toBe(true)
@@ -121,7 +144,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       revision: 3
     })
     expect(view.klaviyo!.accountLabel).toBe('Sample account')
-    expect(mocks.offersPage).toHaveBeenCalledWith(context)
+    expect(mocks.offersView).toHaveBeenCalledWith(context)
     for (const call of calls)
       expect(call.filters).toContainEqual([
         'eq',
@@ -139,7 +162,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       competitor_subscriptions: { data: [{ id: 's1' }], error: null }
     })
     mocks.createClient.mockResolvedValue(db)
-    mocks.offersPage.mockResolvedValue(offers(20))
+    mocks.offersView.mockResolvedValue(offers(20))
     expect((await setupReadModel(context)).flow!.allDone).toBe(true)
     const skipped = database({
       ...ready,
@@ -161,7 +184,7 @@ describe('setupReadModel (UI-ONBa)', () => {
   it('starts a new workspace at Store, with nothing saved', async () => {
     const { db } = database({})
     mocks.createClient.mockResolvedValue(db)
-    mocks.offersPage.mockResolvedValue(offers(null))
+    mocks.offersView.mockResolvedValue(offers(null))
     const view = await setupReadModel({ ...context, tenantRole: 'staff' })
     expect(view.state).toBe('ready')
     expect(view.owner).toBe(false)
@@ -182,7 +205,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       }
     })
     mocks.createClient.mockResolvedValue(db)
-    mocks.offersPage.mockResolvedValue(offers(20))
+    mocks.offersView.mockResolvedValue(offers(20))
     const flow = (await setupReadModel(context)).flow!
     expect(flow.steps[2]!.done).toBe(false)
     expect(flow.current).toBe(2)
@@ -192,7 +215,7 @@ describe('setupReadModel (UI-ONBa)', () => {
     vi.stubEnv('KLAVIYO_MODE', 'live')
     const { db } = database(ready)
     mocks.createClient.mockResolvedValue(db)
-    mocks.offersPage.mockResolvedValue(offers(20))
+    mocks.offersView.mockResolvedValue(offers(20))
     const view = await setupReadModel(context)
     expect(view.liveKeys).toBe(true)
     expect(view.flow!.steps[2]!.done).toBe(false)
@@ -202,10 +225,10 @@ describe('setupReadModel (UI-ONBa)', () => {
   it('asks only for the session’s own workspace (row rules refuse the rest)', async () => {
     const { db, calls } = database({})
     mocks.createClient.mockResolvedValue(db)
-    mocks.offersPage.mockResolvedValue(offers(null))
+    mocks.offersView.mockResolvedValue(offers(null))
     const other = { ...context, tenantId: 'tenant-2' }
     await setupReadModel(other)
-    expect(mocks.offersPage).toHaveBeenCalledWith(other)
+    expect(mocks.offersView).toHaveBeenCalledWith(other)
     expect(calls.length).toBeGreaterThan(0)
     for (const call of calls)
       expect(call.filters).toContainEqual(['eq', 'tenant_id', 'tenant-2'])
@@ -225,7 +248,7 @@ describe('setupReadModel (UI-ONBa)', () => {
         [table]: { data: null, error: { code: '42501' } }
       })
       mocks.createClient.mockResolvedValue(db)
-      mocks.offersPage.mockResolvedValue(offers(20))
+      mocks.offersView.mockResolvedValue(offers(20))
       const view = await setupReadModel(context)
       expect(view.state, table).toBe('unreadable')
       expect(view.flow).toBeNull()
@@ -233,9 +256,9 @@ describe('setupReadModel (UI-ONBa)', () => {
     const { db } = database(ready)
     mocks.createClient.mockResolvedValue(db)
     // The offers read answers null when it fails.
-    mocks.offersPage.mockResolvedValue(null)
+    mocks.offersView.mockResolvedValue(null)
     expect((await setupReadModel(context)).state).toBe('unreadable')
-    mocks.offersPage.mockRejectedValue(new Error('down'))
+    mocks.offersView.mockRejectedValue(new Error('down'))
     expect((await setupReadModel(context)).state).toBe('unreadable')
   })
 
@@ -264,7 +287,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       products: { data: [{ title: 'Field overshirt' }], error: null }
     })
     mocks.createClient.mockResolvedValue(db)
-    mocks.offersPage.mockResolvedValue(offers(20))
+    mocks.offersView.mockResolvedValue(offers(20))
     const view = await setupReadModel(context)
     expect(view.found).toEqual({
       logo: null,
@@ -313,7 +336,7 @@ describe('setupReadModel (UI-ONBa)', () => {
           error: null
         }
       }).db
-    mocks.offersPage.mockResolvedValue(offers(20))
+    mocks.offersView.mockResolvedValue(offers(20))
     for (const [status, waits] of [
       ['queued', true],
       ['running', true],
@@ -402,7 +425,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       mocks.createClient.mockResolvedValue(db)
       return { calls }
     }
-    mocks.offersPage.mockResolvedValue(offers(20))
+    mocks.offersView.mockResolvedValue(offers(20))
     const state = (
       v: Awaited<ReturnType<typeof setupReadModel>>,
       key = 'site'
@@ -478,7 +501,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       }
     })
     mocks.createClient.mockResolvedValue(db)
-    mocks.offersPage.mockResolvedValue(offers(null))
+    mocks.offersView.mockResolvedValue(offers(null))
     const view = await setupReadModel(context)
     expect(view.found).toBeNull()
     expect(view.reading).toBeNull()
