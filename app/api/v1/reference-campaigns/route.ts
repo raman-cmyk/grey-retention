@@ -10,6 +10,7 @@ import {
   suggestReferenceDraftRevision,
   scheduleReferenceCampaign,
   retryReferenceCampaign,
+  acceptClientDesign,
   downloadReferenceCampaign,
   pullBackReferenceCampaign
 } from '@/features/email-replica/campaign-actions'
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
         'revise-draft',
         'schedule',
         'retry',
+        'accept',
         'download',
         'pullback'
       ]),
@@ -55,6 +57,7 @@ export async function POST(request: NextRequest) {
     'revise-draft': suggestReferenceDraftRevision,
     schedule: scheduleReferenceCampaign,
     retry: retryReferenceCampaign,
+    accept: acceptClientDesign,
     download: downloadReferenceCampaign,
     pullback: pullBackReferenceCampaign
   }[op](input)

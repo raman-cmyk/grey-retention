@@ -111,6 +111,21 @@ describe('saved campaign link revalidation', () => {
     ]
     await expect(checkCampaignContent(db, campaign)).rejects.toThrow()
   })
+  it('lets the owner edit an accepted draft with known problems, but never sends it', async () => {
+    const campaign = row()
+    campaign.checkpoint.referenceEngine = 'client_claude'
+    campaign.checkpoint.ownerAccepted = true
+    const draft = campaign.draft!
+    draft.html = draft.html
+      .replace(footerHtml('klaviyo', store.brand.name), '')
+      .replace(product.image, 'https://gros.example/asset')
+    campaign.edits!.subject = 'A calmer everyday staple'
+    const { content } = await checkCampaignContent(db, campaign, true)
+    expect(content.subject).toBe('A calmer everyday staple')
+    await expect(checkCampaignContent(db, campaign)).rejects.toThrow()
+    campaign.edits!.subject = '60% off everything today'
+    await expect(checkCampaignContent(db, campaign, true)).rejects.toThrow()
+  })
   it('blocks a homepage replacement despite the same allowed domain', async () => {
     await expect(
       checkCampaignContent(db, row(store.brand.site))
