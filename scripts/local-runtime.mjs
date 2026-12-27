@@ -109,6 +109,9 @@ export function localEnvironment(status) {
     // FLOW-102: Build on the Flows page in local fake mode (it only makes
     // design tasks; nothing is sent to Klaviyo or a paid model).
     JOURNEY_BUILD: 'on',
+    // FLOW-103: the Save in Klaviyo button shows locally; with fake
+    // providers and the write lock on it only ever answers in words.
+    JOURNEY_SAVE: 'on',
     CRON_SECRET: status.cronSecret
   }
 }

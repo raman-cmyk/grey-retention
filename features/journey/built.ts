@@ -15,6 +15,9 @@ import { fallbackName } from './step'
  */
 export const journeyBuildOn = (env: NodeJS.ProcessEnv = process.env) =>
   env.JOURNEY_BUILD?.trim() === 'on'
+/** FLOW-103: Save in Klaviyo is offered; the owner's switch, off by default. */
+export const journeySaveOn = (env: NodeJS.ProcessEnv = process.env) =>
+  env.JOURNEY_SAVE?.trim() === 'on'
 
 const messageRow = z.object({
   position: z.int(),
@@ -28,11 +31,20 @@ const messageRow = z.object({
   preview: z.string().nullable(),
   html: z.string().nullable()
 })
+const saveStates = ['saving', 'paused', 'failed', 'saved'] as const
 const flowRow = z.object({
   id: z.uuid(),
   kind: z.enum(flowKinds),
   created_at: z.string(),
   mine: z.boolean(),
+  save: z
+    .object({
+      state: z.enum(saveStates),
+      flow: z.string().nullable(),
+      note: z.string(),
+      held: z.boolean().default(true)
+    })
+    .nullish(),
   messages: z.array(messageRow)
 })
 
@@ -55,6 +67,18 @@ export type BuiltFlow = {
   name: string
   emails: BuiltEmail[]
   ready: number
+  /** Where saving it in Klaviyo stands (FLOW-103); null: not started. */
+  save: {
+    state: (typeof saveStates)[number]
+    /** The draft flow's id in Klaviyo, once it is saved. */
+    klaviyoFlow: string | null
+    note: string
+    /**
+     * It is saved, being saved, or may have been made in Klaviyo: then it
+     * is not deleted from GROS alone.
+     */
+    held: boolean
+  } | null
 }
 
 function emailState(m: z.infer<typeof messageRow>): EmailState {
@@ -90,7 +114,15 @@ function built(row: z.infer<typeof flowRow>): BuiltFlow {
     kind: row.kind,
     name: recipe.name,
     emails,
-    ready: emails.filter((e) => e.state === 'ready').length
+    ready: emails.filter((e) => e.state === 'ready').length,
+    save: row.save
+      ? {
+          state: row.save.state,
+          klaviyoFlow: row.save.flow,
+          note: row.save.note,
+          held: row.save.held
+        }
+      : null
   }
 }
 
