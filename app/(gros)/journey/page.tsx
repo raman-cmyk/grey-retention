@@ -8,7 +8,9 @@ import {
   SampleNote,
   Tabs
 } from '@/features/journey/parts'
+import { builtFlows, journeyBuildOn } from '@/features/journey/built'
 import { journeyView } from '@/features/journey/read'
+import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Flows' }
 /** One store's own data: never made at build time. */
@@ -23,7 +25,13 @@ export default async function JourneyPage({
 }) {
   const context = await requireRequestContext('client')
   const { stage } = await searchParams
-  const view = await journeyView(context)
+  const [view, db] = await Promise.all([journeyView(context), createClient()])
+  // FLOW-102: the flows GROS is building, and Build for the owner.
+  const flows = db ? await builtFlows(db, context.tenantId) : []
+  const request =
+    journeyBuildOn() && context.tenantRole === 'owner'
+      ? crypto.randomUUID()
+      : null
   return (
     <AppPage current="flows" title="Flows">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -31,7 +39,11 @@ export default async function JourneyPage({
         <SampleNote sample={view.state === 'ready' && view.sample} />
       </div>
       {view.state === 'ready' ? (
-        <JourneyScreen journey={view.journey} stage={stage} />
+        <JourneyScreen
+          journey={view.journey}
+          stage={stage}
+          building={{ flows, request }}
+        />
       ) : (
         <Problem problem={view} here={journeyHref} />
       )}

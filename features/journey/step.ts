@@ -1,0 +1,245 @@
+import type { Store } from '@/features/email-build/ports'
+import type { CampaignDirection } from '@/features/client-design/campaign-direction'
+import type { DesignIssue } from '@/features/client-design/contracts'
+import { cartFields, cartMarker, scanCart } from './cart-block'
+import { recipeStep, recipes, type FlowStep } from './recipes'
+
+/**
+ * FLOW-102: what the client's Claude is told about an email that belongs to
+ * a flow, and the checks only such an email needs. Everything else (lease,
+ * assets, copy review, links, prices, the reference comparison) is the
+ * ordinary design job.
+ */
+type CatalogProduct = Store['products'][number]
+
+export const flowStepPromptKey = 'client-claude-flow-email'
+export const flowStepPromptVersion = '2026-12-28.1'
+
+export const flowStepInstructions = `This job is one email of an automated flow, not a dated campaign. Read flow_step in get_job first: it says which flow, which email, when it is sent and what it is for. It takes priority over anything in the main playbook that assumes a send date or a campaign offer. A flow keeps sending for months, so write copy that stays true: no dates, seasons, deadlines, "today only", stock counts or launch language. Use no discount, code or promotional offer in this flow.
+The reader left one product in their cart and GROS does not know which until the email is sent. Design with flow_step.cart_block.stand_in_product as the stand-in and mark the parts that change for each reader. Put data-gros-cart="image" on the one <img> of that product, data-gros-cart="name" on each element whose only content is the product name written exactly as stand_in_product.title, data-gros-cart="price" on each element whose only content is its price, and data-gros-cart="link" on every <a> that leads to the product, including the main button. Marked name and price elements hold plain words only, with no inner tags. Mark a price on its own <span> or <p>, never on a table cell, and put no label such as "Price" or "Total" beside it, because the price is left out when the store sends none. Show the stand-in only inside the marked parts: no second picture of it, no unmarked link to its page and no unmarked price. GROS swaps these parts for the reader's own product, and falls back to a version without picture or price when the store sends no product details, so the sentence around a marked name must still read well when the name becomes "your item". Never write the stand-in product's name, price or description anywhere else: not in the subject, preview text, headline, body or alt text of another image. Speak about "your cart", "your pick" or "what you chose" instead.
+Use the reference for layout and rhythm as usual. Keep the email short: one idea, one main button back to the product. lead_product_id in review_copy is the stand-in product. Finish every job with submit_design.`
+
+const wait = ({ waitHours: h }: FlowStep) => {
+  if (h === 0) return 'Right away'
+  const [n, unit] = h % 24 === 0 ? [h / 24, 'day'] : [h, 'hour']
+  return `${n} ${unit}${n === 1 ? '' : 's'}`
+}
+
+/** GROS's decisions for the copy: no offer, and the stand-in as lead. */
+export function flowStepDirection(
+  step: FlowStep,
+  lead: Pick<CatalogProduct, 'id'>
+): CampaignDirection {
+  const recipe = recipeStep(step)
+  return {
+    source: 'journey_flow',
+    objective: 'product_discovery',
+    goal: recipe?.goal ?? 'Bring the reader back to the store.',
+    angle: recipe?.angle ?? 'Give the reader one clear reason to come back.',
+    lead_product_id: lead.id,
+    offer: { kind: 'none', reason: 'This flow sends without a discount.' }
+  }
+}
+
+/** What get_job says about the flow, in the connector's own field style. */
+export function flowStepBrief(
+  step: FlowStep,
+  lead: Pick<CatalogProduct, 'id' | 'title' | 'url' | 'price'>
+) {
+  const flow = recipes[step.kind]
+  const recipe = recipeStep(step)
+  return {
+    flow: flow.name,
+    email: step.position,
+    of: step.of,
+    starts_when: flow.startWords,
+    sent: `${wait(step)}${step.waitHours ? ` after ${flow.startWords}` : ''}, unless ${flow.stopWords} first`,
+    purpose: recipe?.title ?? null,
+    goal: recipe?.goal ?? null,
+    evergreen: true,
+    offer: 'none',
+    cart_block: {
+      required: true,
+      marker: cartMarker,
+      fields: cartFields,
+      stand_in_product: {
+        id: lead.id,
+        title: lead.title,
+        url: lead.url,
+        price: lead.price
+      },
+      fallback_name: fallbackName
+    }
+  }
+}
+
+export const fallbackName = 'your item'
+
+const destination = (raw: string) => {
+  try {
+    const url = new URL(raw.replaceAll('&amp;', '&'))
+    return `${url.hostname.toLowerCase().replace(/^www\./, '')}${url.pathname.replace(/\/+$/, '')}`
+  } catch {
+    return null
+  }
+}
+const plain = (text: string) =>
+  text.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** A phrase as whole words: "Tee" is not in "guarantee". */
+const says = (text: string, phrase: string) =>
+  new RegExp(
+    `(?<![\\p{L}\\p{N}])${literal(plain(phrase))}(?![\\p{L}\\p{N}])`,
+    'u'
+  ).test(plain(text))
+
+/** Dates and deadlines: an email that is sent for months cannot carry them. */
+const month =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+const dated = new RegExp(
+  `\\b(?:${month}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?![\\d%])\\b(?!\\s+(?:days?|hours?|weeks?|months?|years?)\\b)|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month}\\b|(?:spring|summer|fall|autumn|winter|new for|in|by|until|through)\\s+20\\d\\d\\b(?!\\+|,\\d)|(?:today|tonight|this (?:week|weekend|month)) only\\b|(?:ends?|expires?|until|before)\\s+(?:today|tonight|tomorrow|midnight|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b|black friday|cyber monday|christmas|valentine|mother'?s day|father'?s day)`,
+  'i'
+)
+/** Tags that lay out a table: a price is never marked on one of them. */
+const tableTags = ['table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th']
+
+export type FlowStepDraft = {
+  html: string
+  subject: string
+  preview_text: string
+}
+
+export function checkFlowStep(
+  draft: FlowStepDraft,
+  context: {
+    step: FlowStep
+    lead: Pick<CatalogProduct, 'id' | 'title' | 'url' | 'price'>
+    /** Registered images of the stand-in product, by their hosted URL. */
+    leadImages: string[]
+    /** A product named like its brand cannot be told from the brand. */
+    brand?: string | null
+  }
+): DesignIssue[] {
+  const issues: DesignIssue[] = []
+  const add = (message: string, found?: string, allowed?: string) => {
+    if (!issues.some((issue) => issue.message === message))
+      issues.push({ check: 'flow', message, found, allowed })
+  }
+  const { lead } = context
+  const scan = scanCart(draft.html)
+  const { parts } = scan
+  const of = (field: string) => parts.filter((p) => p.field === field)
+  const unknown = parts.find(
+    (p) => !(cartFields as readonly string[]).includes(p.field)
+  )
+  if (unknown)
+    add(
+      `Use only these ${cartMarker} values: ${cartFields.join(', ')}.`,
+      `${cartMarker}="${unknown.field}"`
+    )
+  const home = destination(lead.url)
+  if (!parts.length)
+    add(
+      `Show the product the reader left in their cart and mark it: ${cartMarker}="image" on its picture, "name" on its name and "link" on every link to it.`
+    )
+  else {
+    const images = of('image')
+    if (images.length !== 1)
+      add(`Mark exactly one picture with ${cartMarker}="image".`)
+    for (const image of images)
+      if (
+        image.tag !== 'img' ||
+        !context.leadImages.includes(image.attrs.src?.value ?? '')
+      )
+        add(
+          'The marked picture must be a registered image of the stand-in product.',
+          image.attrs.src?.value ?? `<${image.tag}>`
+        )
+    // Whatever shows the stand-in outside a marked part reaches every
+    // reader as it is, whichever product they left.
+    const loose = scan.images.find(
+      (image) =>
+        image.field !== 'image' && context.leadImages.includes(image.src)
+    )
+    if (loose)
+      add(
+        'Show the stand-in product only in the marked picture. GROS cannot swap a second picture of it.',
+        loose.src
+      )
+    const names = of('name')
+    if (!names.length) add(`Mark the product name with ${cartMarker}="name".`)
+    for (const name of names)
+      if (!name.textOnly || plain(name.text) !== plain(lead.title))
+        add(
+          'A marked name holds only the stand-in product’s exact title, with no inner tags.',
+          name.text || `<${name.tag}>`,
+          lead.title
+        )
+    for (const price of of('price'))
+      if (!price.textOnly || !price.text)
+        add(
+          'A marked price holds only the price, with no inner tags.',
+          price.text || `<${price.tag}>`
+        )
+      else if (tableTags.includes(price.tag))
+        add(
+          'Mark the price on its own <span> or <p>, not on a table cell.',
+          `<${price.tag}>`
+        )
+    if (lead.price && plain(scan.text).includes(plain(lead.price)))
+      add(
+        `Mark the stand-in product’s price with ${cartMarker}="price", or leave the price out.`,
+        lead.price
+      )
+    const links = of('link')
+    if (!links.length)
+      add(`Mark every link to the product with ${cartMarker}="link".`)
+    for (const link of links)
+      if (
+        link.tag !== 'a' ||
+        !home ||
+        destination(link.attrs.href?.value ?? '') !== home
+      )
+        add(
+          'A marked link is an <a> that leads to the stand-in product’s page.',
+          link.attrs.href?.value ?? `<${link.tag}>`,
+          lead.url
+        )
+    const stray = scan.links.find(
+      (link) => link.field !== 'link' && home && destination(link.href) === home
+    )
+    if (stray)
+      add(
+        `Mark every link to the stand-in product’s page with ${cartMarker}="link".`,
+        stray.href
+      )
+  }
+  // The reader may have left any product, so the stand-in is never named
+  // outside the parts GROS swaps.
+  const places = [
+    ['the subject', draft.subject],
+    ['the preview text', draft.preview_text],
+    ['the email', scan.text],
+    ['an image description', scan.alts.join(' · ')]
+  ] as const
+  if (
+    plain(lead.title).length > 2 &&
+    !(context.brand && says(context.brand, lead.title))
+  )
+    for (const [where, text] of places)
+      if (says(text, lead.title))
+        add(
+          `Do not name the stand-in product in ${where}. The reader may have left a different product.`,
+          lead.title,
+          `“${fallbackName}”, “your cart” or a marked ${cartMarker}="name" element`
+        )
+  for (const [where, text] of places.slice(0, 3)) {
+    const found = text.match(dated)?.[0]
+    if (found)
+      add(
+        `Remove the date or deadline from ${where}. A flow email is sent for months.`,
+        found
+      )
+  }
+  return issues
+}

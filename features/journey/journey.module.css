@@ -80,6 +80,11 @@
   background: var(--forest);
   color: var(--white);
 }
+/* FLOW-102: a choice of two previews keeps its own width. */
+.pick {
+  flex: 0 1 auto;
+  background: var(--mist);
+}
 .stagePreview {
   display: flex;
   justify-content: center;
