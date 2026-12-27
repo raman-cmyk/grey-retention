@@ -15,7 +15,7 @@ import { cleanPhotos, photoFocus } from './photo-check'
 import { readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
 import { buildPopup, publishBlockers } from './build'
-import type { PopupContent } from './content'
+import { offerLabel, type PopupContent } from './content'
 import {
   approvedCodes,
   listBrandPopups,
@@ -24,6 +24,7 @@ import {
   readBrandPopup,
   readGallery,
   readPopupAlerts,
+  readPopupStats,
   readPopupTests,
   readVersion,
   type BrandPopup,
@@ -31,7 +32,9 @@ import {
   type PopupTests
 } from './data'
 import { liftWords, testingWords } from './experiment'
-import type { GalleryItem, PopupRow } from './gallery'
+import type { GalleryItem, PopupRow, SeesStep } from './gallery'
+import { klaviyoGate } from './klaviyo-gate'
+import { whereWords } from './details-words'
 import { brandFonts } from '@/features/onboarding/brand-fonts'
 
 /**
@@ -88,7 +91,7 @@ export async function popupsPage(context: ClientRequestContext) {
   )
   // Library cards are filled with this brand's look: no Klaviyo lists or
   // privacy lookup are needed for a picture.
-  const [gallery, popups, brand, fromKlaviyo, tests, alerts] =
+  const [gallery, popups, brand, fromKlaviyo, tests, alerts, klaviyo] =
     await Promise.all([
       readGallery(client),
       popupsRead,
@@ -97,7 +100,9 @@ export async function popupsPage(context: ClientRequestContext) {
       // POP-AUTO-103: what GROS is testing and has won, per popup.
       readPopupTests(client, context.tenantId),
       // POP-AUTO-104: what needs the owner, per popup.
-      readPopupAlerts(client, context.tenantId)
+      readPopupAlerts(client, context.tenantId),
+      // POP-UX-201: nothing is built before Klaviyo is connected.
+      klaviyoGate(client, context.tenantId)
     ])
   const alertOf = new Map<string, string>()
   for (const a of alerts)
@@ -127,6 +132,15 @@ export async function popupsPage(context: ClientRequestContext) {
         name: popup.name,
         state: stateWords(popup),
         style: `${titles.get(popup.templateId) ?? 'Style'} v${popup.templateVersion}`,
+        detail: `${offerLabel(popup.content.offer) ?? 'No discount'} · ${lowerFirst(whereWords(popup.content))}`,
+        sees: seesOf(popup.content, version?.compiled ?? null),
+        ready:
+          !!version &&
+          publishBlockers(
+            version.compiled,
+            popup.content,
+            new Set((brand?.codes ?? []).map((c) => c.id))
+          ).length === 0,
         counts: countWords(fromKlaviyo.get(popup.id) ?? stats),
         ...optimizingWords(popup.status, tests.get(popup.id)),
         ...(alertOf.has(popup.id) ? { alert: alertOf.get(popup.id) } : {}),
@@ -166,8 +180,35 @@ export async function popupsPage(context: ClientRequestContext) {
     rows,
     gallery: items,
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
-    missing: []
+    /** Klaviyo: open the builder, connect it first, or it stopped working. */
+    klaviyo:
+      klaviyo === 'open'
+        ? ('open' as const)
+        : rows.some((r) => !r.state.startsWith('Archived'))
+          ? ('broken' as const)
+          : ('connect' as const),
+    /** Sign-ups kept in GROS that Klaviyo does not have yet. */
+    waiting: popups.reduce(
+      (n, p) => n + (p.stats?.held ?? 0) + (p.stats?.failed ?? 0),
+      0
+    )
   }
+}
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+
+/** What a shopper goes through with this popup, in order. */
+function seesOf(
+  content: PopupContent,
+  compiled: Parameters<typeof buildPopup>[0] | null
+): SeesStep[] {
+  return [
+    ...(content.display.teaser ? (['open'] as const) : []),
+    ...(compiled?.interaction?.kind === 'reveal' ? (['game'] as const) : []),
+    ...(content.questions.length ? (['ask'] as const) : []),
+    'email',
+    ...(content.offer.mode === 'code' ? (['reward'] as const) : [])
+  ]
 }
 
 /** "Testing now: Headline, 40% done" and "+12% since launch" (live popups). */
@@ -207,7 +248,7 @@ async function libraryBrand(
 async function klaviyoNumbers(
   client: Parameters<typeof listBrandPopups>[0],
   tenantId: string,
-  popups: Awaited<ReturnType<typeof listBrandPopups>>
+  popups: { popup: BrandPopup; stats: PopupStats | null }[]
 ): Promise<Map<string, PopupStats>> {
   const out = new Map<string, PopupStats>()
   const withForm = popups.filter((p) => p.popup.klaviyo.formId)
@@ -268,6 +309,18 @@ export function attention(
   return out
 }
 
+/** One popup's numbers: Klaviyo's report for a popup that lives there. */
+async function popupStats(
+  client: Parameters<typeof listBrandPopups>[0],
+  tenantId: string,
+  popup: BrandPopup
+): Promise<PopupStats | null> {
+  const stats = await readPopupStats(client, tenantId, popup.id)
+  if (!popup.klaviyo.formId) return stats
+  const reported = await klaviyoNumbers(client, tenantId, [{ popup, stats }])
+  return reported.get(popup.id) ?? stats
+}
+
 export async function popupEditorPage(
   context: ClientRequestContext,
   id: string
@@ -277,13 +330,18 @@ export async function popupEditorPage(
   if (!found || !found.version) return null
   // The brand inputs carry the photo library with each photo's one-time
   // check (POP-FIX-105), read once.
-  const [inputs, codes, fonts, origin, answers] = await Promise.all([
-    readBrandInputs(client, context.tenantId, context),
-    approvedCodes(client, context.tenantId),
-    brandFonts(client, context.tenantId).catch(() => []),
-    appOrigin(),
-    readPopupAnswers(client, context.tenantId, id)
-  ])
+  const [inputs, codes, fonts, origin, answers, stats, tests, alerts] =
+    await Promise.all([
+      readBrandInputs(client, context.tenantId, context),
+      approvedCodes(client, context.tenantId),
+      brandFonts(client, context.tenantId).catch(() => []),
+      appOrigin(),
+      readPopupAnswers(client, context.tenantId, id),
+      popupStats(client, context.tenantId, found.popup),
+      readPopupTests(client, context.tenantId),
+      readPopupAlerts(client, context.tenantId, id)
+    ])
+  const own = tests.get(id)
   // Untouched blanks the brand can now fill (the privacy link; a clean photo
   // for a popup made while its photos were still being checked). They join
   // the next save; the editor still opens as "Saved".
@@ -346,10 +404,15 @@ export async function popupEditorPage(
       }))
     })),
     stateWords: stateWords(found.popup),
-    // The editor no longer displays counters. Reports belong to the gallery.
-    counts: countWords(null),
-    stats: null as PopupStats | null,
+    counts: countWords(stats),
+    stats,
     answers,
+    alerts: alerts.map((a) => ({ kind: a.kind, message: a.message })),
+    /** "Testing now: Headline, 40% done" and "+12% since launch". */
+    testing: optimizingWords(found.popup.status, own).testing ?? null,
+    lift: optimizingWords(found.popup.status, own).lift ?? null,
+    /** How many tests are done. */
+    tested: own?.history.length ?? 0,
     attention: attention(popup.content, blockers, inputs.photosChecking ?? 0),
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
     embedSrc: `${origin}/api/popups/v1/embed`
@@ -359,3 +422,22 @@ export async function popupEditorPage(
 export type PopupEditorView = NonNullable<
   Awaited<ReturnType<typeof popupEditorPage>>
 >
+
+/** POP-UX-201: one popup's tests, for "What GROS tested". */
+export async function popupTestsPage(
+  context: ClientRequestContext,
+  id: string
+) {
+  const client = await db()
+  const [found, tests] = await Promise.all([
+    readBrandPopup(client, context.tenantId, id),
+    readPopupTests(client, context.tenantId)
+  ])
+  if (!found) return null
+  const own = tests.get(id) ?? null
+  return {
+    popup: { id: found.popup.id, name: found.popup.name },
+    tests: own,
+    lift: own ? liftWords(own.lifts) : null
+  }
+}

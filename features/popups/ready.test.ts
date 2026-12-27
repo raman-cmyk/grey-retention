@@ -322,8 +322,9 @@ describe('preflight and welcome email lines (POP-AUTO-102)', () => {
     ).toMatchObject({ state: 'note', action: 'turn_on_welcome' })
     const other = welcomeItem({ state: 'other', name: 'Welcome', live: true })
     expect(other.value).toBe(
-      'Your list’s own email (“Welcome”) may not send this code, so the popup shows the code on screen.'
+      'Your own “Welcome” stays on. The popup shows the code on screen, so nobody misses it.'
     )
+    expect(other.state).toBe('ok')
     expect(other.action).toBeUndefined()
     expect(
       welcomeItem({ state: 'other', name: 'Welcome', live: false }).action

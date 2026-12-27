@@ -70,6 +70,17 @@
 }
 
 @layer components {
+  /* A white page with mist cards (Popups): its bar's buttons turn mist. */
+  .gros .gros-surface-white .gros-topbar nav a {
+    border-radius: var(--radius-pill) !important;
+  }
+  .gros .gros-surface-white .gros-topbar nav a[aria-current='page'] {
+    background: var(--lime) !important;
+  }
+  .gros .gros-surface-white .gros-topbar > :last-child > * {
+    background: var(--mist) !important;
+  }
+
   .gros .gros-chat {
     --stone: #43594a;
     --line: #bac6bb;

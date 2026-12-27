@@ -2,16 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/gros/button'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import {
-  ArrowLeft,
-  PanelBottom,
-  Mail,
-  Check,
-  HelpCircle,
-  ChevronDown
-} from 'lucide-react'
+import { ArrowLeft, ChevronDown, Ellipsis, Pause, Play } from 'lucide-react'
 import { PopupChat, type PopupChatHandle, type ChatTool } from './editor-chat'
 import { ChatPhotoPicker } from './chat-photo-picker'
 import { PopupOptimization } from './editor-optimization'
@@ -25,6 +17,10 @@ import {
 } from './editor-settings'
 import { TeaserPreview } from './teaser-preview'
 import styles from './editor.module.css'
+import { againWords, whenWords, whereWords } from './details-words'
+import { PopupResults } from './results'
+import { StudioDialog } from './studio-dialog'
+import studio from './studio.module.css'
 import {
   brandStyleReset,
   duplicateBrandPopup,
@@ -33,7 +29,12 @@ import {
   type ActionAnswer
 } from './actions'
 import { buildPopup, publishBlockers } from './build'
-import { showsSuccessCode, sourceWords, type PopupContent } from './content'
+import {
+  offerLabel,
+  showsSuccessCode,
+  sourceWords,
+  type PopupContent
+} from './content'
 import { Answer } from './controls'
 import { stateWord } from './gallery'
 import type { PopupEditorView } from './page-model'
@@ -58,15 +59,21 @@ const lines = (s: string) =>
     .map((l) => l.trim())
     .filter(Boolean)
 
-/** What stops going live, in a few words, by the blocker's field. */
-const blockWords: Record<string, string> = {
-  offer: 'choose an offer',
-  origins: 'add your website address',
-  list: 'choose a Klaviyo list',
-  privacyUrl: 'add your privacy policy link',
-  consentText: 'add the consent wording',
-  smsConsentText: 'add the SMS consent wording'
+/** What stops going live: its row, by the blocker's field. */
+const blockRows: Record<string, { label: string; words: string }> = {
+  offer: { label: 'Offer', words: 'Choose an offer' },
+  origins: { label: 'Website', words: 'Add your website address' },
+  list: { label: 'Emails to', words: 'Choose a Klaviyo list' },
+  privacyUrl: { label: 'Privacy', words: 'Add your privacy policy link' },
+  consentText: { label: 'Consent', words: 'Add the consent wording' },
+  smsConsentText: { label: 'Consent', words: 'Add the SMS consent wording' }
 }
+/** GROS fills these by itself on the way to going live, when it can. */
+const filledByGros = ['origins', 'list', 'privacyUrl']
+
+/** How long each step shows while the preview plays. */
+export const playMs = 2500
+
 export function PopupEditor({ view }: { view: PopupEditorView }) {
   return (
     <PopupDraftEditor
@@ -86,9 +93,10 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   const [unsavedPrefill, setUnsavedPrefill] = useState(
     view.prefilledPrivacy ?? false
   )
-  // Preview-only switches: never saved, start from the popup's real settings.
-  const [previewTeaser, setPreviewTeaser] = useState<boolean | null>(null)
-  const [previewCode, setPreviewCode] = useState<boolean | null>(null)
+  // The right column: the details (or results) fold away to leave room to chat.
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [resultsOpen, setResultsOpen] = useState(true)
+  const [playing, setPlaying] = useState(false)
   const router = useRouter()
   const [answer, setAnswer] = useState<ActionAnswer>({})
   const [reset, setReset] = useState<{
@@ -115,17 +123,13 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     : content.questions.length
       ? 'ask'
       : 'signup'
-  const teaserShown = previewTeaser ?? content.display.teaser
+  const teaserShown = content.display.teaser
   const step =
     (selectedStep === 'teaser' && !teaserShown) ||
     (selectedStep === 'ask' && !content.questions.length)
       ? firstStep
       : selectedStep
   const [panel, setPanel] = useState<'chat' | 'display' | 'optimize'>('chat')
-  // Display and Optimize live under Advanced (POP-AUTO-101): not the main path.
-  const [lastAdvanced, setLastAdvanced] = useState<'display' | 'optimize'>(
-    'display'
-  )
   const chat = useRef<PopupChatHandle>(null)
   const [fixField, setFixField] = useState<string | null>(null)
   useEffect(() => {
@@ -172,13 +176,6 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   const showingAlternative =
     panel === 'optimize' && alternative?.base === JSON.stringify(draftContent)
   const shownContent = showingAlternative ? alternative!.content : draftContent
-  const previewContent = useMemo(
-    () =>
-      previewCode === null
-        ? shownContent
-        : { ...shownContent, success: { showCode: previewCode } },
-    [shownContent, previewCode]
-  )
   const readOnly = !view.canEdit || popup.status === 'archived'
   const word = stateWord(view.stateWords)
   const live = popup.status === 'published'
@@ -228,8 +225,6 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
         setExclude(popup.content.display.exclude.join('\n'))
         setDirty(false)
         setUnsavedPrefill(view.prefilledPrivacy ?? false)
-        setPreviewTeaser(null)
-        setPreviewCode(null)
         setRecovered(false)
         setReloadReady(false)
       }
@@ -273,19 +268,15 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
 
   const built = useMemo(
     () =>
-      buildPopup(template.compiled, previewContent, {
+      buildPopup(template.compiled, shownContent, {
         brandName: view.brandName,
         mode: 'preview'
       }),
-    [template.compiled, previewContent, view.brandName]
+    [template.compiled, shownContent, view.brandName]
   )
   const doc = built.document
 
   const change = (next: PopupContent) => {
-    // A real setting change wins over a preview-only switch.
-    if (next.display.teaser !== content.display.teaser) setPreviewTeaser(null)
-    if (showsSuccessCode(next) !== showsSuccessCode(content))
-      setPreviewCode(null)
     setContent(next)
     setDirty(true)
   }
@@ -321,12 +312,13 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     [view.codes]
   )
   const blockers = publishBlockers(template.compiled, withLists(), approved)
-  const block = blockers[0]
-  const blockLine = block
-    ? `To go live, ${blockWords[block.field] ?? block.message}${
-        blockers.length > 1 ? ` (and ${blockers.length - 1} more)` : ''
-      }.`
-    : ''
+  const stops = blockers.filter((b) => !filledByGros.includes(b.field))
+  const fix = (field: string) => {
+    setPanel('chat')
+    setDetailsOpen(false)
+    chat.current?.openTool(field === 'offer' ? 'offer' : 'setup')
+    setFixField(field)
+  }
 
   const keepCurrentDraft = () =>
     keepPopupDraft(
@@ -368,10 +360,6 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
       }
     }
   }
-  const save = () =>
-    start(async () => {
-      setAnswer(await saveNow())
-    })
   // Only the owner's own edits guard leaving, not `unsavedPrefill`: a
   // prefilled blank (the website's privacy link) is worked out again from
   // the brand's data every time the editor opens, so leaving loses nothing,
@@ -383,6 +371,10 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     reloading.current = true
     leave.clear()
     router.push(href as Parameters<typeof router.push>[0])
+  }
+  const saveForLater = () => {
+    if (!dirty && !unsavedPrefill) return go('/popups')
+    saveAndLeave('/popups')
   }
   const saveAndLeave = (href: string) =>
     start(async () => {
@@ -435,33 +427,78 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     })
 
   const steps = [
-    ...(teaserShown
-      ? [{ id: 'teaser' as const, label: 'Teaser', Icon: PanelBottom }]
-      : []),
-    ...(reveal
-      ? [{ id: 'game' as const, label: 'Design', Icon: PanelBottom }]
-      : []),
+    ...(teaserShown ? [{ id: 'teaser' as const, label: 'Button' }] : []),
+    ...(reveal ? [{ id: 'game' as const, label: 'Game' }] : []),
     ...(content.questions.length
-      ? [{ id: 'ask' as const, label: 'Questions', Icon: HelpCircle }]
+      ? [{ id: 'ask' as const, label: 'Questions' }]
       : []),
-    { id: 'signup' as const, label: 'Sign-up', Icon: Mail },
-    { id: 'success' as const, label: 'Success', Icon: Check }
+    { id: 'signup' as const, label: 'Email' },
+    {
+      id: 'success' as const,
+      label: content.offer.mode === 'code' ? 'Your code' : 'Thanks'
+    }
+  ]
+  const at = steps.findIndex((x) => x.id === step)
+  const nextStep = steps[at + 1]?.id
+  // "Play it" walks the steps once, the way a shopper meets them.
+  useEffect(() => {
+    if (!playing) return
+    const timer = window.setTimeout(() => {
+      if (nextStep) setStep(nextStep)
+      else setPlaying(false)
+    }, playMs)
+    return () => window.clearTimeout(timer)
+  }, [playing, nextStep])
+
+  const offerWords =
+    content.offer.mode === 'code'
+      ? `${offerLabel(content.offer)} · ${content.offer.code}`
+      : 'No discount'
+  const listWords = content.list?.name || 'GROS picks your main list'
+  const unpublished =
+    live &&
+    popup.publishedRevision != null &&
+    revision > popup.publishedRevision
+  const makeRoom = () => {
+    setDetailsOpen(false)
+    setResultsOpen(false)
+  }
+  const openPanel = (to: 'display' | 'optimize') => {
+    makeRoom()
+    setPanel(to)
+  }
+  const rows: {
+    label: string
+    value: string
+    more?: string
+    opens: 'offer' | 'setup' | 'display'
+  }[] = [
+    { label: 'Offer', value: offerWords, opens: 'offer' },
+    {
+      label: 'Emails to',
+      value: listWords,
+      more: content.list ? 'your Klaviyo' : undefined,
+      opens: 'setup'
+    },
+    { label: 'Shows on', value: whereWords(draftContent), opens: 'display' },
+    {
+      label: 'When',
+      value: whenWords(draftContent),
+      more: againWords(draftContent),
+      opens: 'display'
+    }
   ]
 
   return (
-    <div className={styles.studio}>
-      <div className={styles.top}>
-        <div className={styles.identity}>
-          <Link
-            href="/popups"
-            aria-label="Back to popups"
-            className={styles.back}
-          >
-            <ArrowLeft size={19} />
-          </Link>
-          <div className={styles.titleBlock}>
+    <>
+      <StudioDialog
+        size="studio"
+        step={live ? undefined : 2}
+        title={
+          <>
+            <h1 className="sr-only">{name}</h1>
             <input
-              className={styles.name}
+              className={studio.nameInput}
               aria-label="Popup name"
               maxLength={80}
               value={name}
@@ -473,467 +510,550 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
               title={view.stateWords}
               role="status"
             >
-              {word}
+              {word === 'Draft' ? null : (
+                <span className={studio.status} data-live={live}>
+                  {word}
+                </span>
+              )}
               {dirty
-                ? ' · Unsaved changes'
-                : popup.publishedRevision != null &&
-                    revision > popup.publishedRevision
-                  ? ' · Unpublished changes'
-                  : ''}
+                ? 'Unsaved changes'
+                : unpublished
+                  ? 'Saved, not on your store yet'
+                  : word === 'Draft'
+                    ? 'Saved'
+                    : ''}
             </span>
-          </div>
-        </div>
-        <div className={styles.actions}>
-          {!readOnly ? (
-            <>
-              <Button
-                kind="quiet"
-                size="row"
-                label={pending ? 'Working…' : dirty ? 'Save changes' : 'Saved'}
-                disabled={pending || !dirty}
-                onClick={save}
-              />
-              {live ? (
-                <Button
-                  kind="outline"
-                  size="row"
-                  label="Pause"
-                  disabled={pending}
-                  onClick={() => status('pause')}
-                />
-              ) : null}
-              <Button
-                size="row"
-                label={live ? 'Done' : 'Ready to go live'}
-                disabled={pending}
-                onClick={done}
-              />
-              <MoreMenu
-                disabled={pending}
-                items={[
-                  {
-                    label: 'Duplicate',
-                    run: () =>
-                      start(async () => {
-                        if (dirty || unsavedPrefill) {
-                          const saved = await saveNow()
-                          if (!saved.revision) {
-                            setAnswer(saved)
-                            return
-                          }
-                        }
-                        setAnswer((await duplicateBrandPopup(popup.id)) ?? {})
-                      })
-                  },
-                  { label: 'Reset to brand style', run: askReset },
-                  { label: 'Archive', run: () => status('archive') }
-                ]}
-              />
-            </>
-          ) : view.canEdit ? (
-            <Button
-              label="Restore"
-              onClick={() => status('restore')}
+          </>
+        }
+        tools={
+          !readOnly ? (
+            <MoreMenu
               disabled={pending}
+              items={[
+                {
+                  label: 'Where and when it shows',
+                  run: () => openPanel('display')
+                },
+                {
+                  label: 'Try another version',
+                  run: () => openPanel('optimize')
+                },
+                {
+                  label: 'Duplicate',
+                  run: () =>
+                    start(async () => {
+                      if (dirty || unsavedPrefill) {
+                        const saved = await saveNow()
+                        if (!saved.revision) {
+                          setAnswer(saved)
+                          return
+                        }
+                      }
+                      setAnswer((await duplicateBrandPopup(popup.id)) ?? {})
+                    })
+                },
+                { label: 'Reset to brand style', run: askReset },
+                { label: 'Archive', run: () => status('archive') }
+              ]}
             />
-          ) : (
-            <span className={styles.state}>View only</span>
-          )}
-        </div>
-      </div>
-      <Answer error={answer.error} message={answer.message} />
-      {newerSavedVersion && dirty ? (
-        <p className={styles.hint} role="status">
-          This popup has a newer saved version. Your unsaved edits are still
-          here; they will not overwrite it.
-        </p>
-      ) : null}
-      {recovered ? (
-        <p className={styles.hint} role="status">
-          Restored your unsaved changes from this tab. Save to keep them.
-        </p>
-      ) : null}
-      {reloadReady ? (
-        <div>
-          <Button
-            kind="outline"
-            size="row"
-            label="Reload editor"
-            onClick={() => {
-              if (keepCurrentDraft()) {
-                reloading.current = true
-                window.location.reload()
-              } else {
-                setReloadReady(false)
-                setAnswer({
-                  error:
-                    'This browser could not back up your latest edits. Keep this tab open and try saving again.'
-                })
-              }
-            }}
-          />
-        </div>
-      ) : null}
-      {reset ? (
-        <div
-          className={styles.notice}
-          role="region"
-          aria-label="Reset to brand style"
-        >
-          <p>
-            {reset.changes.length
-              ? `Replace ${reset.changes.join(', ')} with your current brand style?`
-              : 'Your popup already matches your brand style.'}
+          ) : null
+        }
+        foot={
+          <>
+            {live ? (
+              <div>
+                <strong>{offerWords}</strong>
+                <span>
+                  {content.list
+                    ? `Emails go to ${content.list.name} in your Klaviyo`
+                    : ''}
+                </span>
+              </div>
+            ) : (
+              <div>
+                <strong>
+                  {stops.length ? 'Almost there' : 'Happy with it?'}
+                </strong>
+                <span>
+                  GROS keeps testing small changes after it goes live. Never
+                  your discount.
+                </span>
+              </div>
+            )}
+            <div className={studio.footActions}>
+              {readOnly ? (
+                view.canEdit ? (
+                  <button
+                    type="button"
+                    className={studio.dark}
+                    disabled={pending}
+                    onClick={() => status('restore')}
+                  >
+                    Restore
+                  </button>
+                ) : (
+                  <strong>View only</strong>
+                )
+              ) : live ? (
+                <>
+                  <button
+                    type="button"
+                    className={studio.grey}
+                    disabled={pending}
+                    onClick={() => status('pause')}
+                  >
+                    Turn off
+                  </button>
+                  <button
+                    type="button"
+                    className={studio.dark}
+                    disabled={pending || (!dirty && !unpublished)}
+                    onClick={done}
+                  >
+                    {pending ? 'Working…' : 'Save changes'}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={studio.grey}
+                    disabled={pending}
+                    onClick={saveForLater}
+                  >
+                    {pending ? 'Working…' : 'Save for later'}
+                  </button>
+                  <button
+                    type="button"
+                    className={studio.dark}
+                    disabled={pending || stops.length > 0}
+                    onClick={done}
+                  >
+                    {stops.length
+                      ? `Fix ${stops.length} to go live`
+                      : 'Go live'}
+                  </button>
+                </>
+              )}
+            </div>
+          </>
+        }
+      >
+        <Answer error={answer.error} message={answer.message} />
+        {newerSavedVersion && dirty ? (
+          <p className={styles.hint} role="status">
+            This popup has a newer saved version. Your unsaved edits are still
+            here; they will not overwrite it.
           </p>
-          <div className={styles.actions}>
+        ) : null}
+        {recovered ? (
+          <p className={styles.hint} role="status">
+            Restored your unsaved changes from this tab. Save to keep them.
+          </p>
+        ) : null}
+        {reloadReady ? (
+          <div>
+            <Button
+              kind="outline"
+              size="row"
+              label="Reload editor"
+              onClick={() => {
+                if (keepCurrentDraft()) {
+                  reloading.current = true
+                  window.location.reload()
+                } else {
+                  setReloadReady(false)
+                  setAnswer({
+                    error:
+                      'This browser could not back up your latest edits. Keep this tab open and try saving again.'
+                  })
+                }
+              }}
+            />
+          </div>
+        ) : null}
+        {reset ? (
+          <div
+            className={studio.card}
+            data-tone="warn"
+            role="region"
+            aria-label="Reset to brand style"
+          >
+            <div>
+              <strong>Reset to your brand style</strong>
+              <p>
+                {reset.changes.length
+                  ? `Replace ${reset.changes.join(', ')} with your current brand style?`
+                  : 'Your popup already matches your brand style.'}
+              </p>
+            </div>
             {reset.changes.length ? (
-              <Button
-                size="row"
-                label="Apply brand style"
+              <button
+                type="button"
+                className={studio.pillDark}
                 onClick={() => {
                   change(applyBrandStyle(content, reset.content))
                   setReset(null)
                 }}
-              />
-            ) : null}
-            <Button
-              kind="quiet"
-              size="row"
-              label="Keep my edits"
-              onClick={() => setReset(null)}
-            />
-          </div>
-        </div>
-      ) : null}
-      <div className={styles.workspace}>
-        <aside className={styles.panel} aria-label="Popup editing">
-          <div
-            className={styles.panelTabs}
-            role="tablist"
-            aria-label="Editor tools"
-          >
-            {(['chat', 'advanced'] as const).map((id) => {
-              const selected =
-                id === 'chat' ? panel === 'chat' : panel !== 'chat'
-              const open = (to: 'chat' | 'advanced') =>
-                setPanel(to === 'chat' ? 'chat' : lastAdvanced)
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  aria-controls="popup-editor-panel"
-                  id={`popup-tool-${id}`}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => open(id)}
-                  onKeyDown={(e) => {
-                    if (
-                      !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(
-                        e.key
-                      )
-                    )
-                      return
-                    e.preventDefault()
-                    const next =
-                      e.key === 'Home'
-                        ? 'chat'
-                        : e.key === 'End'
-                          ? 'advanced'
-                          : id === 'chat'
-                            ? 'advanced'
-                            : 'chat'
-                    open(next)
-                    document.getElementById(`popup-tool-${next}`)?.focus()
-                  }}
-                >
-                  {id === 'chat' ? 'Make changes' : 'Advanced'}
-                </button>
-              )
-            })}
-          </div>
-          <div
-            className={styles.panelBody}
-            id="popup-editor-panel"
-            role="tabpanel"
-            aria-labelledby={`popup-tool-${panel === 'chat' ? 'chat' : 'advanced'}`}
-          >
-            {panel !== 'chat' ? (
-              <div
-                role="group"
-                aria-label="Advanced settings"
-                className={styles.advancedSwitch}
               >
-                {(['display', 'optimize'] as const).map((id) => (
+                Apply brand style
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={studio.pill}
+              onClick={() => setReset(null)}
+            >
+              Keep my edits
+            </button>
+          </div>
+        ) : null}
+        <div className={styles.workspace}>
+          <section className={styles.visual} aria-label="Popup preview">
+            <div className={styles.visualTop}>
+              <div
+                className={styles.steps}
+                role="tablist"
+                aria-label="Visitor steps"
+              >
+                {steps.map(({ id, label }) => (
                   <button
                     key={id}
                     type="button"
-                    aria-pressed={panel === id}
+                    role="tab"
+                    aria-selected={step === id}
+                    aria-controls="popup-step-preview"
+                    id={`popup-step-${id}`}
+                    tabIndex={step === id ? 0 : -1}
                     onClick={() => {
-                      setPanel(id)
-                      setLastAdvanced(id)
+                      setPlaying(false)
+                      setStep(id)
+                    }}
+                    onKeyDown={(e) => {
+                      if (
+                        !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(
+                          e.key
+                        )
+                      )
+                        return
+                      e.preventDefault()
+                      const from = steps.findIndex((x) => x.id === id)
+                      const n =
+                        e.key === 'Home'
+                          ? 0
+                          : e.key === 'End'
+                            ? steps.length - 1
+                            : (from +
+                                (e.key === 'ArrowRight' ? 1 : -1) +
+                                steps.length) %
+                              steps.length
+                      setPlaying(false)
+                      setStep(steps[n]!.id)
+                      document
+                        .getElementById(`popup-step-${steps[n]!.id}`)
+                        ?.focus()
                     }}
                   >
-                    {id === 'display' ? 'Display' : 'Optimize'}
+                    {label}
                   </button>
                 ))}
               </div>
-            ) : null}
-            <div className={styles.chatPanel} hidden={panel !== 'chat'}>
-              <PopupChat
-                ref={chat}
-                id={popup.id}
-                revision={revision}
-                content={withLists()}
-                step={step}
-                disabled={readOnly || pending}
-                onChange={(next) => {
-                  change(next)
-                  setOrigins(next.origins.join('\n'))
-                  setInclude(next.display.include.join('\n'))
-                  setExclude(next.display.exclude.join('\n'))
-                }}
-                renderTool={(tool: ChatTool) =>
-                  tool === 'photo' ? (
-                    <ChatPhotoPicker
-                      content={content}
-                      view={view}
-                      disabled={readOnly || pending}
-                      onChange={change}
-                    />
-                  ) : tool === 'offer' ? (
-                    <div className={styles.inlineSettings}>
-                      <OfferChooser
-                        codes={view.codes}
-                        maxDiscountPercent={view.maxDiscountPercent}
-                        value={content.offer}
-                        onChange={(offer) => change({ ...content, offer })}
-                        disabled={readOnly || pending}
-                        settingsHref="/settings"
-                      />
-                    </div>
-                  ) : tool === 'teaser' ? (
-                    <TeaserSettings {...section} />
-                  ) : tool === 'style' ? (
-                    <div className={styles.inlineSettings}>
-                      <AdvancedSection
-                        {...section}
-                        part="style"
-                        view={view}
-                        open={styleOpen}
-                        setOpen={setStyleOpen}
-                        origins={origins}
-                        setOrigins={touched(setOrigins)}
-                        include={include}
-                        setInclude={touched(setInclude)}
-                        exclude={exclude}
-                        setExclude={touched(setExclude)}
-                        revision={revision}
-                        dirty={dirty}
-                        pending={pending}
-                        say={(a) => start(async () => setAnswer(await a))}
-                      />
-                    </div>
-                  ) : (
-                    <>
-                      <StepSettings
-                        {...section}
-                        step={
-                          tool === 'setup'
-                            ? 'signup'
-                            : tool === 'success'
-                              ? 'success'
-                              : step
-                        }
-                        view={view}
-                        name={name}
-                        setName={touched(setName)}
-                      />
-                      {tool === 'setup' ? (
-                        <div className={styles.inlineSettings}>
-                          <TextArea
-                            label="Websites allowed to show it (one per line)"
-                            data-popup-field="origins"
-                            rows={2}
-                            value={origins}
-                            disabled={readOnly || pending}
-                            onChange={(e) =>
-                              touched(setOrigins)(e.target.value)
-                            }
-                          />
-                        </div>
-                      ) : null}
-                    </>
-                  )
-                }
-              />
-            </div>
-            <div hidden={panel !== 'display'}>
-              {panel === 'display' ? (
-                <DisplaySettings
-                  {...section}
-                  view={view}
-                  advancedOpen={advancedOpen}
-                  setAdvancedOpen={setAdvancedOpen}
-                  origins={origins}
-                  setOrigins={touched(setOrigins)}
-                  include={include}
-                  setInclude={touched(setInclude)}
-                  exclude={exclude}
-                  setExclude={touched(setExclude)}
-                  revision={revision}
-                  currentContent={withLists()}
-                  dirty={dirty}
-                  pending={pending}
-                  say={(a) => start(async () => setAnswer(await a))}
-                />
-              ) : null}
-            </div>
-            <div hidden={panel !== 'optimize'}>
-              <PopupOptimization
-                id={popup.id}
-                revision={revision}
-                content={withLists()}
-                step={step}
-                disabled={readOnly || pending}
-                photos={view.photos.map((p) => p.url)}
-                onPreview={setAlternative}
-                onChange={change}
-              />
-            </div>
-          </div>
-        </aside>
-        <section className={styles.visual} aria-label="Popup preview">
-          <div
-            className={styles.steps}
-            role="tablist"
-            aria-label="Visitor steps"
-          >
-            {steps.map(({ id, label, Icon }) => (
               <button
-                key={id}
                 type="button"
-                role="tab"
-                aria-selected={step === id}
-                aria-controls="popup-step-preview"
-                id={`popup-step-${id}`}
-                tabIndex={step === id ? 0 : -1}
-                onClick={() => setStep(id)}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === 'ArrowRight' ||
-                    e.key === 'ArrowLeft' ||
-                    e.key === 'Home' ||
-                    e.key === 'End'
-                  ) {
-                    e.preventDefault()
-                    const n =
-                      e.key === 'Home'
-                        ? 0
-                        : e.key === 'End'
-                          ? steps.length - 1
-                          : (steps.findIndex((x) => x.id === id) +
-                              (e.key === 'ArrowRight' ? 1 : -1) +
-                              steps.length) %
-                            steps.length
-                    setStep(steps[n]!.id)
-                    document
-                      .getElementById(`popup-step-${steps[n]!.id}`)
-                      ?.focus()
-                  }
+                className={styles.play}
+                onClick={() => {
+                  if (playing) return setPlaying(false)
+                  setStep(steps[0]!.id)
+                  setPlaying(true)
                 }}
               >
-                <Icon size={15} />
-                {label}
+                {playing ? (
+                  <Pause size={16} aria-hidden="true" />
+                ) : (
+                  <Play size={16} aria-hidden="true" />
+                )}
+                {playing ? 'Stop' : 'Play it'}
               </button>
-            ))}
-          </div>
-          <div
-            className={styles.previewControls}
-            role="group"
-            aria-label="Preview only, not saved"
-          >
-            <span aria-hidden="true">Preview only</span>
-            <label>
-              <input
-                type="checkbox"
-                checked={teaserShown}
-                disabled={!!showingAlternative}
-                onChange={(e) => setPreviewTeaser(e.target.checked)}
-              />
-              Show teaser
-            </label>
-            {step === 'success' && previewContent.offer.mode === 'code' ? (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={showsSuccessCode(previewContent)}
-                  disabled={!!showingAlternative}
-                  onChange={(e) => setPreviewCode(e.target.checked)}
+            </div>
+            <div
+              className={styles.canvas}
+              id="popup-step-preview"
+              role="tabpanel"
+              aria-labelledby={`popup-step-${step}`}
+            >
+              {step === 'teaser' ? (
+                <TeaserPreview
+                  content={content}
+                  onOpen={() => setStep(firstStep)}
                 />
-                Show discount code
-              </label>
-            ) : null}
-          </div>
-          <div
-            className={styles.canvas}
-            id="popup-step-preview"
-            role="tabpanel"
-            aria-labelledby={`popup-step-${step}`}
-          >
-            {step === 'teaser' ? (
-              <TeaserPreview
-                content={{
-                  ...content,
-                  display: { ...content.display, teaser: teaserShown }
-                }}
-                onOpen={() =>
-                  setStep(
-                    reveal
-                      ? 'game'
-                      : content.questions.length
-                        ? 'ask'
-                        : 'signup'
-                  )
+              ) : (
+                <PreviewFrame
+                  fit
+                  fill
+                  store={view.brandName}
+                  document={doc}
+                  code={
+                    showsSuccessCode(shownContent) &&
+                    shownContent.offer.mode === 'code'
+                      ? shownContent.offer.code
+                      : null
+                  }
+                  title={`${name} preview`}
+                  previewStep={step}
+                  onStepChange={(next) => {
+                    if (['game', 'ask', 'signup', 'success'].includes(next))
+                      setStep(next as typeof step)
+                  }}
+                />
+              )}
+            </div>
+            <div className={styles.visualFoot}>
+              <span>
+                {step !== 'teaser' && built.note
+                  ? built.note
+                  : 'Your store, the way shoppers see it'}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={content.display.teaser}
+                className={styles.switch}
+                disabled={readOnly || pending || !!showingAlternative}
+                onClick={() =>
+                  change({
+                    ...content,
+                    display: {
+                      ...content.display,
+                      teaser: !content.display.teaser
+                    }
+                  })
                 }
+              >
+                Show teaser button
+                <i aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+          <aside className={styles.panel} aria-label="Popup editing">
+            {live ? (
+              <PopupResults
+                view={view}
+                open={resultsOpen && panel === 'chat'}
+                setOpen={(open) => {
+                  setResultsOpen(open)
+                  if (open) setPanel('chat')
+                }}
               />
             ) : (
-              <PreviewFrame
-                fit
-                fill
-                document={doc}
-                code={
-                  showsSuccessCode(previewContent) &&
-                  previewContent.offer.mode === 'code'
-                    ? previewContent.offer.code
-                    : null
-                }
-                title={`${name} preview`}
-                previewStep={step}
-                onStepChange={(next) => {
-                  if (['game', 'ask', 'signup', 'success'].includes(next))
-                    setStep(next as typeof step)
-                }}
-              />
+              <div className={styles.details}>
+                {blockers
+                  .filter(
+                    (b) =>
+                      stops.includes(b) || (b.field === 'privacyUrl' && !dirty)
+                  )
+                  .map((b) => (
+                    <div key={b.field} className={styles.detailRow}>
+                      <span>{blockRows[b.field]?.label ?? 'To fix'}</span>
+                      <div className={styles.fixPill}>
+                        {blockRows[b.field]?.words ?? b.message}
+                        <button type="button" onClick={() => fix(b.field)}>
+                          Fix
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                <button
+                  type="button"
+                  className={styles.detailsBar}
+                  aria-expanded={detailsOpen}
+                  aria-controls="popup-details"
+                  onClick={() => setDetailsOpen(!detailsOpen)}
+                >
+                  <span>Details</span>
+                  <span className={styles.summary}>
+                    {detailsOpen
+                      ? ''
+                      : [
+                          offerLabel(content.offer) ?? 'No discount',
+                          listWords,
+                          whereWords(draftContent),
+                          whenWords(draftContent)
+                        ].join(' · ')}
+                  </span>
+                  <ChevronDown size={18} aria-hidden="true" />
+                </button>
+                <div
+                  id="popup-details"
+                  className={styles.detailRows}
+                  hidden={!detailsOpen}
+                >
+                  {rows.map((row) => (
+                    <div key={row.label} className={styles.detailRow}>
+                      <span aria-hidden="true">{row.label}</span>
+                      <button
+                        type="button"
+                        aria-label={`${row.label}: ${row.value}`}
+                        onClick={() => {
+                          if (row.opens === 'display')
+                            return openPanel('display')
+                          makeRoom()
+                          setPanel('chat')
+                          chat.current?.openTool(row.opens)
+                        }}
+                      >
+                        <span>
+                          {row.value}
+                          {row.more ? <small> · {row.more}</small> : null}
+                        </span>
+                        <ChevronDown size={18} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
-          </div>
-          {step !== 'teaser' && built.note ? (
-            <p className={styles.previewNote}>{built.note}</p>
-          ) : null}
-        </section>
-      </div>
-      {blockLine && !live ? (
-        <button
-          type="button"
-          className="type-caption self-start text-[var(--stone)] underline"
-          onClick={() => {
-            setPanel('chat')
-            chat.current?.openTool('setup')
-          }}
-        >
-          {blockLine}
-        </button>
-      ) : null}
+            <div className={styles.panelBody}>
+              {panel !== 'chat' ? (
+                <button
+                  type="button"
+                  className={styles.backToChat}
+                  onClick={() => setPanel('chat')}
+                >
+                  <ArrowLeft size={16} aria-hidden="true" />
+                  Back to chat
+                </button>
+              ) : null}
+              <div className={styles.chatPanel} hidden={panel !== 'chat'}>
+                <PopupChat
+                  ref={chat}
+                  id={popup.id}
+                  revision={revision}
+                  content={withLists()}
+                  step={step}
+                  live={live}
+                  testing={view.testing}
+                  toFix={stops.length}
+                  ready={recoveryReady}
+                  disabled={readOnly || pending}
+                  onEngage={makeRoom}
+                  onChange={(next) => {
+                    change(next)
+                    setOrigins(next.origins.join('\n'))
+                    setInclude(next.display.include.join('\n'))
+                    setExclude(next.display.exclude.join('\n'))
+                  }}
+                  renderTool={(tool: ChatTool) =>
+                    tool === 'photo' ? (
+                      <ChatPhotoPicker
+                        content={content}
+                        view={view}
+                        disabled={readOnly || pending}
+                        onChange={change}
+                      />
+                    ) : tool === 'offer' ? (
+                      <div className={styles.inlineSettings}>
+                        <OfferChooser
+                          codes={view.codes}
+                          maxDiscountPercent={view.maxDiscountPercent}
+                          value={content.offer}
+                          onChange={(offer) => change({ ...content, offer })}
+                          disabled={readOnly || pending}
+                          settingsHref="/settings"
+                        />
+                      </div>
+                    ) : tool === 'teaser' ? (
+                      <TeaserSettings {...section} />
+                    ) : tool === 'style' ? (
+                      <div className={styles.inlineSettings}>
+                        <AdvancedSection
+                          {...section}
+                          part="style"
+                          view={view}
+                          open={styleOpen}
+                          setOpen={setStyleOpen}
+                          origins={origins}
+                          setOrigins={touched(setOrigins)}
+                          include={include}
+                          setInclude={touched(setInclude)}
+                          exclude={exclude}
+                          setExclude={touched(setExclude)}
+                          revision={revision}
+                          dirty={dirty}
+                          pending={pending}
+                          say={(a) => start(async () => setAnswer(await a))}
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <StepSettings
+                          {...section}
+                          step={
+                            tool === 'setup'
+                              ? 'signup'
+                              : tool === 'success'
+                                ? 'success'
+                                : step
+                          }
+                          view={view}
+                          name={name}
+                          setName={touched(setName)}
+                        />
+                        {tool === 'setup' ? (
+                          <div className={styles.inlineSettings}>
+                            <TextArea
+                              label="Websites allowed to show it (one per line)"
+                              data-popup-field="origins"
+                              rows={2}
+                              value={origins}
+                              disabled={readOnly || pending}
+                              onChange={(e) =>
+                                touched(setOrigins)(e.target.value)
+                              }
+                            />
+                          </div>
+                        ) : null}
+                      </>
+                    )
+                  }
+                />
+              </div>
+              <div hidden={panel !== 'display'}>
+                {panel === 'display' ? (
+                  <DisplaySettings
+                    {...section}
+                    view={view}
+                    advancedOpen={advancedOpen}
+                    setAdvancedOpen={setAdvancedOpen}
+                    origins={origins}
+                    setOrigins={touched(setOrigins)}
+                    include={include}
+                    setInclude={touched(setInclude)}
+                    exclude={exclude}
+                    setExclude={touched(setExclude)}
+                    revision={revision}
+                    currentContent={withLists()}
+                    dirty={dirty}
+                    pending={pending}
+                    say={(a) => start(async () => setAnswer(await a))}
+                  />
+                ) : null}
+              </div>
+              <div hidden={panel !== 'optimize'}>
+                <PopupOptimization
+                  id={popup.id}
+                  revision={revision}
+                  content={withLists()}
+                  step={step}
+                  disabled={readOnly || pending}
+                  photos={view.photos.map((p) => p.url)}
+                  onPreview={setAlternative}
+                  onChange={change}
+                />
+              </div>
+            </div>
+          </aside>
+        </div>
+      </StudioDialog>
       {leave.target ? (
         <LeaveDialog
           pending={pending}
@@ -942,7 +1062,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
           onStay={leave.clear}
         />
       ) : null}
-    </div>
+    </>
   )
 }
 
@@ -979,9 +1099,9 @@ function MoreMenu({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
-        className="gros-button-outline type-body-strong inline-flex h-[var(--control-sm)] cursor-pointer items-center justify-center gap-2 rounded-[var(--radius-pill)] bg-[var(--white)] px-4 text-[var(--forest)] disabled:cursor-not-allowed disabled:opacity-40"
+        className={studio.round}
       >
-        Actions <ChevronDown size={14} />
+        <Ellipsis size={20} aria-hidden="true" />
       </button>
       {open ? (
         <ul className="absolute top-[calc(100%+var(--space-2))] right-0 z-20 flex min-w-[220px] flex-col rounded-[var(--radius-md)] bg-[var(--white)] p-[var(--space-2)] shadow-[0_8px_28px_rgba(15,20,16,0.14)]">

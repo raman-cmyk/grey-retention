@@ -16,6 +16,8 @@ const reads = vi.hoisted(() => ({
   library: vi.fn(),
   version: vi.fn(),
   popup: vi.fn(),
+  popupStats: vi.fn(),
+  gate: vi.fn(),
   answers: vi.fn(),
   prefill: vi.fn(),
   blockers: vi.fn()
@@ -29,6 +31,7 @@ vi.mock('./data', () => ({
   readBrandPopup: reads.popup,
   readPopupAnswers: reads.answers,
   readVersion: reads.version,
+  readPopupStats: reads.popupStats,
   readPopupTests: async () => new Map(),
   readPopupAlerts: async () => []
 }))
@@ -38,6 +41,7 @@ vi.mock('@/features/onboarding/photo-library', () => ({
 vi.mock('@/features/onboarding/brand-fonts', () => ({
   brandFonts: reads.fonts
 }))
+vi.mock('./klaviyo-gate', () => ({ klaviyoGate: reads.gate }))
 vi.mock('./lists', () => ({ liveKlaviyoClient: reads.live }))
 vi.mock('./form-stats', () => ({ readFormStats: reads.stats }))
 vi.mock('./build', () => ({
@@ -51,6 +55,7 @@ vi.mock('./brand-values', () => ({
   prefillPhoto: (content: unknown) => content
 }))
 
+import { parseContent } from './content'
 import { popupsPage, popupEditorPage } from './page-model'
 
 const context = {
@@ -89,7 +94,7 @@ const popup = (formId: string | null = null) => ({
     publishedRevision: null,
     name: 'Welcome',
     status: 'draft',
-    content: { values: {} },
+    content: parseContent({}).content,
     klaviyo: { formId, state: 'held', note: null, syncedAt: null }
   },
   stats: { views: 10, submissions: 2, held: 1, requested: 0, failed: 0 }
@@ -103,6 +108,15 @@ function deferred<T>() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  reads.gate.mockResolvedValue('open')
+  reads.blockers.mockReturnValue([])
+  reads.popupStats.mockResolvedValue({
+    views: 10,
+    submissions: 2,
+    held: 1,
+    requested: 0,
+    failed: 0
+  })
   reads.gallery.mockResolvedValue(gallery)
   reads.popups.mockResolvedValue([popup()])
   reads.build.mockReturnValue({
@@ -236,11 +250,11 @@ describe('popup gallery read performance', () => {
     )
   })
 
-  it('does not request hidden editor counters while preserving privacy prefill', async () => {
+  it('reads only its own counts while preserving privacy prefill', async () => {
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.example')
     const db = {}
     reads.client.mockResolvedValue(db)
-    const saved = popup('Form1').popup
+    const saved = popup().popup
     reads.popup.mockResolvedValue({
       popup: saved,
       template: gallery[0]!.template,
@@ -274,7 +288,9 @@ describe('popup gallery read performance', () => {
       expect(view).toMatchObject({
         popup: { content: prefilled },
         prefilledPrivacy: true,
-        stats: null
+        stats: { views: 10, submissions: 2 },
+        alerts: [],
+        tested: 0
       })
       expect(reads.popups).not.toHaveBeenCalled()
       expect(reads.live).not.toHaveBeenCalled()

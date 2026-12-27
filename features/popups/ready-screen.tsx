@@ -1,276 +1,464 @@
 'use client'
 
 import type { Route } from 'next'
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  useTransition
-} from 'react'
+import { useCallback, useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Check, CircleAlert, Info, Pause, Play } from 'lucide-react'
+import { ArrowRight, Bell, Check, Mail, Sparkles } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { Button, ButtonLink } from '@/components/gros/button'
 import {
   checkInstall,
-  choosePopupPhoto,
   goLivePopup,
   makeWelcomeEmail,
-  setBrandPopupStatus,
   turnOnWelcomeEmail,
   type GoLiveAnswer
 } from './actions'
+import { bareDocument } from './bare-document'
 import { Answer } from './controls'
+import { FitCheck, type FitResult } from './fit-check'
+import { PreviewThumb, StorePage } from './preview-frame'
 import { canGoLive, type ReadyItem } from './ready'
-import type { ReadyStep, ReadyView } from './ready-model'
-import { frameSandbox } from './render'
-import styles from './ready.module.css'
+import type { ReadyView } from './ready-model'
+import {
+  checkKlaviyoPopups,
+  checkStorePages,
+  readyLine,
+  type KlaviyoPopupsAnswer,
+  type LineAnswer,
+  type StorePagesAnswer
+} from './store-check-actions'
+import { StudioDialog } from './studio-dialog'
+import styles from './studio.module.css'
 
 /**
- * POP-AUTO-101: "Ready to go live". The popup GROS set up, playing through
- * its steps on a desktop and a phone, the checklist of what GROS set up
- * (each with a plain value, and one fix for anything that is not ready),
- * one Go live button and the promise that GROS keeps improving it.
+ * POP-UX-201: the last step. When another popup is live the owner agrees to
+ * swap it first; then GROS checks the store, the owner's Klaviyo and the
+ * popup itself (each check is a real look, ticked when it is really done);
+ * then Go live, and the line to paste when the store does not have it yet.
  */
-
-/** What the owner is told about self-optimizing (owner decision 3). */
-export const optimizingWords =
-  'GROS keeps improving this popup. It tests small changes — headline, photo, button, timing — and keeps whatever gets more sign-ups. You don’t need to do anything. Your offer, list and consent never change without you.'
-
-const stepWords: Record<ReadyStep, string> = {
-  teaser: 'Teaser',
-  game: 'Game',
-  ask: 'Questions',
-  signup: 'Sign-up',
-  success: 'Check your inbox'
-}
-
-/** How long each step shows while the preview plays. */
-export const stepMs = 3500
-
-/** The two sizes the popup is shown and measured at. */
-export const devices = {
-  desktop: { w: 1440, h: 900 },
-  phone: { w: 375, h: 667 }
-} as const
-type Device = keyof typeof devices
-
-export type FitResult = 'checking' | 'ok' | { failed: Device[] }
-
-const isFrameMessage = (
-  data: unknown
-): data is { gros: 'popup'; v: 1; type: string; step?: string; ok?: boolean } =>
-  !!data &&
-  typeof data === 'object' &&
-  (data as { gros?: unknown }).gros === 'popup' &&
-  (data as { v?: unknown }).v === 1 &&
-  typeof (data as { type?: unknown }).type === 'string'
-
-const reducedMotion = '(prefers-reduced-motion: reduce)'
-function subscribeReducedMotion(change: () => void) {
-  const query = window.matchMedia?.(reducedMotion)
-  query?.addEventListener?.('change', change)
-  return () => query?.removeEventListener?.('change', change)
-}
-
-const post = (frame: HTMLIFrameElement | null, message: object) =>
-  frame?.contentWindow?.postMessage({ gros: 'popup', v: 1, ...message }, '*')
-
-export function ReadyScreen({ view }: { view: ReadyView }) {
-  const router = useRouter()
-  const [pending, start] = useTransition()
-  const [answer, setAnswer] = useState<GoLiveAnswer>({})
-  const [replace, setReplace] = useState<{
-    ids: string[]
-    names: string[]
-  } | null>(null)
-  // GROS could not make a sign-up list: the owner picks one of his own.
-  const [pickList, setPickList] = useState<{ id: string; name: string }[]>([])
-  const [listId, setListId] = useState('')
-  const [fit, setFit] = useState<FitResult>('checking')
-  const items: ReadyItem[] = view.items.map((item) =>
-    item.id !== 'fits'
-      ? item
-      : fit === 'checking'
-        ? item
-        : fit === 'ok'
-          ? { ...item, value: 'Checked at 1440×900 and 375×667', state: 'ok' }
-          : {
-              ...item,
-              value: `Some words do not fit on ${fit.failed.join(' and ')}`,
-              state: 'fix',
-              fix: {
-                label: 'Shorten the words',
-                href: `/popups/${view.popup.id}` as Route
-              }
-            }
-  )
-  const { status } = view.popup
-  const live = status === 'published'
+export function ReadyScreen({
+  view,
+  line = false
+}: {
+  view: ReadyView
+  /** Opened from "your popup stopped showing": the line first. */
+  line?: boolean
+}) {
+  const live = view.popup.status === 'published'
   const changed =
     live &&
     view.popup.publishedRevision != null &&
     view.popup.revision > view.popup.publishedRevision
-  // Go live waits for every fix and for the measured fit at both sizes.
-  const ready = canGoLive(items) && fit === 'ok'
-  const goLive = (replacing: string[] | null, list?: string) =>
+  const [replacing, setReplacing] = useState<{ id: string; name: string }[]>(
+    view.others
+  )
+  const [agreed, setAgreed] = useState(view.others.length === 0)
+  const [screen, setScreen] = useState<'check' | 'line' | 'live'>(
+    line || (live && !changed && !view.install.seenAt)
+      ? 'line'
+      : live && !changed
+        ? 'live'
+        : 'check'
+  )
+  const [done, setDone] = useState<GoLiveAnswer>({})
+  const [skipLine, setSkipLine] = useState(false)
+  if (!agreed && screen === 'check')
+    return (
+      <ReplaceScreen
+        view={view}
+        others={replacing}
+        onAgree={() => setAgreed(true)}
+      />
+    )
+  if (screen === 'line')
+    return (
+      <LineScreen
+        live={live || !!done.live}
+        popupId={view.popup.id}
+        onChecked={() => setScreen(live || done.live ? 'live' : 'check')}
+        onSkip={() => {
+          setSkipLine(true)
+          setScreen(live || done.live ? 'live' : 'check')
+        }}
+      />
+    )
+  if (screen === 'live')
+    return (
+      <LiveScreen
+        view={view}
+        warning={done.warning}
+        seen={!!view.install.seenAt || !!done.installed}
+        onLine={() => setScreen('line')}
+      />
+    )
+  return (
+    <CheckScreen
+      view={view}
+      changed={changed}
+      replacing={replacing}
+      skipLine={skipLine}
+      onLine={() => setScreen('line')}
+      onOthers={(others) => {
+        setReplacing(others)
+        setAgreed(false)
+      }}
+      onLive={(result, lineFound) => {
+        setDone({ ...result, installed: result.installed || lineFound })
+        setScreen(result.installed || lineFound ? 'live' : 'line')
+      }}
+    />
+  )
+}
+
+/** "Go live with Holiday gift?": one popup at a time. */
+function ReplaceScreen({
+  view,
+  others,
+  onAgree
+}: {
+  view: ReadyView
+  others: { id: string; name: string }[]
+  onAgree: () => void
+}) {
+  const names = others.map((o) => o.name).join(', ')
+  return (
+    <StudioDialog
+      title={`Go live with ${view.popup.name}?`}
+      foot={
+        <>
+          <div>
+            <strong>Your store shows one popup at a time.</strong>
+            <span>
+              GROS checks your store first. Turn the old one back on any time.
+            </span>
+          </div>
+          <div className={styles.footActions}>
+            <Link href={'/popups' as Route} className={styles.grey}>
+              Keep the old one
+            </Link>
+            <button
+              type="button"
+              className={styles.dark}
+              disabled={!view.canEdit}
+              onClick={onAgree}
+            >
+              Check and go live
+            </button>
+          </div>
+        </>
+      }
+    >
+      <div className={styles.swap}>
+        <div>
+          <span className={styles.swapHead}>
+            {names}
+            <span className={styles.status}>Turns off</span>
+          </span>
+          {view.otherDocument ? (
+            <PreviewThumb
+              document={bareDocument(view.otherDocument)}
+              title={`${names} preview`}
+              height={280}
+              viewportWidth={400}
+              viewportHeight={640}
+              className={styles.swapPicture}
+            />
+          ) : null}
+        </div>
+        <ArrowRight size={22} aria-hidden="true" />
+        <div data-new="true">
+          <span className={styles.swapHead}>
+            {view.popup.name}
+            <span className={styles.status} data-live="true">
+              Goes live
+            </span>
+          </span>
+          <PreviewThumb
+            document={bareDocument(view.document)}
+            title={`${view.popup.name} preview`}
+            height={280}
+            viewportWidth={400}
+            viewportHeight={640}
+            className={styles.swapPicture}
+          />
+        </div>
+      </div>
+    </StudioDialog>
+  )
+}
+
+type CheckState = 'ok' | 'bad' | 'note' | 'busy'
+type CheckRow = { name: string; state: CheckState; detail: string }
+
+/** One row from the popup's own checklist items: the worst one speaks. */
+function rowOf(name: string, items: ReadyItem[], ok: string): CheckRow {
+  const bad = items.find((i) => i.state === 'fix')
+  if (bad) return { name, state: 'bad', detail: bad.value }
+  if (items.some((i) => i.state === 'checking'))
+    return { name, state: 'busy', detail: 'Opening it on both screens' }
+  const note = items.find((i) => i.state === 'note')
+  if (note) return { name, state: 'note', detail: note.value }
+  return { name, state: 'ok', detail: ok }
+}
+
+function CheckScreen({
+  view,
+  changed,
+  replacing,
+  skipLine,
+  onLine,
+  onOthers,
+  onLive
+}: {
+  view: ReadyView
+  changed: boolean
+  replacing: { id: string; name: string }[]
+  skipLine: boolean
+  onLine: () => void
+  onOthers: (others: { id: string; name: string }[]) => void
+  onLive: (result: GoLiveAnswer, lineFound: boolean) => void
+}) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [answer, setAnswer] = useState<GoLiveAnswer>({})
+  const [fit, setFit] = useState<FitResult>('checking')
+  const [store, setStore] = useState<StorePagesAnswer | null>(null)
+  const [klaviyo, setKlaviyo] = useState<KlaviyoPopupsAnswer | null>(null)
+  // What the owner decided about each other popup.
+  const [turnOff, setTurnOff] = useState<string[]>([])
+  const [keep, setKeep] = useState<string[]>([])
+  // GROS could not make a sign-up list: the owner picks one of his own.
+  const [pickList, setPickList] = useState<{ id: string; name: string }[]>([])
+  const [listId, setListId] = useState('')
+  const [run, setRun] = useState(0)
+  const { canEdit } = view
+  useEffect(() => {
+    if (!canEdit) return
+    let active = true
+    const noStore: StorePagesAnswer = { line: 'unknown', pages: 0, tools: [] }
+    checkStorePages()
+      .catch(() => noStore)
+      .then((r) => active && setStore(r ?? noStore))
+    checkKlaviyoPopups()
+      .catch(() => null)
+      .then((r) => active && setKlaviyo(r ?? { read: false, forms: [] }))
+    return () => {
+      active = false
+    }
+  }, [canEdit, run])
+  const checkAgain = () => {
+    setStore(null)
+    setKlaviyo(null)
+    setAnswer({})
+    setRun(run + 1)
+    router.refresh()
+  }
+
+  const items = view.items.map((item): ReadyItem => {
+    if (item.id !== 'fits' || fit === 'checking') return item
+    return fit === 'ok'
+      ? { ...item, state: 'ok' }
+      : {
+          ...item,
+          value: `Some words do not fit on ${fit.failed.join(' and ')}`,
+          state: 'fix',
+          fix: {
+            label: 'Shorten the words',
+            href: `/popups/${view.popup.id}` as Route
+          }
+        }
+  })
+  const pick = (...ids: ReadyItem['id'][]) =>
+    items.filter((i) => ids.includes(i.id))
+  const welcome = items.find((i) => i.id === 'welcome')
+  const offer = items.find((i) => i.id === 'offer')
+  const list = items.find((i) => i.id === 'list')
+
+  const lineSeen = store?.line === 'found' || !!view.install.seenAt
+  const lineMissing = !!store && store.line === 'missing' && !lineSeen
+  const openForms = (klaviyo?.forms ?? []).filter(
+    (f) => !turnOff.includes(f.id) && !keep.includes(f.id)
+  )
+  const openTools = (store?.tools ?? []).filter((t) => !keep.includes(t))
+  const busyLook = !store || !klaviyo
+
+  const rows: CheckRow[] = [
+    {
+      name: 'GROS line',
+      ...(lineSeen
+        ? { state: 'ok', detail: 'It is in your store' }
+        : !store
+          ? { state: 'busy', detail: 'Looking for it in your store' }
+          : lineMissing && !skipLine
+            ? { state: 'bad', detail: 'Not in your store yet' }
+            : {
+                state: 'note',
+                detail: lineMissing
+                  ? 'You add it after this'
+                  : 'GROS could not open your store to look'
+              })
+    },
+    {
+      name: 'Other popups',
+      ...(busyLook
+        ? { state: 'busy', detail: 'Looking in your store and Klaviyo' }
+        : openForms.length + openTools.length
+          ? {
+              state: 'bad',
+              detail: `Found ${[...openForms.map((f) => f.name), ...openTools].join(', ')}`
+            }
+          : !klaviyo.read && !store.pages
+            ? { state: 'note', detail: 'GROS could not look for them' }
+            : {
+                state: 'ok',
+                detail: keep.length
+                  ? 'You kept the other one on'
+                  : 'Only your new one'
+              })
+    },
+    welcome
+      ? {
+          name: 'Welcome email',
+          state:
+            welcome.state === 'fix'
+              ? 'bad'
+              : welcome.state === 'ok'
+                ? 'ok'
+                : 'note',
+          detail: welcome.value
+        }
+      : { name: 'Welcome email', state: 'ok', detail: 'No code to send' },
+    {
+      ...rowOf('Discount code', offer ? [offer] : [], offer?.value ?? '')
+    },
+    rowOf(
+      'New popup',
+      pick('fits', 'photo', 'logo', 'fonts', 'privacy', 'shows'),
+      'Fits on laptop and phone'
+    ),
+    rowOf('Klaviyo list', list ? [list] : [], list?.value ?? '')
+  ]
+  const busy = rows.filter((r) => r.state === 'busy')
+  const bad = rows.filter((r) => r.state === 'bad')
+  const fixes = items.filter((i) => i.state === 'fix')
+  const ready = canGoLive(items) && fit === 'ok' && !busy.length && !bad.length
+  /** GROS could not look at the store or at Klaviyo's popups. */
+  const unseen = !!store && !!klaviyo && (!store.pages || !klaviyo.read)
+  const says = busy[0]
+    ? ({
+        'GROS line': `Opening ${view.host ?? 'your store'} to look for my line.`,
+        'Other popups':
+          'Looking at your pages and your Klaviyo for another popup.',
+        'New popup': 'Opening your new popup. Only I can see it.'
+      }[busy[0].name] ?? 'Checking the last things.')
+    : bad.length
+      ? `${bad.length === 1 ? 'One thing needs' : `${bad.length} things need`} you: ${bad.map((b) => b.name.toLowerCase()).join(' and ')}.`
+      : unseen
+        ? 'Your popup fits on both screens. I could not open your store myself, so have a quick look that no other popup shows there.'
+        : 'All good. Your new popup fits on both screens and is ready to go live.'
+
+  const goLive = () =>
     start(async () => {
       setAnswer({})
       const result = await goLivePopup({
         id: view.popup.id,
         expected: view.popup.revision,
         fit: 'ok',
-        ...(replacing ? { replace: replacing } : {}),
-        ...(list ? { listId: list } : {})
+        ...(replacing.length ? { replace: replacing.map((o) => o.id) } : {}),
+        ...(turnOff.length ? { offForms: turnOff } : {}),
+        ...(listId ? { listId } : {})
       })
       if (result.replace) {
-        setReplace(result.replace)
+        const { ids, names } = result.replace
+        onOthers(ids.map((id, i) => ({ id, name: names[i] ?? 'Your popup' })))
         return
       }
-      setReplace(null)
       setAnswer(result)
       if (result.pickList?.length) {
         setPickList(result.pickList)
         setListId(result.pickList[0]!.id)
       }
       if (result.live) {
-        setPickList([])
+        onLive(result, lineSeen)
         router.refresh()
       }
     })
-  const turnOn = () =>
+  const act = (action: (id: string) => Promise<GoLiveAnswer>) =>
     start(async () => {
-      const result = await turnOnWelcomeEmail(view.popup.id)
+      const result = await action(view.popup.id)
       setAnswer(result)
       if (!result.error) router.refresh()
     })
-  const makeWelcome = () =>
-    start(async () => {
-      const result = await makeWelcomeEmail(view.popup.id)
-      setAnswer(result)
-      if (!result.error) router.refresh()
-    })
-  const pause = () =>
-    start(async () => {
-      const result = await setBrandPopupStatus(view.popup.id, 'pause')
-      setAnswer(result)
-      if (!result.error) router.refresh()
-    })
-  const installed = !!view.install.seenAt
-  const title = live
-    ? changed
-      ? 'Live · your changes are ready to go live'
-      : installed
-        ? 'Live on your store'
-        : 'Live · add one line to your store'
-    : status === 'paused'
-      ? 'Paused'
-      : 'Ready to go live'
+
   return (
-    <div className={styles.screen}>
-      <div className={styles.top}>
-        <Link
-          href="/popups"
-          aria-label="Back to popups"
-          className={styles.back}
-        >
-          <ArrowLeft size={19} />
-        </Link>
-        <div className={styles.titles}>
-          <h1>{title}</h1>
-          <p>{view.popup.name}</p>
-        </div>
-      </div>
-      <div className={styles.layout}>
-        <section aria-label="Popup preview" className={styles.stage}>
-          <AutoPreview view={view} />
-          <FitCheck view={view} onResult={setFit} />
-        </section>
-        <aside className={styles.side} aria-label="Go live">
-          {view.alerts.length ? (
-            <section aria-labelledby="alerts-title" className={styles.alerts}>
-              <h2 id="alerts-title">Needs your attention</h2>
-              <ul>
-                {view.alerts.map((a) => (
-                  <li key={a.kind}>
-                    <CircleAlert size={16} aria-hidden="true" />
-                    {a.message}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          <ul aria-label="What GROS set up" className={styles.checklist}>
-            {items.map((item) => (
-              <li key={item.id} data-state={item.state}>
-                <span className={styles.mark} aria-hidden="true">
-                  {item.state === 'ok' ? (
-                    <Check size={16} />
-                  ) : item.state === 'fix' ? (
-                    <CircleAlert size={16} />
-                  ) : (
-                    <Info size={16} />
-                  )}
-                </span>
-                <span className={styles.item}>
-                  <span className={styles.label}>
-                    {item.label}
-                    <span className="sr-only">
-                      {item.state === 'ok'
-                        ? ' (done)'
-                        : item.state === 'fix'
-                          ? ' (needs you)'
-                          : item.state === 'checking'
-                            ? ' (checking)'
-                            : ''}
-                    </span>
-                  </span>
-                  <span className={styles.value}>{item.value}</span>
-                  {item.fix && view.canEdit ? (
-                    <Link href={item.fix.href} className={styles.fix}>
-                      {item.fix.label}
-                    </Link>
-                  ) : null}
-                  {item.action === 'turn_on_welcome' && view.canEdit ? (
-                    <span className={styles.value}>
-                      Once on, it goes to everyone added to this list in
-                      Klaviyo, not only popup sign-ups.
-                    </span>
-                  ) : null}
-                  {item.action === 'turn_on_welcome' && view.isOwner ? (
-                    <Button
-                      size="row"
-                      kind="outline"
-                      className={styles.itemAction}
-                      label={pending ? 'Turning on…' : 'Turn on'}
-                      aria-label="Turn on the welcome email"
-                      disabled={pending}
-                      onClick={turnOn}
-                    />
-                  ) : item.action === 'turn_on_welcome' && view.canEdit ? (
-                    <span className={styles.value}>
-                      The workspace owner turns it on.
-                    </span>
-                  ) : null}
-                  {item.action === 'make_welcome' && view.canEdit ? (
-                    <Button
-                      size="row"
-                      kind="outline"
-                      className={styles.itemAction}
-                      label={pending ? 'Making it…' : 'Make the welcome email'}
-                      disabled={pending}
-                      onClick={makeWelcome}
-                    />
-                  ) : null}
-                </span>
-              </li>
-            ))}
-          </ul>
+    <StudioDialog
+      title="Check before going live"
+      step={3}
+      size="large"
+      closeHref={`/popups/${view.popup.id}`}
+      foot={
+        <>
+          <div>
+            <strong>
+              {changed
+                ? 'Your store still shows the version from before.'
+                : 'Nothing new is live yet.'}
+            </strong>
+            <span>You can turn it off any time.</span>
+          </div>
+          {canEdit ? (
+            <button
+              type="button"
+              className={styles.dark}
+              disabled={pending || !ready || view.popup.status === 'archived'}
+              onClick={goLive}
+            >
+              {pending
+                ? 'Going live…'
+                : busy.length
+                  ? 'GROS is checking'
+                  : bad.length
+                    ? `Fix ${bad.length} to go live`
+                    : changed
+                      ? 'Update live popup'
+                      : 'Go live'}
+            </button>
+          ) : (
+            <strong>View only</strong>
+          )}
+        </>
+      }
+    >
+      <div className={styles.columns}>
+        <StoreView view={view} says={says} busy={busy.length > 0} />
+        <div className={styles.checks}>
+          <div className={styles.checksTop}>
+            <h2>
+              {busy.length
+                ? 'Checking your store'
+                : bad.length
+                  ? `${bad.length} ${bad.length === 1 ? 'thing' : 'things'} to fix`
+                  : unseen
+                    ? 'Ready to go live'
+                    : 'All clear'}
+            </h2>
+            {busy.length ? (
+              <span>
+                {rows.length - busy.length} of {rows.length}
+              </span>
+            ) : canEdit ? (
+              <button
+                type="button"
+                className={styles.pill}
+                disabled={pending}
+                onClick={checkAgain}
+              >
+                Check again
+              </button>
+            ) : null}
+          </div>
           <Answer error={answer.error} message={answer.message} />
-          {pickList.length && view.canEdit ? (
-            <label className={styles.pickList}>
+          {pickList.length && canEdit ? (
+            <label className={styles.field}>
               <span>Sign-ups go to</span>
               <select
                 value={listId}
@@ -285,112 +473,264 @@ export function ReadyScreen({ view }: { view: ReadyView }) {
               </select>
             </label>
           ) : null}
-          {view.canEdit ? <ChangePhoto view={view} /> : null}
-          {live && view.install.snippet ? <Install view={view} /> : null}
-          {view.canEdit ? (
-            <div className={styles.actions}>
-              {!live || changed ? (
-                <Button
-                  size="focus"
-                  label={
-                    pending
-                      ? 'Going live…'
-                      : changed
-                        ? 'Update live popup'
-                        : 'Go live'
-                  }
-                  disabled={pending || !ready || status === 'archived'}
-                  onClick={() => goLive(null, listId || undefined)}
-                />
-              ) : null}
-              {live ? (
-                <Button
-                  kind="outline"
-                  size="row"
-                  label="Pause"
-                  disabled={pending}
-                  onClick={pause}
-                />
-              ) : null}
-              <ButtonLink
-                kind="quiet"
-                size="row"
-                href={`/popups/${view.popup.id}` as Route}
-                label="Change something"
-              />
-            </div>
-          ) : (
-            <p className={styles.note}>View only</p>
-          )}
-          {!canGoLive(items) && view.canEdit ? (
-            <p className={styles.note}>
-              Fix the items marked above to go live.
-            </p>
-          ) : canGoLive(items) && fit === 'checking' && view.canEdit ? (
-            <p className={styles.note}>
-              Checking that it fits desktop and phone…
-            </p>
+          {lineMissing && !skipLine && canEdit ? (
+            <Card
+              tone="bad"
+              title="Your store needs one line"
+              words="Without it the popup cannot show. You do this once."
+            >
+              <button
+                type="button"
+                className={styles.pillDark}
+                onClick={onLine}
+              >
+                Show me the line
+              </button>
+            </Card>
           ) : null}
-          <p className={styles.optimizing}>{optimizingWords}</p>
-          <Improvements view={view} />
-        </aside>
+          {openForms.map((f) => (
+            <Card
+              key={f.id}
+              tone="bad"
+              title="Another popup is live in your Klaviyo"
+              words={`“${f.name}”. Shoppers could see two popups.`}
+            >
+              <button
+                type="button"
+                className={styles.pillDark}
+                aria-label={`Turn off ${f.name}`}
+                onClick={() => setTurnOff([...turnOff, f.id])}
+              >
+                Turn it off
+              </button>
+              <button
+                type="button"
+                className={styles.pill}
+                aria-label={`Keep ${f.name} on`}
+                onClick={() => setKeep([...keep, f.id])}
+              >
+                Keep both
+              </button>
+            </Card>
+          ))}
+          {openTools.map((t) => (
+            <Card
+              key={t}
+              tone="bad"
+              title={`${t} is on your store`}
+              words={`If it shows a popup, shoppers see two. Turn its popup off in ${t}.`}
+            >
+              <button
+                type="button"
+                className={styles.pillDark}
+                aria-label={`The ${t} popup is off`}
+                onClick={() => setKeep([...keep, t])}
+              >
+                It is off
+              </button>
+            </Card>
+          ))}
+          {(klaviyo?.forms ?? [])
+            .filter((f) => turnOff.includes(f.id))
+            .map((f) => (
+              <Card
+                key={f.id}
+                title="Old popup turns off when you go live"
+                words={`Shoppers will only see ${view.popup.name}.`}
+              >
+                <button
+                  type="button"
+                  className={styles.pill}
+                  aria-label={`Undo: keep ${f.name} on`}
+                  onClick={() =>
+                    setTurnOff(turnOff.filter((id) => id !== f.id))
+                  }
+                >
+                  Undo
+                </button>
+              </Card>
+            ))}
+          {welcome?.action === 'make_welcome' && canEdit ? (
+            <Card
+              tone="warn"
+              title="No welcome email for this code yet"
+              words="Shoppers see the code on screen. GROS can make the email for you."
+            >
+              <button
+                type="button"
+                className={styles.pillDark}
+                disabled={pending}
+                onClick={() => act(makeWelcomeEmail)}
+              >
+                {pending ? 'Making it…' : 'Make the welcome email'}
+              </button>
+            </Card>
+          ) : null}
+          {welcome?.action === 'turn_on_welcome' && canEdit ? (
+            <Card
+              tone="warn"
+              title="Your welcome email is ready"
+              words="Once on, it goes to everyone added to this list in Klaviyo, not only popup sign-ups."
+            >
+              {view.isOwner ? (
+                <button
+                  type="button"
+                  className={styles.pillDark}
+                  aria-label="Turn on the welcome email"
+                  disabled={pending}
+                  onClick={() => act(turnOnWelcomeEmail)}
+                >
+                  {pending ? 'Turning on…' : 'Turn on'}
+                </button>
+              ) : (
+                <span>The workspace owner turns it on.</span>
+              )}
+            </Card>
+          ) : null}
+          {fixes.map((i) =>
+            i.fix && canEdit ? (
+              <Card key={i.id} tone="bad" title={i.label} words={i.value}>
+                <Link href={i.fix.href} className={styles.pillDark}>
+                  {i.fix.label}
+                </Link>
+              </Card>
+            ) : null
+          )}
+          <ul className={styles.list} aria-label="What GROS checks">
+            {rows.map((r) => (
+              <li key={r.name}>
+                <span
+                  className={styles.mark}
+                  data-state={r.state}
+                  aria-hidden="true"
+                >
+                  {r.state === 'ok' ? (
+                    <Check size={13} strokeWidth={3} />
+                  ) : r.state === 'busy' ? null : (
+                    '!'
+                  )}
+                </span>
+                <div>
+                  <strong>
+                    {r.name}
+                    <span className="sr-only">
+                      {r.state === 'ok'
+                        ? ' (done)'
+                        : r.state === 'bad'
+                          ? ' (needs you)'
+                          : r.state === 'busy'
+                            ? ' (checking)'
+                            : ''}
+                    </span>
+                  </strong>
+                  <p>{r.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
-      {replace !== null ? (
-        <ReplaceDialog
-          names={replace.names}
-          pending={pending}
-          onReplace={() => goLive(replace.ids, listId || undefined)}
-          onCancel={() => setReplace(null)}
-        />
-      ) : null}
+      <FitCheck view={view} onResult={setFit} />
+    </StudioDialog>
+  )
+}
+
+function Card({
+  tone,
+  title,
+  words,
+  children
+}: {
+  tone?: 'bad' | 'warn'
+  title: string
+  words: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className={styles.card} data-tone={tone}>
+      <div>
+        <strong>{title}</strong>
+        <p>{words}</p>
+      </div>
+      <div className={styles.cardActions}>{children}</div>
     </div>
   )
 }
 
-/**
- * POP-AUTO-103: what GROS is testing now and what it learned, newest
- * first: a kept change with its lift, a tried one that did not beat the
- * live version, or one stopped early.
- */
-function Improvements({ view }: { view: ReadyView }) {
-  const { testing, lift, history } = view.optimizing
-  if (!testing && !lift && !history.length) return null
+/** The popup on a laptop and a phone, on a plain page of the store. */
+function StoreView({
+  view,
+  says,
+  busy
+}: {
+  view: ReadyView
+  says: string
+  busy: boolean
+}) {
   return (
-    <section aria-labelledby="improvements-title" className={styles.history}>
-      <h2 id="improvements-title">How GROS is improving it</h2>
-      {lift ? <p className={styles.lift}>{lift}</p> : null}
-      {testing ? <p>{testing}</p> : null}
-      {history.length ? (
-        <ul>
-          {history.map((h) => (
-            <li key={`${h.endedAt}-${h.summary}`}>
-              {h.status === 'won'
-                ? `Kept · ${h.summary}${h.lift != null && h.lift > 0 ? ` (+${Math.round(h.lift * 100)}% sign-ups)` : ''}`
-                : h.status === 'lost'
-                  ? `Tried · ${h.summary}. Your version did better.`
-                  : `Stopped · ${h.summary}. ${h.reason}`}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+    <section className={styles.store} aria-label="Your popup on your store">
+      <span className={styles.storeTitle}>
+        <span className={styles.spark} aria-hidden="true">
+          <Sparkles size={16} />
+        </span>
+        {busy ? 'GROS is on your store' : 'What shoppers will see'}
+      </span>
+      <div className={styles.browser}>
+        <div className={styles.browserBar} aria-hidden="true">
+          <i />
+          <i />
+          <span>{view.host ?? 'your store'}</span>
+        </div>
+        <div className={styles.screenBox} style={{ height: 296 }}>
+          <StorePage />
+          <PreviewThumb
+            document={view.document}
+            title={`${view.popup.name} on a laptop`}
+            height={296}
+            viewportWidth={1040}
+            className={styles.onStore}
+          />
+        </div>
+      </div>
+      <div className={styles.phoneRow}>
+        <div className={styles.phone}>
+          <div className={styles.screenBox} style={{ width: 140, height: 240 }}>
+            <StorePage />
+            <PreviewThumb
+              document={view.document}
+              title={`${view.popup.name} on a phone`}
+              height={240}
+              viewportWidth={375}
+              className={styles.onStore}
+            />
+          </div>
+        </div>
+        <p className={styles.says} role="status">
+          {says}
+        </p>
+      </div>
     </section>
   )
 }
 
 /** Copies text; says so, or says to copy it by hand. */
-function CopyButton({ text, label }: { text: string; label: string }) {
+function CopyButton({
+  text,
+  label,
+  copied = 'Copied',
+  className
+}: {
+  text: string
+  label: string
+  copied?: string
+  className?: string
+}) {
   const [done, setDone] = useState<'copied' | 'failed' | null>(null)
   return (
-    <Button
-      kind="outline"
-      size="row"
-      label={
-        done === 'copied'
-          ? 'Copied'
-          : done === 'failed'
-            ? 'Select and copy it'
-            : label
-      }
+    <button
+      type="button"
+      className={className}
+      disabled={!text}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
@@ -399,507 +739,228 @@ function CopyButton({ text, label }: { text: string; label: string }) {
           setDone('failed')
         }
       }}
-    />
+    >
+      <span role="status">
+        {done === 'copied'
+          ? copied
+          : done === 'failed'
+            ? 'Select and copy it'
+            : label}
+      </span>
+    </button>
   )
 }
 
-/** How often "Waiting for your store…" asks whether the line is in. */
+/** How often GROS asks whether the store has loaded the line. */
 export const installPollMs = 5000
 
-/**
- * POP-AUTO-102: the first go-live for a store. The one line to add (with
- * plain Shopify steps, or instructions to send to whoever runs the store),
- * then "Waiting for your store…" until the store's website loads it, then
- * "Live ✓". The line names the store, so later popups need nothing more.
- */
-function Install({ view }: { view: ReadyView }) {
+/** "One line in your store": only when the store does not have it yet. */
+function LineScreen({
+  live,
+  popupId,
+  onChecked,
+  onSkip
+}: {
+  live: boolean
+  popupId: string
+  onChecked: () => void
+  onSkip: () => void
+}) {
   const router = useRouter()
-  const [seen, setSeen] = useState<{ origin: string | null } | null>(
-    view.install.seenAt ? { origin: view.install.origin } : null
-  )
+  const [line, setLine] = useState<LineAnswer>({})
+  const [checking, start] = useTransition()
+  const [missing, setMissing] = useState<string | null>(null)
   useEffect(() => {
-    if (seen) return
+    let active = true
+    readyLine()
+      .catch(() => ({ error: 'The line could not be made. Try again.' }))
+      .then((r) => active && setLine(r))
+    return () => {
+      active = false
+    }
+  }, [])
+  const found = useCallback(() => {
+    router.refresh()
+    onChecked()
+  }, [router, onChecked])
+  // A live popup tells GROS by itself the first time the store loads it.
+  useEffect(() => {
+    if (!live) return
     let active = true
     const timer = window.setInterval(async () => {
-      const result = await checkInstall(view.popup.id).catch(() => null)
+      const result = await checkInstall(popupId).catch(() => null)
       if (!active || !result?.seen) return
-      setSeen({ origin: result.origin ?? null })
       window.clearInterval(timer)
-      router.refresh()
+      found()
     }, installPollMs)
     return () => {
       active = false
       window.clearInterval(timer)
     }
-  }, [seen, view.popup.id, router])
-  if (seen)
-    return (
-      <p className={styles.installed} role="status">
-        <Check size={16} aria-hidden="true" /> Live
-        {seen.origin ? ` on ${seen.origin.replace(/^https?:\/\//, '')}` : ''}
-      </p>
-    )
-  return (
-    <section className={styles.install} aria-labelledby="install-title">
-      <h2 id="install-title">Add this one line to your store</h2>
-      <code className={styles.snippet}>{view.install.snippet}</code>
-      {view.canEdit ? (
-        <div className={styles.actions}>
-          <CopyButton text={view.install.snippet!} label="Copy the line" />
-          {view.install.message ? (
-            <CopyButton
-              text={view.install.message}
-              label="Send these instructions"
-            />
-          ) : null}
-        </div>
-      ) : null}
-      <ol className={styles.steps}>
-        {view.install.steps.map((s) => (
-          <li key={s}>{s}</li>
-        ))}
-      </ol>
-      <p className={styles.waiting} role="status">
-        Waiting for your store…
-      </p>
-    </section>
-  )
-}
-
-function ReplaceDialog({
-  names,
-  pending,
-  onReplace,
-  onCancel
-}: {
-  names: string[]
-  pending: boolean
-  onReplace: () => void
-  onCancel: () => void
-}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    dialog.current?.showModal()
-  }, [])
-  return (
-    <dialog
-      ref={dialog}
-      className={styles.dialog}
-      aria-labelledby="replace-popup-title"
-      onCancel={(e) => {
-        e.preventDefault()
-        if (!pending) onCancel()
-      }}
-    >
-      <h2 id="replace-popup-title">Replace your current popup?</h2>
-      <p>
-        {names.map((n) => `“${n}”`).join(', ')}{' '}
-        {names.length > 1 ? 'are' : 'is'} live on your store now. Your store
-        shows one popup at a time, so going live with this one pauses{' '}
-        {names.length > 1 ? 'them' : 'it'}.
-      </p>
-      <div className={styles.dialogActions}>
-        <Button
-          size="row"
-          label={pending ? 'Going live…' : 'Replace and go live'}
-          disabled={pending}
-          onClick={onReplace}
-        />
-        <Button
-          kind="quiet"
-          size="row"
-          label="Cancel"
-          disabled={pending}
-          onClick={onCancel}
-        />
-      </div>
-    </dialog>
-  )
-}
-
-/** A frame scaled to fit `width`, at a device's real size. */
-function ScaledFrame({
-  device,
-  width,
-  document,
-  title,
-  frameRef,
-  teaser,
-  showTeaser
-}: {
-  device: Device
-  width: number
-  document: string
-  title: string
-  frameRef: (node: HTMLIFrameElement | null) => void
-  teaser: ReadyView['teaser']
-  showTeaser: boolean
-}) {
-  const size = devices[device]
-  const scale = width / size.w
-  return (
-    <div
-      className={styles.device}
-      data-device={device}
-      style={{ width, height: size.h * scale }}
-    >
-      <div
-        className={styles.deviceInner}
-        style={{ width: size.w, height: size.h, transform: `scale(${scale})` }}
-      >
-        <iframe
-          ref={frameRef}
-          title={title}
-          sandbox={frameSandbox}
-          referrerPolicy="no-referrer"
-          srcDoc={document}
-          tabIndex={-1}
-          className={styles.frame}
-        />
-        {showTeaser && teaser ? (
-          <div className={styles.teaserPage} aria-hidden="true">
-            <span
-              className={styles.teaser}
-              data-position={teaser.position}
-              style={{
-                background: teaser.primary,
-                color: teaser.onPrimary,
-                borderRadius: teaser.shape === 'rectangle' ? 4 : 999
-              }}
-            >
-              {teaser.label}
-            </span>
-          </div>
-        ) : null}
-      </div>
-    </div>
-  )
-}
-
-/**
- * The popup on a desktop and a phone, playing through its steps by itself
- * (teaser → game or questions → sign-up → check your inbox). It starts
- * paused for visitors who ask for reduced motion, and it can be paused or
- * moved to any step. Preview only: nothing is sent.
- */
-export function AutoPreview({ view }: { view: ReadyView }) {
-  const { steps } = view
-  const [index, setIndex] = useState(0)
-  const reduce = useSyncExternalStore(
-    subscribeReducedMotion,
-    () => window.matchMedia?.(reducedMotion).matches ?? false,
-    () => true
-  )
-  // Plays by itself, unless the visitor asks for reduced motion.
-  const [chosen, setPlaying] = useState<boolean | null>(null)
-  const playing = chosen ?? !reduce
-  const frames = useRef<Record<Device, HTMLIFrameElement | null>>({
-    desktop: null,
-    phone: null
-  })
-  const room = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
-  const step = steps[Math.min(index, steps.length - 1)]!
-  const stepRef = useRef(step)
-  useEffect(() => {
-    if (!room.current) return
-    const el = room.current
-    const measure = () => setWidth(el.clientWidth)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-  useEffect(() => {
-    if (!playing || steps.length < 2) return
-    const timer = window.setTimeout(
-      () => setIndex((i) => (i + 1) % steps.length),
-      stepMs
-    )
-    return () => window.clearTimeout(timer)
-  }, [playing, index, steps.length])
-  const show = useCallback(
-    (to: ReadyStep) => {
-      if (to === 'teaser') return
-      for (const frame of Object.values(frames.current))
-        post(frame, { type: 'preview_step', step: to, code: view.code })
-    },
-    [view.code]
-  )
-  useEffect(() => {
-    stepRef.current = step
-    show(step)
-  }, [step, show])
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      const own = Object.values(frames.current).some(
-        (f) => f && event.source === f.contentWindow
-      )
-      if (!own || !isFrameMessage(event.data)) return
-      if (event.data.type === 'ready') show(stepRef.current)
-    }
-    window.addEventListener('message', onMessage)
-    for (const frame of Object.values(frames.current))
-      post(frame, { type: 'preview_ready' })
-    return () => window.removeEventListener('message', onMessage)
-  }, [show])
-  // Desktop takes the room left beside the phone.
-  const phoneWidth = Math.min(220, Math.max(150, width * 0.24))
-  const desktopWidth = Math.max(0, width - phoneWidth - 24)
-  return (
-    <div className={styles.preview}>
-      <div ref={room} className={styles.devices}>
-        {width > 0 ? (
-          <>
-            <ScaledFrame
-              device="desktop"
-              width={desktopWidth}
-              document={view.document}
-              title={`${view.popup.name} on a desktop`}
-              frameRef={(n) => {
-                frames.current.desktop = n
-              }}
-              teaser={view.teaser}
-              showTeaser={step === 'teaser'}
-            />
-            <ScaledFrame
-              device="phone"
-              width={phoneWidth}
-              document={view.document}
-              title={`${view.popup.name} on a phone`}
-              frameRef={(n) => {
-                frames.current.phone = n
-              }}
-              teaser={view.teaser}
-              showTeaser={step === 'teaser'}
-            />
-          </>
-        ) : null}
-      </div>
-      <div className={styles.player}>
-        <button
-          type="button"
-          className={styles.play}
-          aria-label={playing ? 'Pause the preview' : 'Play the preview'}
-          onClick={() => setPlaying(!playing)}
-        >
-          {playing ? <Pause size={15} /> : <Play size={15} />}
-        </button>
-        <div
-          role="group"
-          aria-label="Visitor steps"
-          className={styles.stepButtons}
-        >
-          {steps.map((s, i) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={s === step}
-              onClick={() => {
-                setPlaying(false)
-                setIndex(i)
-              }}
-            >
-              {s === 'success' && view.code ? 'Your code' : stepWords[s]}
-            </button>
-          ))}
-        </div>
-      </div>
-      <p className="sr-only" aria-live="polite">
-        {playing
-          ? ''
-          : `Showing: ${step === 'success' && view.code ? 'Your code' : stepWords[step]}`}
-      </p>
-    </div>
-  )
-}
-
-/**
- * "Fits desktop and phone": the popup at 1440×900 and 375×667 in two
- * frames nobody sees, taken through every step; each step reports whether
- * it fits its box (the runtime's own fit). Ok once both sizes have
- * reported and every step fits.
- */
-export function FitCheck({
-  view,
-  onResult,
-  settleMs = 1500
-}: {
-  view: ReadyView
-  onResult: (result: FitResult) => void
-  settleMs?: number
-}) {
-  const frames = useRef<Record<Device, HTMLIFrameElement | null>>({
-    desktop: null,
-    phone: null
-  })
-  const fits = useRef<Record<Device, Map<string, boolean>>>({
-    desktop: new Map(),
-    phone: new Map()
-  })
-  const settled = useRef<Record<Device, boolean>>({
-    desktop: false,
-    phone: false
-  })
-  const walked = useRef<Record<Device, boolean>>({
-    desktop: false,
-    phone: false
-  })
-  const steps = view.steps.filter((s) => s !== 'teaser')
-  const stepsKey = steps.join(',')
-  const onResultRef = useRef(onResult)
-  useEffect(() => {
-    onResultRef.current = onResult
-  }, [onResult])
-  useEffect(() => {
-    const timers: number[] = []
-    const report = () => {
-      if (!settled.current.desktop || !settled.current.phone) return
-      // A size that never reported stays "checking" (it never blocks).
-      if (fits.current.desktop.size === 0 || fits.current.phone.size === 0)
-        return
-      const failed = (['desktop', 'phone'] as const).filter((d) =>
-        [...fits.current[d].values()].some((ok) => !ok)
-      )
-      onResultRef.current(failed.length ? { failed } : 'ok')
-    }
-    const walk = (device: Device) => {
-      if (walked.current[device]) return
-      walked.current[device] = true
-      for (const s of stepsKey.split(','))
-        post(frames.current[device], {
-          type: 'preview_step',
-          step: s,
-          code: null
-        })
-      timers.push(
-        window.setTimeout(() => {
-          settled.current[device] = true
-          report()
-        }, settleMs)
-      )
-    }
-    const onMessage = (event: MessageEvent) => {
-      const device = (['desktop', 'phone'] as const).find(
-        (d) => frames.current[d]?.contentWindow === event.source
-      )
-      if (!device || !isFrameMessage(event.data)) return
-      if (event.data.type === 'ready') walk(device)
-      if (event.data.type === 'fit' && typeof event.data.ok === 'boolean') {
-        fits.current[device].set(event.data.step ?? '', event.data.ok)
-        report()
-      }
-    }
-    window.addEventListener('message', onMessage)
-    for (const frame of Object.values(frames.current))
-      post(frame, { type: 'preview_ready' })
-    return () => {
-      window.removeEventListener('message', onMessage)
-      timers.forEach((t) => window.clearTimeout(t))
-    }
-  }, [stepsKey, settleMs])
-  return (
-    <div className={styles.measure} aria-hidden="true">
-      {(['desktop', 'phone'] as const).map((d) => (
-        <iframe
-          key={d}
-          ref={(n) => {
-            frames.current[d] = n
-          }}
-          title={`Fit check (${d} size)`}
-          sandbox={frameSandbox}
-          referrerPolicy="no-referrer"
-          srcDoc={view.document}
-          tabIndex={-1}
-          style={{ width: devices[d].w, height: devices[d].h }}
-        />
-      ))}
-    </div>
-  )
-}
-
-/**
- * POP-IMG-101: "Change photo": the popup's picture and the best other ones
- * (one tap each), or a pasted public image link. No chat needed.
- */
-export function ChangePhoto({ view }: { view: ReadyView }) {
-  const router = useRouter()
-  const [pending, start] = useTransition()
-  const [answer, setAnswer] = useState<{ error?: string; message?: string }>({})
-  const [link, setLink] = useState('')
-  const { current, checked, alternatives } = view.photo
-  const pick = (url: string) =>
+  }, [live, popupId, found])
+  const check = () =>
     start(async () => {
-      const result = await choosePopupPhoto({
-        id: view.popup.id,
-        expected: view.popup.revision,
-        url
-      })
-      setAnswer(result)
-      if (!result.error) {
-        setLink('')
-        router.refresh()
-      }
+      setMissing(null)
+      const [pages, seen] = await Promise.all([
+        checkStorePages().catch(() => null),
+        checkInstall(popupId).catch(() => null)
+      ])
+      if (pages?.line === 'found' || seen?.seen) found()
+      else
+        setMissing(
+          pages?.line === 'missing'
+            ? 'GROS opened your store and the line is not there yet. Save the theme, then check again.'
+            : 'GROS could not open your store to look. If you saved the line, carry on.'
+        )
     })
   return (
-    <section className={styles.photo} aria-labelledby="photo-title">
-      <h2 id="photo-title">Change photo</h2>
-      {current ? (
-        <p className={styles.photoNow}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- the store's own photo */}
-          <img src={current} alt="The popup’s photo now" />
-          <span>
-            {checked
-              ? 'Now in your popup'
-              : 'Now in your popup, shown whole until GROS has checked it for words'}
-          </span>
-        </p>
-      ) : (
-        <p className={styles.note}>No photo yet.</p>
-      )}
-      {alternatives.length ? (
-        <ul className={styles.photoChoices} aria-label="Other photos">
-          {alternatives.map((a, i) => (
-            <li key={a.url}>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => pick(a.url)}
-                aria-label={`Use photo ${i + 1}${a.checked ? '' : ' (not checked yet)'}`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element -- the store's own photo */}
-                <img src={a.url} alt="" loading="lazy" />
-              </button>
+    <StudioDialog
+      title="One line in your store"
+      step={3}
+      closeHref={live ? '/popups' : `/popups/${popupId}`}
+      foot={
+        <>
+          <div>
+            <strong>You do this once.</strong>
+            <span>
+              {live ? 'Your popup is on and waits for this line.' : ''}
+            </span>
+          </div>
+          <div className={styles.footActions}>
+            <CopyButton
+              text={line.forClaude ?? ''}
+              label="Ask your Claude to do it"
+              copied="Copied. Paste it to your Claude"
+              className={styles.grey}
+            />
+            <button
+              type="button"
+              className={styles.dark}
+              disabled={checking}
+              onClick={check}
+            >
+              {checking ? 'Opening your store…' : 'Check my store'}
+            </button>
+          </div>
+        </>
+      }
+    >
+      <div className={styles.install}>
+        <div className={styles.codeRow}>
+          <code>{line.snippet ?? (line.error ? '' : 'Making your line…')}</code>
+          <CopyButton
+            text={line.snippet ?? ''}
+            label="Copy"
+            className={styles.pill}
+          />
+        </div>
+        <ol>
+          {(line.steps ?? []).map((s, i) => (
+            <li key={s}>
+              <span aria-hidden="true">{i + 1}</span>
+              <span>{s}</span>
             </li>
           ))}
-        </ul>
+        </ol>
+      </div>
+      <Answer error={line.error} />
+      {missing ? (
+        <Card tone="warn" title="Not found yet" words={missing}>
+          <button type="button" className={styles.pill} onClick={onSkip}>
+            Carry on
+          </button>
+        </Card>
       ) : null}
-      <form
-        className={styles.photoLink}
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (link.trim()) pick(link.trim())
-        }}
-      >
-        <label htmlFor="photo-link">Or paste an image link</label>
-        <input
-          id="photo-link"
-          type="url"
-          inputMode="url"
-          placeholder="https://…"
-          value={link}
-          disabled={pending}
-          onChange={(e) => setLink(e.target.value)}
-        />
-        <Button
-          type="submit"
-          kind="outline"
-          size="row"
-          label={pending ? 'Changing…' : 'Use this link'}
-          disabled={pending || !link.trim()}
-        />
-      </form>
-      <Answer error={answer.error} message={answer.message} />
-    </section>
+    </StudioDialog>
+  )
+}
+
+/** "Your popup is on your store", and what happens from now on. */
+function LiveScreen({
+  view,
+  warning,
+  seen,
+  onLine
+}: {
+  view: ReadyView
+  warning?: string
+  seen: boolean
+  onLine: () => void
+}) {
+  const welcome = view.items.find((i) => i.id === 'welcome')
+  return (
+    <StudioDialog title="Live" step={3}>
+      <div className={styles.live}>
+        <span className={styles.bigTick} aria-hidden="true">
+          <Check size={32} strokeWidth={2.6} />
+        </span>
+        <h2>{seen ? 'Your popup is on your store' : 'Your popup is on'}</h2>
+        <p>
+          {view.listName
+            ? `New emails land in ${view.listName} in your Klaviyo.`
+            : 'New emails land in your Klaviyo.'}
+        </p>
+        {warning ? (
+          <Card tone="warn" title="One thing left in Klaviyo" words={warning}>
+            {null}
+          </Card>
+        ) : null}
+        {!seen ? (
+          <Card
+            tone="warn"
+            title="Waiting for your store"
+            words="It shows as soon as the GROS line is in your theme."
+          >
+            <button type="button" className={styles.pillDark} onClick={onLine}>
+              Show me the line
+            </button>
+          </Card>
+        ) : null}
+        <ul className={styles.liveCards}>
+          <li>
+            <Mail size={22} aria-hidden="true" />
+            <div>
+              <strong>Your code</strong>
+              <p>
+                {!welcome
+                  ? 'This popup gives no code.'
+                  : view.code
+                    ? 'The popup shows it on screen.'
+                    : 'Your welcome email sends it.'}
+              </p>
+            </div>
+          </li>
+          <li>
+            <Sparkles size={22} aria-hidden="true" />
+            <div>
+              <strong>GROS keeps testing</strong>
+              <p>Headline, photo, button and timing. Never your discount.</p>
+            </div>
+          </li>
+          <li>
+            <Bell size={22} aria-hidden="true" />
+            <div>
+              <strong>You hear from us</strong>
+              <p>Only if something breaks.</p>
+            </div>
+          </li>
+        </ul>
+        <div className={styles.footActions}>
+          {seen && view.host ? (
+            <a
+              href={`https://${view.host}`}
+              target="_blank"
+              rel="noreferrer"
+              className={styles.grey}
+            >
+              See it on my store
+            </a>
+          ) : null}
+          <Link href={'/popups' as Route} className={styles.dark}>
+            Done
+          </Link>
+        </div>
+      </div>
+    </StudioDialog>
   )
 }

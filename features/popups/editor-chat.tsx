@@ -8,19 +8,10 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import {
-  ArrowUp,
-  ImagePlus,
-  MessageSquare,
-  Palette,
-  Settings2,
-  Tag,
-  Type,
-  Undo2,
-  X
-} from 'lucide-react'
+import { ArrowRight, Undo2, X } from 'lucide-react'
 import { editPopup } from './edit-action'
-import type { PopupContent } from './content'
+import { takeFirstRequest } from './first-request'
+import { offerLabel, type PopupContent } from './content'
 import styles from './editor.module.css'
 
 export type ChatTool =
@@ -29,8 +20,8 @@ export type PopupChatHandle = { openTool: (tool: ChatTool) => void }
 type Message = { role: 'user' | 'assistant'; text: string; tool?: ChatTool }
 const toolLabels: Record<ChatTool, string> = {
   text: 'Edit text',
-  photo: 'Change image',
-  offer: 'Choose offer',
+  photo: 'Swap the photo',
+  offer: 'Change the offer',
   style: 'Brand style',
   setup: 'Signup setup',
   teaser: 'Teaser settings',
@@ -118,6 +109,28 @@ export function popupChatTool(request: string): ChatTool | null {
   return null
 }
 
+/** What GROS says first: only what is true of this popup. */
+export function firstWords(
+  content: Pick<PopupContent, 'values' | 'offer'>,
+  live = false,
+  testing?: string | null,
+  toFix = 0
+) {
+  if (live)
+    return testing
+      ? `It is live. ${testing}.`
+      : 'It is live. Ask me about it, or tell me what to change.'
+  if (toFix > 0)
+    return `${toFix === 1 ? 'One thing' : `${toFix} things`} before it can go live. Tap Fix and I will open it here.`
+  const used = [
+    content.values.image ? 'your photo' : null,
+    content.offer.mode === 'code'
+      ? `your ${offerLabel(content.offer)} code`
+      : null
+  ].filter(Boolean)
+  return `Your popup is ready.${used.length ? ` I used ${used.join(' and ')}.` : ''}`
+}
+
 export const PopupChat = forwardRef<
   PopupChatHandle,
   {
@@ -126,11 +139,34 @@ export const PopupChat = forwardRef<
     content: PopupContent
     step: string
     disabled: boolean
+    /** The popup is live now. */
+    live?: boolean
+    /** Things the owner still has to fix first. */
+    toFix?: number
+    /** "Testing now: Headline, 40% done". */
+    testing?: string | null
+    /** The draft is loaded: the owner's first words may be applied. */
+    ready?: boolean
+    /** The owner started chatting: make room. */
+    onEngage?: () => void
     renderTool: (tool: ChatTool) => ReactNode
     onChange: (content: PopupContent) => void
   }
 >(function PopupChat(
-  { id, revision, content, step, disabled, renderTool, onChange },
+  {
+    id,
+    revision,
+    content,
+    step,
+    disabled,
+    live = false,
+    toFix = 0,
+    testing,
+    ready = false,
+    onEngage,
+    renderTool,
+    onChange
+  },
   ref
 ) {
   const [messages, setMessages] = useState<Message[]>([])
@@ -163,9 +199,10 @@ export const PopupChat = forwardRef<
     ])
   }
   useImperativeHandle(ref, () => ({ openTool }))
-  const send = async () => {
-    if (busy || disabled || !request.trim()) return
-    const asked = request.trim()
+  const send = async (words = request) => {
+    if (busy || disabled || !words.trim()) return
+    const asked = words.trim()
+    onEngage?.()
     const teaserChoice = popupTeaserChoice(asked)
     const codeChoice = popupCodeChoice(asked)
     const tool = popupChatTool(asked)
@@ -280,19 +317,22 @@ export const PopupChat = forwardRef<
       }
     }
   }
-  const starters =
-    step === 'teaser'
-      ? ['Make the teaser more subtle', 'Move it to the bottom right']
-      : step === 'ask'
-        ? ['Make these questions more useful', 'Keep only two questions']
-        : step === 'success'
-          ? [
-              'Make the thank-you feel more personal',
-              'Shorten the success message'
-            ]
-          : ['Make the headline punchier', 'Match my brand’s fonts and colours']
+  // "What popup are we building today?": the words from that box go first.
+  const sendRef = useRef(send)
+  useEffect(() => {
+    sendRef.current = send
+  })
+  useEffect(() => {
+    if (!ready || disabled) return
+    const timer = window.setTimeout(() => {
+      const words = takeFirstRequest()
+      if (words) void sendRef.current(words)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [ready, disabled])
   return (
     <div className={styles.chat}>
+      <h2>{live ? 'Ask or change anything' : 'Want to change anything?'}</h2>
       <div
         ref={conversation}
         className={styles.conversation}
@@ -300,64 +340,44 @@ export const PopupChat = forwardRef<
         aria-label="Popup design conversation"
         aria-live="polite"
       >
-        {!messages.length ? (
-          <div className={styles.chatEmpty}>
-            <MessageSquare size={22} strokeWidth={1.5} />
-            <h3>What would you change?</h3>
-            <div className={styles.starters}>
-              {starters.map((text) => (
-                <button
-                  key={text}
-                  type="button"
-                  disabled={disabled || busy}
-                  onClick={() => {
-                    setRequest(text)
-                    input.current?.focus()
-                  }}
-                >
-                  {text}
-                  <ArrowUp size={14} />
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          messages.map((m, i) => (
-            <div
-              key={i}
-              className={
-                m.role === 'user' ? styles.userMessage : styles.assistantMessage
-              }
-            >
-              <span className="sr-only">
-                {m.role === 'user' ? 'You' : 'Popup editor'}:{' '}
-              </span>
-              {m.tool ? (
-                <div className={styles.chatTool}>
-                  <div className={styles.toolHeader}>
-                    <strong>{m.text}</strong>
-                    <button
-                      type="button"
-                      aria-label={`Close ${m.text.toLowerCase()}`}
-                      onClick={() =>
-                        setMessages((all) =>
-                          all.map((message, n) =>
-                            n === i ? { ...message, tool: undefined } : message
-                          )
+        <div className={styles.assistantMessage}>
+          {firstWords(content, live, testing, toFix)}
+        </div>
+        {messages.map((m, i) => (
+          <div
+            key={i}
+            className={
+              m.role === 'user' ? styles.userMessage : styles.assistantMessage
+            }
+          >
+            <span className="sr-only">
+              {m.role === 'user' ? 'You' : 'Popup editor'}:{' '}
+            </span>
+            {m.tool ? (
+              <div className={styles.chatTool}>
+                <div className={styles.toolHeader}>
+                  <strong>{m.text}</strong>
+                  <button
+                    type="button"
+                    aria-label={`Close ${m.text.toLowerCase()}`}
+                    onClick={() =>
+                      setMessages((all) =>
+                        all.map((message, n) =>
+                          n === i ? { ...message, tool: undefined } : message
                         )
-                      }
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-                  {renderTool(m.tool)}
+                      )
+                    }
+                  >
+                    <X size={16} />
+                  </button>
                 </div>
-              ) : (
-                m.text
-              )}
-            </div>
-          ))
-        )}
+                {renderTool(m.tool)}
+              </div>
+            ) : (
+              m.text
+            )}
+          </div>
+        ))}
         {busy ? (
           <p role="status" className={styles.thinking}>
             Updating your {step === 'ask' ? 'questions' : step}…
@@ -383,24 +403,17 @@ export const PopupChat = forwardRef<
         role="group"
         aria-label="Popup chat tools"
       >
-        {(
-          [
-            ['text', 'Text', Type],
-            ['photo', 'Photo', ImagePlus],
-            ['offer', 'Offer', Tag],
-            ['style', 'Style', Palette],
-            ['setup', 'Setup', Settings2]
-          ] as const
-        ).map(([tool, label, Icon]) => (
+        {(['offer', 'photo', 'text', 'style'] as const).map((tool) => (
           <button
             key={tool}
             type="button"
-            aria-label={toolLabels[tool]}
             disabled={busy}
-            onClick={() => openTool(tool)}
+            onClick={() => {
+              onEngage?.()
+              openTool(tool)
+            }}
           >
-            <Icon size={14} />
-            {label}
+            {toolLabels[tool]}
           </button>
         ))}
       </div>
@@ -420,8 +433,12 @@ export const PopupChat = forwardRef<
           value={request}
           onChange={(e) => setRequest(e.target.value)}
           disabled={disabled || busy}
-          placeholder="Make changes to your popup…"
-          rows={2}
+          placeholder={
+            live ? 'Ask GROS about this popup' : 'Tell GROS what to change'
+          }
+          rows={1}
+          onFocus={onEngage}
+          onClick={onEngage}
           maxLength={2000}
           onKeyDown={(e) => {
             if (
@@ -434,16 +451,13 @@ export const PopupChat = forwardRef<
             }
           }}
         />
-        <div>
-          <span>AI edits use your allowance</span>
-          <button
-            type="submit"
-            aria-label="Send popup change"
-            disabled={disabled || busy || !request.trim()}
-          >
-            <ArrowUp size={18} />
-          </button>
-        </div>
+        <button
+          type="submit"
+          aria-label="Send popup change"
+          disabled={disabled || busy || !request.trim()}
+        >
+          <ArrowRight size={20} aria-hidden="true" />
+        </button>
       </form>
     </div>
   )
