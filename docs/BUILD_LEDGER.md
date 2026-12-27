@@ -7260,6 +7260,18 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Known issues: a scheduled campaign deleted in Klaviyo stays on the calendar until the weekly history read, because the merge keeps scheduled emails the mirror no longer has.
 - Next consumer: none.
 
+### 2026-12-28 — KLV-MIRROR-003 — Emails deleted in Klaviyo leave the calendar
+
+- Status: review
+- Branch/worktree: `claude/klv-mirror-003-deleted-scheduled`
+- Closes the known issue of KLV-MIRROR-002. A scheduled email deleted in Klaviyo, or taken back to a draft, leaves the calendar and the planner's booked days after the next sync, not after the weekly history read.
+- It only leaves when the last pull worked, read every scheduled campaign and began after the history was read. After a failed or partial pull, scheduled emails stay.
+- Changed contracts: `klaviyo_campaign_syncs.reason` starts with `scheduled:partial` when the scheduled campaigns were not all read.
+- Migrations: none.
+- Verification run: focused mirror, history and campaign tests, lint, format and typecheck; the full suite and browser checks run in hosted CI.
+- Known issues: none.
+- Next consumer: none.
+
 ### 2026-12-28 — GROS-CLIENT-CLAUDE — Designs never get stuck
 
 - Status: review

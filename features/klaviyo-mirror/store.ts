@@ -6,6 +6,13 @@ import type { MessageStatus } from '@/lib/providers/klaviyo/history'
  * KLV-MIRROR tables (migration 20261220153000). Typed here, like the
  * campaign list removals, until the generated types are refreshed.
  */
+
+/** A pull holds its workspace this long at most (two never overlap). */
+export const pullLeaseMs = 90_000
+
+/** The sync's reason when the scheduled campaigns were not all read. */
+export const partialScheduled = 'scheduled:partial'
+
 export type MirrorRow = {
   tenant_id: string
   message_id: string
