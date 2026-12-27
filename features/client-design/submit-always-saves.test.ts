@@ -8,6 +8,15 @@ vi.mock('@/features/onboarding/store-source', () => ({
     }
   })
 }))
+const footer = vi.hoisted(() => ({ read: vi.fn(), image: vi.fn() }))
+vi.mock('@/features/brand-footer/data', () => ({
+  readFooterBrand: footer.read
+}))
+vi.mock('@/features/email-replica/capture', async (original) => ({
+  ...(await original<typeof import('@/features/email-replica/capture')>()),
+  fetchCaptureImage: footer.image
+}))
+import { withGrosFooter } from './brand-footer'
 import { clientDesignTools } from './engine'
 import type { ClientDesignDb } from './store'
 
@@ -66,6 +75,8 @@ function connector(status: string, try_count = 0) {
   )
 }
 beforeEach(() => {
+  footer.read.mockReset().mockRejectedValue(new Error('offline'))
+  footer.image.mockReset().mockResolvedValue({ ok: true })
   rpc.mockReset().mockResolvedValue({ data: { status: 'saved' }, error: null })
 })
 
@@ -84,7 +95,7 @@ describe('a submitted design is always saved as a draft', () => {
           p_draft: {
             subject: design.subject,
             preview: design.preview_text,
-            html: design.html,
+            html: withGrosFooter(design.html),
             links: [],
             editorial_brief: null
           },
@@ -97,6 +108,32 @@ describe('a submitted design is always saved as a draft', () => {
     }
   )
 
+  it('ends the email with the footer the owner chose, without a logo that does not load', async () => {
+    const brand = {
+      name: 'Cedar Lane',
+      site: 'https://cedarlane.example',
+      logo: 'https://cedarlane.example/logo.png',
+      font: 'Arial',
+      ink: '#111111',
+      background: '#ffffff',
+      accent: '#111111',
+      dark: '#111111'
+    }
+    footer.read.mockResolvedValue({ brand, style: 'logo', socials: [] })
+    await connector('claimed').submit_design.call(design)
+    const [, args] = rpc.mock.calls[0]!
+    expect(args.p_draft.html).toContain(brand.logo)
+    // Claude's own design is kept without the footer.
+    expect(args.p_design.html).toBe(design.html)
+
+    footer.image.mockResolvedValue({ ok: false, failure: 'broken' })
+    rpc.mockClear()
+    await connector('claimed').submit_design.call(design)
+    const without = rpc.mock.calls[0]![1].p_draft.html
+    expect(without).not.toContain(brand.logo)
+    expect(without).toContain('Cedar Lane</p>')
+  })
+
   it('records the note and keeps the email when Claude holds it', async () => {
     await connector('claimed').submit_design.call({
       ...design,
@@ -106,7 +143,7 @@ describe('a submitted design is always saved as a draft', () => {
       'client_design_problem',
       'client_design_submit'
     ])
-    expect(rpc.mock.calls[1]![1].p_draft.html).toBe(design.html)
+    expect(rpc.mock.calls[1]![1].p_draft.html).toBe(withGrosFooter(design.html))
   })
 
   it('keeps a previewed email when the checks stop, and still reports it', async () => {
@@ -116,7 +153,9 @@ describe('a submitted design is always saved as a draft', () => {
     expect(rpc).toHaveBeenCalledExactlyOnceWith(
       'client_design_keep_draft',
       expect.objectContaining({
-        p_draft: expect.objectContaining({ html: design.html }),
+        p_draft: expect.objectContaining({
+          html: withGrosFooter(design.html)
+        }),
         p_warnings: expect.stringContaining('could not finish checking')
       })
     )

@@ -1,5 +1,6 @@
 import type { Browser } from '@playwright/test'
-import type { Blueprint, Section } from './blueprint'
+import { footerChosenWhy } from '@/features/brand-footer/render'
+import { partsOf, type Blueprint, type Section } from './blueprint'
 import { copyBlueprint, type CopyResult } from './copy'
 import { leaksOf, LeakCheckError, type Leak } from './leaks'
 import { lookProblems } from './look'
@@ -105,6 +106,29 @@ export const transientError = (error: string) =>
 export const footerAddedWhy =
   'is the footer Klaviyo needs (the unsubscribe link and address), which the original did not have'
 
+/** The sections that hold the copy's own footer, by their place. */
+const footerAt = (bp: Blueprint) =>
+  bp.sections.flatMap((s, i) =>
+    s.kind === 'footer' ||
+    partsOf(s.items).some(
+      (p) => p.type === 'text' && p.runs.some((run) => run.tag)
+    )
+      ? [i]
+      : []
+  )
+
+/** Both without the original's own footer, or null when it has none (an
+ * original that is nothing but its footer section stays as it is). */
+export function dropFooter(source: Blueprint, target: Blueprint) {
+  const old = new Set(footerAt(target))
+  if (!old.size || old.size >= source.sections.length) return null
+  const keep = (_: Section, i: number) => !old.has(i)
+  return {
+    source: { ...source, sections: source.sections.filter(keep) },
+    target: { ...target, sections: target.sections.filter(keep) }
+  }
+}
+
 /** The blueprint with an empty footer section at its end, for the Footer block. */
 function withFooter(bp: Blueprint): Blueprint {
   const last = bp.sections.at(-1)!
@@ -166,14 +190,19 @@ export async function libraryCopy(
     let source = input.source
     let target = swapped.target
     const blocked = new Map(swapped.blocked)
+    const cut = input.brand.footer ? dropFooter(source, target) : null
+    if (cut) ({ source, target } = cut)
     const footerAdded =
-      !swapped.footer &&
+      (!!cut || !swapped.footer) &&
       source.sections.length < 40 &&
       source.sections.length > 0
     if (footerAdded) {
       source = withFooter(source)
       target = withFooter(target)
-      blocked.set(source.sections.at(-1)!.ordinal, footerAddedWhy)
+      blocked.set(
+        source.sections.at(-1)!.ordinal,
+        cut ? footerChosenWhy : footerAddedWhy
+      )
     }
     const result = await copyBlueprint(browser, source, target, {
       blocked,

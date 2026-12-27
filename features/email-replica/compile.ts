@@ -1,6 +1,7 @@
 import { parseFragment, type DefaultTreeAdapterTypes as T } from 'parse5'
 import type { Store } from '@/features/email-build/ports'
 import { fontStack, safeColor } from '@/features/blocks/brand'
+import { brandFooterHtml } from '@/features/brand-footer/render'
 import { footerHtml } from '@/features/blocks/klaviyo-tags'
 import { hardProblems } from '@/features/email-build/hard-checks'
 import { checkCopy } from '@/features/copy-qa/check'
@@ -281,7 +282,7 @@ export function compileReplica(output: ReplicaOutput, store: ReplicaStore) {
       return `<tr data-replica-section="${s.ordinal}"><td style="padding:0">${html}</td></tr>`
     })
     .join('')
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(output.subject)}</title><style>${faces}@media(max-width:480px){.replica-column{display:block!important;width:100%!important;box-sizing:border-box!important}img{max-width:100%!important;height:auto!important}}</style></head><body style="margin:0;padding:0;background-color:${safeColor(b.background, '#ffffff')};color:${safeColor(b.ink, '#111111')};font-family:${escape(fontStack(b.font))};font-size:16px;line-height:1.5"><div data-replica-preview style="display:none;max-height:0;overflow:hidden">${escape(output.preview)}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px">${sections}<tr><td style="padding:24px;font-size:14px;line-height:21px;text-align:center">${footerHtml('klaviyo', b.name)}</td></tr></table></td></tr></table></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(output.subject)}</title><style>${faces}@media(max-width:480px){.replica-column{display:block!important;width:100%!important;box-sizing:border-box!important}img{max-width:100%!important;height:auto!important}}</style></head><body style="margin:0;padding:0;background-color:${safeColor(b.background, '#ffffff')};color:${safeColor(b.ink, '#111111')};font-family:${escape(fontStack(b.font))};font-size:16px;line-height:1.5"><div data-replica-preview style="display:none;max-height:0;overflow:hidden">${escape(output.preview)}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px">${sections}${b.footer ? `<tr><td>${brandFooterHtml(b, b.footer, 'klaviyo')}</td></tr>` : `<tr><td style="padding:24px;font-size:14px;line-height:21px;text-align:center">${footerHtml('klaviyo', b.name)}</td></tr>`}</table></td></tr></table></body></html>`
 }
 
 const words = (s: string) =>

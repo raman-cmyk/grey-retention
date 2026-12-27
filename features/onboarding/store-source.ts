@@ -1,6 +1,8 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '@/lib/logger'
+import { readBrandFooter } from '@/features/brand-footer/data'
+import type { BrandFooter } from '@/features/brand-footer/render'
 import { readEmailCutouts, type EmailCutout } from '@/features/cutouts/store'
 import { photoKey } from './site/photos'
 import { brandFromKit } from '@/features/blocks/brand'
@@ -109,6 +111,8 @@ export type OwnStoreParts = {
     onDark: string | null
   } | null
   timezone: string
+  /** The footer the owner chose; null before he chose one. */
+  footer?: BrandFooter | null
   /** `catalog_status`: whether it was read live, and its currency. */
   status: { live: boolean; currency: string | null }
   catalog: readonly CatalogEntry[]
@@ -310,7 +314,8 @@ export function storeFrom(parts: OwnStoreParts): Store {
       // BDI-003: how the main photo sits, when the owner chose.
       ...(parts.design && parts.design.photos !== 'auto'
         ? { photos: parts.design.photos }
-        : {})
+        : {}),
+      ...(parts.footer ? { footer: parts.footer } : {})
     },
     tokens,
     industry,
@@ -434,6 +439,7 @@ export function ownStoreSource(db: Db): StoreSource {
         fonts,
         tokens,
         design,
+        footer,
         cutouts
       ] = await Promise.all([
         workspaceTimezone(db, tenantId),
@@ -513,6 +519,13 @@ export function ownStoreSource(db: Db): StoreSource {
             })
             return null
           }),
+        // GROS-FOOTER-001: without it the text footer.
+        readBrandFooter(db, tenantId).catch((error: unknown) => {
+          logger.warn('Email footer unreadable', {
+            code: String((error as { code?: unknown })?.code ?? 'unknown')
+          })
+          return null
+        }),
         // IMG-CUT-002: optional; without them every product shows its photo.
         live
           ? readEmailCutouts(db, tenantId).catch((error: unknown) => {
@@ -572,6 +585,7 @@ export function ownStoreSource(db: Db): StoreSource {
         fonts,
         tokens,
         design,
+        footer,
         cutouts
       })
     }

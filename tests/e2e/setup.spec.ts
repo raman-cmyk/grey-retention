@@ -157,10 +157,31 @@ test('UI-ONBb a new owner saves the store and comes back to the step that is Now
     .selectOption({ label: '15% off (CART15)' })
   await page.getByLabel('Cart of at least').fill('80')
   await page.getByRole('button', { name: 'Confirm offers' }).click()
+  // GROS-FOOTER-001: a social footer asks for a link; the choice is kept.
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Your email footer' })
+  ).toBeVisible()
+  await page.getByRole('radio', { name: 'Logo and social links' }).check()
+  await page.getByRole('button', { name: 'Use this footer' }).click()
+  await expect(
+    page.getByText('Add a profile link for this footer', { exact: false })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('radio', { name: 'Logo and social links' })
+  ).toBeChecked()
+  expect(await page.evaluate(noSidewaysScroll)).toBe(true)
+  await page
+    .getByLabel('Social profile link (optional)')
+    .fill('instagram.com/setupstore')
+  await page.getByRole('button', { name: 'Use this footer' }).click()
   await expect(
     page.getByRole('heading', { level: 1, name: 'Your rivals' })
   ).toBeVisible()
-  await expect(steps.getByRole('link')).toHaveCount(4)
+  await expect(steps.getByRole('link')).toHaveCount(5)
+  await steps.getByRole('link', { name: /Footer/ }).click()
+  await expect(
+    page.getByRole('radio', { name: 'Logo and social links' })
+  ).toBeChecked()
 
   // Brand shows it, and edits it there.
   await page.goto('/brand?tab=offers')

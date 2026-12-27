@@ -14,6 +14,7 @@ import {
   safeColor,
   safeRadius
 } from './brand'
+import { brandFooterHtml } from '@/features/brand-footer/render'
 import { footerHtml } from './klaviyo-tags'
 import { resolveTokens, tokenValues } from '@/features/design-engine/tokens'
 
@@ -700,6 +701,16 @@ const renderers: Renderers = {
     }),
   footer: (c, ctx) => {
     const small = `font-family:${ctx.theme.font};font-size:12px;line-height:1.6;color:#555555;text-align:center`
+    const note = c.note
+      ? `<p style="margin:0;${small}">${escapeHtml(c.note)}</p>`
+      : ''
+    if (ctx.brand.footer)
+      return row(
+        ctx,
+        'footer',
+        `${note ? `<div style="padding:24px 24px 0">${note}</div>` : ''}${brandFooterHtml(ctx.brand, ctx.brand.footer, ctx.mode)}`,
+        { padding: '0', pad: false }
+      )
     return row(
       ctx,
       'footer',
