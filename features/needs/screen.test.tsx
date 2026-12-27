@@ -106,10 +106,7 @@ describe('What GROS needs (ONB-203)', () => {
   })
 
   it.each([
-    [
-      { ok: false, message: 'Wait a minute, then check again' },
-      /Wait a minute/
-    ],
+    [{ ok: false, error: 'Wait a minute, then check again' }, /Wait a minute/],
     [new Error('offline'), /could not check just now/]
   ])('says why a check did not run', async (answer, words) => {
     if (answer instanceof Error) m.check.mockRejectedValue(answer)

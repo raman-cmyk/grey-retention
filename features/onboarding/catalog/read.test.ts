@@ -28,7 +28,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 function database(rows: unknown[], error: unknown = null) {
   const ops: [string, unknown[]][] = []
   const chain: Record<string, unknown> = {}
-  for (const op of ['select', 'eq', 'is', 'order', 'limit'])
+  for (const op of ['select', 'eq', 'is', 'in', 'or', 'order', 'limit'])
     chain[op] = (...args: unknown[]) => {
       ops.push([op, args])
       return chain
@@ -94,6 +94,35 @@ describe('listCatalog', () => {
     const real = database([])
     await listCatalog(real.db, 'tenant-1', { synthetic: false })
     expect(real.ops).toContainEqual(['eq', ['synthetic', false]])
+  })
+
+  it('keeps an add-on only for an email that already features it (ONB-202)', async () => {
+    const id = '00000000-0000-4000-8000-0000000000aa'
+    const stored = [
+      row(),
+      row({
+        id,
+        title: 'Gift Card',
+        featurable: false,
+        hidden_reason: 'not_picked'
+      })
+    ]
+    const kept = database(stored)
+    const entries = await listCatalog(kept.db, 't', { keep: [id, 'p-sample'] })
+    expect(entries.map((e) => [e.id, e.featurable])).toEqual([
+      ['p1', true],
+      [id, true]
+    ])
+    // Only a real product id is asked for, always within the workspace.
+    expect(kept.ops).toContainEqual(['in', ['id', [id]]])
+    expect(
+      kept.ops.filter(([op, args]) => op === 'eq' && args[0] === 'tenant_id')
+    ).toHaveLength(2)
+    expect(
+      (await listCatalog(database(stored).db, 't', { keep: [] })).map(
+        (e) => e.id
+      )
+    ).toEqual(['p1'])
   })
 
   it('never lists an add-on, though stored as a featurable bestseller, and still fills the list (ONB-202)', async () => {

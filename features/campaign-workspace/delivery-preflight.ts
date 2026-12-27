@@ -29,7 +29,7 @@ export async function buildDeliveryPreflight(
       .eq('tenant_id', job.tenant_id)
       .eq('id', job.build_id)
       .maybeSingle(),
-    ownStoreSource(db).read(job.tenant_id)
+    ownStoreSource(db).read(job.tenant_id, { keep: email.productIds })
   ])
   if (
     source.error ||

@@ -43,7 +43,9 @@ async function checkCatalog(
     throw new Error(
       'The approved pricing instructions changed. Start a new design to apply them.'
     )
-  const store = await ownStoreSource(db).read(row.tenant_id)
+  const store = await ownStoreSource(db).read(row.tenant_id, {
+    keep: prep.task.featured_products
+  })
   const current = catalogProductsForV9(
     store,
     prep.task.featured_products,

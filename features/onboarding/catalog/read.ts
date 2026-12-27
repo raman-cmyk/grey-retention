@@ -50,6 +50,10 @@ const money = (minor: number, currency: string) => {
   }
 }
 
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const productColumns =
+  'id,external_id,title,url,price_minor,currency,compare_at_minor,compare_at_is_sale,image_url,featurable,hidden_reason,units_30d,units_90d,bestseller_rank,launched_at,new_arrival,stock,stock_known'
+
 /** Rows read beyond the products wanted, for the add-ons left out (ONB-202). */
 const addOnRoom = 100
 
@@ -66,13 +70,15 @@ export async function listCatalog(
     featurableOnly?: boolean
     /** Only the fake Klaviyo's products (true) or only real ones (false). */
     synthetic?: boolean
+    /** Add-ons an email that already exists features: these stay (ONB-202). */
+    keep?: readonly string[] | 'all'
   } = {}
 ): Promise<CatalogEntry[]> {
+  const { keep } = options
+  const kept = keep === 'all' || !!keep?.length
   let query = db
     .from('products')
-    .select(
-      'id,external_id,title,url,price_minor,currency,compare_at_minor,compare_at_is_sale,image_url,featurable,hidden_reason,units_30d,units_90d,bestseller_rank,launched_at,new_arrival,stock,stock_known'
-    )
+    .select(productColumns)
     .eq('tenant_id', tenantId)
     .eq('source', 'klaviyo')
     .is('retired_at', null)
@@ -82,11 +88,34 @@ export async function listCatalog(
   if (options.featurableOnly) query = query.eq('featurable', true)
   if (options.synthetic !== undefined)
     query = query.eq('synthetic', options.synthetic)
-  const { data, error } = await query
+  let addOns = db
+    .from('products')
+    .select(productColumns)
+    .eq('tenant_id', tenantId)
+    .eq('source', 'klaviyo')
+    .is('retired_at', null)
+    .or('featurable.eq.true,hidden_reason.eq.not_picked')
+    .order('title')
+    .limit(1000)
+  if (keep && keep !== 'all')
+    addOns = addOns.in(
+      'id',
+      keep.filter((id) => uuid.test(id))
+    )
+  if (options.synthetic !== undefined)
+    addOns = addOns.eq('synthetic', options.synthetic)
+  const [{ data, error }, extra] = await Promise.all([
+    query,
+    kept ? addOns : { data: [], error: null }
+  ])
   if (error) throw error
-  const products = (data ?? [])
-    .filter((p) => !isNonProduct(p))
-    .slice(0, maxProducts)
+  if (extra.error) throw extra.error
+  const products = [
+    ...(data ?? []).filter((p) => !isNonProduct(p)).slice(0, maxProducts),
+    ...(extra.data ?? [])
+      .filter((p) => isNonProduct(p))
+      .map((p) => ({ ...p, featurable: true, hidden_reason: null }))
+  ]
   return products.map((p) => {
     const price = money(p.price_minor, p.currency)
     return {

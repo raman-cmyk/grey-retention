@@ -10,7 +10,7 @@ export function CheckNow() {
   const check = async (): Promise<ActionResult> => {
     const result = await checkNeedsNow().catch(() => null)
     if (!result) return { error: 'GROS could not check just now. Try again' }
-    if (!result.ok) return { error: result.message }
+    if (!result.ok) return { error: result.error }
     router.refresh()
     return { message: 'Checked just now' }
   }
