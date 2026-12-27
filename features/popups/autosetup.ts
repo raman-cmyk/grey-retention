@@ -1,3 +1,4 @@
+import type { Route } from 'next'
 import type { CompiledTemplate } from './compile'
 import type { PopupList } from './content'
 
@@ -9,6 +10,9 @@ import type { PopupList } from './content'
  * library style is described. Deterministic and free (no AI, no network);
  * every rule is written so the owner can predict it.
  */
+
+/** Where the owner says what shoppers get (POP-OFFER-202). */
+export const offersHref = '/brand?tab=offers' as Route
 
 /** A code the popup may offer: active, unexpired, within the max discount. */
 export type OfferCode = {

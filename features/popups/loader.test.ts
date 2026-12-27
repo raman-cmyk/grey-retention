@@ -382,3 +382,123 @@ describe('a running test (POP-AUTO-103)', () => {
     expect(['a', 'b']).toContain(kept.arm)
   })
 })
+
+/** POP-OFFER-202: the embed gives each shopper the offer for their group. */
+describe('the offer for each shopper', () => {
+  const body = (document: string, extra: object = {}) => ({
+    ok: true,
+    json: async () => ({
+      document,
+      display: { ...defaultDisplay, delaySeconds: 10, teaser: false },
+      teaser: { label: document, primary: '#123456', onPrimary: '#ffffff' },
+      ...extra
+    })
+  })
+  const all = { leaving: {}, big_cart: { over: 80 }, bought: {} }
+  const cart = (total: number, items = 1) => ({
+    ok: true,
+    json: async () => ({ total_price: total, item_count: items })
+  })
+  let asked: string[]
+  let posts: Record<string, unknown>[]
+  async function open(
+    options: {
+      cart?: unknown
+      groups?: object
+      leave?: boolean
+      group?: unknown
+    } = {}
+  ) {
+    asked = []
+    posts = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: { body?: string }) => {
+        if (init?.body) posts.push(JSON.parse(init.body))
+        if (url === '/cart.js') return options.cart ?? cart(0, 0)
+        const group = new URL(url).searchParams.get('group')
+        if (group) {
+          asked.push(group)
+          return options.group ?? body(`for ${group}`)
+        }
+        return body('for new', { groups: options.groups ?? all })
+      })
+    )
+    new Function(popupLoader)()
+    await vi.advanceTimersByTimeAsync(0)
+    if (options.leave)
+      document.dispatchEvent(new MouseEvent('mouseout', { clientY: -1 }))
+    else await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(100)
+    return document.querySelector('iframe')?.getAttribute('srcdoc')
+  }
+  const again = () => {
+    document.body.innerHTML = ''
+    document.documentElement.style.overflow = ''
+    sessionStorage.clear()
+    delete (window as unknown as Record<string, unknown>)[`__grosPopup_${id}`]
+  }
+  const w = window as unknown as Record<string, unknown>
+  afterEach(() => {
+    delete w.__st
+    delete w.Shopify
+  })
+
+  it('gives a new visitor the usual one, without asking for another', async () => {
+    expect(await open()).toBe('for new')
+    expect(asked).toEqual([])
+  })
+
+  it('knows a big cart, in the store’s own currency', async () => {
+    expect(await open({ cart: cart(8000) })).toBe('for big_cart')
+    again()
+    localStorage.clear()
+    // 9000 at a rate of 1.25 is 72 in the store's own currency.
+    w.Shopify = { currency: { active: 'CAD', rate: '1.25' } }
+    expect(await open({ cart: cart(9000) })).toBe('for new')
+  })
+
+  it('knows a signed-in customer, before a big cart', async () => {
+    w.__st = { cid: 123 }
+    expect(await open({ cart: cart(20000) })).toBe('for bought')
+  })
+
+  it('knows a shopper about to leave with an empty cart only', async () => {
+    expect(await open({ leave: true })).toBe('for leaving')
+    again()
+    localStorage.clear()
+    expect(await open({ leave: true, cart: cart(1000) })).toBe('for new')
+  })
+
+  it('never earns a better one by closing the popup', async () => {
+    expect(await open()).toBe('for new')
+    again()
+    expect(await open({ leave: true })).toBe('for new')
+    // Once the popup may show again, a shopper can fit another group.
+    again()
+    await vi.advanceTimersByTimeAsync(400 * 86_400_000)
+    expect(await open({ leave: true })).toBe('for leaving')
+  })
+
+  it('falls back to the usual popup when another cannot be loaded', async () => {
+    expect(
+      await open({ leave: true, group: { ok: false, json: async () => ({}) } })
+    ).toBe('for new')
+    again()
+    localStorage.clear()
+    // Not a Shopify store: no cart to read.
+    expect(await open({ cart: { ok: false } })).toBe('for new')
+  })
+
+  it('signs up with the group whose popup was seen', async () => {
+    await open({ leave: true })
+    const frame = document.querySelector('iframe')!
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: frame.contentWindow,
+        data: { gros: 'popup', v: 1, type: 'submit', email: 'a@b.co' }
+      })
+    )
+    expect(posts.at(-1)).toMatchObject({ email: 'a@b.co', group: 'leaving' })
+  })
+})

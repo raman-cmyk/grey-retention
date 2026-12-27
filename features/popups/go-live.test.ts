@@ -446,7 +446,7 @@ describe('the automatic checks, the store line and the welcome email (POP-AUTO-1
       expect.anything(),
       tenantId,
       'LstNews',
-      expect.objectContaining({ code: 'WELCOME20', percent: 20 })
+      expect.objectContaining({ code: 'WELCOME20', offer: '20% off' })
     )
     mocks.makeWelcome.mockResolvedValue({
       state: 'failed',

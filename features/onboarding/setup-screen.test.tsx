@@ -29,7 +29,7 @@ const records: SetupRecords = {
   domain: 'cedarlane.example',
   confirmedSite: null,
   klaviyoWorking: false,
-  maxDiscountSet: false,
+  offersSet: false,
   following: 0,
   rivalsSkipped: false,
   finished: false
@@ -65,7 +65,7 @@ function view(over: Partial<SetupView> = {}, r = records): SetupView {
     klaviyo: null,
     liveKeys: false,
     keyCheck: 'sample',
-    offers: null,
+    shop: null,
     found: {
       logo: 'https://cedarlane.example/logo.png',
       colors: ['#1f3a2b', '#f4efe6'],
@@ -163,7 +163,7 @@ describe('SetupScreen (UI-ONBb)', () => {
           {
             ...none,
             klaviyoWorking: true,
-            maxDiscountSet: true
+            offersSet: true
           }
         )}
         place="store"
@@ -172,7 +172,7 @@ describe('SetupScreen (UI-ONBb)', () => {
     const steps = screen.getByRole('list', { name: 'Steps' })
     const card = (name: string) => within(steps).getByText(name).closest('li')!
     expect(card('Klaviyo')).toHaveTextContent(', done')
-    expect(card('Discount')).toHaveTextContent(', done')
+    expect(card('Offers')).toHaveTextContent(', done')
     expect(card('Brand')).toHaveTextContent(', to do')
     expect(card('Store')).toHaveAttribute('aria-current', 'step')
     expect(within(steps).queryAllByRole('link')).toHaveLength(0)
@@ -273,7 +273,7 @@ describe('the Brand step (UI-ONBc)', () => {
         ...records,
         siteReading: true,
         klaviyoWorking: true,
-        maxDiscountSet: true,
+        offersSet: true,
         rivalsSkipped: true
       }
     )

@@ -8,6 +8,9 @@ import { PopupChat, type PopupChatHandle, type ChatTool } from './editor-chat'
 import { ChatPhotoPicker } from './chat-photo-picker'
 import { PopupOptimization } from './editor-optimization'
 import { OfferChooser } from './offer-chooser'
+import { shopperGroups } from '@/features/offers/plan'
+import { groupContent } from './groups'
+import { approvedOfferIds, changeOffer } from './offer-pick'
 import { TextArea } from './controls'
 import { AdvancedSection } from './editor-advanced'
 import {
@@ -30,10 +33,12 @@ import {
 } from './actions'
 import { buildPopup, publishBlockers } from './build'
 import {
+  offerCode,
   offerLabel,
   showsSuccessCode,
   sourceWords,
-  type PopupContent
+  type PopupContent,
+  type PopupGroup
 } from './content'
 import { Answer } from './controls'
 import { stateWord } from './gallery'
@@ -175,7 +180,18 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   )
   const showingAlternative =
     panel === 'optimize' && alternative?.base === JSON.stringify(draftContent)
-  const shownContent = showingAlternative ? alternative!.content : draftContent
+  // Whose version the preview shows (POP-OFFER-202); a new visitor's first.
+  const [seenBy, setSeenBy] = useState<PopupGroup['group'] | null>(null)
+  const group = draftContent.groups?.find((g) => g.group === seenBy)
+  const shownContent = useMemo(
+    () =>
+      showingAlternative
+        ? alternative!.content
+        : group
+          ? groupContent(draftContent, group)
+          : draftContent,
+    [showingAlternative, alternative, group, draftContent]
+  )
   const readOnly = !view.canEdit || popup.status === 'archived'
   const word = stateWord(view.stateWords)
   const live = popup.status === 'published'
@@ -308,8 +324,8 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
 
   // What stops going live, from what is on screen now.
   const approved = useMemo(
-    () => new Set(view.codes.map((c) => c.id)),
-    [view.codes]
+    () => approvedOfferIds({ codes: view.codes, offers: view.offers }),
+    [view.codes, view.offers]
   )
   const blockers = publishBlockers(template.compiled, withLists(), approved)
   const stops = blockers.filter((b) => !filledByGros.includes(b.field))
@@ -435,7 +451,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     { id: 'signup' as const, label: 'Email' },
     {
       id: 'success' as const,
-      label: content.offer.mode === 'code' ? 'Your code' : 'Thanks'
+      label: offerCode(content.offer) ? 'Your code' : 'Thanks'
     }
   ]
   const at = steps.findIndex((x) => x.id === step)
@@ -451,9 +467,9 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   }, [playing, nextStep])
 
   const offerWords =
-    content.offer.mode === 'code'
-      ? `${offerLabel(content.offer)} · ${content.offer.code}`
-      : 'No discount'
+    [offerLabel(content.offer), offerCode(content.offer)]
+      .filter(Boolean)
+      .join(' · ') || 'No offer'
   const listWords = content.list?.name || 'GROS picks your main list'
   const unpublished =
     live &&
@@ -775,6 +791,36 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                 {playing ? 'Stop' : 'Play it'}
               </button>
             </div>
+            {draftContent.groups?.length ? (
+              <div
+                className={styles.seenBy}
+                role="group"
+                aria-label="Who sees it"
+              >
+                {[
+                  {
+                    key: null,
+                    name: 'New visitor',
+                    gets: offerLabel(draftContent.offer) ?? 'No offer'
+                  },
+                  ...draftContent.groups.map((g) => ({
+                    key: g.group,
+                    name: shopperGroups.find((x) => x.key === g.group)!.name,
+                    gets: offerLabel(g.offer)
+                  }))
+                ].map((x) => (
+                  <button
+                    key={x.name}
+                    type="button"
+                    aria-pressed={(group?.group ?? null) === x.key}
+                    onClick={() => setSeenBy(x.key)}
+                  >
+                    <span>{x.name}</span>
+                    <strong>{x.gets}</strong>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div
               className={styles.canvas}
               id="popup-step-preview"
@@ -793,9 +839,8 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                   store={view.brandName}
                   document={doc}
                   code={
-                    showsSuccessCode(shownContent) &&
-                    shownContent.offer.mode === 'code'
-                      ? shownContent.offer.code
+                    showsSuccessCode(shownContent)
+                      ? offerCode(shownContent.offer)
                       : null
                   }
                   title={`${name} preview`}
@@ -874,7 +919,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                     {detailsOpen
                       ? ''
                       : [
-                          offerLabel(content.offer) ?? 'No discount',
+                          offerLabel(content.offer) ?? 'No offer',
                           listWords,
                           whereWords(draftContent),
                           whenWords(draftContent)
@@ -954,11 +999,13 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                       <div className={styles.inlineSettings}>
                         <OfferChooser
                           codes={view.codes}
-                          maxDiscountPercent={view.maxDiscountPercent}
+                          offers={view.offers}
+                          newVisitor={view.newVisitor}
                           value={content.offer}
-                          onChange={(offer) => change({ ...content, offer })}
+                          onChange={(offer) =>
+                            change(changeOffer(content, offer, view))
+                          }
                           disabled={readOnly || pending}
-                          settingsHref="/settings"
                         />
                       </div>
                     ) : tool === 'teaser' ? (

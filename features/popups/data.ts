@@ -12,6 +12,11 @@ import { readPhotoLibrary } from '@/features/onboarding/photo-library'
 import { hostOf } from '@/features/onboarding/suggested-competitors'
 import { discountCap } from '@/features/offers/cap'
 import { SupabaseOfferSource } from '@/features/offers/source'
+import {
+  offerWithinLimit,
+  readShopperOffers,
+  type ShopperOffer
+} from '@/features/offers/plan'
 import { logger } from '@/lib/logger'
 import type { BrandInputs } from './brand-values'
 import {
@@ -30,6 +35,8 @@ import {
 import type { PhotoCandidate, PhotoLookDetails } from './photo-pick'
 import type { Issue } from './issues'
 import { readLists } from './lists'
+import type { PopupGroup } from './content'
+import { newVisitorFrom, planGroups, type NewVisitor } from './offer-pick'
 import { brandPrivacyUrl } from './privacy'
 
 /**
@@ -379,13 +386,29 @@ export type ApprovedCode = {
 export async function approvedCodes(
   db: Db,
   tenantId: string
-): Promise<{ codes: ApprovedCode[]; maxDiscountPercent: number | null }> {
-  return (
-    (await approvedCodesOrNull(db, tenantId)) ?? {
-      codes: [],
-      maxDiscountPercent: null
-    }
-  )
+): Promise<ApprovedOffers> {
+  return (await approvedCodesOrNull(db, tenantId)) ?? noOffers
+}
+
+/**
+ * What a popup may offer: the approved codes, the other offers within the
+ * cost limit, and what a new visitor gets (POP-OFFER-202).
+ */
+export type ApprovedOffers = {
+  codes: ApprovedCode[]
+  offers: ShopperOffer[]
+  newVisitor: NewVisitor
+  /** What the other groups of shoppers get. */
+  groups: PopupGroup[]
+  maxDiscountPercent: number | null
+}
+
+const noOffers: ApprovedOffers = {
+  codes: [],
+  offers: [],
+  newVisitor: { state: 'unset' },
+  groups: [],
+  maxDiscountPercent: null
 }
 
 /**
@@ -395,26 +418,32 @@ export async function approvedCodes(
 export async function approvedCodesOrNull(
   db: Db,
   tenantId: string
-): Promise<{
-  codes: ApprovedCode[]
-  maxDiscountPercent: number | null
-} | null> {
-  const managed = await new SupabaseOfferSource(db).managed(tenantId)
-  if (!managed) return null
+): Promise<ApprovedOffers | null> {
+  const [managed, shopper] = await Promise.all([
+    new SupabaseOfferSource(db).managed(tenantId),
+    readShopperOffers(db, tenantId)
+  ])
+  if (!managed || !shopper) return null
   const { maxDiscountPercent } = discountCap(managed)
+  const codes =
+    maxDiscountPercent == null
+      ? []
+      : managed.codes
+          .filter((c) => !c.ended && c.percent <= maxDiscountPercent)
+          .map((c) => ({
+            id: c.id,
+            code: c.code,
+            percent: c.percent,
+            expiresAt: c.expiresAt
+          }))
   return {
     maxDiscountPercent,
-    codes:
-      maxDiscountPercent == null
-        ? []
-        : managed.codes
-            .filter((c) => !c.ended && c.percent <= maxDiscountPercent)
-            .map((c) => ({
-              id: c.id,
-              code: c.code,
-              percent: c.percent,
-              expiresAt: c.expiresAt
-            }))
+    codes,
+    offers: shopper.offers.filter((o) =>
+      offerWithinLimit(o, shopper.plan?.maxCost ?? null)
+    ),
+    newVisitor: newVisitorFrom(codes, shopper.offers, shopper.plan),
+    groups: planGroups(codes, shopper.offers, shopper.plan)
   }
 }
 
@@ -498,10 +527,7 @@ export async function readBrandInputs(
     ),
     soft('fonts', () => brandFonts(db, tenantId), []),
     soft('photos', () => readPhotoLibrary(db, tenantId), []),
-    soft('offers', () => approvedCodes(db, tenantId), {
-      codes: [],
-      maxDiscountPercent: null
-    }),
+    soft('offers', () => approvedCodes(db, tenantId), noOffers),
     withLists
       ? soft('lists', () => readLists(db, tenantId, context.timezone), {
           lists: [],
@@ -566,6 +592,9 @@ export async function readBrandInputs(
     })),
     photosChecking: checks.waiting,
     codes: offers.codes,
+    offers: offers.offers,
+    newVisitor: offers.newVisitor,
+    groups: offers.groups,
     maxDiscountPercent: offers.maxDiscountPercent,
     design: givenTokens(
       resolveTokens({ site: tokens, owner: ownerTokens(corrections) })
