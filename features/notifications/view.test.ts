@@ -64,6 +64,24 @@ describe('noticeList (PICK-107)', () => {
     })
   })
 
+  it('lists a need that stopped, linked to the needs page (ONB-201)', () => {
+    const { items } = noticeList(
+      [
+        row({
+          kind: 'need_stopped',
+          message: 'Your Klaviyo key stopped working',
+          href: '/brand/needs'
+        })
+      ],
+      'UTC'
+    )
+    expect(items[0]).toMatchObject({
+      kind: 'need_stopped',
+      line: 'Your Klaviyo key stopped working',
+      href: '/brand/needs'
+    })
+  })
+
   it('leaves out other kinds of notice (the old review and budget notices)', () => {
     expect(
       noticeList([row({ kind: 'budget_soft_alert' })], 'UTC').items
