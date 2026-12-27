@@ -62,6 +62,18 @@ describe('client Claude deterministic review', () => {
       links: [link]
     })
   })
+  it('refuses a link that only Outlook would draw', () => {
+    const outlook = make(
+      `${fragment}<!--[if mso]><v:roundrect href="https://x.example/a"></v:roundrect><![endif]-->`
+    )
+    expect(checkClientDesign(outlook, context).issues).toEqual([
+      expect.objectContaining({ check: 'markup' })
+    ])
+    const layout = make(
+      `<!--[if mso]><table width="600"><tr><td><![endif]-->${fragment}<!--[if mso]></td></tr></table><![endif]-->`
+    )
+    expect(checkClientDesign(layout, context).issues).toEqual([])
+  })
   it('reads every address in an email, or refuses markup it cannot vouch for', () => {
     const scenery = 'https://x.example/scenery.png'
     expect(

@@ -77,6 +77,24 @@ describe('reference email copy edits', () => {
     expect(updated.html).toMatch(
       /Offer[\s\S]*<tr data-gros-added-section[\s\S]*A note from a customer[\s\S]*Unsubscribe/
     )
+    const labels = (html: string) =>
+      campaignSectionLocations(html).map(({ label }) => label)
+    // What follows the footer is not a place, and the address is the footer.
+    expect(
+      labels(
+        `<table>${block('Hero')}<tr><td>{{ organization.full_address }}</td></tr><tr><td>Last picture</td></tr></table>`
+      )
+    ).toEqual(['Hero Shop now'])
+    // A table with row groups offers its rows.
+    const grouped = `<table><thead>${block('Top')}</thead><tbody>${block('Hero')}${block('Offer')}</tbody></table>`
+    expect(labels(grouped)).toHaveLength(3)
+    expect(
+      editedCampaign(
+        { ...plain, html: grouped },
+        { ...edits, sections: [{ ...edits.sections![0]!, after: 0 }] },
+        'https://brand.example'
+      ).html
+    ).toMatch(/<tr data-gros-added-section[\s\S]*<\/thead>/)
     // One row of side-by-side cells is one place.
     expect(
       campaignSectionLocations(

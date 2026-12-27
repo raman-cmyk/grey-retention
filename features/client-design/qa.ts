@@ -22,6 +22,8 @@ const safeStyles =
   /^(?:background(?:-color|-image|-size|-position|-repeat)?|box-shadow|mso-line-height-rule)$/
 const utilityLink = klaviyoUtilityTag
 const footerTag = /^\{\{\s*organization\.(?:name|full_address)\s*\}\}$/
+/** Outlook draws what is inside its conditional comments. */
+const drawnComment = /\b(?:src|href|background)\s*=|url\s*\(/i
 const unsafeCss = /(?:expression|image-set|var)\s*\(|[\\{}<>@]/i
 
 /** Every picture and link in an email, or null when it holds markup, styles
@@ -40,12 +42,9 @@ export function emailAddresses(html: string) {
   const stack: T.ChildNode[] = [...parse(html).childNodes]
   while (stack.length) {
     const node = stack.pop()!
-    // Outlook draws what is inside its conditional comments.
     if (
       node.nodeName === '#comment' &&
-      /\b(?:src|href|background)\s*=|url\s*\(/i.test(
-        (node as T.CommentNode).data
-      )
+      drawnComment.test((node as T.CommentNode).data)
     )
       return null
     if (!('tagName' in node)) continue
@@ -204,6 +203,16 @@ export function checkClientDesign(
   const stack = [...parse(html, { sourceCodeLocationInfo: true }).childNodes]
   while (stack.length) {
     const node = stack.pop()!
+    if (node.nodeName === '#comment') {
+      const comment = node as T.CommentNode
+      if (drawnComment.test(comment.data))
+        add('markup', 'Remove links and images from HTML comments.', {
+          where: sectionAt(comment.sourceCodeLocation?.startOffset ?? -1),
+          found: comment.data.slice(0, 280),
+          allowed: 'Use the same link or image in the visible HTML only.'
+        })
+      continue
+    }
     if (!('tagName' in node)) continue
     const el = node as T.Element
     const location = el.sourceCodeLocation
