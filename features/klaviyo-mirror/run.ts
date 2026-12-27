@@ -14,7 +14,7 @@ import {
   toRow,
   type PullMode
 } from './pull'
-import { mirrorDb, type SyncRow } from './store'
+import { mirrorDb, partialScheduled, pullLeaseMs, type SyncRow } from './store'
 
 type Db = SupabaseClient<Database>
 
@@ -31,8 +31,7 @@ export const mirrorTiming = {
   fullGapMs: 23 * 60 * 60_000,
   /** "Sync now" also reads results when they are older than this. */
   resultsGapMs: 6 * 60 * 60_000,
-  /** A pull holds its workspace this long at most (two never overlap). */
-  leaseMs: 90_000
+  leaseMs: pullLeaseMs
 }
 
 /**
@@ -238,12 +237,18 @@ export async function syncTenant(
       if (results) changed += 1
     }
     const pulledAt = iso(now())
+    // Kept first: the calendar drops scheduled emails the mirror no longer
+    // has only when the last pull read every scheduled one.
+    const notes = [
+      ...(read.complete.scheduled ? [] : [partialScheduled]),
+      ...read.refused
+    ]
     await finish(db, tenantId, {
       pulled_at: pulledAt,
       ...(options.mode === 'full' ? { full_at: pulledAt } : {}),
       ...(results ? { results_at: pulledAt } : {}),
       state: 'ready',
-      reason: read.refused.length ? read.refused.join(',').slice(0, 80) : null
+      reason: notes.length ? notes.join(',').slice(0, 80) : null
     })
     return {
       state: 'pulled',
