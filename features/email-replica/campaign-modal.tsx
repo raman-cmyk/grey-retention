@@ -229,6 +229,9 @@ export function ReferenceCampaignModal({
           ? current
           : next
       )
+      // A Claude draft can still be replaced until the owner accepts it, so its
+      // text keeps following the saved version.
+      const settled = !!next.ready && !next.canAcceptDraft
       if (!draftCache.current) {
         draftCache.current = `gros-reference-edits:${next.id}`
         try {
@@ -249,18 +252,20 @@ export function ReferenceCampaignModal({
                   }
                 : restored
             )
-            if (next.ready) hydrated.current = true
+            if (settled) hydrated.current = true
           }
         } catch {
           /* A blocked browser store never blocks campaign creation. */
         }
       }
       if (next.ready && !hydrated.current) {
-        hydrated.current = true
+        hydrated.current = settled
         setEdits((current) => ({
           ...next.edits,
           date: current.date || next.edits.date,
-          time: current.time === '10:00' ? next.edits.time : current.time
+          time: current.time === '10:00' ? next.edits.time : current.time,
+          audience: current.audience || next.edits.audience,
+          occurrence: current.occurrence ?? next.edits.occurrence
         }))
       }
       if (campaignIsActive(next.state))
@@ -337,7 +342,22 @@ export function ReferenceCampaignModal({
       const updated = { ...e, [key]: value }
       if (draftCache.current)
         try {
-          sessionStorage.setItem(draftCache.current, JSON.stringify(updated))
+          sessionStorage.setItem(
+            draftCache.current,
+            JSON.stringify(
+              data?.canAcceptDraft
+                ? // Its text and links can still change before it is accepted.
+                  {
+                    ...updated,
+                    subject: '',
+                    preview: undefined,
+                    links: [],
+                    copy: undefined,
+                    sections: undefined
+                  }
+                : updated
+            )
+          )
         } catch {}
       return updated
     })
@@ -351,6 +371,7 @@ export function ReferenceCampaignModal({
     ['pushing', 'scheduling', 'scheduled', 'pulling_back', 'unknown'].includes(
       data.state
     )
+  const copyLocked = !data?.ready || !!data.canAcceptDraft || locked || busy
   async function save(schedule = false, next = edits) {
     if (!data) return false
     setBusy(true)
@@ -583,7 +604,9 @@ export function ReferenceCampaignModal({
   const downloadLabel = downloading
     ? 'Preparing…'
     : data?.mobileOnly
-      ? 'Download verified HTML'
+      ? data.unverified
+        ? 'Download HTML'
+        : 'Download verified HTML'
       : campaignArtboard
         ? 'Download'
         : 'Download email'
@@ -607,7 +630,7 @@ export function ReferenceCampaignModal({
         <input
           value={edits.subject}
           maxLength={120}
-          disabled={!data?.ready || locked || busy}
+          disabled={copyLocked}
           onChange={(e) => change('subject', e.target.value)}
           placeholder="Written for your brand"
         />
@@ -619,7 +642,7 @@ export function ReferenceCampaignModal({
           value={edits.preview}
           rows={2}
           maxLength={200}
-          disabled={!data?.ready || locked || busy}
+          disabled={copyLocked}
           onChange={(e) => change('preview', e.target.value)}
           placeholder="The text beside your subject line"
         />
@@ -643,7 +666,7 @@ export function ReferenceCampaignModal({
                   type="url"
                   aria-label={label}
                   value={link.to}
-                  disabled={!data?.ready || locked || busy}
+                  disabled={copyLocked}
                   onChange={(e) =>
                     change(
                       'links',
@@ -1184,7 +1207,7 @@ export function ReferenceCampaignModal({
                 {notice}
               </p>
             ) : null}
-            {data?.clientClaudeJobId && !data.ready ? (
+            {data?.clientClaudeJobId && (!data.ready || data.canAcceptDraft) ? (
               <div className="reference-save-note">
                 <p>
                   Use <code>{stealEmailDesignSkillName}</code> in Claude for job{' '}
@@ -1230,7 +1253,7 @@ export function ReferenceCampaignModal({
                     ))}
                   </ul>
                 ) : null}
-                {!data || active || statusError ? (
+                {!data || statusError || (active && !data.canAcceptDraft) ? (
                   <button
                     type="button"
                     onClick={() => setAttempt((a) => a + 1)}
@@ -1273,6 +1296,41 @@ export function ReferenceCampaignModal({
                   </button>
                 ) : null}
               </div>
+            ) : null}
+            {data?.canAcceptDraft && active ? (
+              <p className="reference-muted">
+                Claude may still be improving this draft. Using it now stops
+                that work.
+              </p>
+            ) : null}
+            {data?.canAcceptDraft ? (
+              <button
+                type="button"
+                className="reference-secondary"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true)
+                  try {
+                    const r = await campaignRequest('accept', {
+                      id: data.id,
+                      revision: data.revision
+                    })
+                    if ('error' in r) setError(r.error)
+                    else {
+                      setError('')
+                      setData(r.campaign)
+                      setNotice('Draft accepted. You can edit it now.')
+                      setAttempt((a) => a + 1)
+                    }
+                  } catch {
+                    setError('The draft could not be accepted. Try again.')
+                  } finally {
+                    setBusy(false)
+                  }
+                }}
+              >
+                Use this draft
+              </button>
             ) : null}
             {data?.editorialBrief ? (
               <details className="reference-save-note">

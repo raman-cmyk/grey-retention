@@ -165,6 +165,12 @@ const preparePlaybook = async (db: ClientDesignDb) => {
   }
 }
 
+const uncheckedDraft = {
+  check: 'review',
+  message:
+    'GROS could not finish checking this draft. Check its products, prices and links before using it.'
+}
+
 type Campaign = Awaited<ReturnType<typeof campaignAndBrand>>['campaign']
 
 async function readReferenceVisual(
@@ -689,6 +695,87 @@ export function clientDesignTools(
     }
     return null
   }
+  const reviewSubmission = async (
+    input: z.infer<typeof designSubmission>,
+    job: DesignJob,
+    campaign: Campaign,
+    store: Awaited<ReturnType<typeof assess>>['store'],
+    path: string
+  ): Promise<DesignIssue[]> => {
+    if (!input.skill_review)
+      return [
+        {
+          check: 'skill',
+          message:
+            'Call preview_design and attach the completed steal-email-design skill review.'
+        }
+      ]
+    const [reference, preview] = await Promise.all([
+      readReferenceVisual(
+        db,
+        campaign,
+        actor.tenant_id,
+        job.playbook?.reference_scale
+      ),
+      db.storage.from('reference-campaigns').download(path)
+    ])
+    if (preview.error || !preview.data)
+      return [
+        {
+          check: 'visual',
+          message:
+            'Call preview_design for this exact candidate before submitting.'
+        }
+      ]
+    const issues: DesignIssue[] = []
+    const previewBytes = new Uint8Array(await preview.data.arrayBuffer())
+    const { width, height } = await sharp(reference.bytes).metadata()
+    if (!width || !height)
+      throw new Error('The reference capture could not be measured.')
+    if (job.playbook?.whole_email_review) {
+      const size = await sharp(previewBytes).metadata()
+      if (!size.width || !size.height)
+        throw new Error('The rendered email could not be measured.')
+      issues.push(
+        ...checkEmailProportions(
+          { width, height },
+          { width: size.width, height: size.height },
+          job.playbook.creative_adaptation === 1
+        )
+      )
+    }
+    if (
+      campaignSubjectKey(input.subject) ===
+      campaignSubjectKey(reference.subject)
+    )
+      issues.push({
+        check: 'copy',
+        message: 'Write an original subject in your brand voice.'
+      })
+    issues.push(
+      ...checkStealSkillReview(input.skill_review, {
+        reference: { sha256: visualDigest(reference.bytes), width, height },
+        previewSha256: visualDigest(previewBytes),
+        requireWholeEmail: !!job.playbook?.whole_email_review,
+        imageIds: input.asset_ids,
+        approvedClaims: store.facts.approvedClaims
+      })
+    )
+    return issues
+  }
+  const campaignDraft = (
+    input: z.infer<typeof designCandidate>,
+    checked: Pick<
+      Awaited<ReturnType<typeof assess>>,
+      'links' | 'editorialBrief'
+    > | null
+  ) => ({
+    subject: input.subject,
+    preview: input.preview_text,
+    html: input.html,
+    links: checked?.links ?? [],
+    editorial_brief: checked?.editorialBrief ?? null
+  })
   return {
     get_pending_jobs: tool(
       z.strictObject({
@@ -1376,10 +1463,33 @@ export function clientDesignTools(
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
-        const { campaign, store, issues, copyReviewId } = await assess(
-          input,
-          job
-        )
+        const checked = await assess(input, job).catch(async (error) => {
+          await designRpc(db, 'client_design_keep_draft', {
+            t: actor.tenant_id,
+            actor: actor.actor_id,
+            job: job.id,
+            p_lease: input.lease_token,
+            p_draft: campaignDraft(input, null),
+            p_phone: null,
+            p_warnings: uncheckedDraft.message
+          }).catch(() => null)
+          throw error
+        })
+        const { campaign, store, issues, copyReviewId } = checked
+        // Keep every previewed email, so a session that stops here still
+        // leaves the owner a draft. A failed save never blocks the preview.
+        const keepDraft = (phone: string | null) =>
+          designRpc(db, 'client_design_keep_draft', {
+            t: actor.tenant_id,
+            actor: actor.actor_id,
+            job: job.id,
+            p_lease: input.lease_token,
+            p_draft: campaignDraft(input, checked),
+            p_phone: phone,
+            p_warnings: [...new Set(issues.map(({ message }) => message))].join(
+              ' '
+            )
+          }).catch(() => null)
         const reference = await readReferenceVisual(
           db,
           campaign,
@@ -1399,6 +1509,7 @@ export function clientDesignTools(
           reference?.leadArtwork,
           true
         )
+        await keepDraft(preview?.phone ?? null)
         if (!preview)
           return {
             qa: { passed: false, issues: issues.map(locateDesignIssue) }
@@ -1424,7 +1535,7 @@ export function clientDesignTools(
     ),
     submit_design: tool(
       designSubmission,
-      'Save a completed design for approval. If a real blocker remains after building, pass review_note to save the best draft for review with approval disabled.',
+      'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer. The owner can accept the draft.',
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         const { lease_token: lease, ...design } = input
@@ -1449,17 +1560,10 @@ export function clientDesignTools(
           }
         }
         checkLease(job, actor, input.lease_token)
-        if (job.status === 'needs_you' || input.review_note) {
-          const checked = await assess(input, job).catch(() => null)
-          if (job.status !== 'needs_you')
-            await designRpc(db, 'client_design_problem', {
-              t: actor.tenant_id,
-              actor: actor.actor_id,
-              job: job.id,
-              p_lease: lease,
-              reason: input.review_note!
-            })
-          return designRpc(db, 'client_design_submit', {
+        const checked = await assess(input, job).catch(() => null)
+        const issues: DesignIssue[] = checked?.issues ?? [uncheckedDraft]
+        const submit = (qa: DesignIssue[], phone: string | null) =>
+          designRpc(db, 'client_design_submit', {
             t: actor.tenant_id,
             actor: actor.actor_id,
             job: job.id,
@@ -1470,129 +1574,74 @@ export function clientDesignTools(
               ...design,
               editorial_brief: checked?.editorialBrief ?? null
             } as Json,
-            p_qa: {
-              passed: false,
-              issues: checked?.issues.length
-                ? checked.issues.map(locateDesignIssue)
-                : [
-                    {
-                      check: 'draft',
-                      where: 'full_html',
-                      found:
-                        input.review_note ?? job.problem ?? 'An open problem',
-                      allowed: 'Resolve the reported problem before approval.',
-                      message:
-                        'The draft is saved while the reported problem is open.'
-                    }
-                  ]
-            },
-            p_draft: {
-              subject: input.subject,
-              preview: input.preview_text,
-              html: input.html,
-              links: checked?.links ?? [],
-              editorial_brief: checked?.editorialBrief ?? null
-            },
-            p_phone: null
+            p_qa: { passed: !qa.length, issues: qa.map(locateDesignIssue) },
+            // Saved whatever the checks say. The owner always gets an email.
+            p_draft: campaignDraft(input, checked),
+            p_phone: phone
           })
+        // Drafts the owner has to decide on get a phone preview when possible.
+        const reviewPhone = async () =>
+          checked
+            ? ((
+                await renderPreview(
+                  input,
+                  checked.campaign,
+                  checked.store.brand.name,
+                  []
+                )
+              )?.phone ?? null)
+            : null
+        if (job.status === 'needs_you' || input.review_note) {
+          const phone = await reviewPhone()
+          if (job.status !== 'needs_you')
+            await designRpc(db, 'client_design_problem', {
+              t: actor.tenant_id,
+              actor: actor.actor_id,
+              job: job.id,
+              p_lease: lease,
+              reason: input.review_note!
+            })
+          return submit(
+            issues.length
+              ? issues
+              : [
+                  {
+                    check: 'draft',
+                    where: 'full_html',
+                    found:
+                      input.review_note ?? job.problem ?? 'An open problem',
+                    allowed: 'Resolve the reported problem before approval.',
+                    message:
+                      'The draft is saved while the reported problem is open.'
+                  }
+                ],
+            phone
+          )
         }
-        const { campaign, store, issues, links, editorialBrief } = await assess(
-          input,
-          job
-        )
         let phone: string | null = null
-        if (!issues.length && job.playbook?.skill_pack) {
-          if (!input.skill_review)
-            throw new Error(
-              'Call preview_design and attach the completed steal-email-design skill review.'
-            )
-          const path = `${actor.tenant_id}/${campaign.id}/${candidateFile(input, store.brand.name)}`
-          const [reference, preview] = await Promise.all([
-            readReferenceVisual(
-              db,
-              campaign,
-              actor.tenant_id,
-              job.playbook?.reference_scale
-            ),
-            db.storage.from('reference-campaigns').download(path)
-          ])
-          if (preview.error || !preview.data)
-            throw new Error(
-              'Call preview_design for this exact candidate before submitting.'
-            )
-          const previewBytes = new Uint8Array(await preview.data.arrayBuffer())
-          const { width, height } = await sharp(reference.bytes).metadata()
-          if (!width || !height)
-            throw new Error('The reference capture could not be measured.')
-          if (job.playbook.whole_email_review) {
-            const size = await sharp(previewBytes).metadata()
-            if (!size.width || !size.height)
-              throw new Error('The rendered email could not be measured.')
-            issues.push(
-              ...checkEmailProportions(
-                { width, height },
-                {
-                  width: size.width,
-                  height: size.height
-                },
-                job.playbook.creative_adaptation === 1
+        if (checked && !issues.length) {
+          const { campaign, store } = checked
+          if (job.playbook?.skill_pack) {
+            const path = `${actor.tenant_id}/${campaign.id}/${candidateFile(input, store.brand.name)}`
+            try {
+              issues.push(
+                ...(await reviewSubmission(input, job, campaign, store, path))
               )
-            )
-          }
-          if (
-            campaignSubjectKey(input.subject) ===
-            campaignSubjectKey(reference.subject)
-          )
-            issues.push({
-              check: 'copy',
-              message: 'Write an original subject in your brand voice.'
-            })
-          issues.push(
-            ...checkStealSkillReview(input.skill_review, {
-              reference: {
-                sha256: visualDigest(reference.bytes),
-                width,
-                height
-              },
-              previewSha256: visualDigest(previewBytes),
-              requireWholeEmail: !!job.playbook.whole_email_review,
-              imageIds: input.asset_ids,
-              approvedClaims: store.facts.approvedClaims
-            })
-          )
-          if (!issues.length) phone = path
-        } else if (!issues.length) {
-          const preview = await renderPreview(
-            input,
-            campaign,
-            store.brand.name,
-            issues
-          )
-          phone = preview?.phone ?? null
+            } catch {
+              issues.push({
+                check: 'visual',
+                message:
+                  'GROS could not compare this draft with the reference. Call preview_design again, then submit the next version.'
+              })
+            }
+            if (!issues.length) phone = path
+          } else
+            phone =
+              (await renderPreview(input, campaign, store.brand.name, issues))
+                ?.phone ?? null
         }
-        return designRpc(db, 'client_design_submit', {
-          t: actor.tenant_id,
-          actor: actor.actor_id,
-          job: job.id,
-          p_lease: lease,
-          p_version: input.version,
-          p_digest: digest,
-          p_design: { ...design, editorial_brief: editorialBrief } as Json,
-          p_qa: {
-            passed: !issues.length,
-            issues: issues.map(locateDesignIssue)
-          },
-          p_draft: !issues.length
-            ? {
-                subject: input.subject,
-                preview: input.preview_text,
-                html: input.html,
-                links,
-                editorial_brief: editorialBrief
-              }
-            : null,
-          p_phone: phone
-        })
+        if (issues.length && job.try_count >= 2) phone = await reviewPhone()
+        return submit(issues, phone)
       }
     ),
     push_to_klaviyo: tool(
