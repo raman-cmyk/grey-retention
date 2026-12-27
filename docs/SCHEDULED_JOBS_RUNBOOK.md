@@ -86,6 +86,10 @@ It reports, in plain words: the sweep not running for 6 hours; the inbox stuck r
 
 A code-default AI model whose shutdown day in `lib/providers/model-retirements.ts` has come is replaced automatically by the replacement recorded there. A model set explicitly in the environment is kept, and the watch raises an alarm for it instead.
 
+## Email angles
+
+**Email angles** (`.github/workflows/email-angles.yml`) runs every hour at minute 34. It gives each sent email its angle (the reason to buy), offer and holiday, once. It only reads Klaviyo and needs nothing new: the same `CRON_SECRET` secret and the same `SCHEDULED_JOBS_ENABLED=true` variable switch it on and off.
+
 ## Not covered yet
 
 - The "Run fixture jobs" buttons still exist; hiding them from brand owners is STAB-002.
