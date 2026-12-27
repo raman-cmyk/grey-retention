@@ -1,16 +1,26 @@
-'use client'
-
 import type { Route } from 'next'
+import {
+  CircleHelp,
+  Gamepad2,
+  Mail,
+  Plug,
+  SquareMenu,
+  Tag,
+  Check,
+  Lock,
+  type LucideIcon
+} from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
-import { Expand, X } from 'lucide-react'
-import { Button } from '@/components/gros/button'
-import styles from './gallery.module.css'
-import { chooseStyle } from './actions'
-import { Answer } from './controls'
-import { PreviewFrame, PreviewThumb } from './preview-frame'
+import styles from './studio.module.css'
+import { NewPopup } from './new-popup'
+import { bareDocument } from './bare-document'
+import { PreviewThumb } from './preview-frame'
+import { TurnOff } from './turn-off'
 
 /** The brand's popups, and library styles previewed with the brand's look. */
+
+/** One step a shopper sees, drawn as a small icon in the table. */
+export type SeesStep = 'open' | 'game' | 'ask' | 'email' | 'reward'
 
 export type PopupRow = {
   id: string
@@ -21,6 +31,12 @@ export type PopupRow = {
   style: string
   /** The counts in words (page-model); the row shows the numbers. */
   counts: string
+  /** POP-UX-201: "15% off · every page but checkout". */
+  detail?: string
+  /** What a shopper goes through, in order. */
+  sees?: SeesStep[]
+  /** Nothing is missing: it can go live. */
+  ready?: boolean
   /** The popup's own picture, when the page has it. */
   preview?: string
   /** POP-AUTO-103: "Testing now: Headline, 40% done". */
@@ -50,33 +66,6 @@ export type GalleryItem = {
   missing: string[]
 }
 
-/** The goals an owner browses by; a style can serve more than one. */
-export type Goal = 'welcome' | 'game' | 'questions' | 'newsletter' | 'exit'
-export const goals: { id: Goal; label: string }[] = [
-  { id: 'welcome', label: 'Welcome offer' },
-  { id: 'game', label: 'Game' },
-  { id: 'questions', label: 'Questions' },
-  { id: 'newsletter', label: 'Newsletter' },
-  { id: 'exit', label: 'Exit intent' }
-]
-
-/** The goals a style serves, from its category and tags. */
-export function goalsOf(item: Pick<GalleryItem, 'category' | 'tags'>): Goal[] {
-  const out = new Set<Goal>()
-  if (item.category.trim().toLowerCase() === 'game') out.add('game')
-  if (item.category.trim().toLowerCase() === 'questions') out.add('questions')
-  for (const tag of item.tags.map((t) => t.toLowerCase())) {
-    if (tag.includes('question') || tag.includes('quiz')) out.add('questions')
-    if (tag.includes('welcome')) out.add('welcome')
-    if (tag.includes('exit')) out.add('exit')
-    if (tag.includes('newsletter')) out.add('newsletter')
-  }
-  return [...out]
-}
-
-/** The goal chips only help once there are many styles. */
-export const chipsFrom = 7
-
 export type StateWord = 'Live' | 'Off' | 'Draft' | 'Archived' | 'Waiting'
 
 /** One word for a popup's state, from page-model's full words. */
@@ -103,6 +92,170 @@ export function rowNumbers(counts: string): {
   return { views: n(m[1]!), signups: n(m[2]!), rate: m[3]! }
 }
 
+const seesIcons: Record<SeesStep, { Icon: LucideIcon; words: string }> = {
+  open: { Icon: SquareMenu, words: 'small button' },
+  game: { Icon: Gamepad2, words: 'game' },
+  ask: { Icon: CircleHelp, words: 'questions' },
+  email: { Icon: Mail, words: 'email' },
+  reward: { Icon: Tag, words: 'code' }
+}
+
+function Sees({ steps }: { steps: SeesStep[] }) {
+  return (
+    <span className={styles.sees}>
+      <span className="sr-only">
+        {steps.map((s) => seesIcons[s].words).join(', then ')}
+      </span>
+      {steps.map((s, i) => {
+        const { Icon } = seesIcons[s]
+        return (
+          <span key={s} aria-hidden="true" className={styles.sees}>
+            {i > 0 ? <i /> : null}
+            <Icon size={18} />
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
+/** The status pill's word: a finished draft is "Ready". */
+export function statusWord(p: Pick<PopupRow, 'state' | 'ready'>) {
+  const word = stateWord(p.state)
+  return word === 'Draft' && p.ready ? 'Ready' : word
+}
+
+/** What a row's one button does. */
+export function rowAction(p: Pick<PopupRow, 'id' | 'state' | 'ready'>): {
+  label: string
+  href: string
+} {
+  const word = statusWord(p)
+  if (word === 'Ready')
+    return { label: 'Go live', href: `/popups/${p.id}/ready` }
+  if (word === 'Draft') return { label: 'Finish it', href: `/popups/${p.id}` }
+  if (word === 'Off') return { label: 'Turn on', href: `/popups/${p.id}/ready` }
+  return { label: 'Open', href: `/popups/${p.id}` }
+}
+
+function PopupTable({
+  popups,
+  canEdit,
+  broken = false
+}: {
+  popups: PopupRow[]
+  canEdit: boolean
+  /** Klaviyo stopped working: nothing new can go live. */
+  broken?: boolean
+}) {
+  return (
+    <div className={styles.scroll}>
+      <table className={styles.table} aria-label="Your popups">
+        <thead className={broken ? 'sr-only' : undefined}>
+          <tr>
+            <th>
+              <span className="sr-only">Picture</span>
+            </th>
+            <th>Popup</th>
+            {broken ? null : <th>Shopper sees</th>}
+            <th>Status</th>
+            <th>{broken ? 'Now' : 'Results'}</th>
+            <th>
+              <span className="sr-only">Action</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {popups.map((p) => {
+            const word = statusWord(p)
+            const live = word === 'Live'
+            const n = rowNumbers(p.counts)
+            const seen = Number(n.views.replace(/,/g, '')) > 0
+            const signed = Number(n.signups.replace(/,/g, '')) > 0
+            const action = broken
+              ? { label: 'Open', href: `/popups/${p.id}` }
+              : rowAction(p)
+            return (
+              <tr key={p.id}>
+                <td>
+                  {p.preview ? (
+                    <PreviewThumb
+                      document={bareDocument(p.preview)}
+                      title={`${p.name} preview`}
+                      height={64}
+                      viewportWidth={420}
+                      viewportHeight={480}
+                      className={styles.thumb}
+                    />
+                  ) : (
+                    <div className={styles.thumb} style={{ height: 64 }} />
+                  )}
+                </td>
+                <td>
+                  <span className={styles.rowName}>
+                    <strong>{p.name}</strong>
+                    {p.alert ? (
+                      <span className={styles.rowAlert}>{p.alert}</span>
+                    ) : (
+                      <span>{p.testing ?? p.detail ?? p.style}</span>
+                    )}
+                  </span>
+                </td>
+                {broken ? null : (
+                  <td>{p.sees?.length ? <Sees steps={p.sees} /> : null}</td>
+                )}
+                <td>
+                  <span
+                    className={styles.status}
+                    data-live={live}
+                    title={p.state}
+                  >
+                    {word}
+                  </span>
+                </td>
+                <td className={styles.numbers}>
+                  {broken ? (
+                    live ? (
+                      'Still collecting emails'
+                    ) : (
+                      'Can go live after you reconnect'
+                    )
+                  ) : seen || signed ? (
+                    <>
+                      <b>{n.signups}</b>{' '}
+                      {n.signups === '1' ? 'email' : 'emails'}
+                      {n.rate === '—' ? '' : ` · ${n.rate} sign up`}
+                      {p.lift ? <br /> : null}
+                      {p.lift}
+                    </>
+                  ) : live ? (
+                    'No visitors yet'
+                  ) : (
+                    'Not live yet'
+                  )}
+                </td>
+                <td>
+                  <span className={styles.rowActions}>
+                    <Link
+                      href={action.href as Route}
+                      className={styles.rowButton}
+                      aria-label={`${action.label}: ${p.name}`}
+                    >
+                      {action.label}
+                    </Link>
+                    {broken && live && canEdit ? <TurnOff id={p.id} /> : null}
+                  </span>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** The Popups page: make one, start from a design, and your popups. */
 export function PopupsScreen({
   popups,
   gallery,
@@ -112,249 +265,117 @@ export function PopupsScreen({
   gallery: GalleryItem[]
   canEdit: boolean
 }) {
-  const [answer, setAnswer] = useState<{ error?: string; message?: string }>({})
-  const [pending, start] = useTransition()
-  const [choosing, setChoosing] = useState<string | null>(null)
-  const [preview, setPreview] = useState<GalleryItem | null>(null)
-  const [goal, setGoal] = useState<Goal | 'all'>('all')
-  const byGoal = useMemo(
-    () => new Map(gallery.map((g) => [g.id, goalsOf(g)] as const)),
-    [gallery]
+  const emails = popups.reduce(
+    (sum, p) => sum + Number(rowNumbers(p.counts).signups.replace(/,/g, '')),
+    0
   )
-  const shown =
-    goal === 'all'
-      ? gallery
-      : gallery.filter((g) => byGoal.get(g.id)?.includes(goal))
-  const chips: { id: Goal | 'all'; label: string }[] = [
-    { id: 'all', label: 'All' },
-    ...goals.filter((g) =>
-      gallery.some((x) => byGoal.get(x.id)?.includes(g.id))
-    )
-  ]
-  const use = (id: string, version?: number) => {
-    setChoosing(id)
-    start(async () => {
-      setAnswer({})
-      try {
-        const result = await chooseStyle(id, version)
-        if (result) setAnswer(result)
-      } catch {
-        setAnswer({ error: 'Your popup could not be generated. Try again.' })
-      } finally {
-        setChoosing(null)
-      }
-    })
-  }
   return (
-    <div className={styles.gallery}>
+    <div className={styles.page}>
+      <NewPopup gallery={gallery} canEdit={canEdit} />
       {popups.length ? (
-        <section aria-labelledby="your-popups-title">
-          <div className={styles.heading}>
+        <section className={styles.panel} aria-labelledby="your-popups-title">
+          <div className={styles.panelHead}>
             <h2 id="your-popups-title">Your popups</h2>
+            {emails > 0 ? (
+              <span className={styles.total}>
+                <b>
+                  {emails.toLocaleString('en-GB')} new{' '}
+                  {emails === 1 ? 'email' : 'emails'}
+                </b>{' '}
+                so far
+              </span>
+            ) : null}
           </div>
-          <ul aria-label="Your popups" className={styles.ownGrid}>
-            {popups.map((p) => {
-              const n = rowNumbers(p.counts)
-              const hasPerformance = [n.views, n.signups].some(
-                (value) => Number(value.replace(/,/g, '')) > 0
-              )
-              return (
-                <li key={p.id}>
-                  <Link
-                    href={`/popups/${p.id}/ready` as Route}
-                    className={styles.ownCard}
-                  >
-                    {p.preview ? (
-                      <PreviewThumb
-                        document={p.preview}
-                        title={`${p.name} preview`}
-                        height={300}
-                        viewportHeight={900}
-                        className={styles.ownPicture}
-                      />
-                    ) : (
-                      <div className="h-[300px] bg-[var(--mist)]" />
-                    )}
-                    <div className={styles.ownBody}>
-                      <div className={styles.name}>
-                        <strong>{p.name}</strong>
-                        <span className={styles.state} title={p.state}>
-                          {stateWord(p.state)}
-                        </span>
-                      </div>
-                      {hasPerformance ? (
-                        <div className={styles.stats}>
-                          <span>
-                            <b>{n.views}</b> views
-                          </span>
-                          <span>
-                            <b>{n.signups}</b> sign-ups
-                          </span>
-                          <span>
-                            <b>{n.rate}</b> sign-up rate
-                          </span>
-                          {p.lift ? (
-                            <span>
-                              <b>{p.lift}</b>
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      {p.alert ? (
-                        <p className={styles.alert}>{p.alert}</p>
-                      ) : p.testing ? (
-                        <p className={styles.testing}>{p.testing}</p>
-                      ) : null}
-                    </div>
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
+          <PopupTable popups={popups} canEdit={canEdit} />
         </section>
-      ) : null}
-      <section aria-labelledby="popup-library-title">
-        <div className={styles.heading}>
-          <h2 id="popup-library-title">Popup library</h2>
-          {gallery.length >= chipsFrom ? (
-            <div
-              role="group"
-              aria-label="Browse by goal"
-              className={styles.filters}
-            >
-              {chips.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={goal === c.id}
-                  onClick={() => setGoal(c.id)}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-        <Answer error={answer.error} message={answer.message} />
-        {!gallery.length ? (
-          <p className="type-body text-[var(--stone)]">No styles yet.</p>
-        ) : (
-          <ul className={styles.templateGrid} aria-label="Popup styles">
-            {shown.map((g) => (
-              <li key={g.id} className={styles.template}>
-                <button
-                  type="button"
-                  className={styles.templatePreview}
-                  aria-label={`Preview template: ${g.title}`}
-                  onClick={() => setPreview(g)}
-                >
-                  <PreviewThumb
-                    document={g.preview}
-                    title={`${g.title} preview`}
-                    height={300}
-                    viewportHeight={900}
-                  />
-                  <span>
-                    <Expand size={14} />
-                    Preview
-                  </span>
-                </button>
-                <div className={styles.templateInfo}>
-                  <div>
-                    <h3>{g.title}</h3>
-                    {g.recommended ? (
-                      <p className={styles.recommended}>Recommended for you</p>
-                    ) : null}
-                    {g.bestFor ? (
-                      <p>{g.bestFor}</p>
-                    ) : g.category ? (
-                      <p>{g.category}</p>
-                    ) : null}
-                  </div>
-                  {canEdit ? (
-                    <Button
-                      size="row"
-                      label={choosing === g.id ? 'Setting up…' : 'Use this'}
-                      aria-label={`Use this: ${g.title}`}
-                      disabled={pending}
-                      onClick={() => use(g.id, g.version)}
-                    />
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      {preview ? (
-        <TemplatePreview
-          item={preview}
-          canEdit={canEdit}
-          pending={pending}
-          onClose={() => setPreview(null)}
-          onUse={() => use(preview.id, preview.version)}
-        />
       ) : null}
     </div>
   )
 }
 
-function TemplatePreview({
-  item,
-  canEdit,
-  pending,
-  onClose,
-  onUse
-}: {
-  item: GalleryItem
-  canEdit: boolean
-  pending: boolean
-  onClose: () => void
-  onUse: () => void
-}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    dialog.current?.showModal()
-  }, [])
+/** Klaviyo was never connected: the builder stays closed. */
+export function PopupsConnect({ connectHref }: { connectHref: string }) {
+  const reasons = [
+    [Mail, 'Saves new emails', 'Every sign-up lands in the list you choose.'],
+    [Tag, 'Sends the code', 'A welcome email goes out with the discount.'],
+    [
+      Check,
+      'Spots clashes',
+      'GROS checks your other popups and flows before you go live.'
+    ]
+  ] as const
   return (
-    <dialog
-      ref={dialog}
-      className={styles.previewDialog}
-      aria-labelledby="popup-template-preview-title"
-      onCancel={(e) => {
-        e.preventDefault()
-        if (!pending) onClose()
-      }}
-    >
-      <div className={styles.previewHead}>
-        <h2 id="popup-template-preview-title">{item.title}</h2>
+    <div className={styles.page}>
+      <section className={styles.hero}>
+        <h2>Connect Klaviyo to build popups</h2>
+        <p>
+          Every popup collects emails, and Klaviyo is where they go. Connect it
+          once and the builder opens.
+        </p>
+        <Link href={connectHref as Route} className={styles.dark}>
+          Connect Klaviyo
+        </Link>
+      </section>
+      <ul className={styles.reasons} aria-label="What GROS uses Klaviyo for">
+        {reasons.map(([Icon, title, words]) => (
+          <li key={title}>
+            <Icon size={24} aria-hidden="true" />
+            <span>
+              <strong>{title}</strong>
+              {words}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/**
+ * Klaviyo stopped working while there are popups: a live one stays live
+ * and in reach (open it, turn it off), only building waits.
+ */
+export function PopupsDisconnected({
+  popups,
+  waiting,
+  canEdit,
+  connectHref
+}: {
+  popups: PopupRow[]
+  /** Sign-ups kept in GROS that have not reached Klaviyo. */
+  waiting: number
+  canEdit: boolean
+  connectHref: string
+}) {
+  return (
+    <div className={styles.page}>
+      <h2 className={styles.pageTitle}>Popups</h2>
+      <section className={styles.broken} aria-labelledby="klaviyo-broken">
+        <span className={styles.brokenIcon} aria-hidden="true">
+          <Plug size={24} />
+        </span>
         <div>
-          {canEdit ? (
-            <Button
-              size="row"
-              label={pending ? 'Setting up…' : 'Use this'}
-              disabled={pending}
-              onClick={onUse}
-            />
-          ) : null}
-          <button
-            type="button"
-            className={styles.close}
-            aria-label="Close template preview"
-            disabled={pending}
-            onClick={onClose}
-          >
-            <X size={20} />
-          </button>
+          <h2 id="klaviyo-broken">Klaviyo is not connected</h2>
+          <p>
+            {waiting > 0
+              ? `${waiting.toLocaleString('en-GB')} new ${waiting === 1 ? 'email is' : 'emails are'} safe in GROS. They go to Klaviyo by themselves when you reconnect.`
+              : 'New emails stay safe in GROS and go to Klaviyo by themselves when you reconnect.'}
+          </p>
         </div>
-      </div>
-      <div className={styles.previewBody}>
-        <PreviewFrame
-          document={item.preview}
-          title={`${item.title} preview`}
-          fit
-        />
-      </div>
-    </dialog>
+        <Link href={connectHref as Route} className={styles.dark}>
+          Reconnect Klaviyo
+        </Link>
+      </section>
+      <section className={styles.panel} aria-labelledby="your-popups-title">
+        <div className={styles.panelHead}>
+          <h2 id="your-popups-title">Your popups</h2>
+        </div>
+        <PopupTable popups={popups} canEdit={canEdit} broken />
+      </section>
+      <p className={styles.locked}>
+        <Lock size={22} aria-hidden="true" />
+        Reconnect Klaviyo to build a new popup
+      </p>
+    </div>
   )
 }

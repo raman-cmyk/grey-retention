@@ -263,6 +263,33 @@ describe('the counted history', () => {
     expect(bestEmails(sent).map((e) => e.id)).toEqual(['C', 'B'])
   })
 
+  it('gives a scheduled email only the keys the database stores', () => {
+    const [email] = scheduledEmails(
+      [
+        message({
+          id: 'S1',
+          status: 'scheduled',
+          sendAt: '2026-11-13T07:30:00Z'
+        })
+      ],
+      [],
+      'UTC',
+      now
+    )
+    // scheduled_keys in record_klaviyo_history: one more key is refused.
+    expect(Object.keys(email!).sort()).toEqual(
+      [
+        'id',
+        'campaignId',
+        'subject',
+        'sendAt',
+        'date',
+        'audienceIds',
+        'offer'
+      ].sort()
+    )
+  })
+
   it('takes scheduled emails ahead only, on their local day, with their audience and whether they offer something', () => {
     const scheduled = scheduledEmails(
       [

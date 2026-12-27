@@ -265,6 +265,45 @@ describe('Campaigns workspace', () => {
       within(detail).queryByRole('button', { name: 'Schedule campaign' })
     ).toBeNull()
   })
+  it('keeps an open preview on the same campaign when a sync shows it was sent', () => {
+    const card = {
+      id: 'klaviyo-M1',
+      title: 'G | The jar review',
+      subject: 'A customer rewrote the label',
+      channel: 'email_design' as const,
+      state: 'scheduled' as const,
+      date: '2026-12-26',
+      time: '17:11',
+      html: null,
+      text: null,
+      href: 'https://www.klaviyo.com/campaign/Campaign01/wizard',
+      klaviyoCampaignId: 'Campaign01'
+    }
+    const { rerender } = render(
+      <CampaignScreen
+        chat={null}
+        initial={null}
+        data={{ ...data, cards: [card] }}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: /The jar review/ }))
+    expect(screen.getByText('Scheduled in Klaviyo')).toBeInTheDocument()
+    expect(screen.getByText('A customer rewrote the label')).toBeInTheDocument()
+    rerender(
+      <CampaignScreen
+        chat={null}
+        initial={null}
+        data={{
+          ...data,
+          cards: [{ ...card, id: 'klaviyo-sent-M1', state: 'sent' }]
+        }}
+      />
+    )
+    expect(screen.queryByText('Scheduled in Klaviyo')).toBeNull()
+    expect(
+      screen.getByRole('heading', { name: 'G | The jar review', hidden: true })
+    ).toBeInTheDocument()
+  })
   it('opens compact one-message planning from the New chooser', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     fireEvent.click(screen.getByRole('button', { name: /^New$/ }))

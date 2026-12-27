@@ -84,6 +84,7 @@ export function PreviewFrame({
   simulate = 'received',
   fit = false,
   fill = false,
+  store,
   previewStep,
   onStepChange
 }: {
@@ -100,6 +101,8 @@ export function PreviewFrame({
   fit?: boolean
   /** Fit both dimensions in the studio; other preview consumers keep their height. */
   fill?: boolean
+  /** Draws a plain store page behind the popup, with this name on top. */
+  store?: string
   previewStep?: 'game' | 'ask' | 'signup' | 'success'
   onStepChange?: (step: string) => void
 }) {
@@ -309,9 +312,13 @@ export function PreviewFrame({
         )}
       >
         <div
-          className="relative shrink-0 overflow-hidden rounded-[var(--radius-sm)] bg-[var(--white)]"
+          className={cn(
+            'relative shrink-0 overflow-hidden rounded-[var(--radius-sm)]',
+            store ? 'bg-[#dde0d9]' : 'bg-[var(--white)]'
+          )}
           style={outer}
         >
+          {store ? <StorePage name={store} /> : null}
           <div className="absolute top-0 left-0 origin-top-left" style={inner}>
             {closed ? (
               <div className="flex h-full flex-col items-center justify-center gap-[var(--space-3)] p-[var(--space-6)] text-center">
@@ -337,6 +344,21 @@ export function PreviewFrame({
             )}
           </div>
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** A plain store page: a name on top, a picture and three products. */
+export function StorePage({ name }: { name?: string }) {
+  return (
+    <div className={styles.storePage} aria-hidden="true">
+      {name ? <span>{name}</span> : null}
+      <i />
+      <div>
+        <i />
+        <i />
+        <i />
       </div>
     </div>
   )

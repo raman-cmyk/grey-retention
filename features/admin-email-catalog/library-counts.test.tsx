@@ -11,7 +11,7 @@ const counts = {
   total: 1408,
   brands: 1,
   niches: { unlabelled: 500, pet: 22, skincare: 125 },
-  types: { product_drop: 9 },
+  types: { product_drop: 9, sale: 4 },
   origins: { milled: 106, unknown: 2 }
 }
 
@@ -25,7 +25,7 @@ describe('LibraryCounts', () => {
       [...niche.querySelectorAll('li')].map((row) => row.textContent)
     ).toEqual(['Skincare125', 'Pet22', 'Waiting for labels500'])
     expect(screen.getByRole('link', { name: /Product drop/ })).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Not known/ })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Source' })).toBeNull()
   })
 
   it('turns a filter on beside the others, and off when already chosen', () => {
@@ -36,7 +36,9 @@ describe('LibraryCounts', () => {
     expect(link(/Skincare/)).toBe(
       '/admin/templates?view=email-library&source=milled&niche=skincare&type=sale'
     )
-    expect(link(/Milled/)).toBe('/admin/templates?view=email-library&type=sale')
+    expect(link(/Sale/)).toBe(
+      '/admin/templates?view=email-library&source=milled'
+    )
   })
 })
 

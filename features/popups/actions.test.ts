@@ -137,7 +137,7 @@ describe('admin adds a popup to the library', () => {
 describe('Use this', () => {
   it('reads just the selected published template and pins generation to that version and session workspace', async () => {
     await expect(chooseStyle(templateId)).rejects.toThrow(
-      `redirect:/popups/${popupId}/ready?made=1`
+      `redirect:/popups/${popupId}`
     )
     expect(mocks.chosen).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),

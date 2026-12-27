@@ -2,10 +2,13 @@
 
 import { RefreshCw } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { syncKlaviyoCampaigns, type CampaignSyncAnswer } from './actions'
 
 type Sync = (input: { force: boolean }) => Promise<CampaignSyncAnswer>
+
+/** Coming back to an open tab syncs again after this long. */
+const returnGapMs = 2 * 60_000
 
 /** "2 min ago", "just now", "3 h ago", "Dec 16". */
 export function syncedLabel(pulledAt: string | null, now: number) {
@@ -25,6 +28,8 @@ export function syncedLabel(pulledAt: string | null, now: number) {
  * KLV-MIRROR: "Klaviyo · synced 2 min ago" with a Sync button. Opening
  * Campaigns asks for a pull (the server skips it when the last one is
  * under 2 minutes old) and refreshes the calendar when something changed.
+ * Coming back to a tab left open does the same, and also refreshes when the
+ * hourly run pulled in the meantime: this page has not shown that yet.
  * Hidden when the workspace is not connected live to Klaviyo.
  */
 export function KlaviyoSyncPill({
@@ -42,8 +47,14 @@ export function KlaviyoSyncPill({
   const [reason, setReason] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const started = useRef(false)
+  const running = useRef(false)
+  const lastRun = useRef(0)
+  const shown = useRef(pulledAt)
 
-  async function run(force: boolean) {
+  async function run(force: boolean, opening = false) {
+    if (running.current) return
+    running.current = true
+    lastRun.current = Date.now()
     setBusy(true)
     setFailed(false)
     try {
@@ -51,11 +62,16 @@ export function KlaviyoSyncPill({
       setReason(answer.reason ?? null)
       if (answer.state === 'off') setOff(true)
       if (answer.state === 'failed') setFailed(true)
-      if (answer.pulledAt) setLast(answer.pulledAt)
-      if (answer.changed > 0) router.refresh()
+      const newer = !!answer.pulledAt && answer.pulledAt !== shown.current
+      if (answer.pulledAt) {
+        shown.current = answer.pulledAt
+        setLast(answer.pulledAt)
+      }
+      if (answer.changed > 0 || (newer && !opening)) router.refresh()
     } catch {
       setFailed(true)
     } finally {
+      running.current = false
       setNow(Date.now())
       setBusy(false)
     }
@@ -64,9 +80,22 @@ export function KlaviyoSyncPill({
   useEffect(() => {
     if (started.current) return
     started.current = true
-    void run(false)
+    void run(false, true)
     // Runs once when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const onReturn = useEffectEvent(() => {
+    if (off || document.visibilityState !== 'visible') return
+    if (Date.now() - lastRun.current >= returnGapMs) void run(false)
+  })
+  useEffect(() => {
+    const back = () => onReturn()
+    document.addEventListener('visibilitychange', back)
+    window.addEventListener('focus', back)
+    return () => {
+      document.removeEventListener('visibilitychange', back)
+      window.removeEventListener('focus', back)
+    }
   }, [])
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 30_000)

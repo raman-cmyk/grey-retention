@@ -2,7 +2,7 @@ import type { Route } from 'next'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { industries, industryName } from '@/features/intelligence/taxonomy'
 import { cn } from '@/lib/utils'
-import { catalogPage, originNames } from './contracts'
+import { catalogPage } from './contracts'
 import type { CatalogCounts } from './data'
 import { filterParams, type CatalogFilters } from './filters'
 
@@ -75,7 +75,7 @@ function List({
 
 /**
  * ADM-EMAIL-CATALOG-010: how many emails the library holds, and how many per
- * source, niche and type. The numbers follow the filters that are on; a row
+ * niche and type. The numbers follow the filters that are on; a row
  * turns its filter on, and off again when it is already chosen.
  */
 export function LibraryCounts({
@@ -106,33 +106,23 @@ export function LibraryCounts({
           from {plural(counts.brands, 'brand')}
         </span>
       </summary>
-      <div className="mt-4 flex flex-col gap-[var(--space-5)]">
+      <div className="mt-4 grid gap-[var(--space-5)] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <List
-          title="Source"
-          counts={counts.origins}
-          name={(key) => originNames[key] ?? key}
-          chosen={filters.origin}
-          link={(origin) => href({ ...filters, origin })}
-          className="flex flex-wrap gap-x-2"
+          title="Niche"
+          counts={counts.niches}
+          name={nicheName}
+          chosen={filters.picks.niche ?? null}
+          link={pick('niche')}
+          className="columns-2 gap-2"
         />
-        <div className="grid gap-[var(--space-5)] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <List
-            title="Niche"
-            counts={counts.niches}
-            name={nicheName}
-            chosen={filters.picks.niche ?? null}
-            link={pick('niche')}
-            className="columns-2 gap-2"
-          />
-          <List
-            title="Type"
-            counts={counts.types}
-            name={typeName}
-            chosen={filters.picks.type ?? null}
-            link={pick('type')}
-            className="columns-2 gap-2 xl:columns-3"
-          />
-        </div>
+        <List
+          title="Type"
+          counts={counts.types}
+          name={typeName}
+          chosen={filters.picks.type ?? null}
+          link={pick('type')}
+          className="columns-2 gap-2 xl:columns-3"
+        />
       </div>
     </details>
   )
