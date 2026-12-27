@@ -36,6 +36,8 @@ export type DesignJob = {
     creative_adaptation?: 1
     whole_email_review?: number
     reference_scale?: 2
+    /** FLOW-102: the flow rules were added to this playbook. */
+    flow_step?: 1
   } | null
 }
 export type DesignAsset = {

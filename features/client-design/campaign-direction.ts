@@ -13,7 +13,8 @@ type OfferDirection =
   | { kind: 'none' | 'needs_review'; reason: string }
 
 export type CampaignDirection = {
-  source: 'planned_campaign' | 'selected_reference'
+  /** `journey_flow` (FLOW-102): fixed by the flow's recipe, never by evidence. */
+  source: 'planned_campaign' | 'selected_reference' | 'journey_flow'
   objective: Objective
   goal: string
   angle: string
@@ -374,7 +375,18 @@ export function campaignDirectionIssues(
     copy.offer_code ||
     discoverOffers(
       [headline, ...copy.blocks.map(({ text }) => text)].join('\n')
-    ).some(({ kind }) => kind !== 'code')
+    ).some(
+      ({ kind }) =>
+        kind !== 'code' &&
+        // A flow email answers doubts: it may state the store's own
+        // verified shipping terms, which are a fact there, not a campaign.
+        !(
+          direction.source === 'journey_flow' &&
+          kind === 'shipping' &&
+          shipping &&
+          shipping !== 'never'
+        )
+    )
   ) {
     add('Keep this campaign free of promotional offers as directed by GROS.')
   }
