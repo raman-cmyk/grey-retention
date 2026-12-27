@@ -126,7 +126,7 @@ describe('Ready to go live: what GROS set up (POP-AUTO-101)', () => {
     expect(fixes).toHaveLength(1)
     expect(fixes[0]).toMatchObject({
       id: 'offer',
-      fix: { label: 'Add a discount code', href: '/settings' }
+      fix: { label: 'Choose the offer', href: '/brand?tab=offers' }
     })
     expect(canGoLive(items)).toBe(false)
   })
@@ -142,7 +142,7 @@ describe('Ready to go live: what GROS set up (POP-AUTO-101)', () => {
       )
     )
     expect(items.offer).toMatchObject({
-      value: 'No discount: a simple sign-up',
+      value: 'No offer: a simple sign-up',
       state: 'ok'
     })
     expect(items.welcome).toBeUndefined()

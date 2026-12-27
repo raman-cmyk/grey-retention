@@ -57,6 +57,7 @@ export function SetupScreen({
   const shown = flow.steps.findIndex((s) => s.key === place)
   return (
     <SetupFrame
+      wide={place === 'discount' && view.owner}
       current={flow.current}
       shown={shown === -1 ? undefined : shown}
       domain={

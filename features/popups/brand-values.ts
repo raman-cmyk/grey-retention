@@ -5,13 +5,16 @@ import { cleanPhoto, type PhotoCheck } from './photo-check'
 import {
   cleanOrigin,
   defaultDisplay,
+  offerCode,
   type PopupContent,
   type PopupList,
   type Question,
   type ValueSource
 } from './content'
 import type { FontFace } from './render'
-import { bestCode, mainList } from './autosetup'
+import type { ShopperOffer } from '@/features/offers/plan'
+import { bestCode, mainList, offersHref } from './autosetup'
+import { codeOffer, type NewVisitor } from './offer-pick'
 import {
   bestPopupPhoto,
   imageSlotOf,
@@ -65,6 +68,10 @@ export type BrandInputs = {
     percent: number
     expiresAt?: string | null
   }[]
+  /** Offers that are not a percent, within the cost limit (POP-OFFER-202). */
+  offers?: ShopperOffer[]
+  /** What the owner chose for a new visitor; it is what a new popup gives. */
+  newVisitor?: NewVisitor
   maxDiscountPercent: number | null
   lists: PopupList[]
   design?: SiteTokens
@@ -302,25 +309,32 @@ export function generateContent(
       fix: { label: 'Add a photo', href: '/brand' }
     })
 
-  // Offer: an approved code, never a new one. "Use this" offers the best
-  // one within the max discount; other pictures the most modest.
-  const code =
-    options.codeChoice === 'best'
-      ? (bestCode(brand.codes, options.now) ?? undefined)
-      : [...brand.codes].sort(
-          (a, b) => a.percent - b.percent || a.code.localeCompare(b.code)
-        )[0]
-  const offer: PopupContent['offer'] = code
-    ? { mode: 'code', codeId: code.id, code: code.code, percent: code.percent }
-    : { mode: 'none' }
-  if (!code && template.boundSlots.includes('offerValue'))
+  // Offer: the one the owner chose for a new visitor (POP-OFFER-202). Before
+  // one is chosen, an approved code, never a new one: "Use this" offers the
+  // best one within the max discount; other pictures the most modest.
+  const pick = brand.newVisitor ?? { state: 'unset' as const }
+  const best =
+    pick.state !== 'unset'
+      ? undefined
+      : options.codeChoice === 'best'
+        ? (bestCode(brand.codes, options.now) ?? undefined)
+        : [...brand.codes].sort(
+            (a, b) => a.percent - b.percent || a.code.localeCompare(b.code)
+          )[0]
+  const offer: PopupContent['offer'] =
+    pick.state === 'offer'
+      ? pick.offer
+      : best
+        ? codeOffer(best)
+        : { mode: 'none' }
+  /** A code the visitor enters; an offer can also need none. */
+  const code = offerCode(offer)
+  const gives = offer.mode !== 'none'
+  if (!gives && template.boundSlots.includes('offerValue'))
     missing.push({
       field: 'offer',
-      label:
-        brand.maxDiscountPercent == null
-          ? 'An approved offer (no max discount is set yet)'
-          : 'An approved offer (no active discount code within your max discount)',
-      fix: { label: 'Set offers', href: '/settings' }
+      label: 'An offer for new visitors',
+      fix: { label: 'Set offers', href: offersHref }
     })
 
   // Words: the brand's name in the style's own copy.
@@ -407,7 +421,7 @@ export function generateContent(
   if (questions.length) {
     set(
       'heading',
-      (code
+      (gives
         ? `Answer ${questions.length} quick questions to unlock your reward`
         : `Help ${name} get to know you`
       ).slice(0, 80),
@@ -415,7 +429,7 @@ export function generateContent(
     )
     set(
       'body',
-      `A few taps so we only send you what you care about${code ? ', then your reward' : ''}.`.slice(
+      `A few taps so we only send you what you care about${gives ? ', then your reward' : ''}.`.slice(
         0,
         240
       ),

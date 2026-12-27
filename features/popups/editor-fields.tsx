@@ -54,11 +54,11 @@ export function MainFields(
 
       <OfferChooser
         codes={view.codes}
-        maxDiscountPercent={view.maxDiscountPercent}
+        offers={view.offers}
+        newVisitor={view.newVisitor}
         value={content.offer}
         onChange={(offer) => change({ ...content, offer })}
         disabled={readOnly}
-        settingsHref="/settings"
       />
 
       <SourcedField slot="heading" {...section} />

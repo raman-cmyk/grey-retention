@@ -1,5 +1,5 @@
 import type { TriggeredFlow } from '@/lib/providers/klaviyo/popup-setup'
-import { sendsCodeByEmail, type PopupContent } from './content'
+import { offerInline, sendsCodeByEmail, type PopupContent } from './content'
 import { escapeAttr as escapeHtml } from './escape'
 
 /**
@@ -67,7 +67,10 @@ export function withDelivery(
 export type WelcomeEmail = {
   brandName: string
   code: string
-  percent: number
+  /** What the code gives, as saved: "15% off", "Free lip balm". */
+  offer: string
+  /** What it is not valid on, as the owner confirmed it. */
+  terms?: string | null
   /** The brand's main colour and the text on it (already safe hex). */
   primary: string
   onPrimary: string
@@ -102,9 +105,9 @@ export function welcomeEmailHtml(e: WelcomeEmail): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f2;"><tr><td align="center" style="padding:32px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;"><tr><td style="padding:32px 28px;font-family:Arial,Helvetica,sans-serif;color:#1d211c;">
 <p style="margin:0 0 8px;font-size:15px;">Thanks for joining ${brand}.</p>
-<h1 style="margin:0 0 20px;font-size:24px;line-height:1.3;">Here is your ${e.percent}% off code</h1>
+<h1 style="margin:0 0 20px;font-size:24px;line-height:1.3;">Here is your ${plain(offerInline(e.offer))} code</h1>
 <p style="margin:0 0 24px;font-size:28px;font-weight:bold;letter-spacing:2px;padding:14px 18px;border:2px dashed ${primary};border-radius:8px;text-align:center;">${code}</p>
-<p style="margin:0 0 24px;font-size:15px;">Enter it at checkout.</p>
+<p style="margin:0 0 24px;font-size:15px;">Enter it at checkout.${e.terms ? ` ${plain(e.terms)}` : ''}</p>
 ${shop ? `<p style="margin:0;"><a href="${shop}" style="display:inline-block;background:${primary};color:${onPrimary};text-decoration:none;padding:12px 22px;border-radius:999px;font-size:15px;font-weight:bold;">Shop now</a></p>` : ''}
 </td></tr></table>
 <p style="margin:20px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6b7068;">{{ organization.name }} · {{ organization.full_address }}<br><a href="{% unsubscribe_url %}" style="color:#6b7068;">Unsubscribe</a></p>
@@ -118,8 +121,8 @@ export function welcomeEmailText(e: WelcomeEmail): string {
   return [
     `Thanks for joining ${brand}.`,
     '',
-    `Here is your ${e.percent}% off code: ${e.code}`,
-    'Enter it at checkout.',
+    `Here is your ${offerInline(e.offer).replace(/[{}]/g, '')} code: ${e.code}`,
+    `Enter it at checkout.${e.terms ? ` ${e.terms}` : ''}`,
     ...(e.shopUrl ? ['', `Shop now: ${e.shopUrl}`] : []),
     '',
     '{{ organization.name }} · {{ organization.full_address }}',

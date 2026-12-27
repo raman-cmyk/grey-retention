@@ -37,6 +37,9 @@ import type {
   BrandVersion,
   PermittedOffer
 } from './page-model'
+import { OffersPage } from '@/features/offers/offers-page'
+import offerStyles from '@/features/offers/offers.module.css'
+import type { OffersView } from '@/features/offers/page'
 import { ProfileSections } from './section-cards'
 import { kindWords, type PhotoCheck } from '@/features/photo-tags/tags'
 import { photoUse, photoViewWords } from '@/features/photo-tags/labels'
@@ -245,15 +248,27 @@ function Tabs({ current }: { current: BrandTab }) {
 export function BrandScreen({
   view,
   tab = 'overview',
+  offers = null,
+  editing = false,
   assistant = defaultAssistant
 }: {
   view: BrandPageView
   /** The part shown (`/brand?tab=…`). */
   tab?: BrandTab
+  /** What the owner confirmed shoppers get (the Offers part). */
+  offers?: OffersView | null
+  /** The Offers part is open to change (`&edit=1`). */
+  editing?: boolean
   assistant?: string
 }) {
   return (
-    <AppPage current="brand" title="Brand" assistant={assistant}>
+    <AppPage
+      current="brand"
+      title="Brand"
+      assistant={assistant}
+      // The offers cards are mist, on the canvas's white page.
+      {...(tab === 'offers' && offers ? { surface: 'white' as const } : {})}
+    >
       {view.state === 'error' ? (
         <ErrorState
           title="Brand did not open"
@@ -291,7 +306,21 @@ export function BrandScreen({
               <HistoryCard history={view.history} timezone={view.timezone} />
             </>
           ) : null}
-          {tab === 'offers' ? (
+          {tab === 'offers' && offers ? (
+            <>
+              <OffersPage
+                view={offers}
+                canEdit={view.owner}
+                editing={editing}
+              />
+              {editing && view.owner ? null : (
+                <details className={offerStyles.more}>
+                  <summary>Offers GROS found and planned</summary>
+                  <Offers view={view} assistant={assistant} />
+                </details>
+              )}
+            </>
+          ) : tab === 'offers' ? (
             <Offers view={view} assistant={assistant} />
           ) : null}
         </>

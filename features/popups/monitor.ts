@@ -11,6 +11,7 @@ import {
   type WorkerPopup
 } from './data'
 import type { Db } from './lists'
+import { approvedOfferIds } from './offer-pick'
 import {
   imageSlotOf,
   knownBadPhoto,
@@ -120,11 +121,11 @@ export function monitorPlan(
       needs: 'pause',
       done: {
         action: 'paused',
-        message: `GROS paused ${name}: its code${code} is no longer active or is above your max discount. Add an active code, then go live again.`
+        message: `GROS paused ${name}: its offer${code} has ended or is above your limit. Choose another, then go live again.`
       },
       notDone: {
         action: 'none',
-        message: `The code${code} in ${name} is no longer active or is above your max discount, and GROS could not pause the popup. Pause it, or add an active code and go live again.`
+        message: `The offer${code} in ${name} has ended or is above your limit, and GROS could not pause the popup. Pause it, or choose another offer and go live again.`
       }
     })
     return plan
@@ -233,7 +234,7 @@ export type WelcomeChecker = (
 
 type Payload = {
   claimsDiscount?: boolean
-  reward?: { codeId?: string; code?: string } | null
+  reward?: { codeId?: string; offerId?: string; code?: string | null } | null
   list?: { id?: string } | null
   success?: { showCode?: boolean }
 }
@@ -417,13 +418,14 @@ async function checkOne(
   const live = (popup.published_payload ?? {}) as Payload
   const reward = live.reward ?? null
   let offer: MonitorInput['offer'] = 'none'
-  if (live.claimsDiscount === true && reward?.codeId) {
+  const rewardId = reward?.offerId ?? reward?.codeId
+  if (live.claimsDiscount === true && rewardId) {
     const approved = await approvedCodesOrNull(db, popup.tenant_id).catch(
       () => null
     )
     offer = !approved
       ? 'unknown'
-      : approved.codes.some((c) => c.id === reward.codeId)
+      : approvedOfferIds(approved).has(rewardId)
         ? 'ok'
         : 'ended'
   }

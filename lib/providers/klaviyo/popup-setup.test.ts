@@ -87,7 +87,7 @@ describe('GROS popup welcome flow (POP-AUTO-102)', () => {
     listId: 'LstNews',
     templateId: 'Tpl1',
     code: 'WELCOME20',
-    percent: 20
+    offer: '20% off'
   }
 
   it('reads the flows a list triggers, skipping records of another shape', () => {
@@ -156,7 +156,7 @@ describe('GROS popup welcome flow (POP-AUTO-102)', () => {
     ).toThrow()
     expect(() => welcomeFlowBody({ ...input, code: 'no spaces' })).toThrow()
     expect(() => welcomeFlowBody({ ...input, listId: '../x' })).toThrow()
-    expect(() => welcomeFlowBody({ ...input, percent: 0 })).toThrow()
+    expect(() => welcomeFlowBody({ ...input, offer: '' })).toThrow()
     expect(welcomeFlowStatusBody('Flw1', 'live')).toEqual({
       data: { type: 'flow', id: 'Flw1', attributes: { status: 'live' } }
     })

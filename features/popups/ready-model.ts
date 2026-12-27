@@ -2,7 +2,7 @@ import 'server-only'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
 import { buildPopup } from './build'
-import { sendsCodeByEmail, showsSuccessCode } from './content'
+import { offerCode, sendsCodeByEmail, showsSuccessCode } from './content'
 import {
   approvedCodes,
   readBrandInputs,
@@ -15,6 +15,7 @@ import {
 import { appOrigin } from './page-model'
 import type { Preflight } from './preflight'
 import { preflight } from './preflight-server'
+import { liveAsSaved } from './offer-pick'
 import { autoFill, readyChecklist, type ReadyItem } from './ready'
 import { embedSnippet, installSteps, readStoreEmbed } from './store-embed'
 import { welcomeSendsCode, withDelivery } from './welcome-email'
@@ -154,6 +155,9 @@ export async function readyPage(
     template: version.compiled,
     content: popup.content,
     codes: offers.codes,
+    offers: offers.offers,
+    newVisitor: offers.newVisitor,
+    live: liveAsSaved(popup),
     maxDiscountPercent: offers.maxDiscountPercent,
     lists: inputs.lists,
     listsAreSample: inputs.listsAreSample,
@@ -165,21 +169,14 @@ export async function readyPage(
   }
   const fill = autoFill(input)
   const content = fill.content
+  const code = offerCode(content.offer)
   // The automatic checks (remembered briefly) and the welcome email
   // (POP-AUTO-102), read now. Opening the page writes nothing: the store's
   // embed line is made at Go live (or by Install), and only read here.
   const [checks, welcome, embed, origin, alerts] = await Promise.all([
     cachedPreflight(popup.id, content),
-    sendsCodeByEmail(content) &&
-    content.list &&
-    content.offer.mode === 'code' &&
-    !inputs.listsAreSample
-      ? readWelcome(
-          client,
-          context.tenantId,
-          content.list.id,
-          content.offer.code
-        )
+    sendsCodeByEmail(content) && content.list && code && !inputs.listsAreSample
+      ? readWelcome(client, context.tenantId, content.list.id, code)
       : null,
     readStoreEmbed(client, context.tenantId).catch(() => null),
     appOrigin(),
@@ -232,10 +229,7 @@ export async function readyPage(
     document,
     steps,
     teaser,
-    code:
-      showsSuccessCode(delivered) && delivered.offer.mode === 'code'
-        ? delivered.offer.code
-        : null,
+    code: showsSuccessCode(delivered) ? offerCode(delivered.offer) : null,
     items: readyChecklist({ ...input, preflight: checks, welcome }, fill),
     others: live,
     otherDocument: shown?.version

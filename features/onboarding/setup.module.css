@@ -120,6 +120,10 @@ a.step:hover {
   gap: 1.75rem;
 }
 
+.content[data-wide] {
+  max-width: 60rem;
+}
+
 .loading {
   width: 100%;
   max-width: 36rem;

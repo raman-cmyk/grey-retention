@@ -172,7 +172,9 @@ describe('live monitoring rules (POP-AUTO-104)', () => {
         done: expect.objectContaining({ action: 'paused' })
       })
     ])
-    expect(plan.raise[0]!.done.message).toMatch(/WELCOME20 is no longer active/)
+    expect(plan.raise[0]!.done.message).toMatch(
+      /WELCOME20 has ended or is above your limit/
+    )
     expect(plan.raise[0]!.notDone.message).toMatch(/could not pause/)
   })
 

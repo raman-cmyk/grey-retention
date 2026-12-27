@@ -11,7 +11,13 @@ import {
 import { ArrowRight, Undo2, X } from 'lucide-react'
 import { editPopup } from './edit-action'
 import { takeFirstRequest } from './first-request'
-import { offerLabel, type PopupContent } from './content'
+import {
+  offerCode,
+  offerInline,
+  offerLabel,
+  type PopupContent,
+  type PopupOffer
+} from './content'
 import styles from './editor.module.css'
 
 export type ChatTool =
@@ -109,6 +115,15 @@ export function popupChatTool(request: string): ChatTool | null {
   return null
 }
 
+/** "your 15% off code", "free shipping"; null for no offer. */
+function offerWords(offer: PopupOffer) {
+  const label = offerLabel(offer)
+  if (!label) return null
+  return offerCode(offer)
+    ? `your ${offerInline(label)} code`
+    : `your ${offerInline(label)} offer`
+}
+
 /** What GROS says first: only what is true of this popup. */
 export function firstWords(
   content: Pick<PopupContent, 'values' | 'offer'>,
@@ -124,9 +139,7 @@ export function firstWords(
     return `${toFix === 1 ? 'One thing' : `${toFix} things`} before it can go live. Tap Fix and I will open it here.`
   const used = [
     content.values.image ? 'your photo' : null,
-    content.offer.mode === 'code'
-      ? `your ${offerLabel(content.offer)} code`
-      : null
+    offerWords(content.offer)
   ].filter(Boolean)
   return `Your popup is ready.${used.length ? ` I used ${used.join(' and ')}.` : ''}`
 }
@@ -208,13 +221,13 @@ export const PopupChat = forwardRef<
     const tool = popupChatTool(asked)
     setRequest('')
     if (codeChoice !== null) {
-      if (codeChoice && content.offer.mode !== 'code') {
+      if (codeChoice && !offerCode(content.offer)) {
         setMessages((all) => [
           ...all.map((m) => ({ ...m, tool: undefined })),
           { role: 'user', text: asked },
           {
             role: 'assistant',
-            text: 'Choose an approved offer to show a discount code.',
+            text: 'Choose an offer with a code to show one.',
             tool: 'offer'
           }
         ])

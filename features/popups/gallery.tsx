@@ -259,11 +259,14 @@ function PopupTable({
 export function PopupsScreen({
   popups,
   gallery,
-  canEdit
+  canEdit,
+  askOffer = null
 }: {
   popups: PopupRow[]
   gallery: GalleryItem[]
   canEdit: boolean
+  /** What new visitors get is not chosen yet, or it ended. */
+  askOffer?: 'unset' | 'gone' | null
 }) {
   const emails = popups.reduce(
     (sum, p) => sum + Number(rowNumbers(p.counts).signups.replace(/,/g, '')),
@@ -271,6 +274,28 @@ export function PopupsScreen({
   )
   return (
     <div className={styles.page}>
+      {askOffer && canEdit ? (
+        <section className={styles.ask} aria-labelledby="ask-offer-title">
+          <div>
+            <h2 id="ask-offer-title">
+              {askOffer === 'gone'
+                ? 'Your new visitor offer has ended'
+                : 'What do new visitors get?'}
+            </h2>
+            <p>
+              {askOffer === 'gone'
+                ? 'Choose another, so your popups have something to give.'
+                : 'Choose it once. Every new popup gives it.'}
+            </p>
+          </div>
+          <Link
+            href={'/brand?tab=offers&edit=1' as Route}
+            className={styles.dark}
+          >
+            Choose offer
+          </Link>
+        </section>
+      ) : null}
       <NewPopup gallery={gallery} canEdit={canEdit} />
       {popups.length ? (
         <section className={styles.panel} aria-labelledby="your-popups-title">

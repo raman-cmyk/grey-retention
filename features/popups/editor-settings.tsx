@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  offerCode,
   popupPresentationCopy,
   showsSuccessCode,
   type PopupContent
@@ -22,7 +23,7 @@ export function CodeDelivery({
   change,
   readOnly
 }: EditorSectionProps) {
-  if (content.offer.mode !== 'code') return null
+  if (!offerCode(content.offer)) return null
   return (
     <Select
       label="How visitors get the code"
@@ -177,11 +178,11 @@ export function StepSettings(
       />
       <OfferChooser
         codes={props.view.codes}
-        maxDiscountPercent={props.view.maxDiscountPercent}
+        offers={props.view.offers}
+        newVisitor={props.view.newVisitor}
         value={props.content.offer}
         onChange={(offer) => props.change({ ...props.content, offer })}
         disabled={props.readOnly}
-        settingsHref="/settings"
       />
       {props.step === 'game' ? (
         <>

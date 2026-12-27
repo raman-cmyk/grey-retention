@@ -68,8 +68,9 @@ test('a new owner creates a workspace and sets up the store to Home', async ({
       `pk_${randomBytes(24).toString('base64url').replace(/[-_]/g, 'x').slice(0, 30)}`
     )
   await page.getByRole('button', { name: 'Connect Klaviyo' }).click()
-  await page.getByLabel('Biggest discount, in percent').fill('0')
-  await page.getByRole('button', { name: 'Save discount' }).click()
+  await page.getByLabel('Percent off', { exact: true }).fill('0')
+  await page.getByRole('radio', { name: /No offer/ }).check()
+  await page.getByRole('button', { name: 'Confirm offers' }).click()
 
   // A real store cannot follow a real brand yet: it skips.
   await expect(

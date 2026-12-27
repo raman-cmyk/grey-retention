@@ -8,6 +8,7 @@ import { PopupChat, type PopupChatHandle, type ChatTool } from './editor-chat'
 import { ChatPhotoPicker } from './chat-photo-picker'
 import { PopupOptimization } from './editor-optimization'
 import { OfferChooser } from './offer-chooser'
+import { approvedOfferIds } from './offer-pick'
 import { TextArea } from './controls'
 import { AdvancedSection } from './editor-advanced'
 import {
@@ -30,6 +31,7 @@ import {
 } from './actions'
 import { buildPopup, publishBlockers } from './build'
 import {
+  offerCode,
   offerLabel,
   showsSuccessCode,
   sourceWords,
@@ -308,8 +310,8 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
 
   // What stops going live, from what is on screen now.
   const approved = useMemo(
-    () => new Set(view.codes.map((c) => c.id)),
-    [view.codes]
+    () => approvedOfferIds({ codes: view.codes, offers: view.offers }),
+    [view.codes, view.offers]
   )
   const blockers = publishBlockers(template.compiled, withLists(), approved)
   const stops = blockers.filter((b) => !filledByGros.includes(b.field))
@@ -435,7 +437,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     { id: 'signup' as const, label: 'Email' },
     {
       id: 'success' as const,
-      label: content.offer.mode === 'code' ? 'Your code' : 'Thanks'
+      label: offerCode(content.offer) ? 'Your code' : 'Thanks'
     }
   ]
   const at = steps.findIndex((x) => x.id === step)
@@ -451,9 +453,9 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   }, [playing, nextStep])
 
   const offerWords =
-    content.offer.mode === 'code'
-      ? `${offerLabel(content.offer)} · ${content.offer.code}`
-      : 'No discount'
+    [offerLabel(content.offer), offerCode(content.offer)]
+      .filter(Boolean)
+      .join(' · ') || 'No offer'
   const listWords = content.list?.name || 'GROS picks your main list'
   const unpublished =
     live &&
@@ -793,9 +795,8 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                   store={view.brandName}
                   document={doc}
                   code={
-                    showsSuccessCode(shownContent) &&
-                    shownContent.offer.mode === 'code'
-                      ? shownContent.offer.code
+                    showsSuccessCode(shownContent)
+                      ? offerCode(shownContent.offer)
                       : null
                   }
                   title={`${name} preview`}
@@ -874,7 +875,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                     {detailsOpen
                       ? ''
                       : [
-                          offerLabel(content.offer) ?? 'No discount',
+                          offerLabel(content.offer) ?? 'No offer',
                           listWords,
                           whereWords(draftContent),
                           whenWords(draftContent)
@@ -954,11 +955,11 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                       <div className={styles.inlineSettings}>
                         <OfferChooser
                           codes={view.codes}
-                          maxDiscountPercent={view.maxDiscountPercent}
+                          offers={view.offers}
+                          newVisitor={view.newVisitor}
                           value={content.offer}
                           onChange={(offer) => change({ ...content, offer })}
                           disabled={readOnly || pending}
-                          settingsHref="/settings"
                         />
                       </div>
                     ) : tool === 'teaser' ? (

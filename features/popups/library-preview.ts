@@ -44,6 +44,12 @@ export function previewBrand(brand: BrandInputs | null): BrandInputs {
     maxDiscountPercent: brand.codes.length
       ? brand.maxDiscountPercent
       : sampleBrand.maxDiscountPercent,
+    // A sample store has its own offer; a store that gives none still sees
+    // what a design with one looks like (it never goes live that way).
+    newVisitor:
+      brand.newVisitor?.state === 'offer'
+        ? brand.newVisitor
+        : { state: 'unset' },
     lists: []
   }
 }

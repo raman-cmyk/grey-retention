@@ -1,19 +1,18 @@
-import { Store, TicketPercent } from 'lucide-react'
+import { Store } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { ListRow, RowList } from '@/components/gros/list-row'
-import { formatBrandDate } from '@/lib/brand-time'
+import { OffersForm } from '@/features/offers/offers-form'
+import { offerCards } from '@/features/offers/words'
 import type { SetupView } from './flow'
 import { klaviyoWorking } from './flow-model'
 import { maxFollowed, type SetupRivals } from './rivals'
 import {
-  addSetupCode,
   connectSetupKlaviyo,
   finishSetup,
   followRival,
   followSuggestion,
   hideRival,
-  saveSetupDiscount,
   skipRivals
 } from './setup-actions'
 import { SetupForm } from './setup-form'
@@ -21,7 +20,7 @@ import { Facts, OwnerOnly, setupPath, Title } from './setup-parts'
 import styles from './setup.module.css'
 
 /**
- * The Klaviyo, Discount and Rivals steps of `/setup` and its finish
+ * The Klaviyo, Offers and Rivals steps of `/setup` and its finish
  * (UI-ONBd, UI-ONBe), on the actions the Settings cards and the
  * Inspiration page use: the owner's buttons only, a key never shown back
  * (only its masked hint), the offers and followed brands as saved.
@@ -113,98 +112,44 @@ function Thumb({ icon: Icon }: { icon: typeof Store }) {
   )
 }
 
+/** What a new visitor gets, as chosen: "Free shipping", "No offer". */
+function newVisitorWords({ shop }: SetupView): string {
+  const pick = shop?.plan?.newVisitor
+  if (!shop || !pick) return 'Not set'
+  if (pick.kind === 'none') return 'No offer'
+  return offerCards(shop).find((c) => c.id === pick.id)?.label ?? 'Not set'
+}
+
+/**
+ * Offers (POP-OFFER-202): the limits and what a new visitor gets, on the
+ * form Brand uses. Everyone but the owner sees what was chosen.
+ */
 export function DiscountStep({ view }: { view: SetupView }) {
-  const offers = view.offers
-  const max = offers?.maxDiscountPercent ?? null
-  const codes = offers?.codes.filter((c) => !c.ended) ?? []
+  const shop = view.shop
   return (
     <>
-      <Title text="Your discount" />
+      <Title text="What can GROS offer shoppers?" />
       <p className={styles.intro}>
-        Set the limit GROS will follow in every campaign.
+        Confirm it once. Every popup stays inside it.
       </p>
-      {view.owner && offers ? (
-        <SetupForm
-          action={saveSetupDiscount}
-          label="Save discount"
-          hidden={{ revision: String(offers.revision) }}
-          fields={[
-            {
-              name: 'percent',
-              label: 'Biggest discount, in percent',
-              defaultValue: max ?? '',
-              inputMode: 'numeric',
-              autoComplete: 'off',
-              required: true
-            }
-          ]}
-        />
+      {view.owner && shop ? (
+        <OffersForm view={shop} from="setup" />
       ) : (
         <>
           <Facts
-            items={[['Biggest discount', max === null ? 'Not set' : `${max}%`]]}
+            items={[
+              [
+                'Biggest discount',
+                shop?.maxDiscountPercent == null
+                  ? 'Not set'
+                  : `${shop.maxDiscountPercent}%`
+              ],
+              ['New visitors get', newVisitorWords(view)]
+            ]}
           />
           <OwnerOnly />
         </>
       )}
-      <section
-        aria-labelledby="setup-codes"
-        className="flex w-full flex-col gap-[var(--space-4)]"
-      >
-        <h2 id="setup-codes" className="type-heading">
-          Discount codes
-        </h2>
-        {codes.length ? (
-          <RowList label="Discount codes">
-            {codes.map((code) => (
-              <ListRow
-                key={code.id}
-                thumbnail={<Thumb icon={TicketPercent} />}
-                title={code.code}
-                details={[
-                  `${code.percent}% off`,
-                  code.expiresAt
-                    ? `Until ${formatBrandDate(code.expiresAt, view.timezone)}`
-                    : 'No end date',
-                  max !== null && code.percent > max
-                    ? 'Above your biggest discount, not used'
-                    : ''
-                ]}
-                end={null}
-              />
-            ))}
-          </RowList>
-        ) : (
-          <p className="type-body text-[var(--stone)]">
-            No codes yet. Emails will not mention a code.
-          </p>
-        )}
-        {view.owner && offers ? (
-          <SetupForm
-            action={addSetupCode}
-            label="Add code"
-            kind="outline"
-            fields={[
-              {
-                name: 'code',
-                label: 'Code',
-                autoComplete: 'off',
-                spellCheck: false,
-                maxLength: 40,
-                required: true
-              },
-              {
-                name: 'percent',
-                label: 'Percent off',
-                inputMode: 'numeric',
-                autoComplete: 'off',
-                required: true
-              },
-              { name: 'expires', label: 'Ends (optional)', type: 'date' }
-            ]}
-          />
-        ) : null}
-      </section>
     </>
   )
 }
@@ -340,7 +285,6 @@ export function RivalsStep({
  * in the database): the owner is told when it comes, and Home is the way on.
  */
 export function FinishStep({ view }: { view: SetupView }) {
-  const max = view.offers?.maxDiscountPercent ?? null
   const waiting = !!view.flow?.steps.some((s) => s.waiting)
   return (
     <>
@@ -349,7 +293,7 @@ export function FinishStep({ view }: { view: SetupView }) {
         items={[
           ['Store', view.brand?.domain || 'Not saved'],
           ['Klaviyo', view.klaviyo?.accountLabel ?? 'Connected'],
-          ['Biggest discount', max === null ? 'Not set' : `${max}%`]
+          ['New visitors get', newVisitorWords(view)]
         ]}
       />
       {waiting ? (

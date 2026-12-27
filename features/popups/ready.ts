@@ -1,9 +1,18 @@
 import type { Route } from 'next'
 import { prefillPrivacy } from './brand-values'
-import { bestCode, mainList, popupListName, type OfferCode } from './autosetup'
+import {
+  mainList,
+  offersHref,
+  popupListName,
+  type OfferCode
+} from './autosetup'
+import { lostNewVisitorOffer, popupOffer, type NewVisitor } from './offer-pick'
+import type { ShopperOffer } from '@/features/offers/plan'
 import type { CompiledTemplate } from './compile'
 import {
   cleanOrigin,
+  offerCode,
+  offerLabel,
   sendsCodeByEmail,
   type PopupContent,
   type PopupList
@@ -31,6 +40,9 @@ export type ReadyInputs = {
   content: PopupContent
   /** Approved codes: active, unexpired, within the max discount. */
   codes: readonly OfferCode[]
+  /** Offers that are not a percent, and what a new visitor gets. */
+  offers?: readonly ShopperOffer[]
+  newVisitor?: NewVisitor
   maxDiscountPercent: number | null
   lists: readonly PopupList[]
   listsAreSample: boolean
@@ -45,6 +57,8 @@ export type ReadyInputs = {
   preflight?: Preflight | null
   /** Where the welcome email stands (POP-AUTO-102), when it was read. */
   welcome?: WelcomeState | null
+  /** Live exactly as saved: it keeps the offer shoppers already see. */
+  live?: boolean
   /** POP-IMG-101: pictures the store's other popups show. */
   usedImages?: readonly string[]
 }
@@ -71,30 +85,20 @@ export function needsDiscount(template: CompiledTemplate) {
 }
 
 /**
- * Fills what GROS can by itself, never anything the owner chose: an
- * approved code (the best within the max discount) when the popup has no
- * usable one, the main sign-up list when it has none, the store's website,
+ * Fills what GROS can by itself, never anything the owner chose for this
+ * popup: the new visitor's offer (`popupOffer`), the main sign-up list when it has none, the store's website,
  * and the privacy link found on it.
  */
 export function autoFill(input: ReadyInputs, now = new Date()): AutoFill {
   let content = input.content
   const changed: AutoFill['changed'] = []
-  const approved = new Set(input.codes.map((c) => c.id))
-  const offer = content.offer
-  const usable = offer.mode === 'code' && approved.has(offer.codeId)
-  if (!usable && (offer.mode === 'code' || needsDiscount(input.template))) {
-    const best = bestCode(input.codes, now)
-    content = {
-      ...content,
-      offer: best
-        ? {
-            mode: 'code',
-            codeId: best.id,
-            code: best.code,
-            percent: best.percent
-          }
-        : { mode: 'none' }
-    }
+  const offer = popupOffer(content.offer, input, {
+    needs: needsDiscount(input.template),
+    live: input.live,
+    now
+  })
+  if (offer !== content.offer) {
+    content = { ...content, offer }
     changed.push('offer')
   }
   const realLists = !input.listsAreSample && !input.listsError
@@ -195,29 +199,28 @@ export function readyChecklist(
 
   // Offer.
   const offer = content.offer
-  if (offer.mode === 'code')
+  if (offer.mode !== 'none')
     items.push({
       id: 'offer',
       label: 'Offer',
-      value: `${offer.percent}% off (${offer.code})`,
+      value: `${offerLabel(offer)} (${offerCode(offer) ?? 'no code needed'})`,
       state: 'ok'
     })
-  else if (needsDiscount(input.template))
+  else if (needsDiscount(input.template) || lostNewVisitorOffer(offer, input))
     items.push({
       id: 'offer',
       label: 'Offer',
-      value:
-        input.maxDiscountPercent == null
-          ? 'This popup shows a discount. Set your max discount and add a discount code.'
-          : 'This popup shows a discount. Add a discount code within your max discount.',
+      value: lostNewVisitorOffer(offer, input)
+        ? 'What you chose for new visitors has ended or is above your limit. Choose again.'
+        : 'This popup shows an offer. Choose what new visitors get.',
       state: 'fix',
-      fix: { label: 'Add a discount code', href: '/settings' }
+      fix: { label: 'Choose the offer', href: offersHref }
     })
   else
     items.push({
       id: 'offer',
       label: 'Offer',
-      value: 'No discount: a simple sign-up',
+      value: 'No offer: a simple sign-up',
       state: 'ok'
     })
 

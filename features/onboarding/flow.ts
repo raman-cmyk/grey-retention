@@ -4,8 +4,7 @@ import { unstable_rethrow } from 'next/navigation'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { klaviyoMode } from '@/features/connections/live-klaviyo'
 import { connectionVerifier } from '@/features/connections/verifier'
-import { offersPage } from '@/features/offers/data'
-import type { ManagedOffers } from '@/features/offers/source'
+import { offersView, type OffersView } from '@/features/offers/page'
 import { klaviyoState, type KlaviyoState } from '@/features/settings/read-model'
 import { getServerEnvironment } from '@/lib/env/server'
 import type { Database } from '@/lib/supabase/database.types'
@@ -62,7 +61,8 @@ export type SetupView = {
    * live Klaviyo, so connecting is not switched on).
    */
   keyCheck: 'live' | 'sample' | 'off'
-  offers: ManagedOffers | null
+  /** The offers, limits and what a new visitor gets (POP-OFFER-202). */
+  shop: OffersView | null
   /** What was found for the saved website; null before one or when unreadable. */
   found: BrandFound | null
   /** The readers' progress; null before a website or when unreadable. */
@@ -121,7 +121,7 @@ export async function setupReadModel(
     klaviyo: null,
     liveKeys,
     keyCheck,
-    offers: null,
+    shop: null,
     found: null,
     reading: null
   }
@@ -129,12 +129,12 @@ export async function setupReadModel(
     return { ...view, state: 'demo' }
   const db = await createClient()
   if (!db) return view
-  const [records, offers] = await Promise.all([
+  const [records, shop] = await Promise.all([
     settle(setupRecords(db, context.tenantId)),
-    settle(offersPage(context))
+    settle(offersView(context))
   ])
-  // Discount is a step: without the offers its state is not known.
-  if (!records || !offers) return view
+  // Offers is a step: without them its state is not known.
+  if (!records || !shop) return view
   const { brand, marks } = records
   const site = siteDomain(brand?.domain)
   const [found, reading] = site
@@ -152,7 +152,7 @@ export async function setupReadModel(
       domain: brand?.domain ?? null,
       confirmedSite: marks?.brand_site ?? null,
       klaviyoWorking: klaviyoWorking(records.klaviyo, liveKeys),
-      maxDiscountSet: offers.maxDiscountPercent !== null,
+      offersSet: shop.maxDiscountPercent !== null && shop.plan !== null,
       following: records.following,
       rivalsSkipped: !!marks?.rivals_skipped_at,
       finished: !!marks?.finished_at,
@@ -169,7 +169,7 @@ export async function setupReadModel(
         }
       : null,
     klaviyo: records.klaviyo,
-    offers,
+    shop,
     found,
     reading
   }

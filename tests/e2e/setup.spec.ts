@@ -117,20 +117,49 @@ test('UI-ONBb a new owner saves the store and comes back to the step that is Now
   await page.getByLabel('Private API key').fill(sampleKey())
   await page.getByRole('button', { name: 'Connect Klaviyo' }).click()
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Your discount' })
+    page.getByRole('heading', {
+      level: 1,
+      name: 'What can GROS offer shoppers?'
+    })
   ).toBeVisible()
 
-  // An optional code stays on the step; the biggest discount ends it.
-  await page.getByLabel('Code', { exact: true }).fill('WELCOME10')
-  await page.getByLabel('Percent off', { exact: true }).fill('10')
-  await page.getByRole('button', { name: 'Add code' }).click()
-  await expect(page.getByText('10% off · No end date')).toBeVisible()
-  await page.getByLabel('Biggest discount, in percent').fill('20')
-  await page.getByRole('button', { name: 'Save discount' }).click()
+  // POP-OFFER-202: the limits, an offer that is not a percent, and the one
+  // new visitors get. A percent above the limit cannot be chosen.
+  await page.getByLabel('Percent off', { exact: true }).fill('20')
+  await page.getByLabel('Cost per order').fill('8')
+  const add = page.getByRole('form', { name: 'Add an offer' })
+  await page.getByRole('button', { name: 'Add an offer' }).click()
+  await add.getByRole('textbox', { name: 'Percent off' }).fill('30')
+  await add.getByLabel('Code', { exact: true }).fill('BIG30')
+  await add.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByRole('radio', { name: /30% off/ })).toBeDisabled()
+  await page.getByRole('button', { name: 'Confirm offers' }).click()
+  await expect(
+    page.getByText('Choose what new visitors get, or No offer.')
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Add an offer' }).click()
+  await add.getByText('Free gift', { exact: true }).click()
+  await add.getByLabel('What shoppers see').fill('Free sample')
+  await add.getByLabel('Code (optional)').fill('SAMPLE1')
+  await add.getByLabel('Costs you per order').fill('3')
+  await add.getByRole('button', { name: 'Add', exact: true }).click()
+  // What was just added is chosen.
+  await expect(page.getByRole('radio', { name: /Free sample/ })).toBeChecked()
+  await page.getByRole('button', { name: 'Confirm offers' }).click()
   await expect(
     page.getByRole('heading', { level: 1, name: 'Your rivals' })
   ).toBeVisible()
   await expect(steps.getByRole('link')).toHaveCount(4)
+
+  // Brand shows it, and edits it there.
+  await page.goto('/brand?tab=offers')
+  const gets = page.getByRole('region', { name: 'New visitors get' })
+  await expect(gets).toContainText('Free sample')
+  await expect(gets).toContainText('Code SAMPLE1')
+  await page.getByRole('link', { name: 'Edit offers' }).click()
+  await page.getByRole('radio', { name: /No offer/ }).check()
+  await page.getByRole('button', { name: 'Confirm offers' }).click()
+  await expect(gets).toContainText('No offer')
 })
 
 test('UI-ONBb staff see where setup is, with no buttons', async ({ page }) => {

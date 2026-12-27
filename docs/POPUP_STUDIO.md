@@ -239,3 +239,11 @@ One open alert per popup and problem: it is not raised again until the problem c
 - **Before going live** each line is a real look: the GROS line and other popup tools in the store's public pages, live popups in the store's Klaviyo, the welcome email, the approved code, the popup's fit at both sizes, and the list. What GROS could not look at is said, never ticked.
 - **Another popup**: a GROS popup is swapped in the same step; a Klaviyo popup the owner chose to turn off goes off right after the new one is live.
 - **Waiting sign-ups**: kept in GROS, sent again by the scheduled run for 14 days (5 minutes, then double, at most 6 hours apart), with one `signups_waiting` alert while some wait. Nothing is sent while the Klaviyo write lock is on.
+
+### POP-OFFER-202 — What new visitors get (in review)
+
+- **Chosen once**: setup's Offers step (and Brand, Offers) asks for the limits (percent off, cost per order), one offer for new visitors, and what is never discounted. "No offer" is a choice too. A store set up before this sees "What do new visitors get?" on Popups until it chooses.
+- **Offers**: a percent code, money off, free shipping, a free gift or early access. Everything but a percent has the words shoppers see and what it costs per order; the code is optional for offers the store applies by itself. What GROS found on the website or in emails can be added with one tap, never by itself.
+- **In a popup** (`popupOffer`): every popup gives the new visitor's offer, unless the owner picked another in that popup. A popup that is live as saved keeps its offer; Brand says so and "Change it to …" opens its check screen. If the choice ends or goes above the limit, GROS asks again and never swaps in another offer.
+- **Welcome email**: sends the same code in the same words, with what it is not valid on. An offer without a code is confirmed on screen instead.
+- **Limits**: checked in the form, on the server and again in the database when a popup goes live. Lowering a limit below what a live popup gives asks first, because the monitor then turns that popup off.

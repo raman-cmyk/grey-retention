@@ -10,6 +10,7 @@ import {
   recordFormSync,
   takePopupFormOffline
 } from './klaviyo-forms'
+import { neverDiscountWords, readShopperOffers } from '@/features/offers/plan'
 import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
 import {
@@ -50,8 +51,17 @@ import {
   retireUnusedWelcomeFlows,
   turnOnWelcome
 } from './welcome-server'
-import { sendsCodeByEmail } from './content'
-import { autoFill } from './ready'
+import { offerCode, offerLabel, sendsCodeByEmail } from './content'
+import {
+  approvedOfferIds,
+  codeOffer,
+  liveAsSaved,
+  lostNewVisitorOffer,
+  offerIdOf,
+  popupOffer,
+  shopperOffer
+} from './offer-pick'
+import { autoFill, needsDiscount } from './ready'
 import { hasErrors, type Issue } from './issues'
 import { safeImageUrl, slotLabels, type SlotKey } from './slots'
 import { cleanPhoto, photoFocus } from './photo-check'
@@ -412,7 +422,11 @@ export async function chooseStyle(
   redirect(`/popups/${String(data)}`)
 }
 
-/** Checks an owner's content against what they may use: approved codes only. */
+/** The code a Klaviyo sign-up form shows; none for an offer without one. */
+const formReward = ({ reward }: ReturnType<typeof publishPayload>) =>
+  reward?.code ? { code: reward.code, label: reward.label ?? '' } : null
+
+/** Checks an owner's content against what they may use: approved offers only. */
 async function checkedContent(
   db: Parameters<typeof approvedCodes>[0],
   tenantId: string,
@@ -423,22 +437,19 @@ async function checkedContent(
     return {
       error: `${fieldName(problems[0]!.field)}: ${problems[0]!.message}`
     } as const
-  if (content.offer.mode === 'code') {
-    const { codes } = await approvedCodes(db, tenantId)
-    const code = codes.find(
-      (c) => c.id === (content.offer as { codeId: string }).codeId
-    )
-    if (!code)
+  const offerId = offerIdOf(content.offer)
+  if (offerId !== null) {
+    const { codes, offers } = await approvedCodes(db, tenantId)
+    const code = codes.find((c) => c.id === offerId)
+    const other = offers.find((o) => o.id === offerId)
+    if (!code && !other)
       return {
-        error:
-          'That offer is not one of your active codes within your max discount. Choose another.'
+        error: 'That offer has ended or is above your limit. Choose another.'
       } as const
-    // The code and percent always come from the saved code, never the browser.
+    // What it says always comes from the saved offer, never the browser.
     content.offer = {
-      mode: 'code',
-      codeId: code.id,
-      code: code.code,
-      percent: code.percent
+      ...(code ? codeOffer(code) : shopperOffer(other!)),
+      ...(content.offer.picked ? { picked: true as const } : {})
     }
   }
   return { content } as const
@@ -509,11 +520,10 @@ export async function publishBrandPopup(input: {
   const { popup, version } = found
   if (popup.revision !== input.expected)
     return { error: 'Save your changes before publishing.' }
-  const { codes } = await approvedCodes(db, context.tenantId)
   const blockers = publishBlockers(
     version.compiled,
     popup.content,
-    new Set(codes.map((c) => c.id))
+    approvedOfferIds(await approvedCodes(db, context.tenantId))
   )
   if (blockers.length)
     return { error: blockers.map((b) => b.message).join(' ') }
@@ -556,9 +566,7 @@ export async function publishBrandPopup(input: {
       brandName: inputs.brandName,
       template: version.compiled,
       content: popup.content,
-      reward: payload.reward
-        ? { code: payload.reward.code, label: payload.reward.label ?? '' }
-        : null
+      reward: formReward(payload)
     },
     popup.klaviyo.formId
   )
@@ -674,16 +682,13 @@ export async function goLivePopup(input: {
       error:
         'Connect your Klaviyo account first, so sign-ups have a list to join.'
     }
-  const { codes, maxDiscountPercent } = await approvedCodes(
-    db,
-    context.tenantId
-  )
+  const offers = await approvedCodes(db, context.tenantId)
   const fill = autoFill({
     popupId: popup.id,
     template: version.compiled,
     content: popup.content,
-    codes,
-    maxDiscountPercent,
+    ...offers,
+    live: liveAsSaved(popup),
     lists: inputs.lists,
     listsAreSample: inputs.listsAreSample,
     listsError: inputs.listsError,
@@ -692,6 +697,11 @@ export async function goLivePopup(input: {
     photos: inputs.photos
   })
   let content = fill.content
+  if (lostNewVisitorOffer(content.offer, offers))
+    return {
+      error:
+        'The offer you chose for new visitors has ended or is above your limit. Choose again in Brand, under Offers.'
+    }
   let createList = fill.createList
   if (listId) {
     const picked = inputs.lists.find((l) => l.id === listId)
@@ -704,7 +714,7 @@ export async function goLivePopup(input: {
   const blockers = publishBlockers(
     version.compiled,
     content,
-    new Set(codes.map((c) => c.id))
+    approvedOfferIds(offers)
   ).filter((b) => !(createList && b.field === 'list'))
   if (blockers.length)
     return { error: blockers.map((b) => b.message).join(' ') }
@@ -754,17 +764,13 @@ export async function goLivePopup(input: {
   // The welcome email (owner decisions): a popup that sends its code by
   // email does so only while GROS's welcome email for this list and code is
   // on; until the owner turns it on, the code shows on screen.
+  const code = offerCode(content.offer)
   const emailOn =
     sendsCodeByEmail(content) &&
     !!content.list &&
-    content.offer.mode === 'code' &&
+    !!code &&
     welcomeSendsCode(
-      await readWelcome(
-        db,
-        context.tenantId,
-        content.list.id,
-        content.offer.code
-      )
+      await readWelcome(db, context.tenantId, content.list.id, code)
     )
   const payload = publishPayload(
     version.compiled,
@@ -812,9 +818,7 @@ export async function goLivePopup(input: {
         brandName: inputs.brandName,
         template: version.compiled,
         content,
-        reward: payload.reward
-          ? { code: payload.reward.code, label: payload.reward.label ?? '' }
-          : null
+        reward: formReward(payload)
       },
       popup.klaviyo.formId
     )
@@ -843,9 +847,7 @@ export async function goLivePopup(input: {
   const stuck = await retireUnusedWelcomeFlows(
     db,
     context.tenantId,
-    content.list && content.offer.mode === 'code'
-      ? { list: content.list.id, code: content.offer.code }
-      : null
+    content.list && code ? { list: content.list.id, code } : null
   )
   const oldEmail = stuck.length
     ? ` GROS could not switch off your earlier welcome email (${stuck.join(', ')}) in Klaviyo: turn it off there so visitors don’t get an old code.`
@@ -969,14 +971,19 @@ async function welcomeTarget(
 ) {
   const found = await readBrandPopup(db, tenantId, id)
   if (!found?.version) return null
-  const content = found.popup.content
-  if (!content.list || content.offer.mode !== 'code') return null
-  if (!sendsCodeByEmail(content)) return null
-  return {
-    found,
-    list: content.list,
-    offer: content.offer
+  // The offer the Ready page shows: the new visitor's, unless the popup is
+  // live as saved or the owner picked another for it (POP-OFFER-202).
+  const offers = await approvedCodes(db, tenantId)
+  const content = {
+    ...found.popup.content,
+    offer: popupOffer(found.popup.content.offer, offers, {
+      needs: needsDiscount(found.version.compiled),
+      live: liveAsSaved(found.popup)
+    })
   }
+  const code = offerCode(content.offer)
+  if (!content.list || !code || !sendsCodeByEmail(content)) return null
+  return { found, list: content.list, code, label: offerLabel(content.offer)! }
 }
 
 /**
@@ -1002,8 +1009,11 @@ export async function makeWelcomeEmail(id: string): Promise<ActionAnswer> {
   const { content } = target.found.popup
   const made = await ensureWelcomeFlow(db, context.tenantId, target.list.id, {
     brandName: inputs.brandName,
-    code: target.offer.code,
-    percent: target.offer.percent,
+    code: target.code,
+    offer: target.label,
+    terms: neverDiscountWords(
+      (await readShopperOffers(db, context.tenantId))?.plan?.neverDiscount ?? []
+    ),
     primary: content.values.primary,
     onPrimary: content.values.onPrimary,
     shopUrl: content.origins[0] ?? null
@@ -1063,7 +1073,7 @@ export async function turnOnWelcomeEmail(id: string): Promise<ActionAnswer> {
     db,
     context.tenantId,
     target.list.id,
-    target.offer.code,
+    target.code,
     liveByEmail
   )
   if ('error' in done) return { error: done.error }
@@ -1159,9 +1169,7 @@ export async function setBrandPopupStatus(
           brandName: inputs.brandName,
           template: found.version.compiled,
           content: found.popup.content,
-          reward: payload.reward
-            ? { code: payload.reward.code, label: payload.reward.label ?? '' }
-            : null
+          reward: formReward(payload)
         },
         found.popup.klaviyo.formId
       )

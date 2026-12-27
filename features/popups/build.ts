@@ -1,5 +1,6 @@
 import type { CompiledTemplate } from './compile'
 import {
+  offerCode,
   offerLabel,
   offerSlotValues,
   popupPresentationCopy,
@@ -7,6 +8,7 @@ import {
   showsSuccessCode,
   type PopupContent
 } from './content'
+import { offerIdOf } from './offer-pick'
 import { popupDocument, popupMarkup, popupStyles } from './render'
 
 /**
@@ -22,7 +24,7 @@ export function claimsDiscount(
   content: PopupContent
 ) {
   return (
-    content.offer.mode === 'code' || template.boundSlots.includes('offerValue')
+    content.offer.mode !== 'none' || template.boundSlots.includes('offerValue')
   )
 }
 
@@ -30,7 +32,8 @@ export function claimsDiscount(
 export function publishBlockers(
   template: CompiledTemplate,
   content: PopupContent,
-  approvedCodeIds: ReadonlySet<string>
+  /** The codes and offers the store may give now (`approvedOfferIds`). */
+  approvedIds: ReadonlySet<string>
 ): Blocker[] {
   const out: Blocker[] = []
   if (
@@ -42,14 +45,12 @@ export function publishBlockers(
       message:
         'This style shows a discount on its cards. Choose one of your approved offers before publishing.'
     })
-  if (
-    content.offer.mode === 'code' &&
-    !approvedCodeIds.has(content.offer.codeId)
-  )
+  const offerId = offerIdOf(content.offer)
+  if (offerId !== null && !approvedIds.has(offerId))
     out.push({
       field: 'offer',
       message:
-        'The chosen code is no longer active or is above your max discount. Choose another offer.'
+        'The chosen offer has ended or is above your limit. Choose another offer.'
     })
   if (content.origins.length === 0)
     out.push({
@@ -100,7 +101,10 @@ export function buildPopup(
     fontFaces: content.fontFaces,
     design: content.design,
     questions: content.questions,
-    showCode: showsSuccessCode(content),
+    // An offer with no code has nothing to show.
+    showCode:
+      showsSuccessCode(content) &&
+      (content.offer.mode === 'none' || offerCode(content.offer) !== null),
     doneLabel: sendsCodeByEmail(content) ? 'Keep shopping' : 'Close',
     // A focus belongs to the picture it was found for, never a replacement.
     imageFocus:
@@ -150,7 +154,14 @@ export function publishPayload(
             percent: offer.percent,
             label: offerLabel(offer)
           }
-        : null,
+        : offer.mode === 'offer'
+          ? {
+              offerId: offer.offerId,
+              code: offer.code,
+              percent: null,
+              label: offer.label
+            }
+          : null,
     list: content.list,
     sms: { enabled: content.sms.enabled },
     success: { showCode: showsSuccessCode(content) },

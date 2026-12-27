@@ -11,7 +11,7 @@ import {
 const email = {
   brandName: 'Sample Store',
   code: 'WELCOME20',
-  percent: 20,
+  offer: '20% off',
   primary: '#2f5d46',
   onPrimary: '#ffffff',
   shopUrl: 'https://shop.example.com'
@@ -84,6 +84,22 @@ describe('the popup welcome email (POP-AUTO-102)', () => {
     const text = welcomeEmailText(email)
     expect(text).toContain('Here is your 20% off code: WELCOME20')
     expect(text).toContain('Unsubscribe: {% unsubscribe_url %}')
+  })
+
+  it('says what the code gives, and what it is not valid on (POP-OFFER-202)', () => {
+    const gift = {
+      ...email,
+      offer: 'Free lip balm',
+      terms: 'Not valid on gift cards.'
+    }
+    expect(welcomeEmailHtml(gift)).toContain('Here is your free lip balm code')
+    expect(welcomeEmailHtml(gift)).toContain('Not valid on gift cards.')
+    expect(welcomeEmailText(gift)).toContain(
+      'Here is your free lip balm code: WELCOME20'
+    )
+    expect(welcomeEmailHtml({ ...email, offer: '{{ x }}' })).not.toContain(
+      '{{ x }}'
+    )
   })
 
   it('never lets brand words become markup or Klaviyo template code', () => {
