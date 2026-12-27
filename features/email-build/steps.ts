@@ -343,6 +343,8 @@ export function storeFingerprint(store: Store) {
   delete brand.tokens
   // BDI-003: the photo choice is read fresh by the design step, as tokens.
   delete brand.photos
+  // GROS-FOOTER-001: so is the footer.
+  delete brand.footer
   return createHash('sha256')
     .update(
       canonical({

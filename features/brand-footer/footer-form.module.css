@@ -1,0 +1,61 @@
+.choices {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.choice {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.preview {
+  display: block;
+  height: 11rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--white);
+}
+
+.choice:has(input:checked) .preview {
+  outline: 2px solid var(--forest);
+}
+
+.choice:has(input:focus-visible) .preview {
+  outline: 2px solid var(--forest);
+  outline-offset: 3px;
+}
+
+/* An email is wider than its preview: drawn larger, then scaled down. */
+.preview iframe {
+  display: block;
+  width: 156.25%;
+  height: 156.25%;
+  border: 0;
+  pointer-events: none;
+  transform: scale(0.64);
+  transform-origin: 0 0;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+
+.name input {
+  accent-color: var(--forest);
+}
+
+@media (width <= 560px) {
+  .choices {
+    grid-template-columns: 1fr;
+  }
+}

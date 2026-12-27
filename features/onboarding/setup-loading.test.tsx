@@ -7,7 +7,7 @@ afterEach(cleanup)
 
 describe('onboarding route loading', () => {
   it.each([
-    [SetupLoading, 'Opening setup', 5],
+    [SetupLoading, 'Opening setup', 6],
     [WorkspaceLoading, 'Opening workspace', 2]
   ] as const)(
     'keeps the setup frame without a second main landmark',

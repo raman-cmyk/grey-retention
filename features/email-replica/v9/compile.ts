@@ -4,6 +4,7 @@ import {
   type DefaultTreeAdapterTypes as T
 } from 'parse5'
 import { fontStack, safeColor, type BlockBrand } from '@/features/blocks/brand'
+import { brandFooterHtml } from '@/features/brand-footer/render'
 import { footerHtml } from '@/features/blocks/klaviyo-tags'
 import { replicaAttrs, replicaCssProperty, replicaTags } from '../compile'
 import { buildAnswer, type V9Build } from './contracts'
@@ -271,5 +272,5 @@ export function compileV9Email(raw: V9Build, options: V9CompileOptions) {
       return `<link rel="stylesheet" href="${escape(url)}">`
     })
     .join('')
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(build.subject)}</title>${fonts}</head><body style="margin:0;padding:0;background-color:${safeColor(brand.background, '#ffffff')};color:${safeColor(brand.ink, '#111111')};font-family:${escape(fontStack(brand.font))}"><div data-replica-preview style="display:none;max-height:0;overflow:hidden">${escape(build.preview)}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="${width}" style="width:100%;max-width:${width}px" cellspacing="0" cellpadding="0">${sections}<tr><td>${footerHtml('klaviyo', brand.name)}</td></tr></table></td></tr></table></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(build.subject)}</title>${fonts}</head><body style="margin:0;padding:0;background-color:${safeColor(brand.background, '#ffffff')};color:${safeColor(brand.ink, '#111111')};font-family:${escape(fontStack(brand.font))}"><div data-replica-preview style="display:none;max-height:0;overflow:hidden">${escape(build.preview)}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="${width}" style="width:100%;max-width:${width}px" cellspacing="0" cellpadding="0">${sections}<tr><td>${brand.footer ? brandFooterHtml(brand, brand.footer, 'klaviyo') : footerHtml('klaviyo', brand.name)}</td></tr></table></td></tr></table></body></html>`
 }
