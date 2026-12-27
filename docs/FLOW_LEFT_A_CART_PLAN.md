@@ -1,6 +1,6 @@
 # Plan: the first journey flow, "Left a cart"
 
-Status: **proposed, 26 Dec 2026. Nothing here is built.** Owner decisions behind it are in `docs/PROJECT_TODOS.md` (Flows by customer journey).
+Status: **the screens of step 1 are built and in review (FLOW-101, 27 Dec 2026). Still open in step 1: which product fields a real store's Added to Cart event carries. Steps 2 to 5 are not built.** Owner decisions behind it are in `docs/PROJECT_TODOS.md` (Flows by customer journey).
 
 ## Goal
 

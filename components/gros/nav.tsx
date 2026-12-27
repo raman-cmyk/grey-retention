@@ -9,7 +9,7 @@ import { Mark } from './mark'
 import { NoticesButton, type NoticeCount } from './notices-button'
 
 /**
- * Stable member navigation: GROS identity, six destinations, notifications
+ * Stable member navigation: GROS identity, seven destinations, notifications
  * and settings. Page titles live in the content; Home contains Ask GROS.
  * The identity and geometry stay consistent through loading and navigation.
  */
@@ -19,6 +19,8 @@ import { NoticesButton, type NoticeCount } from './notices-button'
 export const navItems = [
   { key: 'home', label: 'Home', href: '/home' },
   { key: 'plan', label: 'Campaigns', href: '/plan' },
+  // FLOW-101: the customer journey and the store's own Klaviyo flows.
+  { key: 'flows', label: 'Flows', href: '/journey' },
   { key: 'inspiration', label: 'Competitors', href: '/inspiration' },
   { key: 'audiences', label: 'Audiences', href: '/audiences' },
   // UI-BRAND-2 (owner decision of 25 Nov): Brand is a main page, with the
