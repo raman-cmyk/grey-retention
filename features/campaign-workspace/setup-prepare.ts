@@ -65,10 +65,12 @@ async function klaviyoNotConnected(db: SetupDb, tenant: string) {
 export async function setupOptions(
   db: SetupDb,
   tenant: string,
-  service?: () => SetupDb | null
+  service?: () => SetupDb | null,
+  /** Products a saved setup already has: an add-on among them stays (ONB-202). */
+  keep?: readonly string[]
 ) {
   const [store, offers, audiences, catalog] = await Promise.all([
-    ownStoreSource(db).read(tenant),
+    ownStoreSource(db).read(tenant, { keep }),
     new SupabaseOfferSource(db).managed(tenant),
     setupAudiences(db, tenant, service),
     listCatalog(db, tenant, { synthetic: false, featurableOnly: true }).catch(
@@ -105,6 +107,8 @@ export async function setupOptions(
           ...(unitsSold90d ? { unitsSold90d } : {})
         }
       }),
+    /** Offers that could not be read are not "no offers". */
+    offersUnread: !offers,
     offers: (offers?.codes ?? [])
       .filter(
         (c) =>
@@ -133,7 +137,7 @@ export async function prepareSetup(
   if (input.brief.length < 2) throw new Error('Add a brief before reviewing.')
   if (input.mode === 'steal' && !input.reference)
     throw new Error('Choose a reference design before reviewing.')
-  const options = await setupOptions(db, tenant, service)
+  const options = await setupOptions(db, tenant, service, input.productIds)
   if (options.timezone !== timezone)
     throw new Error(
       'Your brand timezone changed. Reopen the setup and review its dates.'
@@ -178,6 +182,10 @@ export async function prepareSetup(
     input.offerCode === null
       ? null
       : options.offers.find((o) => o.code === input.offerCode)
+  if (offer === undefined && options.offersUnread)
+    throw new Error(
+      'Your offers could not be read just now. Refresh and try again.'
+    )
   if (offer === undefined)
     throw new SetupNeed(
       'This offer is no longer approved or exceeds your discount limit.',

@@ -84,7 +84,7 @@ function productView(
     key: 'products',
     title: 'Look at your products',
     detail: 'See which ones GROS can show',
-    ...needDefinitions.product.fix
+    ...needDefinitions.product.fix!
   }
   if (others.length)
     return {
@@ -140,7 +140,7 @@ function codeView(input: SetupInput, message: string, pick: Pick): View {
         key: 'codes',
         title: 'Use another code',
         detail: 'Add one that works on that day',
-        ...needDefinitions.codes.fix
+        ...needDefinitions.codes.fix!
       }
     ]
   }

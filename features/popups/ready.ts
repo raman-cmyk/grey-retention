@@ -257,7 +257,8 @@ export function readyChecklist(
         : (input.listsError ?? 'Your Klaviyo lists could not be read'),
       state: 'fix',
       fix: klaviyo.fix!,
-      need: 'klaviyo'
+      // Lists that could not be read just now are no proof it is disconnected.
+      ...(input.listsAreSample ? { need: 'klaviyo' as const } : {})
     })
   } else if (fill.createList)
     items.push({

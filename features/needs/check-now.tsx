@@ -12,7 +12,7 @@ export function CheckNow() {
     if (!result) return { error: 'GROS could not check just now. Try again' }
     if (!result.ok) return { error: result.error }
     router.refresh()
-    return { message: 'Checked just now' }
+    return { message: result.message }
   }
   return (
     // The page is white, so its second action is mist.

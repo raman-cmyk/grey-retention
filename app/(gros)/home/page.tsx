@@ -14,6 +14,7 @@ import { HomePromptProvider } from '@/features/home/prompt-context'
 import { HomeOverview } from '@/features/home/screen'
 import { Stopped } from '@/features/home/stopped'
 import { readStopped } from '@/features/home/stopped-read'
+import { mayFix } from '@/features/needs/registry'
 import { createClient } from '@/lib/supabase/server'
 export const metadata: Metadata = { title: 'Home' }
 export const maxDuration = 120
@@ -69,10 +70,7 @@ async function WhatStopped() {
     ? await readStopped(db, createServiceClient(), context.tenantId)
     : null
   return view ? (
-    <Stopped
-      view={view}
-      canFix={context.tenantRole === 'owner' || context.tenantRole === 'admin'}
-    />
+    <Stopped view={view} canFix={mayFix(view, context.tenantRole ?? 'staff')} />
   ) : null
 }
 async function HomeChat({ searchParams }: { searchParams: Promise<Params> }) {

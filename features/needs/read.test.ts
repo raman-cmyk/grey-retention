@@ -46,6 +46,7 @@ function client(tables: Tables, fail: string[] = [], code = '42501') {
       'select',
       'eq',
       'in',
+      'or',
       'is',
       'not',
       'like',
@@ -65,12 +66,26 @@ function client(tables: Tables, fail: string[] = [], code = '42501') {
   const rpc = async (fn: string, args: unknown) => {
     calls.push({ table: fn, steps: [['rpc', args]] })
     if (fail.includes(fn)) return { data: null, error: { code } }
+    // As the command answers: the few facts, never a sign-up.
+    if (fn === 'need_popup_facts' && !(fn in tables)) {
+      const since = (args as { key_since: string | null }).key_since
+      return {
+        data: {
+          keyRefused: !!since && !!(tables.popup_signups as unknown[])?.length,
+          popups: tables.brand_popups ?? []
+        },
+        error: null
+      }
+    }
     return { data: tables[fn] ?? null, error: null }
   }
   return { db: { from, rpc } as never, calls }
 }
 
 const filter = (call: Call, column: string) =>
+  (column === 'tenant_id' &&
+    call.steps[0]?.[0] === 'rpc' &&
+    (call.steps[0][1] as { t: string }).t) ||
   call.steps.find(([s, c]) => s === 'eq' && c === column)?.[2]
 
 const product = (over: Record<string, unknown> = {}) => ({
@@ -108,6 +123,13 @@ const photo = (over: Record<string, unknown> = {}) => ({
   focal_y: 0.5,
   ...over
 })
+const popup = (over: Record<string, unknown> = {}) => ({
+  id: 'pop1',
+  status: 'published',
+  published_at: ago(48 * hour),
+  installed_seen_at: null,
+  ...over
+})
 const profile = {
   domain: 'www.cedarlane.example',
   voice: '',
@@ -135,8 +157,8 @@ const full: Tables = {
   },
   klaviyo_mcp_connections: {
     account_id: 'ACC1',
-    expires_at: ago(-hour),
-    refresh_until: null
+    revision: 3,
+    refused_revision: null
   },
   brand_offers: {
     max_discount_percent: 20,
@@ -187,7 +209,7 @@ const full: Tables = {
     installed_origin: 'https://cedarlane.example',
     last_seen_at: ago(hour)
   },
-  brand_popups: [{ published_at: ago(48 * hour) }],
+  brand_popups: [popup()],
   tenant_memberships: [{ profile_id: owner }],
   profiles: [{ id: owner }],
   client_design_credentials: [
@@ -202,6 +224,15 @@ async function facts(over: Tables = {}, fail: string[] = [], code?: string) {
   const { db, calls } = client({ ...full, ...over }, fail, code)
   return { facts: await readNeedFacts(db, tenant, { service: db, now }), calls }
 }
+/** The same as a signed-in member, with no service client. */
+async function memberFacts(over: Tables = {}, fail: string[] = []) {
+  const { db, calls } = client({ ...full, ...over }, fail)
+  return { facts: await readNeedFacts(db, tenant, { now }), calls }
+}
+const both = [
+  ['the service client', facts],
+  ['a member', memberFacts]
+] as const
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -228,7 +259,7 @@ describe('readNeedFacts', () => {
       angles: { available: true, approved: 1, waiting: 1 },
       claims: { proven: 1 },
       rivals: { following: 1 },
-      storeLine: { installed: true, lastSeenAt: ago(hour) },
+      storeLine: { installed: true, lastSeenAt: ago(hour), popupId: 'pop1' },
       // 50% is over the limit and one code has ended.
       codes: { usable: 1 },
       claude: { state: 'connected' }
@@ -257,13 +288,54 @@ describe('readNeedFacts', () => {
     ['popup_store_embeds', 'storeLine'],
     ['discount_codes', 'codes'],
     ['onboarding_steps', 'website'],
-    ['popup_signups', 'klaviyo'],
     ['client_design_credentials', 'claude'],
     ['brand_angles', 'angles']
   ])('%s unread makes only %s null', async (table, name) => {
     const { facts: f } = await facts({}, [table])
     const unread = Object.entries(f).filter(([, v]) => v === null)
     expect(unread.map(([k]) => k)).toEqual([name])
+  })
+
+  it('needs the popup facts for both the key and the store line', async () => {
+    const names = (f: object) =>
+      Object.entries(f)
+        .filter(([, v]) => v === null)
+        .map(([k]) => k)
+    expect(names((await facts({}, ['need_popup_facts'])).facts)).toEqual([
+      'klaviyo',
+      'storeLine'
+    ])
+    // An answer of another shape is not "no popups".
+    expect(names((await facts({ need_popup_facts: {} })).facts)).toEqual([
+      'klaviyo',
+      'storeLine'
+    ])
+    for (const table of ['popup_signups', 'brand_popups'])
+      expect(names((await memberFacts({}, [table])).facts)).toEqual([
+        'klaviyo',
+        'storeLine',
+        // Only the service client reads the Claude sign-ins.
+        'claude'
+      ])
+  })
+
+  it('reads the popup tables only through the command as the service', async () => {
+    const read = (calls: Call[]) =>
+      calls
+        .map((c) => c.table)
+        .filter((t) =>
+          ['popup_signups', 'brand_popups', 'need_popup_facts'].includes(t)
+        )
+        .sort()
+    const { calls } = await facts()
+    expect(read(calls)).toEqual(['need_popup_facts'])
+    expect(calls.find((c) => c.table === 'need_popup_facts')!.steps).toEqual([
+      ['rpc', { t: tenant, key_since: ago(90 * 24 * hour) }]
+    ])
+    const member = await memberFacts()
+    expect(read(member.calls)).toEqual(['brand_popups', 'popup_signups'])
+    for (const c of member.calls)
+      expect(filter(c, 'tenant_id'), c.table).toBe(tenant)
   })
 
   it('gives every fact null when nothing can be read', async () => {
@@ -307,11 +379,6 @@ describe('klaviyo', () => {
       'a refused key',
       { klaviyo_credentials: { ...key, status: 'revoked' } },
       'refused'
-    ],
-    [
-      'a sign-up refused since it was connected',
-      { popup_signups: [{ id: 'x' }] },
-      'refused'
     ]
   ])('%s', async (_, over, state) => {
     expect((await facts(over)).facts.klaviyo).toEqual({
@@ -320,8 +387,18 @@ describe('klaviyo', () => {
     })
   })
 
+  it.each(both)(
+    'a sign-up refused since it was connected, read by %s',
+    async (_, read) => {
+      expect(
+        (await read({ popup_signups: [{ id: 'x' }] })).facts.klaviyo
+      ).toEqual({ state: 'refused', chatEnded: false })
+      expect((await read()).facts.klaviyo?.state).toBe('working')
+    }
+  )
+
   it('asks for refused sign-ups exactly as the popup builder does', async () => {
-    const mine = await facts()
+    const mine = await memberFacts()
     const gate = client(full)
     await klaviyoGate(gate.db, tenant)
     const steps = (calls: Call[]) =>
@@ -345,16 +422,14 @@ describe('klaviyo', () => {
         })
       ).facts.klaviyo?.chatEnded
     expect(await ended(null)).toBe(false)
-    // Ran out, but nobody tried to renew it: chat renews on use.
-    expect(await ended({ expires_at: ago(hour) })).toBe(false)
-    // A renewal is under way.
+    // Ran out, also with a renewal that never finished: not proof.
     expect(
-      await ended({ expires_at: ago(hour), refresh_until: ago(-20_000) })
+      await ended({ expires_at: ago(48 * hour), refresh_until: ago(24 * hour) })
     ).toBe(false)
-    // A renewal was started and never saved.
-    expect(
-      await ended({ expires_at: ago(hour), refresh_until: ago(60_000) })
-    ).toBe(true)
+    // Klaviyo refused to renew this very sign-in.
+    expect(await ended({ refused_revision: 3 })).toBe(true)
+    // He signed in again since.
+    expect(await ended({ revision: 4, refused_revision: 3 })).toBe(false)
     expect(await ended({ account_id: 'OTHER' })).toBe(true)
   })
 
@@ -620,32 +695,55 @@ describe('angles, offers, the store line and Claude', () => {
     ).toEqual({ percent: 0 })
   })
 
-  it('has no store line before the store first asked', async () => {
-    const line = async (row: object | null) =>
-      (await facts({ popup_store_embeds: row })).facts.storeLine
-    expect(await line(null)).toEqual({ installed: false, lastSeenAt: null })
-    expect(await line({ public_id: 'gs_1', installed_seen_at: null })).toEqual({
-      installed: false,
-      lastSeenAt: null
-    })
-  })
+  describe.each(both)('the store line, read by %s', (_, read) => {
+    const line = async (embed: object | null, brand_popups: object[]) =>
+      (await read({ popup_store_embeds: embed, brand_popups })).facts.storeLine
+    const draft = popup({ id: 'draft', status: 'draft', published_at: null })
 
-  it('counts silence only while a popup is live', async () => {
-    const embed = {
-      public_id: 'gs_1',
-      installed_seen_at: ago(60 * 24 * hour),
-      last_seen_at: ago(30 * 24 * hour)
-    }
-    const seen = async (brand_popups: object[]) =>
-      (await facts({ popup_store_embeds: embed, brand_popups })).facts.storeLine
-        ?.lastSeenAt
-    expect(await seen([])).toBeNull()
-    expect(await seen([{ published_at: ago(20 * 24 * hour) }])).toBe(
-      ago(20 * 24 * hour)
-    )
-    expect(await seen([{ published_at: ago(40 * 24 * hour) }])).toBe(
-      ago(30 * 24 * hour)
-    )
+    it('is not there before the store first asked', async () => {
+      const none = { installed: false, lastSeenAt: null }
+      expect(await line(null, [])).toEqual({ ...none, popupId: null })
+      expect(
+        await line({ public_id: 'gs_1', installed_seen_at: null }, [popup()])
+      ).toEqual({ ...none, popupId: 'pop1' })
+      // Its page is the live popup's, else the newest one's.
+      expect((await line(null, [draft, popup()]))?.popupId).toBe('pop1')
+      expect((await line(null, [draft]))?.popupId).toBe('draft')
+    })
+
+    it('counts a live popup’s own older line, and never calls it silent', async () => {
+      const seen = { installed_seen_at: ago(90 * 24 * hour) }
+      const old = popup({ ...seen, published_at: ago(100 * 24 * hour) })
+      expect(await line(null, [old])).toEqual({
+        installed: true,
+        lastSeenAt: null,
+        popupId: 'pop1'
+      })
+      // A paused popup's old line proves nothing.
+      expect(
+        (await line(null, [popup({ ...seen, status: 'paused' })]))?.installed
+      ).toBe(false)
+    })
+
+    it('counts silence only while a popup is live', async () => {
+      const embed = {
+        public_id: 'gs_1',
+        installed_seen_at: ago(60 * 24 * hour),
+        last_seen_at: ago(30 * 24 * hour)
+      }
+      const live = (days: number) =>
+        popup({ published_at: ago(days * 24 * hour) })
+      expect(await line(embed, [draft])).toMatchObject({
+        installed: true,
+        lastSeenAt: null
+      })
+      expect((await line(embed, [live(20)]))?.lastSeenAt).toBe(
+        ago(20 * 24 * hour)
+      )
+      expect((await line(embed, [live(40)]))?.lastSeenAt).toBe(
+        ago(30 * 24 * hour)
+      )
+    })
   })
 
   it('tells a connected Claude from an ended one and none', async () => {

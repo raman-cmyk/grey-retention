@@ -32,7 +32,15 @@ export async function exchangeMcpToken(
     redirect: 'error',
     cache: 'no-store'
   })
-  if (!response.ok) throw new Error('mcp_authorization_failed')
+  if (!response.ok) {
+    // Klaviyo's own definite no (RFC 6749), told apart from an outage.
+    const refused =
+      response.status === 400 &&
+      (await readBounded(response, 20000)
+        .then((text) => JSON.parse(text)?.error === 'invalid_grant')
+        .catch(() => false))
+    throw new Error(refused ? 'mcp_grant_refused' : 'mcp_authorization_failed')
+  }
   return tokenSchema.parse(JSON.parse(await readBounded(response, 60000)))
 }
 export async function registerMcpClient(

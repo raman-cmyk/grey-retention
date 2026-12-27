@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/gros/states'
 import { cn } from '@/lib/utils'
 import { CheckNow } from './check-now'
 import {
+  mayFix,
   needGroups,
   needsSummary,
   type Need,
@@ -83,14 +84,16 @@ function ExclamationMark({ size, ...rest }: MarkProps) {
   )
 }
 
+type Role = 'owner' | 'admin' | 'staff'
+
 export function NeedsScreen({
   needs,
-  canFix
+  role
 }: {
   /** Null when the needs could not be read at all. */
   needs: readonly Need[] | null
-  /** The owner or an admin: everyone else only looks. */
-  canFix: boolean
+  /** A teammate only looks; an admin fixes what isn't the owner's alone. */
+  role: Role
 }) {
   return (
     <PageFrame
@@ -102,7 +105,7 @@ export function NeedsScreen({
           <h1 className="type-title">What GROS needs</h1>
           <p className="type-body text-[var(--stone)]">Checked every day</p>
         </div>
-        {canFix ? <CheckNow /> : null}
+        {role === 'staff' ? null : <CheckNow />}
       </div>
       {needs === null || needs.every((n) => n.unread) ? (
         <div className="[&_section]:bg-[var(--mist)]">
@@ -113,24 +116,18 @@ export function NeedsScreen({
           />
         </div>
       ) : (
-        <Checked needs={needs} canFix={canFix} />
+        <Checked needs={needs} role={role} />
       )}
     </PageFrame>
   )
 }
 
-function Checked({
-  needs,
-  canFix
-}: {
-  needs: readonly Need[]
-  canFix: boolean
-}) {
+function Checked({ needs, role }: { needs: readonly Need[]; role: Role }) {
   return (
     <>
       <CardRow>
         <Ready needs={needs} />
-        <Left needs={needs} canFix={canFix} />
+        <Left needs={needs} role={role} />
       </CardRow>
       <div className="flex flex-col gap-[var(--space-1)] pt-[var(--space-5)] pl-[var(--space-1)]">
         <h2 className="type-number-md">Everything GROS checks</h2>
@@ -223,7 +220,7 @@ function Ready({ needs }: { needs: readonly Need[] }) {
   )
 }
 
-function Left({ needs, canFix }: { needs: readonly Need[]; canFix: boolean }) {
+function Left({ needs, role }: { needs: readonly Need[]; role: Role }) {
   const { left } = needsSummary(needs)
   const first = left.findIndex((n) => n.state === 'needs_you')
   return (
@@ -254,7 +251,7 @@ function Left({ needs, canFix }: { needs: readonly Need[]; canFix: boolean }) {
                     : 'text-[var(--stone)]'
                 }
               />
-              {n.fix && canFix ? (
+              {n.fix && mayFix(n, role) ? (
                 <ButtonLink
                   href={n.fix.href}
                   label={n.fix.label}
@@ -282,9 +279,11 @@ function Left({ needs, canFix }: { needs: readonly Need[]; canFix: boolean }) {
               : 'Nothing left for you'}
         </p>
       )}
-      {left.length && !canFix ? (
+      {left.some((n) => !mayFix(n, role)) ? (
         <p className="type-body mt-[var(--space-4)] text-[var(--stone)]">
-          The workspace owner can fix this
+          {role === 'staff'
+            ? 'The workspace owner can fix this'
+            : 'The workspace owner can fix the rest'}
         </p>
       ) : null}
     </Card>

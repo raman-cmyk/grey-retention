@@ -54,7 +54,10 @@ type NeedDefinition = {
   powers: readonly Surface[]
   /** The surfaces that stop while this need waits for the owner. */
   stops: readonly Surface[]
-  fix: NeedFix
+  /** Its one next step; null when nothing in GROS can change it. */
+  fix: NeedFix | null
+  /** Only the owner may do it, not an admin. */
+  ownerOnly?: true
 }
 
 const all = surfaces
@@ -66,7 +69,11 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'new emails and popups pause. Live popups keep going',
     powers: all,
     stops: all,
-    fix: { href: '/settings?section=connections' as Route, label: 'Reconnect' }
+    fix: {
+      href: '/settings?section=connections' as Route,
+      label: 'Reconnect'
+    },
+    ownerOnly: true
   },
   website: {
     group: 'basics',
@@ -74,7 +81,8 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'setup can’t start',
     powers: all,
     stops: all,
-    fix: { href: '/setup' as Route, label: 'Add it' }
+    fix: { href: '/setup' as Route, label: 'Add it' },
+    ownerOnly: true
   },
   offer_limit: {
     group: 'basics',
@@ -130,7 +138,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'GROS writes for everyone who buys',
     powers: ['emails', 'claude'],
     stops: [],
-    fix: { href: '/brand?tab=profile' as Route, label: 'See them' }
+    fix: null
   },
   angles: {
     group: 'understanding',
@@ -138,7 +146,8 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'each email finds its own idea',
     powers: ['emails', 'claude'],
     stops: [],
-    fix: { href: '/brand' as Route, label: 'See them' }
+    // The angle list brings its own page (ANGLE-001).
+    fix: null
   },
   claims: {
     group: 'understanding',
@@ -146,7 +155,8 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'not said at all',
     powers: all,
     stops: [],
-    fix: { href: '/brand?tab=look' as Route, label: 'Add proof' }
+    fix: { href: '/brand/assets' as Route, label: 'Add proof' },
+    ownerOnly: true
   },
   rivals: {
     group: 'understanding',
@@ -154,7 +164,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'Claude looks at the best emails in your niche',
     powers: ['emails', 'claude'],
     stops: [],
-    fix: { href: '/competitors' as Route, label: 'Pick rivals' }
+    fix: { href: '/inspiration' as Route, label: 'Pick rivals' }
   },
   store_line: {
     group: 'store',
@@ -162,7 +172,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'popups wait',
     powers: ['popups'],
     stops: ['popups'],
-    fix: { href: '/popups' as Route, label: 'Add it' }
+    fix: { href: '/popups' as Route, label: 'Make a popup' }
   },
   stock: {
     group: 'store',
@@ -170,7 +180,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'GROS can’t tell what is sold out',
     powers: ['emails', 'claude'],
     stops: [],
-    fix: { href: '/brand?tab=products' as Route, label: 'See products' }
+    fix: null
   },
   codes: {
     group: 'store',
@@ -186,7 +196,8 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'no Claude designs',
     powers: ['claude'],
     stops: ['claude'],
-    fix: { href: '/settings/claude' as Route, label: 'Connect' }
+    fix: { href: '/settings/claude' as Route, label: 'Connect' },
+    ownerOnly: true
   }
 }
 
@@ -223,7 +234,12 @@ export type NeedFacts = {
   angles: { available: boolean; approved: number; waiting: number } | null
   claims: { proven: number } | null
   rivals: { following: number } | null
-  storeLine: { installed: boolean; lastSeenAt: string | null } | null
+  storeLine: {
+    installed: boolean
+    lastSeenAt: string | null
+    /** The popup whose Ready screen shows the line; null with no popup. */
+    popupId: string | null
+  } | null
   codes: { usable: number } | null
   claude: { state: 'connected' | 'ended' | 'none' } | null
 }
@@ -240,17 +256,29 @@ export type Need = {
   stops: readonly Surface[]
   /** The one next step; null when nothing is left to do. */
   fix: NeedFix | null
+  /** Only the owner may do it, not an admin. */
+  ownerOnly: boolean
   /** The records could not be read: never counted as a break. */
   unread: boolean
 }
 
-type Verdict = { state: NeedState; detail: string; fixLabel?: string }
+type Verdict = {
+  state: NeedState
+  detail: string
+  fixLabel?: string
+  fixHref?: Route
+}
 const ready = (detail: string): Verdict => ({ state: 'ready', detail })
 const standIn = (detail: string): Verdict => ({ state: 'stand_in', detail })
-const needsYou = (detail: string, fixLabel?: string): Verdict => ({
+const needsYou = (
+  detail: string,
+  fixLabel?: string,
+  fixHref?: Route
+): Verdict => ({
   state: 'needs_you',
   detail,
-  fixLabel
+  fixLabel,
+  fixHref
 })
 const checking = (detail = 'GROS is reading it'): Verdict => ({
   state: 'checking',
@@ -289,7 +317,7 @@ const verdicts: {
     if (products.showable > 0) {
       return products.withPhoto > 0
         ? ready('From Klaviyo')
-        : needsYou('No product has a photo yet')
+        : needsYou('Add a photo to one in your store')
     }
     return products.reading ? checking() : needsYou('None found in Klaviyo')
   },
@@ -324,7 +352,11 @@ const verdicts: {
     if (!angles.available) return standIn('Coming soon')
     if (angles.approved > 0) return ready('Approved by you')
     return angles.waiting > 0
-      ? needsYou(`${angles.waiting} to look at`, 'Look')
+      ? needsYou(
+          `${angles.waiting} to look at`,
+          'Look',
+          '/brand/angles' as Route
+        )
       : standIn('None found yet')
   },
   claims: ({ claims }) => {
@@ -341,11 +373,17 @@ const verdicts: {
   },
   store_line: ({ storeLine }, now) => {
     if (!storeLine) return null
-    if (!storeLine.installed) return needsYou('Popups can’t show without it')
+    const page = storeLine.popupId
+      ? (`/popups/${storeLine.popupId}/ready?line=1` as Route)
+      : undefined
+    if (!storeLine.installed)
+      return page
+        ? needsYou('Popups can’t show without it', 'Add it', page)
+        : needsYou('You get it with your first popup')
     const seen = storeLine.lastSeenAt ? Date.parse(storeLine.lastSeenAt) : NaN
     const silent = now - storeLineSilentDays * 86_400_000
     if (Number.isFinite(seen) && seen < silent)
-      return needsYou('GROS stopped hearing from your store', 'Check it')
+      return needsYou('GROS stopped hearing from your store', 'Check it', page)
     return ready('On your store')
   },
   stock: ({ products }) => {
@@ -354,9 +392,9 @@ const verdicts: {
     return products.reading ? checking() : standIn('Klaviyo doesn’t share it')
   },
   codes: ({ codes, offerLimit }) => {
-    if (!codes) return null
+    if (!codes || !offerLimit) return null
     if (codes.usable > 0) return ready('From you')
-    if (offerLimit?.percent === 0) return ready('Not needed, no discounts')
+    if (offerLimit.percent === 0) return ready('Not needed, no discounts')
     return standIn('None active')
   },
   claude: ({ claude }) => {
@@ -379,22 +417,30 @@ function understood(
 
 export function evaluateNeeds(facts: NeedFacts, now = Date.now()): Need[] {
   return needKeys.map((key) => {
-    const { fix, ...rest } = needDefinitions[key]
+    const { fix, ownerOnly, ...rest } = needDefinitions[key]
     const verdict = verdicts[key](facts, now)
     const state = verdict?.state ?? 'checking'
     const done = state === 'ready' || state === 'checking'
+    const href = verdict?.fixHref ?? fix?.href
+    const label = verdict?.fixLabel ?? fix?.label ?? 'Open'
     return {
       key,
       ...rest,
       state,
       detail: verdict?.detail ?? 'GROS could not check this just now',
-      fix:
-        done || (key === 'angles' && facts.angles?.available === false)
-          ? null
-          : { ...fix, label: verdict?.fixLabel ?? fix.label },
+      fix: done || !href ? null : { href, label },
+      ownerOnly: !!ownerOnly,
       unread: verdict === null
     }
   })
+}
+
+/** Whether this person may take a need's next step. */
+export function mayFix(
+  need: Pick<Need, 'ownerOnly'>,
+  role: 'owner' | 'admin' | 'staff'
+) {
+  return role === 'owner' || (role === 'admin' && !need.ownerOnly)
 }
 
 export type SurfaceStatus =

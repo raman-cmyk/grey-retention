@@ -20,7 +20,11 @@ export const readyFacts: NeedFacts = {
   angles: { available: true, approved: 3, waiting: 0 },
   claims: { proven: 2 },
   rivals: { following: 3 },
-  storeLine: { installed: true, lastSeenAt: '2026-12-27T00:00:00Z' },
+  storeLine: {
+    installed: true,
+    lastSeenAt: '2026-12-27T00:00:00Z',
+    popupId: 'pop1'
+  },
   codes: { usable: 1 },
   claude: { state: 'connected' }
 }

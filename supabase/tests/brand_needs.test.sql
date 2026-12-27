@@ -1,5 +1,5 @@
 begin;
-select plan(35);
+select plan(47);
 
 -- ONB-201/202: what GROS needs, told once per break, and photo tries given
 -- back once per reader version. Workspace 101: owner ...01. 102: owner ...04.
@@ -11,7 +11,8 @@ create function pg_temp.as_worker() returns void language sql as $$
 $$;
 create function pg_temp.check_need(state text, need text default 'klaviyo') returns text[] language sql as $$
   select public.record_needs('00000000-0000-4000-8000-000000000101',
-    jsonb_build_array(jsonb_build_object('need',need,'state',state,'words','Your key stopped working')))
+    jsonb_build_array(jsonb_build_object('need',need,'state',state,'words','Your key stopped working')),
+    (select checked_at from public.brand_need_checks where tenant_id='00000000-0000-4000-8000-000000000101'))
 $$;
 
 select ok(not bool_or(has_table_privilege(r,t,p)),'nobody writes '||t||' directly')
@@ -21,8 +22,8 @@ select ok(bool_and(relrowsecurity),'row level security is on') from pg_class
   where oid in ('public.brand_needs'::regclass,'public.brand_need_checks'::regclass);
 select ok(not has_table_privilege('anon','public.brand_needs','select'),'visitors read nothing');
 select ok(not has_function_privilege(r,f,'execute'),r||' cannot call '||f)
-  from unnest(array['anon','authenticated']) r, unnest(array['public.record_needs(uuid,jsonb)',
-    'public.claim_need_checks(integer)','public.revive_photo_checks(integer,text[],integer)']) f;
+  from unnest(array['anon','authenticated']) r, unnest(array['public.record_needs(uuid,jsonb,timestamptz)',
+    'public.claim_need_checks(integer)','public.need_popup_facts(uuid,timestamptz)','public.refuse_klaviyo_mcp(uuid,integer)','public.revive_photo_checks(integer,text[],integer)']) f;
 
 set local role service_role;
 select set_config('request.jwt.claims','{}',true);
@@ -58,7 +59,29 @@ set local role service_role;
 select is(pg_temp.check_need('stand_in','stock'),array['stock'],'a stand-in that stays is told');
 select is(pg_temp.check_need('stand_in','stock'),'{}'::text[],'and only once');
 
-select throws_ok($$select public.record_needs('00000000-0000-4000-8000-000000000101','[{"need":"x y","state":"ready","words":"a"}]')$$,
+-- A stand-in that gets worse is told again, and a stand-in after a fix closes the old notice.
+select is(pg_temp.check_need('needs_you','stock'),array['stock'],'a stand-in that gets worse is told');
+select is(pg_temp.check_need('stand_in','stock'),'{}'::text[],'back on a stand-in is not told at once');
+reset role;
+select is((select count(*)::int from public.notifications n join public.brand_needs b on n.event_key='need_stopped:'||b.break_id
+  where b.need='stock'),0,'the notice of what stopped is over');
+set local role service_role;
+select is(pg_temp.check_need('needs_you','stock'),array['stock'],'and stopping again is told again');
+-- An older check never overwrites a newer one.
+select is(public.record_needs('00000000-0000-4000-8000-000000000101','[{"need":"stock","state":"ready","words":"a"}]',
+  now()-interval '1 day'),null,'a check older than the last one saves nothing');
+select is((select state from public.brand_needs where need='stock'),'needs_you','and changes nothing');
+-- The server reads what it needs of the popups only through its command.
+select is(public.need_popup_facts('00000000-0000-4000-8000-000000000101',now())->'keyRefused','false'::jsonb,'popup facts are readable by the server');
+select ok(bool_and(has_table_privilege('service_role',x,'select')),'the server can read every table the check uses')
+  from unnest(array['public.workspace_connections','public.klaviyo_credentials','public.klaviyo_mcp_connections',
+    'public.brand_profiles','public.onboarding_steps','public.brand_offers','public.discount_codes','public.products',
+    'public.catalog_status','public.brand_logos','public.brand_kits','public.brand_photo_checks','public.brand_photos',
+    'public.brand_photo_sets','public.brand_books','public.brand_findings','public.brand_design_facts','public.competitor_subscriptions',
+    'public.popup_store_embeds','public.client_design_credentials','public.job_runs','public.tenant_memberships']) x;
+
+select throws_ok($$select public.record_needs('00000000-0000-4000-8000-000000000101','[{"need":"x y","state":"ready","words":"a"}]',
+  (select checked_at from public.brand_need_checks where tenant_id='00000000-0000-4000-8000-000000000101'))$$,
   '23514',null,'a bad need is refused');
 select throws_ok($$select pg_temp.check_need('fine')$$,'23514',null,'a bad state is refused');
 

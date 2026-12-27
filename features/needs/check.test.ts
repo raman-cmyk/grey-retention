@@ -29,13 +29,32 @@ const need = (
   detail: 'x',
   fix: state === 'ready' ? null : needDefinitions[key].fix,
   unread: false,
-  ...over
+  ...over,
+  ownerOnly: over.ownerOnly ?? !!needDefinitions[key].ownerOnly
 })
 const label = (text: string) => ({
   fix: { href: '/home' as never, label: text }
 })
 const tenants = ['a', 'b', 'c', 'd', 'e']
 const far = Date.now() + 10 * 60_000
+
+/** A client whose last saved check is `at`; `rpc` answers the commands. */
+const client = (
+  rpc: unknown,
+  at: string | null = null,
+  error: unknown = null
+) => {
+  const query = {
+    select: () => query,
+    eq: vi.fn(() => query),
+    maybeSingle: vi.fn(async () => ({
+      data: error || !at ? null : { checked_at: at },
+      error
+    }))
+  }
+  const from = vi.fn(() => query)
+  return { db: { from, rpc } as never, from, query }
+}
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -87,7 +106,7 @@ describe('checkNeeds', () => {
       need('logo', 'ready')
     ])
     const rpc = vi.fn(async () => ({ data: ['klaviyo'], error: null }))
-    const db = { rpc } as never
+    const { db, from, query } = client(rpc, '2026-12-27T08:00:00Z')
     const out = await checkNeeds(db, 't1')
     expect(out.told).toEqual(['klaviyo'])
     expect(out.needs).toHaveLength(3)
@@ -104,13 +123,42 @@ describe('checkNeeds', () => {
           words: 'Your Klaviyo key stopped working'
         },
         { need: 'logo', state: 'ready', words: 'Logo, light and dark: ready' }
-      ]
+      ],
+      seen: '2026-12-27T08:00:00Z'
     })
+    // The last check is this workspace's, and read before the facts.
+    expect(from).toHaveBeenCalledWith('brand_need_checks')
+    expect(query.eq).toHaveBeenCalledWith('tenant_id', 't1')
+    expect(query.maybeSingle.mock.invocationCallOrder[0]).toBeLessThan(
+      m.needs.mock.invocationCallOrder[0]!
+    )
+  })
+  it('says so when no check was ever saved', async () => {
+    m.needs.mockResolvedValue([need('logo', 'ready')])
+    const rpc = vi.fn(async () => ({ data: [], error: null }))
+    await checkNeeds(client(rpc).db, 't1')
+    expect(rpc).toHaveBeenCalledWith(
+      'record_needs',
+      expect.objectContaining({ seen: null })
+    )
+  })
+  it('tells nothing when a newer check was saved meanwhile', async () => {
+    m.needs.mockResolvedValue([need('klaviyo', 'needs_you')])
+    const rpc = async () => ({ data: null, error: null })
+    expect((await checkNeeds(client(rpc).db, 't1')).told).toEqual([])
+  })
+  it('stops before the facts when the last check cannot be read', async () => {
+    const rpc = vi.fn()
+    await expect(
+      checkNeeds(client(rpc, null, { code: '42501' }).db, 't1')
+    ).rejects.toMatchObject({ code: '42501' })
+    expect(m.needs).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
   })
   it('records nothing when nothing could be read', async () => {
     m.needs.mockResolvedValue([need('logo', 'checking', { unread: true })])
     const rpc = vi.fn()
-    await expect(checkNeeds({ rpc } as never, 't1')).rejects.toMatchObject({
+    await expect(checkNeeds(client(rpc).db, 't1')).rejects.toMatchObject({
       code: 'needs_unread'
     })
     expect(rpc).not.toHaveBeenCalled()
@@ -118,7 +166,7 @@ describe('checkNeeds', () => {
   it('fails when the result was not saved', async () => {
     m.needs.mockResolvedValue([need('logo', 'ready')])
     const rpc = async () => ({ data: null, error: { code: '42501' } })
-    await expect(checkNeeds({ rpc } as never, 't1')).rejects.toMatchObject({
+    await expect(checkNeeds(client(rpc).db, 't1')).rejects.toMatchObject({
       code: '42501'
     })
   })
@@ -126,13 +174,11 @@ describe('checkNeeds', () => {
 
 describe('runDailyNeeds', () => {
   const service = (queue: string[], claims: number[] = []) =>
-    ({
-      rpc: async (fn: string, args: { max_rows: number }) => {
-        if (fn === 'record_needs') return { data: ['logo'], error: null }
-        claims.push(args.max_rows)
-        return { data: queue.splice(0, args.max_rows), error: null }
-      }
-    }) as never
+    client(async (fn: string, args: { max_rows: number }) => {
+      if (fn === 'record_needs') return { data: ['logo'], error: null }
+      claims.push(args.max_rows)
+      return { data: queue.splice(0, args.max_rows), error: null }
+    }).db
 
   it('goes on after a workspace that fails, with counts only', async () => {
     m.needs.mockImplementation(async (_db: unknown, t: string) => {

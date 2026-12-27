@@ -1,6 +1,10 @@
+// @vitest-environment node
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   evaluateNeeds,
+  mayFix,
   needDefinitions,
   needKeys,
   needsSummary,
@@ -28,7 +32,11 @@ const ready: NeedFacts = {
   angles: { available: true, approved: 2, waiting: 0 },
   claims: { proven: 1 },
   rivals: { following: 2 },
-  storeLine: { installed: true, lastSeenAt: '2026-12-28T11:00:00Z' },
+  storeLine: {
+    installed: true,
+    lastSeenAt: '2026-12-28T11:00:00Z',
+    popupId: 'pop1'
+  },
   codes: { usable: 1 },
   claude: { state: 'connected' }
 }
@@ -37,6 +45,9 @@ const unread = Object.fromEntries(
 ) as NeedFacts
 const need = (key: NeedKey, facts: Partial<NeedFacts>) =>
   evaluateNeeds({ ...ready, ...facts }, now).find((n) => n.key === key)!
+
+/** Nothing in GROS changes these today. */
+const unfixable: NeedKey[] = ['customers', 'angles', 'stock']
 
 describe('evaluateNeeds', () => {
   it('lists every need once, ready with nothing to fix', () => {
@@ -120,7 +131,7 @@ describe('evaluateNeeds', () => {
       'product',
       'needs_you',
       { products: { ...products, showable: 1 } },
-      'No product has a photo yet'
+      'Add a photo to one in your store'
     ],
     [
       'logo',
@@ -225,7 +236,7 @@ describe('evaluateNeeds', () => {
     [
       'store_line',
       'needs_you',
-      { storeLine: { installed: false, lastSeenAt: null } },
+      { storeLine: { installed: false, lastSeenAt: null, popupId: 'pop1' } },
       'Popups can’t show without it'
     ],
     [
@@ -236,7 +247,8 @@ describe('evaluateNeeds', () => {
           installed: true,
           lastSeenAt: new Date(
             now - (storeLineSilentDays + 1) * day
-          ).toISOString()
+          ).toISOString(),
+          popupId: 'pop1'
         }
       },
       'GROS stopped hearing from your store'
@@ -249,7 +261,8 @@ describe('evaluateNeeds', () => {
           installed: true,
           lastSeenAt: new Date(
             now - (storeLineSilentDays - 1) * day
-          ).toISOString()
+          ).toISOString(),
+          popupId: 'pop1'
         }
       },
       'On your store'
@@ -284,17 +297,84 @@ describe('evaluateNeeds', () => {
   it.each(cases)('%s is %s', (key, state, facts, detail) => {
     const n = need(key, facts)
     expect(n).toMatchObject({ state, detail, unread: false })
-    // Something left to do always has a next step; nothing else does.
-    // The angle list that is not built yet has nothing to open.
-    if (detail === 'Coming soon') expect(n.fix).toBeNull()
-    else if (state === 'needs_you' || state === 'stand_in')
-      expect(n.fix?.label).toBeTruthy()
+    // Something left to do has its next step, unless nothing in GROS can
+    // change it; nothing else has one.
+    const left = state === 'needs_you' || state === 'stand_in'
+    if (left && !unfixable.includes(key)) expect(n.fix?.label).toBeTruthy()
     else expect(n.fix).toBeNull()
+  })
+
+  it('never offers a step for what nothing in GROS can change', () => {
+    for (const key of unfixable) expect(needDefinitions[key].fix).toBeNull()
+    expect(needKeys.filter((k) => !needDefinitions[k].fix).sort()).toEqual(
+      [...unfixable].sort()
+    )
+  })
+
+  it('opens the page that fixes it', () => {
+    expect(need('claims', { claims: { proven: 0 } }).fix).toEqual({
+      href: '/brand/assets',
+      label: 'Add proof'
+    })
+    const line = (popupId: string | null, installed = false) =>
+      need('store_line', {
+        storeLine: {
+          installed,
+          lastSeenAt: installed ? '2026-11-01T00:00:00Z' : null,
+          popupId
+        }
+      })
+    expect(line('pop1').fix).toEqual({
+      href: '/popups/pop1/ready?line=1',
+      label: 'Add it'
+    })
+    expect(line('pop1', true).fix).toEqual({
+      href: '/popups/pop1/ready?line=1',
+      label: 'Check it'
+    })
+    // No popup yet: the line comes with the first one.
+    expect(line(null)).toMatchObject({
+      detail: 'You get it with your first popup',
+      fix: { href: '/popups', label: 'Make a popup' }
+    })
+  })
+
+  it('every fix without a query is a page of this app', () => {
+    const pages = needKeys.flatMap((key) => {
+      const href = needDefinitions[key].fix?.href
+      return href && !href.includes('?') ? [href] : []
+    })
+    expect(pages.length).toBeGreaterThan(3)
+    for (const href of pages)
+      expect(
+        existsSync(join(process.cwd(), 'app/(gros)', href, 'page.tsx')),
+        href
+      ).toBe(true)
+  })
+
+  it('does not know the codes while the limit cannot be read', () => {
+    for (const usable of [0, 1])
+      expect(
+        need('codes', { codes: { usable }, offerLimit: null })
+      ).toMatchObject({ state: 'checking', unread: true, fix: null })
   })
 
   it('covers every need outside its ready state', () => {
     const seen = new Set(cases.filter((c) => c[1] !== 'ready').map((c) => c[0]))
     expect([...seen].sort()).toEqual([...needKeys].sort())
+  })
+})
+
+describe('mayFix', () => {
+  it('leaves the owner’s own steps to the owner, and nothing to staff', () => {
+    const needs = evaluateNeeds(ready, now)
+    const own = needs.filter((n) => n.ownerOnly).map((n) => n.key)
+    expect(own).toEqual(['klaviyo', 'website', 'claims', 'claude'])
+    for (const n of needs) {
+      expect(mayFix(n, 'owner'), n.key).toBe(true)
+      expect(mayFix(n, 'admin'), n.key).toBe(!own.includes(n.key))
+      expect(mayFix(n, 'staff'), n.key).toBe(false)
+    }
   })
 })
 

@@ -290,7 +290,8 @@ function CheckScreen({
   const lineNeed = needFrom('store_line', {
     storeLine: {
       installed: !lineMissing,
-      lastSeenAt: heard
+      lastSeenAt: heard,
+      popupId: view.popup.id
     }
   })
   const lineQuiet =

@@ -24,15 +24,17 @@ import { NeedsScreen } from './screen'
 beforeEach(() => vi.clearAllMocks())
 afterEach(cleanup)
 
-const show = (facts: Partial<NeedFacts> = {}, canFix = true) =>
-  render(<NeedsScreen needs={needsOf(facts)} canFix={canFix} />)
+const show = (
+  facts: Partial<NeedFacts> = {},
+  role: 'owner' | 'admin' | 'staff' = 'owner'
+) => render(<NeedsScreen needs={needsOf(facts)} role={role} />)
 const card = (name: string) => screen.getByRole('region', { name })
 
 describe('What GROS needs (ONB-203)', () => {
   it('counts what is ready and puts what waits for the owner first', () => {
     show({
       logo: { onLight: true, onDark: false, reading: false },
-      storeLine: { installed: false, lastSeenAt: null }
+      storeLine: { installed: false, lastSeenAt: null, popupId: 'pop1' }
     })
     expect(card('Ready now')).toHaveTextContent('14 of 16 ready')
     expect(card('Ready now')).toHaveTextContent('EmailsReady')
@@ -45,13 +47,13 @@ describe('What GROS needs (ONB-203)', () => {
       within(left[0]!).getByRole('link', {
         name: 'Add it: GROS line on the store'
       })
-    ).toHaveAttribute('href', '/popups')
+    ).toHaveAttribute('href', '/popups/pop1/ready?line=1')
     expect(left[1]).toHaveTextContent('Logo, light and dark')
   })
 
   it('lists all 16 in their groups, each with its state in words and its backup', () => {
     const { container } = show({
-      storeLine: { installed: false, lastSeenAt: null },
+      storeLine: { installed: false, lastSeenAt: null, popupId: 'pop1' },
       photos: { clean: 0, waiting: 2, failed: 0 },
       rivals: { following: 0 }
     })
@@ -81,7 +83,7 @@ describe('What GROS needs (ONB-203)', () => {
   })
 
   it('shows an error when nothing could be read', () => {
-    render(<NeedsScreen needs={null} canFix />)
+    render(<NeedsScreen needs={null} role="owner" />)
     expect(screen.getByRole('alert')).toHaveTextContent(
       'GROS could not look just now'
     )
@@ -100,9 +102,9 @@ describe('What GROS needs (ONB-203)', () => {
     const button = screen.getByRole('button', { name: 'Check now' })
     await userEvent.click(button)
     expect(button).toBeDisabled()
-    done({ ok: true })
+    done({ ok: true, message: 'Checked. 1 needs you.' })
     await waitFor(() => expect(m.refresh).toHaveBeenCalledOnce())
-    expect(await screen.findByText('Checked just now')).toBeVisible()
+    expect(await screen.findByText('Checked. 1 needs you.')).toBeVisible()
   })
 
   it.each([
@@ -118,11 +120,33 @@ describe('What GROS needs (ONB-203)', () => {
   })
 
   it('a teammate only looks: no Check now, no fix buttons', () => {
-    show({ claude: { state: 'none' } }, false)
+    show({ claude: { state: 'none' } }, 'staff')
     expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull()
     expect(within(card('Left for you')).queryByRole('link')).toBeNull()
     expect(card('Left for you')).toHaveTextContent(
       'The workspace owner can fix this'
     )
+  })
+
+  it('an admin fixes what is not the owner’s alone', () => {
+    show({ claude: { state: 'none' }, rivals: { following: 0 } }, 'admin')
+    expect(screen.getByRole('button', { name: 'Check now' })).toBeVisible()
+    const links = within(card('Left for you')).getAllByRole('link')
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/inspiration'])
+    expect(card('Left for you')).toHaveTextContent(
+      'The workspace owner can fix the rest'
+    )
+  })
+
+  it('leaves out of the owner’s list what nothing in GROS can change', () => {
+    show({
+      customers: { ready: false, source: null, reading: false },
+      angles: { available: false, approved: 0, waiting: 0 },
+      products: { showable: 2, withPhoto: 2, stockKnown: 0, reading: false }
+    })
+    expect(card('Left for you')).toHaveTextContent('Nothing left for you')
+    expect(within(card('Left for you')).queryByRole('link')).toBeNull()
+    // Never hidden: each still shows as a stand-in in the full list.
+    expect(screen.getAllByText('Stand-in')).toHaveLength(3)
   })
 })

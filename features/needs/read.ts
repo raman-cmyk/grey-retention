@@ -186,11 +186,10 @@ export async function readNeedFacts(
   }
 
   /**
-   * The chat's own Klaviyo sign-in, only when it surely ended. A past
-   * `expires_at` alone proves nothing: chat renews on use. Ended is when it
-   * belongs to another Klaviyo account than the key, or when it ran out, a
-   * renewal was started (`refresh_until`, cleared by a saved renewal) and
-   * its time passed with nothing saved. A read that fails is not proof.
+   * The chat's own Klaviyo sign-in, only when it surely ended: it belongs to
+   * another Klaviyo account than the key, or Klaviyo refused to renew it
+   * (`refused_revision`; signing in again starts a new revision). Time that
+   * ran out alone proves nothing: chat renews on use, and an outage passes.
    */
   const chatEnded = async (): Promise<boolean> => {
     if (!service) {
@@ -201,7 +200,7 @@ export async function readNeedFacts(
       must(
         untyped(service)
           .from('klaviyo_mcp_connections')
-          .select('account_id,expires_at,refresh_until')
+          .select('account_id,revision,refused_revision')
           .eq('tenant_id', tenantId)
           .maybeSingle()
       ),
@@ -215,12 +214,66 @@ export async function readNeedFacts(
     ])
     if (!chat) return false
     if (key && chat.account_id !== key.klaviyo_account_id) return true
-    return (
-      Date.parse(String(chat.expires_at)) < now &&
-      typeof chat.refresh_until === 'string' &&
-      Date.parse(chat.refresh_until) < now
-    )
+    return chat.refused_revision === chat.revision
   }
+
+  /**
+   * What the needs use of the popups. The server role reaches those tables
+   * only through a command; a member reads the rows his own rules allow.
+   */
+  type Popup = {
+    id: string
+    status: string
+    published_at: string | null
+    installed_seen_at: string | null
+  }
+  const popupFacts = once(async () => {
+    const since = (await connection())?.updated_at ?? null
+    if (service) {
+      const facts = (await must(
+        untyped(service).rpc('need_popup_facts', {
+          t: tenantId,
+          key_since: since
+        })
+      )) as { keyRefused?: unknown; popups?: unknown } | null
+      if (!facts || !Array.isArray(facts.popups))
+        throw Object.assign(new Error('popups'), { code: 'popups_unread' })
+      return {
+        keyRefused: facts.keyRefused === true,
+        popups: facts.popups as Popup[]
+      }
+    }
+    const [refused, popups] = await Promise.all([
+      since
+        ? must(
+            untyped(db)
+              .from('popup_signups')
+              .select('id')
+              .eq('tenant_id', tenantId)
+              .eq('state', 'failed')
+              .like(
+                'state_detail',
+                'Not sent: your Klaviyo key no longer works%'
+              )
+              .gt('updated_at', since)
+              .limit(1)
+          )
+        : null,
+      must(
+        untyped(db)
+          .from('brand_popups')
+          .select('id,status,published_at,installed_seen_at')
+          .eq('tenant_id', tenantId)
+          .in('status', ['published', 'paused', 'draft'])
+          .order('updated_at', { ascending: false })
+          .limit(50)
+      )
+    ])
+    return {
+      keyRefused: !!refused?.length,
+      popups: (popups ?? []) as unknown as Popup[]
+    }
+  })
 
   const readKlaviyo = async (): Promise<NeedFacts['klaviyo']> => {
     if (!live) return { state: 'sample', chatEnded: false }
@@ -236,20 +289,8 @@ export async function readNeedFacts(
     // The popup builder's rule (`klaviyoGate`): a sign-up Klaviyo turned
     // down since the key was connected. Read here because the gate opens
     // when it cannot read, and that must not count as a working key.
-    const since = await connection()
-    if (since) {
-      const refused = await must(
-        untyped(db)
-          .from('popup_signups')
-          .select('id')
-          .eq('tenant_id', tenantId)
-          .eq('state', 'failed')
-          .like('state_detail', 'Not sent: your Klaviyo key no longer works%')
-          .gt('updated_at', since.updated_at)
-          .limit(1)
-      )
-      if (refused?.length) return { state: 'refused', chatEnded: false }
-    }
+    if ((await popupFacts()).keyRefused)
+      return { state: 'refused', chatEnded: false }
     // The key's own state is known: a chat read that fails never hides it.
     const ended = await chatEnded().catch((error: unknown) => {
       logger.warn('needs.chat_unread', { code: codeOf(error) })
@@ -581,32 +622,28 @@ export async function readNeedFacts(
       return { following: rows?.length ?? 0 }
     }),
     fact('storeLine', async () => {
-      const embed = await readStoreEmbed(db, tenantId)
-      if (!embed?.installedSeenAt) return { installed: false, lastSeenAt: null }
+      const [embed, { popups }] = await Promise.all([
+        readStoreEmbed(db, tenantId),
+        popupFacts()
+      ])
+      const live = popups.filter((p) => p.status === 'published')
+      const popupId = (live[0] ?? popups[0])?.id ?? null
+      // Stores from before the one store line still run a popup's own line.
+      const installed =
+        !!embed?.installedSeenAt || live.some((p) => p.installed_seen_at)
       // The store is only heard from while a popup is live: silence counts
-      // from its last visit or the newest go-live, whichever is later.
-      const live = await must<{ published_at: string | null }[] | null>(
-        untyped(db)
-          .from('brand_popups')
-          .select('published_at')
-          .eq('tenant_id', tenantId)
-          .eq('status', 'published')
-          .limit(50) as unknown as PromiseLike<
-          Reply<{ published_at: string | null }[] | null>
-        >
-      )
-      const heard = [
-        embed.lastSeenAt,
-        ...(live ?? []).map((p) => p.published_at)
-      ]
+      // from its last visit or the newest go-live, whichever is later. A
+      // popup's own line keeps no last visit, so it is never called silent.
+      const heard = [embed?.lastSeenAt, ...live.map((p) => p.published_at)]
         .map((at) => (at ? Date.parse(at) : NaN))
         .filter(Number.isFinite)
       return {
-        installed: true,
+        installed,
         lastSeenAt:
-          live?.length && heard.length
+          embed?.installedSeenAt && live.length && heard.length
             ? new Date(Math.max(...heard)).toISOString()
-            : null
+            : null,
+        popupId
       }
     }),
     fact('codes', async () => {

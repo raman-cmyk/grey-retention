@@ -43,6 +43,7 @@ describe('what stopped, and what goes on', () => {
       title: 'Klaviyo stopped working',
       line: 'Nothing new goes to Klaviyo until you connect it again',
       fix: { href: '/settings?section=connections', label: 'Reconnect' },
+      ownerOnly: true,
       working: [
         '3 emails already scheduled in Klaviyo',
         'Your live popup. New sign-ups are kept'
@@ -64,7 +65,11 @@ describe('what stopped, and what goes on', () => {
 
   it('a quiet store line says nothing while no popup is live', () => {
     const needs = needsOf({
-      storeLine: { installed: true, lastSeenAt: '2026-11-01T00:00:00Z' }
+      storeLine: {
+        installed: true,
+        lastSeenAt: '2026-11-01T00:00:00Z',
+        popupId: 'pop1'
+      }
     })
     expect(
       stoppedView(['store_line'], needs, { ...none, livePopups: 0 })

@@ -26,6 +26,7 @@ export type StoppedView = {
   title: string
   line: string
   fix: NeedFix | null
+  ownerOnly: boolean
   working: string[]
   waiting: string[]
   /** Other needs that stopped too. */
@@ -75,6 +76,7 @@ export function stoppedView(
       ? 'Nothing new goes to Klaviyo until you connect it again'
       : first.detail,
     fix: first.fix,
+    ownerOnly: first.ownerOnly,
     working: [
       ...many(
         f.scheduled,

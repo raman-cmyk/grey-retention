@@ -14,12 +14,7 @@ export const maxDuration = 60
 export default async function NeedsPage() {
   const context = await requireRequestContext('client')
   const needs = await read(context.tenantId)
-  return (
-    <NeedsScreen
-      needs={needs}
-      canFix={context.tenantRole === 'owner' || context.tenantRole === 'admin'}
-    />
-  )
+  return <NeedsScreen needs={needs} role={context.tenantRole ?? 'staff'} />
 }
 
 async function read(tenantId: string) {

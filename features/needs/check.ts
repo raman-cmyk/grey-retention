@@ -80,6 +80,13 @@ export async function checkNeeds(
   tenantId: string,
   options: { now?: number } = {}
 ): Promise<NeedCheck> {
+  // Read before the facts: a check saved meanwhile is newer than this one.
+  const last = await untyped(service)
+    .from('brand_need_checks')
+    .select('checked_at')
+    .eq('tenant_id', tenantId)
+    .maybeSingle()
+  if (last.error) throw coded(last.error.code ?? 'checks_unread')
   const needs = await readNeeds(service, tenantId, {
     service,
     now: options.now
@@ -93,7 +100,8 @@ export async function checkNeeds(
   }))
   const { data, error } = await untyped(service).rpc('record_needs', {
     t: tenantId,
-    results
+    results,
+    seen: last.data?.checked_at ?? null
   })
   if (error) throw coded(error.code ?? 'record_failed')
   return { needs, told: Array.isArray(data) ? data.map(String) : [] }

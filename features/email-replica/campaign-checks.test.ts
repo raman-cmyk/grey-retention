@@ -99,6 +99,8 @@ describe('saved campaign link revalidation', () => {
   it('keeps the valid product destination after an owner edits the subject', async () => {
     const result = await checkCampaignContent(db, row())
     expect(result.content.html).toContain(`href="${product.url}"`)
+    // An add-on the email already links to stays valid (ONB-202).
+    expect(state.store).toHaveBeenCalledWith(row().tenant_id, { keep: 'all' })
   })
   it('saves Claude copy edits with registered artwork and tracked links from its approved design', async () => {
     const campaign = row()
