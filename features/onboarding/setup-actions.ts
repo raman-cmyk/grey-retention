@@ -11,8 +11,6 @@ import { trackDomain } from '@/features/library/inspirations/actions'
 import { trackedDomainOf } from '@/features/library/inspirations/domain'
 import { hideBrand } from '@/features/inspiration/actions'
 import { defaultAssistant } from '@/components/gros/nav'
-import { addDiscountCode, saveMaxDiscount } from '@/features/offers/actions'
-import { parseCode, parseExpiry, parsePercent } from '@/features/offers/fields'
 import { startAdsReading } from './ads/start'
 import { startCatalogReading } from './catalog/start'
 import { startHistoryReading } from './history/start'
@@ -35,8 +33,6 @@ export type SetupAnswer = {
 }
 
 const ownerOnly = 'Only the workspace owner can set up your store.'
-/** The Settings action's words for an end date that has passed. */
-const passedDate = 'That end date has passed. Choose a later one.'
 const changedWebsite =
   'Your website was changed in another window. Look at what was found again.'
 const setupPath = '/setup' as Route
@@ -263,49 +259,6 @@ export async function connectSetupKlaviyo(
   redirect(setupPath)
 }
 
-/**
- * Discount: the biggest discount, saved by the Settings card's own action
- * (`saveMaxDiscount`, which checks the revision the page read).
- */
-export async function saveSetupDiscount(
-  _state: SetupAnswer,
-  form: FormData
-): Promise<SetupAnswer> {
-  const session = await ownerSession()
-  if ('error' in session) return { error: session.error }
-  const saved = await saveMaxDiscount({}, form)
-  if (saved.error) return { fields: { percent: saved.error } }
-  revalidatePath(setupPath)
-  redirect(setupPath)
-}
-
-/** A real discount code, optional, added by the Settings card's own action. */
-export async function addSetupCode(
-  _state: SetupAnswer,
-  form: FormData
-): Promise<SetupAnswer> {
-  const session = await ownerSession()
-  if ('error' in session) return { error: session.error }
-  // Each field checked first, as the Settings action checks it, so its
-  // error sits under it.
-  const fields: Record<string, string> = {}
-  if (!parseCode(form.get('code')))
-    fields.code =
-      'Enter the code exactly as it works in your store: 3 to 40 letters, numbers, - or _.'
-  if (parsePercent(form.get('percent'), 1) === null)
-    fields.percent = 'Enter a whole percent from 1 to 100.'
-  const expiry = parseExpiry(form.get('expires'), session.context.timezone)
-  if (expiry === undefined) fields.expires = 'Choose a valid end date.'
-  else if (expiry && Date.parse(expiry) <= Date.now())
-    fields.expires = passedDate
-  if (Object.keys(fields).length) return { fields }
-  const added = await addDiscountCode({}, form)
-  if (added.error === passedDate) return { fields: { expires: passedDate } }
-  if (added.error) return { error: added.error }
-  revalidatePath(setupPath)
-  return { message: added.message }
-}
-
 /** Whether the workspace follows a brand's website now. */
 async function follows(session: Session, typed: FormDataEntryValue | null) {
   if (typeof typed !== 'string') return false
@@ -417,10 +370,13 @@ const unfinished = (key: string | undefined) => {
 
 /**
  * Finish: only once every step is done, as the screen reads it (Klaviyo
- * with the live-key rule) and as the database checks it again. Lands on
- * Home.
+ * with the live-key rule) and as the database checks it again. Lands where
+ * he chose to start: his first popup, his plan, else Home.
  */
-export async function finishSetup(): Promise<SetupAnswer> {
+export async function finishSetup(
+  _state?: SetupAnswer,
+  form?: FormData
+): Promise<SetupAnswer> {
   const session = await ownerSession()
   if ('error' in session) return { error: session.error }
   const view = await setupReadModel(session.context)
@@ -440,5 +396,12 @@ export async function finishSetup(): Promise<SetupAnswer> {
           : 'We could not finish setup. Try again.'
     }
   revalidatePath(setupPath)
-  redirect('/home' as Route)
+  const next = form?.get('next')
+  redirect(
+    (next === 'popup'
+      ? '/popups/new'
+      : next === 'plan'
+        ? '/plan'
+        : '/home') as Route
+  )
 }

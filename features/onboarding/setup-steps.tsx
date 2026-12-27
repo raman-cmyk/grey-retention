@@ -1,19 +1,18 @@
-import { Store, TicketPercent } from 'lucide-react'
+import { CalendarDays, Check, Gift } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
-import { ListRow, RowList } from '@/components/gros/list-row'
-import { formatBrandDate } from '@/lib/brand-time'
+import { OffersForm } from '@/features/offers/offers-form'
+import { WhoGetsWhat } from '@/features/offers/offers-page'
+import { offerCards } from '@/features/offers/words'
 import type { SetupView } from './flow'
 import { klaviyoWorking } from './flow-model'
 import { maxFollowed, type SetupRivals } from './rivals'
 import {
-  addSetupCode,
   connectSetupKlaviyo,
   finishSetup,
   followRival,
   followSuggestion,
   hideRival,
-  saveSetupDiscount,
   skipRivals
 } from './setup-actions'
 import { SetupForm } from './setup-form'
@@ -21,7 +20,7 @@ import { Facts, OwnerOnly, setupPath, Title } from './setup-parts'
 import styles from './setup.module.css'
 
 /**
- * The Klaviyo, Discount and Rivals steps of `/setup` and its finish
+ * The Klaviyo, Offers and Rivals steps of `/setup` and its finish
  * (UI-ONBd, UI-ONBe), on the actions the Settings cards and the
  * Inspiration page use: the owner's buttons only, a key never shown back
  * (only its masked hint), the offers and followed brands as saved.
@@ -43,16 +42,19 @@ export function KlaviyoStep({ view }: { view: SetupView }) {
     <>
       <Title text="Connect Klaviyo" />
       <p className={styles.intro}>
-        Bring your products and email history together.
+        One key, and GROS knows your products, your shoppers and every email you
+        sent.
       </p>
       {working && k ? (
         <>
-          <Facts
-            items={[
-              ['Account', k.accountLabel ?? 'Sample account'],
-              ['Key', k.keyHint ?? 'Saved']
-            ]}
-          />
+          <div className={styles.card}>
+            <Facts
+              items={[
+                ['Account', k.accountLabel ?? 'Sample account'],
+                ['Key', k.keyHint ?? 'Saved']
+              ]}
+            />
+          </div>
           {k.mode === 'sample' ? (
             <p className="type-caption text-[var(--stone)]">
               Sample data. Nothing is sent to Klaviyo.
@@ -76,6 +78,30 @@ export function KlaviyoStep({ view }: { view: SetupView }) {
         </>
       ) : (
         <>
+          <section className={styles.card} aria-labelledby="setup-key-how">
+            <h2 id="setup-key-how">Get your key in a minute</h2>
+            <ol className={styles.how}>
+              <li>
+                <span>
+                  Open{' '}
+                  <a
+                    href="https://www.klaviyo.com/settings/account/api-keys"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    API keys in Klaviyo
+                    <span className="sr-only"> (opens a new tab)</span>
+                  </a>
+                </span>
+              </li>
+              <li>
+                <span>Press Create Private API Key and choose Full Access</span>
+              </li>
+              <li>
+                <span>Copy the key and paste it here</span>
+              </li>
+            </ol>
+          </section>
           <SetupForm
             action={connectSetupKlaviyo}
             label={problem ? 'Reconnect' : 'Connect Klaviyo'}
@@ -93,7 +119,7 @@ export function KlaviyoStep({ view }: { view: SetupView }) {
           />
           <p className="type-caption text-[var(--stone)]">
             {view.keyCheck === 'live'
-              ? 'We check the key with Klaviyo, then keep it encrypted.'
+              ? 'We check the key with Klaviyo, then keep it encrypted. GROS makes drafts. Nothing is sent without you.'
               : 'Sample mode: we check the key’s format only and keep a masked hint.'}
           </p>
         </>
@@ -102,109 +128,53 @@ export function KlaviyoStep({ view }: { view: SetupView }) {
   )
 }
 
-function Thumb({ icon: Icon }: { icon: typeof Store }) {
+/** A brand's first letter: GROS keeps no logo of a brand you follow. */
+function Letter({ name }: { name: string }) {
   return (
-    <span
-      aria-hidden
-      className="gros-thumb flex shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--mist)] text-[var(--stone)]"
-    >
-      <Icon size={18} strokeWidth={2} />
+    <span aria-hidden className={styles.letter}>
+      {name.trim()[0]?.toUpperCase() ?? '·'}
     </span>
   )
 }
 
+/** What a new visitor gets, as chosen: "Free shipping", "No offer". */
+function newVisitorWords({ shop }: SetupView): string {
+  const pick = shop?.plan?.newVisitor
+  if (!shop || !pick) return 'Not set'
+  if (pick.kind === 'none') return 'No offer'
+  return offerCards(shop).find((c) => c.id === pick.id)?.label ?? 'Not set'
+}
+
+/**
+ * Offers (POP-OFFER-202): the limits and what a new visitor gets, on the
+ * form Brand uses. Everyone but the owner sees what was chosen.
+ */
 export function DiscountStep({ view }: { view: SetupView }) {
-  const offers = view.offers
-  const max = offers?.maxDiscountPercent ?? null
-  const codes = offers?.codes.filter((c) => !c.ended) ?? []
+  const shop = view.shop
   return (
     <>
-      <Title text="Your discount" />
+      <Title text="What can GROS offer shoppers?" />
       <p className={styles.intro}>
-        Set the limit GROS will follow in every campaign.
+        Say it once here. Every popup and its welcome email follow it.
       </p>
-      {view.owner && offers ? (
-        <SetupForm
-          action={saveSetupDiscount}
-          label="Save discount"
-          hidden={{ revision: String(offers.revision) }}
-          fields={[
-            {
-              name: 'percent',
-              label: 'Biggest discount, in percent',
-              defaultValue: max ?? '',
-              inputMode: 'numeric',
-              autoComplete: 'off',
-              required: true
-            }
-          ]}
-        />
+      {view.owner && shop ? (
+        <OffersForm view={shop} from="setup" />
       ) : (
         <>
           <Facts
-            items={[['Biggest discount', max === null ? 'Not set' : `${max}%`]]}
+            items={[
+              [
+                'Biggest discount',
+                shop?.maxDiscountPercent == null
+                  ? 'Not set'
+                  : `${shop.maxDiscountPercent}%`
+              ],
+              ['New visitors get', newVisitorWords(view)]
+            ]}
           />
           <OwnerOnly />
         </>
       )}
-      <section
-        aria-labelledby="setup-codes"
-        className="flex w-full flex-col gap-[var(--space-4)]"
-      >
-        <h2 id="setup-codes" className="type-heading">
-          Discount codes
-        </h2>
-        {codes.length ? (
-          <RowList label="Discount codes">
-            {codes.map((code) => (
-              <ListRow
-                key={code.id}
-                thumbnail={<Thumb icon={TicketPercent} />}
-                title={code.code}
-                details={[
-                  `${code.percent}% off`,
-                  code.expiresAt
-                    ? `Until ${formatBrandDate(code.expiresAt, view.timezone)}`
-                    : 'No end date',
-                  max !== null && code.percent > max
-                    ? 'Above your biggest discount, not used'
-                    : ''
-                ]}
-                end={null}
-              />
-            ))}
-          </RowList>
-        ) : (
-          <p className="type-body text-[var(--stone)]">
-            No codes yet. Emails will not mention a code.
-          </p>
-        )}
-        {view.owner && offers ? (
-          <SetupForm
-            action={addSetupCode}
-            label="Add code"
-            kind="outline"
-            fields={[
-              {
-                name: 'code',
-                label: 'Code',
-                autoComplete: 'off',
-                spellCheck: false,
-                maxLength: 40,
-                required: true
-              },
-              {
-                name: 'percent',
-                label: 'Percent off',
-                inputMode: 'numeric',
-                autoComplete: 'off',
-                required: true
-              },
-              { name: 'expires', label: 'Ends (optional)', type: 'date' }
-            ]}
-          />
-        ) : null}
-      </section>
     </>
   )
 }
@@ -222,7 +192,10 @@ export function RivalsStep({
   return (
     <>
       <Title text="Your rivals" />
-      <p className={styles.intro}>Choose the brands you want to learn from.</p>
+      <p className={styles.intro}>
+        GROS watches what they send, so your plan starts with ideas that already
+        work.
+      </p>
       {/* One place for the rows' answers, kept when the list empties. */}
       <ActionAnswers>
         {!rivals ? (
@@ -233,17 +206,18 @@ export function RivalsStep({
         ) : (
           <>
             {following.length ? (
-              <RowList label="Brands you follow">
+              <ul aria-label="Brands you follow" className={styles.brands}>
                 {following.map((label) => (
-                  <ListRow
-                    key={label}
-                    thumbnail={<Thumb icon={Store} />}
-                    title={label}
-                    details={['Following']}
-                    end={null}
-                  />
+                  <li key={label} className={styles.brand} data-on="true">
+                    <Letter name={label} />
+                    <span className={styles.brandWords}>
+                      <strong>{label}</strong>
+                      <span>Following</span>
+                    </span>
+                    <Check size={18} aria-hidden="true" />
+                  </li>
                 ))}
-              </RowList>
+              </ul>
             ) : null}
             <section
               aria-labelledby="setup-suggested"
@@ -261,40 +235,41 @@ export function RivalsStep({
                   No brands to suggest yet.
                 </p>
               ) : (
-                <RowList label="Brands like yours">
-                  {rivals.suggestions.map((s) => (
-                    <ListRow
-                      key={s.captureId}
-                      thumbnail={<Thumb icon={Store} />}
-                      title={s.name}
-                      details={[s.domain, s.reason]}
-                      end={
-                        view.owner ? (
-                          <div className="flex flex-wrap gap-[var(--space-2)]">
-                            {s.followable && room ? (
-                              <ActionButton
-                                action={followSuggestion}
-                                label="Follow"
-                                spokenLabel={s.name}
-                                kind="outline"
-                                size="row"
-                                fields={{ domain: s.domain }}
-                              />
-                            ) : null}
+                <ul aria-label="Brands like yours" className={styles.brands}>
+                  {rivals.suggestions.map((x) => (
+                    <li key={x.captureId} className={styles.brand}>
+                      <Letter name={x.name} />
+                      <span className={styles.brandWords}>
+                        <strong>{x.name}</strong>
+                        <span>
+                          {[x.domain, x.reason].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                      {view.owner ? (
+                        <span className={styles.brandButtons}>
+                          {x.followable && room ? (
                             <ActionButton
-                              action={hideRival}
-                              label="Hide"
-                              spokenLabel={s.name}
-                              kind="quiet"
+                              action={followSuggestion}
+                              label="Follow"
+                              spokenLabel={x.name}
+                              kind="outline"
                               size="row"
-                              fields={{ capture: s.captureId }}
+                              fields={{ domain: x.domain }}
                             />
-                          </div>
-                        ) : null
-                      }
-                    />
+                          ) : null}
+                          <ActionButton
+                            action={hideRival}
+                            label="Hide"
+                            spokenLabel={x.name}
+                            kind="quiet"
+                            size="row"
+                            fields={{ capture: x.captureId }}
+                          />
+                        </span>
+                      ) : null}
+                    </li>
                   ))}
-                </RowList>
+                </ul>
               )}
             </section>
             {view.owner && rivals.sample && room ? (
@@ -340,29 +315,64 @@ export function RivalsStep({
  * in the database): the owner is told when it comes, and Home is the way on.
  */
 export function FinishStep({ view }: { view: SetupView }) {
-  const max = view.offers?.maxDiscountPercent ?? null
   const waiting = !!view.flow?.steps.some((s) => s.waiting)
   return (
     <>
-      <Title text={waiting ? 'Almost ready' : 'Ready to plan'} />
-      <Facts
-        items={[
-          ['Store', view.brand?.domain || 'Not saved'],
-          ['Klaviyo', view.klaviyo?.accountLabel ?? 'Connected'],
-          ['Biggest discount', max === null ? 'Not set' : `${max}%`]
-        ]}
-      />
-      {waiting ? (
-        <p className="type-body text-[var(--stone)]">
-          We’ll ask you to confirm your brand once your website is read.
-        </p>
-      ) : null}
+      <Title text={waiting ? 'Almost ready' : 'GROS is ready'} />
+      <p className={styles.intro}>
+        {waiting
+          ? 'We’ll ask you to confirm your brand once your website is read.'
+          : 'It knows your brand, your shoppers and what you are fine with giving.'}
+      </p>
+      <div className={styles.card}>
+        <Facts
+          items={[
+            ['Store', view.brand?.domain || 'Not saved'],
+            ['Klaviyo', view.klaviyo?.accountLabel ?? 'Connected']
+          ]}
+        />
+      </div>
+      {view.shop?.plan ? <WhoGetsWhat view={view.shop} /> : null}
       {!view.owner ? (
         <OwnerOnly />
       ) : waiting ? (
         <ButtonLink href="/home" label="Open Home" size="focus" />
       ) : (
-        <ActionButton action={finishSetup} label="Finish setup" size="focus" />
+        <section className={styles.next} aria-labelledby="setup-next">
+          <h2 id="setup-next" className="type-heading">
+            Where do you want to start?
+          </h2>
+          <ActionAnswers>
+            <div className={styles.starts}>
+              <div className={styles.start} data-main="true">
+                <Gift size={28} aria-hidden="true" />
+                <h3>Your first popup</h3>
+                <p>It gives each shopper the offer you just chose.</p>
+                <ActionButton
+                  action={finishSetup}
+                  label="Make my popup"
+                  fields={{ next: 'popup' }}
+                />
+              </div>
+              <div className={styles.start}>
+                <CalendarDays size={28} aria-hidden="true" />
+                <h3>Your email plan</h3>
+                <p>The campaigns GROS would send for you this month.</p>
+                <ActionButton
+                  action={finishSetup}
+                  label="See my plan"
+                  kind="outline"
+                  fields={{ next: 'plan' }}
+                />
+              </div>
+            </div>
+            <ActionButton
+              action={finishSetup}
+              label="Just take me Home"
+              kind="quiet"
+            />
+          </ActionAnswers>
+        </section>
       )}
     </>
   )

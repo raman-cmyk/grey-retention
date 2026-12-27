@@ -52,6 +52,45 @@
   background: var(--white);
   color: var(--ink);
 }
+.seenBy {
+  padding: 0 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.seenBy button {
+  min-height: 52px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--mist);
+  color: var(--ink);
+  padding: 6px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  font: inherit;
+  cursor: pointer;
+}
+.seenBy span {
+  color: var(--stone);
+  font-size: 13px;
+}
+.seenBy strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.seenBy [aria-pressed='true'] {
+  background: #e3f8c4;
+  color: var(--forest);
+}
+.seenBy [aria-pressed='true'] span {
+  color: var(--forest);
+}
+.seenBy button:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
 .play {
   display: flex;
   align-items: center;

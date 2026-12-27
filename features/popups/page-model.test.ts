@@ -79,7 +79,7 @@ const gallery = [
     },
     version: {
       version: 1,
-      compiled: { html: '<h1>Welcome</h1>' },
+      compiled: { html: '<h1>Welcome</h1>', boundSlots: [] },
       sourceHtml: '<h1>Original brand</h1>',
       sourceCss: ''
     }

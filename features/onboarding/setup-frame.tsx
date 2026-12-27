@@ -13,6 +13,7 @@ export function SetupFrame({
   current = 0,
   shown = current,
   domain,
+  wide = false,
   pending = false
 }: {
   children: ReactNode
@@ -20,6 +21,8 @@ export function SetupFrame({
   current?: number
   shown?: number
   domain?: string | null
+  /** A step with cards side by side (Offers) takes more room. */
+  wide?: boolean
   /** Loading fallbacks sit beside the page, which supplies the one main landmark. */
   pending?: boolean
 }) {
@@ -91,7 +94,10 @@ export function SetupFrame({
         {domain ? <p className={styles.domain}>{domain}</p> : null}
       </aside>
       <Content className={styles.main}>
-        <div className={pending ? styles.loading : styles.content}>
+        <div
+          className={pending ? styles.loading : styles.content}
+          data-wide={wide || undefined}
+        >
           {children}
         </div>
       </Content>
