@@ -65,6 +65,9 @@ import {
   productPhotoOptions,
   recoverProductSource
 } from './product-source-previews'
+import { readFooterBrand } from '@/features/brand-footer/data'
+import { footerLogo } from '@/features/brand-footer/render'
+import { ownFooterIssues, withGrosFooter } from './brand-footer'
 import { checkClientDesign } from './qa'
 import {
   brandPhotoPage,
@@ -524,7 +527,31 @@ export function clientDesignTools(
       return { ...(result as Record<string, unknown>), lease_until }
     }
   })
-  const assess = async (input: DesignSubmission, job: DesignJob) => {
+  // A slow or huge logo is left out, not waited for.
+  const footerLogoLimits = { maxBytes: 3_000_000, timeoutMs: 10_000 }
+  /** The owner's footer. A logo that cannot be loaded gives way to the store
+   * name, and a footer that cannot be read to the simple one: a footer never
+   * stops a design. */
+  const addFooter = async (html: string) => {
+    const view = await readFooterBrand(db, actor.tenant_id).catch(() => null)
+    if (!view?.style) return withGrosFooter(html)
+    const logo = footerLogo(view.style, view.brand)
+    const loads =
+      !logo ||
+      (await fetchCaptureImage(logo, footerLogoLimits)
+        .then((image) => image.ok)
+        .catch(() => false))
+    return withGrosFooter(html, {
+      brand: loads
+        ? view.brand
+        : { ...view.brand, logo: undefined, logoOnDark: undefined },
+      footer: { style: view.style, socials: view.socials }
+    })
+  }
+  const assess = async (draft: DesignSubmission, job: DesignJob) => {
+    // Claude answers for its own design only: the owner's logo and links in
+    // the footer are not checked as if Claude had placed them.
+    const input = { ...draft, html: withGrosFooter(draft.html) }
     const {
       campaign,
       setup,
@@ -654,6 +681,7 @@ export function clientDesignTools(
       })
     if (receipt?.editorial)
       issues.push(...checkEditorialCta(receipt.editorial, input.html))
+    issues.push(...ownFooterIssues(input.html))
     return {
       campaign,
       store,
@@ -1512,8 +1540,12 @@ export function clientDesignTools(
     ),
     preview_design: tool(
       designCandidate,
-      'Render the full email with GROS. Compare this whole screenshot with the whole reference from get_job.',
-      async (input) => {
+      'Render the full email with GROS, which adds the store’s own footer. Leave the footer out of your HTML. Compare this whole screenshot with the whole reference from get_job.',
+      async (candidate) => {
+        const input = {
+          ...candidate,
+          html: await addFooter(candidate.html)
+        }
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
         const checked = await assess(input, job).catch(async (error) => {
@@ -1588,10 +1620,14 @@ export function clientDesignTools(
     ),
     submit_design: tool(
       designSubmission,
-      'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer. The owner can accept the draft.',
-      async (input) => {
+      'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer. GROS adds the store’s own footer, so leave it out of your HTML. The owner can accept the draft.',
+      async (submitted) => {
+        const input = {
+          ...submitted,
+          html: await addFooter(submitted.html)
+        }
         const job = await ownDesignJob(db, actor, input.job_id)
-        const { lease_token: lease, ...design } = input
+        const { lease_token: lease, ...design } = submitted
         const digest = createHash('sha256')
           .update(JSON.stringify(design))
           .digest('hex')

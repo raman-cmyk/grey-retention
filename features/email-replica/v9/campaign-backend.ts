@@ -4,6 +4,7 @@ import sharp from 'sharp'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { checkCopy } from '@/features/copy-qa/check'
 import { hardProblems } from '@/features/email-build/hard-checks'
+import { withoutFooter } from '@/features/brand-footer/render'
 import { emailLinks } from '@/features/release-qa/checks'
 import { imageRefs, maxImages } from '@/features/inbox/images'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
@@ -564,7 +565,7 @@ export function createV9CampaignBackend(
           subject: build.subject,
           preview: build.preview,
           html,
-          links: emailLinks(html)
+          links: emailLinks(withoutFooter(html))
         },
         preview: rendered.images[0]!.base64,
         limitations: build.limitations,

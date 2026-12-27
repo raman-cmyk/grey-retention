@@ -32,6 +32,8 @@ vi.mock('@/features/email-build/ports', async (original) => ({
   offersAt: async () => ({ maxDiscountPercent: 0, codes: [] })
 }))
 import { unknownFacts } from '@/features/assembly/inputs'
+import { brandFooterHtml } from '@/features/brand-footer/render'
+import { withGrosFooter } from '@/features/client-design/brand-footer'
 import { footerHtml } from '@/features/blocks/klaviyo-tags'
 import { checkCampaignContent, checkCampaignLinks } from './campaign-checks'
 import type { CampaignDb } from './campaign-store'
@@ -141,6 +143,75 @@ describe('saved campaign link revalidation', () => {
     await expect(checkCampaignContent(db, campaign)).rejects.toThrow()
     campaign.edits!.subject = '60% off everything today'
     await expect(checkCampaignContent(db, campaign, true)).rejects.toThrow()
+  })
+  it('GROS-FOOTER-001: sends the chosen footer with its logo and profile links, but not the same link above it', async () => {
+    const campaign = row()
+    const profile = 'https://www.instagram.com/samplestudio'
+    campaign.draft!.html = campaign.draft!.html.replace(
+      footerHtml('klaviyo', store.brand.name),
+      brandFooterHtml(
+        { ...store.brand, logo: 'https://sample.example/logo.png' },
+        {
+          style: 'logo_social',
+          socials: [{ platform: 'instagram', url: profile }]
+        },
+        'klaviyo'
+      )
+    )
+    const { content } = await checkCampaignContent(db, campaign)
+    expect(content.html).toContain(profile)
+    campaign.draft!.html = campaign.draft!.html.replace(
+      '<h1>',
+      `<a href="${profile}">Instagram</a><h1>`
+    )
+    await expect(checkCampaignContent(db, campaign)).rejects.toThrow('social')
+  })
+  it('GROS-FOOTER-001: a profile link in the footer never blocks scheduling', async () => {
+    fetched.mockImplementation(async (url: string) => ({
+      ok: url.startsWith(store.brand.site),
+      url
+    }))
+    const social = '<a href="https://www.instagram.com/samplestudio">x</a>'
+    const footer = brandFooterHtml(
+      store.brand,
+      {
+        style: 'social',
+        socials: [
+          {
+            platform: 'instagram',
+            url: 'https://www.instagram.com/samplestudio'
+          }
+        ]
+      },
+      'klaviyo'
+    )
+    const shop = `<a href="${product.url}">Shop</a>`
+    await checkCampaignLinks(shop + footer, store.brand.site)
+    await expect(
+      checkCampaignLinks(shop + social + footer, store.brand.site)
+    ).rejects.toThrow('A campaign link is unavailable')
+  })
+  it('GROS-FOOTER-001: sends an accepted Claude draft with the chosen footer', async () => {
+    const campaign = row()
+    campaign.checkpoint = {
+      referenceEngine: 'client_claude',
+      ownerAccepted: true
+    }
+    campaign.draft!.html = withGrosFooter(
+      campaign.draft!.html.replace(footerHtml('klaviyo', 'Sample Studio'), ''),
+      {
+        brand: { ...store.brand, logo: 'https://cdn.example/logo.png' },
+        footer: {
+          style: 'logo_social',
+          socials: [
+            { platform: 'tiktok', url: 'https://www.tiktok.com/@sample' }
+          ]
+        }
+      }
+    )
+    const { content } = await checkCampaignContent(db, campaign)
+    expect(content.html).toContain('tiktok.com/@sample')
+    expect(content.html).toContain('https://cdn.example/logo.png')
   })
   it('sends an accepted draft only with its registered images and own links', async () => {
     const artwork = 'https://gros.example/api/client-design/assets/fixture'

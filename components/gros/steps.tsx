@@ -11,7 +11,7 @@ import { LoadingSignal } from './loading-signal'
 /**
  * StepCard (BRAND.md): the onboarding steps at the bottom of the lime
  * panel: which one is Now and which are done. A done step can be clicked
- * to go back; a step ahead cannot. Names are one word. Five in one row
+ * to go back; a step ahead cannot. Names are one word. In one row
  * wherever the panel has room for the longest name, else they wrap.
  * A step's own `done` says whether it is done (a step after Now can be
  * done too); without it, the steps before Now are. `aria-current` marks
@@ -25,6 +25,7 @@ export const onboardingSteps = [
   'Brand',
   'Klaviyo',
   'Discount',
+  'Footer',
   'Rivals'
 ] as const
 

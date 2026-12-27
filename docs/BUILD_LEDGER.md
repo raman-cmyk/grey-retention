@@ -48,23 +48,24 @@
 
 Active work is GROS-CLIENT-CLAUDE. The owner replaced the GROS-paid reference designer with a queue fulfilled by the client's Claude account. Historical Figma and v9 work below records previous decisions.
 
-| Task                   | Owner | Status      | Scope                                                                                                                             |
-| ---------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| GROS-CLIENT-CLAUDE     | Codex | review      | Reuse verified product art before Gemini. Reserve Higgsfield for an authorized last resort.                                       |
-| GROS-REF-V9            | Codex | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
-| GROS-V9-REDRAW-ASSETS  | Codex | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
-| GROS-V9-REVIEW-PREVIEW | Codex | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
-| GROS-V9-PROOF-TYPE     | Codex | review      | Use measured reference typography in the v9 redraw and preserve already billed proof receipts.                                    |
-| GROS-V9-SONNET         | Codex | review      | Keep the staged HTML engine and reduce the cost of mapping, building and reviewing new v9 drafts.                                 |
-| GROS-V9-RELIABILITY    | Codex | review      | Validate request readiness early, protect the finishing allowance and dispatch one v9 model request per lease.                    |
-| GROS-V9-STATUS         | Codex | review      | Recover interrupted campaign status reads and display a stopped v9 allowance accurately.                                          |
-| GROS-V9-MAP            | Codex | review      | Bound mapper evidence and recover the original mapper only from a verified local rejection.                                       |
-| GROS-V9-FONTS          | Codex | review      | Accept the saved brand font faces that the v9 campaign input already supplies.                                                    |
-| GROS-REF-V9-QA         | Codex | review      | Require catalog and packaging proof before any v9 product design is marked ready.                                                 |
-| GROS-CLAUDE-HTML       | Codex | review      | Generate and render the full reference email with one Claude request.                                                             |
-| GROS-FIGMA-010         | Codex | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
-| GROS-CLONE-P1          | Codex | in progress | Follow the replacement seven-phase handoff: baseline harness and G1/G2/G3/G9 behind clone_v2; no planner prompt or worker change. |
-| GROS-CLONE-P2          | Codex | in progress | Measure the existing skincare fixture from GROS: C2 elements, C7 shapes, Gemini reference analysis and debug overlays.            |
+| Task                   | Owner  | Status      | Scope                                                                                                                             |
+| ---------------------- | ------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| GROS-CLIENT-CLAUDE     | Codex  | review      | Reuse verified product art before Gemini. Reserve Higgsfield for an authorized last resort.                                       |
+| GROS-FOOTER-001        | Claude | review      | Owners choose one email footer in setup; every email ends with it.                                                                |
+| GROS-REF-V9            | Codex  | superseded  | Stage the owner’s v9 HTML pipeline, map proof and sandbox regressions.                                                            |
+| GROS-V9-REDRAW-ASSETS  | Codex  | review      | Keep source redraw images in the guarded capture asset pipeline.                                                                  |
+| GROS-V9-REVIEW-PREVIEW | Codex  | review      | Preserve the source fidelity gate and show a checked phone preview when a redraw stalls.                                          |
+| GROS-V9-PROOF-TYPE     | Codex  | review      | Use measured reference typography in the v9 redraw and preserve already billed proof receipts.                                    |
+| GROS-V9-SONNET         | Codex  | review      | Keep the staged HTML engine and reduce the cost of mapping, building and reviewing new v9 drafts.                                 |
+| GROS-V9-RELIABILITY    | Codex  | review      | Validate request readiness early, protect the finishing allowance and dispatch one v9 model request per lease.                    |
+| GROS-V9-STATUS         | Codex  | review      | Recover interrupted campaign status reads and display a stopped v9 allowance accurately.                                          |
+| GROS-V9-MAP            | Codex  | review      | Bound mapper evidence and recover the original mapper only from a verified local rejection.                                       |
+| GROS-V9-FONTS          | Codex  | review      | Accept the saved brand font faces that the v9 campaign input already supplies.                                                    |
+| GROS-REF-V9-QA         | Codex  | review      | Require catalog and packaging proof before any v9 product design is marked ready.                                                 |
+| GROS-CLAUDE-HTML       | Codex  | review      | Generate and render the full reference email with one Claude request.                                                             |
+| GROS-FIGMA-010         | Codex  | in progress | Implement the owner-supplied staged clone engine, real-render baseline, strict quality gates and bounded targeted repair.         |
+| GROS-CLONE-P1          | Codex  | in progress | Follow the replacement seven-phase handoff: baseline harness and G1/G2/G3/G9 behind clone_v2; no planner prompt or worker change. |
+| GROS-CLONE-P2          | Codex  | in progress | Measure the existing skincare fixture from GROS: C2 elements, C7 shapes, Gemini reference analysis and debug overlays.            |
 
 Global decisions (GROS-CLONE-RUNTIME): worker batch inventory may inspect pending stages without executing them; the unchanged atomic lease/input/recovery checks still govern execution. Final acceptance now also binds the actual phone preview digest. The shared capture adapter has an optional fixed attribute marker for checking visible live text; normal captures are unchanged. New CLI-generated migrations `20261216213312` and `20261216213321` add explicit owner-approved single-design ceilings and durable budget pauses. Preparing this mechanism does not approve or create any override.
 
@@ -7324,6 +7325,26 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Failed checks are saved with the draft and shown until it is accepted; the accept event records them. An accepted draft can be edited with its known problems, but an edit cannot add one. Its own links and images are not trusted for a send (`checkpoint.ownerAccepted`).
 - Known issues: scheduling is still off for Claude-made designs. Before it is switched on, decide how an accepted draft with GROS-hosted artwork passes the send checks. If Claude stops before its first preview there is no draft yet; the job can be started again.
 - Next consumer: the owner's decision on scheduling Claude-made designs.
+
+### 2026-12-27: GROS adds the footer to Claude designs (GROS-CLIENT-CLAUDE)
+
+- `features/client-design/brand-footer.ts` adds one marked standard footer (Klaviyo name, address, unsubscribe, preferences and web view tags) before `</body>` when Claude previews or submits. A revised draft has the old copy replaced, so there is only ever one.
+- Playbook `2026-12-28.19` tells Claude to skip the footer and leave the reference's footer out of its scores. A footer Claude still writes is reported as a `footer` issue; the draft is saved as usual.
+- `client_design_submissions.design` keeps Claude's own HTML without the footer. The campaign draft carries the footer.
+- The owner's choice of footer follows in GROS-FOOTER-001 below.
+
+### 2026-12-27: Owners choose their email footer (GROS-FOOTER-001)
+
+- Owner decision: show footers based on the ones in the email library during onboarding; every email then ends with the chosen one.
+- `features/brand-footer/render.ts` draws six footers (simple, left aligned, logo, social links, logo and social links, colour band) with the store's own logo, colours and saved profile links. The unsubscribe line always sits on a light background because Klaviyo colours those links itself.
+- Setup has a sixth step, Footer, between Discount and Rivals. Brand assets shows the same choice for later changes. An owner who finished setup earlier is not sent back.
+- Changed contracts: `BlockBrand.footer` (optional) carries the choice to the block emails (left out of `storeFingerprint`, so a change never stops a build), letters, library copies, replica and v9 emails; `withGrosFooter` uses it for Claude designs. No choice: each maker's text footer as before, and the simple footer on Claude designs. `SetupRecords.footerChosen`; `save_onboarding_step('finish')` also needs a footer.
+- The footer is marked in the HTML (`withoutFooter`). The send checks skip GROS's own footer, so a profile link there passes and the same link elsewhere does not.
+- If the store's logo cannot be loaded, a Claude design shows the store name instead of failing.
+- Migrations: `20261229090000_brand_footers.sql` (table `brand_footers`, RPC `set_brand_footer`, `save_onboarding_step` replaced with the footer check added).
+- The pop-up welcome email uses the footer when GROS makes it; one already made in Klaviyo keeps its own.
+- Known issues: emails made before a change keep their old footer. `lib/supabase/database.types.ts` does not list the new table yet (read through `untyped`).
+- Next consumer: owner review of the six layouts.
 
 ### 2026-12-27 — CLAUDE-APPROVE-001 — Approve a shown Claude email
 

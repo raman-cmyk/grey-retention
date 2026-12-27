@@ -66,6 +66,15 @@ describe('the store a build started from (REL-STO)', () => {
     expect(storeFingerprint(await store())).toMatch(/^[0-9a-f]{32}$/)
   })
 
+  it('a footer chosen while an email is made never stops it', async () => {
+    const s = await store()
+    const brand = {
+      ...s.brand,
+      footer: { style: 'band' as const, socials: [] }
+    }
+    expect(storeFingerprint({ ...s, brand })).toBe(storeFingerprint(s))
+  })
+
   it.each(['content', 'copy', 'design'] as const)(
     'the %s step starts over on other store data: a price, a new product, a sold-out one, the brand, the facts, the industry',
     async (step) => {

@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { unstable_rethrow } from 'next/navigation'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
+import { readFooterStyle } from '@/features/brand-footer/data'
 import { klaviyoMode } from '@/features/connections/live-klaviyo'
 import { connectionVerifier } from '@/features/connections/verifier'
 import { offersView, type OffersView } from '@/features/offers/page'
@@ -22,7 +23,7 @@ type Db = SupabaseClient<Database>
 
 /**
  * The onboarding screen's read model (UI-ONBa, master handoff section 11):
- * the five steps and the one that is Now, the brand as saved, the Klaviyo
+ * the six steps and the one that is Now, the brand as saved, the Klaviyo
  * connection and the offers, read with the signed-in member's own client
  * (row rules keep it to the workspace). Every step's state needs every
  * record: when one cannot be read, the flow is unreadable and the screen
@@ -71,7 +72,7 @@ export type SetupView = {
 
 /** The records the steps are read from; null when one cannot be read. */
 export async function setupRecords(db: Db, tenantId: string) {
-  const [brand, marks, following, klaviyo] = await Promise.all([
+  const [brand, marks, following, klaviyo, footer] = await Promise.all([
     db
       .from('brand_profiles')
       .select('brand_name,domain,revision,voice,prohibitions')
@@ -88,14 +89,16 @@ export async function setupRecords(db: Db, tenantId: string) {
       .eq('tenant_id', tenantId)
       .eq('active', true)
       .limit(1),
-    klaviyoState(db, tenantId)
+    klaviyoState(db, tenantId),
+    readFooterStyle(db, tenantId)
   ])
   if (brand.error || marks.error || following.error || !klaviyo) return null
   return {
     brand: brand.data,
     marks: marks.data,
     following: following.data?.length ?? 0,
-    klaviyo
+    klaviyo,
+    footer
   }
 }
 
@@ -153,6 +156,7 @@ export async function setupReadModel(
       confirmedSite: marks?.brand_site ?? null,
       klaviyoWorking: klaviyoWorking(records.klaviyo, liveKeys),
       offersSet: shop.maxDiscountPercent !== null && shop.plan !== null,
+      footerChosen: records.footer !== null,
       following: records.following,
       rivalsSkipped: !!marks?.rivals_skipped_at,
       finished: !!marks?.finished_at,
