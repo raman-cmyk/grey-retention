@@ -1,5 +1,6 @@
 # Grey Retention MVP — Build Ledger
 
+- ANGLE-002 · Claude Code · Review. Use the owner's approved angles in planning and design: one per email, about 50/30/20, never twice in a row. Owned paths: features/angles; narrow changes in client-design, strategy, campaign-workspace setups, email-build reference choice and the GROS chat; `20261229110000`.
 - ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
@@ -7376,3 +7377,19 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: see the pull request.
 - Known issues: an email is read once; when its template changed after the send, the current template is what is read. The first pull reads 60 days of emails but results for 30, so an older email has an angle and no sales yet; the proof line says how many have results.
 - Next consumer: ANGLE-002.
+
+### 2026-12-28 — ANGLE-002 — Use approved angles in planning and design
+
+- Status: review
+- Branch/worktree: `claude/angle-002-use`
+- The rules are code (`features/angles/pick.ts`): the order is who, product, angle, offer, design. One angle per email; about 50% main, 30% supporting and 20% test over the last ten; never the angle of the email before or after (emails within 12 hours are one moment; a moved email counts on its new day, a deleted one no longer, one without a date after the last decided); a niche angle only for a segment whose name says those people and no others; an angle about another product is left out. When no angle fits, the email is made as before.
+- Order of say: the owner's own words, then an approved angle, then the reference email's idea. When his words hold an approved angle it is counted as that one. Text GROS filled in for him (`prefill` on a setup) and the bare launch facts of a sequence (price, date, audience) are not his idea.
+- Claude designs: the angle is picked once, when Claude first claims the job, and saved with its proof in `campaign_direction.approved_angle` (`get_job`, `get_campaign_context`). The proof is for judgment only and never printed.
+- 15-day plan: code puts the angles on the checked plan. A founder angle becomes a plain letter, within the one-in-three limit for text emails; the reference choice prefers sections that suit the angle. Campaign setups: each email without the owner's own idea gets one; the angles are read once and wait at most six seconds. GROS chat: the workspace read lists the approved angles and the order to use them in.
+- A campaign created before the approval keeps what it had. Nothing scheduled, planned or in Klaviyo is changed.
+- Without an approved angle, or when angles cannot be read, every path works as before; `/plan` shows the owner "Approve your angles". It never holds a campaign.
+- Changed contracts: new table `brand_angle_uses`; new RPC `use_brand_angle` (service role); optional `approvedAngle` on planned slots; optional `approved_angle` on the campaign direction; optional `prefill` on a campaign setup; design playbook `2026-12-28.20`; `gros-assistant` `2026-12-28.1`.
+- Migrations: `20261229110000_brand_angle_uses.sql` (additive).
+- Verification run: see the pull request.
+- Known issues: a segment is matched by its name only, so a niche angle needs the same words in both. In a chat plan the order is advice to the model; the design step counts what was used.
+- Next consumer: none.

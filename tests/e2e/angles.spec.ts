@@ -74,6 +74,15 @@ test('ANGLE-001 the owner approves, edits and refuses angles from emails and ads
     ).error
   ).toBeNull()
 
+  // Campaigns works as before and asks for the angles (ANGLE-002).
+  await page.goto('/plan')
+  await expect(
+    page.getByRole('link', { name: 'Approve your angles' })
+  ).toHaveAttribute('href', '/brand/angles')
+  await expect(
+    page.getByRole('region', { name: 'Campaign dates' })
+  ).toBeVisible()
+
   // Brand leads there while nothing is approved.
   await page.goto('/brand')
   await card(page, 'Angles')
@@ -181,6 +190,14 @@ test('ANGLE-001 the owner approves, edits and refuses angles from emails and ads
   await expect(
     card(page, 'Angles').getByText(/^1 angle approved/)
   ).toBeVisible()
+
+  await page.goto('/plan')
+  await expect(
+    page.getByRole('region', { name: 'Campaign dates' })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Approve your angles' })
+  ).toHaveCount(0)
 
   // A teammate reads them and cannot decide.
   const other = await browser.newContext()

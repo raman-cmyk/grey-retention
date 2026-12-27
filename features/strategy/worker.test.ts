@@ -408,6 +408,49 @@ describe('owner-started planning with the existing agents', () => {
     expect(failure(calls)).toBeUndefined()
   })
 
+  it('puts the approved angles on the checked plan, never on a sample one (ANGLE-002)', async () => {
+    const approvedAngle = {
+      id: '00000000-0000-4000-8000-000000000001',
+      words: 'One tray replaces five boxes',
+      kind: 'replaces' as const,
+      role: 'main' as const,
+      only_for: null,
+      proof: '12 ads · $1,000 spent · 40 purchases · 3.0 ROAS',
+      layout: 'comparison',
+      how_to_show_it: 'Compare them.'
+    }
+    const angles = vi.fn(async (_db, _plan, slots) =>
+      slots.map((s: object) => ({
+        ...s,
+        angle: approvedAngle.words,
+        approvedAngle
+      }))
+    )
+    const queued = (sample: boolean) =>
+      run({
+        state: 'plan_queued',
+        pulse: { ...pulse, sample, own: !sample },
+        offer_pick: { mode: 'none' }
+      })
+    const own = fakeDb([queued(false)])
+    await runStrategyRuns(own.db, { data: ownData, angles, now: () => 0 })
+    const made = storedPlan.parse(
+      own.calls.find((c) => c.fn === 'finish_strategy_plan')!.args.result
+    )
+    expect(angles).toHaveBeenCalledOnce()
+    expect(angles.mock.calls[0]![1]).toMatchObject({
+      tenantId: tenant,
+      catalog: expect.arrayContaining([expect.any(String)])
+    })
+    expect(made.slots.length).toBeGreaterThan(0)
+    expect(made.slots[0]).toMatchObject({
+      angle: approvedAngle.words,
+      approvedAngle
+    })
+    await runStrategyRuns(fakeDb([queued(true)]).db, { angles, now: () => 0 })
+    expect(angles).toHaveBeenCalledOnce()
+  })
+
   it('never calls AI for a sample or fallback store, even with injected agents', async () => {
     const ai = goodAi()
     for (const data of [

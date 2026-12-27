@@ -148,10 +148,13 @@ export function CampaignScreen({
   claudeActivity,
   initialReference,
   initialView = 'calendar',
-  initialDay = null
+  initialDay = null,
+  approveAngles = false
 }: {
   audienceProblem?: string
   claudeActivity?: { label: string; fresh: boolean }
+  /** ANGLE-002: the owner approved no angle yet. It never holds a campaign. */
+  approveAngles?: boolean
   data: CampaignPageData
   initialReference?: CampaignPageData['references'][number] | null
   initialView?: 'calendar' | 'list'
@@ -409,6 +412,7 @@ export function CampaignScreen({
       ...c.reuse,
       title: c.title.slice(0, 120),
       brief: (c.subject ?? c.title).slice(0, 300),
+      prefill: (c.subject ?? c.title).slice(0, 300),
       channel: c.channel,
       ...(c.referenceDesign
         ? { mode: 'steal', reference: c.referenceDesign }
@@ -453,20 +457,26 @@ export function CampaignScreen({
         }
       />
     ) : null
+  const reviewable = monthCards.some(
+    (card) =>
+      card.state === 'scheduled' && !!card.date && card.date >= data.today
+  )
   return (
     <div className="campaign-page">
       <AppPage current="plan" title="Campaigns" hideHeading>
         <div className="campaign-workspace">
-          {monthCards.some(
-            (card) =>
-              card.state === 'scheduled' &&
-              !!card.date &&
-              card.date >= data.today
-          ) ? (
+          {approveAngles || reviewable ? (
             <div className="campaign-review-entry">
-              <Link href="/plan/review" className="campaign-text-button">
-                Review scheduled campaigns <ArrowRight size={16} />
-              </Link>
+              {approveAngles ? (
+                <Link href="/brand/angles" className="campaign-text-button">
+                  Approve your angles <ArrowRight size={16} />
+                </Link>
+              ) : null}
+              {reviewable ? (
+                <Link href="/plan/review" className="campaign-text-button">
+                  Review scheduled campaigns <ArrowRight size={16} />
+                </Link>
+              ) : null}
             </div>
           ) : null}
           <section className="campaign-dates" aria-label="Campaign dates">
@@ -855,6 +865,7 @@ export function CampaignScreen({
                       ...(reference ? { mode: 'steal', reference } : {}),
                       title: edits.subject,
                       brief: edits.preview || edits.subject,
+                      prefill: edits.preview || edits.subject,
                       time: edits.time,
                       audience: edits.audience
                     })

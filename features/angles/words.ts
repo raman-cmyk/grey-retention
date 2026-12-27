@@ -1,5 +1,7 @@
 import { claimsSafety } from '@/features/onboarding/claims-safety'
 import { defaultBannedClaims } from '@/features/copy-qa/check'
+import type { AngleKind } from './kinds'
+export { angleKinds, type AngleKind } from './kinds'
 
 /**
  * ANGLE-001: what may be an angle. An angle is the reason to buy ("One pan
@@ -7,15 +9,6 @@ import { defaultBannedClaims } from '@/features/copy-qa/check'
  * medical claim never is one, whoever wrote it: the reader of past emails,
  * the owner's paste from Claude, or the owner himself.
  */
-export const angleKinds = [
-  'ingredients',
-  'replaces',
-  'reviews',
-  'founder',
-  'other'
-] as const
-export type AngleKind = (typeof angleKinds)[number]
-
 export const angleChars = { min: 8, max: 120 } as const
 export const nicheChars = { min: 2, max: 80 } as const
 

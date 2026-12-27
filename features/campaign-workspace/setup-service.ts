@@ -7,11 +7,19 @@ import { campaignOpeningReference } from './reference-layout'
 import { z } from 'zod'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import type { Json } from '@/lib/supabase/database.types'
+import type { ApprovedAngle } from '@/features/angles/pick'
+import { inTime } from '@/features/angles/in-time'
+import { anglesForEmails, hasApprovedAngle } from '@/features/angles/use'
+import { listCatalog } from '@/features/onboarding/catalog/read'
+import { ownersAngle } from '@/features/client-design/campaign-direction'
 import { storedPlan, storedPulse } from '@/features/strategy/stored'
 import {
   setupInputSchema,
+  setupPlanSummary,
   setupResultSchema,
   setupTargetSchema,
+  typedBrief,
+  type SetupInput,
   type SetupPreview
 } from './setup-contract'
 import { ownSetup, setupRpc, setupTable, type SetupDb } from './setup-store'
@@ -95,7 +103,12 @@ function commandError(error: { code?: string } | null) {
   )
 }
 /** Existing build contracts, including registered prompts, budgets, QA, leases and unknown-outcome handling. */
-export function setupPlan(preview: SetupPreview, brief: string) {
+export function setupPlan(
+  preview: SetupPreview,
+  brief: string,
+  /** ANGLE-002: the approved angle of each message that has one, by index. */
+  angles: ReadonlyMap<number, ApprovedAngle> = new Map()
+) {
   const emails = preview.messages
     .filter((m) => !m.skipped && m.channel !== 'sms' && !m.reference)
     .sort((a, b) => a.date.localeCompare(b.date) || a.index - b.index)
@@ -128,7 +141,13 @@ export function setupPlan(preview: SetupPreview, brief: string) {
             date: m.date,
             time: m.time,
             emailType: 'launch',
-            angle: `${m.title}: ${m.goal}${m.goal === brief ? '' : `. ${brief}`}`,
+            angle: [
+              `${m.title}: ${m.goal}${m.goal === brief ? '' : `. ${brief}`}`,
+              angles.get(m.index)?.words
+            ]
+              .filter(Boolean)
+              .join('. Reason to buy: '),
+            approvedAngle: angles.get(m.index),
             products: preview.products,
             offer: preview.offer,
             audience: preview.audience,
@@ -143,7 +162,7 @@ export function setupPlan(preview: SetupPreview, brief: string) {
           offers: preview.offer ? [{ ...preview.offer, until: null }] : [],
           leftOut: [],
           highlights: [],
-          summary: 'Owner-confirmed campaign setup',
+          summary: setupPlanSummary,
           source: 'code',
           own: true
         }),
@@ -151,6 +170,55 @@ export function setupPlan(preview: SetupPreview, brief: string) {
       }
     })
   }
+}
+/** A setup never waits longer than this to learn there is an angle. */
+const setupReadMs = 3_000
+/**
+ * ANGLE-002: a reason to buy for each designed or text email the owner gave
+ * no idea for himself. A Steal design gets its own when Claude claims it.
+ */
+async function setupAngles(
+  db: SetupDb,
+  tenantId: string,
+  setup: { id: string; input: SetupInput },
+  preview: SetupPreview
+) {
+  const angles = new Map<number, ApprovedAngle>()
+  // In date order, so each email knows the one before it.
+  const emails = preview.messages
+    .filter((m) => !m.skipped && m.channel !== 'sms' && !m.reference)
+    .sort((a, b) => a.instant.localeCompare(b.instant))
+  if (!emails.length) return angles
+  // Which product an angle is about is only told by the whole store.
+  const store = await inTime(
+    hasApprovedAngle(db, tenantId).then((approved) =>
+      approved ? listCatalog(db, tenantId, { synthetic: false }) : null
+    ),
+    setupReadMs
+  )
+  if (!store) return angles
+  const catalog = store.map((p) => p.title)
+  const ownerWords = ownersAngle(
+    null,
+    typedBrief(setup.input, setup.input.brief)
+  )
+  const made = await anglesForEmails(
+    db,
+    emails.map((m) => ({
+      tenantId,
+      key: `setup:${setup.id}:${m.index}`,
+      sendAt: m.instant,
+      audience: preview.audience.label,
+      product: preview.products[0]?.title ?? null,
+      catalog,
+      ownerWords,
+      format: m.channel === 'email_text' ? 'text' : 'designed'
+    }))
+  )
+  made.forEach((angle, i) => {
+    if (angle) angles.set(emails[i]!.index, angle.approved)
+  })
+  return angles
 }
 export async function campaignSetupRequest(
   raw: unknown,
@@ -292,7 +360,12 @@ export async function campaignSetupRequest(
       'The background worker is unavailable. Your draft is saved.',
       503
     )
-  const plan = setupPlan(preview, row.input.brief)
+  const plan = setupPlan(
+    preview,
+    row.input.brief,
+    // Never holds the setup: without an answer its emails are as before.
+    await setupAngles(service, t, row, preview).catch(() => new Map())
+  )
   const r = await setupRpc(service)('submit_client_design_setup', {
     t,
     actor,

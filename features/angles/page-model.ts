@@ -2,7 +2,6 @@ import 'server-only'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { configuredPrompt } from '@/features/prompts/configured'
 import { klaviyoMode } from '@/features/connections/live-klaviyo'
-import { readPages } from '@/lib/db/read-pages'
 import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
 import {
@@ -13,14 +12,10 @@ import {
 } from './ads-prompt'
 import { angleCode } from './ads-paste'
 import { angleReaderReady } from './live'
-import { angleColumns, angleDb } from './store'
-import {
-  maxAngles,
-  rankedAngles,
-  type Angle,
-  type AngleRow,
-  type EmailTag
-} from './view'
+import { readAngles } from './read'
+import { angleDb } from './store'
+import { hasApprovedAngle } from './use'
+import { maxAngles, type Angle } from './view'
 
 export type AnglesView =
   | { state: 'error'; owner: boolean; reason: string }
@@ -39,47 +34,18 @@ export type AnglesView =
       adsPrompt: string | null
     }
 
-type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>
-
-/** Every stored angle, the best first, with its proof from stored numbers. */
-export async function readAngles(db: Db, tenantId: string) {
-  const m = angleDb(db)
-  const [rows, tags, connection] = await Promise.all([
-    m
-      .from('brand_angles')
-      .select(angleColumns)
-      .eq('tenant_id', tenantId)
-      .order('created_at')
-      .limit(200),
-    readPages((from, to) =>
-      m
-        .from('klaviyo_campaigns')
-        .select('angle_id,angle_offer,results')
-        .eq('tenant_id', tenantId)
-        .eq('status', 'sent')
-        .not('angle_id', 'is', null)
-        .order('message_id')
-        .range(from, to)
-    ),
-    db
-      .from('workspace_connections')
-      .select('mode,status,account_currency')
-      .eq('tenant_id', tenantId)
-      .eq('provider', 'klaviyo')
-      .maybeSingle()
-  ])
-  const error = rows.error ?? tags.error ?? connection.error
-  if (error) throw error
-  return {
-    connection: connection.data,
-    refused: (rows.data ?? [])
-      .filter((a) => a.state === 'rejected')
-      .map((a) => a.words),
-    angles: rankedAngles(
-      rows.data as AngleRow[],
-      (tags.data ?? []) as EmailTag[],
-      connection.data?.account_currency ?? null
-    )
+/** Shows the owner "Approve your angles": only when he approved none yet. */
+export async function needsAngles(context: {
+  tenantId: string
+  tenantRole: string | null
+}): Promise<boolean> {
+  if (context.tenantRole !== 'owner' || process.env.AUTH_MODE === 'demo')
+    return false
+  try {
+    const db = await createClient()
+    return !!db && (await hasApprovedAngle(db, context.tenantId)) === false
+  } catch {
+    return false
   }
 }
 

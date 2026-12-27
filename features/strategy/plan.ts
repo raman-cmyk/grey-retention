@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { AgentDefinition } from '@/features/agents/runtime'
+import type { ApprovedAngle } from '@/features/angles/pick'
 import type { FallbackLog } from '@/features/fallback/log'
 import { keyPart } from '@/features/fallback/entry'
 import { planningViolations, localWeek } from '@/features/planning/guards'
@@ -331,6 +332,8 @@ export type PlannedSlot = {
   time: string
   emailType: EmailType
   angle: string
+  /** ANGLE-002: the owner's approved angle, when `angle` is one. */
+  approvedAngle?: ApprovedAngle
   products: { id: string; title: string }[]
   offer: { id: string; code: string; percent: number } | null
   audience: { id: string; label: string }

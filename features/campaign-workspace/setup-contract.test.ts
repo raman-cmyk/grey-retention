@@ -1,10 +1,54 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { setupInputSchema, setupMessages } from './setup-contract'
+import { setupInputSchema, setupMessages, typedBrief } from './setup-contract'
 import { playbooks } from './playbooks'
 const now = Date.parse('2026-12-15T00:00:00Z')
 import { setupFixture as input } from '@/tests/fixtures/campaign-setup'
 describe('campaign setup contract', () => {
+  it('knows the owner’s own idea from launch details and prefilled text (ANGLE-002)', () => {
+    const own = (brief: string, over: object = {}) =>
+      typedBrief({ mode: 'sequence', ...over }, brief)
+    expect(own('Product: Iron Pan')).toBe('')
+    expect(
+      own(
+        'Product: Iron Pan\nPrice $49, launches Friday. Audience: engaged 90 days\n10am, Jan 5'
+      )
+    ).toBe('')
+    expect(own('Product: Iron Pan\n$49. Tell our founder story')).toBe(
+      'Tell our founder story'
+    )
+    for (const fact of [
+      'Price: $49',
+      '$49',
+      'Only $49.00',
+      '20% off with SAVE20',
+      'free shipping',
+      'Launches Friday',
+      'Starts on Jan 5 at 10am',
+      'For our engaged 90 day subscribers',
+      '10am'
+    ])
+      expect(own(fact), fact).toBe('')
+    for (const idea of [
+      'Say that one pan at a fair price replaces five pots for good',
+      'For moms who hate scrubbing',
+      'To help kids sleep better',
+      'Costs less than takeout',
+      'Better than a $200 pan',
+      'Perfect for Sunday mornings'
+    ])
+      expect(own(idea), idea).toBe(idea)
+    // An old email's subject GROS put in the box is not his; changed, it is.
+    const old = { mode: 'single', prefill: 'Your old subject' }
+    expect(own('Your old subject', old)).toBe('')
+    expect(own('Your old subject, for travel', old)).toBe(
+      'Your old subject, for travel'
+    )
+    expect(typedBrief(null, 'Tell our story')).toBe('Tell our story')
+    expect(
+      setupInputSchema.safeParse({ ...input, prefill: 'Old' }).success
+    ).toBe(true)
+  })
   it('rejects unknown fields and unsupported channels', () => {
     expect(
       setupInputSchema.safeParse({ ...input, tenant: 'foreign' }).success
