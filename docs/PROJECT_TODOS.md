@@ -525,3 +525,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 27 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: once a stolen email's design is shown, do not show the red area and do not block Approve and schedule. Implemented; the first real Klaviyo schedule of a Claude-built email is still to be verified.
 
 - 27 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: in the stolen email pop-up, bring back Add a section beside the download button at the bottom right of the design, shown on hover; same height for the competitor's email and ours; subject line at the bottom; the design scrolls while hovering. Implemented.
+
+- 28 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: remove Notes from Claude, Campaign brief and the preview text from the stolen email pop-up; show only the subject line. Implemented. Approve and schedule needs the owner to release the Klaviyo write lock on the live server; open, his decision.

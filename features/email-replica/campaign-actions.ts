@@ -270,9 +270,6 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
             row.checkpoint.referenceEngine === 'client_claude'
           ? ('steal' as const)
           : null,
-    ...(row.draft?.editorial_brief
-      ? { editorialBrief: row.draft.editorial_brief }
-      : {}),
     ...(row.checkpoint.referenceEngine === 'client_claude'
       ? { clientClaudeJobId: row.id }
       : {}),
@@ -289,6 +286,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     sendAt: row.send_at,
     schedulingEnabled:
       draftCreationEnabled() && row.checkpoint.referenceEngine !== 'v9_html',
+    ...(draftCreationEnabled() ? {} : { klaviyoLocked: true }),
     canRetryGeneration: canRetryCampaignGeneration(row),
     ...(canAcceptClientDraft(row) ? { canAcceptDraft: true } : {}),
     ...(canAcceptClientDraft(row) || row.checkpoint.ownerAccepted === true

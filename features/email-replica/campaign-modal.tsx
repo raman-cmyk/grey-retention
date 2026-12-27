@@ -877,7 +877,9 @@ export function ReferenceCampaignModal({
       ) : null}
       {!data?.schedulingEnabled && ready ? (
         <p className="reference-muted">
-          Klaviyo scheduling is unavailable for this draft.
+          {data?.klaviyoLocked
+            ? 'Scheduling is off: GROS is not allowed to change your Klaviyo yet.'
+            : 'Klaviyo scheduling is unavailable for this draft.'}
         </p>
       ) : null}
     </div>
@@ -1084,8 +1086,6 @@ export function ReferenceCampaignModal({
                       <dl>
                         <dt>Subject</dt>
                         <dd>{edits.subject}</dd>
-                        <dt>Preview</dt>
-                        <dd>{edits.preview || 'No preview text'}</dd>
                       </dl>
                       {ready && !locked ? (
                         <details className="reference-artboard-copy">
@@ -1304,21 +1304,6 @@ export function ReferenceCampaignModal({
                 <a href="/settings/claude">Claude setup</a>
               </div>
             ) : null}
-            {data?.canAcceptDraft && data.error ? (
-              <details className="reference-save-note">
-                <summary>Notes from Claude</summary>
-                <p>{data.error}</p>
-                {held && data.clientClaudeJobId ? (
-                  <a
-                    href={stealClaudeUrl(data.clientClaudeJobId)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open in Claude
-                  </a>
-                ) : null}
-              </details>
-            ) : null}
             {error || statusError || (data?.error && !data.canAcceptDraft) ? (
               <div role="alert" className="reference-error">
                 <p>{error || statusError || data?.error}</p>
@@ -1424,47 +1409,6 @@ export function ReferenceCampaignModal({
               >
                 Use this draft
               </button>
-            ) : null}
-            {data?.editorialBrief ? (
-              <details className="reference-save-note">
-                <summary>Campaign brief</summary>
-                <dl>
-                  <dt>Audience</dt>
-                  <dd>
-                    {data.editorialBrief.audience ??
-                      'Audience selection pending'}
-                  </dd>
-                  <dt>Angle</dt>
-                  <dd>{data.editorialBrief.angle}</dd>
-                  <dt>Why now</dt>
-                  <dd>{data.editorialBrief.why_now}</dd>
-                  <dt>Featured product</dt>
-                  <dd>{data.editorialBrief.lead_product_title}</dd>
-                  <dt>Primary action</dt>
-                  <dd>
-                    <a
-                      href={data.editorialBrief.cta.url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {data.editorialBrief.cta.label}
-                    </a>
-                  </dd>
-                  {data.editorialBrief.offer_code ? (
-                    <>
-                      <dt>Offer code</dt>
-                      <dd>{data.editorialBrief.offer_code}</dd>
-                    </>
-                  ) : null}
-                </dl>
-                {data.editorialBrief.proof.length ? (
-                  <ul aria-label="Campaign proof">
-                    {data.editorialBrief.proof.map((item) => (
-                      <li key={item.id}>{item.text}</li>
-                    ))}
-                  </ul>
-                ) : null}
-              </details>
             ) : null}
             {data?.notes?.length ? (
               <ul
