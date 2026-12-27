@@ -141,12 +141,11 @@ describe('What GROS needs (ONB-203)', () => {
   it('leaves out of the owner’s list what nothing in GROS can change', () => {
     show({
       customers: { ready: false, source: null, reading: false },
-      angles: { available: false, approved: 0, waiting: 0 },
       products: { showable: 2, withPhoto: 2, stockKnown: 0, reading: false }
     })
     expect(card('Left for you')).toHaveTextContent('Nothing left for you')
     expect(within(card('Left for you')).queryByRole('link')).toBeNull()
     // Never hidden: each still shows as a stand-in in the full list.
-    expect(screen.getAllByText('Stand-in')).toHaveLength(3)
+    expect(screen.getAllByText('Stand-in')).toHaveLength(2)
   })
 })
