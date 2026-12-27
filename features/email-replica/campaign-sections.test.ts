@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
+import { withGrosFooter } from '@/features/client-design/brand-footer'
 import { campaignEditSchema, type CampaignEdits } from './campaign-contract'
 import { editedCampaign } from './campaign-content'
 import {
@@ -77,6 +78,7 @@ describe('reference email copy edits', () => {
     expect(updated.html).toMatch(
       /Offer[\s\S]*<tr data-gros-added-section[\s\S]*A note from a customer[\s\S]*Unsubscribe/
     )
+    const grosDesign = `<html><body><table><tr><td><table>${block('Hero')}${block('Offer')}</table></td></tr></table></body></html>`
     const labels = (html: string) =>
       campaignSectionLocations(html).map(({ label }) => label)
     // What follows the footer is not a place, and the address is the footer.
@@ -85,6 +87,9 @@ describe('reference email copy edits', () => {
         `<table>${block('Hero')}<tr><td>{{ organization.full_address }}</td></tr><tr><td>Last picture</td></tr></table>`
       )
     ).toEqual(['Hero Shop now'])
+    // GROS-FOOTER-001: with GROS's footer after it, the design still splits.
+    expect(labels(withGrosFooter(grosDesign))).toEqual(labels(grosDesign))
+    expect(labels(grosDesign)).toHaveLength(2)
     // A table with row groups offers its rows.
     const grouped = `<table><thead>${block('Top')}</thead><tbody>${block('Hero')}${block('Offer')}</tbody></table>`
     expect(labels(grouped)).toHaveLength(3)

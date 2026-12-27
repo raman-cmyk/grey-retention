@@ -152,20 +152,24 @@ function layoutBlocks(root: T.ParentNode): T.Element[] {
           'tagName' in child && !protectedCopy(child) && child.tagName !== 'br'
       )
     // Rows are the places in a table, also when it groups them.
-    const blocks = visible(parent).flatMap((node) =>
+    let blocks = visible(parent).flatMap((node) =>
       rowGroups.has(node.tagName) ? visible(node) : [node]
     )
+    const inRow = 'tagName' in parent && parent.tagName === 'tr'
+    // Up to the footer. GROS adds its own as the last block, so what is left
+    // may be one block that splits further inside.
+    const footer = inRow ? -1 : blocks.findIndex(holdsFooter)
+    if (footer > 0) blocks = blocks.slice(0, footer)
     if (!blocks.length) return []
     const only = blocks.length === 1 ? blocks[0]! : null
+    // One row above the footer is one section already.
+    if (footer > 0 && only?.tagName === 'tr') return [only]
     if (only && (only.tagName === 'html' || layoutTags.has(only.tagName))) {
       parent = only
       continue
     }
     // Side-by-side cells are one block: their row.
-    const found =
-      'tagName' in parent && parent.tagName === 'tr' ? [parent] : blocks
-    const footer = found.findIndex(holdsFooter)
-    return footer > 0 ? found.slice(0, footer) : found
+    return inRow ? [parent as T.Element] : blocks
   }
   return []
 }

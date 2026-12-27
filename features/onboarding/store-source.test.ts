@@ -673,6 +673,9 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       ['brand_tokens', 'eq', 'tenant_id', tenantId],
       // BDI-003: the owner's design preferences.
       ['brand_design_preferences', 'eq', 'tenant_id', tenantId],
+      // GROS-FOOTER-001: the chosen footer and its profile links.
+      ['brand_footers', 'eq', 'tenant_id', tenantId],
+      ['brand_design_socials', 'eq', 'tenant_id', tenantId],
       // IMG-CUT-002: the products' finished cut-outs.
       ['product_cutouts', 'eq', 'tenant_id', tenantId],
       ['product_cutouts', 'eq', 'state', 'done']

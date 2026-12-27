@@ -2,6 +2,7 @@ import { Gift, Palette, Quote } from 'lucide-react'
 import { ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { Progress, type ProgressStep } from '@/components/gros/progress'
+import type { FooterBrandView } from '@/features/brand-footer/data'
 import { KeepFresh } from '@/features/strategy/refresh'
 import type { SetupView } from './flow'
 import { maxBrandWords, maxWebsite, type SetupPlace } from './flow-model'
@@ -15,6 +16,7 @@ import { KeepLast, KeepShown } from './setup-keep'
 import {
   DiscountStep,
   FinishStep,
+  FooterStep,
   KlaviyoStep,
   RivalsStep
 } from './setup-steps'
@@ -25,7 +27,7 @@ import styles from './setup.module.css'
 
 /**
  * Onboarding (UI-ONBb) on the GROS focused shell: the lime panel shows the
- * five steps, each done or not by its own record (a done step before Now
+ * six steps, each done or not by its own record (a done step before Now
  * links back; a step ahead never does), the right side the step that is
  * open, with one title and one main button. Only the owner gets the
  * buttons; staff see where setup is.
@@ -33,12 +35,15 @@ import styles from './setup.module.css'
 export function SetupScreen({
   view,
   place,
-  rivals = null
+  rivals = null,
+  footer = null
 }: {
   view: SetupView
   place: SetupPlace
   /** The Rivals step's read, when it is open. */
   rivals?: SetupRivals | null
+  /** The Footer step's read, when it is open. */
+  footer?: FooterBrandView | null
 }) {
   const flow = view.flow
   if (!flow)
@@ -84,6 +89,8 @@ export function SetupScreen({
           <KlaviyoStep view={view} />
         ) : place === 'discount' ? (
           <DiscountStep view={view} />
+        ) : place === 'footer' ? (
+          <FooterStep view={view} footer={footer} />
         ) : place === 'rivals' ? (
           <RivalsStep view={view} rivals={rivals} />
         ) : (

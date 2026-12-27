@@ -1,3 +1,4 @@
+import { withoutFooter } from '@/features/brand-footer/render'
 import { assertUnchangedDraft } from '@/lib/providers/klaviyo/unchanged-draft'
 import { assertDraftAudience } from '@/lib/providers/klaviyo/draft-audience'
 import 'server-only'
@@ -138,7 +139,8 @@ export async function checkCampaignContent(
   const contentProblems = (
     email: Pick<typeof content, 'subject' | 'preview' | 'html'>
   ) => [
-    ...replicaLinkIssues(email.html, store, approvedHtml),
+    // GROS wrote the footer itself, with the owner's own links and logo.
+    ...replicaLinkIssues(withoutFooter(email.html), store, approvedHtml),
     ...copyFailures(email),
     ...hardProblems(email.html, {
       maxDiscountPercent: offers.maxDiscountPercent,
@@ -155,7 +157,9 @@ export async function checkCampaignContent(
   // must work; it may not add a new problem.
   const known = new Set(editing && ownerAccepted ? contentProblems(draft) : [])
   const problems = contentProblems(content).filter((p) => !known.has(p))
-  const addresses = verify ? emailAddresses(draft.html) : undefined
+  const addresses = verify
+    ? emailAddresses(withoutFooter(draft.html))
+    : undefined
   if (addresses === null)
     problems.push(
       'This email uses code that mail apps block. Open it in Claude to fix it.'
@@ -191,7 +195,10 @@ export async function checkCampaignContent(
     const path = storagePath(image)
     return !!path && brand.cutoutPaths.has(path)
   }
-  const images = [...imageSources(content.html), ...(addresses?.images ?? [])]
+  const images = [
+    ...imageSources(withoutFooter(content.html)),
+    ...(addresses?.images ?? [])
+  ]
   if (images.some((image) => !allowed(image)))
     problems.push(
       'A featured product or image is no longer available in your brand catalog.'
@@ -335,7 +342,11 @@ export async function checkCampaignLinks(
     ports: ['443'],
     allowHost: (h) => h.replace(/^www\./, '') === host
   })
-  const links = emailLinks(html).filter((url) => !socials.includes(url))
+  // The footer's profile links leave the store on purpose; GROS checked them
+  // when the owner saved them.
+  const links = emailLinks(withoutFooter(html)).filter(
+    (url) => !socials.includes(url)
+  )
   const checks = await Promise.all(
     links.map(async (url) => {
       const got = await fetcher.fetch(url, {

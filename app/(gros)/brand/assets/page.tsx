@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { klaviyoMode } from '@/features/connections/live-klaviyo'
 import { onboardingWorkspace } from '@/features/onboarding/data'
+import { BrandFooterCard } from '@/features/brand-footer/card'
+import { readFooterBrand } from '@/features/brand-footer/data'
 import { AssetsScreen } from '@/features/assets/screen'
 import {
   BrandSocialsCard,
@@ -27,12 +29,13 @@ export default async function BrandAssetsPage({
   ])
   const db = await createClient()
   const owner = workspace.context.tenantRole === 'owner'
-  const [facts, socials] = db
+  const [facts, socials, footer] = db
     ? await Promise.all([
         readDesignFacts(db, workspace.context.tenantId).catch(() => null),
-        readBrandSocials(db, workspace.context.tenantId).catch(() => null)
+        readBrandSocials(db, workspace.context.tenantId).catch(() => null),
+        readFooterBrand(db, workspace.context.tenantId).catch(() => null)
       ])
-    : [null, null]
+    : [null, null, null]
   return (
     <AssetsScreen
       designKit={
@@ -40,6 +43,7 @@ export default async function BrandAssetsPage({
           <>
             <DesignFactsCard facts={facts} owner={owner} />
             <BrandSocialsCard socials={socials} owner={owner} />
+            <BrandFooterCard view={footer} owner={owner} />
           </>
         )
       }

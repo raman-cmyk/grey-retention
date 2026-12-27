@@ -71,6 +71,7 @@ function database(answers: Record<string, Answer>) {
 }
 
 const ready = {
+  brand_footers: { data: { style: 'logo' }, error: null },
   brand_profiles: {
     data: {
       brand_name: 'Cedar Lane',
@@ -131,9 +132,10 @@ describe('setupReadModel (UI-ONBa)', () => {
       true,
       true,
       true,
+      true,
       false
     ])
-    expect(view.flow!.current).toBe(4)
+    expect(view.flow!.current).toBe(5)
     // The workspace has its onboarding row.
     expect(view.flow!.tracked).toBe(true)
     expect(view.brand).toEqual({
@@ -238,6 +240,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       'brand_profiles',
       'onboarding_steps',
       'competitor_subscriptions',
+      'brand_footers',
       'workspace_connections'
     ]) {
       const { db } = database({
@@ -357,7 +360,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       const flow = (await setupReadModel(context)).flow!
       expect(flow.steps[1]!.waiting).toBe(waits)
       // Klaviyo and Discount are done here: while Brand waits, Rivals is Now.
-      expect(flow.current).toBe(waits ? 4 : 1)
+      expect(flow.current).toBe(waits ? 5 : 1)
     }
   })
 
@@ -453,7 +456,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       'not_started'
     ])
     expect(v.flow!.steps[1]).toMatchObject({ done: false, waiting: true })
-    expect(v.flow!.current).toBe(4)
+    expect(v.flow!.current).toBe(5)
     // A's logo is not B's; the owner's kit is shown as it is.
     expect(v.found).toMatchObject({ logo: null, ...kit })
     for (const kind of [

@@ -125,9 +125,8 @@ export type DesignIssue = {
 }
 
 const allowedByCheck: Record<string, string> = {
-  markup:
-    'Email-safe tables, text, links, inline CSS and the documented footer tags.',
-  links: 'A tracked HTTPS store URL or a documented footer tag.',
+  markup: 'Email-safe tables, text, links and inline CSS.',
+  links: 'A tracked HTTPS store URL.',
   prices: 'The linked catalog product’s current or compare-at price.',
   products:
     'A clean synced photo, verified cutout, or generated image linked to the product’s synced source.',
@@ -136,8 +135,7 @@ const allowedByCheck: Record<string, string> = {
   visual:
     'The full mobile reference and render, with the visual differences resolved.',
   mobile: 'A readable 375 px layout with every section visible.',
-  footer:
-    'The required organization, address, unsubscribe, preferences and web-view tags.',
+  footer: 'The footer GROS adds. Leave your own footer out of the HTML.',
   copy: 'Copy that passes review_copy and matches the marked HTML.'
 }
 

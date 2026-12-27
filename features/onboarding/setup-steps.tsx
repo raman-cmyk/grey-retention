@@ -1,3 +1,5 @@
+import type { FooterBrandView } from '@/features/brand-footer/data'
+import { FooterPicker } from '@/features/brand-footer/picker'
 import { CalendarDays, Check, Gift } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
@@ -305,6 +307,30 @@ export function RivalsStep({
           />
         )}
       </ActionAnswers>
+    </>
+  )
+}
+
+export function FooterStep({
+  view,
+  footer
+}: {
+  view: SetupView
+  footer: FooterBrandView | null
+}) {
+  return (
+    <>
+      <Title text="Your email footer" />
+      <p className={styles.intro}>Every email ends with the one you choose.</p>
+      {footer ? (
+        <FooterPicker view={footer} owner={view.owner} from="setup" />
+      ) : (
+        <p className="type-body text-[var(--stone)]">
+          Your footers could not be read just now. Open this page again in a
+          minute.
+        </p>
+      )}
+      {view.owner ? null : <OwnerOnly />}
     </>
   )
 }
