@@ -23,6 +23,10 @@ import {
   metaSettings,
   type MetaSettings
 } from '@/features/meta-ads/settings-state'
+import {
+  shopifySettings,
+  type ShopifySettings
+} from '@/features/shopify/connection'
 import { listChangeHistory, mergeChanges, type Change } from './change-history'
 
 type Db = SupabaseClient<Database>
@@ -59,6 +63,7 @@ export type SettingsReadModel = {
   mcp?: McpConnectionStatus | null
   /** META-ADS-001: the brand's Meta ad account connection. */
   meta?: MetaSettings | null
+  shopify?: ShopifySettings | null
   /**
    * Active members, invites not yet expired (null for staff, who do not see
    * invites, or when they could not be read), and whether this person may
@@ -166,15 +171,19 @@ export async function settingsReadModel(
       unstable_rethrow(error)
       return null
     })
-  const [offers, goal, klaviyo, team, account, mcp, meta] = await Promise.all([
-    settle(offersPage(context)),
-    settle(goalSettings(db, context)),
-    settle(klaviyoState(db, context.tenantId)),
-    settle(teamPage(context)),
-    settle(profilePageData()),
-    settle(klaviyoMcpState(db, context.tenantId)),
-    settle(metaSettings(db, context.tenantId, context.tenantRole === 'owner'))
-  ])
+  const [offers, goal, klaviyo, team, account, mcp, meta, shopify] =
+    await Promise.all([
+      settle(offersPage(context)),
+      settle(goalSettings(db, context)),
+      settle(klaviyoState(db, context.tenantId)),
+      settle(teamPage(context)),
+      settle(profilePageData()),
+      settle(klaviyoMcpState(db, context.tenantId)),
+      settle(
+        metaSettings(db, context.tenantId, context.tenantRole === 'owner')
+      ),
+      settle(shopifySettings(db, context.tenantId))
+    ])
   const teamReady = team && team.state === 'ready' ? team : null
   // Who changed what is for the owner and managers only: staff read none.
   // Without the team, the changes still show (names then read "someone").
@@ -194,6 +203,7 @@ export async function settingsReadModel(
     klaviyo,
     mcp,
     meta,
+    shopify,
     team: teamReady
       ? {
           members: teamReady.members.filter((m) => m.status === 'active')

@@ -808,7 +808,7 @@ function ProductTable({
 function Products({ known, timezone }: { known: Known; timezone: string }) {
   const { winners, quiet } = splitProducts(known.products)
   const synced = known.catalog
-    ? `${known.catalog.live ? 'Synced from Klaviyo' : 'Sample catalog'} · ${formatBrandDateTime(known.catalog.syncedAt, timezone) ?? 'time unknown'}`
+    ? `${!known.catalog.live ? 'Sample catalog' : known.catalog.store ? 'Synced from Shopify' : 'Synced from Klaviyo'} · ${formatBrandDateTime(known.catalog.syncedAt, timezone) ?? 'time unknown'}`
     : 'Not synced yet'
   return (
     <>
@@ -890,7 +890,7 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
       ))}
       <Cutouts known={known} assistant={assistant} count={count} />
       <p className="type-body px-[var(--space-2)] text-[var(--stone)]">
-        {assistant} finds these on your website, in your Klaviyo catalog and in
+        {assistant} finds these on your website, in your product catalog and in
         reviews.{' '}
         <NavigationLink href={brandAssetsHref} className={linkClass}>
           Your own uploads

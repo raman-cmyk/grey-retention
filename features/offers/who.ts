@@ -13,11 +13,13 @@ export type WhoGets = {
   state: 'own' | 'same' | 'gone'
 }
 
-/** May this card be given now, within both limits? */
+/** May this card be given now, within both limits, and does it work? */
 export const cardFits = (card: OfferCard, view: OffersView) =>
-  card.percent !== null
-    ? card.percent <= (view.capPercent ?? 0)
-    : offerWithinLimit({ cost: card.cost! }, view.plan?.maxCost ?? null)
+  card.problem
+    ? false
+    : card.percent !== null
+      ? card.percent <= (view.capPercent ?? 0)
+      : offerWithinLimit({ cost: card.cost! }, view.plan?.maxCost ?? null)
 
 /** Who gets which offer; empty until the owner confirmed his offers. */
 export function whoGetsWhat(

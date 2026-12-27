@@ -415,6 +415,18 @@ describe('BrandScreen', () => {
     expect(card('Changes')).toHaveTextContent('Version 6Approved by the owner')
   })
 
+  it('says when the products came from the connected Shopify store', () => {
+    const synced = (live: boolean) =>
+      view({
+        known: { ...known, catalog: { ...known.catalog!, live, store: true } }
+      })
+    render(<BrandScreen view={synced(true)} tab="products" />)
+    expect(card('Winning products')).toHaveTextContent('Synced from Shopify')
+    cleanup()
+    render(<BrandScreen view={synced(false)} tab="products" />)
+    expect(card('Winning products')).toHaveTextContent('Sample catalog')
+  })
+
   it('shows the Klaviyo catalog with units sold, winners first, and no form', () => {
     render(<BrandScreen view={view()} tab="products" />)
     const winners = card('Winning products')

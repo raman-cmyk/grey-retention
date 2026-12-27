@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   popup: vi.fn(),
   brand: vi.fn(),
   codes: vi.fn(),
+  approved: vi.fn(),
+  published: vi.fn(),
   push: vi.fn(),
   record: vi.fn(),
   offline: vi.fn(),
@@ -29,6 +31,10 @@ vi.mock('@/lib/supabase/server', () => ({
       chain[m] = () => chain
     chain.then = (resolve: (v: unknown) => unknown) =>
       resolve({ data: mocks.others(), error: null })
+    chain.maybeSingle = async () => ({
+      data: { published_payload: mocks.published() ?? null },
+      error: null
+    })
     return { rpc: mocks.rpc, from: () => chain }
   }
 }))
@@ -41,7 +47,8 @@ vi.mock('./data', async (original) => ({
   ...(await original<typeof import('./data')>()),
   readBrandPopup: mocks.popup,
   readBrandInputs: mocks.brand,
-  approvedCodes: mocks.codes
+  approvedCodes: mocks.codes,
+  approvedCodesOrNull: mocks.approved
 }))
 vi.mock('./klaviyo-forms', () => ({
   klaviyoFormsOn: () => process.env.POPUP_KLAVIYO_FORMS === 'on',
@@ -553,6 +560,42 @@ describe('the automatic checks, the store line and the welcome email (POP-AUTO-1
     })
     expect((await turnOnWelcomeEmail(popupId)).message).toMatch(/Go live again/)
     expect(goLiveCall()).toBeUndefined()
+  })
+})
+
+describe('turning a paused popup on again', () => {
+  const resume = () => setBrandPopupStatus(popupId, 'resume')
+  const reward = { codeId: codes[0]!.id, code: codes[0]!.code }
+  const status = () =>
+    mocks.rpc.mock.calls.filter((c) => c[0] === 'set_brand_popup_status')
+  beforeEach(() => mocks.rpc.mockResolvedValue({ data: null, error: null }))
+
+  it('is refused when what it gives can no longer be used', async () => {
+    // Ended, above the limit, or not working in the store (SHOPIFY-ACCESS).
+    mocks.approved.mockResolvedValue({ codes: [], maxDiscountPercent: 20 })
+    for (const payload of [
+      { claimsDiscount: true, reward },
+      { claimsDiscount: false, groups: { leaving: { reward } } }
+    ]) {
+      mocks.published.mockReturnValue(payload)
+      expect((await resume()).error).toMatch(/does not work in your store/)
+    }
+    mocks.approved.mockResolvedValue(null)
+    expect((await resume()).error).toMatch(/could not be read/)
+    expect(status()).toHaveLength(0)
+  })
+
+  it('goes on when it still works, or gives nothing', async () => {
+    mocks.approved.mockResolvedValue({ codes, maxDiscountPercent: 20 })
+    for (const payload of [
+      { claimsDiscount: true, reward },
+      { claimsDiscount: false, reward: null },
+      null
+    ]) {
+      mocks.published.mockReturnValue(payload)
+      expect((await resume()).error).toBeUndefined()
+    }
+    expect(status()).toHaveLength(3)
   })
 })
 

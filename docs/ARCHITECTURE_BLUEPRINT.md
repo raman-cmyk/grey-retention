@@ -532,6 +532,11 @@ EMAIL_PROVIDER_API_KEY     optional
 EMAIL_FROM                 optional
 INBOUND_EMAIL_SECRET       optional
 SHOPIFY_WEBHOOK_SECRET     optional
+SHOPIFY_MODE               live = read connected Shopify stores (owner's switch); sample = local only; else off
+SHOPIFY_SIGN_IN            on = sign in with Shopify (MCP), after Shopify gives early access
+SHOPIFY_MCP_URL            optional; only an address on mcp.shopify.com is used
+SHOPIFY_MCP_CLIENT_ID      optional, when Shopify issues one
+SHOPIFY_MCP_CLIENT_SECRET  optional, when Shopify issues one
 ```
 
 Only `NEXT_PUBLIC_*` variables may enter browser bundles. Optional provider keys are required only when the corresponding real adapter is enabled.

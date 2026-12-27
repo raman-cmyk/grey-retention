@@ -11,7 +11,7 @@ import { brandFonts } from '@/features/onboarding/brand-fonts'
 import { readPhotoLibrary } from '@/features/onboarding/photo-library'
 import { hostOf } from '@/features/onboarding/suggested-competitors'
 import { discountCap } from '@/features/offers/cap'
-import { SupabaseOfferSource } from '@/features/offers/source'
+import { SupabaseOfferSource, usableNow } from '@/features/offers/source'
 import {
   offerWithinLimit,
   readShopperOffers,
@@ -429,7 +429,7 @@ export async function approvedCodesOrNull(
     maxDiscountPercent == null
       ? []
       : managed.codes
-          .filter((c) => !c.ended && c.percent <= maxDiscountPercent)
+          .filter((c) => usableNow(c) && c.percent <= maxDiscountPercent)
           .map((c) => ({
             id: c.id,
             code: c.code,

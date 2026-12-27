@@ -121,11 +121,11 @@ export function monitorPlan(
       needs: 'pause',
       done: {
         action: 'paused',
-        message: `GROS paused ${name}: its offer${code} has ended or is above your limit. Choose another, then go live again.`
+        message: `GROS paused ${name}: its offer${code} has ended, is above your limit, or does not work in your store. Choose another, then go live again.`
       },
       notDone: {
         action: 'none',
-        message: `The offer${code} in ${name} has ended or is above your limit, and GROS could not pause the popup. Pause it, or choose another offer and go live again.`
+        message: `The offer${code} in ${name} has ended, is above your limit, or does not work in your store, and GROS could not pause the popup. Pause it, or choose another offer and go live again.`
       }
     })
     return plan
@@ -239,6 +239,18 @@ type Payload = {
   success?: { showCode?: boolean }
   /** What other groups of shoppers get (POP-OFFER-202). */
   groups?: Record<string, { reward?: Payload['reward'] }>
+}
+
+/** The offers a live popup gives: a new visitor's, and the other groups'. */
+export function givenOffers(published: Record<string, unknown> | null) {
+  const live = (published ?? {}) as Payload
+  return [
+    ...(live.claimsDiscount === true ? [live.reward ?? null] : []),
+    ...Object.values(live.groups ?? {}).map((g) => g.reward ?? null)
+  ].flatMap((w) => {
+    const id = w?.offerId ?? w?.codeId
+    return id ? [{ id, code: w?.code ?? null }] : []
+  })
 }
 
 async function brandName(db: Db, tenantId: string) {
@@ -420,14 +432,7 @@ async function checkOne(
   const live = (popup.published_payload ?? {}) as Payload
   const reward = live.reward ?? null
   let offer: MonitorInput['offer'] = 'none'
-  // The new visitor's offer, and what other shoppers get instead.
-  const rewards = [
-    ...(live.claimsDiscount === true ? [reward] : []),
-    ...Object.values(live.groups ?? {}).map((g) => g.reward ?? null)
-  ].flatMap((w) => {
-    const id = w?.offerId ?? w?.codeId
-    return id ? [{ id, code: w?.code ?? null }] : []
-  })
+  const rewards = givenOffers(popup.published_payload)
   let ended: (typeof rewards)[number] | undefined
   if (rewards.length) {
     const approved = await approvedCodesOrNull(db, popup.tenant_id).catch(

@@ -73,7 +73,8 @@ const real: Tables = {
   discount_codes: [
     { expires_at: null },
     { expires_at: '2026-12-31T00:00:00Z' },
-    { expires_at: '2026-11-01T00:00:00Z' }
+    { expires_at: '2026-11-01T00:00:00Z' },
+    { expires_at: null, store_state: 'missing' }
   ],
   brand_findings: [
     { source: 'site', topic: 'free_shipping', pass: 'model', confidence: 0.9 },
@@ -117,7 +118,8 @@ describe('readCoverageInput', () => {
       photos: { site: { product: 9, lifestyle: 4 }, catalog: 30 },
       products: { count: 35, bestsellers: 7, live: true },
       maxDiscount: 30,
-      // The code that expired in November does not count.
+      // The code that expired in November does not count, nor the one
+      // Shopify does not know.
       codes: 2,
       owner: { positioning: 'approved', voice: 'approved' },
       sources: ['ads', 'site']

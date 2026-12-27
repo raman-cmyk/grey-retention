@@ -729,7 +729,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'Question and conversation history',
       'A fresh workspace snapshot: brand profile, approved offers and discount limit, recent GROS campaigns and the Klaviyo connection',
-      'Authorized tool observations',
+      'Authorized tool observations, including live stock and discount codes from the brand’s Shopify store when it is connected',
       'Available attachments, active campaign choices and local time'
     ],
     'A reply, structured proposal or authorized tool requests.',

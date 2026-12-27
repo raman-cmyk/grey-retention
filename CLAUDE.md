@@ -6,7 +6,7 @@ The rules above are shared with every coding agent working in this repository (C
 
 ## What this product is
 
-Grey Retention (the AI team inside it is called GROS) lets a small Klaviyo store owner set a max discount and real discount codes, then click "Plan next 15 days" or "Create email" whenever he wants; a team of AI agents understands the brand, plans, writes, designs, checks its own work and learns do's and don'ts from results and competitors' emails. No human loop and no weekly approval (decisions D16–D24). Read `docs/AGENT_MAP.md` after the build brief. Klaviyo only (no Shopify), no designer. **Start with `docs/BUILD_BRIEF.md`**, then `docs/VISION.md` (source of truth). Build state lives in `docs/BUILD_LEDGER.md`; old plans are in `docs/archive/`.
+Grey Retention (the AI team inside it is called GROS) lets a small Klaviyo store owner set a max discount and real discount codes, then click "Plan next 15 days" or "Create email" whenever he wants; a team of AI agents understands the brand, plans, writes, designs, checks its own work and learns do's and don'ts from results and competitors' emails. No human loop and no weekly approval (decisions D16–D24). Read `docs/AGENT_MAP.md` after the build brief. Klaviyo is the only sender; Shopify is optional and read only (D2); no designer. **Start with `docs/BUILD_BRIEF.md`**, then `docs/VISION.md` (source of truth). Build state lives in `docs/BUILD_LEDGER.md`; old plans are in `docs/archive/`.
 
 ## Current owner corrections
 
@@ -88,7 +88,7 @@ Use `/new-migration <domain> <short_name>` to get the next number. **D24:** choo
 - **Slash commands** (`.claude/commands/`): `/start-task <ID>` picks up a ledger task and plans it · `/verify [quick|full]` runs the right gates · `/new-migration <domain> <name>` creates a correctly numbered migration · `/handoff <ID>` updates the ledger · `/explain-for-owner <thing>` writes a plain-English summary for Raman.
 - **Subagents** (`.claude/agents/`): `code-reviewer` (run before every PR), `rls-migration-reviewer` (any change under `supabase/`), `klaviyo-integration` (provider adapters, sync jobs, webhooks).
 - **Hooks**: edited files are auto-formatted with Prettier; edits to committed migrations, generated types, `.env*` and `.audit/` are blocked.
-- **Session env** forces `ADAPTER_MODE=fake`, `AI_DEFAULT_PROVIDER=fake`, `KLAVIYO_MODE=fake`, `KLAVIYO_DRAFT_PUSH=off` and `EMAIL_BUILD_AGENTS=off`, so anything Claude starts stays on fake providers, never reads or writes a real Klaviyo account and never runs the email agents on paid AI, even if `.env.local` says otherwise.
+- **Session env** forces `ADAPTER_MODE=fake`, `AI_DEFAULT_PROVIDER=fake`, `KLAVIYO_MODE=fake`, `KLAVIYO_DRAFT_PUSH=off`, `SHOPIFY_MODE=off` and `EMAIL_BUILD_AGENTS=off`, so anything Claude starts stays on fake providers, never reads or writes a real Klaviyo account or Shopify store and never runs the email agents on paid AI, even if `.env.local` says otherwise.
 - **Permissions**: no approval prompts. Checks, local Supabase commands (including `supabase:reset`), `git push`, PR create/merge and dependency changes are allowed; force-push, `supabase db push`/`link` and Vercel commands stay denied.
 - Personal overrides go in `.claude/settings.local.json` or `CLAUDE.local.md` (both git-ignored).
 

@@ -4,15 +4,16 @@ Background work — sample copy drafts, design renders, sample scheduling and ca
 
 ## How it works
 
-| Piece                                  | What it does                                                                                                                                                 |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/internal/jobs`               | The worker. Needs `Authorization: Bearer <CRON_SECRET>`; anything else gets `401` and runs nothing.                                                          |
-| `.github/workflows/scheduled-jobs.yml` | Calls the worker every 30 minutes (minute 3 and 33) once switched on. This is the frequent trigger.                                                          |
-| `vercel.json` cron                     | Calls the worker once a day, some time between 01:00 and 02:00 UTC (Hobby crons are not minute-exact). A backstop.                                           |
-| `features/cron/scheduler.ts`           | Visits workspaces in bounded batches: waiting work first, then daily housekeeping for the rest.                                                              |
-| `POST /api/internal/jobs` (unchanged)  | Loopback-only test dispatch for one workspace; refused anywhere but a local fake stack.                                                                      |
-| `GET /api/internal/photo-checks`       | POP-FIX-105: one-time brand photo checks, up to 100 s; the workflow calls it right after the worker. Same secret.                                            |
-| `GET /api/internal/popup-optimizer`    | POP-AUTO-103: self-optimizing popups, up to 40 s: decides running tests and starts the next ones; the workflow calls it after the photo checks. Same secret. |
+| Piece                                  | What it does                                                                                                                                                                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/internal/jobs`               | The worker. Needs `Authorization: Bearer <CRON_SECRET>`; anything else gets `401` and runs nothing.                                                                                                                            |
+| `.github/workflows/scheduled-jobs.yml` | Calls the worker every 30 minutes (minute 3 and 33) once switched on. This is the frequent trigger.                                                                                                                            |
+| `vercel.json` cron                     | Calls the worker once a day, some time between 01:00 and 02:00 UTC (Hobby crons are not minute-exact). A backstop.                                                                                                             |
+| `features/cron/scheduler.ts`           | Visits workspaces in bounded batches: waiting work first, then daily housekeeping for the rest.                                                                                                                                |
+| `POST /api/internal/jobs` (unchanged)  | Loopback-only test dispatch for one workspace; refused anywhere but a local fake stack.                                                                                                                                        |
+| `GET /api/internal/photo-checks`       | POP-FIX-105: one-time brand photo checks, up to 100 s; the workflow calls it right after the worker. Same secret.                                                                                                              |
+| `GET /api/internal/popup-optimizer`    | POP-AUTO-103: self-optimizing popups, up to 40 s: decides running tests and starts the next ones; the workflow calls it after the photo checks. Same secret.                                                                   |
+| `GET /api/internal/shopify/check`      | SHOPIFY-ACCESS: stock, prices and discount codes of connected Shopify stores, read only, up to 60 s. Called hourly (minute 47) by `.github/workflows/shopify-check.yml`. Does nothing unless `SHOPIFY_MODE=live`. Same secret. |
 
 One request visits at most 100 workspaces, claims at most 4 jobs per workspace per visit (up to 3 visits when a workspace still has more), and starts no new visit after 40 seconds (the route may run for 60). Workspaces it did not reach are reported as `deferred` and picked up by the next run.
 
@@ -40,7 +41,7 @@ You need one random secret and you put the **same value** in two places. Do not 
 ### Check it works
 
 - GitHub → Actions → **Scheduled jobs** → "Run workflow". The run log ends with a line like `{"live":false,"tenants":…}`. A red run shows the reason in the app's own words: the secret is missing, `401 (Unauthorized)` (the two secrets differ) or `503` (server setup).
-- **Retries (CI-005):** each of the six scheduled workflows (Scheduled jobs, Onboarding readers, Inbox tagging, Inbox screenshots, Klaviyo results, Studio renders) tries its first call (Inbox screenshots and Studio renders: the check for waiting work) once more after 2 minutes when it gets no answer or an error. A yellow "Trying again in 2 minutes" line is not a failure; the run is red only when both tries fail. Spaces and line breaks at either end of `CRON_SECRET` (an easy slip when pasting) are ignored in GitHub and in the app.
+- **Retries (CI-005):** each of the seven scheduled workflows (Scheduled jobs, Onboarding readers, Inbox tagging, Inbox screenshots, Klaviyo results, Shopify check, Studio renders) tries its first call (Inbox screenshots and Studio renders: the check for waiting work) once more after 2 minutes when it gets no answer or an error. A yellow "Trying again in 2 minutes" line is not a failure; the run is red only when both tries fail. Spaces and line breaks at either end of `CRON_SECRET` (an easy slip when pasting) are ignored in GitHub and in the app.
 - **Failure emails are off** (owner, 15 Nov): check the Actions tab after a batch of merges. A yellow warning means some workspace visits stopped on an error; their jobs wait for the next run and the Vercel function logs show the error code.
 - Or queue some sample work (for example "Generate copy" on a campaign) and wait up to 30 minutes: the campaign moves on without pressing "Run fixture jobs".
 
