@@ -330,6 +330,40 @@ describe('the monitor run', () => {
     )
   })
 
+  it('pauses it also when only another group’s offer ended (POP-OFFER-202)', async () => {
+    const popup = livePopup()
+    const run = async (codeId: string) => {
+      const { db, rpc } = fakeDb(
+        {
+          brand_popups: [
+            livePopup({
+              published_payload: {
+                ...popup.published_payload,
+                groups: { leaving: { reward: { codeId, code: 'STAY10' } } }
+              }
+            })
+          ]
+        },
+        signalsOf()
+      )
+      await runPopupMonitor(db, { deadline: Date.now() + 10_000, now })
+      return rpc
+    }
+    expect(
+      await run('00000000-0000-4000-8000-00000000dead')
+    ).toHaveBeenCalledWith(
+      'raise_popup_alert',
+      expect.objectContaining({
+        alert_kind: 'offer_ended',
+        words: expect.stringContaining('STAY10')
+      })
+    )
+    expect(await run(code.id)).not.toHaveBeenCalledWith(
+      'pause_popup_for_safety',
+      expect.anything()
+    )
+  })
+
   it('says only what was done: a pause the database refused is not reported as done', async () => {
     mocks.codes.mockResolvedValue({ codes: [], maxDiscountPercent: 20 })
     const { db, rpc } = fakeDb(

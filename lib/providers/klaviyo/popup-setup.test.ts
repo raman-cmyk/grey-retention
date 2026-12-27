@@ -134,7 +134,8 @@ describe('GROS popup welcome flow (POP-AUTO-102)', () => {
         status: 'draft',
         message: {
           template_id: 'Tpl1',
-          subject_line: 'Your 20% off code is here',
+          subject_line:
+            'Your {{ person|lookup:\'GROS offer\'|default:"20% off" }} is here',
           smart_sending_enabled: false
         }
       }

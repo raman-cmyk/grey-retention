@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   maxOfferLabel,
   shopperOfferKinds,
+  type ShopperGroup,
   type ShopperOfferKind
 } from '@/features/offers/plan'
 import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
@@ -127,7 +128,20 @@ export const questionLimits = {
   option: 40
 } as const
 
+/** What one group of shoppers gets instead (POP-OFFER-202). */
+export type PopupGroup = {
+  group: ShopperGroup
+  offer: Exclude<PopupOffer, { mode: 'none' }>
+  /** Big cart: from this amount, in the store's own currency. */
+  over: number | null
+}
+
 export type PopupContent = {
+  /**
+   * Shoppers who get another offer than `offer`; from the owner's plan,
+   * never typed. Absent: everyone gets the same.
+   */
+  groups?: PopupGroup[]
   values: SlotValues
   sources: Partial<Record<SlotKey, ValueSource>>
   offer: PopupOffer
@@ -267,6 +281,16 @@ const offerSchema = z.discriminatedUnion('mode', [
   })
 ])
 
+const groupsSchema = z
+  .array(
+    z.object({
+      group: z.enum(['bought', 'big_cart', 'leaving']),
+      offer: offerSchema.refine((o) => o.mode !== 'none'),
+      over: z.number().positive().max(100_000).nullable()
+    })
+  )
+  .max(3)
+
 const listSchema = z.object({
   id: z
     .string()
@@ -311,6 +335,9 @@ export function parseContent(input: unknown): {
         sources[k as SlotKey] = s as ValueSource
   const offer = offerSchema.safeParse(o.offer)
   if (o.offer !== undefined && !offer.success)
+    problems.push({ field: 'offer', message: 'Choose an offer again' })
+  const groups = groupsSchema.safeParse(o.groups ?? [])
+  if (!groups.success)
     problems.push({ field: 'offer', message: 'Choose an offer again' })
   let list: PopupList | null = null
   if (o.list != null) {
@@ -378,6 +405,9 @@ export function parseContent(input: unknown): {
       values,
       sources,
       offer: offer.success ? offer.data : { mode: 'none' },
+      ...(groups.success && groups.data.length
+        ? { groups: groups.data as PopupGroup[] }
+        : {}),
       list,
       sms: { enabled: sms.enabled === true },
       display: display.success ? display.data : defaultDisplay,
@@ -520,4 +550,15 @@ export function offerSlotValues(offer: PopupOffer): {
     return { offerValue: first, offerSuffix: rest.join(' ') }
   }
   return { offerValue: 'Offer', offerSuffix: 'to set' }
+}
+
+/** The same popup with this offer, and these for other shoppers (or none). */
+export function giving(
+  content: PopupContent,
+  offer: PopupOffer,
+  groups: PopupGroup[] = []
+): PopupContent {
+  const next = { ...content, offer }
+  delete next.groups
+  return groups.length ? { ...next, groups } : next
 }

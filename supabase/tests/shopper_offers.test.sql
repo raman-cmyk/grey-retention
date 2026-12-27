@@ -30,14 +30,27 @@ select is(public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,8,'
 select is(public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,null,'{}','offer',current_setting('test.early')::uuid,2),3,'an offer that costs nothing needs no cost limit');
 select is(public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,8,'{gift_cards,sale_items}','offer',current_setting('test.gift')::uuid,3),4,'and back to the gift');
 
+-- Offers for other shoppers.
+select throws_ok(format($$select public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,8,'{gift_cards}','offer',%L,4,jsonb_build_array(jsonb_build_object('group','leaving','kind','offer','id',%L)))$$,current_setting('test.gift'),current_setting('test.dear')),'23514',null,'a group offer above the cost limit');
+select throws_ok(format($$select public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,8,'{gift_cards}','offer',%L,4,jsonb_build_array(jsonb_build_object('group','big_cart','kind','offer','id',%L)))$$,current_setting('test.gift'),current_setting('test.early')),'23514',null,'a big cart needs an amount');
+select throws_ok(format($$select public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,8,'{gift_cards}','offer',%L,4,jsonb_build_array(jsonb_build_object('group','vip','kind','offer','id',%L)))$$,current_setting('test.gift'),current_setting('test.early')),'23514',null,'an unknown group');
+select throws_ok(format($$select public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,8,'{gift_cards}','offer',%L,4,jsonb_build_array(jsonb_build_object('group','bought','id',%L)))$$,current_setting('test.gift'),current_setting('test.early')),'23514',null,'a group offer without its kind');
+select is(public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,8,'{gift_cards}','offer',current_setting('test.gift')::uuid,4,
+  jsonb_build_array(jsonb_build_object('group','leaving','kind','code','id',current_setting('test.code')),
+    jsonb_build_object('group','big_cart','kind','offer','id',current_setting('test.early'),'over',80))),5,'two groups get something else');
+select is((select string_agg(shopper_group,',' order by shopper_group) from public.offer_groups),'big_cart,leaving','both are kept');
+select is(public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,8,'{gift_cards}','offer',current_setting('test.gift')::uuid,5),6,'and taken off again');
+select is((select count(*) from public.offer_groups),0::bigint,'none is left');
+
 -- No direct writes.
+select throws_ok($$delete from public.offer_groups$$,'42501',null,'no direct change of the groups');
 select throws_ok($$update public.offer_plans set max_cost=999$$,'42501',null,'no direct update of the plan');
 select throws_ok($$insert into public.shopper_offers(tenant_id,kind,label,cost) values('00000000-0000-4000-8000-000000000101','gift','Direct',0)$$,'42501',null,'no direct insert');
 
 -- Staff read, never change. Another workspace sees and changes nothing.
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000005","role":"authenticated"}',true);
 select is((select new_visitor from public.offer_plans),'offer','staff read the plan');
-select throws_ok($$select public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,8,'{}','none',null,4)$$,'42501',null,'staff cannot change it');
+select throws_ok($$select public.save_offer_plan('00000000-0000-4000-8000-000000000101',15,1,8,'{}','none',null,6)$$,'42501',null,'staff cannot change it');
 select throws_ok($$select public.add_shopper_offer('00000000-0000-4000-8000-000000000101','gift','Staff gift',null,1)$$,'42501',null,'staff cannot add an offer');
 select throws_ok(format($$select public.retire_shopper_offer(%L)$$,current_setting('test.gift')),'42501',null,'staff cannot remove one');
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000004","role":"authenticated"}',true);
@@ -58,6 +71,23 @@ select ok(not pg_temp.claims(jsonb_build_object('offerId',current_setting('test.
 select ok(not pg_temp.claims(jsonb_build_object('offerId',current_setting('test.gift'),'label','Free sample','code','SAMPLE1','percent',90)),'a percent slipped in');
 select ok(not pg_temp.claims(jsonb_build_object('offerId',current_setting('test.dear'),'label','$20 off','code','TWENTY')),'above the cost limit');
 select ok(pg_temp.claims(jsonb_build_object('codeId',current_setting('test.code'),'label','10% off','code','WELCOME10','percent',10)),'a percent code, as before');
+
+create function pg_temp.with_groups(groups jsonb) returns boolean language sql as $$
+  select private.popup_payload_ok('00000000-0000-4000-8000-000000000101', jsonb_build_object('markup','<p>x</p>','styles','p{}',
+    'display','{}'::jsonb,'origins',jsonb_build_array('https://example.com'),'claimsDiscount',false,'groups',groups));
+$$;
+create function pg_temp.variant(label text) returns jsonb language sql as $$
+  select jsonb_build_object('markup','<p>y</p>','styles','p{}','reward',jsonb_build_object('offerId',current_setting('test.gift'),'label',label,'code','SAMPLE1'));
+$$;
+select ok(pg_temp.with_groups('{}'),'no groups');
+select ok(pg_temp.with_groups(jsonb_build_object('leaving',pg_temp.variant('Free sample'))),'a group with a real offer');
+select ok(not pg_temp.with_groups(jsonb_build_object('leaving',pg_temp.variant('Free car'))),'a group with other words');
+select ok(not pg_temp.with_groups(jsonb_build_object('vip',pg_temp.variant('Free sample'))),'an unknown group in a popup');
+select ok(not pg_temp.with_groups(jsonb_build_object('big_cart',pg_temp.variant('Free sample'))),'a big cart without its amount');
+select ok(pg_temp.with_groups(jsonb_build_object('big_cart',pg_temp.variant('Free sample')||'{"over":80}')),'a big cart with it');
+select ok(not pg_temp.with_groups(jsonb_build_object('leaving',pg_temp.variant('Free sample')||'{"markup":"<script>x"}')),'a script in a group');
+select ok(private.popup_same_terms('{}',jsonb_build_object('groups','{}'::jsonb)),'no groups are the same terms');
+select ok(not private.popup_same_terms('{}',jsonb_build_object('groups',jsonb_build_object('leaving',pg_temp.variant('Free sample')))),'a test never adds a group offer');
 
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000006","role":"authenticated"}',true);
 set local role authenticated;

@@ -24,7 +24,11 @@ const claimed = z.array(
     listId: z.string(),
     answers: z
       .array(z.object({ question: z.string(), answer: z.string() }))
-      .catch([])
+      .catch([]),
+    offer: z
+      .object({ label: z.string().nullable(), code: z.string().nullable() })
+      .nullish()
+      .catch(null)
   })
 )
 const waitingRows = z.array(

@@ -495,6 +495,16 @@ describe('setup actions (UI-ONBb)', () => {
     expect(calls.rpc).toEqual([
       ['save_onboarding_step', { t: 'tenant-1', step: 'finish' }]
     ])
+    // Or where he chose to start; anything else is Home.
+    for (const [next, to] of [
+      ['popup', '/popups/new'],
+      ['plan', '/plan'],
+      ['https://evil.example.com', '/home']
+    ] as const) {
+      const form = new FormData()
+      form.set('next', next)
+      expect(await redirected(finishSetup({}, form))).toBe(to)
+    }
     mocks.createClient.mockResolvedValue(
       database({
         data: null,

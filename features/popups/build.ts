@@ -8,6 +8,7 @@ import {
   showsSuccessCode,
   type PopupContent
 } from './content'
+import { groupContent } from './groups'
 import { offerIdOf } from './offer-pick'
 import { popupDocument, popupMarkup, popupStyles } from './render'
 
@@ -45,8 +46,11 @@ export function publishBlockers(
       message:
         'This style shows a discount on its cards. Choose one of your approved offers before publishing.'
     })
-  const offerId = offerIdOf(content.offer)
-  if (offerId !== null && !approvedIds.has(offerId))
+  const offerIds = [
+    offerIdOf(content.offer),
+    ...(content.groups ?? []).map((g) => offerIdOf(g.offer))
+  ]
+  if (offerIds.some((id) => id !== null && !approvedIds.has(id)))
     out.push({
       field: 'offer',
       message:
@@ -127,6 +131,24 @@ export function buildPopup(
   return { markup, styles, note, document: popupDocument(markup, styles) }
 }
 
+/** The saved offer behind a popup's claim, as publishing checks it. */
+const rewardOf = (offer: PopupContent['offer']) =>
+  offer.mode === 'code'
+    ? {
+        codeId: offer.codeId,
+        code: offer.code,
+        percent: offer.percent,
+        label: offerLabel(offer)
+      }
+    : offer.mode === 'offer'
+      ? {
+          offerId: offer.offerId,
+          code: offer.code,
+          percent: null,
+          label: offer.label
+        }
+      : null
+
 /**
  * What publishing stores and the storefront reads: the live markup and
  * styles (the runtime is added when the frame is served), the display
@@ -146,22 +168,34 @@ export function publishPayload(
     display: content.display,
     origins: content.origins,
     claimsDiscount: claimsDiscount(template, content),
-    reward:
-      offer.mode === 'code'
-        ? {
-            codeId: offer.codeId,
-            code: offer.code,
-            percent: offer.percent,
-            label: offerLabel(offer)
-          }
-        : offer.mode === 'offer'
-          ? {
-              offerId: offer.offerId,
-              code: offer.code,
-              percent: null,
-              label: offer.label
-            }
-          : null,
+    reward: rewardOf(offer),
+    // The owner picked this offer for this popup alone.
+    ...(offer.picked ? { oneOffer: true } : {}),
+    // What other shoppers see instead (POP-OFFER-202).
+    ...(content.groups?.length
+      ? {
+          groups: Object.fromEntries(
+            content.groups.map((g) => {
+              const own = groupContent(content, g)
+              const version = buildPopup(template, own, {
+                brandName,
+                mode: 'live'
+              })
+              return [
+                g.group,
+                {
+                  markup: version.markup,
+                  styles: version.styles,
+                  reward: rewardOf(g.offer),
+                  success: { showCode: showsSuccessCode(own) },
+                  teaserLabel: own.values.teaserLabel,
+                  ...(g.over !== null ? { over: g.over } : {})
+                }
+              ]
+            })
+          )
+        }
+      : {}),
     list: content.list,
     sms: { enabled: content.sms.enabled },
     success: { showCode: showsSuccessCode(content) },

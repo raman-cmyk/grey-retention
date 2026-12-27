@@ -279,7 +279,7 @@ export async function ensureWelcomeFlow(
         listId,
         templateId: template,
         code: email.code,
-        offer: offerInline(email.offer),
+        offer: offerInline(email.offer).replace(/"/g, ''),
         ...sender
       })
     )

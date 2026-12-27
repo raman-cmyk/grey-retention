@@ -34,6 +34,7 @@ const view = (over: Partial<OffersView> = {}): OffersView => ({
     maxCost: 8,
     neverDiscount: ['gift_cards'],
     newVisitor: { kind: 'offer', id: id(3) },
+    groups: [],
     revision: 4
   },
   suggestions: [],
@@ -42,6 +43,8 @@ const view = (over: Partial<OffersView> = {}): OffersView => ({
 })
 const sent = () =>
   Object.fromEntries(actions.saveOfferPlan.mock.lastCall![1] as FormData)
+const gets = (who: string) =>
+  screen.getByRole('combobox', { name: `${who} gets` })
 const confirm = async (name = 'Confirm offers') => {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name }))
@@ -59,8 +62,15 @@ afterEach(cleanup)
 describe('OffersForm (POP-OFFER-202)', () => {
   it('sends the limits, the choice and both revisions', async () => {
     render(<OffersForm view={view()} from="setup" />)
-    expect(screen.getByRole('radio', { name: /Free sample/ })).toBeChecked()
-    fireEvent.click(screen.getByRole('radio', { name: /15% off/ }))
+    expect(gets('New visitor')).toHaveValue(`offer:${id(3)}`)
+    expect(gets('About to leave')).toHaveDisplayValue('Same as new visitors')
+    fireEvent.change(gets('New visitor'), {
+      target: { value: `code:${id(1)}` }
+    })
+    fireEvent.change(gets('Big cart'), { target: { value: `offer:${id(3)}` } })
+    fireEvent.change(screen.getByLabelText('Cart of at least'), {
+      target: { value: '80' }
+    })
     await confirm()
     expect(sent()).toEqual({
       from: 'setup',
@@ -69,6 +79,10 @@ describe('OffersForm (POP-OFFER-202)', () => {
       percent: '15',
       maxCost: '8',
       visitor: `code:${id(1)}`,
+      leaving: '',
+      big_cart: `offer:${id(3)}`,
+      over: '80',
+      bought: '',
       never: 'gift_cards'
     })
   })
@@ -78,11 +92,13 @@ describe('OffersForm (POP-OFFER-202)', () => {
     fireEvent.change(screen.getByLabelText('Cost per order'), {
       target: { value: '2' }
     })
-    const gift = screen.getByRole('radio', { name: /Above your \$2 limit/ })
-    expect(gift).toBeDisabled()
-    expect(gift).not.toBeChecked()
+    expect(screen.getByText('Above your $2 limit')).toBeVisible()
+    expect(gets('New visitor')).toHaveDisplayValue('Choose an offer')
+    expect(
+      within(gets('New visitor')).getByRole('option', { name: /Free sample/ })
+    ).toBeDisabled()
     await confirm()
-    expect(sent()).not.toHaveProperty('visitor')
+    expect(sent()).not.toHaveProperty('visitor', `offer:${id(3)}`)
   })
 
   it('asks before a live popup would be turned off, and again after a change', async () => {
@@ -130,7 +146,7 @@ describe('OffersForm (POP-OFFER-202)', () => {
     })
     rerender(<OffersForm view={view({ plan: null })} from="setup" />)
     expect(screen.queryByRole('form', { name: 'Add an offer' })).toBeNull()
-    expect(screen.getByRole('radio', { name: /Free sample/ })).toBeChecked()
+    expect(gets('New visitor')).toHaveDisplayValue('Free sample')
   })
 
   it('opens an offer found in the store ready to add, and says why one stays', async () => {

@@ -50,6 +50,8 @@ export function previewBrand(brand: BrandInputs | null): BrandInputs {
       brand.newVisitor?.state === 'offer'
         ? brand.newVisitor
         : { state: 'unset' },
+    // A picture shows the new visitor's version only.
+    groups: [],
     lists: []
   }
 }

@@ -4,7 +4,8 @@ import { ButtonLink } from '@/components/gros/button'
 import { giveNewVisitorOffer } from '@/features/popups/offer-actions'
 import { OffersForm } from './offers-form'
 import type { OffersView } from './page'
-import { neverDiscountGroups, offerWithinLimit } from './plan'
+import { neverDiscountGroups, shopperGroups } from './plan'
+import { cardFits, whoGetsWhat } from './who'
 import { moneyWords, offerCards } from './words'
 import styles from './offers.module.css'
 
@@ -51,17 +52,28 @@ export function OffersPage({
       </div>
     )
   const cards = offerCards(view)
-  const choice = plan.newVisitor
-  const card =
-    choice.kind === 'none' ? null : cards.find((c) => c.id === choice.id)
-  const fits = (c: (typeof cards)[number]) =>
-    c.percent !== null
-      ? c.percent <= (view.capPercent ?? 0)
-      : offerWithinLimit({ cost: c.cost! }, plan.maxCost)
-  const gone = choice.kind !== 'none' && (!card || !fits(card))
-  const behind = gone
-    ? []
-    : view.live.filter((p) => p.offerId !== (card?.id ?? null))
+  const fits = (c: (typeof cards)[number]) => cardFits(c, view)
+  const who = whoGetsWhat(view, money)
+  const visitor = who[0]!
+  // What a live popup should be giving now, group by group.
+  const wanted = Object.fromEntries(
+    who
+      .slice(1)
+      .flatMap((w) =>
+        w.state === 'own' && w.card && w.card.id !== visitor.card?.id
+          ? [[w.key, w.card.id]]
+          : []
+      )
+  )
+  const behind =
+    visitor.state === 'gone'
+      ? []
+      : view.live.filter(
+          (p) =>
+            !p.oneOffer &&
+            (p.offerId !== (visitor.card?.id ?? null) ||
+              shopperGroups.some(({ key }) => p.groups[key] !== wanted[key]))
+        )
   const never = neverDiscountGroups.filter((g) =>
     plan.neverDiscount.includes(g.key)
   )
@@ -77,39 +89,19 @@ export function OffersPage({
       {behind.map((p) => (
         <div key={p.id} className={styles.warn}>
           <span>
-            Your live popup “{p.name}” still gives {p.label ?? 'no offer'}.
+            Your live popup “{p.name}” still gives your earlier offers.
           </span>
           {canEdit ? (
             <ActionButton
               action={giveNewVisitorOffer.bind(null, p.id)}
-              label={card ? `Change it to ${card.label}` : 'Take the offer off'}
+              label="Update the popup"
               size="row"
             />
           ) : null}
         </div>
       ))}
       <div className={styles.columns}>
-        <section
-          className={`${styles.section} ${styles.visitor}`}
-          aria-labelledby="offers-visitor"
-        >
-          <h2 id="offers-visitor">New visitors get</h2>
-          <p className={styles.big}>
-            {gone ? 'Choose again' : (card?.label ?? 'No offer')}
-          </p>
-          <p className={styles.under}>
-            {gone
-              ? 'What you chose has ended or is above your limit.'
-              : card
-                ? [
-                    card.cost === null ? null : `Costs you ${money(card.cost)}`,
-                    card.code ? `Code ${card.code}` : 'No code needed'
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
-                : 'They only join your list.'}
-          </p>
-        </section>
+        <WhoGetsWhat view={view} />
         <section
           className={`${styles.section} ${styles.limit}`}
           aria-labelledby="offers-limit"
@@ -153,5 +145,53 @@ export function OffersPage({
         </section>
       </div>
     </div>
+  )
+}
+
+/** "Who gets what", read only: Brand's Offers part and the end of setup. */
+export function WhoGetsWhat({ view }: { view: OffersView }) {
+  const money = (n: number) => moneyWords(n, view.currency)
+  return (
+    <section
+      className={`${styles.section} ${styles.table}`}
+      aria-labelledby="offers-who"
+    >
+      <div className={styles.tableTop}>
+        <h2 id="offers-who">Who gets what</h2>
+      </div>
+      <ul>
+        {whoGetsWhat(view, money).map((w) => (
+          <li
+            key={w.key}
+            className={styles.line}
+            data-same={w.state === 'same' || undefined}
+          >
+            <span>
+              {w.name}
+              {w.who ? <small>{w.who}</small> : null}
+            </span>
+            <span>
+              {w.state === 'gone'
+                ? 'Choose again'
+                : w.state === 'same'
+                  ? 'Same as new visitors'
+                  : (w.card?.label ?? 'No offer')}
+              {w.state === 'own' && w.card?.code ? (
+                <small>Code {w.card.code}</small>
+              ) : null}
+            </span>
+            <span>
+              {w.state === 'gone'
+                ? ''
+                : !w.card
+                  ? money(0)
+                  : w.card.cost === null
+                    ? `${w.card.percent}%`
+                    : money(w.card.cost)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

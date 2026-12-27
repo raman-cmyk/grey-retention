@@ -67,6 +67,7 @@ const plan = {
   maxCost: 8,
   neverDiscount: [],
   newVisitor: { kind: 'none' as const },
+  groups: [],
   revision: 1
 }
 function view(over: Partial<SetupView> = {}): SetupView {
@@ -145,7 +146,9 @@ describe('KlaviyoStep (UI-ONBd)', () => {
     ).toBeVisible()
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeVisible()
     expect(
-      screen.getByText('We check the key with Klaviyo, then keep it encrypted.')
+      screen.getByText(
+        'We check the key with Klaviyo, then keep it encrypted. GROS makes drafts. Nothing is sent without you.'
+      )
     ).toBeVisible()
     cleanup()
     render(
@@ -191,7 +194,7 @@ describe('DiscountStep (POP-OFFER-202)', () => {
       })
     ).toBeVisible()
     expect(
-      screen.getByRole('radiogroup', { name: 'What do new visitors get?' })
+      screen.getByRole('combobox', { name: 'New visitor gets' })
     ).toBeVisible()
     expect(screen.getByRole('button', { name: 'Confirm offers' })).toBeVisible()
   })
@@ -385,12 +388,12 @@ describe('FinishStep (UI-ONBe)', () => {
       />
     )
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Ready to plan' })
+      screen.getByRole('heading', { level: 1, name: 'GROS is ready' })
     ).toBeVisible()
     expect(screen.getByText('cedarlane.example')).toBeVisible()
     expect(screen.getByText('Cedar Lane sample')).toBeVisible()
     expect(screen.getByText('No offer')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Finish setup' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Make my popup' })).toBeVisible()
     cleanup()
     render(<FinishStep view={view({ owner: false })} />)
     expect(screen.queryByRole('button')).toBeNull()

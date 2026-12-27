@@ -7,6 +7,7 @@ import {
   defaultDisplay,
   offerCode,
   type PopupContent,
+  type PopupGroup,
   type PopupList,
   type Question,
   type ValueSource
@@ -14,7 +15,7 @@ import {
 import type { FontFace } from './render'
 import type { ShopperOffer } from '@/features/offers/plan'
 import { bestCode, mainList, offersHref } from './autosetup'
-import { codeOffer, type NewVisitor } from './offer-pick'
+import { codeOffer, withOffers, type NewVisitor } from './offer-pick'
 import {
   bestPopupPhoto,
   imageSlotOf,
@@ -72,6 +73,8 @@ export type BrandInputs = {
   offers?: ShopperOffer[]
   /** What the owner chose for a new visitor; it is what a new popup gives. */
   newVisitor?: NewVisitor
+  /** What the other groups of shoppers get instead. */
+  groups?: PopupGroup[]
   maxDiscountPercent: number | null
   lists: PopupList[]
   design?: SiteTokens
@@ -437,27 +440,31 @@ export function generateContent(
     )
   }
 
+  const base: PopupContent = {
+    values,
+    sources,
+    offer,
+    list,
+    sms: { enabled: false },
+    display: defaultDisplay,
+    origins: origin ? [origin] : [],
+    fontFaces,
+    questions,
+    ...(photo && focus
+      ? { imageFocus: { url: values.image, x: focus.x, y: focus.y } }
+      : {}),
+    ...(photo && !photo.checked
+      ? { imageUnchecked: { url: values.image } }
+      : {}),
+    // The owner's default: the code reaches the visitor by email.
+    ...(code ? { success: { showCode: false } } : {}),
+    ...(brand.design ? { design: clampTokens(brand.design) } : {})
+  }
   return {
-    content: {
-      values,
-      sources,
-      offer,
-      list,
-      sms: { enabled: false },
-      display: defaultDisplay,
-      origins: origin ? [origin] : [],
-      fontFaces,
-      questions,
-      ...(photo && focus
-        ? { imageFocus: { url: values.image, x: focus.x, y: focus.y } }
-        : {}),
-      ...(photo && !photo.checked
-        ? { imageUnchecked: { url: values.image } }
-        : {}),
-      // The owner's default: the code reaches the visitor by email.
-      ...(code ? { success: { showCode: false } } : {}),
-      ...(brand.design ? { design: clampTokens(brand.design) } : {})
-    },
+    content: withOffers(base, brand, {
+      needs: template.boundSlots.includes('offerValue'),
+      now: options.now
+    }),
     missing
   }
 }

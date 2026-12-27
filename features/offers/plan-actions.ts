@@ -17,10 +17,13 @@ import {
   parseMoney,
   parseOfferLabel,
   readShopperOffers,
+  shopperGroups,
   shopperOfferKinds,
+  type GroupChoice,
   type ShopperOfferKind
 } from './plan'
 import { SupabaseOfferSource } from './source'
+import { givenBy } from './who'
 
 /**
  * POP-OFFER-202: the owner's (or an admin's) offers, from setup's Offers
@@ -139,7 +142,7 @@ export async function removeOffer(
   if ('error' in session) return { error: session.error }
   const live = await livePopupOffers(session.db, session.context.tenantId)
   if (!live) return { error: 'Your popups could not be read. Try again.' }
-  const giving = live.find((p) => p.offerId === id)
+  const giving = live.find((p) => givenBy(p).includes(id))
   if (giving)
     return {
       error: `Your live popup “${giving.name}” gives this. Give it another offer first.`
@@ -196,6 +199,23 @@ export async function saveOfferPlan(
   if (maxCost === undefined) fields.maxCost = 'Enter an amount, like 8.'
   if (!form.get('visitor'))
     fields.visitor = 'Choose what new visitors get, or No offer.'
+  // Another offer for a group; empty: the same as a new visitor.
+  const groups: GroupChoice[] = []
+  for (const { key } of shopperGroups) {
+    const picked = /^(code|offer):([0-9a-f-]{36})$/i.exec(
+      String(form.get(key) ?? '')
+    )
+    if (!picked) continue
+    const over = key === 'big_cart' ? parseMoney(form.get('over')) : null
+    if (key === 'big_cart' && !over)
+      fields.over = 'From how much is a cart big? Like 80.'
+    groups.push({
+      group: key,
+      kind: picked[1] as 'code' | 'offer',
+      id: picked[2]!,
+      over: over ?? null
+    })
+  }
   if (Object.keys(fields).length) return { fields }
   const parsed = planForm.safeParse(Object.fromEntries(form))
   if (!parsed.success) return { error: tryAgain }
@@ -228,10 +248,18 @@ export async function saveOfferPlan(
           'That one is above your limit. Raise the limit or choose another.'
       }
     }
-  const stops = live.filter((p) => p.offerId && !allowed(p.offerId))
+  const wrong = groups.find((g) => !allowed(g.id))
+  if (wrong)
+    return {
+      fields: {
+        [wrong.group]:
+          'That one is above your limit. Raise the limit or choose another.'
+      }
+    }
+  const stops = live.filter((p) => givenBy(p).some((o) => !allowed(o)))
   if (stops.length && form.get('confirmed') !== 'yes')
     return {
-      confirm: `Your live popup “${stops[0]!.name}” gives ${stops[0]!.label ?? 'an offer'}, which is above this limit. GROS will turn it off.`
+      confirm: `Your live popup “${stops[0]!.name}” gives an offer above this limit. GROS will turn it off.`
     }
   const { error } = await session.rpc.rpc('save_offer_plan', {
     t,
@@ -243,7 +271,9 @@ export async function saveOfferPlan(
       .filter((k) => form.getAll('never').includes(k)),
     visitor: kind,
     visitor_id: id,
-    expected_revision: revision
+    expected_revision: revision,
+    // One the same as a new visitor's is no other offer.
+    groups: groups.filter((g) => g.id !== id)
   })
   if (error) {
     if (error.code === 'PT409')
@@ -251,9 +281,9 @@ export async function saveOfferPlan(
         error: 'Your offers changed in another window. Reload the page.'
       }
     if (error.code === '42501') return { error: editorsOnly }
-    if (error.details === 'visitor_offer')
+    if (error.details === 'visitor_offer' || error.details === 'group_offer')
       return {
-        fields: { visitor: 'That one cannot be used now. Choose another.' }
+        error: 'One of these offers cannot be used now. Reload the page.'
       }
     return { error: 'Your offers could not be saved. Nothing was changed.' }
   }

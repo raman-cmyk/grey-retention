@@ -157,6 +157,7 @@ export async function readyPage(
     codes: offers.codes,
     offers: offers.offers,
     newVisitor: offers.newVisitor,
+    groups: offers.groups,
     live: liveAsSaved(popup),
     maxDiscountPercent: offers.maxDiscountPercent,
     lists: inputs.lists,

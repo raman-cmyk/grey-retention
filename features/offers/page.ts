@@ -5,7 +5,13 @@ import { logger } from '@/lib/logger'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { discountCap } from './cap'
-import { readShopperOffers, type OfferPlan, type ShopperOffer } from './plan'
+import {
+  readShopperOffers,
+  shopperGroups,
+  type OfferPlan,
+  type ShopperGroup,
+  type ShopperOffer
+} from './plan'
 import { SupabaseOfferSource, type ManagedCode } from './source'
 import { offerSuggestions, type OfferSuggestion } from './suggestions'
 
@@ -16,6 +22,10 @@ export type LivePopupOffer = {
   /** The offer's or code's id; null when it gives nothing. */
   offerId: string | null
   label: string | null
+  /** What other shoppers get in it, by group. */
+  groups: Partial<Record<ShopperGroup, string>>
+  /** The owner picked one offer for this popup alone. */
+  oneOffer: boolean
 }
 
 /** "What can GROS offer shoppers?": setup's step and Brand's Offers part. */
@@ -70,14 +80,25 @@ export async function livePopupOffers(
   return data.map((row) => {
     const payload = row.published_payload as {
       reward?: Record<string, unknown> | null
+      groups?: Record<string, { reward?: Record<string, unknown> | null }>
+      oneOffer?: boolean
     } | null
     const reward = payload?.reward ?? null
-    const id = reward?.offerId ?? reward?.codeId
+    const idOf = (r: Record<string, unknown> | null | undefined) =>
+      r?.offerId ?? r?.codeId
+    const id = idOf(reward)
+    const groups: LivePopupOffer['groups'] = {}
+    for (const { key } of shopperGroups) {
+      const own = idOf(payload?.groups?.[key]?.reward)
+      if (typeof own === 'string') groups[key] = own
+    }
     return {
       id: String(row.id),
       name: String(row.name),
       offerId: typeof id === 'string' ? id : null,
-      label: typeof reward?.label === 'string' ? reward.label : null
+      label: typeof reward?.label === 'string' ? reward.label : null,
+      groups,
+      oneOffer: payload?.oneOffer === true
     }
   })
 }

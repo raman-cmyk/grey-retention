@@ -8,7 +8,9 @@ import { PopupChat, type PopupChatHandle, type ChatTool } from './editor-chat'
 import { ChatPhotoPicker } from './chat-photo-picker'
 import { PopupOptimization } from './editor-optimization'
 import { OfferChooser } from './offer-chooser'
-import { approvedOfferIds } from './offer-pick'
+import { shopperGroups } from '@/features/offers/plan'
+import { groupContent } from './groups'
+import { approvedOfferIds, changeOffer } from './offer-pick'
 import { TextArea } from './controls'
 import { AdvancedSection } from './editor-advanced'
 import {
@@ -35,7 +37,8 @@ import {
   offerLabel,
   showsSuccessCode,
   sourceWords,
-  type PopupContent
+  type PopupContent,
+  type PopupGroup
 } from './content'
 import { Answer } from './controls'
 import { stateWord } from './gallery'
@@ -177,7 +180,18 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   )
   const showingAlternative =
     panel === 'optimize' && alternative?.base === JSON.stringify(draftContent)
-  const shownContent = showingAlternative ? alternative!.content : draftContent
+  // Whose version the preview shows (POP-OFFER-202); a new visitor's first.
+  const [seenBy, setSeenBy] = useState<PopupGroup['group'] | null>(null)
+  const group = draftContent.groups?.find((g) => g.group === seenBy)
+  const shownContent = useMemo(
+    () =>
+      showingAlternative
+        ? alternative!.content
+        : group
+          ? groupContent(draftContent, group)
+          : draftContent,
+    [showingAlternative, alternative, group, draftContent]
+  )
   const readOnly = !view.canEdit || popup.status === 'archived'
   const word = stateWord(view.stateWords)
   const live = popup.status === 'published'
@@ -777,6 +791,36 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                 {playing ? 'Stop' : 'Play it'}
               </button>
             </div>
+            {draftContent.groups?.length ? (
+              <div
+                className={styles.seenBy}
+                role="group"
+                aria-label="Who sees it"
+              >
+                {[
+                  {
+                    key: null,
+                    name: 'New visitor',
+                    gets: offerLabel(draftContent.offer) ?? 'No offer'
+                  },
+                  ...draftContent.groups.map((g) => ({
+                    key: g.group,
+                    name: shopperGroups.find((x) => x.key === g.group)!.name,
+                    gets: offerLabel(g.offer)
+                  }))
+                ].map((x) => (
+                  <button
+                    key={x.name}
+                    type="button"
+                    aria-pressed={(group?.group ?? null) === x.key}
+                    onClick={() => setSeenBy(x.key)}
+                  >
+                    <span>{x.name}</span>
+                    <strong>{x.gets}</strong>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div
               className={styles.canvas}
               id="popup-step-preview"
@@ -958,7 +1002,9 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                           offers={view.offers}
                           newVisitor={view.newVisitor}
                           value={content.offer}
-                          onChange={(offer) => change({ ...content, offer })}
+                          onChange={(offer) =>
+                            change(changeOffer(content, offer, view))
+                          }
                           disabled={readOnly || pending}
                         />
                       </div>

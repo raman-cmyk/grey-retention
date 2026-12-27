@@ -19,7 +19,7 @@ import { offerCode, offerLabel, type PopupContent } from './content'
 import {
   approvedOfferIds,
   liveAsSaved,
-  popupOffer,
+  withOffers,
   type OfferInputs
 } from './offer-pick'
 import { needsDiscount } from './ready'
@@ -215,19 +215,16 @@ export async function popupsPage(context: ClientRequestContext) {
   }
 }
 
-/** The popup's content with the offer it gives now (`popupOffer`). */
+/** The popup's content with the offer it gives now (`withOffers`). */
 function withNewVisitorOffer(
   popup: BrandPopup,
   offers: OfferInputs,
   template: Parameters<typeof needsDiscount>[0]
 ): PopupContent {
-  const offer = popupOffer(popup.content.offer, offers, {
+  return withOffers(popup.content, offers, {
     needs: needsDiscount(template),
     live: liveAsSaved(popup)
   })
-  return offer === popup.content.offer
-    ? popup.content
-    : { ...popup.content, offer }
 }
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
@@ -421,6 +418,7 @@ export async function popupEditorPage(
     codes: codes.codes,
     offers: codes.offers,
     newVisitor: codes.newVisitor,
+    groups: codes.groups,
     maxDiscountPercent: codes.maxDiscountPercent,
     lists: inputs.lists,
     listsAreSample: inputs.listsAreSample,

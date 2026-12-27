@@ -38,6 +38,7 @@ const offers = (max: number | null): OffersView => ({
           maxCost: null,
           neverDiscount: [],
           newVisitor: { kind: 'none' },
+          groups: [],
           revision: 1
         },
   suggestions: [],

@@ -35,7 +35,8 @@ import {
 import type { PhotoCandidate, PhotoLookDetails } from './photo-pick'
 import type { Issue } from './issues'
 import { readLists } from './lists'
-import { newVisitorFrom, type NewVisitor } from './offer-pick'
+import type { PopupGroup } from './content'
+import { newVisitorFrom, planGroups, type NewVisitor } from './offer-pick'
 import { brandPrivacyUrl } from './privacy'
 
 /**
@@ -397,6 +398,8 @@ export type ApprovedOffers = {
   codes: ApprovedCode[]
   offers: ShopperOffer[]
   newVisitor: NewVisitor
+  /** What the other groups of shoppers get. */
+  groups: PopupGroup[]
   maxDiscountPercent: number | null
 }
 
@@ -404,6 +407,7 @@ const noOffers: ApprovedOffers = {
   codes: [],
   offers: [],
   newVisitor: { state: 'unset' },
+  groups: [],
   maxDiscountPercent: null
 }
 
@@ -438,7 +442,8 @@ export async function approvedCodesOrNull(
     offers: shopper.offers.filter((o) =>
       offerWithinLimit(o, shopper.plan?.maxCost ?? null)
     ),
-    newVisitor: newVisitorFrom(codes, shopper.offers, shopper.plan)
+    newVisitor: newVisitorFrom(codes, shopper.offers, shopper.plan),
+    groups: planGroups(codes, shopper.offers, shopper.plan)
   }
 }
 
@@ -589,6 +594,7 @@ export async function readBrandInputs(
     codes: offers.codes,
     offers: offers.offers,
     newVisitor: offers.newVisitor,
+    groups: offers.groups,
     maxDiscountPercent: offers.maxDiscountPercent,
     design: givenTokens(
       resolveTokens({ site: tokens, owner: ownerTokens(corrections) })

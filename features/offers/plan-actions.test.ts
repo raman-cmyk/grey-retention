@@ -93,7 +93,8 @@ describe('confirming the offers (POP-OFFER-202)', () => {
       never_discount: ['gift_cards'],
       visitor: 'offer',
       visitor_id: id(3),
-      expected_revision: 0
+      expected_revision: 0,
+      groups: []
     })
     await expect(
       saveOfferPlan({}, form({ ...base, from: 'brand', visitor: 'none' }))
@@ -102,6 +103,40 @@ describe('confirming the offers (POP-OFFER-202)', () => {
       'save_offer_plan',
       expect.objectContaining({ visitor: 'none', visitor_id: null })
     )
+  })
+
+  it('sends another offer for a group, and a big cart with its amount', async () => {
+    await expect(
+      saveOfferPlan(
+        {},
+        form({
+          ...base,
+          leaving: `code:${id(1)}`,
+          // The same as a new visitor's is no other offer.
+          bought: `offer:${id(3)}`,
+          big_cart: `code:${id(1)}`,
+          over: '$80'
+        })
+      )
+    ).rejects.toMatchObject({ to: '/setup' })
+    const ten = { kind: 'code', id: id(1) }
+    expect(mocks.rpc.mock.lastCall![1].groups).toEqual([
+      { group: 'big_cart', ...ten, over: 80 },
+      { group: 'leaving', ...ten, over: null }
+    ])
+    // A big cart needs its amount; every offer stays inside the limits.
+    expect(
+      (await saveOfferPlan({}, form({ ...base, big_cart: `code:${id(1)}` })))
+        .fields
+    ).toHaveProperty('over')
+    expect(
+      (
+        await saveOfferPlan(
+          {},
+          form({ ...base, percent: '5', leaving: `code:${id(1)}` })
+        )
+      ).fields
+    ).toHaveProperty('leaving')
   })
 
   it('needs a choice, and one inside the limits', async () => {
@@ -120,11 +155,11 @@ describe('confirming the offers (POP-OFFER-202)', () => {
 
   it('asks before GROS turns off a live popup above the new limit', async () => {
     mocks.live.mockResolvedValue([
-      { id: id(9), name: 'Quiz', offerId: id(1), label: '10% off' }
+      { id: id(9), name: 'Quiz', offerId: id(1), label: '10% off', groups: {} }
     ])
     const lower = { ...base, percent: '5' }
     expect((await saveOfferPlan({}, form(lower))).confirm).toMatch(
-      /“Quiz” gives 10% off/
+      /“Quiz” gives an offer above this limit/
     )
     expect(mocks.rpc).not.toHaveBeenCalled()
     await expect(
@@ -177,9 +212,28 @@ describe('adding and removing an offer', () => {
     expect(fields!.label).toMatch(/choose Percent off/)
   })
 
+  it('never removes what a live popup gives another group', async () => {
+    mocks.live.mockResolvedValue([
+      {
+        id: id(9),
+        name: 'Quiz',
+        offerId: id(1),
+        label: '10% off',
+        groups: { leaving: id(3) }
+      }
+    ])
+    expect((await removeOffer('offer', id(3))).error).toMatch(/“Quiz” gives/)
+  })
+
   it('never removes what a live popup is giving', async () => {
     mocks.live.mockResolvedValue([
-      { id: id(9), name: 'Quiz', offerId: id(3), label: 'Free sample' }
+      {
+        id: id(9),
+        name: 'Quiz',
+        offerId: id(3),
+        label: 'Free sample',
+        groups: {}
+      }
     ])
     expect((await removeOffer('offer', id(3))).error).toMatch(/“Quiz” gives/)
     expect(mocks.rpc).not.toHaveBeenCalled()

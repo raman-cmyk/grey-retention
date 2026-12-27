@@ -1,7 +1,7 @@
 'use client'
 
 import type { Route } from 'next'
-import { Plus, X } from 'lucide-react'
+import { Heart, LogOut, Plus, ShoppingCart, UserPlus, X } from 'lucide-react'
 import {
   useActionState,
   useEffect,
@@ -13,7 +13,12 @@ import {
 import { Button, ButtonLink } from '@/components/gros/button'
 import { useHydrated } from '@/components/ui/use-hydrated'
 import type { OffersView } from './page'
-import { maxOfferLabel, neverDiscountGroups, parseMoney } from './plan'
+import {
+  maxOfferLabel,
+  neverDiscountGroups,
+  parseMoney,
+  type ShopperGroup
+} from './plan'
 import {
   addOffer,
   removeOffer,
@@ -60,10 +65,60 @@ const blank = (type: OfferType): Draft => ({
   expires: ''
 })
 
+/** The rows of "Who gets what", in the order of the approved canvas. */
+const rows = [
+  {
+    key: 'visitor',
+    name: 'New visitor',
+    who: 'In your popup and welcome email',
+    icon: UserPlus
+  },
+  {
+    key: 'leaving',
+    name: 'About to leave',
+    who: 'On a computer, closing the page with an empty cart',
+    icon: LogOut
+  },
+  {
+    key: 'big_cart',
+    name: 'Big cart',
+    who: 'A lot in the cart already',
+    icon: ShoppingCart
+  },
+  {
+    key: 'bought',
+    name: 'Bought before',
+    who: 'Signed in to their account in your store',
+    icon: Heart
+  }
+] as const
+type RowKey = (typeof rows)[number]['key']
+
+const groupValue = (view: OffersView, group: ShopperGroup) => {
+  const g = view.plan?.groups.find((x) => x.group === group)
+  return g ? `${g.kind}:${g.id}` : ''
+}
+
+function CardOption({
+  card,
+  above
+}: {
+  card: OfferCard
+  above: string | null
+}) {
+  return (
+    <option value={card.value} disabled={!!above}>
+      {card.label}
+      {card.code ? ` (${card.code})` : ''}
+      {above ? ` · ${above}` : ''}
+    </option>
+  )
+}
+
 /**
  * POP-OFFER-202: "What can GROS offer shoppers?", in setup and in Brand.
- * The owner sets the limits, picks the one offer new visitors get, and
- * confirms. What new popups give follows from this and nothing else.
+ * The owner sets the limits, lists what he is fine with giving, says who
+ * gets which offer, and confirms. What new popups give follows from this and nothing else.
  */
 export function OffersForm({
   view,
@@ -83,12 +138,18 @@ export function OffersForm({
   const [maxCost, setMaxCost] = useState(
     plan?.maxCost == null ? '' : String(plan.maxCost)
   )
-  const [chosen, setChosen] = useState<string | null>(
-    plan
+  const [chosen, setChosen] = useState<Record<RowKey, string>>(() => ({
+    visitor: plan
       ? plan.newVisitor.kind === 'none'
         ? 'none'
         : `${plan.newVisitor.kind}:${plan.newVisitor.id}`
-      : null
+      : '',
+    leaving: groupValue(view, 'leaving'),
+    big_cart: groupValue(view, 'big_cart'),
+    bought: groupValue(view, 'bought')
+  }))
+  const [bigCart, setBigCart] = useState(
+    String(plan?.groups.find((g) => g.group === 'big_cart')?.over ?? '')
   )
   const [added, setAdded] = useState<OfferAnswer['added'] | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -131,19 +192,26 @@ export function OffersForm({
         added.code ? c.code === added.code : c.label === added.label
       )
     : undefined
-  const wanted = justAdded && !over(justAdded) ? justAdded.value : chosen
-  const picked =
-    wanted === 'none' || cards.some((c) => c.value === wanted && !over(c))
-      ? wanted
-      : null
+  /** What a row shows: its choice while it can be given. */
+  const shown = (key: RowKey) => {
+    const fits = (v: string) =>
+      cards.some((c) => c.value === v && !over(c)) ? v : ''
+    if (key !== 'visitor') return fits(chosen[key])
+    if (chosen.visitor === 'none') return 'none'
+    // The first offer he adds is what new visitors get, until he says else.
+    return fits(chosen.visitor) || (justAdded ? fits(justAdded.value) : '')
+  }
 
   const confirm = !changed && !saving ? state.confirm : undefined
   const problem = saving ? {} : (state.fields ?? {})
   const edit = () => setChanged(true)
   useEffect(() => {
-    const first = ['percent', 'maxCost', 'visitor'].find(
-      (n) => state.fields?.[n]
-    )
+    const first = [
+      'percent',
+      'maxCost',
+      ...rows.map((r) => r.key),
+      'over'
+    ].find((n) => state.fields?.[n])
     const input =
       first &&
       document.querySelector<HTMLElement>(
@@ -220,54 +288,39 @@ export function OffersForm({
         </div>
       </section>
 
-      <section className={styles.section} aria-labelledby={`${id}visitor`}>
+      <section className={styles.section} aria-labelledby={`${id}offers`}>
         <div className={styles.limitWords}>
-          <h2 id={`${id}visitor`} ref={heading} tabIndex={-1}>
-            What do new visitors get?
+          <h2 id={`${id}offers`} ref={heading} tabIndex={-1}>
+            What shoppers can get
           </h2>
           <p className={styles.under}>
-            Pick one. Your popup offers it and your welcome email sends it.
+            Every offer you are fine with giving. You choose who gets which one
+            below.
           </p>
         </div>
-        <div
-          className={styles.cards}
-          role="radiogroup"
-          aria-labelledby={`${id}visitor`}
-          aria-describedby={problem.visitor ? `${id}visitor-error` : undefined}
-        >
+        <div className={styles.cards}>
           {cards.map((card) => {
             const above = over(card)
             return (
-              <div key={card.value} className={styles.card}>
-                <label>
-                  <input
-                    type="radio"
-                    name="visitor"
-                    form={formId}
-                    value={card.value}
-                    checked={picked === card.value}
-                    disabled={!!above}
-                    onChange={() => {
-                      setChosen(card.value)
-                      setAdded(null)
-                      edit()
-                    }}
-                  />
-                  <span className={styles.cardWords}>
-                    <strong>{card.label}</strong>
-                    <span>
-                      {above ??
-                        [
-                          card.cost === null
-                            ? null
-                            : `Costs you ${money(card.cost)}`,
-                          card.code ? `Code ${card.code}` : 'No code needed'
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                    </span>
+              <div
+                key={card.value}
+                className={styles.card}
+                data-off={above ? true : undefined}
+              >
+                <span className={styles.cardWords}>
+                  <strong>{card.label}</strong>
+                  <span>
+                    {above ??
+                      [
+                        card.cost === null
+                          ? null
+                          : `Costs you ${money(card.cost)}`,
+                        card.code ? `Code ${card.code}` : 'No code needed'
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                   </span>
-                </label>
+                </span>
                 <button
                   type="button"
                   className={styles.remove}
@@ -286,26 +339,6 @@ export function OffersForm({
               </div>
             )
           })}
-          <div className={styles.card}>
-            <label>
-              <input
-                type="radio"
-                name="visitor"
-                form={formId}
-                value="none"
-                checked={picked === 'none'}
-                onChange={() => {
-                  setChosen('none')
-                  setAdded(null)
-                  edit()
-                }}
-              />
-              <span className={styles.cardWords}>
-                <strong>No offer</strong>
-                <span>They only join your list</span>
-              </span>
-            </label>
-          </div>
           {!draft ? (
             <button
               type="button"
@@ -318,11 +351,6 @@ export function OffersForm({
             </button>
           ) : null}
         </div>
-        {problem.visitor ? (
-          <p id={`${id}visitor-error`} role="alert" className={styles.problem}>
-            {problem.visitor}
-          </p>
-        ) : null}
         {removeError ? (
           <p role="alert" className={styles.problem}>
             {removeError}
@@ -362,6 +390,108 @@ export function OffersForm({
             }}
           />
         ) : null}
+      </section>
+
+      <section
+        className={`${styles.section} ${styles.who}`}
+        aria-labelledby={`${id}who`}
+      >
+        <div className={styles.limitWords}>
+          <h2 id={`${id}who`}>Who gets what</h2>
+          <p className={styles.under}>
+            One popup, the right offer for each shopper. Nobody gets two, and
+            closing the popup never earns a better one.
+          </p>
+        </div>
+        <div className={styles.rows}>
+          {rows.map(({ key, name, who, icon: Icon }) => {
+            const value = shown(key)
+            const card = cards.find((c) => c.value === value)
+            const mine =
+              key === 'visitor'
+                ? card
+                : (card ?? cards.find((c) => c.value === shown('visitor')))
+            const error = problem[key]
+            return (
+              <div key={key} className={styles.row}>
+                <span className={styles.rowIcon} aria-hidden="true">
+                  <Icon size={20} strokeWidth={2} />
+                </span>
+                <span className={styles.cardWords}>
+                  <strong>{name}</strong>
+                  <span>{who}</span>
+                </span>
+                <span className={styles.rowPick}>
+                  <select
+                    name={key}
+                    form={formId}
+                    aria-label={`${name} gets`}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? `${id}${key}-error` : undefined}
+                    value={value}
+                    onChange={(e) => {
+                      setChosen({ ...chosen, [key]: e.target.value })
+                      setAdded(null)
+                      edit()
+                    }}
+                  >
+                    {key === 'visitor' ? (
+                      <>
+                        <option value="" disabled>
+                          Choose an offer
+                        </option>
+                        {cards.map((c) => (
+                          <CardOption key={c.value} card={c} above={over(c)} />
+                        ))}
+                        <option value="none">No offer</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="">Same as new visitors</option>
+                        {cards.map((c) => (
+                          <CardOption key={c.value} card={c} above={over(c)} />
+                        ))}
+                      </>
+                    )}
+                  </select>
+                  {key === 'big_cart' && value ? (
+                    <TextField
+                      form={formId}
+                      name="over"
+                      label="Cart of at least"
+                      value={bigCart}
+                      placeholder={money(80)}
+                      inputMode="decimal"
+                      error={problem.over}
+                      onChange={(v) => {
+                        setBigCart(v)
+                        edit()
+                      }}
+                    />
+                  ) : null}
+                  {error ? (
+                    <span
+                      id={`${id}${key}-error`}
+                      role="alert"
+                      className={styles.problem}
+                    >
+                      {error}
+                    </span>
+                  ) : null}
+                </span>
+                <span className={styles.rowCost}>
+                  {mine
+                    ? mine.cost === null
+                      ? `${mine.percent}%`
+                      : money(mine.cost)
+                    : value === 'none'
+                      ? money(0)
+                      : ''}
+                </span>
+              </div>
+            )
+          })}
+        </div>
       </section>
 
       <section className={styles.section} aria-labelledby={`${id}never`}>

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 const {
   connection,
   corsHeaders,
+  groupParam,
   keptAnswers,
   popupConfig,
   popupEvent,
@@ -611,5 +612,97 @@ describe('a sign-up in a test arm (POP-AUTO-103)', () => {
     expect(
       anonymous.calls.some((c) => c.fn === 'record_popup_test_event')
     ).toBe(false)
+  })
+})
+
+/** POP-OFFER-202: what other shoppers see and get instead. */
+describe('offers for other shoppers', () => {
+  const groups = {
+    leaving: {
+      markup: '<p>Free sample</p>',
+      styles: 'p{}',
+      reward: { offerId: 'o1', code: 'SAMPLE1', label: 'Free sample' },
+      teaserLabel: 'Get a free sample'
+    },
+    big_cart: {
+      markup: '<p>Free shipping</p>',
+      styles: 'p{}',
+      reward: { offerId: 'o2', code: null, label: 'Free shipping' },
+      over: 80
+    }
+  }
+  const reward = { codeId: 'c1', code: 'WELCOME10', label: '10% off' }
+
+  it('tells the embed which groups there are, never what they get', async () => {
+    const db = fakeDb({ config: live({ groups }) })
+    const { body } = await popupConfig(db, id, shop)
+    expect((body as Record<string, unknown>).groups).toEqual({
+      leaving: {},
+      big_cart: { over: 80 }
+    })
+    expect(JSON.stringify(body)).not.toContain('Free sample')
+    const none = await popupConfig(fakeDb({ config: live() }), id, shop)
+    expect((none.body as Record<string, unknown>).groups).toBeNull()
+  })
+
+  it('serves one group’s popup, without its code', async () => {
+    const db = fakeDb({ config: live({ groups }) })
+    const ask = (group: ReturnType<typeof groupParam>, origin = shop) =>
+      popupConfig(db, id, origin, { group, arm: 'a' })
+    const { body } = await ask(groupParam('leaving'))
+    expect((body as { document: string }).document).toContain('Free sample')
+    expect(JSON.stringify(body)).toContain('Get a free sample')
+    expect(JSON.stringify(body)).not.toContain('SAMPLE1')
+    expect((await ask('bought')).status).toBe(404)
+    expect((await ask('leaving', 'https://evil.example.com')).status).toBe(404)
+    expect(groupParam('vip')).toBeNull()
+  })
+
+  it('gives the sign-up the code of the popup it saw, and tells Klaviyo which', async () => {
+    const signup = { data: { id: 's1', new: true, state: 'received' } }
+    const subscriber = {
+      subscribe: vi.fn(
+        async () => ({ state: 'requested', detail: '' }) as const
+      )
+    }
+    const send = (
+      body: Record<string, unknown>,
+      db = fakeDb({ config: live({ groups, reward }), signup })
+    ) => popupSignup(db, id, shop, '1.1.1.1', form(body), subscriber)
+    const seen = await send({ group: 'leaving' })
+    expect(seen.body).toMatchObject({ code: 'SAMPLE1' })
+    expect(subscriber.subscribe).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        offer: { group: 'leaving', label: 'Free sample', code: 'SAMPLE1' }
+      })
+    )
+    expect((await send({})).body).toMatchObject({ code: 'WELCOME10' })
+    // A group this popup does not have, or a made-up one, is a new visitor.
+    for (const group of ['bought', 'vip'])
+      expect((await send({ group })).body).toMatchObject({ code: 'WELCOME10' })
+  })
+
+  it('answers the same address with the offer it got first', async () => {
+    const db = fakeDb({
+      config: live({ groups, reward }),
+      signup: { data: { id: 's1', new: false, state: 'requested' } }
+    })
+    const rpc = db.rpc.bind(db)
+    db.rpc = (fn, args) =>
+      fn === 'keep_popup_signup_offer'
+        ? Promise.resolve({
+            data: { group: 'new', label: '10% off', code: 'WELCOME10' },
+            error: null
+          })
+        : rpc(fn, args)
+    const answer = await popupSignup(
+      db,
+      id,
+      shop,
+      '1.1.1.1',
+      form({ group: 'leaving' }),
+      fakeSubscriber
+    )
+    expect(answer.body).toMatchObject({ code: 'WELCOME10' })
   })
 })

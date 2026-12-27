@@ -6,8 +6,12 @@
 }
 
 .rail {
+  position: sticky;
+  top: 0;
   display: flex;
+  height: 100dvh;
   min-width: 0;
+  overflow-y: auto;
   flex-direction: column;
   gap: 3rem;
   padding: clamp(1.5rem, 3vw, 3.5rem);
@@ -114,7 +118,7 @@ a.step:hover {
 .content {
   display: flex;
   width: 100%;
-  max-width: 36rem;
+  max-width: 42rem;
   flex-direction: column;
   align-items: flex-start;
   gap: 1.75rem;
@@ -140,18 +144,20 @@ a.step:hover {
 
 .title {
   color: var(--ink);
-  font-size: clamp(2rem, 3vw, 2.75rem);
-  font-weight: 500;
-  line-height: 1.15;
+  font-size: clamp(2.1rem, 3.4vw, 3rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
   text-wrap: balance;
 }
 
 .intro {
-  max-width: 40ch;
+  max-width: 54ch;
   margin-top: -0.85rem;
   color: var(--stone);
-  font-size: 1rem;
-  line-height: 1.5;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  text-wrap: pretty;
 }
 
 .facts {
@@ -179,6 +185,265 @@ a.step:hover {
   font-size: 1rem;
   font-weight: 500;
   line-height: 1.5;
+}
+
+/* ---- POP-OFFER-202: the mist cards of the approved canvas. ---- */
+.card,
+.found > div {
+  width: 100%;
+  min-width: 0;
+  border-radius: 28px;
+  background: var(--mist);
+  padding: 24px;
+}
+
+.card h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.reads {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 16px;
+}
+
+.reads li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 1rem;
+}
+
+.reads li > span {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--forest);
+  display: grid;
+  place-items: center;
+}
+
+.reads strong {
+  font-weight: 600;
+}
+
+.reads p {
+  color: var(--stone);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.how {
+  margin-top: 14px;
+  counter-reset: how;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  list-style: none;
+}
+
+.how li {
+  counter-increment: how;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 1.05rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.how li::before {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--forest);
+  content: counter(how);
+  display: grid;
+  place-items: center;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.how a {
+  color: var(--forest);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.found {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.found [data-wide] {
+  grid-column: 1 / -1;
+}
+
+.found dt {
+  color: var(--stone);
+  font-size: 0.95rem;
+}
+
+.found dd {
+  margin-top: 8px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.found .foundName {
+  font-size: 1.75rem;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 10px;
+}
+
+.swatches > span {
+  color: var(--stone);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.swatches > span > span {
+  height: 72px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+}
+
+.brands {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.brand {
+  min-width: 0;
+  border-radius: 22px;
+  background: var(--mist);
+  padding: 14px 18px 14px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand[data-on] {
+  background: #e3f8c4;
+  color: var(--forest);
+}
+
+.letter {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 16px;
+  background: var(--white);
+  color: var(--forest);
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.brandWords {
+  min-width: 0;
+  flex: 1 1 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brandWords strong {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.brandWords span {
+  color: var(--stone);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.brand[data-on] .brandWords span {
+  color: var(--forest);
+}
+
+.brandButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.next {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.starts {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}
+
+.start {
+  min-height: 230px;
+  border-radius: 28px;
+  background: var(--mist);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.start svg {
+  color: var(--forest);
+}
+
+.start h3 {
+  margin-top: 8px;
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.start p {
+  margin-bottom: auto;
+  padding-bottom: 16px;
+  color: var(--stone);
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.start[data-main] {
+  background: var(--lime);
+}
+
+.start[data-main] p {
+  color: var(--forest);
 }
 
 .activity {
@@ -295,6 +560,8 @@ a.step:hover {
   }
 
   .rail {
+    position: static;
+    height: auto;
     gap: 1.25rem;
     padding: 1.5rem;
   }
@@ -348,7 +615,8 @@ a.step:hover {
 }
 
 @media (width <= 420px) {
-  .facts {
+  .facts,
+  .found {
     grid-template-columns: 1fr;
   }
 }

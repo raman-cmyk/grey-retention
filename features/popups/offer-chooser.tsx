@@ -188,6 +188,11 @@ export function OfferChooser({
           )
         })}
       </div>
+      {pickKey ? (
+        <p className="type-caption text-[var(--stone)]">
+          Any other offer goes to everyone who sees this popup.
+        </p>
+      ) : null}
       <ButtonLink
         href={offersHref}
         label={options.length > 1 ? 'Change your offers' : 'Add an offer'}

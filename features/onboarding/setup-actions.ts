@@ -370,10 +370,13 @@ const unfinished = (key: string | undefined) => {
 
 /**
  * Finish: only once every step is done, as the screen reads it (Klaviyo
- * with the live-key rule) and as the database checks it again. Lands on
- * Home.
+ * with the live-key rule) and as the database checks it again. Lands where
+ * he chose to start: his first popup, his plan, else Home.
  */
-export async function finishSetup(): Promise<SetupAnswer> {
+export async function finishSetup(
+  _state?: SetupAnswer,
+  form?: FormData
+): Promise<SetupAnswer> {
   const session = await ownerSession()
   if ('error' in session) return { error: session.error }
   const view = await setupReadModel(session.context)
@@ -393,5 +396,12 @@ export async function finishSetup(): Promise<SetupAnswer> {
           : 'We could not finish setup. Try again.'
     }
   revalidatePath(setupPath)
-  redirect('/home' as Route)
+  const next = form?.get('next')
+  redirect(
+    (next === 'popup'
+      ? '/popups/new'
+      : next === 'plan'
+        ? '/plan'
+        : '/home') as Route
+  )
 }

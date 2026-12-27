@@ -11,15 +11,20 @@ import {
   type PopupOffer
 } from './content'
 import { buildPopup, publishBlockers, publishPayload } from './build'
+import type { OfferCode } from './autosetup'
 import { sampleBrand } from './library-preview'
 import {
   approvedOfferIds,
+  changeOffer,
   codeOffer,
   lostNewVisitorOffer,
   newVisitorFrom,
+  planGroups,
   popupOffer,
-  shopperOffer
+  shopperOffer,
+  withOffers
 } from './offer-pick'
+import { withDelivery } from './welcome-email'
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
 const ten = { id: id(1), code: 'WELCOME10', percent: 10, expiresAt: null }
@@ -41,6 +46,7 @@ const early: ShopperOffer = {
 const plan = (over: Partial<OfferPlan> = {}): OfferPlan => ({
   maxCost: 8,
   neverDiscount: [],
+  groups: [],
   newVisitor: { kind: 'offer', id: gift.id },
   revision: 1,
   ...over
@@ -170,5 +176,111 @@ describe('an offer that is not a percent, in a popup', () => {
       publishBlockers(template, content, ids).filter((b) => b.field === 'offer')
     expect(offer(approvedOfferIds({ codes: [], offers: [gift] }))).toEqual([])
     expect(offer(approvedOfferIds({ codes: [ten] }))).toHaveLength(1)
+  })
+})
+
+describe('what other shoppers get (POP-OFFER-202)', () => {
+  const template = compileTemplate({
+    html: '<h2>Hello</h2><p>Join us</p>',
+    css: ''
+  }).compiled!
+  const withPlan = (over: Partial<OfferPlan> = {}) => {
+    const p = plan({
+      groups: [
+        { group: 'leaving', kind: 'code', id: twenty.id, over: null },
+        { group: 'big_cart', kind: 'offer', id: early.id, over: 80 }
+      ],
+      ...over
+    })
+    return { ...inputs(p), groups: planGroups([ten, twenty], [gift, early], p) }
+  }
+  const content = (over: object = {}) =>
+    parseContent({
+      ...generateContent(template, { ...sampleBrand, ...withPlan() }).content,
+      ...over
+    }).content
+
+  it('goes into every new popup beside the new visitor’s offer', () => {
+    expect(content().groups).toEqual([
+      { group: 'big_cart', offer: shopperOffer(early), over: 80 },
+      { group: 'leaving', offer: codeOffer(twenty), over: null }
+    ])
+  })
+
+  it('leaves out a group with the same offer, or one that ended', () => {
+    const p = plan({
+      maxCost: null,
+      newVisitor: { kind: 'code', id: ten.id },
+      groups: [
+        { group: 'leaving', kind: 'code', id: ten.id, over: null },
+        // Above the cost limit now.
+        { group: 'bought', kind: 'offer', id: gift.id, over: null }
+      ]
+    })
+    const now = { ...inputs(p), groups: planGroups([ten], [gift], p) }
+    expect(withOffers(content(), now, needs).groups).toBeUndefined()
+  })
+
+  it('an offer he picked for one popup is for everyone in it', () => {
+    const own = changeOffer(
+      content(),
+      { ...codeOffer(ten), picked: true },
+      withPlan()
+    )
+    expect(own.groups).toBeUndefined()
+    expect(withOffers(own, withPlan(), needs)).toBe(own)
+    // Back to the new visitor's: the others come back too.
+    expect(
+      changeOffer(own, shopperOffer(gift), withPlan()).groups
+    ).toHaveLength(2)
+  })
+
+  it('stays as shoppers see it while live, until an offer ends', () => {
+    const now = { ...withPlan(), groups: [] }
+    const live = content()
+    expect(withOffers(live, now, { ...needs, live: true })).toBe(live)
+    const ended = { ...now, codes: [ten] }
+    expect(
+      withOffers(live, ended, { ...needs, live: true }).groups
+    ).toBeUndefined()
+  })
+
+  it('shows and publishes each group’s own offer, and no other’s words', () => {
+    const base = content()
+    const popup = {
+      ...base,
+      values: { ...base.values, heading: 'Get free lip balm today' }
+    }
+    const { groups, reward } = publishPayload(template, popup, 'Store')
+    expect(reward).toMatchObject({ code: 'BALM' })
+    expect(groups!.leaving).toMatchObject({
+      reward: { code: 'WELCOME20', percent: 20 }
+    })
+    expect(groups!.leaving!.markup).toContain('Get 20% off today')
+    expect(groups!.leaving!.markup).not.toMatch(/lip balm/i)
+    expect(groups!.big_cart).toMatchObject({ over: 80 })
+    // The code itself is never in what a visitor's browser gets.
+    expect(groups!.leaving!.markup).not.toContain('WELCOME20')
+  })
+
+  it('goes live only while every group’s offer may be given', () => {
+    const stops = (codes: OfferCode[]) =>
+      publishBlockers(
+        template,
+        content(),
+        approvedOfferIds({ codes, offers: [gift, early] })
+      ).filter((b) => b.field === 'offer')
+    expect(stops([twenty])).toEqual([])
+    expect(stops([ten])).toHaveLength(1)
+  })
+
+  it('never promises an email for a group while none goes out', () => {
+    // A new visitor gets early access (no code), a leaving one a code.
+    const popup = { ...content(), offer: shopperOffer(early) }
+    const shown = withDelivery(popup, false)
+    expect(shown.success).toEqual({ showCode: true })
+    expect(
+      publishPayload(template, shown, 'Store').groups!.leaving!.success
+    ).toEqual({ showCode: true })
   })
 })

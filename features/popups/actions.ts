@@ -55,6 +55,7 @@ import { offerCode, offerLabel, sendsCodeByEmail } from './content'
 import {
   approvedOfferIds,
   codeOffer,
+  groupsBeside,
   liveAsSaved,
   lostNewVisitorOffer,
   offerIdOf,
@@ -437,11 +438,11 @@ async function checkedContent(
     return {
       error: `${fieldName(problems[0]!.field)}: ${problems[0]!.message}`
     } as const
+  const approved = await approvedCodes(db, tenantId)
   const offerId = offerIdOf(content.offer)
   if (offerId !== null) {
-    const { codes, offers } = await approvedCodes(db, tenantId)
-    const code = codes.find((c) => c.id === offerId)
-    const other = offers.find((o) => o.id === offerId)
+    const code = approved.codes.find((c) => c.id === offerId)
+    const other = approved.offers.find((o) => o.id === offerId)
     if (!code && !other)
       return {
         error: 'That offer has ended or is above your limit. Choose another.'
@@ -452,6 +453,10 @@ async function checkedContent(
       ...(content.offer.picked ? { picked: true as const } : {})
     }
   }
+  // Nor does what other shoppers get: that is the owner's plan.
+  const groups = groupsBeside(content.offer, approved)
+  delete content.groups
+  if (groups.length) content.groups = groups
   return { content } as const
 }
 

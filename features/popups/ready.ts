@@ -6,8 +6,8 @@ import {
   popupListName,
   type OfferCode
 } from './autosetup'
-import { lostNewVisitorOffer, popupOffer, type NewVisitor } from './offer-pick'
-import type { ShopperOffer } from '@/features/offers/plan'
+import { lostNewVisitorOffer, withOffers, type NewVisitor } from './offer-pick'
+import { shopperGroups, type ShopperOffer } from '@/features/offers/plan'
 import type { CompiledTemplate } from './compile'
 import {
   cleanOrigin,
@@ -15,6 +15,7 @@ import {
   offerLabel,
   sendsCodeByEmail,
   type PopupContent,
+  type PopupGroup,
   type PopupList
 } from './content'
 import { cleanPhoto } from './photo-check'
@@ -43,6 +44,8 @@ export type ReadyInputs = {
   /** Offers that are not a percent, and what a new visitor gets. */
   offers?: readonly ShopperOffer[]
   newVisitor?: NewVisitor
+  /** What the other groups of shoppers get. */
+  groups?: readonly PopupGroup[]
   maxDiscountPercent: number | null
   lists: readonly PopupList[]
   listsAreSample: boolean
@@ -86,19 +89,20 @@ export function needsDiscount(template: CompiledTemplate) {
 
 /**
  * Fills what GROS can by itself, never anything the owner chose for this
- * popup: the new visitor's offer (`popupOffer`), the main sign-up list when it has none, the store's website,
- * and the privacy link found on it.
+ * popup: the new visitor's offer and what other
+ * shoppers get (`withOffers`), the main sign-up list when it has none, the
+ * store's website, and the privacy link found on it.
  */
 export function autoFill(input: ReadyInputs, now = new Date()): AutoFill {
   let content = input.content
   const changed: AutoFill['changed'] = []
-  const offer = popupOffer(content.offer, input, {
+  const offered = withOffers(content, input, {
     needs: needsDiscount(input.template),
     live: input.live,
     now
   })
-  if (offer !== content.offer) {
-    content = { ...content, offer }
+  if (offered !== content) {
+    content = offered
     changed.push('offer')
   }
   const realLists = !input.listsAreSample && !input.listsError
@@ -135,6 +139,9 @@ export function autoFill(input: ReadyInputs, now = new Date()): AutoFill {
   return { content, createList, changed }
 }
 
+const groupName = (key: PopupGroup['group']) =>
+  shopperGroups.find((g) => g.key === key)!.name
+
 export type CheckState =
   /** Set up: a ✓ and its plain value. */
   | 'ok'
@@ -148,6 +155,8 @@ export type CheckState =
 export type ReadyItem = {
   id:
     | 'offer'
+    /** What other groups of shoppers get instead (POP-OFFER-202). */
+    | 'groups'
     | 'list'
     | 'shows'
     | 'welcome'
@@ -221,6 +230,15 @@ export function readyChecklist(
       id: 'offer',
       label: 'Offer',
       value: 'No offer: a simple sign-up',
+      state: 'ok'
+    })
+  if (content.groups?.length)
+    items.push({
+      id: 'groups',
+      label: 'Other shoppers',
+      value: content.groups
+        .map((g) => `${groupName(g.group)}: ${offerLabel(g.offer)}`)
+        .join(' · '),
       state: 'ok'
     })
 

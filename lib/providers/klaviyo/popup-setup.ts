@@ -133,7 +133,7 @@ export function welcomeFlowBody(input: WelcomeFlowInput) {
     !kid.test(input.listId) ||
     !kid.test(input.templateId) ||
     !/^[A-Za-z0-9_-]{3,40}$/.test(input.code) ||
-    !/^[^<>{}\r\n]{2,30}$/.test(input.offer) ||
+    !/^[^<>{}"\r\n]{2,30}$/.test(input.offer) ||
     (input.fromEmail != null && !email.test(input.fromEmail)) ||
     (input.fromLabel != null &&
       (input.fromLabel.length > 100 || /[<>\r\n]/.test(input.fromLabel)))
@@ -156,8 +156,10 @@ export function welcomeFlowBody(input: WelcomeFlowInput) {
                   name: 'Your code',
                   ...(input.fromEmail ? { from_email: input.fromEmail } : {}),
                   ...(input.fromLabel ? { from_label: input.fromLabel } : {}),
-                  subject_line: `Your ${input.offer} code is here`,
-                  preview_text: `Use ${input.code} at checkout`,
+                  // The visitor's own offer, set with the sign-up
+                  // (POP-OFFER-202); the new visitor's when there is none.
+                  subject_line: `Your {{ person|lookup:'GROS offer'|default:"${input.offer}" }} is here`,
+                  preview_text: 'Thanks for joining',
                   template_id: input.templateId,
                   smart_sending_enabled: false,
                   transactional: false

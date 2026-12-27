@@ -132,7 +132,8 @@ test('UI-ONBb a new owner saves the store and comes back to the step that is Now
   await add.getByRole('textbox', { name: 'Percent off' }).fill('30')
   await add.getByLabel('Code', { exact: true }).fill('BIG30')
   await add.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.getByRole('radio', { name: /30% off/ })).toBeDisabled()
+  const visitor = page.getByRole('combobox', { name: 'New visitor gets' })
+  await expect(visitor.getByRole('option', { name: /30% off/ })).toBeDisabled()
   await page.getByRole('button', { name: 'Confirm offers' }).click()
   await expect(
     page.getByText('Choose what new visitors get, or No offer.')
@@ -144,7 +145,17 @@ test('UI-ONBb a new owner saves the store and comes back to the step that is Now
   await add.getByLabel('Costs you per order').fill('3')
   await add.getByRole('button', { name: 'Add', exact: true }).click()
   // What was just added is chosen.
-  await expect(page.getByRole('radio', { name: /Free sample/ })).toBeChecked()
+  await expect(visitor.locator('option:checked')).toContainText('Free sample')
+  // Another group gets its own; a big cart needs its amount.
+  await page.getByRole('button', { name: 'Add an offer' }).click()
+  await add.getByRole('textbox', { name: 'Percent off' }).fill('15')
+  await add.getByLabel('Code', { exact: true }).fill('CART15')
+  await add.getByRole('button', { name: 'Add', exact: true }).click()
+  await visitor.selectOption({ label: 'Free sample (SAMPLE1)' })
+  await page
+    .getByRole('combobox', { name: 'Big cart gets' })
+    .selectOption({ label: '15% off (CART15)' })
+  await page.getByLabel('Cart of at least').fill('80')
   await page.getByRole('button', { name: 'Confirm offers' }).click()
   await expect(
     page.getByRole('heading', { level: 1, name: 'Your rivals' })
@@ -153,11 +164,17 @@ test('UI-ONBb a new owner saves the store and comes back to the step that is Now
 
   // Brand shows it, and edits it there.
   await page.goto('/brand?tab=offers')
-  const gets = page.getByRole('region', { name: 'New visitors get' })
+  const gets = page.getByRole('region', { name: 'Who gets what' })
   await expect(gets).toContainText('Free sample')
   await expect(gets).toContainText('Code SAMPLE1')
+  await expect(
+    gets.getByRole('listitem').filter({ hasText: 'Big cart' })
+  ).toContainText('Code CART15')
+  await expect(
+    gets.getByRole('listitem').filter({ hasText: 'About to leave' })
+  ).toContainText('Same as new visitors')
   await page.getByRole('link', { name: 'Edit offers' }).click()
-  await page.getByRole('radio', { name: /No offer/ }).check()
+  await visitor.selectOption({ label: 'No offer' })
   await page.getByRole('button', { name: 'Confirm offers' }).click()
   await expect(gets).toContainText('No offer')
 })

@@ -1,10 +1,16 @@
 import {
   offerWithinLimit,
+  shopperGroups,
   type OfferPlan,
   type ShopperOffer
 } from '@/features/offers/plan'
 import { bestCode, type OfferCode } from './autosetup'
-import type { PopupOffer } from './content'
+import {
+  giving,
+  type PopupContent,
+  type PopupGroup,
+  type PopupOffer
+} from './content'
 
 /**
  * POP-OFFER-202 (owner decision, 27 Dec 2026): "the offer we selected for a
@@ -26,6 +32,8 @@ export type OfferInputs = {
   codes: readonly OfferCode[]
   offers?: readonly ShopperOffer[]
   newVisitor?: NewVisitor
+  /** What the other groups get, from the plan; only what can be given now. */
+  groups?: readonly PopupGroup[]
 }
 
 export const codeOffer = (c: OfferCode) =>
@@ -57,6 +65,27 @@ export function newVisitorFrom(
   return offer && offerWithinLimit(offer, plan.maxCost)
     ? { state: 'offer', offer: shopperOffer(offer) }
     : { state: 'gone' }
+}
+
+/** The plan's other groups, each with an offer the store may give now. */
+export function planGroups(
+  codes: readonly OfferCode[],
+  offers: readonly ShopperOffer[],
+  plan: OfferPlan | null
+): PopupGroup[] {
+  return shopperGroups.flatMap(({ key }) => {
+    const choice = plan?.groups.find((g) => g.group === key)
+    if (!choice) return []
+    const code = codes.find((c) => c.id === choice.id)
+    const other = offers.find((o) => o.id === choice.id)
+    const offer =
+      choice.kind === 'code'
+        ? code && codeOffer(code)
+        : other && offerWithinLimit(other, plan!.maxCost)
+          ? shopperOffer(other)
+          : undefined
+    return offer ? [{ group: key, offer, over: choice.over }] : []
+  })
 }
 
 /** The ids a popup may go live with. */
@@ -111,6 +140,57 @@ export function popupOffer(
   const next: PopupOffer =
     pick.state === 'offer' ? pick.offer : { mode: 'none' }
   return same(offer, next) ? offer : next
+}
+
+/**
+ * What other groups get beside this offer. An offer the owner picked for
+ * one popup is for everyone; a popup that gives nothing by design stays so.
+ */
+export function groupsBeside(
+  offer: PopupOffer,
+  inputs: Pick<OfferInputs, 'groups' | 'newVisitor'>
+): PopupGroup[] {
+  if (
+    offer.picked ||
+    (offer.mode === 'none' && inputs.newVisitor?.state !== 'none')
+  )
+    return []
+  return (inputs.groups ?? []).filter((g) => !same(g.offer, offer))
+}
+
+/**
+ * The popup with every offer it gives: `popupOffer`, and beside it what
+ * other groups get.
+ */
+export function withOffers(
+  content: PopupContent,
+  inputs: OfferInputs,
+  options: Parameters<typeof popupOffer>[2]
+): PopupContent {
+  const offer = popupOffer(content.offer, inputs, options)
+  const approved = approvedOfferIds(inputs)
+  if (
+    options.live &&
+    offer === content.offer &&
+    (content.groups ?? []).every((g) => approved.has(offerIdOf(g.offer)!))
+  )
+    return content
+  const groups = groupsBeside(offer, inputs)
+  if (
+    offer === content.offer &&
+    JSON.stringify(groups) === JSON.stringify(content.groups ?? [])
+  )
+    return content
+  return giving(content, offer, groups)
+}
+
+/** The owner picked an offer in the editor: what other shoppers get follows. */
+export function changeOffer(
+  content: PopupContent,
+  offer: PopupOffer,
+  inputs: Pick<OfferInputs, 'groups' | 'newVisitor'>
+): PopupContent {
+  return giving(content, offer, groupsBeside(offer, inputs))
 }
 
 /** Live exactly as saved: shoppers see what the editor shows. */

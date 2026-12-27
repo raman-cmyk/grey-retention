@@ -1,3 +1,4 @@
+import { Gift, Palette, Quote } from 'lucide-react'
 import { ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { Progress, type ProgressStep } from '@/components/gros/progress'
@@ -93,12 +94,19 @@ export function SetupScreen({
   )
 }
 
+/** What the readers read from the store's own public pages. */
+const reads = [
+  { name: 'Your look', words: 'Logo, colors and fonts', icon: Palette },
+  { name: 'Your words', words: 'Reviews and the ads you run', icon: Quote },
+  { name: 'Your offers', words: 'What you already give', icon: Gift }
+] as const
+
 function StoreStep({ view }: { view: SetupView }) {
   return (
     <>
       <Title text="Your store" />
       <p className={styles.intro}>
-        Start with the place your brand calls home.
+        GROS reads your store once, so you don’t have to explain it.
       </p>
       {view.owner ? (
         <SetupForm
@@ -125,7 +133,22 @@ function StoreStep({ view }: { view: SetupView }) {
             }
           ]}
         />
-      ) : (
+      ) : null}
+      <section className={styles.card} aria-labelledby="setup-reads">
+        <h2 id="setup-reads">What GROS looks at</h2>
+        <ul className={styles.reads}>
+          {reads.map(({ name, words, icon: Icon }) => (
+            <li key={name}>
+              <span aria-hidden="true">
+                <Icon size={20} strokeWidth={2} />
+              </span>
+              <strong>{name}</strong>
+              <p>{words}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {view.owner ? null : (
         <>
           <Facts
             items={[
@@ -276,7 +299,7 @@ function BrandStep({ view }: { view: SetupView }) {
         />
       ) : (
         <p className={styles.intro}>
-          A first look at what makes your brand yours.
+          Here is what GROS found. Everything it makes for you starts from this.
         </p>
       )}
       {steps.some((s) => s.state !== 'done') ? (
@@ -307,12 +330,17 @@ function BrandStep({ view }: { view: SetupView }) {
         }
       >
         {found ? (
-          <Facts
-            items={[
-              ['Name', view.brand?.name || 'Not found'],
-              [
-                'Logo',
-                found.logo ? (
+          <dl className={styles.found}>
+            <div>
+              <dt>Name</dt>
+              <dd className={styles.foundName}>
+                {view.brand?.name || 'Not found'}
+              </dd>
+            </div>
+            <div>
+              <dt>Logo</dt>
+              <dd>
+                {found.logo ? (
                   // eslint-disable-next-line @next/next/no-img-element -- the logo the Site reader kept, shown as is
                   <img
                     src={found.logo}
@@ -321,23 +349,32 @@ function BrandStep({ view }: { view: SetupView }) {
                   />
                 ) : (
                   'Not found'
-                )
-              ],
-              ['Colors', <Swatches key="colors" colors={found.colors} />],
-              [
-                'Fonts',
-                found.fonts.length ? found.fonts.join(', ') : 'Not found'
-              ],
-              [
-                'Products',
-                found.products.length
+                )}
+              </dd>
+            </div>
+            <div data-wide="true">
+              <dt>Colors</dt>
+              <dd>
+                <Swatches colors={found.colors} />
+              </dd>
+            </div>
+            <div>
+              <dt>Fonts</dt>
+              <dd>
+                {found.fonts.length ? found.fonts.join(', ') : 'Not found'}
+              </dd>
+            </div>
+            <div>
+              <dt>Products</dt>
+              <dd>
+                {found.products.length
                   ? found.products.join(', ')
                   : found.catalogRead
                     ? 'No products found in Klaviyo yet.'
-                    : 'Read from Klaviyo next'
-              ]
-            ]}
-          />
+                    : 'Read from Klaviyo next'}
+              </dd>
+            </div>
+          </dl>
         ) : null}
       </KeepLast>
       {!view.owner ? (
@@ -408,15 +445,11 @@ function ReadingWebsite({ view }: { view: SetupView }) {
 function Swatches({ colors }: { colors: string[] }) {
   if (!colors.length) return 'Not found'
   return (
-    <span className="flex flex-wrap gap-[var(--space-2)]">
+    <span className={styles.swatches}>
       {colors.map((color) => (
-        <span key={color} className="flex items-center gap-[var(--space-1)]">
-          <span
-            aria-hidden
-            className="inline-block size-[var(--space-6)] rounded-[var(--radius-sm)]"
-            style={{ backgroundColor: color }}
-          />
-          <span className="type-caption">{color.toUpperCase()}</span>
+        <span key={color}>
+          <span aria-hidden style={{ backgroundColor: color }} />
+          {color.toUpperCase()}
         </span>
       ))}
     </span>

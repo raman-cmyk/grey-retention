@@ -38,6 +38,33 @@ export const neverDiscountGroups = [
 ] as const
 export type NeverDiscount = (typeof neverDiscountGroups)[number]['key']
 
+/**
+ * Shoppers who can get something else than a new visitor, in the order the
+ * popup looks: the first that fits is what they are. One offer per shopper.
+ */
+export const shopperGroups = [
+  {
+    key: 'bought',
+    name: 'Bought before',
+    who: 'Signed in to your store'
+  },
+  { key: 'big_cart', name: 'Big cart', who: 'A lot in the cart' },
+  {
+    key: 'leaving',
+    name: 'About to leave',
+    who: 'Closing the page, cart empty'
+  }
+] as const
+export type ShopperGroup = (typeof shopperGroups)[number]['key']
+
+/** A group's own offer; `over` is the cart amount, for a big cart only. */
+export type GroupChoice = {
+  group: ShopperGroup
+  kind: 'code' | 'offer'
+  id: string
+  over: number | null
+}
+
 /** What the owner chose for a new visitor, by id. */
 export type VisitorChoice =
   | { kind: 'code'; id: string }
@@ -48,6 +75,8 @@ export type OfferPlan = {
   maxCost: number | null
   neverDiscount: NeverDiscount[]
   newVisitor: VisitorChoice
+  /** Groups that get something else; one not here gets the same. */
+  groups: GroupChoice[]
   revision: number
 }
 
@@ -90,7 +119,16 @@ function toOffer(row: Row): ShopperOffer | null {
     : null
 }
 
-function toPlan(row: Row): OfferPlan | null {
+function toGroup(row: Row): GroupChoice | null {
+  const group = shopperGroups.find((g) => g.key === row.shopper_group)?.key
+  const id = row.code_id ?? row.offer_id
+  const over = row.over_amount == null ? null : Number(row.over_amount)
+  if (!group || typeof id !== 'string' || (group === 'big_cart' && !over))
+    return null
+  return { group, kind: row.code_id ? 'code' : 'offer', id, over }
+}
+
+function toPlan(row: Row, groups: Row[]): OfferPlan | null {
   const choice: VisitorChoice | null =
     row.new_visitor === 'none'
       ? { kind: 'none' }
@@ -110,12 +148,13 @@ function toPlan(row: Row): OfferPlan | null {
           Array.isArray(row.never_discount) && row.never_discount.includes(k)
       ),
     newVisitor: choice,
+    groups: groups.map(toGroup).filter((g): g is GroupChoice => g !== null),
     revision: Number(row.revision)
   }
 }
 
 type Untyped = {
-  from(table: 'shopper_offers' | 'offer_plans'): {
+  from(table: 'shopper_offers' | 'offer_plans' | 'offer_groups'): {
     select(columns: string): {
       eq(
         column: string,
@@ -140,7 +179,7 @@ export async function readShopperOffers(
   tenantId: string
 ): Promise<ShopperOffers | null> {
   const db = client as unknown as Untyped
-  const [offers, plan] = await Promise.all([
+  const [offers, plan, groups] = await Promise.all([
     db
       .from('shopper_offers')
       .select('id,kind,label,code,cost')
@@ -151,16 +190,21 @@ export async function readShopperOffers(
       .select(
         'max_cost,never_discount,new_visitor,new_visitor_code,new_visitor_offer,revision'
       )
+      .eq('tenant_id', tenantId),
+    db
+      .from('offer_groups')
+      .select('shopper_group,code_id,offer_id,over_amount')
       .eq('tenant_id', tenantId)
   ])
   if (offers.error || plan.error || !offers.data || !plan.data) return null
+  if (groups.error || !groups.data) return null
   const row = plan.data[0]
   return {
     offers: offers.data
       .map(toOffer)
       .filter((o): o is ShopperOffer => o !== null)
       .sort((a, b) => a.label.localeCompare(b.label)),
-    plan: row ? toPlan(row) : null
+    plan: row ? toPlan(row, groups.data) : null
   }
 }
 

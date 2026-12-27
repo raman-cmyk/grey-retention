@@ -12,6 +12,7 @@ import { TextArea, Select } from './controls'
 import { SourcedField, type EditorSectionProps } from './ui-field'
 import { Questions } from './editor-fields'
 import { OfferChooser } from './offer-chooser'
+import { changeOffer } from './offer-pick'
 import { AdvancedSection } from './editor-advanced'
 import type { PopupEditorView } from './page-model'
 import type { ActionAnswer } from './actions'
@@ -181,7 +182,9 @@ export function StepSettings(
         offers={props.view.offers}
         newVisitor={props.view.newVisitor}
         value={props.content.offer}
-        onChange={(offer) => props.change({ ...props.content, offer })}
+        onChange={(offer) =>
+          props.change(changeOffer(props.content, offer, props.view))
+        }
         disabled={props.readOnly}
       />
       {props.step === 'game' ? (

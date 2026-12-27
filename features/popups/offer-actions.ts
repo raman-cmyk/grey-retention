@@ -6,7 +6,9 @@ import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
+import { giving } from './content'
 import { approvedCodes, readBrandPopup, untyped } from './data'
+import { groupsBeside } from './offer-pick'
 import { needsDiscount } from './ready'
 
 /**
@@ -39,15 +41,14 @@ export async function giveNewVisitorOffer(
       error:
         'This design is built around an offer. Pick another design, or give new visitors an offer.'
     }
+  const offer = pick.state === 'offer' ? pick.offer : { mode: 'none' as const }
+  const next = giving(found.popup.content, offer, groupsBeside(offer, offers))
   const { error } = await untyped(db).rpc('save_brand_popup', {
     t: context.tenantId,
     popup: id,
     expected: found.popup.revision,
     name: found.popup.name,
-    content: {
-      ...found.popup.content,
-      offer: pick.state === 'offer' ? pick.offer : { mode: 'none' }
-    },
+    content: next,
     version: null
   })
   if (error)

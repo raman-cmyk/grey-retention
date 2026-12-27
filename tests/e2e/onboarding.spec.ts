@@ -69,7 +69,9 @@ test('a new owner creates a workspace and sets up the store to Home', async ({
     )
   await page.getByRole('button', { name: 'Connect Klaviyo' }).click()
   await page.getByLabel('Percent off', { exact: true }).fill('0')
-  await page.getByRole('radio', { name: /No offer/ }).check()
+  await page
+    .getByRole('combobox', { name: 'New visitor gets' })
+    .selectOption({ label: 'No offer' })
   await page.getByRole('button', { name: 'Confirm offers' }).click()
 
   // A real store cannot follow a real brand yet: it skips.
@@ -86,7 +88,7 @@ test('a new owner creates a workspace and sets up the store to Home', async ({
       'We’ll ask you to confirm your brand once your website is read.'
     )
   ).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Finish setup' })).toHaveCount(
+  await expect(page.getByRole('button', { name: 'Make my popup' })).toHaveCount(
     0
   )
   await page.getByRole('link', { name: 'Open Home' }).click()
@@ -101,11 +103,11 @@ test('a new owner creates a workspace and sets up the store to Home', async ({
   ).toBeVisible()
   await page.getByRole('button', { name: 'Confirm brand' }).click()
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Ready to plan' })
+    page.getByRole('heading', { level: 1, name: 'GROS is ready' })
   ).toBeVisible()
   await expect(page.getByText('setup-store.example')).toBeVisible()
   await expect(page.getByText('No offer')).toBeVisible()
-  await page.getByRole('button', { name: 'Finish setup' }).click()
+  await page.getByRole('button', { name: 'Just take me Home' }).click()
   await expect(page).toHaveURL(/\/home$/)
   await expect(
     page.getByRole('heading', {

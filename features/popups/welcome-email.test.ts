@@ -77,12 +77,12 @@ describe('the popup welcome email (POP-AUTO-102)', () => {
   it('sends the code, a button to the store and Klaviyo’s unsubscribe and address', () => {
     const html = welcomeEmailHtml(email)
     expect(html).toContain('WELCOME20')
-    expect(html).toContain('Here is your 20% off code')
+    expect(html).toContain('Here is your 20% off</h1>')
     expect(html).toContain('href="https://shop.example.com"')
     expect(html).toContain('{% unsubscribe_url %}')
     expect(html).toContain('{{ organization.full_address }}')
     const text = welcomeEmailText(email)
-    expect(text).toContain('Here is your 20% off code: WELCOME20')
+    expect(text).toContain('Here is your 20% off. Your code: WELCOME20.')
     expect(text).toContain('Unsubscribe: {% unsubscribe_url %}')
   })
 
@@ -92,14 +92,27 @@ describe('the popup welcome email (POP-AUTO-102)', () => {
       offer: 'Free lip balm',
       terms: 'Not valid on gift cards.'
     }
-    expect(welcomeEmailHtml(gift)).toContain('Here is your free lip balm code')
+    expect(welcomeEmailHtml(gift)).toContain('Here is your free lip balm</h1>')
     expect(welcomeEmailHtml(gift)).toContain('Not valid on gift cards.')
     expect(welcomeEmailText(gift)).toContain(
-      'Here is your free lip balm code: WELCOME20'
+      'Here is your free lip balm. Your code: WELCOME20.'
     )
     expect(welcomeEmailHtml({ ...email, offer: '{{ x }}' })).not.toContain(
       '{{ x }}'
     )
+  })
+
+  it('sends each shopper their own offer, and only a code they have', () => {
+    const html = welcomeEmailHtml(email)
+    // Theirs first, else the new visitor's.
+    expect(html.indexOf("{% if person|lookup:'GROS offer' %}")).toBeLessThan(
+      html.indexOf('Here is your 20% off')
+    )
+    expect(html).toContain("{{ person|lookup:'GROS code' }}")
+    expect(html).toContain("{% if person|lookup:'GROS code' %}")
+    expect(html).toContain('No code needed.')
+    for (const text of [html, welcomeEmailText(email)])
+      expect(text.match(/{% if/g)).toHaveLength(text.match(/{% endif/g)!.length)
   })
 
   it('never lets brand words become markup or Klaviyo template code', () => {
