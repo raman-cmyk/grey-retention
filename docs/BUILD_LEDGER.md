@@ -303,6 +303,12 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 - Owner asked for more controls on the Stores list. Added instant store or owner search, status and issue filters, sorting, 25-row paging, and a store-specific Manage dialog. It links to usage and billing, connections, people and support, and activity and notes. Admins can copy a store ID or edit the name, time zone and active/paused state through the existing authorized, audited update command. Creation still requires a super admin.
 - Scope: Stores list and shared store settings fields. The list uses the existing authorized store summary. No change to the database, access rules, provider operations or public contracts. The fixture browser journey edits the time zone from Manage and verifies the saved value on the correct People tab. All 116 focused admin tests passed, including combined filters, paging and store-specific actions. Hosted verification covers typechecking, the production build and browser journeys.
 
+## Customer journey flows
+
+| Task     | Owner       | Status | Scope                                                                                                                                                                                                     |
+| -------- | ----------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FLOW-101 | Claude Code | review | Flows page, read only: the customer journey with the store's own Klaviyo flows recognised by what starts them, each flow as sequence and message with every split, and which store signals reach Klaviyo. |
+
 ## Popup studio
 
 | Task               | Owner       | Status      | Scope                                                                                                                                                                   |
@@ -974,6 +980,8 @@ KLV-KEY-001 — complete, Codex live onboarding: accept internal underscore sepa
 AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences offers no value; make it a clean, visual place to understand customers for retention, with segments worth trying and segments to suppress): **Audiences shows the store's customers from its own Klaviyo data.** Customers tab: customers, lifetime value, repeat rate, average order, time to second order; the step from 1st to 2nd to 3rd order; days to the second order; seven customer groups (by how often and how lately they ordered) with their share of revenue; monthly cohorts back for a second order within 30 to 180 days; repeat rate by first product; orders per customer. Segments tab: up to seven ideas to try and five to leave out, each with its reason in the store's numbers, who is in it, its size and whether a Klaviyo segment may already be it; then the account's segments and lists with sizes. Read only: nothing is created in Klaviyo (KLAVIYO_WRITE_LOCK unchanged). Live workspaces read Klaviyo after a page view (`after`, GET only, at most every 12 hours, one read at a time) and store only sums in `customer_insights`; sample workspaces show seeded made-up numbers, labelled. Desktop only (owner, 7 Dec). Owns features/audiences/insight*, stored.ts, lib/providers/klaviyo/customers.ts and migration `090136`.
 
 ## Global decisions
+
+- FLOW-101: main navigation gains `flows` (Flows, `/journey`; `/flows/:id` already redirects to Results). `lib/providers/klaviyo/flow-definitions.ts` adds read-only `readFlowDefinition`, `readMetricNames` and `readLastEvent` (`flows:read`, `metrics:read`, `events:read`). No write, schema, AI or prompt change.
 
 - ADM-EMAIL-CATALOG-010: generated column `admin_email_catalog.origin` reads `source_data.origin` (picked at upload), else the collector's file name, else null. `search_admin_email_catalog` takes an optional `from_origin`; the service-only `count_admin_email_catalog` returns totals per niche, type and source under the same filters. Migration `20261226170000`.
 
@@ -7287,6 +7295,19 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: focused mirror, history and campaign tests, lint, format and typecheck; the full suite and browser checks run in hosted CI.
 - Known issues: none.
 - Next consumer: none.
+
+### 2026-12-27 — FLOW-101 — Customer journey with the store's own flows
+
+- Status: review
+- Branch/worktree: `claude/sweet-mendel-605k33`
+- Owner request: build the approved flow design. This is step 1 of `docs/FLOW_LEFT_A_CART_PLAN.md`, read only.
+- What the owner sees: a Flows page with the journey from visitors to slipping away. A flow already in Klaviyo shows as Live with its own name. Opening one shows its sequence; a split is a question with one button per path (two or more), and the email or text beside it. Setup lists which store signals reach Klaviyo and what to connect.
+- Flows are placed by the event that starts them, never by name. Flows that start with an order are told apart by the day of their first message: under 7 days Thank you, under 45 Next order, then Win back. A flow that cannot be placed is under Other flows.
+- A rule or step GROS cannot read is shown as "A rule set in Klaviyo" or "A step only Klaviyo shows", never guessed or hidden.
+- Changed contracts: see Global decisions FLOW-101. Migrations: none.
+- Verification run: format, lint, typecheck, build and the new unit tests; the new browser journey on desktop and phone against a local Supabase; every screen looked at at 1440 and 390 px with sample data. In the full unit run, only tests outside this change failed: the separate Figma worker's (its own packages are not installed here), `clone-agent-estimate` (fails the same on `main`), and four timing checks that pass when run alone. The code reviewer's findings are fixed. The journeys that use the main menu pass too (33 passed, 3 skipped by their own rules); the rest run in hosted CI.
+- Known issues: no live store has been read yet, so the flow definition shape and the signal names of real shipping and subscription apps are proved only against recorded answers. A first view reads up to 40 flows and can take several seconds; answers are remembered per server for ten minutes, not in the database, so a change made in Klaviyo can take that long to show. A store with more than 40 flows sees the rest as "Not checked yet". The product fields of a real Added to Cart event are not read yet (still open in plan step 1). People and sales per flow, and the share of people on each path, are not shown.
+- Next consumer: FLOW-102 (the design job, plan step 2).
 
 ### 2026-12-28 — GROS-CLIENT-CLAUDE — Designs never get stuck
 

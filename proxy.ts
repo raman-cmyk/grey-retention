@@ -80,6 +80,8 @@ export const config = {
     '/brand/:path*',
     // POP-001: the brand's popups (the storefront API under /api stays public).
     '/popups/:path*',
+    // FLOW-101: the customer journey, a read with no server actions.
+    '/journey/:path*',
     '/setup/:path*',
     '/admin/:path*',
     '/designer/:path*'
