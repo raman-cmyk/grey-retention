@@ -250,6 +250,7 @@ export function BrandScreen({
   tab = 'overview',
   offers = null,
   editing = false,
+  angles = null,
   assistant = defaultAssistant
 }: {
   view: BrandPageView
@@ -259,6 +260,8 @@ export function BrandScreen({
   offers?: OffersView | null
   /** The Offers part is open to change (`&edit=1`). */
   editing?: boolean
+  /** ANGLE-001: angles approved and waiting; null when unknown. */
+  angles?: { approved: number; waiting: number } | null
   assistant?: string
 }) {
   return (
@@ -286,7 +289,16 @@ export function BrandScreen({
           <MismatchCard mismatches={view.mismatches} owner={view.owner} />
           <Unread parts={view.known.unread} />
           {tab === 'overview' ? (
-            <Overview view={view} assistant={assistant} />
+            <>
+              {angles ? (
+                <AnglesLine
+                  angles={angles}
+                  owner={view.owner}
+                  assistant={assistant}
+                />
+              ) : null}
+              <Overview view={view} assistant={assistant} />
+            </>
           ) : null}
           {tab === 'products' ? (
             <Products known={view.known} timezone={view.timezone} />
@@ -326,6 +338,39 @@ export function BrandScreen({
         </>
       )}
     </AppPage>
+  )
+}
+
+/** The way to Angles, and what waits there (ANGLE-001). */
+function AnglesLine({
+  angles,
+  owner,
+  assistant
+}: {
+  angles: { approved: number; waiting: number }
+  owner: boolean
+  assistant: string
+}) {
+  const waits = owner && !angles.approved && angles.waiting > 0
+  return (
+    <Card label="Angles">
+      <div className="flex items-center justify-between gap-[var(--space-6)]">
+        <p className="type-body">
+          {angles.approved
+            ? `${angles.approved} ${angles.approved === 1 ? 'angle' : 'angles'} approved: the reasons to buy ${assistant} may use.`
+            : angles.waiting
+              ? `${assistant} found reasons to buy in your past emails and ads. It uses only the ones you approve.`
+              : `Angles are the reasons to buy. ${assistant} can learn them from your ads.`}
+        </p>
+        <div className="shrink-0">
+          <ButtonLink
+            href="/brand/angles"
+            label={waits ? 'Approve your angles' : 'Open angles'}
+            kind={waits ? 'main' : 'outline'}
+          />
+        </div>
+      </div>
+    </Card>
   )
 }
 

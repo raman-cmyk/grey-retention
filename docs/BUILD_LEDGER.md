@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
+
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
 - ADM-EMAIL-CATALOG-009 · Claude Code · Review. Label uploaded emails until the queue is empty with a database timer, and show headlines instead of file names on Competitors. Owned paths: admin-email-catalog schedule, title and references, internal library-crawl route, `20261226074500`.
@@ -1602,7 +1604,7 @@ Merged: `090136` (INS-BRK-001, `20260914090136_competitor_breakdowns.sql`, #728)
 Merged: `090142` (META-ADS-001, `20260914090142_meta_ad_account.sql`), renamed at merge from `090141` to follow POP-002's `090141` (D24).
 Merged: `090140` (BRAND-FRESH-001, `20260914090140_brand_refresh.sql`, #738), renamed at merge from `090137` to follow #719's `090139` (D24).
 
-Open: `20261229100000_shopify_connection.sql` (SHOPIFY-ACCESS, after main's newest `20261229090000`); rename at merge to the next number after main's newest if main moves past it (D24).
+Open: `20261229110000_shopify_connection.sql` (SHOPIFY-ACCESS, after main's newest `20261229100000`); rename at merge to the next number after main's newest if main moves past it (D24).
 
 Open: `20261215100000_popup_go_live.sql` (POP-AUTO-101, after main's newest `20261215030000`); rename at merge to the next number after main's newest if main moves past it (D24).
 
@@ -7362,6 +7364,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Cause: a draft saved with a note was held until "Use this draft" was clicked, with its note in a red alert. Separately, the server refused to schedule any Claude-built email.
 - Now: the note is a closed "Notes from Claude" line, chat and copy editing work at once, and Approve and schedule goes through the existing confirmation and Klaviyo path. "Use this draft" stays only while Claude is still working on the design. A job without any draft still shows its reason. If a real send check refuses an accepted draft, the reason is shown with "Open in Claude" beside it.
 - Owner follow-up (same day): the competitor's email and ours share one preview height at every size; "Add a section" and the download button sit on the design, bottom right, and show on hover or keyboard focus (always on touch); the subject and preview line are under the design. "Add a section" was missing because a Claude design without edit markers had no known positions; its layout blocks are now used, never after the footer.
+- Owner follow-up (28 December): "Notes from Claude", "Campaign brief" and the preview text line are gone from the pop-up; only the subject shows under the design (preview text stays editable behind the pencil). Approve and schedule was still greyed out on the live app because the server's Klaviyo switches (`KLAVIYO_WRITE_LOCK`, `KLAVIYO_MODE`, `KLAVIYO_DRAFT_PUSH`) are not all on; only the owner may change them ([KLAVIYO_WRITE_LOCK.md](KLAVIYO_WRITE_LOCK.md)). The pop-up now names that reason instead of blaming the draft.
 - Kept checks: discount and code rules, store links, registered images, audience, free day, frequency, footer and size. Saved social profile links are not opened by the link check.
 - Changed contracts: see Global decisions CLAUDE-APPROVE-001.
 - Migrations: `20261228110000_claude_draft_approval.sql` (replaces `queue_reference_campaign` and `client_design_claim`).
@@ -7378,7 +7381,22 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - What GROS does with it: the catalog job reads products, prices and stock from the store (sales still come from Klaviyo's orders); an hourly job checks stock, prices and each saved code; a code Shopify does not know, that ended, or that gives another percent is not used in emails, popups or plans, and the page says why; the GROS chat can look up a product or a code in the store.
 - Safe when Shopify is away: a catalog that came from the store is kept and the read is tried again. A refused key stops the reads, tells the owner once and goes back to Klaviyo.
 - Changed contracts: see Global decisions. `Offers.codes[].storeEnd`, `ManagedCode.problem`, `startsAt` and `storePercent` are new and optional. The chat's `workspace` tool says `shopify: "connected"` when there is a store. A paused popup is not turned on again when its offer can no longer be used.
-- Migrations: `20261229100000_shopify_connection.sql` (+ `supabase/tests/shopify_connection.test.sql`, 124 assertions).
+- Migrations: `20261229110000_shopify_connection.sql` (+ `supabase/tests/shopify_connection.test.sql`, 124 assertions).
 - Verification run: format, lint, typecheck and build; a clean local database reset, then the whole pgTAP suite (6,485 assertions); the whole unit suite; every browser journey on desktop and phone (202 passed, 44 skipped by their own rules; run before the last merge of `main`, then the settings, setup, store, brand, popup and chat journeys again after it), with `tests/e2e/shopify.spec.ts` connecting, checking and disconnecting the sample store. Not passing, and failing the same way on an unchanged copy of `main` in the same container: 13 Figma test files (their packages are not installed there) and one inbox picture journey (INB-002b, a redirect asked for twice).
 - Known issues: **no real Shopify store was read.** Everything ran on a made-up sample store; the questions were checked against Shopify's published schema only. The sign-in was never tried with Shopify, which has not published its details. Shopify's page (read 27 December 2026) says a direct connection to `mcp.shopify.com` covers only new stores today; managing an existing store needs the partner access that is asked for in the form. A code limited to some products, some customers or a minimum order counts as usable (only the chat shows Shopify's words for it). Offers that are not a percent are not checked in Shopify. A sign-in refused before its time is not renewed; the owner signs in again. After disconnecting, a made email that names an end date only Shopify gave must be made again. `database.types.ts` is not regenerated: `features/shopify/rpc.ts` holds the new types.
 - Next consumer: the owner names one real store for the first test, sets `SHOPIFY_MODE=live`, and asks Shopify for early access to the sign-in, for existing stores and read only.
+
+### 2026-12-28 — ANGLE-001 — Pull angles from past emails and ads
+
+- Status: review
+- Branch/worktree: `claude/trusting-newton-ed30q2`
+- An angle is the reason to buy ("One pan replaces five pots"). A discount, a holiday, low stock, a joke or a medical claim never is one (`features/angles/words.ts`).
+- Past emails: `email-angle-reader` gives each sent email in `klaviyo_campaigns` one angle or none, with its offer and holiday in their own columns. It runs hourly (`email-angles.yml`, minute 34) and after the owner opens Angles, under its own lease on the sync row. A failure waits about an hour, and an email without a usable answer is tried three times in smaller batches, then read without an angle, so it never holds up the others. One Klaviyo fails on three times is read by its subject and preview. An outage or a spent AI budget never counts as a try. With fake AI or Klaviyo off nothing is read or marked. Klaviyo is only read (GET).
+- Ads: Learn from my ads opens the owner's Claude with a read-only prompt (`learn-from-ads`). The owner pastes the answer. GROS reads only its JSON, checks the workspace code and the website each angle's ads link to, checks that the numbers add up and strips every number from an Ads Library read.
+- `/brand/angles` shows at most six angles with one line of proof, built by code from stored numbers. Approve, Edit and Not us are the owner's only, on the version he sees. A refused angle is never suggested again. The Brand overview links there.
+- Nothing uses an angle yet: planning and design follow in ANGLE-002.
+- Changed contracts: new table `brand_angles`; new nullable columns on `klaviyo_campaigns` and `klaviyo_campaign_syncs`; new RPCs `record_email_angles` and `miss_email_angles` (service role), `record_ad_angles` and `decide_brand_angle` (owner). `claudeUrl` in `features/client-design/skill.ts` is shared; the Steal link is unchanged.
+- Migrations: `20261229100000_brand_angles.sql` (additive).
+- Verification run: see the pull request.
+- Known issues: an email is read once; when its template changed after the send, the current template is what is read. The first pull reads 60 days of emails but results for 30, so an older email has an angle and no sales yet; the proof line says how many have results.
+- Next consumer: ANGLE-002.

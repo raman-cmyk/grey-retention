@@ -1,0 +1,31 @@
+import type { Metadata } from 'next'
+import { after } from 'next/server'
+import { readAnglesFor } from '@/features/angles/live'
+import { anglesPage } from '@/features/angles/page-model'
+import { AnglesScreen } from '@/features/angles/screen'
+import { logger } from '@/lib/logger'
+import { createServiceClient } from '@/lib/supabase/service'
+
+// ANGLE-001: past emails without an angle are read after the reply, within
+// 60 s and under the reader's own lease.
+export const maxDuration = 60
+
+export const metadata: Metadata = { title: 'Angles' }
+
+/** Angles: the reasons to buy the owner approves for GROS. */
+export default async function AnglesPage() {
+  const view = await anglesPage()
+  if (view.state === 'ready' && view.emails) {
+    const { tenantId } = view
+    after(async () => {
+      const db = createServiceClient()
+      if (!db) return
+      await readAnglesFor(db, tenantId).catch((error: unknown) => {
+        logger.warn('Email angles not read after opening Angles', {
+          code: String((error as { code?: unknown })?.code ?? 'angles_error')
+        })
+      })
+    })
+  }
+  return <AnglesScreen view={view} />
+}

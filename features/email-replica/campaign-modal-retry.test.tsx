@@ -257,7 +257,8 @@ describe('campaign modal model recovery', () => {
   function claudeDraft(
     state: 'failed' | 'generating',
     refusal?: string,
-    typed?: object
+    typed?: object,
+    klaviyoLocked = false
   ) {
     for (const [name, open] of [
       ['showModal', true],
@@ -335,7 +336,8 @@ describe('campaign modal model recovery', () => {
               audiences: [{ id: 'engaged', label: 'Engaged 90 days' }],
               ready: true,
               sendAt: null,
-              schedulingEnabled: true,
+              schedulingEnabled: !klaviyoLocked,
+              ...(klaviyoLocked ? { klaviyoLocked } : {}),
               canRetryGeneration: false,
               klaviyoUrl: null
             }
@@ -361,9 +363,11 @@ describe('campaign modal model recovery', () => {
     expect(approve).toBeEnabled()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Use this draft' })).toBeNull()
-    expect(
-      screen.getByText('Check the price.').closest('details')
-    ).not.toHaveAttribute('open')
+    // Only the subject line sits under the design: no notes, brief or preview.
+    expect(screen.queryByText('Check the price.')).toBeNull()
+    expect(screen.queryByText('Notes from Claude')).toBeNull()
+    expect(screen.queryByText('Campaign brief')).toBeNull()
+    expect(screen.queryByText('No preview text')).toBeNull()
     fireEvent.change(screen.getByDisplayValue('First subject'), {
       target: { value: 'My subject' }
     })
@@ -416,6 +420,16 @@ describe('campaign modal model recovery', () => {
       expect(await screen.findByDisplayValue(subject)).toBeInTheDocument()
       cleanup()
     }
+  })
+
+  it('says why nothing can be scheduled while Klaviyo writing is locked', async () => {
+    claudeDraft('failed', undefined, undefined, true)
+    expect(
+      await screen.findByRole('button', { name: 'Approve and schedule' })
+    ).toBeDisabled()
+    expect(
+      screen.getByText(/GROS is not allowed to change your Klaviyo yet/)
+    ).toBeInTheDocument()
   })
 
   it('keeps Add a section and the download on the design, with the subject under it', async () => {

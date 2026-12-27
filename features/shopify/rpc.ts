@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 
 /**
- * The commands of migration 20261229100000 (a local type overlay until the
+ * The commands of migration 20261229110000 (a local type overlay until the
  * generated types are regenerated). All but the last two are for the
  * service client only; the last is for members and the server.
  */
