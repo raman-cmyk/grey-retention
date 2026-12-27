@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
+
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
 - ADM-EMAIL-CATALOG-009 · Claude Code · Review. Label uploaded emails until the queue is empty with a database timer, and show headlines instead of file names on Competitors. Owned paths: admin-email-catalog schedule, title and references, internal library-crawl route, `20261226074500`.
@@ -7362,6 +7364,21 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Known issues: no Claude draft has been pushed to a real Klaviyo account yet. 13 Figma test files fail in this cloud container because optional packages are missing; the same 13 fail on a clean `main` here.
 - Next consumer: none.
 
+### 2026-12-28 — ANGLE-001 — Pull angles from past emails and ads
+
+- Status: review
+- Branch/worktree: `claude/trusting-newton-ed30q2`
+- An angle is the reason to buy ("One pan replaces five pots"). A discount, a holiday, low stock, a joke or a medical claim never is one (`features/angles/words.ts`).
+- Past emails: `email-angle-reader` gives each sent email in `klaviyo_campaigns` one angle or none, with its offer and holiday in their own columns. It runs hourly (`email-angles.yml`, minute 34) and after the owner opens Angles, under its own lease on the sync row. A failure waits about an hour, and an email without a usable answer is tried three times in smaller batches, then read without an angle, so it never holds up the others. One Klaviyo fails on three times is read by its subject and preview. An outage or a spent AI budget never counts as a try. With fake AI or Klaviyo off nothing is read or marked. Klaviyo is only read (GET).
+- Ads: Learn from my ads opens the owner's Claude with a read-only prompt (`learn-from-ads`). The owner pastes the answer. GROS reads only its JSON, checks the workspace code and the website each angle's ads link to, checks that the numbers add up and strips every number from an Ads Library read.
+- `/brand/angles` shows at most six angles with one line of proof, built by code from stored numbers. Approve, Edit and Not us are the owner's only, on the version he sees. A refused angle is never suggested again. The Brand overview links there.
+- Nothing uses an angle yet: planning and design follow in ANGLE-002.
+- Changed contracts: new table `brand_angles`; new nullable columns on `klaviyo_campaigns` and `klaviyo_campaign_syncs`; new RPCs `record_email_angles` and `miss_email_angles` (service role), `record_ad_angles` and `decide_brand_angle` (owner). `claudeUrl` in `features/client-design/skill.ts` is shared; the Steal link is unchanged.
+- Migrations: `20261229100000_brand_angles.sql` (additive).
+- Verification run: see the pull request.
+- Known issues: an email is read once; when its template changed after the send, the current template is what is read. The first pull reads 60 days of emails but results for 30, so an older email has an angle and no sales yet; the proof line says how many have results.
+- Next consumer: ANGLE-002.
+
 ### 2026-12-27 — GROS-CREDITS-001 — GROS credits
 
 - Status: review
@@ -7370,7 +7387,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Settings → Credits shows what is left and sells $20, $50 or $100. A bar and a notice tell the owner and managers when credits run out; Create email, Create all and Plan refuse in plain words before anything is queued, only while paid AI would do the work; planning also stops when the store's plan has ended. Admin → Plans and billing shows the rate and what was sold; a store's Usage & billing page adds or removes extra credits with a reason.
 - Unused free credits end with the month. Extra credits are used after the free ones, and also when the day's limit of free credits is reached. A call whose bill was never confirmed gives its credits back after an hour; its real cost is still recorded, and it no longer holds back a new month, a plan change or lower limits.
 - Changed contracts: see Global decisions GROS-CREDITS-001. Removed the unused `features/operations/credits.ts` and `components/ui/credits-indicator.tsx`.
-- Migrations: `20261229100000_gros_credits.sql` (+ `supabase/tests/gros_credits.test.sql`). It doubles the credit numbers of running months and other plans (same real AI as before) and sets the default plan to Starter, $50, $30 of credits, $10 a day.
+- Migrations: `20261229110000_gros_credits.sql` (+ `supabase/tests/gros_credits.test.sql`). It doubles the credit numbers of running months and other plans (same real AI as before) and sets the default plan to Starter, $50, $30 of credits, $10 a day.
 - Verification run: format, lint, typecheck, build; 6,458 database tests; all unit tests; 197 browser journeys on desktop and mobile. `inbox-render.spec.ts` (INB-002b, redirects) failed in the build container, on a clean `main` too. The migration number is after the newest on `main` today: check it again right before merging (D24).
 - Known issues: Stripe itself was not called (no account yet; its address is not reachable from the build container), so test it with a test card first (`GO_LIVE_CHECKLIST.md`, 1c). The $50 plan is not charged by card. Refunds are made in Stripe and the credits removed by hand. `lib/supabase/database.types.ts` is older than the migrations on `main`; regenerating it breaks typecheck in four unrelated features, so the new calls are typed in `features/credits/rpc.ts`.
 - Next consumer: the owner's Stripe account; then charging the plan itself by card.

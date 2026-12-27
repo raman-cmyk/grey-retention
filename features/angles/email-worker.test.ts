@@ -1,0 +1,481 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('server-only', () => ({}))
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/supabase/database.types'
+import type { Ask } from '@/features/intelligence/passes'
+import {
+  KlaviyoError,
+  type KlaviyoClient
+} from '@/lib/providers/klaviyo/client'
+import { angleTiming, readTenantAngles, runAngleReads } from './email-worker'
+
+type Row = Record<string, unknown>
+const T = '00000000-0000-4000-8000-000000000001'
+const T2 = '00000000-0000-4000-8000-000000000002'
+const start = Date.parse('2026-12-20T12:00:00Z')
+
+/** The few database calls the reader makes, in memory. */
+function fakeDb(tables: Record<string, Row[]>) {
+  const query = (table: string) => {
+    const rows = (tables[table] ??= [])
+    const filters: ((r: Row) => boolean)[] = []
+    let patch: Row | null = null
+    let max = Infinity
+    let single = false
+    let sorted = false
+    const b = {
+      select: () => b,
+      order: (k: string) => (k === 'angle_tries' && (sorted = true), b),
+      eq: (k: string, v: unknown) => (filters.push((r) => r[k] === v), b),
+      in: (k: string, v: unknown[]) => (
+        filters.push((r) => v.includes(r[k])),
+        b
+      ),
+      is: (k: string, v: null) => (
+        filters.push((r) => (r[k] ?? null) === v),
+        b
+      ),
+      or: (e: string) => {
+        const at = /angles_lease_until\.lt\.(.+)$/.exec(e)?.[1]
+        filters.push((r) =>
+          at
+            ? r.angles_lease_until == null ||
+              (r.angles_lease_until as string) < at
+            : r.channel == null || r.channel === 'email'
+        )
+        return b
+      },
+      limit: (n: number) => ((max = n), b),
+      maybeSingle: () => ((single = true), b),
+      update: (p: Row) => ((patch = p), b),
+      upsert: async (p: Row) => {
+        if (!rows.some((r) => r.tenant_id === p.tenant_id)) rows.push({ ...p })
+        return { error: null }
+      },
+      then(resolve: (v: unknown) => void) {
+        const match = rows.filter((r) => filters.every((f) => f(r)))
+        if (sorted)
+          match.sort((x, y) => Number(x.angle_tries) - Number(y.angle_tries))
+        if (patch) match.forEach((r) => Object.assign(r, patch))
+        const data = match.slice(0, max).map((r) => ({ ...r }))
+        resolve({ data: single ? (data[0] ?? null) : data, error: null })
+      }
+    }
+    return b
+  }
+  type Args = { t: string; emails: Row[]; message_ids?: string[] }
+  const rpc = vi.fn(async (_: string, args: Args) => {
+    let n = 0
+    for (const id of args.message_ids ?? []) {
+      const row = tables.klaviyo_campaigns!.find(
+        (r) => r.tenant_id === args.t && r.message_id === id
+      )
+      if (!row || row.angle_read_at) continue
+      row.angle_tries = Number(row.angle_tries) + 1
+      if (row.angle_tries === 3) row.angle_read_at = 'given up'
+      n++
+    }
+    if (args.message_ids) return { data: n, error: null }
+    for (const e of args.emails) {
+      const row = tables.klaviyo_campaigns!.find(
+        (r) => r.tenant_id === args.t && r.message_id === e.id
+      )
+      if (!row || row.angle_read_at) continue
+      Object.assign(row, { angle_read_at: 'now', words: e.words ?? null })
+      n++
+    }
+    return { data: n, error: null }
+  })
+  return {
+    db: { from: query, rpc } as unknown as SupabaseClient<Database>,
+    rpc
+  }
+}
+
+const sent = (n: number, tenant = T): Row[] =>
+  Array.from({ length: n }, (_, i) => ({
+    tenant_id: tenant,
+    message_id: `M${i + 1}`,
+    status: 'sent',
+    channel: 'email',
+    subject: `Subject ${i + 1}`,
+    preview: null,
+    campaign_name: 'May',
+    name: null,
+    angle_read_at: null,
+    angle_tries: 0
+  }))
+const variation = (template: string | null) => ({
+  data: [
+    {
+      type: 'campaign-variation',
+      id: 'V',
+      attributes: {
+        definition: { details: { channel: 'email', template_id: template } }
+      }
+    }
+  ]
+})
+const template = (id: string) => ({
+  data: {
+    type: 'template',
+    id,
+    attributes: {
+      editor_type: 'CODE',
+      html: '<p>One pan does the work of five.</p>',
+      text: null,
+      updated: '2026-12-01T00:00:00Z'
+    }
+  }
+})
+const klaviyo = () => ({
+  get: vi.fn(async (path: string) =>
+    path.startsWith('/api/accounts')
+      ? { data: [] }
+      : path.startsWith('/api/templates/')
+        ? template(path.slice('/api/templates/'.length).split('?')[0]!)
+        : variation(`T${/M\d+/.exec(path)![0]}`)
+  )
+})
+/** Answers for every email it was given, with one angle. */
+const reader = () =>
+  vi.fn(async (_: unknown, input: { emails: { ref: string }[] }) => ({
+    ok: true,
+    provider: 'gemini',
+    model: 'm',
+    content: {
+      newAngles: [
+        {
+          ref: 'N1',
+          angle: 'One pan replaces five pots',
+          restsOn: 'replaces',
+          onlyFor: null
+        }
+      ],
+      emails: input.emails.map((e) => ({
+        ref: e.ref,
+        angle: 'N1',
+        offer: null,
+        holiday: null
+      }))
+    }
+  }))
+const deps = (
+  client: { get: unknown } = klaviyo(),
+  ask: unknown = reader(),
+  over = {}
+) => ({
+  sourceFor: async () => ({
+    kind: 'live' as const,
+    client: client as KlaviyoClient,
+    currency: 'USD'
+  }),
+  askFor: () => ask as Ask | null,
+  now: () => start,
+  deadline: start + 54_000,
+  ...over
+})
+
+describe('reading the angles of past emails (ANGLE-001)', () => {
+  it('reads each sent email’s words and tags every batch', async () => {
+    const tables = { klaviyo_campaigns: sent(25) }
+    const { db, rpc } = fakeDb(tables)
+    const ask = reader()
+    expect(await readTenantAngles(db, T, deps(klaviyo(), ask))).toEqual({
+      state: 'read',
+      emails: 25,
+      left: false
+    })
+    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(ask.mock.calls[0]![1])).toContain(
+      'One pan does the work of five.'
+    )
+    expect(await readTenantAngles(db, T, deps())).toEqual({ state: 'nothing' })
+  })
+
+  it('only ever reads Klaviyo', async () => {
+    const { db } = fakeDb({ klaviyo_campaigns: sent(1) })
+    const client = klaviyo()
+    await readTenantAngles(db, T, deps(client))
+    expect(Object.keys(client)).toEqual(['get'])
+    for (const [path] of client.get.mock.calls)
+      expect(path).toMatch(/^\/api\/(?:campaign-messages|templates)\//)
+  })
+
+  it('does nothing while the AI is fake or Klaviyo is off', async () => {
+    const { db, rpc } = fakeDb({ klaviyo_campaigns: sent(1) })
+    expect(await readTenantAngles(db, T, deps(klaviyo(), null))).toEqual({
+      state: 'off',
+      reason: 'ai_off'
+    })
+    expect(
+      await readTenantAngles(
+        db,
+        T,
+        deps(klaviyo(), reader(), {
+          sourceFor: async () => ({ kind: 'off', reason: 'klaviyo_off' })
+        })
+      )
+    ).toEqual({ state: 'off', reason: 'klaviyo_off' })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('reads subjects only when the key cannot read templates', async () => {
+    const { db } = fakeDb({ klaviyo_campaigns: sent(2) })
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.startsWith('/api/templates/'))
+          throw new KlaviyoError('missing_scope', { endpoint: '/x' })
+        return variation('T1')
+      })
+    }
+    expect(await readTenantAngles(db, T, deps(client))).toMatchObject({
+      state: 'read',
+      emails: 2
+    })
+  })
+
+  it('waits an hour after a failure and lets go of its lease', async () => {
+    const syncs: Row[] = []
+    const { db, rpc } = fakeDb({
+      klaviyo_campaigns: sent(1),
+      klaviyo_campaign_syncs: syncs
+    })
+    const limited = {
+      get: vi.fn(async () => {
+        throw new KlaviyoError('rate_limited', { endpoint: '/x' })
+      })
+    }
+    expect(await readTenantAngles(db, T, deps(limited))).toEqual({
+      state: 'failed',
+      reason: 'rate_limited'
+    })
+    expect(syncs[0]).toMatchObject({
+      angles_reason: 'rate_limited',
+      angles_lease_until: null
+    })
+    expect(await readTenantAngles(db, T, deps())).toEqual({ state: 'waiting' })
+    const later = start + angleTiming.retryMs + 1
+    expect(
+      await readTenantAngles(
+        db,
+        T,
+        deps(klaviyo(), reader(), {
+          now: () => later,
+          deadline: later + 54_000
+        })
+      )
+    ).toMatchObject({ state: 'read', emails: 1 })
+    expect(syncs[0]!.angles_reason).toBeNull()
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
+  /** Runs the hourly read until nothing is left; how many emails each call had. */
+  const everyHour = async (
+    tables: Record<string, Row[]>,
+    client: unknown,
+    ask: Ask
+  ) => {
+    const { db } = fakeDb(tables)
+    const sizes: number[] = []
+    const counted = (async (d: never, input: { emails: [] }, c: never) => {
+      sizes.push(input.emails.length)
+      return ask(d, input as never, c)
+    }) as unknown as Ask
+    for (let hour = 0; hour < 60; hour++) {
+      const at = start + hour * 3_600_000
+      const read = await readTenantAngles(
+        db,
+        T,
+        deps(client as { get: unknown }, counted, {
+          now: () => at,
+          deadline: at + 54_000
+        })
+      )
+      if (read.state === 'nothing') return { hours: hour, sizes }
+    }
+    return { hours: Infinity, sizes }
+  }
+
+  it.each([
+    'invalid_output',
+    'refused',
+    'incomplete',
+    'timeout',
+    'rejected_request'
+  ])(
+    'gives up on one email the reader cannot answer for (%s), and reads all others',
+    async (code) => {
+      const tables = { klaviyo_campaigns: sent(25) }
+      const good = reader()
+      const ask = (async (d: never, input: { emails: { says: string }[] }) =>
+        JSON.stringify(input).includes('Subject 3"')
+          ? { ok: false, code }
+          : good(d, input as never)) as unknown as Ask
+      const run = await everyHour(tables, klaviyo(), ask)
+      expect(run.hours).toBeLessThan(15)
+      // Twenty, then the rest, then fives, then the bad one's group one by one.
+      expect(run.sizes.length).toBeLessThan(15)
+      expect(
+        tables.klaviyo_campaigns.filter((r) => r.angle_read_at === 'given up')
+      ).toMatchObject([{ message_id: 'M3' }])
+    }
+  )
+
+  it('gives up on one email Klaviyo always fails on', async () => {
+    const tables = { klaviyo_campaigns: sent(3) }
+    const ok = klaviyo()
+    const client = {
+      get: async (path: string) => {
+        if (path.includes('M2/') || path.includes('M2?'))
+          throw new KlaviyoError('unavailable', { endpoint: '/x' })
+        return ok.get(path)
+      }
+    }
+    const { db } = fakeDb(tables)
+    expect(await readTenantAngles(db, T, deps(client))).toMatchObject({
+      emails: 2
+    })
+    expect(
+      tables.klaviyo_campaigns.map((r) => [r.message_id, r.angle_tries])
+    ).toEqual([
+      ['M1', 0],
+      ['M2', 1],
+      ['M3', 0]
+    ])
+    // It waits its hour, fails again, and is then read by its subject alone.
+    const ask = reader()
+    expect((await everyHour(tables, client, ask as never)).hours).toBe(3)
+    expect(tables.klaviyo_campaigns[1]!.angle_read_at).toBe('now')
+    expect(ask.mock.calls[0]![1].emails).toMatchObject([
+      { subject: 'Subject 2', says: '' }
+    ])
+  })
+
+  it('reads an email that is alone, or next to another, and always fails', async () => {
+    for (const [count, bad] of [
+      [1, /M1\/|M1\?/],
+      [2, /\/api\/templates\/T/],
+      [6, /M[1-5]\/|M[1-5]\?/]
+    ] as const) {
+      const tables = { klaviyo_campaigns: sent(count) }
+      const ok = klaviyo()
+      const client = {
+        get: async (path: string) => {
+          if (bad.test(path))
+            throw new KlaviyoError('unavailable', { endpoint: '/x' })
+          return ok.get(path)
+        }
+      }
+      const run = await everyHour(tables, client, reader() as never)
+      expect(run.hours).toBeLessThan(12)
+      expect(
+        tables.klaviyo_campaigns.every((r) => r.angle_read_at === 'now')
+      ).toBe(true)
+    }
+  })
+
+  it('waits for the body of an email when Klaviyo failed on it once', async () => {
+    const tables = { klaviyo_campaigns: sent(3) }
+    const ok = klaviyo()
+    let failures = 1
+    const client = {
+      get: async (path: string) => {
+        if (path.includes('/templates/TM2') && failures-- > 0)
+          throw new KlaviyoError('unavailable', { endpoint: '/x' })
+        return ok.get(path)
+      }
+    }
+    const ask = reader()
+    await everyHour(tables, client, ask as never)
+    const asked = ask.mock.calls.flatMap(([, input]) => input.emails)
+    expect(asked).toHaveLength(3)
+    expect(
+      asked.every((e) => (e as { says?: string }).says?.includes('One pan'))
+    ).toBe(true)
+  })
+
+  it('gives up on no email while Klaviyo is down, whatever failed before', async () => {
+    const tables = {
+      klaviyo_campaigns: sent(5).map((r) => ({ ...r, angle_tries: 1 }))
+    }
+    const down = {
+      get: async () => {
+        throw new KlaviyoError('unavailable', { endpoint: '/x' })
+      }
+    }
+    await everyHour(tables, down, reader() as never)
+    expect(tables.klaviyo_campaigns.map((r) => r.angle_tries)).toEqual([
+      1, 1, 1, 1, 1
+    ])
+  })
+
+  it('blames no email for an outage or a spent budget', async () => {
+    for (const code of [
+      'cap_reached',
+      'ledger_unavailable',
+      'provider_account',
+      'rate_limited',
+      'setup_required',
+      'unavailable'
+    ]) {
+      const tables = { klaviyo_campaigns: sent(2) }
+      const { db } = fakeDb(tables)
+      const ask = async () => ({ ok: false, code })
+      expect(await readTenantAngles(db, T, deps(klaviyo(), ask))).toEqual({
+        state: 'failed',
+        reason: code
+      })
+      expect(tables.klaviyo_campaigns.map((r) => r.angle_tries)).toEqual([0, 0])
+    }
+    const tables = { klaviyo_campaigns: sent(2) }
+    const { db } = fakeDb(tables)
+    const down = {
+      get: async () => {
+        throw new KlaviyoError('unavailable', { endpoint: '/x' })
+      }
+    }
+    expect(await readTenantAngles(db, T, deps(down))).toMatchObject({
+      reason: 'unavailable'
+    })
+    expect(tables.klaviyo_campaigns.map((r) => r.angle_tries)).toEqual([0, 0])
+  })
+
+  it('never reads one workspace twice at once', async () => {
+    const { db, rpc } = fakeDb({
+      klaviyo_campaigns: sent(1),
+      klaviyo_campaign_syncs: [
+        {
+          tenant_id: T,
+          angles_lease_until: new Date(start + 60_000).toISOString()
+        }
+      ]
+    })
+    expect(await readTenantAngles(db, T, deps())).toEqual({ state: 'busy' })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('goes on to the next workspace when one fails', async () => {
+    const { db } = fakeDb({
+      klaviyo_campaigns: [...sent(1), ...sent(1, T2)],
+      workspace_connections: [T, T2].map((tenant_id) => ({
+        tenant_id,
+        provider: 'klaviyo',
+        status: 'connected',
+        mode: 'live'
+      }))
+    })
+    const good = deps()
+    expect(
+      await runAngleReads(db, {
+        ...good,
+        sourceFor: async (t) => {
+          if (t === T) throw new Error('x')
+          return good.sourceFor()
+        }
+      })
+    ).toEqual({ state: 'done', connected: 2, read: 1, emails: 1, failed: 1 })
+  })
+})

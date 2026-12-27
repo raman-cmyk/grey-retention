@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
 
 /**
- * GROS-CREDITS-001: the credit commands of migration 20261229100000 (a
+ * GROS-CREDITS-001: the credit commands of migration 20261229110000 (a
  * local type overlay until the generated types are regenerated).
  */
 type CreditFunctions = {
