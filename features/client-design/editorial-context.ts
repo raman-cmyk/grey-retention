@@ -96,6 +96,8 @@ async function readPreviousDesigns(
     .neq('id', campaignId)
     .in('state', ['ready', 'scheduled'])
     .not('draft->editorial_brief', 'is', null)
+    // FLOW-102: flow emails are not campaigns the audience was sent.
+    .is('checkpoint->journeyFlow', null)
     .order('updated_at', { ascending: false })
     .limit(24)
   if (result.error) return []

@@ -162,18 +162,24 @@ export async function alignBrandNiche(db: CatalogDb, brand: string) {
 }
 
 /** Labelled individual emails from the shared catalog. Batch records stay in Admin. */
-export async function readCatalogIndustry(db: CatalogDb, industry: Industry) {
-  const result = await readPages((from, to) =>
-    table(db)
+export async function readCatalogIndustry(
+  db: CatalogDb,
+  industry: Industry,
+  /** FLOW-102: only these kinds of email, when given. */
+  emailTypes?: readonly string[]
+) {
+  const result = await readPages((from, to) => {
+    const rows = table(db)
       .select(select)
       .in('kind', ['upload', 'figma_frame'])
       .is('deleted_at', null)
       .eq('labels->>industry', industry)
       .or(shownLabels)
+    return (emailTypes ? rows.in('labels->>emailType', [...emailTypes]) : rows)
       .order('created_at', { ascending: false })
       .order('id')
       .range(from, to)
-  )
+  })
   if (result.error) throw result.error
   return z.array(entryRow).parse(result.data)
 }

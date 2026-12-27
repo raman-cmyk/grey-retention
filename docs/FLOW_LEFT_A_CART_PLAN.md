@@ -1,6 +1,6 @@
 # Plan: the first journey flow, "Left a cart"
 
-Status: **the screens of step 1 are built and in review (FLOW-101, 27 Dec 2026). Still open in step 1: which product fields a real store's Added to Cart event carries. Steps 2 to 5 are not built.** Owner decisions behind it are in `docs/PROJECT_TODOS.md` (Flows by customer journey).
+Status: **the screens of step 1 are built and in review (FLOW-101, 27 Dec 2026). Still open in step 1: which product fields a real store's Added to Cart event carries. Step 2 (the design job and the Build button) is built and in review (FLOW-102, 28 Dec 2026), behind `JOURNEY_BUILD=on`; the Klaviyo field names for the reader's product wait for that same real event. Steps 3 to 5 are not built.** Owner decisions behind it are in `docs/PROJECT_TODOS.md` (Flows by customer journey).
 
 ## Goal
 

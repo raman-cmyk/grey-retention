@@ -57,7 +57,13 @@ export async function ownReferenceCampaign(
     .eq('actor_id', actor)
     .eq('id', id)
     .maybeSingle()
-  if (result.error || !result.data)
+  // FLOW-102: an email of a flow is opened on the Flows page. The campaign
+  // editor, its copy tools and its accept button never act on one.
+  const flowEmail =
+    !!result.data?.checkpoint &&
+    typeof result.data.checkpoint === 'object' &&
+    'journeyFlow' in result.data.checkpoint
+  if (result.error || !result.data || flowEmail)
     throw new Error('This campaign is unavailable in this workspace.')
   return referenceCampaignSchema.parse(result.data)
 }

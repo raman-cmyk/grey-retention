@@ -1,0 +1,306 @@
+import { describe, expect, it } from 'vitest'
+import { cartParts, fillCartBlock, scanCart } from './cart-block'
+import { flowStepOf } from './recipes'
+import { campaignDirectionIssues } from '@/features/client-design/campaign-direction'
+import { checkFlowStep, flowStepBrief, flowStepDirection } from './step'
+
+const lead = {
+  id: '00000000-0000-4000-8000-000000000301',
+  title: 'Bench mat',
+  url: 'https://store.example/products/bench-mat',
+  price: '$48.00'
+}
+const picture = 'https://app.example/api/client-design/assets/a1'
+const step = {
+  flow: '00000000-0000-4000-8000-000000000901',
+  kind: 'cart' as const,
+  position: 1,
+  of: 2,
+  waitHours: 1
+}
+const email = `<table><tr><td>
+<a data-gros-cart="link" href="https://store.example/products/bench-mat?utm_source=klaviyo&amp;utm_medium=email&amp;utm_campaign=cart"><img data-gros-cart="image" src="${picture}" alt="Bench mat on a bench" width="300"></a>
+<p>You left <span data-gros-cart="name">Bench mat</span> behind.</p>
+<p data-gros-cart="price">$48.00</p>
+<a data-gros-cart="link" href="https://store.example/products/bench-mat?utm_source=klaviyo&amp;utm_medium=email&amp;utm_campaign=cart">Back to your cart</a>
+</td></tr></table>`
+const draft = (html = email, subject = 'Still thinking it over?') => ({
+  html,
+  subject,
+  preview_text: 'Your cart is saved and ready when you are'
+})
+const check = (d = draft(), s = step) =>
+  checkFlowStep(d, { step: s, lead, leadImages: [picture] }).map(
+    (issue) => issue.message
+  )
+
+describe('a flow email’s place in its flow', () => {
+  it('is read from the saved row, and only when it is whole', () => {
+    expect(flowStepOf({ journeyFlow: step })).toEqual(step)
+    expect(flowStepOf({ referenceEngine: 'client_claude' })).toBeNull()
+    expect(flowStepOf({ journeyFlow: { ...step, kind: 'other' } })).toBeNull()
+  })
+
+  it('tells Claude when it is sent, and never offers a discount', () => {
+    const brief = flowStepBrief(step, lead)
+    expect(brief.sent).toBe(
+      '1 hour after someone adds to cart, unless they start checkout or place an order first'
+    )
+    expect(
+      flowStepBrief({ ...step, position: 2, waitHours: 24 }, lead)
+    ).toMatchObject({
+      sent: '1 day after someone adds to cart, unless they start checkout or place an order first',
+      cart_block: { required: true }
+    })
+    expect(brief.cart_block).toMatchObject({
+      required: true,
+      stand_in_product: { title: 'Bench mat' }
+    })
+    expect(flowStepDirection(step, lead)).toMatchObject({
+      source: 'journey_flow',
+      lead_product_id: lead.id,
+      offer: { kind: 'none' }
+    })
+  })
+})
+
+describe('the copy of a flow email', () => {
+  const direction = flowStepDirection(step, lead)
+  const copy = (text: string) => ({
+    lead_product_id: lead.id,
+    angle: 'Answer the doubts',
+    subject: 'Still thinking it over?',
+    preview_text: 'Your cart is saved',
+    blocks: [{ id: 'hero', text }]
+  })
+  const issues = (text: string, shipping: 'never' | { over: number } | null) =>
+    campaignDirectionIssues(
+      direction,
+      copy(text),
+      direction.objective,
+      null,
+      shipping
+    ).map((issue) => issue.message)
+
+  it('may state the store’s own shipping terms, which answer a doubt', () => {
+    const line = 'Free shipping on orders over $50.'
+    expect(issues(line, { over: 50 })).toEqual([])
+    // Not when the store has none to state.
+    expect(issues(line, null)).toHaveLength(1)
+    expect(issues(line, 'never')).toHaveLength(1)
+  })
+
+  it('carries no discount', () => {
+    expect(issues('Take 10% off your cart today', { over: 50 })).toEqual([
+      'Keep this campaign free of promotional offers as directed by GROS.'
+    ])
+  })
+})
+
+describe('the checks only a flow email needs', () => {
+  it('passes a marked product', () => {
+    expect(check()).toEqual([])
+  })
+
+  it('asks for the reader’s product in every email of the flow', () => {
+    const bare = draft('<p>Your cart is waiting.</p>')
+    expect(check(bare)).toEqual([
+      expect.stringContaining('Show the product the reader left')
+    ])
+    expect(check(bare, { ...step, position: 2, waitHours: 24 })).toEqual([
+      expect.stringContaining('Show the product the reader left')
+    ])
+  })
+
+  it('never lets the stand-in through unmarked', () => {
+    // The ordinary checks ask for the product's picture and link, so the
+    // easiest wrong email shows the stand-in with no marks at all.
+    expect(
+      check(
+        draft(
+          `<a href="${lead.url}?utm_source=klaviyo"><img src="${picture}" alt="What you chose"></a>`
+        ),
+        { ...step, position: 2, waitHours: 24 }
+      )
+    ).toEqual([expect.stringContaining('Show the product the reader left')])
+    const extra = (html: string) =>
+      check(draft(email.replace('</td>', `${html}</td>`)))
+    expect(extra(`<img src="${picture}" alt="Another view">`)).toEqual([
+      expect.stringContaining('only in the marked picture')
+    ])
+    expect(extra(`<a href="${lead.url}">Shop now</a>`)).toEqual([
+      expect.stringContaining('Mark every link to the stand-in product’s page')
+    ])
+    expect(extra('<p>Only $48.00</p>')).toEqual([
+      expect.stringContaining('Mark the stand-in product’s price')
+    ])
+  })
+
+  it('never lets the stand-in be named where GROS cannot swap it', () => {
+    expect(check(draft(email, 'Your Bench Mat is waiting'))).toEqual([
+      expect.stringContaining('Do not name the stand-in product in the subject')
+    ])
+    expect(
+      check(
+        draft(
+          email.replace('behind.', 'behind. The bench&nbsp;mat ships fast.')
+        )
+      )
+    ).toEqual([expect.stringContaining('in the email')])
+    expect(
+      check(
+        draft(
+          email.replace(
+            '</td>',
+            '<img src="https://app.example/api/client-design/assets/b2" alt="Bench mat again"></td>'
+          )
+        )
+      )
+    ).toEqual([expect.stringContaining('in an image description')])
+  })
+
+  it('reads names as a reader does: whole words, entities read', () => {
+    const tee = { ...lead, title: 'Tee' }
+    const named = (title: string, html: string, brand?: string) =>
+      checkFlowStep(
+        draft(
+          email
+            .replace('>Bench mat</span>', `>${html}</span>`)
+            .replace('behind.', 'behind. Our guarantee: easy returns.')
+        ),
+        { step, lead: { ...lead, title }, leadImages: [picture], brand }
+      ).map((issue) => issue.message)
+    expect(named(tee.title, 'Tee')).toEqual([])
+    expect(
+      named('Women’s Tee – Black', 'Women&rsquo;s Tee &ndash; Black')
+    ).toEqual([])
+    expect(named('Bench mat', 'Bench mat<!-- product -->')).toEqual([])
+    // A product named like its brand cannot be told from the brand.
+    const lumen = (brand?: string) =>
+      checkFlowStep(
+        draft(
+          email
+            .replace('>Bench mat</span>', '>Lumen</span>')
+            .replace('behind.', 'behind. The Lumen team')
+        ),
+        {
+          step,
+          lead: { ...lead, title: 'Lumen' },
+          leadImages: [picture],
+          brand
+        }
+      )
+    expect(lumen('Lumen')).toEqual([])
+    expect(lumen('Another brand')).toHaveLength(1)
+  })
+
+  it('rejects a marker on the wrong thing', () => {
+    const wrong = email
+      .replace(
+        '<span data-gros-cart="name">Bench mat</span>',
+        '<span data-gros-cart="name">Our <b>mat</b></span>'
+      )
+      .replace(`src="${picture}"`, 'src="https://elsewhere.example/x.jpg"')
+      .replace('<p data-gros-cart="price">', '<p data-gros-cart="cost">')
+      .replace(
+        'bench-mat?utm_source=klaviyo&amp;utm_medium=email&amp;utm_campaign=cart">Back',
+        'other?utm_source=klaviyo">Back'
+      )
+    expect(check(draft(wrong))).toEqual([
+      expect.stringContaining('Use only these data-gros-cart values'),
+      'The marked picture must be a registered image of the stand-in product.',
+      expect.stringContaining('A marked name holds only'),
+      expect.stringContaining('Mark the stand-in product’s price'),
+      expect.stringContaining('A marked link is an <a>')
+    ])
+    expect(
+      check(
+        draft(
+          email.replace(
+            '<p data-gros-cart="price">$48.00</p>',
+            '<table><tr><td>Total</td><td data-gros-cart="price">$48.00</td></tr></table>'
+          )
+        )
+      )
+    ).toEqual([expect.stringContaining('not on a table cell')])
+  })
+
+  it('keeps dates and deadlines out, and ordinary words in', () => {
+    expect(check(draft(email, 'Ends tonight: your cart'))).toEqual([
+      expect.stringContaining('Remove the date or deadline from the subject')
+    ])
+    const body = (text: string) =>
+      check(draft(email.replace('behind.', `behind. ${text}`)))
+    expect(body('Order by Dec 12.')).toEqual([
+      expect.stringContaining('from the email')
+    ])
+    expect(body('Back in stock 3rd of March.')).toHaveLength(1)
+    expect(body('New for 2027.')).toHaveLength(1)
+    for (const fine of [
+      '&copy; 2026 Store Inc.',
+      'Sydney NSW 2000',
+      'Loved in 2000+ homes',
+      'Decide 30 days later',
+      'We marked 5 favourites',
+      'Returns within 30 days'
+    ])
+      expect(body(fine), fine).toEqual([])
+  })
+})
+
+describe('filling the reader’s product', () => {
+  it('finds the marked parts', () => {
+    expect(cartParts(email).map((p) => [p.field, p.tag, p.text])).toEqual([
+      ['link', 'a', ''],
+      ['image', 'img', ''],
+      ['name', 'span', 'Bench mat'],
+      ['price', 'p', '$48.00'],
+      ['link', 'a', 'Back to your cart']
+    ])
+    const scan = scanCart(
+      `${email}<style>p{color:red}</style><img src="https://x.example/l.png" alt="Logo">`
+    )
+    expect(scan.text).toBe('You left behind. Back to your cart')
+    expect(scan.alts).toEqual(['Logo'])
+    expect(scan.images.map((i) => i.field)).toEqual(['image', null])
+  })
+
+  it('has a plain version for a cart without product details', () => {
+    const plain = fillCartBlock(email, {
+      name: 'your <item>',
+      link: 'https://store.example/cart?a=1&b="2"'
+    })
+    expect(plain).toContain(
+      '<p>You left <span data-gros-cart="name">your &lt;item&gt;</span> behind.</p>'
+    )
+    // The picture goes with the link that held nothing else.
+    expect(plain).not.toMatch(/<img|\$48|bench-mat/)
+    expect(plain.match(/<a /g)).toHaveLength(1)
+    expect(plain).toContain(
+      'href="https://store.example/cart?a=1&amp;b=&quot;2&quot;">Back to your cart'
+    )
+    // Nothing else moved.
+    expect(plain.startsWith('<table><tr><td>\n\n<p>You left')).toBe(true)
+    expect(plain.endsWith('</a>\n</td></tr></table>')).toBe(true)
+  })
+
+  it('keeps a link that holds more than the picture', () => {
+    const html = `<a data-gros-cart="link" href="https://store.example/products/bench-mat"><img data-gros-cart="image" src="${picture}" alt=""> See it</a>`
+    expect(fillCartBlock(html, { name: 'x', link: 'https://s.example' })).toBe(
+      '<a data-gros-cart="link" href="https://s.example"> See it</a>'
+    )
+  })
+
+  it('keeps the email’s own links when the store’s site is not known', () => {
+    const plain = fillCartBlock(email, { name: 'your item', link: null })
+    expect(plain).toContain('bench-mat?utm_source=klaviyo')
+    expect(plain).toContain('>your item</span>')
+    expect(plain).not.toMatch(/<img|\$48/)
+  })
+
+  it('leaves an email without marks alone', () => {
+    expect(
+      fillCartBlock('<p>Hello</p>', { name: 'x', link: 'https://a.example' })
+    ).toBe('<p>Hello</p>')
+  })
+})
