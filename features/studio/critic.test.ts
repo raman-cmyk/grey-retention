@@ -482,7 +482,7 @@ describe('the Design critic (DST-004a)', () => {
     expect(down.fallbacks.entries()[0]).toMatchObject({
       reasonCode: 'critic_agent_failed',
       reason:
-        'The Design critic could not answer (AI unavailable or the allowance is used up).',
+        'The Design critic could not answer (AI unavailable or your GROS credits ran out).',
       attempts: 1,
       detail: { section: 's2', runId: expect.any(String) }
     })

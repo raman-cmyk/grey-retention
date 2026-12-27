@@ -125,7 +125,7 @@ const aiPrefixes = [
 ]
 const aiWords = {
   agent_failed:
-    'The AI could not answer this time (it may have been unavailable, or the AI allowance is used up).',
+    'The AI could not answer this time (it may have been unavailable, or your GROS credits ran out).',
   answer_invalid: 'The AI kept giving answers we could not use.',
   check_failed: 'The AI’s answers kept failing our checks.'
 } as const

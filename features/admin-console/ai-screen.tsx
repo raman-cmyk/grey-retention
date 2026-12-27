@@ -180,7 +180,7 @@ export function AiScreen({
               {u.cap.reservedTodayMicro
                 ? ` ${dollars(u.cap.reservedTodayMicro)} is reserved or awaiting a result.`
                 : ''}{' '}
-              Each store&apos;s own allowance is its plan.
+              Each store pays for its AI with its GROS credits.
             </p>
           </div>
           {isSuper ? (
@@ -210,7 +210,7 @@ export function AiScreen({
               { label: 'Budget accounted' },
               { label: 'Today’s budget' },
               { label: 'Metered calls' },
-              { label: 'Plan allowance used', width: 'minmax(0,2fr)' }
+              { label: 'Free credits used', width: 'minmax(0,2fr)' }
             ]}
             rows={u.byStore.map((s) => ({
               key: s.storeId,

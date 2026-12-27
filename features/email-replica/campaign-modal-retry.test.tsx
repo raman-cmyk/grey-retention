@@ -80,7 +80,7 @@ describe('campaign modal model recovery', () => {
     )
     expect(document.querySelector('.reference-render-placeholder')).toBeNull()
     expect(
-      screen.queryByRole('button', { name: 'Try again · uses AI allowance' })
+      screen.queryByRole('button', { name: 'Try again · uses GROS credits' })
     ).toBeNull()
     expect(operations).toEqual(['read'])
   })
@@ -234,7 +234,7 @@ describe('campaign modal model recovery', () => {
     )
     render(<ReferenceCampaignModal campaignId={id} onClose={() => {}} />)
     const retry = await screen.findByRole('button', {
-      name: 'Try again · uses AI allowance'
+      name: 'Try again · uses GROS credits'
     })
     expect(
       screen.getByRole('list', { name: 'Design gate failures' })

@@ -43,6 +43,14 @@ const serverEnvironmentSchema = z.object({
   /** Optional: a Facebook Login for Business configuration id (else `scope=ads_read`). */
   META_LOGIN_CONFIG_ID: z.string().optional(),
   META_GRAPH_VERSION: z.string().optional(),
+  /**
+   * GROS-CREDITS-001: buying credits by card (lib/providers/payments.ts).
+   * Off until both Stripe values are set; the key says test or live mode.
+   */
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  /** `fake`: sample payments for local runs; refused on a deployed app. */
+  PAYMENTS_MODE: z.string().optional(),
   AI_DEFAULT_PROVIDER: z.string().default('fake'),
   ANTHROPIC_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),

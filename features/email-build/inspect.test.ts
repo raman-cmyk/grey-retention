@@ -424,7 +424,7 @@ describe('the fix loop', () => {
       await writeAndInspect({ ...build(locked, fake), write: capped }, two.ctx)
     ).toMatchObject({ status: 'plain', cause: 'allowance_used' })
     expect(capped).toHaveBeenCalledOnce()
-    expect(two.fallbacks.entries()[0].reason).toContain('allowance is used up')
+    expect(two.fallbacks.entries()[0].reason).toContain('GROS credits ran out')
   })
 
   it('asks the job to try again later when the AI is busy, without plain copy', async () => {

@@ -103,7 +103,7 @@ export function createAllWords(
   emails: readonly PlanEmail[],
   pick: CreateAllPick,
   result: QueueResult,
-  notes: { allowanceUsed?: boolean; agents?: boolean } = {}
+  notes: { agents?: boolean } = {}
 ): string {
   const lines: string[] = []
   const n = result.queued.length
@@ -124,11 +124,7 @@ export function createAllWords(
     lines.push(
       `${pick.failed.length} ${emailsWord(pick.failed.length)} that failed before ${pick.failed.length === 1 ? 'keeps its' : 'keep their'} own Try again.`
     )
-  if (n && notes.allowanceUsed)
-    lines.push(
-      'Your AI allowance is used up, so these emails are made by code only, without the AI.'
-    )
-  else if (n && notes.agents)
+  if (n && notes.agents)
     lines.push(
       'The AI team makes them one at a time for about two minutes; any it does not reach are made by code only.'
     )

@@ -57,6 +57,7 @@ These decisions override conflicting instructions below and in historical specs.
 - **D22 — Learn do's and don'ts.** After each send, a Performance analyst and a Memory writer turn results, inspector rejections and owner edits into written rules with evidence and confidence, per brand and per industry. Every agent reads them. A rule needs a repeated pattern (3+ sends) and expires if later results disagree.
 - **D23 — Ads source: Meta Ad Library** (public, no login). A client ad-account connection can come later.
 - **D24 — Migration numbers are chosen at merge time.** No reservations. Right before merging, rename your unmerged migration to the next number after the newest on `main` (then re-run `test:db`). This replaces the reservation notes in the ledger.
+- **D28 — GROS credits (27 December 2026).** The starting plan is $50 a month and includes $30 of free GROS credits every 30 days; unused free credits end with the month. Stores buy more ($20, $50 or $100) by card on Stripe; extra credits never end and are used after the free ones. $1 of real AI uses $2 of credits (a super admin changes the rate). Without credits, no new email or plan starts; work already running finishes, and scheduled emails still go out. (D25–D27 are in `AGENT_MAP.md`.)
 
 ## 4. What already exists, and how v2 reuses it
 

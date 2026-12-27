@@ -3,6 +3,7 @@ export const settingsSections = [
   { id: 'campaigns', label: 'Campaign rules' },
   { id: 'connections', label: 'Connections' },
   { id: 'team', label: 'Team & access' },
+  { id: 'credits', label: 'Credits' },
   { id: 'activity', label: 'Activity' },
   { id: 'help', label: 'Help & feedback' }
 ] as const
@@ -27,6 +28,7 @@ export function sectionForAnchor(hash: string): SettingsSection | null {
     'klaviyo-mcp': 'connections',
     'meta-ads': 'connections',
     team: 'team',
+    credits: 'credits',
     activity: 'activity',
     changes: 'activity',
     support: 'help',
