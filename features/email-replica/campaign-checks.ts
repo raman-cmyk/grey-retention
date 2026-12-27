@@ -50,7 +50,8 @@ export async function campaignAudiences(db: CampaignDb, tenant: string) {
 }
 export async function checkCampaignContent(
   db: CampaignDb,
-  row: ReferenceCampaign
+  row: ReferenceCampaign,
+  editing = false
 ) {
   if (!row.draft || !row.edits)
     throw new Error('Save the subject, preview text and campaign links first.')
@@ -71,38 +72,55 @@ export async function checkCampaignContent(
     : new Date().toISOString()
   const content = editedCampaign(row.draft, row.edits, store.brand.site)
   const offers = await offersAt(new SupabaseOfferSource(db), row.tenant_id, at)
-  const qa = checkCopy({
-    draft: {
-      subject: content.subject,
-      preview: content.preview,
-      blocks: [{ id: 'email', text: content.html }]
-    },
-    facts: {
-      ...store.facts,
-      bannedPhrases: [...store.facts.bannedPhrases, ...(store.neverWords ?? [])]
-    },
-    ...offers,
-    productNames: store.products.map((p) => p.title),
-    sendAt: at
-  })
+  const draft = row.draft
+  const ownerAccepted = row.checkpoint.ownerAccepted === true
+  const copyFailures = (
+    email: Pick<typeof content, 'subject' | 'preview' | 'html'>
+  ) =>
+    checkCopy({
+      draft: {
+        subject: email.subject,
+        preview: email.preview,
+        blocks: [{ id: 'email', text: email.html }]
+      },
+      facts: {
+        ...store.facts,
+        bannedPhrases: [
+          ...store.facts.bannedPhrases,
+          ...(store.neverWords ?? [])
+        ]
+      },
+      ...offers,
+      productNames: store.products.map((p) => p.title),
+      sendAt: at
+    }).failures.map((f) => f.reason)
+  // A draft the owner accepted did not pass GROS checks, so its own links and
+  // images count as approved for editing only, never for a send.
   const approvedHtml =
-    row.checkpoint.referenceEngine === 'client_claude'
-      ? row.draft.html
+    row.checkpoint.referenceEngine === 'client_claude' &&
+    (editing || !ownerAccepted)
+      ? draft.html
       : undefined
-  const problems = [
-    ...replicaLinkIssues(content.html, store, approvedHtml),
-    ...qa.failures.map((f) => f.reason),
-    ...hardProblems(content.html, {
+  const contentProblems = (
+    email: Pick<typeof content, 'subject' | 'preview' | 'html'>
+  ) => [
+    ...replicaLinkIssues(email.html, store, approvedHtml),
+    ...copyFailures(email),
+    ...hardProblems(email.html, {
       maxDiscountPercent: offers.maxDiscountPercent,
       known: [
         ...store.products.map((p) => p.title),
         ...store.facts.approvedClaims
       ],
       brandName: store.brand.name,
-      subject: content.subject,
-      preheader: content.preview
+      subject: email.subject,
+      preheader: email.preview
     }).map((p) => p.problem)
   ]
+  // The owner already saw the accepted draft's open points. Saving an edit
+  // must work; it may not add a new problem.
+  const known = new Set(editing && ownerAccepted ? contentProblems(draft) : [])
+  const problems = contentProblems(content).filter((p) => !known.has(p))
   const featurable = store.products.filter((p) => p.featurable)
   // PHOTO-TAG-001: the designer may also use tagged gallery and site photos
   // and cut-outs. A cut-out's signed link changes on every read, so it is

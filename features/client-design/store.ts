@@ -111,6 +111,7 @@ const rpc = (db: ClientDesignDb) =>
       | 'client_design_submit'
       | 'client_design_problem'
       | 'client_design_renew'
+      | 'client_design_keep_draft'
       | 'client_design_complete_upload',
     args: Record<string, Json>
   ) => PromiseLike<{ error: { code?: string } | null; data: Json | null }>

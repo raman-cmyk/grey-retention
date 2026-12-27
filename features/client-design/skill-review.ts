@@ -35,6 +35,8 @@ export function checkEmailProportions(
   ]
 }
 
+/** A missing defining detail is recorded in the review and lowers its scores.
+ * It never blocks a draft: some details cannot be built as email-safe HTML. */
 export function checkStealSkillReview(
   review: SkillReview,
   input: {
@@ -79,13 +81,12 @@ export function checkStealSkillReview(
         section.major_or_critical_issues.length > 0
       )
     }) ||
-    last?.bottom_px !== input.reference.height ||
-    review.defining_details.some((detail) => !detail.present)
+    last?.bottom_px !== input.reference.height
   )
     issues.push({
       check: 'visual',
       message:
-        'Finish the v9 map and compare every section. Repair missing defining details and major visual differences before submitting.'
+        'Finish the v9 map and compare every section. Repair major visual differences before submitting.'
     })
   if (input.requireWholeEmail) {
     const full = review.whole_email

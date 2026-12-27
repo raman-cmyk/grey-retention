@@ -56,6 +56,15 @@ describe('Steal email design skill review', () => {
     expect(checkStealSkillReview(report, input)).toEqual([])
   })
 
+  it('never holds a draft for a missing style detail', () => {
+    const styled = structuredClone(report)
+    styled.defining_details.push({
+      detail: 'Rotated text in the round badge',
+      present: false
+    })
+    expect(checkStealSkillReview(styled, input)).toEqual([])
+  })
+
   it('rejects a different skill, changed HTML preview, incomplete map and missed image claims', () => {
     const changed = structuredClone(report)
     changed.skill_revision = 'c'.repeat(64)
