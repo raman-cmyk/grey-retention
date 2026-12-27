@@ -104,7 +104,7 @@ test('a new owner creates a workspace and sets up the store to Home', async ({
     page.getByRole('heading', { level: 1, name: 'Ready to plan' })
   ).toBeVisible()
   await expect(page.getByText('setup-store.example')).toBeVisible()
-  await expect(page.getByText('0%')).toBeVisible()
+  await expect(page.getByText('No offer')).toBeVisible()
   await page.getByRole('button', { name: 'Finish setup' }).click()
   await expect(page).toHaveURL(/\/home$/)
   await expect(
