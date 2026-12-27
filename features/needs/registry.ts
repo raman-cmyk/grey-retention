@@ -63,7 +63,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
   klaviyo: {
     group: 'basics',
     label: 'Klaviyo',
-    without: 'everything pauses. Live popups keep going',
+    without: 'new emails and popups pause. Live popups keep going',
     powers: all,
     stops: all,
     fix: { href: '/settings?section=connections' as Route, label: 'Reconnect' }
@@ -87,9 +87,9 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
   product: {
     group: 'basics',
     label: 'One product GROS can show',
-    without: 'plain letters only',
+    without: 'no new emails',
     powers: all,
-    stops: ['claude'],
+    stops: ['emails', 'claude'],
     fix: { href: '/brand?tab=products' as Route, label: 'See products' }
   },
   logo: {
@@ -119,7 +119,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
   voice: {
     group: 'brand',
     label: 'Voice',
-    without: 'plain and short',
+    without: 'plain, simple words',
     powers: all,
     stops: [],
     fix: { href: '/brand?tab=profile' as Route, label: 'Choose it' }
@@ -127,7 +127,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
   customers: {
     group: 'understanding',
     label: 'Customers',
-    without: 'no age or gender talk',
+    without: 'GROS writes for everyone who buys',
     powers: ['emails', 'claude'],
     stops: [],
     fix: { href: '/brand?tab=profile' as Route, label: 'See them' }
@@ -151,7 +151,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
   rivals: {
     group: 'understanding',
     label: 'Rivals',
-    without: 'best emails in your niche',
+    without: 'Claude looks at the best emails in your niche',
     powers: ['emails', 'claude'],
     stops: [],
     fix: { href: '/competitors' as Route, label: 'Pick rivals' }
@@ -167,7 +167,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
   stock: {
     group: 'store',
     label: 'Stock',
-    without: 'never says low stock',
+    without: 'GROS can’t tell what is sold out',
     powers: ['emails', 'claude'],
     stops: [],
     fix: { href: '/brand?tab=products' as Route, label: 'See products' }
@@ -175,7 +175,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
   codes: {
     group: 'store',
     label: 'Codes that work',
-    without: 'the offer is left out',
+    without: 'new plans have no offer',
     powers: all,
     stops: [],
     fix: { href: '/brand?tab=offers' as Route, label: 'Add a code' }
@@ -289,7 +289,7 @@ const verdicts: {
     if (products.showable > 0) {
       return products.withPhoto > 0
         ? ready('From Klaviyo')
-        : standIn('No product has a photo yet')
+        : needsYou('No product has a photo yet')
     }
     return products.reading ? checking() : needsYou('None found in Klaviyo')
   },
@@ -388,7 +388,10 @@ export function evaluateNeeds(facts: NeedFacts, now = Date.now()): Need[] {
       ...rest,
       state,
       detail: verdict?.detail ?? 'GROS could not check this just now',
-      fix: done ? null : { ...fix, label: verdict?.fixLabel ?? fix.label },
+      fix:
+        done || (key === 'angles' && facts.angles?.available === false)
+          ? null
+          : { ...fix, label: verdict?.fixLabel ?? fix.label },
       unread: verdict === null
     }
   })
@@ -417,7 +420,7 @@ export function needsSummary(needs: readonly Need[]) {
     /** Waiting for the owner first, then the stand-ins he can look at. */
     left: [
       ...needs.filter((n) => n.state === 'needs_you'),
-      ...needs.filter((n) => n.state === 'stand_in')
+      ...needs.filter((n) => n.state === 'stand_in' && n.fix)
     ],
     surfaces: Object.fromEntries(
       surfaces.map((s) => [s, surfaceStatus(needs, s)])

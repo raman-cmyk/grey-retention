@@ -118,7 +118,7 @@ describe('evaluateNeeds', () => {
     ],
     [
       'product',
-      'stand_in',
+      'needs_you',
       { products: { ...products, showable: 1 } },
       'No product has a photo yet'
     ],
@@ -285,7 +285,9 @@ describe('evaluateNeeds', () => {
     const n = need(key, facts)
     expect(n).toMatchObject({ state, detail, unread: false })
     // Something left to do always has a next step; nothing else does.
-    if (state === 'needs_you' || state === 'stand_in')
+    // The angle list that is not built yet has nothing to open.
+    if (detail === 'Coming soon') expect(n.fix).toBeNull()
+    else if (state === 'needs_you' || state === 'stand_in')
       expect(n.fix?.label).toBeTruthy()
     else expect(n.fix).toBeNull()
   })

@@ -582,9 +582,31 @@ export async function readNeedFacts(
     }),
     fact('storeLine', async () => {
       const embed = await readStoreEmbed(db, tenantId)
+      if (!embed?.installedSeenAt) return { installed: false, lastSeenAt: null }
+      // The store is only heard from while a popup is live: silence counts
+      // from its last visit or the newest go-live, whichever is later.
+      const live = await must<{ published_at: string | null }[] | null>(
+        untyped(db)
+          .from('brand_popups')
+          .select('published_at')
+          .eq('tenant_id', tenantId)
+          .eq('status', 'published')
+          .limit(50) as unknown as PromiseLike<
+          Reply<{ published_at: string | null }[] | null>
+        >
+      )
+      const heard = [
+        embed.lastSeenAt,
+        ...(live ?? []).map((p) => p.published_at)
+      ]
+        .map((at) => (at ? Date.parse(at) : NaN))
+        .filter(Number.isFinite)
       return {
-        installed: !!embed?.installedSeenAt,
-        lastSeenAt: embed?.lastSeenAt ?? null
+        installed: true,
+        lastSeenAt:
+          live?.length && heard.length
+            ? new Date(Math.max(...heard)).toISOString()
+            : null
       }
     }),
     fact('codes', async () => {

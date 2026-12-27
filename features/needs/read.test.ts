@@ -187,6 +187,7 @@ const full: Tables = {
     installed_origin: 'https://cedarlane.example',
     last_seen_at: ago(hour)
   },
+  brand_popups: [{ published_at: ago(48 * hour) }],
   tenant_memberships: [{ profile_id: owner }],
   profiles: [{ id: owner }],
   client_design_credentials: [
@@ -627,6 +628,24 @@ describe('angles, offers, the store line and Claude', () => {
       installed: false,
       lastSeenAt: null
     })
+  })
+
+  it('counts silence only while a popup is live', async () => {
+    const embed = {
+      public_id: 'gs_1',
+      installed_seen_at: ago(60 * 24 * hour),
+      last_seen_at: ago(30 * 24 * hour)
+    }
+    const seen = async (brand_popups: object[]) =>
+      (await facts({ popup_store_embeds: embed, brand_popups })).facts.storeLine
+        ?.lastSeenAt
+    expect(await seen([])).toBeNull()
+    expect(await seen([{ published_at: ago(20 * 24 * hour) }])).toBe(
+      ago(20 * 24 * hour)
+    )
+    expect(await seen([{ published_at: ago(40 * 24 * hour) }])).toBe(
+      ago(30 * 24 * hour)
+    )
   })
 
   it('tells a connected Claude from an ended one and none', async () => {

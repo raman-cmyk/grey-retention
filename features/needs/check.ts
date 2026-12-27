@@ -26,8 +26,7 @@ const words: Record<NeedKey, Words> = {
   website: { needs_you: 'GROS no longer has your website' },
   offer_limit: { needs_you: 'Your biggest discount is no longer set' },
   product: {
-    needs_you: 'GROS can’t find a product to show any more',
-    stand_in: 'Your products have no photo any more'
+    needs_you: 'GROS can’t find a product with a photo any more'
   },
   logo: { stand_in: 'Your logo is on a stand-in' },
   colors: { stand_in: 'Your brand colors are on a stand-in' },
