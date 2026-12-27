@@ -7252,7 +7252,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Branch/worktree: `claude/klv-mirror-002-names-and-return-sync`
 - Owner report: Campaigns said an email was in Klaviyo and he could not find it. It had been sent; the tab was opened 21 hours before, and the card showed the subject while Klaviyo lists the campaign name.
 - Scheduled emails now show their Klaviyo campaign name, with the subject in the preview. Coming back to an open Campaigns tab syncs again (at most every 2 minutes) and refreshes the calendar, also when the hourly run did the pull. An open preview follows its campaign from scheduled to sent.
-- Changed contracts: `scheduledEmail.name` in the stored history is optional, so older histories still read. The mirror fills it in.
+- Changed contracts: `scheduledEmail.name` is optional and only added when the history is read, from the mirror. It is never stored: `record_klaviyo_history` refuses unknown keys (hosted browser checks caught this).
 - Migrations: none.
 - Verification run: focused history, mirror and campaign tests, lint, format and typecheck; the full suite and browser checks run in hosted CI.
 - Known issues: a scheduled campaign deleted in Klaviyo stays on the calendar until the weekly history read, because the merge keeps scheduled emails the mirror no longer has.

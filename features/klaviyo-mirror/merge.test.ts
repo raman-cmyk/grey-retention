@@ -151,7 +151,8 @@ describe('the history with the mirror merged in', () => {
       ['SCH2', '2026-12-27'],
       ['NEWX', '2026-12-29']
     ])
-    // A history stored before names were read takes the mirror's.
+    // The stored history has no names: the mirror adds them.
+    expect(merged.scheduled[1]!.name).toBe('Campaign NEWX')
     expect(merged.scheduled[0]).toMatchObject({
       name: 'Campaign SCH2',
       subject: 'Subject SCH2'

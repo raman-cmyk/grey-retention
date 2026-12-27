@@ -91,7 +91,10 @@ export function mergeMirror(
   }
   const status = new Map(rows.map((r) => [r.message_id, r]))
   const nowScheduled = new Map(
-    scheduledEmails(messages, [], history.timezone, now).map((e) => [e.id, e])
+    scheduledEmails(messages, [], history.timezone, now).map((e) => {
+      const row = status.get(e.id)
+      return [e.id, { ...e, name: row?.campaign_name ?? row?.name ?? null }]
+    })
   )
   const scheduled = history.scheduled
     .filter((e) => {
