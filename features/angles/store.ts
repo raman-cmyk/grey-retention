@@ -25,6 +25,8 @@ type AngleDatabase = {
       brand_angles: {
         Row: AngleRow & {
           tenant_id: string
+          /** The reason as it was first found, before any edit. */
+          found_key: string
           found_in: 'emails' | 'ads'
           created_at: string
         }

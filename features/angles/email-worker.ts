@@ -7,6 +7,7 @@ import {
   KlaviyoError,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
+import { accountPath } from '@/lib/providers/klaviyo/catalog'
 import {
   readMessageBodies,
   readMessageContent
@@ -28,12 +29,13 @@ export const angleTiming = {
   /** After a read that failed, the next try waits this long. */
   retryMs: 55 * 60_000,
   /**
-   * No new batch starts with less than this left: Klaviyo's time, one
-   * request still open then, the AI's answer and saving it.
+   * No new batch starts with less than this left: Klaviyo's time, the
+   * emails still open then, one check that it is up, the AI's answer and
+   * saving it.
    */
-  batchMs: 40_000,
-  /** No new Klaviyo request starts later than this into a batch. */
-  klaviyoMs: 12_000
+  batchMs: 44_000,
+  /** No more emails are asked from Klaviyo later than this into a batch. */
+  klaviyoMs: 6_000
 }
 
 export type AngleReadDeps = {
@@ -51,8 +53,19 @@ export type AngleRead =
 
 const iso = (ms: number) => new Date(ms).toISOString()
 
-/** Failures of the answer itself: asking the same again may never work. */
-const badAnswer = new Set(['invalid_output', 'model_unusable'])
+/**
+ * Failures these emails can cause: asking the same again may never work. Any
+ * other (a spent budget, no key, too many requests, an outage) never counts
+ * against an email.
+ */
+const badAnswer = new Set([
+  'invalid_output',
+  'model_unusable',
+  'refused',
+  'incomplete',
+  'timeout',
+  'rejected_request'
+])
 /** An email that failed before goes in a smaller batch, then alone. */
 const batchFor = (tries: number) =>
   tries >= 2 ? 1 : tries === 1 ? 5 : emailsPerRead
@@ -83,9 +96,22 @@ async function unread(db: Db, tenantId: string, limit: number) {
   >[]
 }
 
+/** Whether Klaviyo answers at all: tells an outage from one bad email. */
+async function klaviyoAnswers(client: KlaviyoClient) {
+  try {
+    await client.get(accountPath, 'accounts:read')
+    return true
+  } catch (error) {
+    if (!(error instanceof KlaviyoError)) throw error
+    return error.kind !== 'unavailable' && error.kind !== 'rate_limited'
+  }
+}
+
 /**
- * The words of each email from Klaviyo (GET only); its lines when it has
- * none. `broken`: emails Klaviyo failed on while it answered for others.
+ * The words of each email from Klaviyo (GET only); only its lines when it
+ * has none, or when Klaviyo failed on it for the third time. `broken`: the
+ * emails Klaviyo failed on while it was up. While it is down none is to
+ * blame: they are left out, or it throws when none could be read.
  */
 async function withWords(
   client: KlaviyoClient,
@@ -94,68 +120,82 @@ async function withWords(
   ms: number
 ): Promise<{ emails: EmailToRead[]; broken: string[] }> {
   const start = now()
-  const messages: {
-    id: string
-    templateId: string | null
-    channel: string | null
-  }[] = []
+  type Row = (typeof rows)[number]
+  const words = new Map<string, string>()
+  const failed: Row[] = []
+  // Two emails of one template: one read.
+  const bodies = new Map<string, ReturnType<typeof readMessageBodies>>()
+  /** Its words, empty when it has none; null when Klaviyo failed on it. */
+  const wordsOf = async (row: Row) => {
+    let content
+    try {
+      content = await readMessageContent(client, row.message_id)
+    } catch (error) {
+      const kind = error instanceof KlaviyoError ? error.kind : null
+      // Gone from Klaviyo, or an answer we do not know: its lines.
+      if (kind === 'rejected' || kind === 'invalid_response') return ''
+      if (kind === 'unavailable') return null
+      throw error
+    }
+    const templateId = content.templateId
+    if (!templateId) return ''
+    const asked =
+      bodies.get(templateId) ??
+      readMessageBodies(
+        client,
+        [
+          {
+            id: row.message_id,
+            templateId,
+            channel: content.channel ?? row.channel
+          }
+        ],
+        () => true
+      )
+    bodies.set(templateId, asked)
+    const read = await asked
+    const body = read.records[0]
+    if (body) return emailWords(body.html, body.text)
+    // Deleted, no email, or a key that cannot read templates: its lines.
+    return read.gone || read.noTemplate || read.scopeMissing ? '' : null
+  }
+  for (let i = 0; i < rows.length; i += 4) {
+    if (i && now() >= start + ms) break
+    const group = rows.slice(i, i + 4)
+    const read = await Promise.all(group.map(wordsOf))
+    group.forEach((row, at) => {
+      const found = read[at]
+      if (typeof found === 'string') words.set(row.message_id, found)
+      else failed.push(row)
+    })
+    if (read.every((found) => found === null)) break
+  }
   const broken: string[] = []
-  let down: unknown = null
-  for (let i = 0; i < rows.length && now() < start + ms / 2; i += 4)
-    await Promise.all(
-      rows.slice(i, i + 4).map(async (r) => {
-        try {
-          const content = await readMessageContent(client, r.message_id)
-          messages.push({
-            id: r.message_id,
-            templateId: content.templateId ?? null,
-            channel: content.channel ?? r.channel
-          })
-        } catch (error) {
-          const kind = error instanceof KlaviyoError ? error.kind : null
-          // Gone from Klaviyo, or an answer we do not know: its lines.
-          if (kind === 'rejected' || kind === 'invalid_response')
-            messages.push({
-              id: r.message_id,
-              templateId: null,
-              channel: r.channel
-            })
-          else if (kind === 'unavailable') {
-            broken.push(r.message_id)
-            down = error
-          } else throw error
-        }
-      })
-    )
-  // It answered for none: Klaviyo is down, and no email is to blame. Only an
-  // email it already failed on, asked again alone, still counts.
-  if (!messages.length && down && !rows[0]!.angle_tries) throw down
-  const bodies = await readMessageBodies(
-    client,
-    messages,
-    () => now() < start + ms
-  )
-  const byTemplate = new Map(bodies.records.map((b) => [b.templateId, b]))
-  // Out of time or Klaviyo down: only emails whose body was asked are read
-  // now, the others next time. A key that cannot read templates never will.
-  const asked = bodies.complete || bodies.scopeMissing
-  const byId = new Map(messages.map((m) => [m.id, m]))
-  const emails = rows.flatMap((r): EmailToRead[] => {
-    const m = byId.get(r.message_id)
-    if (!m) return []
-    const body = m.templateId ? byTemplate.get(m.templateId) : undefined
-    if (!asked && m.templateId && !body) return []
-    return [
-      {
-        id: r.message_id,
-        campaign: r.campaign_name ?? r.name,
-        subject: r.subject,
-        preview: r.preview,
-        words: body ? emailWords(body.html, body.text) : ''
-      }
-    ]
-  })
-  return { emails, broken }
+  if (failed.length) {
+    if (await klaviyoAnswers(client))
+      for (const row of failed)
+        if (row.angle_tries >= 2) words.set(row.message_id, '')
+        else broken.push(row.message_id)
+    else if (!words.size)
+      throw new KlaviyoError('unavailable', { endpoint: accountPath })
+  }
+  return {
+    emails: rows.flatMap((row): EmailToRead[] => {
+      const says = words.get(row.message_id)
+      return says === undefined
+        ? []
+        : [
+            {
+              id: row.message_id,
+              campaign: row.campaign_name ?? row.name,
+              subject: row.subject,
+              preview: row.preview,
+              words: says
+            }
+          ]
+    }),
+    broken
+  }
 }
 
 /**
@@ -256,10 +296,7 @@ export async function readTenantAngles(
         angleTiming.klaviyoMs
       )
       await missed(broken)
-      if (!batch.length) {
-        reason = 'klaviyo_unavailable'
-        break
-      }
+      if (!batch.length) continue
       const read = await readEmailAngles(
         brand.data?.brand_name ?? '',
         known.data,
@@ -291,6 +328,8 @@ export async function readTenantAngles(
         break
       }
     }
+    // Those that failed wait their hour too, also when the page is opened.
+    if (missedNow.size) reason ??= 'some_not_read'
   } catch (error) {
     reason =
       error instanceof KlaviyoError

@@ -97,21 +97,26 @@ function jsonIn(text: string): unknown {
   return null
 }
 
-/** A website's own name: `https://www.Shop.com/a?b` is `shop.com`. */
+/**
+ * A website's own name: `https://www.Shop.com/a?b` is `shop.com`. Letters
+ * outside a-z become the name the web itself uses; anything else is ''.
+ */
 export function siteName(value: string) {
-  const host = value
+  const typed = value
     .trim()
     .toLowerCase()
     .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
     .split(/[/?#:\s]/)[0]!
-    .replace(/^www\./, '')
-    .replace(/\.$/, '')
+  const url = URL.canParse(`https://${typed}`)
+    ? new URL(`https://${typed}`)
+    : null
+  const host = (url?.hostname ?? '').replace(/^www\./, '').replace(/\.$/, '')
   return /^(?:[a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(host) ? host : ''
 }
 
 /** Addresses many stores share: never one brand's own. */
 const shared =
-  /^(?:(?:co|com|net|org|gov|ac|ne|or)\.[a-z]{2}|myshopify\.com|shopify\.com|wixsite\.com|squarespace\.com|bigcartel\.com|etsy\.com|facebook\.com|instagram\.com)$/
+  /^(?:(?:co|com|net|org|gov|edu|ac|ne|or|me|ltd|plc)\.[a-z]{2}|(?:uk|us|eu|gb|de|jp|sa|za|cn|ru|br|hu|no|se)\.com|(?:myshopify|shopify|wixsite|squarespace|bigcartel|bigcommerce|mybigcommerce|wordpress|etsy|facebook|instagram|tiktok|amazon)\.com|square\.site|webflow\.io|linktr\.ee|(?:vercel|netlify)\.app|pages\.dev)$/
 
 /** The site is the brand's own, or a part of it (`try.shop.com`). */
 function sameSite(site: string, brand: string) {
@@ -122,6 +127,28 @@ function sameSite(site: string, brand: string) {
     site === own ||
     (!shared.test(own) && site.endsWith(`.${own}`))
   )
+}
+
+/**
+ * The pasted angles, each stored angle at most once: an angle the owner
+ * edited is known by its old and its new words, and the numbers of one must
+ * never replace the other's.
+ */
+export function oncePerStored(
+  angles: readonly AdAngle[],
+  stored: readonly { found_key: string; words: string }[]
+) {
+  const used = new Set<string>()
+  return angles.filter(({ words }) => {
+    const key = angleKey(words)
+    const same =
+      stored.find((s) => s.found_key === key) ??
+      stored.find((s) => angleKey(s.words) === key)
+    if (!same) return true
+    if (used.has(same.found_key)) return false
+    used.add(same.found_key)
+    return true
+  })
 }
 
 const nameKey = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
@@ -150,13 +177,21 @@ export function readAdsPaste(
       'This answer is for another brand. Press Learn from my ads here and paste that answer.'
     )
   const own = siteName(brand.domain)
-  const sites = [...new Set(a.websites.map(siteName).filter(Boolean))]
+  const listed = a.websites.filter((w) => w.trim())
+  const sites = [...new Set(listed.map(siteName).filter(Boolean))]
+  // One that is not an address counts too: it may be another store.
+  const unclear = listed.some((w) => !siteName(w))
   if (sites.length) {
     if (!own || !sites.some((site) => sameSite(site, own)))
       return refuse(
         `These ads link to ${sites.slice(0, 2).join(' and ')}, not to ${own || 'your website'}. Nothing was saved.`
       )
-  } else if (!a.page || !brand.name || nameKey(a.page) !== nameKey(brand.name))
+  } else if (
+    unclear ||
+    !a.page ||
+    !brand.name ||
+    nameKey(a.page) !== nameKey(brand.name)
+  )
     return refuse(
       'The answer does not show which website the ads link to, so GROS cannot tell they are yours. Nothing was saved.'
     )
@@ -171,9 +206,9 @@ export function readAdsPaste(
   for (const x of a.angles) {
     // Two stores in one ad account: only what this one's ads say.
     const site = siteName(x.website ?? '')
-    if (sites.length > 1 && !site)
+    if (!site && (x.website?.trim() || sites.length > 1 || unclear))
       return refuse(
-        `These ads link to more than one website and the answer does not say which angle belongs to which. ${again}`
+        `The answer does not say clearly which website each angle’s ads link to. ${again}`
       )
     if (site && !sameSite(site, own)) {
       elsewhere++
@@ -193,9 +228,10 @@ export function readAdsPaste(
     const stated = library ? null : (x.roas ?? null)
     const real = spend && value !== null ? value / spend : null
     if (
-      real !== null &&
-      stated !== null &&
-      Math.abs(real - stated) > Math.max(0.1, real * 0.1)
+      (spend === 0 && (stated || value)) ||
+      (real !== null &&
+        stated !== null &&
+        Math.abs(real - stated) > Math.max(0.1, real * 0.1))
     )
       return refuse(
         `The numbers for “${words}” do not add up: purchase value divided by spend is not its ROAS. ${again}`
@@ -210,7 +246,12 @@ export function readAdsPaste(
       spend,
       purchases: library ? null : (x.purchases ?? null),
       purchase_value: value,
-      roas: real === null ? stated : Math.round(real * 100) / 100
+      roas:
+        real !== null
+          ? Math.round(real * 100) / 100
+          : spend === 0
+            ? null
+            : stated
     })
   }
   if (!angles.length)

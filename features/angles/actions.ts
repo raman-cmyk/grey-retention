@@ -6,7 +6,7 @@ import type { ActionResult } from '@/components/gros/action'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
-import { angleCode, readAdsPaste } from './ads-paste'
+import { angleCode, oncePerStored, readAdsPaste } from './ads-paste'
 import { angleDb } from './store'
 import { maxAngles } from './view'
 import {
@@ -134,13 +134,21 @@ export async function saveAdsAnswer(
   })
   if (!answer.ok) return { error: answer.error }
   const { read } = answer
+  const stored = await angleDb(who.db)
+    .from('brand_angles')
+    .select('found_key,words')
+    .eq('tenant_id', who.tenantId)
+    .order('created_at')
+    .limit(1_000)
+  if (stored.error)
+    return { error: 'This was not saved. Try again in a minute.' }
   const { data, error } = await angleDb(who.db).rpc('record_ad_angles', {
     t: who.tenantId,
     source: read.source,
     currency: read.currency,
     read_from: read.from,
     read_to: read.to,
-    angles: read.angles
+    angles: oncePerStored(read.angles, stored.data)
   })
   if (error) {
     logger.warn('Ad angles not saved', { code: error.code })
@@ -150,7 +158,7 @@ export async function saveAdsAnswer(
     [
       `${data} ${data === 1 ? 'angle' : 'angles'} read from your ads.`,
       data < read.angles.length
-        ? `${read.angles.length - data} not added: you refused it before, or the list is full.`
+        ? `${read.angles.length - data} not added: you refused it before, it is one of your angles in other words, or the list is full.`
         : '',
       read.elsewhere
         ? `${read.elsewhere} left out: the ads link to another website.`

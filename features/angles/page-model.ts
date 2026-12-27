@@ -154,7 +154,7 @@ export async function anglesPage(): Promise<AnglesView> {
                     code: angleCode(t),
                     known: shown.map((a) => a.words),
                     // The latest: the prompt has to fit in a link.
-                    refused: refused.slice(-6)
+                    refused: refused.slice(-6).reverse()
                   })
                 },
                 learnFromAdsInstructions

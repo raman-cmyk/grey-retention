@@ -132,9 +132,11 @@ const template = (id: string) => ({
 })
 const klaviyo = () => ({
   get: vi.fn(async (path: string) =>
-    path.startsWith('/api/templates/')
-      ? template(path.slice('/api/templates/'.length).split('?')[0]!)
-      : variation(`T${/M\d+/.exec(path)![0]}`)
+    path.startsWith('/api/accounts')
+      ? { data: [] }
+      : path.startsWith('/api/templates/')
+        ? template(path.slice('/api/templates/'.length).split('?')[0]!)
+        : variation(`T${/M\d+/.exec(path)![0]}`)
   )
 })
 /** Answers for every email it was given, with one angle. */
@@ -297,21 +299,30 @@ describe('reading the angles of past emails (ANGLE-001)', () => {
     return { hours: Infinity, sizes }
   }
 
-  it('gives up on one email the reader cannot answer for, and reads all others', async () => {
-    const tables = { klaviyo_campaigns: sent(25) }
-    const good = reader()
-    const ask = (async (d: never, input: { emails: { says: string }[] }) =>
-      JSON.stringify(input).includes('Subject 3"')
-        ? { ok: false, code: 'invalid_output' }
-        : good(d, input as never)) as unknown as Ask
-    const run = await everyHour(tables, klaviyo(), ask)
-    expect(run.hours).toBeLessThan(15)
-    // Twenty, then the rest, then fives, then the bad one's group one by one.
-    expect(run.sizes.length).toBeLessThan(15)
-    expect(
-      tables.klaviyo_campaigns.filter((r) => r.angle_read_at === 'given up')
-    ).toMatchObject([{ message_id: 'M3' }])
-  })
+  it.each([
+    'invalid_output',
+    'refused',
+    'incomplete',
+    'timeout',
+    'rejected_request'
+  ])(
+    'gives up on one email the reader cannot answer for (%s), and reads all others',
+    async (code) => {
+      const tables = { klaviyo_campaigns: sent(25) }
+      const good = reader()
+      const ask = (async (d: never, input: { emails: { says: string }[] }) =>
+        JSON.stringify(input).includes('Subject 3"')
+          ? { ok: false, code }
+          : good(d, input as never)) as unknown as Ask
+      const run = await everyHour(tables, klaviyo(), ask)
+      expect(run.hours).toBeLessThan(15)
+      // Twenty, then the rest, then fives, then the bad one's group one by one.
+      expect(run.sizes.length).toBeLessThan(15)
+      expect(
+        tables.klaviyo_campaigns.filter((r) => r.angle_read_at === 'given up')
+      ).toMatchObject([{ message_id: 'M3' }])
+    }
+  )
 
   it('gives up on one email Klaviyo always fails on', async () => {
     const tables = { klaviyo_campaigns: sent(3) }
@@ -334,12 +345,82 @@ describe('reading the angles of past emails (ANGLE-001)', () => {
       ['M2', 1],
       ['M3', 0]
     ])
-    expect((await everyHour(tables, client, reader() as never)).hours).toBe(2)
-    expect(tables.klaviyo_campaigns[1]!.angle_read_at).toBe('given up')
+    // It waits its hour, fails again, and is then read by its subject alone.
+    const ask = reader()
+    expect((await everyHour(tables, client, ask as never)).hours).toBe(3)
+    expect(tables.klaviyo_campaigns[1]!.angle_read_at).toBe('now')
+    expect(ask.mock.calls[0]![1].emails).toMatchObject([
+      { subject: 'Subject 2', says: '' }
+    ])
+  })
+
+  it('reads an email that is alone, or next to another, and always fails', async () => {
+    for (const [count, bad] of [
+      [1, /M1\/|M1\?/],
+      [2, /\/api\/templates\/T/],
+      [6, /M[1-5]\/|M[1-5]\?/]
+    ] as const) {
+      const tables = { klaviyo_campaigns: sent(count) }
+      const ok = klaviyo()
+      const client = {
+        get: async (path: string) => {
+          if (bad.test(path))
+            throw new KlaviyoError('unavailable', { endpoint: '/x' })
+          return ok.get(path)
+        }
+      }
+      const run = await everyHour(tables, client, reader() as never)
+      expect(run.hours).toBeLessThan(12)
+      expect(
+        tables.klaviyo_campaigns.every((r) => r.angle_read_at === 'now')
+      ).toBe(true)
+    }
+  })
+
+  it('waits for the body of an email when Klaviyo failed on it once', async () => {
+    const tables = { klaviyo_campaigns: sent(3) }
+    const ok = klaviyo()
+    let failures = 1
+    const client = {
+      get: async (path: string) => {
+        if (path.includes('/templates/TM2') && failures-- > 0)
+          throw new KlaviyoError('unavailable', { endpoint: '/x' })
+        return ok.get(path)
+      }
+    }
+    const ask = reader()
+    await everyHour(tables, client, ask as never)
+    const asked = ask.mock.calls.flatMap(([, input]) => input.emails)
+    expect(asked).toHaveLength(3)
+    expect(
+      asked.every((e) => (e as { says?: string }).says?.includes('One pan'))
+    ).toBe(true)
+  })
+
+  it('gives up on no email while Klaviyo is down, whatever failed before', async () => {
+    const tables = {
+      klaviyo_campaigns: sent(5).map((r) => ({ ...r, angle_tries: 1 }))
+    }
+    const down = {
+      get: async () => {
+        throw new KlaviyoError('unavailable', { endpoint: '/x' })
+      }
+    }
+    await everyHour(tables, down, reader() as never)
+    expect(tables.klaviyo_campaigns.map((r) => r.angle_tries)).toEqual([
+      1, 1, 1, 1, 1
+    ])
   })
 
   it('blames no email for an outage or a spent budget', async () => {
-    for (const code of ['cap_reached', 'provider_unavailable']) {
+    for (const code of [
+      'cap_reached',
+      'ledger_unavailable',
+      'provider_account',
+      'rate_limited',
+      'setup_required',
+      'unavailable'
+    ]) {
       const tables = { klaviyo_campaigns: sent(2) }
       const { db } = fakeDb(tables)
       const ask = async () => ({ ok: false, code })

@@ -189,6 +189,47 @@ describe('the past email angle reader (ANGLE-001)', () => {
     })
   })
 
+  it('never links an email to another angle because a ref was used twice', async () => {
+    const angle = (ref: string, words: string) => ({
+      ref,
+      angle: words,
+      restsOn: 'other' as const,
+      onlyFor: null
+    })
+    const email = (ref: string, words: string) => ({
+      ref,
+      angle: words,
+      offer: null,
+      holiday: null
+    })
+    const r = await read({
+      newAngles: [
+        angle('N1', 'Heats up in one minute'),
+        angle('N1', 'Made from one block of steel'),
+        angle('A1', 'Lasts a whole lifetime')
+      ],
+      emails: [
+        email('E1', 'Lasts a whole lifetime'),
+        email('E2', 'Made from one block of steel')
+      ]
+    })
+    expect(r.answered && r.tags).toMatchObject([
+      { words: 'Lasts a whole lifetime' },
+      { words: 'Made from one block of steel' }
+    ])
+    const unclear = await read({
+      newAngles: [
+        angle('N1', 'Heats up in one minute'),
+        angle('N1', 'Made from one block of steel')
+      ],
+      emails: [email('E1', 'N1')]
+    })
+    const [tag] = unclear.answered ? unclear.tags : []
+    expect(tag).toBeDefined()
+    expect(tag).not.toHaveProperty('words')
+    expect(tag).not.toHaveProperty('angle_id')
+  })
+
   it('tags nothing when the AI is fake, fails or answers nothing useful', async () => {
     const run = (ask: unknown) =>
       readEmailAngles('North Pan', known, emails, ask as Ask, 'k')

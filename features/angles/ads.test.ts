@@ -9,7 +9,14 @@ import {
   learnFromAdsInstructions,
   learnFromAdsUrl
 } from './ads-prompt'
-import { angleCode, maxPasteChars, readAdsPaste, siteName } from './ads-paste'
+import {
+  angleCode,
+  maxPasteChars,
+  oncePerStored,
+  readAdsPaste,
+  siteName,
+  type AdAngle
+} from './ads-paste'
 
 const brand = {
   name: 'North Pan',
@@ -176,7 +183,72 @@ describe('what the owner pastes (ANGLE-001)', () => {
     )
     expect(
       error({ websites, angles: [{ ...angle, website: undefined }] })
-    ).toContain('more than one website')
+    ).toContain('does not say clearly which website')
+  })
+
+  it('refuses a website it cannot read instead of skipping it', () => {
+    const own = 'northpan.example'
+    for (const other of ['nörthtea.example', 'various', 'North Tea store']) {
+      expect(
+        error({
+          websites: [own, other],
+          angles: [{ ...angle, website: other }]
+        })
+      ).toMatch(/link to other websites|does not say clearly/)
+      expect(
+        error({
+          websites: [own, other],
+          angles: [{ ...angle, website: undefined }]
+        })
+      ).toContain('does not say clearly')
+    }
+    expect(error({ websites: ['various'] })).toContain('Nothing was saved')
+  })
+
+  it('refuses a ROAS on ads that spent nothing', () => {
+    const free = { ...angle, spend: 0 }
+    expect(
+      error({ angles: [{ ...free, purchase_value: 300, roas: 9 }] })
+    ).toContain('do not add up')
+    const r = read({
+      angles: [{ ...free, purchases: 0, purchase_value: 0, roas: 0 }]
+    })
+    expect(r.ok && r.read.angles[0]).toMatchObject({ spend: 0, roas: null })
+  })
+
+  it('never gives one stored angle the numbers of two', () => {
+    const one = { words: 'One pan replaces five pots' } as AdAngle
+    const two = { words: 'One pan for every meal' } as AdAngle
+    const fresh = { words: 'Made from one block of steel' } as AdAngle
+    expect(
+      oncePerStored(
+        [one, two, fresh],
+        [
+          {
+            found_key: 'one pan replaces five pots',
+            words: 'One pan for every meal'
+          }
+        ]
+      )
+    ).toEqual([one, fresh])
+    expect(oncePerStored([one, two, fresh], [])).toHaveLength(3)
+  })
+
+  it('fits in a link in any alphabet', () => {
+    for (const letter of ['ж', '鍋']) {
+      const many = Array.from({ length: 6 }, () => letter.repeat(120))
+      const url = learnFromAdsUrl(
+        learnFromAdsInstructions +
+          learnFromAdsContext({
+            name: letter.repeat(20),
+            domain: 'northpan.example',
+            code: brand.code,
+            known: many,
+            refused: many
+          })
+      )
+      expect(url.length).toBeLessThan(8_000)
+    }
   })
 
   it('never takes a brand on a shared platform for its neighbour', () => {

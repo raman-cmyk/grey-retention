@@ -210,33 +210,26 @@ export async function readEmailAngles(
   const byRef = new Map<string, Found>(
     known.map((a, i) => [`A${i + 1}`, { angle_id: a.id }])
   )
-  const byWords = new Map(known.map((a) => [angleKey(a.words), a.id]))
-  for (const a of parsed.data.newAngles) {
-    const words = plainLine(a.angle)
-    if (byRef.has(a.ref) || angleProblem(words)) continue
-    const same = byWords.get(angleKey(words))
-    const niche = a.onlyFor ? plainLine(a.onlyFor) : ''
-    byRef.set(
-      a.ref,
-      same
-        ? { angle_id: same }
-        : {
-            words,
-            kind:
-              a.restsOn === 'other'
-                ? (kindInWords(words) ?? 'other')
-                : a.restsOn,
-            niche: niche && !nicheProblem(niche) ? niche : null
-          }
-    )
-  }
   // An answer that writes the angle itself where its ref belongs is the same.
   const byText = new Map<string, Found>(
     known.map((a) => [angleKey(a.words), { angle_id: a.id }])
   )
+  // A ref given twice, or one of a known angle, could mean either: only the
+  // angle's own words count then.
+  const uses = new Map<string, number>()
+  for (const { ref } of parsed.data.newAngles)
+    uses.set(ref, (uses.get(ref) ?? 0) + 1)
   for (const a of parsed.data.newAngles) {
-    const found = byRef.get(a.ref)
-    if (found) byText.set(angleKey(a.angle), found)
+    const words = plainLine(a.angle)
+    if (angleProblem(words)) continue
+    const niche = a.onlyFor ? plainLine(a.onlyFor) : ''
+    const found = byText.get(angleKey(words)) ?? {
+      words,
+      kind: a.restsOn === 'other' ? (kindInWords(words) ?? 'other') : a.restsOn,
+      niche: niche && !nicheProblem(niche) ? niche : null
+    }
+    byText.set(angleKey(words), found)
+    if (uses.get(a.ref) === 1 && !byRef.has(a.ref)) byRef.set(a.ref, found)
   }
   const tags = new Map<string, EmailTagWrite>()
   for (const e of parsed.data.emails) {
