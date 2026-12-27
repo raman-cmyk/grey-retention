@@ -241,6 +241,12 @@ function Tabs({ current }: { current: BrandTab }) {
           {t.label}
         </NavigationLink>
       ))}
+      <NavigationLink
+        href={'/brand/needs' as Route}
+        className="type-body border-b-2 border-transparent py-[var(--space-2)] text-[var(--stone)] hover:text-[var(--ink)]"
+      >
+        What GROS needs
+      </NavigationLink>
     </nav>
   )
 }

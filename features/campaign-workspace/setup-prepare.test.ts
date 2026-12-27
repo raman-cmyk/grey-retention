@@ -138,6 +138,45 @@ describe('setup preparation uses current tenant sources', () => {
       prepareSetup(db, 'tenant', 'America/New_York', input, now)
     ).rejects.toThrow('real brand')
   })
+  it('names what is missing, so the screen can offer the fix', async () => {
+    const need = (patch: Partial<typeof input>) =>
+      prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, ...patch },
+        now
+      )
+    await expect(need({ productIds: ['foreign'] })).rejects.toMatchObject({
+      need: 'product'
+    })
+    await expect(need({ offerCode: 'TOOMUCH' })).rejects.toMatchObject({
+      need: 'codes'
+    })
+    m.store.mockResolvedValue({ sample: true })
+    await expect(need({})).rejects.toMatchObject({ need: 'klaviyo' })
+  })
+  it.each([
+    ['disconnected', 'klaviyo'],
+    ['connected', undefined]
+  ])('a catalog never read while Klaviyo is %s', async (status, need) => {
+    m.store.mockRejectedValue(
+      Object.assign(new Error('x'), { code: 'plan_store_changed' })
+    )
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      maybeSingle: async () => ({ data: { status }, error: null })
+    }
+    const error = await prepareSetup(
+      { from: () => chain } as unknown as SetupDb,
+      'tenant',
+      'America/New_York',
+      input,
+      now
+    ).catch((e: unknown) => e)
+    expect((error as { need?: string }).need).toBe(need)
+  })
   it('revalidates references, timezone and explicit skips', async () => {
     await expect(prepareSetup(db, 'tenant', 'UTC', input, now)).rejects.toThrow(
       'timezone changed'

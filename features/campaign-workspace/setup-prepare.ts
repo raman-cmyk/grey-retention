@@ -13,6 +13,7 @@ import {
 import { readReferenceOriginal } from './reference-layout'
 import {
   setupMessages,
+  SetupNeed,
   type SetupInput,
   type SetupPreview
 } from './setup-contract'
@@ -50,6 +51,17 @@ export async function setupAudiences(
     return cached
   }
 }
+/** True only when the saved connection says so (never on a failed read). */
+async function klaviyoNotConnected(db: SetupDb, tenant: string) {
+  const { data, error } = await db
+    .from('workspace_connections')
+    .select('status')
+    .eq('tenant_id', tenant)
+    .eq('provider', 'klaviyo')
+    .maybeSingle()
+  return !error && data?.status !== 'connected'
+}
+
 export async function setupOptions(
   db: SetupDb,
   tenant: string,
@@ -62,14 +74,21 @@ export async function setupOptions(
     listCatalog(db, tenant, { synthetic: false, featurableOnly: true }).catch(
       () => []
     )
-  ]).catch(() => {
+  ]).catch(async (error: unknown) => {
+    // No catalog was ever read: say so when Klaviyo is not connected.
+    if (
+      (error as { code?: unknown } | null)?.code === 'plan_store_changed' &&
+      (await klaviyoNotConnected(db, tenant))
+    )
+      throw new SetupNeed('Klaviyo is not connected yet', 'klaviyo')
     throw new Error(
       'Your brand sources could not be read. Refresh and try again.'
     )
   })
   if (store.sample)
-    throw new Error(
-      'Connect your real brand and Klaviyo catalog before creating campaigns.'
+    throw new SetupNeed(
+      'Connect your real brand and Klaviyo catalog before creating campaigns.',
+      'klaviyo'
     )
   const sales = new Map(
     catalog.map((product) => [product.id, product.unitsSold90d])
@@ -142,8 +161,9 @@ export async function prepareSetup(
   const products = input.productIds.map((id) => {
     const product = options.products.find((p) => p.id === id)
     if (!product)
-      throw new Error(
-        'A selected product is no longer available to feature. Choose another product.'
+      throw new SetupNeed(
+        'A selected product is no longer available to feature. Choose another product.',
+        'product'
       )
     return product
   })
@@ -159,16 +179,18 @@ export async function prepareSetup(
       ? null
       : options.offers.find((o) => o.code === input.offerCode)
   if (offer === undefined)
-    throw new Error(
-      'This offer is no longer approved or exceeds your discount limit.'
+    throw new SetupNeed(
+      'This offer is no longer approved or exceeds your discount limit.',
+      'codes'
     )
   for (const message of messages.filter((m) => !m.skipped)) {
     if (
       offer?.expiresAt &&
       Date.parse(offer.expiresAt) <= Date.parse(message.instant)
     )
-      throw new Error(
-        `The selected offer expires before ${message.title}. Choose a different offer or date.`
+      throw new SetupNeed(
+        `The selected offer expires before ${message.title}. Choose a different offer or date.`,
+        'codes'
       )
   }
   const references = [

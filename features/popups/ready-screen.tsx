@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Bell, Check, Mail, Sparkles } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import { FixHere } from '@/features/needs/fix-here'
+import { needFrom } from '@/features/needs/missing'
 import {
   checkInstall,
   goLivePopup,
@@ -230,7 +232,10 @@ function CheckScreen({
   const [pickList, setPickList] = useState<{ id: string; name: string }[]>([])
   const [listId, setListId] = useState('')
   const [run, setRun] = useState(0)
+  /** The missing thing whose way on is open. */
+  const [fixing, setFixing] = useState<'line' | 'klaviyo' | null>(null)
   const { canEdit } = view
+  const live = view.popup.status === 'published'
   useEffect(() => {
     if (!canEdit) return
     let active = true
@@ -275,6 +280,21 @@ function CheckScreen({
 
   const lineSeen = store?.line === 'found' || !!view.install.seenAt
   const lineMissing = !!store && store.line === 'missing' && !lineSeen
+  // The registry's words for the line: not there, or not heard from. The
+  // store is only heard from while a popup is live, and a line GROS just saw
+  // is not quiet. A quiet line is only said; it never stops Go live.
+  const heard =
+    store?.line !== 'found' && (live || view.others.length > 0)
+      ? (view.install.lastSeenAt ?? null)
+      : null
+  const lineNeed = needFrom('store_line', {
+    storeLine: {
+      installed: !lineMissing,
+      lastSeenAt: heard
+    }
+  })
+  const lineQuiet =
+    !!store && !lineMissing && lineSeen && lineNeed.state === 'needs_you'
   const openForms = (klaviyo?.forms ?? []).filter(
     (f) => !turnOff.includes(f.id) && !keep.includes(f.id)
   )
@@ -284,18 +304,20 @@ function CheckScreen({
   const rows: CheckRow[] = [
     {
       name: 'GROS line',
-      ...(lineSeen
-        ? { state: 'ok', detail: 'It is in your store' }
-        : !store
-          ? { state: 'busy', detail: 'Looking for it in your store' }
-          : lineMissing && !skipLine
-            ? { state: 'bad', detail: 'Not in your store yet' }
-            : {
-                state: 'note',
-                detail: lineMissing
-                  ? 'You add it after this'
-                  : 'GROS could not open your store to look'
-              })
+      ...(lineQuiet
+        ? { state: 'note', detail: lineNeed.detail }
+        : lineSeen
+          ? { state: 'ok', detail: 'It is in your store' }
+          : !store
+            ? { state: 'busy', detail: 'Looking for it in your store' }
+            : lineMissing && !skipLine
+              ? { state: 'bad', detail: lineNeed.detail }
+              : {
+                  state: 'note',
+                  detail: lineMissing
+                    ? 'You add it after this'
+                    : 'GROS could not open your store to look'
+                })
     },
     {
       name: 'Other popups',
@@ -340,6 +362,7 @@ function CheckScreen({
   const busy = rows.filter((r) => r.state === 'busy')
   const bad = rows.filter((r) => r.state === 'bad')
   const fixes = items.filter((i) => i.state === 'fix')
+  const klaviyoItem = fixes.find((i) => i.need === 'klaviyo')
   const ready = canGoLive(items) && fit === 'ok' && !busy.length && !bad.length
   /** GROS could not look at the store or at Klaviyo's popups. */
   const unseen = !!store && !!klaviyo && (!store.pages || !klaviyo.read)
@@ -473,18 +496,18 @@ function CheckScreen({
               </select>
             </label>
           ) : null}
-          {lineMissing && !skipLine && canEdit ? (
+          {((lineMissing && !skipLine) || lineQuiet) && canEdit ? (
             <Card
-              tone="bad"
-              title="Your store needs one line"
-              words="Without it the popup cannot show. You do this once."
+              tone={lineQuiet ? 'warn' : 'bad'}
+              title={lineNeed.label}
+              words={lineNeed.detail}
             >
               <button
                 type="button"
                 className={styles.pillDark}
-                onClick={onLine}
+                onClick={() => setFixing('line')}
               >
-                Show me the line
+                {lineNeed.fix?.label}
               </button>
             </Card>
           ) : null}
@@ -590,9 +613,19 @@ function CheckScreen({
           {fixes.map((i) =>
             i.fix && canEdit ? (
               <Card key={i.id} tone="bad" title={i.label} words={i.value}>
-                <Link href={i.fix.href} className={styles.pillDark}>
-                  {i.fix.label}
-                </Link>
+                {i.need ? (
+                  <button
+                    type="button"
+                    className={styles.pillDark}
+                    onClick={() => setFixing('klaviyo')}
+                  >
+                    {i.fix.label}
+                  </button>
+                ) : (
+                  <Link href={i.fix.href} className={styles.pillDark}>
+                    {i.fix.label}
+                  </Link>
+                )}
               </Card>
             ) : null
           )}
@@ -631,6 +664,49 @@ function CheckScreen({
         </div>
       </div>
       <FitCheck view={view} onResult={setFit} />
+      <FixHere
+        open={fixing === 'line'}
+        title={
+          lineQuiet ? 'Check the GROS line' : 'Your store needs the GROS line'
+        }
+        reason={lineNeed.detail}
+        // The popup is a saved row before this screen can open.
+        saved="Your popup is saved"
+        options={[
+          {
+            key: 'line',
+            title: 'Add it to your store',
+            detail: 'You paste one line, once',
+            label: 'Show me the line',
+            onChoose: onLine
+          },
+          {
+            key: 'claude',
+            title: 'Ask your Claude to add it',
+            detail: 'Copy the request and paste it there',
+            label: 'Copy it',
+            onChoose: copyForClaude
+          }
+        ]}
+        onClose={() => setFixing(null)}
+      />
+      {klaviyoItem?.fix ? (
+        <FixHere
+          open={fixing === 'klaviyo'}
+          title="Sign-ups need your Klaviyo"
+          reason={klaviyoItem.value}
+          saved="Your popup is saved"
+          options={[
+            {
+              key: 'connect',
+              title: `${klaviyoItem.fix.label} Klaviyo`,
+              detail: 'New emails land in a list there',
+              ...klaviyoItem.fix
+            }
+          ]}
+          onClose={() => setFixing(null)}
+        />
+      ) : null}
     </StudioDialog>
   )
 }
@@ -711,6 +787,19 @@ function StoreView({
       </div>
     </section>
   )
+}
+
+/** The request the owner pastes into his own Claude, copied. */
+async function copyForClaude() {
+  const line = await readyLine()
+  if (!line.forClaude)
+    return { error: line.error ?? 'The line could not be made. Try again' }
+  try {
+    await navigator.clipboard.writeText(line.forClaude)
+  } catch {
+    return { error: 'Your browser did not let GROS copy it' }
+  }
+  return { message: 'Copied. Paste it to your Claude' }
 }
 
 /** Copies text; says so, or says to copy it by hand. */

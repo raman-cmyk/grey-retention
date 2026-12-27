@@ -12,6 +12,9 @@ import { AskContent } from '@/features/gros/screen'
 import { homeDashboardRead } from '@/features/home/dashboard-read'
 import { HomePromptProvider } from '@/features/home/prompt-context'
 import { HomeOverview } from '@/features/home/screen'
+import { Stopped } from '@/features/home/stopped'
+import { readStopped } from '@/features/home/stopped-read'
+import { createClient } from '@/lib/supabase/server'
 export const metadata: Metadata = { title: 'Home' }
 export const maxDuration = 120
 type Params = { chat?: string | string[]; before?: string | string[] }
@@ -24,6 +27,9 @@ export default function HomePage({
   return (
     <HomePromptProvider>
       <AppPage current="home" title="Home">
+        <Suspense fallback={null}>
+          <WhatStopped />
+        </Suspense>
         <Suspense
           fallback={
             <div
@@ -54,6 +60,20 @@ export default function HomePage({
       </AppPage>
     </HomePromptProvider>
   )
+}
+/** ONB-203: first on Home, only while something that worked has stopped. */
+async function WhatStopped() {
+  const context = await requireRequestContext('client')
+  const db = await createClient()
+  const view = db
+    ? await readStopped(db, createServiceClient(), context.tenantId)
+    : null
+  return view ? (
+    <Stopped
+      view={view}
+      canFix={context.tenantRole === 'owner' || context.tenantRole === 'admin'}
+    />
+  ) : null
 }
 async function HomeChat({ searchParams }: { searchParams: Promise<Params> }) {
   const [context, params] = await Promise.all([
