@@ -60,6 +60,11 @@ export type SentEmail = z.infer<typeof sentEmail>
 export const scheduledEmail = z.object({
   id: kid,
   campaignId: kid.nullable(),
+  /**
+   * Its campaign name in Klaviyo. Never stored: record_klaviyo_history takes
+   * an exact list of keys. The mirror adds it when the history is read.
+   */
+  name: z.string().max(200).nullish(),
   subject: z.string().max(300).nullable(),
   sendAt: isoTime,
   /** The day it goes out, in the store's timezone (YYYY-MM-DD). */
