@@ -41,16 +41,21 @@ export function toMessage(row: MirrorCampaign): CampaignMessage {
  * the history does not have yet is added (with its results once the daily
  * report read them); a send it has takes the mirror's newer results; a
  * scheduled email that Klaviyo now lists as sent, a draft or cancelled
- * leaves the scheduled days, and one rescheduled or renamed follows. The counted parts
+ * leaves the scheduled days, and one rescheduled or renamed follows. With
+ * `allScheduled` (the mirror has every scheduled campaign, read since the
+ * history) one it does not list was deleted or taken back to a draft in
+ * Klaviyo and leaves too; without it, one is kept. The counted parts
  * (emails a week, usual hour, flows, audiences) stay the history's own.
  * Anything that would not pass the history's checks leaves it unchanged.
  */
 export function mergeMirror(
   history: HistorySnapshot,
   rows: MirrorCampaign[],
-  now: number
+  now: number,
+  allScheduled = false
 ): HistorySnapshot {
-  if (!rows.length) return history
+  if (!rows.length && !(allScheduled && history.scheduled.length))
+    return history
   const messages = rows.map(toMessage)
   const report: ReportRow[] = rows.flatMap((r) =>
     r.results
@@ -99,7 +104,7 @@ export function mergeMirror(
   const scheduled = history.scheduled
     .filter((e) => {
       const row = status.get(e.id)
-      return !row || row.status === 'scheduled'
+      return row ? row.status === 'scheduled' : !allScheduled
     })
     .map((e) => {
       const moved = nowScheduled.get(e.id)

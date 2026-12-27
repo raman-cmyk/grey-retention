@@ -6,7 +6,9 @@ import {
   popupSubscribePath,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
+import { offerInline } from './content'
 import { liveKlaviyoClient, type Db } from './lists'
+import { codeProperty, offerProperty } from './welcome-email'
 
 /**
  * POP-001: where a popup sign-up goes after GROS has saved it. A typed
@@ -31,6 +33,8 @@ export type SignupToSend = {
   tenantId: string
   /** First-party data the visitor gave: one answer per question asked. */
   answers: { question: string; answer: string }[]
+  /** What this visitor was promised: the welcome email sends exactly it. */
+  offer?: { label: string | null; code: string | null } | null
 }
 
 export type SubscribeOutcome =
@@ -73,6 +77,10 @@ export function subscribeBody(
   // way quiz tools feed Klaviyo, so segments and flows can use it at once.
   const properties: Record<string, string> = {}
   for (const a of signup.answers.slice(0, 4)) properties[a.question] = a.answer
+  if (signup.offer?.label) {
+    properties[offerProperty] = offerInline(signup.offer.label)
+    properties[codeProperty] = signup.offer.code ?? ''
+  }
   return {
     data: {
       type: 'profile-subscription-bulk-create-job',

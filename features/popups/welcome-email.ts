@@ -1,5 +1,6 @@
 import type { TriggeredFlow } from '@/lib/providers/klaviyo/popup-setup'
-import { sendsCodeByEmail, type PopupContent } from './content'
+import { offerInline, type PopupContent } from './content'
+import { anyCodeByEmail } from './groups'
 import { escapeAttr as escapeHtml } from './escape'
 
 /**
@@ -60,20 +61,35 @@ export function withDelivery(
   content: PopupContent,
   emailOn: boolean
 ): PopupContent {
-  if (!sendsCodeByEmail(content) || emailOn) return content
+  // Another group's code counts too: it is never promised by an email that
+  // does not go out.
+  if (emailOn || !anyCodeByEmail(content)) return content
   return { ...content, success: { showCode: true } }
 }
 
 export type WelcomeEmail = {
   brandName: string
   code: string
-  percent: number
+  /** What the code gives, as saved: "15% off", "Free lip balm". */
+  offer: string
+  /** What it is not valid on, as the owner confirmed it. */
+  terms?: string | null
   /** The brand's main colour and the text on it (already safe hex). */
   primary: string
   onPrimary: string
   /** The store's website, for the button (https only). */
   shopUrl: string | null
 }
+
+/**
+ * What each visitor was promised, as profile properties GROS sets with the
+ * sign-up (POP-OFFER-202). One welcome email serves every shopper: it sends
+ * the visitor's own offer, and the new visitor's when there is none.
+ */
+export const offerProperty = 'GROS offer'
+export const codeProperty = 'GROS code'
+const theirOffer = `person|lookup:'${offerProperty}'`
+const theirCode = `person|lookup:'${codeProperty}'`
 
 /** HTML-escaped, with Klaviyo's template braces made plain text too. */
 const plain = (v: string) =>
@@ -96,15 +112,29 @@ export function welcomeEmailHtml(e: WelcomeEmail): string {
     e.shopUrl && /^https:\/\/[^\s"'<>]+$/.test(e.shopUrl)
       ? plain(e.shopUrl)
       : null
+  const terms = e.terms ? ` ${plain(e.terms)}` : ''
+  /** One offer; `only` shows the code only to a visitor who has one. */
+  const offerBlock = (offer: string, shown: string, only?: string) => {
+    const box = `
+<p style="margin:0 0 24px;font-size:28px;font-weight:bold;letter-spacing:2px;padding:14px 18px;border:2px dashed ${primary};border-radius:8px;text-align:center;">${shown}</p>
+<p style="margin:0 0 24px;font-size:15px;">Enter it at checkout.${terms}</p>
+`
+    return `
+<h1 style="margin:0 0 20px;font-size:24px;line-height:1.3;">Here is your ${offer}</h1>${
+      only
+        ? `{% if ${only} %}${box}{% else %}
+<p style="margin:0 0 24px;font-size:15px;">No code needed.${terms}</p>
+{% endif %}`
+        : box
+    }`
+  }
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your code</title></head>
 <body style="margin:0;padding:0;background:#f4f5f2;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f2;"><tr><td align="center" style="padding:32px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;"><tr><td style="padding:32px 28px;font-family:Arial,Helvetica,sans-serif;color:#1d211c;">
 <p style="margin:0 0 8px;font-size:15px;">Thanks for joining ${brand}.</p>
-<h1 style="margin:0 0 20px;font-size:24px;line-height:1.3;">Here is your ${e.percent}% off code</h1>
-<p style="margin:0 0 24px;font-size:28px;font-weight:bold;letter-spacing:2px;padding:14px 18px;border:2px dashed ${primary};border-radius:8px;text-align:center;">${code}</p>
-<p style="margin:0 0 24px;font-size:15px;">Enter it at checkout.</p>
+{% if ${theirOffer} %}${offerBlock(`{{ ${theirOffer} }}`, `{{ ${theirCode} }}`, theirCode)}{% else %}${offerBlock(plain(offerInline(e.offer)), code)}{% endif %}
 ${shop ? `<p style="margin:0;"><a href="${shop}" style="display:inline-block;background:${primary};color:${onPrimary};text-decoration:none;padding:12px 22px;border-radius:999px;font-size:15px;font-weight:bold;">Shop now</a></p>` : ''}
 </td></tr></table>
 <p style="margin:20px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6b7068;">{{ organization.name }} · {{ organization.full_address }}<br><a href="{% unsubscribe_url %}" style="color:#6b7068;">Unsubscribe</a></p>
@@ -118,8 +148,8 @@ export function welcomeEmailText(e: WelcomeEmail): string {
   return [
     `Thanks for joining ${brand}.`,
     '',
-    `Here is your ${e.percent}% off code: ${e.code}`,
-    'Enter it at checkout.',
+    `{% if ${theirOffer} %}Here is your {{ ${theirOffer} }}{% if ${theirCode} %}. Your code: {{ ${theirCode} }}. Enter it at checkout.{% else %}. No code needed.{% endif %}{% else %}Here is your ${offerInline(e.offer).replace(/[{}]/g, '')}. Your code: ${e.code}. Enter it at checkout.{% endif %}`,
+    ...(e.terms ? [e.terms.replace(/[{}]/g, '')] : []),
     ...(e.shopUrl ? ['', `Shop now: ${e.shopUrl}`] : []),
     '',
     '{{ organization.name }} · {{ organization.full_address }}',

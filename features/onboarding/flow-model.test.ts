@@ -14,7 +14,7 @@ const none: SetupRecords = {
   domain: null,
   confirmedSite: null,
   klaviyoWorking: false,
-  maxDiscountSet: false,
+  offersSet: false,
   following: 0,
   rivalsSkipped: false,
   finished: false
@@ -23,7 +23,7 @@ const all: SetupRecords = {
   domain: 'cedarlane.example',
   confirmedSite: 'cedarlane.example',
   klaviyoWorking: true,
-  maxDiscountSet: true,
+  offersSet: true,
   following: 1,
   rivalsSkipped: false,
   finished: false
@@ -120,7 +120,7 @@ describe('setupFlow (UI-ONBa)', () => {
       'Store',
       'Brand',
       'Klaviyo',
-      'Discount',
+      'Offers',
       'Rivals'
     ])
     expect(flow.current).toBe(0)
@@ -174,7 +174,7 @@ describe('setupFlow (UI-ONBa)', () => {
   })
 
   it('lets a done step and Now be opened again, and ignores an unknown one', () => {
-    const flow = setupFlow({ ...all, maxDiscountSet: false })
+    const flow = setupFlow({ ...all, offersSet: false })
     expect(flow.current).toBe(3)
     expect(openPlace(flow, 'store')).toBe('store')
     expect(openPlace(flow, 'klaviyo')).toBe('klaviyo')
@@ -252,7 +252,7 @@ describe('a waiting Brand (the website is read first, VISION section 5)', () => 
     const flow = setupFlow({
       ...reading,
       klaviyoWorking: true,
-      maxDiscountSet: true
+      offersSet: true
     })
     expect(flow.current).toBe(4)
     expect(openPlace(flow)).toBe('rivals')
@@ -276,7 +276,7 @@ describe('a waiting Brand (the website is read first, VISION section 5)', () => 
       ...reading,
       siteReading: false,
       klaviyoWorking: true,
-      maxDiscountSet: true
+      offersSet: true
     })
     expect(waiting({ ...reading, siteReading: false })).toEqual([])
     expect(flow.current).toBe(1)

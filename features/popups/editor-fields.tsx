@@ -6,6 +6,7 @@ import { suggestedQuestions } from './brand-values'
 import { questionLimits, type Question } from './content'
 import { Select, TextArea } from './controls'
 import { OfferChooser } from './offer-chooser'
+import { changeOffer } from './offer-pick'
 import type { PopupEditorView } from './page-model'
 import { textLimits } from './slots'
 import { SourcedField, type EditorSectionProps } from './ui-field'
@@ -54,11 +55,11 @@ export function MainFields(
 
       <OfferChooser
         codes={view.codes}
-        maxDiscountPercent={view.maxDiscountPercent}
+        offers={view.offers}
+        newVisitor={view.newVisitor}
         value={content.offer}
-        onChange={(offer) => change({ ...content, offer })}
+        onChange={(offer) => change(changeOffer(content, offer, view))}
         disabled={readOnly}
-        settingsHref="/settings"
       />
 
       <SourcedField slot="heading" {...section} />

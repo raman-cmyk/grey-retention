@@ -245,3 +245,34 @@ describe('the real adapter', () => {
     expect(error.kind).toBe('write_locked')
   })
 })
+
+/** POP-OFFER-202: the welcome email sends what this shopper was promised. */
+describe('the offer promised to this shopper', () => {
+  const properties = (offer: SignupToSend['offer']) =>
+    (
+      subscribeBody({ ...signup, answers: [], offer }, false) as {
+        data: {
+          attributes: {
+            profiles: { data: { attributes: { properties?: object } }[] }
+          }
+        }
+      }
+    ).data.attributes.profiles.data[0]!.attributes.properties
+
+  it('goes to Klaviyo as two profile properties', () => {
+    expect(properties({ label: 'Free sample', code: 'SAMPLE1' })).toEqual({
+      'GROS offer': 'free sample',
+      'GROS code': 'SAMPLE1'
+    })
+    // No code: an older one never stays on the profile.
+    expect(properties({ label: 'Early access', code: null })).toEqual({
+      'GROS offer': 'early access',
+      'GROS code': ''
+    })
+  })
+
+  it('adds nothing when nothing was promised', () => {
+    expect(properties(null)).toBeUndefined()
+    expect(properties({ label: null, code: null })).toBeUndefined()
+  })
+})

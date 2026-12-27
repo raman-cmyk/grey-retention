@@ -107,7 +107,8 @@ export type WelcomeFlowInput = {
   templateId: string
   /** The approved code the email sends, e.g. WELCOME20. */
   code: string
-  percent: number
+  /** What it gives, inside a sentence: "15% off", "free lip balm". */
+  offer: string
   /** The account's default sender (Klaviyo's own), when it has one. */
   fromEmail?: string | null
   fromLabel?: string | null
@@ -132,9 +133,7 @@ export function welcomeFlowBody(input: WelcomeFlowInput) {
     !kid.test(input.listId) ||
     !kid.test(input.templateId) ||
     !/^[A-Za-z0-9_-]{3,40}$/.test(input.code) ||
-    !Number.isInteger(input.percent) ||
-    input.percent < 1 ||
-    input.percent > 100 ||
+    !/^[^<>{}"\r\n]{2,30}$/.test(input.offer) ||
     (input.fromEmail != null && !email.test(input.fromEmail)) ||
     (input.fromLabel != null &&
       (input.fromLabel.length > 100 || /[<>\r\n]/.test(input.fromLabel)))
@@ -157,8 +156,10 @@ export function welcomeFlowBody(input: WelcomeFlowInput) {
                   name: 'Your code',
                   ...(input.fromEmail ? { from_email: input.fromEmail } : {}),
                   ...(input.fromLabel ? { from_label: input.fromLabel } : {}),
-                  subject_line: `Your ${input.percent}% off code is here`,
-                  preview_text: `Use ${input.code} at checkout`,
+                  // The visitor's own offer, set with the sign-up
+                  // (POP-OFFER-202); the new visitor's when there is none.
+                  subject_line: `Your {{ person|lookup:'GROS offer'|default:"${input.offer}" }} is here`,
+                  preview_text: 'Thanks for joining',
                   template_id: input.templateId,
                   smart_sending_enabled: false,
                   transactional: false

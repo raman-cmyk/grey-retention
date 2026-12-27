@@ -1,4 +1,10 @@
 import { z } from 'zod'
+import {
+  maxOfferLabel,
+  shopperOfferKinds,
+  type ShopperGroup,
+  type ShopperOfferKind
+} from '@/features/offers/plan'
 import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
 import type { FontFace } from './render'
 import {
@@ -52,8 +58,25 @@ export const sourceWords: Record<ValueSource, string> = {
 export type ContentProblem = { field: string; message: string }
 
 export type PopupOffer =
-  | { mode: 'none' }
-  | { mode: 'code'; codeId: string; code: string; percent: number }
+  | { mode: 'none'; picked?: true }
+  | {
+      mode: 'code'
+      codeId: string
+      code: string
+      percent: number
+      /** The owner picked it for this popup (POP-OFFER-202). */
+      picked?: true
+    }
+  /** An offer that is not a percent, with its saved words. */
+  | {
+      mode: 'offer'
+      offerId: string
+      kind: ShopperOfferKind
+      label: string
+      /** Null: the store applies it, or there is nothing to enter. */
+      code: string | null
+      picked?: true
+    }
 
 export type PopupList = {
   id: string
@@ -105,7 +128,20 @@ export const questionLimits = {
   option: 40
 } as const
 
+/** What one group of shoppers gets instead (POP-OFFER-202). */
+export type PopupGroup = {
+  group: ShopperGroup
+  offer: Exclude<PopupOffer, { mode: 'none' }>
+  /** Big cart: from this amount, in the store's own currency. */
+  over: number | null
+}
+
 export type PopupContent = {
+  /**
+   * Shoppers who get another offer than `offer`; from the owner's plan,
+   * never typed. Absent: everyone gets the same.
+   */
+  groups?: PopupGroup[]
   values: SlotValues
   sources: Partial<Record<SlotKey, ValueSource>>
   offer: PopupOffer
@@ -222,15 +258,38 @@ const fontFaceSchema = z.object({
   italic: z.boolean()
 })
 
+const picked = z.literal(true).optional()
 const offerSchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('none') }),
+  z.object({ mode: z.literal('none'), picked }),
   z.object({
     mode: z.literal('code'),
     codeId: z.uuid(),
     code: z.string().regex(/^[A-Za-z0-9_-]{3,40}$/),
-    percent: z.number().int().min(1).max(100)
+    percent: z.number().int().min(1).max(100),
+    picked
+  }),
+  z.object({
+    mode: z.literal('offer'),
+    offerId: z.uuid(),
+    kind: z.enum(shopperOfferKinds),
+    label: z.string().trim().min(2).max(maxOfferLabel),
+    code: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{3,40}$/)
+      .nullable(),
+    picked
   })
 ])
+
+const groupsSchema = z
+  .array(
+    z.object({
+      group: z.enum(['bought', 'big_cart', 'leaving']),
+      offer: offerSchema.refine((o) => o.mode !== 'none'),
+      over: z.number().positive().max(100_000).nullable()
+    })
+  )
+  .max(3)
 
 const listSchema = z.object({
   id: z
@@ -276,6 +335,9 @@ export function parseContent(input: unknown): {
         sources[k as SlotKey] = s as ValueSource
   const offer = offerSchema.safeParse(o.offer)
   if (o.offer !== undefined && !offer.success)
+    problems.push({ field: 'offer', message: 'Choose an offer again' })
+  const groups = groupsSchema.safeParse(o.groups ?? [])
+  if (!groups.success)
     problems.push({ field: 'offer', message: 'Choose an offer again' })
   let list: PopupList | null = null
   if (o.list != null) {
@@ -343,6 +405,9 @@ export function parseContent(input: unknown): {
       values,
       sources,
       offer: offer.success ? offer.data : { mode: 'none' },
+      ...(groups.success && groups.data.length
+        ? { groups: groups.data as PopupGroup[] }
+        : {}),
       list,
       sms: { enabled: sms.enabled === true },
       display: display.success ? display.data : defaultDisplay,
@@ -377,43 +442,71 @@ export function showsSuccessCode(content: Pick<PopupContent, 'success'>) {
 export function sendsCodeByEmail(
   content: Pick<PopupContent, 'success' | 'offer'>
 ) {
-  return content.offer.mode === 'code' && !showsSuccessCode(content)
+  return offerCode(content.offer) !== null && !showsSuccessCode(content)
 }
+
+/** The code a visitor enters at checkout; null when there is none. */
+export const offerCode = (offer: PopupOffer): string | null =>
+  offer.mode === 'none' ? null : offer.code
+
+/** The offer inside a sentence: "15% off", "free lip balm", "$10 off". */
+export const offerInline = (label: string) =>
+  label.replace(/^[A-Z](?=[a-z]+ )/, (c) => c.toLowerCase())
 
 /** Generated words must not promise a code that the visitor cannot see. */
 export function popupPresentationCopy(content: PopupContent) {
   const own = (slot: TextSlot, generated: string) =>
     content.sources[slot] === 'owner' ? content.values[slot] : generated
-  if (content.offer.mode === 'code' && sendsCodeByEmail(content)) {
-    const percent = content.offer.percent
+  const label = offerLabel(content.offer)
+  const what = label ? offerInline(label) : ''
+  if (sendsCodeByEmail(content)) {
     return {
       signupHeading: own('signupHeading', 'Where should we send your code?'),
       signupBody: own(
         'signupBody',
-        `Enter your email and we'll send your ${percent}% off code.`
+        `Enter your email and we'll send your ${what} code.`
       ),
       successHeading: own('successHeading', 'Check your inbox'),
       successBody: own(
         'successBody',
-        `Your ${percent}% off code is on its way. It can take a minute to arrive.`
+        `Your ${what} code is on its way. It can take a minute to arrive.`
       )
     }
   }
   // Shown on screen: the generic list line becomes the offer's own words.
-  if (content.offer.mode === 'code')
+  if (offerCode(content.offer))
     return {
       signupHeading: content.values.signupHeading,
       signupBody:
         content.sources.signupBody !== 'owner' &&
         content.values.signupBody === slotDefaults.signupBody
-          ? `Enter your email to get your ${content.offer.percent}% off code.`
+          ? `Enter your email to get your ${what} code.`
           : content.values.signupBody,
       successHeading: content.values.successHeading,
       successBody: content.values.successBody
     }
-  // No offer: the plain list words; an explicit "not shown" keeps them
-  // generic, so they never promise a code.
-  const hidden = content.success?.showCode === false
+  // An offer with no code to enter: said as it is, never "your code".
+  if (content.offer.mode === 'offer')
+    return {
+      signupHeading: own('signupHeading', 'Where should we send it?'),
+      signupBody: own('signupBody', `Enter your email to get ${what}.`),
+      successHeading: own('successHeading', 'You’re in'),
+      successBody: own(
+        'successBody',
+        content.offer.kind === 'access'
+          ? `You’re on the list for ${what}.`
+          : `Your ${what} is added for you. No code needed.`
+      )
+    }
+  // No offer: the plain list words. An explicit "not shown", or words left
+  // from an offer the popup no longer gives, never promise a code.
+  const hidden =
+    content.success?.showCode === false ||
+    (['signupHeading', 'successBody'] as const).some(
+      (slot) =>
+        content.sources[slot] !== 'owner' &&
+        /\bcode\b/i.test(content.values[slot])
+    )
   return {
     signupBody: content.values.signupBody,
     signupHeading:
@@ -433,7 +526,11 @@ export function popupPresentationCopy(content: PopupContent) {
 
 /** The reward line the popup shows, from the offer only (never invented). */
 export function offerLabel(offer: PopupOffer): string | null {
-  return offer.mode === 'code' ? `${offer.percent}% off` : null
+  return offer.mode === 'code'
+    ? `${offer.percent}% off`
+    : offer.mode === 'offer'
+      ? offer.label
+      : null
 }
 
 /**
@@ -445,7 +542,23 @@ export function offerSlotValues(offer: PopupOffer): {
   offerValue: string
   offerSuffix: string
 } {
-  return offer.mode === 'code'
-    ? { offerValue: `${offer.percent}%`, offerSuffix: 'Off' }
-    : { offerValue: 'Offer', offerSuffix: 'to set' }
+  if (offer.mode === 'code')
+    return { offerValue: `${offer.percent}%`, offerSuffix: 'Off' }
+  if (offer.mode === 'offer') {
+    // "Free lip balm" is "Free" over "lip balm" on a card.
+    const [first = '', ...rest] = offer.label.split(' ')
+    return { offerValue: first, offerSuffix: rest.join(' ') }
+  }
+  return { offerValue: 'Offer', offerSuffix: 'to set' }
+}
+
+/** The same popup with this offer, and these for other shoppers (or none). */
+export function giving(
+  content: PopupContent,
+  offer: PopupOffer,
+  groups: PopupGroup[] = []
+): PopupContent {
+  const next = { ...content, offer }
+  delete next.groups
+  return groups.length ? { ...next, groups } : next
 }

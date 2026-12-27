@@ -1,11 +1,21 @@
 import type { Route } from 'next'
 import { prefillPrivacy } from './brand-values'
-import { bestCode, mainList, popupListName, type OfferCode } from './autosetup'
+import {
+  mainList,
+  offersHref,
+  popupListName,
+  type OfferCode
+} from './autosetup'
+import { lostNewVisitorOffer, withOffers, type NewVisitor } from './offer-pick'
+import { shopperGroups, type ShopperOffer } from '@/features/offers/plan'
 import type { CompiledTemplate } from './compile'
 import {
   cleanOrigin,
+  offerCode,
+  offerLabel,
   sendsCodeByEmail,
   type PopupContent,
+  type PopupGroup,
   type PopupList
 } from './content'
 import { cleanPhoto } from './photo-check'
@@ -31,6 +41,11 @@ export type ReadyInputs = {
   content: PopupContent
   /** Approved codes: active, unexpired, within the max discount. */
   codes: readonly OfferCode[]
+  /** Offers that are not a percent, and what a new visitor gets. */
+  offers?: readonly ShopperOffer[]
+  newVisitor?: NewVisitor
+  /** What the other groups of shoppers get. */
+  groups?: readonly PopupGroup[]
   maxDiscountPercent: number | null
   lists: readonly PopupList[]
   listsAreSample: boolean
@@ -45,6 +60,8 @@ export type ReadyInputs = {
   preflight?: Preflight | null
   /** Where the welcome email stands (POP-AUTO-102), when it was read. */
   welcome?: WelcomeState | null
+  /** Live exactly as saved: it keeps the offer shoppers already see. */
+  live?: boolean
   /** POP-IMG-101: pictures the store's other popups show. */
   usedImages?: readonly string[]
 }
@@ -71,30 +88,21 @@ export function needsDiscount(template: CompiledTemplate) {
 }
 
 /**
- * Fills what GROS can by itself, never anything the owner chose: an
- * approved code (the best within the max discount) when the popup has no
- * usable one, the main sign-up list when it has none, the store's website,
- * and the privacy link found on it.
+ * Fills what GROS can by itself, never anything the owner chose for this
+ * popup: the new visitor's offer and what other
+ * shoppers get (`withOffers`), the main sign-up list when it has none, the
+ * store's website, and the privacy link found on it.
  */
 export function autoFill(input: ReadyInputs, now = new Date()): AutoFill {
   let content = input.content
   const changed: AutoFill['changed'] = []
-  const approved = new Set(input.codes.map((c) => c.id))
-  const offer = content.offer
-  const usable = offer.mode === 'code' && approved.has(offer.codeId)
-  if (!usable && (offer.mode === 'code' || needsDiscount(input.template))) {
-    const best = bestCode(input.codes, now)
-    content = {
-      ...content,
-      offer: best
-        ? {
-            mode: 'code',
-            codeId: best.id,
-            code: best.code,
-            percent: best.percent
-          }
-        : { mode: 'none' }
-    }
+  const offered = withOffers(content, input, {
+    needs: needsDiscount(input.template),
+    live: input.live,
+    now
+  })
+  if (offered !== content) {
+    content = offered
     changed.push('offer')
   }
   const realLists = !input.listsAreSample && !input.listsError
@@ -131,6 +139,9 @@ export function autoFill(input: ReadyInputs, now = new Date()): AutoFill {
   return { content, createList, changed }
 }
 
+const groupName = (key: PopupGroup['group']) =>
+  shopperGroups.find((g) => g.key === key)!.name
+
 export type CheckState =
   /** Set up: a ✓ and its plain value. */
   | 'ok'
@@ -144,6 +155,8 @@ export type CheckState =
 export type ReadyItem = {
   id:
     | 'offer'
+    /** What other groups of shoppers get instead (POP-OFFER-202). */
+    | 'groups'
     | 'list'
     | 'shows'
     | 'welcome'
@@ -195,29 +208,37 @@ export function readyChecklist(
 
   // Offer.
   const offer = content.offer
-  if (offer.mode === 'code')
+  if (offer.mode !== 'none')
     items.push({
       id: 'offer',
       label: 'Offer',
-      value: `${offer.percent}% off (${offer.code})`,
+      value: `${offerLabel(offer)} (${offerCode(offer) ?? 'no code needed'})`,
       state: 'ok'
     })
-  else if (needsDiscount(input.template))
+  else if (needsDiscount(input.template) || lostNewVisitorOffer(offer, input))
     items.push({
       id: 'offer',
       label: 'Offer',
-      value:
-        input.maxDiscountPercent == null
-          ? 'This popup shows a discount. Set your max discount and add a discount code.'
-          : 'This popup shows a discount. Add a discount code within your max discount.',
+      value: lostNewVisitorOffer(offer, input)
+        ? 'What you chose for new visitors has ended or is above your limit. Choose again.'
+        : 'This popup shows an offer. Choose what new visitors get.',
       state: 'fix',
-      fix: { label: 'Add a discount code', href: '/settings' }
+      fix: { label: 'Choose the offer', href: offersHref }
     })
   else
     items.push({
       id: 'offer',
       label: 'Offer',
-      value: 'No discount: a simple sign-up',
+      value: 'No offer: a simple sign-up',
+      state: 'ok'
+    })
+  if (content.groups?.length)
+    items.push({
+      id: 'groups',
+      label: 'Other shoppers',
+      value: content.groups
+        .map((g) => `${groupName(g.group)}: ${offerLabel(g.offer)}`)
+        .join(' · '),
       state: 'ok'
     })
 
