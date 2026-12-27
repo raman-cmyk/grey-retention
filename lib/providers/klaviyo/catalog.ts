@@ -419,6 +419,8 @@ export function readEvents(
   options: {
     attributions?: boolean
     until?: (read: StoreEvent[]) => boolean
+    /** Events per page (1 to 200) when fewer than Klaviyo's 200 are wanted. */
+    pageSize?: number
   } = {}
 ): Promise<PagedRead<StoreEvent>> {
   const read: StoreEvent[] = []
@@ -426,7 +428,12 @@ export function readEvents(
   return readPages(
     client,
     eventsPath(metricId, since) +
-      (options.attributions ? '&include=attributions' : ''),
+      (options.attributions ? '&include=attributions' : '') +
+      (Number.isInteger(options.pageSize) &&
+      options.pageSize! >= 1 &&
+      options.pageSize! <= 200
+        ? `&page[size]=${options.pageSize}`
+        : ''),
     'events:read',
     maxPages,
     () => !options.until?.(read) && more(),
