@@ -65,6 +65,7 @@ import {
   productPhotoOptions,
   recoverProductSource
 } from './product-source-previews'
+import { ownFooterIssues, withGrosFooter } from './brand-footer'
 import { checkClientDesign } from './qa'
 import {
   brandPhotoPage,
@@ -606,6 +607,7 @@ export function clientDesignTools(
       })
     if (receipt?.editorial)
       issues.push(...checkEditorialCta(receipt.editorial, input.html))
+    issues.push(...ownFooterIssues(input.html))
     return {
       campaign,
       store,
@@ -1459,8 +1461,9 @@ export function clientDesignTools(
     ),
     preview_design: tool(
       designCandidate,
-      'Render the full email with GROS. Compare this whole screenshot with the whole reference from get_job.',
-      async (input) => {
+      'Render the full email with GROS, which adds the store’s own footer. Leave the footer out of your HTML. Compare this whole screenshot with the whole reference from get_job.',
+      async (candidate) => {
+        const input = { ...candidate, html: withGrosFooter(candidate.html) }
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
         const checked = await assess(input, job).catch(async (error) => {
@@ -1535,10 +1538,11 @@ export function clientDesignTools(
     ),
     submit_design: tool(
       designSubmission,
-      'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer. The owner can accept the draft.',
-      async (input) => {
+      'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer. GROS adds the store’s own footer, so leave it out of your HTML. The owner can accept the draft.',
+      async (submitted) => {
+        const input = { ...submitted, html: withGrosFooter(submitted.html) }
         const job = await ownDesignJob(db, actor, input.job_id)
-        const { lease_token: lease, ...design } = input
+        const { lease_token: lease, ...design } = submitted
         const digest = createHash('sha256')
           .update(JSON.stringify(design))
           .digest('hex')

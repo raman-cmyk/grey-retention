@@ -7273,3 +7273,10 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Failed checks are saved with the draft and shown until it is accepted; the accept event records them. An accepted draft can be edited with its known problems, but an edit cannot add one. Its own links and images are not trusted for a send (`checkpoint.ownerAccepted`).
 - Known issues: scheduling is still off for Claude-made designs. Before it is switched on, decide how an accepted draft with GROS-hosted artwork passes the send checks. If Claude stops before its first preview there is no draft yet; the job can be started again.
 - Next consumer: the owner's decision on scheduling Claude-made designs.
+
+### 2026-12-27: GROS adds the footer to Claude designs (GROS-CLIENT-CLAUDE)
+
+- `features/client-design/brand-footer.ts` adds one marked standard footer (Klaviyo name, address, unsubscribe, preferences and web view tags) before `</body>` when Claude previews or submits. A revised draft has the old copy replaced, so there is only ever one.
+- Playbook `2026-12-28.19` tells Claude to skip the footer and leave the reference's footer out of its scores. A footer Claude still writes is reported as a `footer` issue; the draft is saved as usual.
+- `client_design_submissions.design` keeps Claude's own HTML without the footer. The campaign draft carries the footer.
+- Known issue: owners cannot choose a footer yet. Onboarding has no such step and no saved setting. `withGrosFooter` is the one place to use the choice once it exists.

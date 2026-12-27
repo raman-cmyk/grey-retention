@@ -8,6 +8,7 @@ vi.mock('@/features/onboarding/store-source', () => ({
     }
   })
 }))
+import { withGrosFooter } from './brand-footer'
 import { clientDesignTools } from './engine'
 import type { ClientDesignDb } from './store'
 
@@ -84,7 +85,7 @@ describe('a submitted design is always saved as a draft', () => {
           p_draft: {
             subject: design.subject,
             preview: design.preview_text,
-            html: design.html,
+            html: withGrosFooter(design.html),
             links: [],
             editorial_brief: null
           },
@@ -106,7 +107,7 @@ describe('a submitted design is always saved as a draft', () => {
       'client_design_problem',
       'client_design_submit'
     ])
-    expect(rpc.mock.calls[1]![1].p_draft.html).toBe(design.html)
+    expect(rpc.mock.calls[1]![1].p_draft.html).toBe(withGrosFooter(design.html))
   })
 
   it('keeps a previewed email when the checks stop, and still reports it', async () => {
@@ -116,7 +117,9 @@ describe('a submitted design is always saved as a draft', () => {
     expect(rpc).toHaveBeenCalledExactlyOnceWith(
       'client_design_keep_draft',
       expect.objectContaining({
-        p_draft: expect.objectContaining({ html: design.html }),
+        p_draft: expect.objectContaining({
+          html: withGrosFooter(design.html)
+        }),
         p_warnings: expect.stringContaining('could not finish checking')
       })
     )
