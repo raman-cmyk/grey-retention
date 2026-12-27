@@ -627,7 +627,8 @@ export async function campaignPageData(
       const local = localDateTime(email.sendAt, context.timezone)
       cards.push({
         id: `klaviyo-${email.id}`,
-        title: email.subject ?? 'Klaviyo campaign',
+        // The name Klaviyo lists it by, so the owner can find it there.
+        title: email.name ?? email.subject ?? 'Klaviyo campaign',
         channel: 'email_design',
         state: 'scheduled',
         date: local.slice(0, 10),

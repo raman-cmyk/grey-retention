@@ -41,7 +41,7 @@ export function toMessage(row: MirrorCampaign): CampaignMessage {
  * the history does not have yet is added (with its results once the daily
  * report read them); a send it has takes the mirror's newer results; a
  * scheduled email that Klaviyo now lists as sent, a draft or cancelled
- * leaves the scheduled days, and one rescheduled moves. The counted parts
+ * leaves the scheduled days, and one rescheduled or renamed follows. The counted parts
  * (emails a week, usual hour, flows, audiences) stay the history's own.
  * Anything that would not pass the history's checks leaves it unchanged.
  */
@@ -100,7 +100,15 @@ export function mergeMirror(
     })
     .map((e) => {
       const moved = nowScheduled.get(e.id)
-      return moved ? { ...e, sendAt: moved.sendAt, date: moved.date } : e
+      return moved
+        ? {
+            ...e,
+            name: moved.name ?? e.name,
+            subject: moved.subject ?? e.subject,
+            sendAt: moved.sendAt,
+            date: moved.date
+          }
+        : e
     })
   const known = new Set(scheduled.map((e) => e.id))
   for (const email of nowScheduled.values())

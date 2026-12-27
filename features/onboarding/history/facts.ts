@@ -60,6 +60,8 @@ export type SentEmail = z.infer<typeof sentEmail>
 export const scheduledEmail = z.object({
   id: kid,
   campaignId: kid.nullable(),
+  /** Its campaign name in Klaviyo; absent in histories stored before it was read. */
+  name: z.string().max(200).nullish(),
   subject: z.string().max(300).nullable(),
   sendAt: isoTime,
   /** The day it goes out, in the store's timezone (YYYY-MM-DD). */
@@ -327,6 +329,7 @@ export function scheduledEmails(
     .map((m) => ({
       id: m.id,
       campaignId: m.campaignId,
+      name: m.campaignName ?? m.name,
       subject: m.subject,
       sendAt: m.sendAt!,
       date: sendParts(m.sendAt!, m.strategy, timezone).date,

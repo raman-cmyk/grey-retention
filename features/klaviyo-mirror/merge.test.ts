@@ -151,6 +151,11 @@ describe('the history with the mirror merged in', () => {
       ['SCH2', '2026-12-27'],
       ['NEWX', '2026-12-29']
     ])
+    // A history stored before names were read takes the mirror's.
+    expect(merged.scheduled[0]).toMatchObject({
+      name: 'Campaign SCH2',
+      subject: 'Subject SCH2'
+    })
     // The audience it was read with stays.
     expect(merged.scheduled[0]!.audienceIds).toEqual(['L1'])
     expect(merged.sent.map((e) => e.id)).toContain('SCH1')
