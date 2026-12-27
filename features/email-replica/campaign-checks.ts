@@ -1,3 +1,4 @@
+import { withoutFooter } from '@/features/brand-footer/render'
 import { assertUnchangedDraft } from '@/lib/providers/klaviyo/unchanged-draft'
 import { assertDraftAudience } from '@/lib/providers/klaviyo/draft-audience'
 import 'server-only'
@@ -104,7 +105,8 @@ export async function checkCampaignContent(
   const contentProblems = (
     email: Pick<typeof content, 'subject' | 'preview' | 'html'>
   ) => [
-    ...replicaLinkIssues(email.html, store, approvedHtml),
+    // GROS wrote the footer itself, with the owner's own links and logo.
+    ...replicaLinkIssues(withoutFooter(email.html), store, approvedHtml),
     ...copyFailures(email),
     ...hardProblems(email.html, {
       maxDiscountPercent: offers.maxDiscountPercent,
@@ -139,7 +141,9 @@ export async function checkCampaignContent(
     const path = storagePath(image)
     return !!path && brand.cutoutPaths.has(path)
   }
-  if (imageSources(content.html).some((image) => !allowed(image)))
+  if (
+    imageSources(withoutFooter(content.html)).some((image) => !allowed(image))
+  )
     problems.push(
       'A featured product or image is no longer available in your brand catalog.'
     )
@@ -269,7 +273,9 @@ export async function checkCampaignLinks(html: string, site: string) {
     ports: ['443'],
     allowHost: (h) => h.replace(/^www\./, '') === host
   })
-  const links = emailLinks(html)
+  // The footer's profile links leave the store on purpose; GROS checked them
+  // when the owner saved them.
+  const links = emailLinks(withoutFooter(html))
   const checks = await Promise.all(
     links.map(async (url) => {
       const got = await fetcher.fetch(url, {

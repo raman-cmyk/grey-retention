@@ -1,3 +1,4 @@
+import type { BrandFooter } from '@/features/brand-footer/render'
 import type { SiteTokens } from '@/features/design-engine/tokens'
 
 /**
@@ -36,6 +37,8 @@ export type BlockBrand = {
    * space and the picture corners around it. Missing: the blocks' own look.
    */
   photos?: 'full' | 'framed'
+  /** GROS-FOOTER-001: the footer the owner chose. Missing: the text footer. */
+  footer?: BrandFooter
 }
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i

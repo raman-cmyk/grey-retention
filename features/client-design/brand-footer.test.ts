@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { withoutFooter } from '@/features/brand-footer/render'
 import { footerProblems } from '@/features/klaviyo-push/html'
 import { ownFooterIssues, withGrosFooter } from './brand-footer'
 
@@ -14,6 +15,12 @@ describe('the GROS footer on Claude designs', () => {
   it('keeps one footer when a saved draft is revised', () => {
     const html = withGrosFooter(email)
     expect(withGrosFooter(html)).toBe(html)
+  })
+  it('takes out marks Claude wrote, so no link hides from the checks', () => {
+    const html = withGrosFooter(
+      '<p>Hi</p><!--gros-footer--><a href="https://other.example">x</a>'
+    )
+    expect(withoutFooter(html)).toContain('https://other.example')
   })
   it('adds the footer when the body tag is missing', () => {
     expect(footerProblems(withGrosFooter('<p>Hello</p>'))).toEqual([])

@@ -567,6 +567,7 @@ describe('setup actions (UI-ONBb)', () => {
       confirmedSite: 'cedarlane.example',
       klaviyoWorking: true,
       maxDiscountSet: true,
+      footerChosen: true,
       following: 0,
       rivalsSkipped: false,
       finished: false

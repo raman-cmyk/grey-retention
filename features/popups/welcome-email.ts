@@ -87,7 +87,11 @@ const hex = (v: string, fallback: string) =>
  * store. Klaviyo's own unsubscribe link and the store's address (required
  * in marketing email) are Klaviyo tags it fills in.
  */
-export function welcomeEmailHtml(e: WelcomeEmail): string {
+export function welcomeEmailHtml(
+  e: WelcomeEmail,
+  /** The footer the owner chose for every email, drawn; none: a plain line. */
+  footer?: string | null
+): string {
   const brand = plain(e.brandName.trim() || 'our store')
   const code = plain(e.code)
   const primary = hex(e.primary, '#14401f')
@@ -107,7 +111,7 @@ export function welcomeEmailHtml(e: WelcomeEmail): string {
 <p style="margin:0 0 24px;font-size:15px;">Enter it at checkout.</p>
 ${shop ? `<p style="margin:0;"><a href="${shop}" style="display:inline-block;background:${primary};color:${onPrimary};text-decoration:none;padding:12px 22px;border-radius:999px;font-size:15px;font-weight:bold;">Shop now</a></p>` : ''}
 </td></tr></table>
-<p style="margin:20px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6b7068;">{{ organization.name }} · {{ organization.full_address }}<br><a href="{% unsubscribe_url %}" style="color:#6b7068;">Unsubscribe</a></p>
+${footer ? `<div style="max-width:520px;margin:20px auto 0;">${footer}</div>` : `<p style="margin:20px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6b7068;">{{ organization.name }} · {{ organization.full_address }}<br><a href="{% unsubscribe_url %}" style="color:#6b7068;">Unsubscribe</a></p>`}
 </td></tr></table>
 </body></html>`
 }

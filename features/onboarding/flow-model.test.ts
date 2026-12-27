@@ -15,6 +15,7 @@ const none: SetupRecords = {
   confirmedSite: null,
   klaviyoWorking: false,
   maxDiscountSet: false,
+  footerChosen: false,
   following: 0,
   rivalsSkipped: false,
   finished: false
@@ -24,6 +25,7 @@ const all: SetupRecords = {
   confirmedSite: 'cedarlane.example',
   klaviyoWorking: true,
   maxDiscountSet: true,
+  footerChosen: true,
   following: 1,
   rivalsSkipped: false,
   finished: false
@@ -121,6 +123,7 @@ describe('setupFlow (UI-ONBa)', () => {
       'Brand',
       'Klaviyo',
       'Discount',
+      'Footer',
       'Rivals'
     ])
     expect(flow.current).toBe(0)
@@ -184,6 +187,17 @@ describe('setupFlow (UI-ONBa)', () => {
     expect(openPlace(flow, null)).toBe('discount')
   })
 
+  it('needs a footer in setup, but never sends a finished owner back for one', () => {
+    const flow = setupFlow({ ...all, footerChosen: false })
+    expect(openPlace(flow)).toBe('footer')
+    expect(flow.allDone).toBe(false)
+    expect(
+      setupDestination(
+        setupFlow({ ...all, footerChosen: false, finished: true })
+      )
+    ).toBe('home')
+  })
+
   it('says whether the workspace has its onboarding row', () => {
     expect(setupFlow(none).tracked).toBe(false)
     expect(setupFlow({ ...none, tracked: true }).tracked).toBe(true)
@@ -192,7 +206,7 @@ describe('setupFlow (UI-ONBa)', () => {
   it('opens the finish once every step is done, any step still open', () => {
     const flow = setupFlow(all)
     expect(flow.allDone).toBe(true)
-    expect(flow.current).toBe(5)
+    expect(flow.current).toBe(6)
     expect(flow.finished).toBe(false)
     expect(openPlace(flow)).toBe('finish')
     expect(openPlace(flow, 'rivals')).toBe('rivals')
@@ -252,9 +266,10 @@ describe('a waiting Brand (the website is read first, VISION section 5)', () => 
     const flow = setupFlow({
       ...reading,
       klaviyoWorking: true,
-      maxDiscountSet: true
+      maxDiscountSet: true,
+      footerChosen: true
     })
-    expect(flow.current).toBe(4)
+    expect(flow.current).toBe(5)
     expect(openPlace(flow)).toBe('rivals')
     expect(openPlace(flow, 'klaviyo')).toBe('klaviyo')
     expect(openPlace(flow, 'discount')).toBe('discount')
@@ -265,7 +280,7 @@ describe('a waiting Brand (the website is read first, VISION section 5)', () => 
     expect(waiting({ ...all, confirmedSite: null, siteReading: true })).toEqual(
       ['brand']
     )
-    expect(flow.current).toBe(5)
+    expect(flow.current).toBe(6)
     expect(flow.allDone).toBe(false)
     expect(openPlace(flow)).toBe('finish')
     expect(openPlace(flow, 'brand')).toBe('brand')
@@ -276,7 +291,8 @@ describe('a waiting Brand (the website is read first, VISION section 5)', () => 
       ...reading,
       siteReading: false,
       klaviyoWorking: true,
-      maxDiscountSet: true
+      maxDiscountSet: true,
+      footerChosen: true
     })
     expect(waiting({ ...reading, siteReading: false })).toEqual([])
     expect(flow.current).toBe(1)

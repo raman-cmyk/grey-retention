@@ -1,8 +1,8 @@
 import type { KlaviyoState } from '@/features/settings/read-model'
 
 /**
- * The onboarding flow (UI-ONBa, docs/design/BRAND.md StepCard): five steps,
- * Store, Brand, Klaviyo, Discount and Rivals. A step is done only by a
+ * The onboarding flow (UI-ONBa, docs/design/BRAND.md StepCard): six steps,
+ * Store, Brand, Klaviyo, Discount, Footer and Rivals. A step is done only by a
  * saved record, never a browser flag:
  *
  * - Store: the brand's website is saved (`brand_profiles.domain`, read as
@@ -16,6 +16,9 @@ import type { KlaviyoState } from '@/features/settings/read-model'
  *   (VISION section 5 and section 10, "nothing works without it").
  * - Discount: a max discount is saved (0 counts: emails then offer none).
  *   Codes are optional (VISION section 10).
+ * - Footer: the footer every email ends with is chosen (`brand_footers`,
+ *   GROS-FOOTER-001). An owner who finished setup before this step existed
+ *   is not sent back: his emails keep the simple footer until he chooses.
  * - Rivals: at least one brand followed, or the owner's explicit skip.
  *
  * Brand is confirmed only once the website was read (VISION section 5).
@@ -35,6 +38,7 @@ export const setupSteps = [
   { key: 'brand', name: 'Brand' },
   { key: 'klaviyo', name: 'Klaviyo' },
   { key: 'discount', name: 'Discount' },
+  { key: 'footer', name: 'Footer' },
   { key: 'rivals', name: 'Rivals' }
 ] as const
 
@@ -51,6 +55,8 @@ export type SetupRecords = {
   klaviyoWorking: boolean
   /** A max discount is saved (`brand_offers`). */
   maxDiscountSet: boolean
+  /** The owner chose his emails' footer (`brand_footers`). */
+  footerChosen: boolean
   /** Brands the workspace follows now. */
   following: number
   rivalsSkipped: boolean
@@ -138,7 +144,7 @@ export function klaviyoWorking(
   )
 }
 
-/** The five steps from the saved records. Pure. */
+/** The six steps from the saved records. Pure. */
 export function setupFlow(records: SetupRecords): SetupFlow {
   const site = siteDomain(records.domain)
   const done: Record<SetupStepKey, boolean> = {
@@ -146,6 +152,7 @@ export function setupFlow(records: SetupRecords): SetupFlow {
     brand: site !== null && records.confirmedSite === site,
     klaviyo: records.klaviyoWorking,
     discount: records.maxDiscountSet,
+    footer: records.footerChosen || records.finished,
     rivals: records.following > 0 || records.rivalsSkipped
   }
   const steps = setupSteps.map((s) => ({

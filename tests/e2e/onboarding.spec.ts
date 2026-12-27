@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 import { runReaders } from './readers'
 
 // UI-ONBe: a new owner creates a workspace, lands on /setup and walks the
-// five steps to Home, doing Klaviyo and the discount while his website is
+// six steps to Home, doing Klaviyo and the discount while his website is
 // still being read. Sample Klaviyo only: the key's format is checked.
 test('a new owner creates a workspace and sets up the store to Home', async ({
   page,
@@ -70,6 +70,12 @@ test('a new owner creates a workspace and sets up the store to Home', async ({
   await page.getByRole('button', { name: 'Connect Klaviyo' }).click()
   await page.getByLabel('Biggest discount, in percent').fill('0')
   await page.getByRole('button', { name: 'Save discount' }).click()
+
+  // The simple footer is chosen already; he keeps it.
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Your email footer' })
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Use this footer' }).click()
 
   // A real store cannot follow a real brand yet: it skips.
   await expect(

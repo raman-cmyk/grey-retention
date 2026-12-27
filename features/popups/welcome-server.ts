@@ -1,4 +1,6 @@
 import 'server-only'
+import { readFooterBrand } from '@/features/brand-footer/data'
+import { brandFooterHtml } from '@/features/brand-footer/render'
 import { logger } from '@/lib/logger'
 import { KlaviyoError } from '@/lib/providers/klaviyo/client'
 import {
@@ -247,6 +249,15 @@ export async function ensureWelcomeFlow(
       `${name} email`.slice(0, 120)
     )
     if (!template) {
+      // GROS-FOOTER-001: unread or not chosen, the plain line.
+      const own = await readFooterBrand(db, tenantId).catch(() => null)
+      const footer = own?.style
+        ? brandFooterHtml(
+            own.brand,
+            { style: own.style, socials: own.socials },
+            'klaviyo'
+          )
+        : null
       template = idOf(
         await live.client.write(
           'POST',
@@ -257,7 +268,7 @@ export async function ensureWelcomeFlow(
               attributes: {
                 name: `${name} email`.slice(0, 120),
                 editor_type: 'CODE',
-                html: welcomeEmailHtml(email),
+                html: welcomeEmailHtml(email, footer),
                 text: welcomeEmailText(email)
               }
             }

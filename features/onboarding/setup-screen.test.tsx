@@ -30,6 +30,7 @@ const records: SetupRecords = {
   confirmedSite: null,
   klaviyoWorking: false,
   maxDiscountSet: false,
+  footerChosen: false,
   following: 0,
   rivalsSkipped: false,
   finished: false
@@ -93,10 +94,10 @@ function view(over: Partial<SetupView> = {}, r = records): SetupView {
 }
 
 describe('SetupScreen (UI-ONBb)', () => {
-  it('shows the five steps, done ones linking back and none ahead', () => {
+  it('shows the six steps, done ones linking back and none ahead', () => {
     render(<SetupScreen view={view()} place="brand" />)
     const steps = screen.getByRole('list', { name: 'Steps' })
-    expect(within(steps).getAllByRole('listitem')).toHaveLength(5)
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(6)
     expect(within(steps).getByRole('link', { name: /Store/ })).toHaveAttribute(
       'href',
       '/setup?step=store'
@@ -163,7 +164,8 @@ describe('SetupScreen (UI-ONBb)', () => {
           {
             ...none,
             klaviyoWorking: true,
-            maxDiscountSet: true
+            maxDiscountSet: true,
+            footerChosen: true
           }
         )}
         place="store"
@@ -274,6 +276,7 @@ describe('the Brand step (UI-ONBc)', () => {
         siteReading: true,
         klaviyoWorking: true,
         maxDiscountSet: true,
+        footerChosen: true,
         rivalsSkipped: true
       }
     )
