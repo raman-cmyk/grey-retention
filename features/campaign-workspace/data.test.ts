@@ -159,6 +159,7 @@ describe('real campaign workspace reads', () => {
           {
             id: 'external-message',
             campaignId: 'external-campaign',
+            name: 'G | January launch',
             subject: 'Upcoming launch',
             sendAt: '2026-12-20T15:00:00Z'
           }
@@ -170,6 +171,8 @@ describe('real campaign workspace reads', () => {
     mocks.history.mockResolvedValue({ ...history, live: true })
     expect((await campaignPageData(context, '2026-12')).cards).toContainEqual(
       expect.objectContaining({
+        title: 'G | January launch',
+        subject: 'Upcoming launch',
         state: 'scheduled',
         date: '2026-12-20',
         time: '10:00',

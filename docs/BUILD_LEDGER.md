@@ -7245,3 +7245,15 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: format, lint, typecheck and unit tests locally; every screen looked at in a browser with sample data at 1440, 1100 and 390 px; the migration and its two functions run on a local Postgres 16 stub schema. pgTAP, build and browser journeys in CI.
 - Known issues: the look at the store reads up to three public pages as HTML; a popup tool is a hint (the owner says it is off), and the discount code is checked against the approved codes, not in the store's cart. Not built yet: the offer types beyond percent, who-gets-what offers, the Brand offers page and onboarding step, "Seen one you like?", "Email these", and switches for what GROS may test.
 - Next consumer: POP-OFFER-202 (offers in onboarding, Brand and popups).
+
+### 2026-12-27 — KLV-MIRROR-002 — Klaviyo names on scheduled emails, sync on return
+
+- Status: review
+- Branch/worktree: `claude/klv-mirror-002-names-and-return-sync`
+- Owner report: Campaigns said an email was in Klaviyo and he could not find it. It had been sent; the tab was opened 21 hours before, and the card showed the subject while Klaviyo lists the campaign name.
+- Scheduled emails now show their Klaviyo campaign name, with the subject in the preview. Coming back to an open Campaigns tab syncs again (at most every 2 minutes) and refreshes the calendar, also when the hourly run did the pull. An open preview follows its campaign from scheduled to sent.
+- Changed contracts: `scheduledEmail.name` is optional and only added when the history is read, from the mirror. It is never stored: `record_klaviyo_history` refuses unknown keys (hosted browser checks caught this).
+- Migrations: none.
+- Verification run: focused history, mirror and campaign tests, lint, format and typecheck; the full suite and browser checks run in hosted CI.
+- Known issues: a scheduled campaign deleted in Klaviyo stays on the calendar until the weekly history read, because the merge keeps scheduled emails the mirror no longer has.
+- Next consumer: none.

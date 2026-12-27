@@ -179,7 +179,18 @@ export function CampaignScreen({
     : previewSequences
   const [list, setList] = useState(initialView === 'list')
   const [listDay, setListDay] = useState(initialDay)
-  const [selected, setSelected] = useState<CampaignCard | null>(null)
+  const [picked, setSelected] = useState<CampaignCard | null>(null)
+  // An open preview follows the refreshed calendar (a scheduled email that
+  // went out gets a new card id, but keeps its Klaviyo campaign).
+  const selected =
+    picked &&
+    (data.cards.find((c) => c.id === picked.id) ??
+      data.cards.find(
+        (c) =>
+          picked.klaviyoCampaignId &&
+          c.klaviyoCampaignId === picked.klaviyoCampaignId
+      ) ??
+      picked)
   const [deleting, setDeleting] = useState<CampaignCard | null>(null)
   const [removedCards, setRemovedCards] = useState<string[]>([])
   const refreshCampaigns = useCallback(() => router.refresh(), [router])
