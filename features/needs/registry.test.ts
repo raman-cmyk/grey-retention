@@ -300,7 +300,10 @@ describe('evaluateNeeds', () => {
     // Something left to do has its next step, unless nothing in GROS can
     // change it; nothing else has one.
     const left = state === 'needs_you' || state === 'stand_in'
-    if (left && !unfixable.includes(key)) expect(n.fix?.label).toBeTruthy()
+    // Angles found but not looked at open the angle list, once it exists.
+    const angles = key === 'angles' && state === 'needs_you'
+    if (left && (angles || !unfixable.includes(key)))
+      expect(n.fix?.label).toBeTruthy()
     else expect(n.fix).toBeNull()
   })
 

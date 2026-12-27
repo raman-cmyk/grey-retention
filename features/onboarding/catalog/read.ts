@@ -88,25 +88,28 @@ export async function listCatalog(
   if (options.featurableOnly) query = query.eq('featurable', true)
   if (options.synthetic !== undefined)
     query = query.eq('synthetic', options.synthetic)
-  let addOns = db
-    .from('products')
-    .select(productColumns)
-    .eq('tenant_id', tenantId)
-    .eq('source', 'klaviyo')
-    .is('retired_at', null)
-    .or('featurable.eq.true,hidden_reason.eq.not_picked')
-    .order('title')
-    .limit(1000)
-  if (keep && keep !== 'all')
-    addOns = addOns.in(
-      'id',
-      keep.filter((id) => uuid.test(id))
-    )
-  if (options.synthetic !== undefined)
-    addOns = addOns.eq('synthetic', options.synthetic)
+  const addOnRows = () => {
+    let addOns = db
+      .from('products')
+      .select(productColumns)
+      .eq('tenant_id', tenantId)
+      .eq('source', 'klaviyo')
+      .is('retired_at', null)
+      .or('featurable.eq.true,hidden_reason.eq.not_picked')
+      .order('title')
+      .limit(1000)
+    if (keep && keep !== 'all')
+      addOns = addOns.in(
+        'id',
+        keep.filter((id) => uuid.test(id))
+      )
+    if (options.synthetic !== undefined)
+      addOns = addOns.eq('synthetic', options.synthetic)
+    return addOns
+  }
   const [{ data, error }, extra] = await Promise.all([
     query,
-    kept ? addOns : { data: [], error: null }
+    kept ? addOnRows() : { data: [], error: null }
   ])
   if (error) throw error
   if (extra.error) throw extra.error
