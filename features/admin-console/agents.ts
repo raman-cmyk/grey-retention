@@ -19,6 +19,12 @@ import {
   v9BuildAgent,
   v9ReviewAgent
 } from '@/features/email-replica/v9/prompts'
+import {
+  learnFromAdsInstructions,
+  learnFromAdsKey,
+  learnFromAdsVersion
+} from '@/features/angles/ads-prompt'
+import { emailAngleReader } from '@/features/angles/email-reader'
 import { cloneObjectSegmenter } from '@/features/figma-design/clone-object-segmenter'
 import { measuredFigmaDesigner } from '@/features/figma-design/clone-designer-agent'
 import {
@@ -171,6 +177,7 @@ const tierSetPerCall = new Set([
   'reviews-reader',
   'ads-analyst',
   'klaviyo-historian',
+  'email-angle-reader',
   'variant-maker',
   'email-classifier',
   'section-tagger'
@@ -338,6 +345,23 @@ const entries: AgentEntry[] = [
     'Reads the store’s ads for angles and offers.',
     'Learning the brand'
   ),
+  from(
+    d(emailAngleReader),
+    'Past email angle reader',
+    'Gives each sent email its reason to buy, and keeps its offer and holiday apart.',
+    'Learning the brand'
+  ),
+  {
+    key: learnFromAdsKey,
+    label: 'Learn from my ads',
+    does: 'The prompt the owner opens in Claude to read the angles of the brand’s Meta ads.',
+    stage: 'Learning the brand',
+    codeVersion: learnFromAdsVersion,
+    purpose: 'review',
+    instructions: learnFromAdsInstructions,
+    locked: null,
+    tierFixed: true
+  },
   from(
     d(historian),
     'Klaviyo historian',

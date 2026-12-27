@@ -1,5 +1,7 @@
 # Grey Retention MVP — Build Ledger
 
+- ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
+
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
 - ADM-EMAIL-CATALOG-009 · Claude Code · Review. Label uploaded emails until the queue is empty with a database timer, and show headlines instead of file names on Competitors. Owned paths: admin-email-catalog schedule, title and references, internal library-crawl route, `20261226074500`.
@@ -7354,12 +7356,28 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Cause: a draft saved with a note was held until "Use this draft" was clicked, with its note in a red alert. Separately, the server refused to schedule any Claude-built email.
 - Now: the note is a closed "Notes from Claude" line, chat and copy editing work at once, and Approve and schedule goes through the existing confirmation and Klaviyo path. "Use this draft" stays only while Claude is still working on the design. A job without any draft still shows its reason. If a real send check refuses an accepted draft, the reason is shown with "Open in Claude" beside it.
 - Owner follow-up (same day): the competitor's email and ours share one preview height at every size; "Add a section" and the download button sit on the design, bottom right, and show on hover or keyboard focus (always on touch); the subject and preview line are under the design. "Add a section" was missing because a Claude design without edit markers had no known positions; its layout blocks are now used, never after the footer.
+- Owner follow-up (28 December): "Notes from Claude", "Campaign brief" and the preview text line are gone from the pop-up; only the subject shows under the design (preview text stays editable behind the pencil). Approve and schedule was still greyed out on the live app because the server's Klaviyo switches (`KLAVIYO_WRITE_LOCK`, `KLAVIYO_MODE`, `KLAVIYO_DRAFT_PUSH`) are not all on; only the owner may change them ([KLAVIYO_WRITE_LOCK.md](KLAVIYO_WRITE_LOCK.md)). The pop-up now names that reason instead of blaming the draft.
 - Kept checks: discount and code rules, store links, registered images, audience, free day, frequency, footer and size. Saved social profile links are not opened by the link check.
 - Changed contracts: see Global decisions CLAUDE-APPROVE-001.
 - Migrations: `20261228110000_claude_draft_approval.sql` (replaces `queue_reference_campaign` and `client_design_claim`).
 - Verification run: format, lint, typecheck, unit tests and build; the migration on a local Postgres 16 stub schema; the pop-up in a browser with sample data. pgTAP and browser journeys need hosted CI.
 - Known issues: no Claude draft has been pushed to a real Klaviyo account yet. 13 Figma test files fail in this cloud container because optional packages are missing; the same 13 fail on a clean `main` here.
 - Next consumer: none.
+
+### 2026-12-28 — ANGLE-001 — Pull angles from past emails and ads
+
+- Status: review
+- Branch/worktree: `claude/trusting-newton-ed30q2`
+- An angle is the reason to buy ("One pan replaces five pots"). A discount, a holiday, low stock, a joke or a medical claim never is one (`features/angles/words.ts`).
+- Past emails: `email-angle-reader` gives each sent email in `klaviyo_campaigns` one angle or none, with its offer and holiday in their own columns. It runs hourly (`email-angles.yml`, minute 34) and after the owner opens Angles, under its own lease on the sync row. A failure waits about an hour, and an email without a usable answer is tried three times in smaller batches, then read without an angle, so it never holds up the others. One Klaviyo fails on three times is read by its subject and preview. An outage or a spent AI budget never counts as a try. With fake AI or Klaviyo off nothing is read or marked. Klaviyo is only read (GET).
+- Ads: Learn from my ads opens the owner's Claude with a read-only prompt (`learn-from-ads`). The owner pastes the answer. GROS reads only its JSON, checks the workspace code and the website each angle's ads link to, checks that the numbers add up and strips every number from an Ads Library read.
+- `/brand/angles` shows at most six angles with one line of proof, built by code from stored numbers. Approve, Edit and Not us are the owner's only, on the version he sees. A refused angle is never suggested again. The Brand overview links there.
+- Nothing uses an angle yet: planning and design follow in ANGLE-002.
+- Changed contracts: new table `brand_angles`; new nullable columns on `klaviyo_campaigns` and `klaviyo_campaign_syncs`; new RPCs `record_email_angles` and `miss_email_angles` (service role), `record_ad_angles` and `decide_brand_angle` (owner). `claudeUrl` in `features/client-design/skill.ts` is shared; the Steal link is unchanged.
+- Migrations: `20261229100000_brand_angles.sql` (additive).
+- Verification run: see the pull request.
+- Known issues: an email is read once; when its template changed after the send, the current template is what is read. The first pull reads 60 days of emails but results for 30, so an older email has an angle and no sales yet; the proof line says how many have results.
+- Next consumer: ANGLE-002.
 
 ### 2026-12-28 — FLOW-102 — Build for Left a cart (design job)
 
@@ -7370,7 +7388,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Nothing is written to Klaviyo and GROS runs no paid model here. The flow cannot be saved to Klaviyo or turned on yet (steps 3 and 4).
 - The layout of each email comes from the email library: a cart email of the store's own industry, a different one per email when there are enough. A store whose industry has none is told so.
 - Prompt library: `client-claude-flow-email` (`features/journey/step.ts`), added after the reference design playbook on the claim of a flow email.
-- Changed contracts: see Global decisions FLOW-102. Migrations: `20261229100000_journey_flows.sql` (renumbered at merge time to follow `20261229090000_brand_footers.sql`).
+- Changed contracts: see Global decisions FLOW-102. Migrations: `20261229110000_journey_flows.sql` (renumbered at merge time to follow `20261229100000_brand_angles.sql`).
 - Verification run: format, lint, typecheck and build pass. Unit tests: 8,379 pass; 13 Figma test files fail in this cloud container because optional packages are missing (as on `main`). `supabase:reset` then `test:db`: 153 files, 6,423 tests pass, with `journey_flows.test.sql`. Browser journeys `journey`, `campaigns`, `smoke` and `workspace-ui`: 30 pass on desktop and phone. Reviewed by `code-reviewer` and `rls-migration-reviewer`; their findings are fixed and tested.
 - Checks only a flow email gets (`checkFlowStep`): the stand-in product is shown once, in marked parts only (no second picture, unmarked link or unmarked price of it), is never named outside them, and the email carries no date or deadline. The owner cannot accept a flow email that failed them, and the campaign editor does not open one.
 - Known issues: no real Added to Cart event has been read, so writing Klaviyo's own product fields into the marked parts is left to FLOW-103; today GROS only makes the version without product details. Build asks for a live Klaviyo account, a synced catalog and library designs for the store's industry, so it is proved with pgTAP, unit tests and a browser journey on a seeded flow, not with a real Claude run. A flow email that needs the owner's look can only be continued in Claude. `JOURNEY_BUILD` is checked in the server action; `begin_journey_flow` itself answers any owner's own session, for their own store only.

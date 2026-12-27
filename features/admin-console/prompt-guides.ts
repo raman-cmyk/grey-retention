@@ -463,6 +463,27 @@ export const promptGuides: Record<string, PromptGuide> = {
     'The reader supplies ad creative and landing-page evidence; this prompt does not receive ad-account performance metrics.',
     'features/onboarding/ads/analyst.ts'
   ),
+  'email-angle-reader': guide(
+    'Every hour, and when Angles is opened, while a sent email has no angle yet.',
+    [
+      'Campaign name, subject, preview and words of up to 20 sent emails',
+      'The angles already found for the brand'
+    ],
+    'One angle or none for each email, with its offer and holiday apart. New angles are suggestions the owner approves.',
+    'GROS drops an angle that is a discount, a holiday, low stock or a medical claim, and adds the sales numbers itself.',
+    'features/angles/email-reader.ts',
+    'features/angles/email-worker.ts',
+    'features/angles/words.ts'
+  ),
+  'learn-from-ads': guide(
+    'When the owner presses Learn from my ads on Angles.',
+    ['Brand name, website and workspace code', 'The angles already found'],
+    'One JSON answer from the owner’s own Claude: angles with ads, spend, purchases and ROAS. The owner pastes it into GROS.',
+    'GROS adds the read-only and no-guessing rules, the brand, the known and refused angles and the answer’s shape; editing this template never removes them. It checks the pasted answer: the right brand, numbers that add up, and no medical claims.',
+    'features/angles/ads-prompt.ts',
+    'features/angles/ads-paste.ts',
+    'features/angles/page-model.ts'
+  ),
   'klaviyo-historian': guide(
     'When past email history is read.',
     ['Past campaign subjects and content', 'Available performance facts'],

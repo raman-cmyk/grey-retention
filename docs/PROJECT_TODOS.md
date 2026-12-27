@@ -1,5 +1,6 @@
 # Project to-dos and owner decisions
 
+- 28 Dec 2026 (ANGLE-001, in review; ANGLE-002 next). Owner decisions: an angle is the reason to buy, never a discount, holiday or joke; GROS finds angles in past emails and in the owner's Meta ads (read by the owner's own Claude); nothing is used until the owner approves it; at most six are shown; no medical claims. ANGLE-002: one angle per email, about 50% main, 30% supporting and 20% test, never the same twice in a row, a niche angle never to a broad segment, and a design that suits the angle. Without an approved angle GROS works as before.
 - 27 Dec 2026 (approved, POP-OFFER-202, in review). Owner decision: "the offer we selected for a new visitor, that is what they should get, that should be decided during the onboarding". Setup's Offers step asks for it, Brand shows and edits it, and the popup and its welcome email give exactly that offer. A popup already live keeps its offer until the owner changes it. The owner then asked for the offer for each group of shoppers and for every onboarding page: people about to leave, big carts and past buyers can each get their own offer, and all setup pages were rebuilt around what GROS already reads. This answers the open question below: the welcome email sends each shopper the offer the popup showed them. To verify after deploy: one real sign-up per group on a real store, and the welcome email it gets.
 
 - 26 Dec 2026 (Flows by customer journey, design stage, no app code yet). Owner decisions:
@@ -526,3 +527,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 27 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: once a stolen email's design is shown, do not show the red area and do not block Approve and schedule. Implemented; the first real Klaviyo schedule of a Claude-built email is still to be verified.
 
 - 27 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: in the stolen email pop-up, bring back Add a section beside the download button at the bottom right of the design, shown on hover; same height for the competitor's email and ours; subject line at the bottom; the design scrolls while hovering. Implemented.
+
+- 28 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: remove Notes from Claude, Campaign brief and the preview text from the stolen email pop-up; show only the subject line. Implemented. Approve and schedule needs the owner to release the Klaviyo write lock on the live server; open, his decision.
