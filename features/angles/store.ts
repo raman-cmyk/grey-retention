@@ -4,7 +4,7 @@ import type { MirrorRow, SyncRow } from '@/features/klaviyo-mirror/store'
 import type { AngleRow } from './view'
 
 /**
- * ANGLE-001 tables and commands (migration 20261228120000), typed here like
+ * ANGLE-001 tables and commands (migration 20261229100000), typed here like
  * the campaign mirror until the generated types are refreshed.
  */
 export type SentRow = MirrorRow & {

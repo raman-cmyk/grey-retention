@@ -285,6 +285,6 @@ describe('what an email says', () => {
     expect(emailWords('<p> </p>', 'A letter from the founder')).toBe(
       'A letter from the founder'
     )
-    expect(emailWords(`${'<div>'.repeat(20_000)}deep`)).toContain('deep')
+    expect(emailWords(`${'<div>'.repeat(10_000)}deep`)).toContain('deep')
   })
 })

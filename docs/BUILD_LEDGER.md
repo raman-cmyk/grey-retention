@@ -1,6 +1,6 @@
 # Grey Retention MVP — Build Ledger
 
-- ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261228120000`.
+- ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
@@ -7371,7 +7371,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - `/brand/angles` shows at most six angles with one line of proof, built by code from stored numbers. Approve, Edit and Not us are the owner's only, on the version he sees. A refused angle is never suggested again. The Brand overview links there.
 - Nothing uses an angle yet: planning and design follow in ANGLE-002.
 - Changed contracts: new table `brand_angles`; new nullable columns on `klaviyo_campaigns` and `klaviyo_campaign_syncs`; new RPCs `record_email_angles` and `miss_email_angles` (service role), `record_ad_angles` and `decide_brand_angle` (owner). `claudeUrl` in `features/client-design/skill.ts` is shared; the Steal link is unchanged.
-- Migrations: `20261228120000_brand_angles.sql` (additive).
+- Migrations: `20261229100000_brand_angles.sql` (additive).
 - Verification run: see the pull request.
 - Known issues: an email is read once; when its template changed after the send, the current template is what is read. The first pull reads 60 days of emails but results for 30, so an older email has an angle and no sales yet; the proof line says how many have results.
 - Next consumer: ANGLE-002.
