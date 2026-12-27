@@ -21,6 +21,7 @@ import {
   type DesignConsumer
 } from './jobs'
 import { blueprintSchema } from '@/features/design-engine/blueprint'
+import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 export async function workerBrandContext(
   db: SupabaseClient<Database>,
   tenant: string,
@@ -256,9 +257,7 @@ export async function requestNativeDesign(
       (p) =>
         p.featurable &&
         (!productIds || productIds.includes(p.id)) &&
-        (setup
-          ? !!p.url && !!p.image
-          : !/package protection|shipping protection|gift card/i.test(p.title))
+        (setup ? !!p.url && !!p.image : !isNonProduct(p))
     )
     if (setup?.productIds.some((id) => !candidates.some((p) => p.id === id)))
       throw new Error(

@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { CatalogProduct } from '@/features/assembly/inputs'
-import { minorUnits } from './clean'
+import { maxProducts, minorUnits } from './clean'
+import { isNonProduct } from './non-product'
 
 /**
  * The cleaned Klaviyo catalog as the other agents read it (ONB-102): the
@@ -49,9 +50,14 @@ const money = (minor: number, currency: string) => {
   }
 }
 
+/** Rows read beyond the products wanted, for the add-ons left out (ONB-202). */
+const addOnRoom = 100
+
 /**
  * The workspace's current Klaviyo products (retired ones left out), best
  * sellers first. With `featurableOnly`, only those emails may feature.
+ * Add-ons (package protection, gift cards, tips) are never among them, also
+ * when the last catalog read still stored one as featurable (ONB-202).
  */
 export async function listCatalog(
   db: SupabaseClient<Database>,
@@ -72,13 +78,16 @@ export async function listCatalog(
     .is('retired_at', null)
     .order('bestseller_rank', { ascending: true, nullsFirst: false })
     .order('title')
-    .limit(500)
+    .limit(maxProducts + addOnRoom)
   if (options.featurableOnly) query = query.eq('featurable', true)
   if (options.synthetic !== undefined)
     query = query.eq('synthetic', options.synthetic)
   const { data, error } = await query
   if (error) throw error
-  return (data ?? []).map((p) => {
+  const products = (data ?? [])
+    .filter((p) => !isNonProduct(p))
+    .slice(0, maxProducts)
+  return products.map((p) => {
     const price = money(p.price_minor, p.currency)
     return {
       id: p.id,

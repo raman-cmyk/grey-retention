@@ -9,6 +9,7 @@ import type { FigmaJob } from './jobs'
 import type { CloneGateFacts } from './clone-plan-gates'
 import { imageDigest } from './clone-quality'
 import { brandArchiveSchema } from './archive'
+import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 export async function currentCloneFacts(
   db: SupabaseClient<Database>,
   job: FigmaJob,
@@ -97,8 +98,12 @@ export async function currentCloneFacts(
   visit(archive.knowledge.profile)
   visit(archive.knowledge.profileSections)
   return {
+    // The facts check a plan already made, so they hold the whole catalog;
+    // the products are what a new plan may feature: no add-ons (ONB-202).
     facts,
-    products: products.filter((p) => !p.retired_at && p.featurable !== false),
+    products: products.filter(
+      (p) => !p.retired_at && p.featurable !== false && !isNonProduct(p)
+    ),
     brand: store.brand,
     approvedClaims: store.facts.approvedClaims,
     socialUrls: [...new Set(socialUrls)]

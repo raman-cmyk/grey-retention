@@ -16,6 +16,7 @@ import type { Known } from './known'
 import { readKnown } from './known-read'
 import type { Mismatch } from './mismatch'
 import { lastUpdated, profileViews, type SectionView } from './view'
+import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 
 /**
  * What the Brand page (UI-BRAND, `/brand` since UI-BRAND-2) shows. Since
@@ -191,14 +192,17 @@ export async function brandPage(): Promise<BrandPageView> {
     lastUpdated: lastUpdated(rows),
     mismatches: profile?.mismatches ?? [],
     sectionsUnavailable: !profile || profile.unavailable,
-    products: (products.data ?? []).map((p) => ({
-      id: p.id,
-      title: p.title,
-      stock: p.stock,
-      source: p.source,
-      synthetic: p.synthetic,
-      stockCheckedAt: p.stock_observed_at
-    })),
+    // Shown as what the brand sells: never an add-on (ONB-202).
+    products: (products.data ?? [])
+      .filter((p) => !isNonProduct(p))
+      .map((p) => ({
+        id: p.id,
+        title: p.title,
+        stock: p.stock,
+        source: p.source,
+        synthetic: p.synthetic,
+        stockCheckedAt: p.stock_observed_at
+      })),
     offers: (offers.data ?? []).map((o) => ({
       id: o.id,
       label: o.label,

@@ -96,6 +96,23 @@ describe('listCatalog', () => {
     expect(real.ops).toContainEqual(['eq', ['synthetic', false]])
   })
 
+  it('never lists an add-on, though stored as a featurable bestseller, and still fills the list (ONB-202)', async () => {
+    const { db, ops } = database([
+      row({ id: 'shield', title: 'Package Protection', bestseller_rank: 1 }),
+      row({ id: 'card', title: 'Gift Card', bestseller_rank: 2 }),
+      ...Array.from({ length: 510 }, (_, i) =>
+        row({ id: `p${i}`, title: `Shirt ${i}`, bestseller_rank: i + 3 })
+      )
+    ])
+    const entries = await listCatalog(db, 't', { featurableOnly: true })
+    expect(entries).toHaveLength(500)
+    expect(entries[0]!.id).toBe('p0')
+    // More rows are asked for than are given.
+    const limit = ops.find(([op]) => op === 'limit')![1][0] as number
+    expect(limit).toBeGreaterThan(500)
+    expect(limit).toBeLessThanOrEqual(1000)
+  })
+
   it('formats money without minor units in such a currency, and throws a read error', async () => {
     const yen = await listCatalog(
       database([

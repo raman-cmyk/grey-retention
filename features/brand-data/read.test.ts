@@ -40,6 +40,14 @@ function db(answer: (call: Call) => Result) {
         return link
       }
     link.maybeSingle = async () => answer(call)
+    // One page of rows.
+    link.range = async (from: number, to: number) => {
+      call.steps.push(['range', from, to])
+      const result = answer(call)
+      return Array.isArray(result.data)
+        ? { ...result, data: result.data.slice(from, to + 1) }
+        : result
+    }
     link.then = (ok: (r: Result) => unknown, bad: (e: unknown) => unknown) =>
       Promise.resolve(answer(call)).then(ok, bad)
     return link
@@ -85,16 +93,30 @@ const real: Tables = {
   brand_photo_sets: { domain: 'cedarlane.example', run_id: run }
 }
 
+/** 35 products: 7 ranked, 30 with a photo; and two add-ons (ONB-202). */
+const catalog = [
+  ...Array.from({ length: 35 }, (_, i) => ({
+    title: `Candle ${i}`,
+    bestseller_rank: i < 7 ? i + 2 : null,
+    image_url: i < 30 ? `https://cdn.example/${i}.jpg` : null
+  })),
+  {
+    title: 'Package Protection',
+    bestseller_rank: 1,
+    image_url: 'https://cdn.example/shield.jpg'
+  },
+  {
+    title: 'Gift Card',
+    bestseller_rank: null,
+    image_url: 'https://cdn.example/card.jpg'
+  }
+]
+
 function answers(tables: Tables, fail?: string) {
   return (call: Call): Result => {
     if (call.table === fail) return { data: null, error: { code: '42501' } }
-    if (call.table === 'products') {
-      if (has(call, 'not', 'bestseller_rank', 'is', null))
-        return { count: 7, error: null }
-      if (has(call, 'not', 'image_url', 'is', null))
-        return { count: 30, error: null }
-      return { count: 35, error: null }
-    }
+    if (call.table === 'products')
+      return { data: tables.products ?? catalog, error: null }
     if (call.table === 'brand_photos')
       return { count: has(call, 'eq', 'kind', 'product') ? 9 : 4, error: null }
     return { data: tables[call.table] ?? null, error: null }
@@ -129,7 +151,7 @@ describe('readCoverageInput', () => {
     ])
     // Only the featurable products of the real Klaviyo catalog are counted.
     const products = calls.filter((c) => c.table === 'products')
-    expect(products).toHaveLength(3)
+    expect(products).toHaveLength(1)
     for (const c of products) {
       expect(has(c, 'eq', 'tenant_id', tenant)).toBe(true)
       expect(has(c, 'eq', 'source', 'klaviyo')).toBe(true)
@@ -185,8 +207,23 @@ describe('readCoverageInput', () => {
     expect(input.products.live).toBe(false)
     expect(input.photos.catalog).toBe(0)
     const products = calls.filter((c) => c.table === 'products')
-    expect(products).toHaveLength(2)
+    expect(products).toHaveLength(1)
     for (const c of products) expect(has(c, 'eq', 'synthetic', true)).toBe(true)
+  })
+
+  it('counts every page of products, and fails when they cannot be read', async () => {
+    const many = Array.from({ length: 501 }, (_, i) => ({
+      title: `Candle ${i}`,
+      bestseller_rank: null,
+      image_url: null
+    }))
+    const { client } = db(answers({ ...real, products: many }))
+    const input = await readCoverageInput(client, tenant, null, at)
+    expect(input.products).toEqual({ count: 501, bestsellers: 0, live: true })
+    expect(input.photos.catalog).toBe(0)
+    await expect(
+      readCoverageInput(db(answers(real, 'products')).client, tenant, null, at)
+    ).rejects.toMatchObject({ code: '42501' })
   })
 
   it('counts no products before any catalog read', async () => {
