@@ -31,6 +31,7 @@ import {
   campaignCopyText,
   campaignEditSchema,
   campaignIsActive,
+  canAcceptClientDraft,
   canRetryCampaignGeneration,
   sendInstant,
   v9DesignBudgetStopped,
@@ -290,6 +291,10 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
         String(row.checkpoint.referenceEngine)
       ),
     canRetryGeneration: canRetryCampaignGeneration(row),
+    ...(canAcceptClientDraft(row) ? { canAcceptDraft: true } : {}),
+    ...(canAcceptClientDraft(row) || row.checkpoint.ownerAccepted === true
+      ? { unverified: true }
+      : {}),
     canPullBack:
       row.state === 'scheduled' ||
       (row.state === 'unknown' &&
@@ -464,7 +469,7 @@ export async function saveReferenceCampaign(input: unknown) {
     )
     if (row.revision !== x.revision || row.state !== 'ready')
       throw new Error('This design changed. Reopen it before saving.')
-    await checkCampaignContent(db, { ...row, edits: x.edits })
+    await checkCampaignContent(db, { ...row, edits: x.edits }, true)
     const r = await campaignRpc(db)('edit_reference_campaign', {
       t: context.tenantId,
       campaign: x.id,
@@ -730,6 +735,39 @@ export async function retryReferenceCampaign(input: unknown) {
     if (r.error)
       throw new Error('This campaign needs a status check before retrying.')
     kick(x.id)
+    return { campaign: await view(db, context.tenantId, context.userId, x.id) }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
+/** The owner takes a saved Claude draft as it is. Nothing is sent. */
+export async function acceptClientDesign(input: unknown) {
+  try {
+    const { context, db } = await session()
+    const x = z
+      .strictObject({ id: z.uuid(), revision: z.number().int().positive() })
+      .parse(input)
+    const row = await ownReferenceCampaign(
+      db,
+      context.tenantId,
+      context.userId,
+      x.id
+    )
+    if (row.revision !== x.revision || !canAcceptClientDraft(row))
+      throw new Error(
+        'This draft changed. Reopen it to see the latest version.'
+      )
+    const r = await campaignRpc(db)('accept_client_design', {
+      t: context.tenantId,
+      campaign: x.id,
+      expected: x.revision
+    })
+    if (r.error)
+      throw new Error(
+        'This draft changed. Reopen it to see the latest version.'
+      )
+    revalidatePath('/plan')
     return { campaign: await view(db, context.tenantId, context.userId, x.id) }
   } catch (e) {
     return failure(e)

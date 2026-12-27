@@ -92,7 +92,7 @@ export const stealSkillReview = z.strictObject({
 export const designCandidate = z.strictObject({
   job_id: z.uuid(),
   lease_token: z.uuid(),
-  version: z.int().min(1).max(9),
+  version: z.int().min(1).max(99),
   html: z.string().min(1).max(100000),
   sections: z.array(designSection).min(1).max(24),
   asset_ids: z.array(z.uuid()).max(30),

@@ -252,4 +252,78 @@ describe('campaign modal model recovery', () => {
     )
     expect(operations.filter((o) => o.op === 'start')).toHaveLength(0)
   })
+
+  it('lets the owner take a held Claude draft and edits its latest text', async () => {
+    for (const [name, open] of [
+      ['showModal', true],
+      ['close', false]
+    ] as const)
+      Object.defineProperty(HTMLDialogElement.prototype, name, {
+        configurable: true,
+        value: function (this: HTMLDialogElement) {
+          this.open = open
+        }
+      })
+    const operations: { op: string; input: unknown }[] = []
+    let accepted = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        const body = JSON.parse(init.body as string)
+        operations.push(body)
+        if (body.op === 'accept') accepted = true
+        return new Response(
+          JSON.stringify({
+            campaign: {
+              id,
+              revision: accepted ? 5 : 4,
+              state: accepted ? 'ready' : 'failed',
+              progress: 'Design needs your review',
+              error: accepted ? null : 'Check the price.',
+              ...(accepted ? {} : { canAcceptDraft: true }),
+              clientClaudeJobId: id,
+              html: '<p>Draft</p>',
+              timezone: 'UTC',
+              edits: {
+                subject: accepted ? 'Final subject' : 'First subject',
+                preview: '',
+                links: [],
+                date: '',
+                time: '10:00',
+                audience: ''
+              },
+              reference: { title: 'Selected design', html: null, image: null },
+              image: null,
+              phone: null,
+              audiences: [{ id: 'engaged', label: 'Engaged 90 days' }],
+              ready: true,
+              sendAt: null,
+              schedulingEnabled: false,
+              canRetryGeneration: false,
+              klaviyoUrl: null
+            }
+          })
+        )
+      })
+    )
+    render(<ReferenceCampaignModal campaignId={id} onClose={() => {}} />)
+    const use = await screen.findByRole('button', { name: 'Use this draft' })
+    expect(screen.getByRole('alert')).toHaveTextContent('Check the price.')
+    expect(screen.getByRole('link', { name: 'Open in Claude' })).toBeVisible()
+    expect(screen.getByDisplayValue('First subject')).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Audience'), {
+      target: { value: 'engaged' }
+    })
+    expect(
+      JSON.parse(sessionStorage.getItem(`gros-reference-edits:${id}`)!)
+    ).toMatchObject({ subject: '', links: [], audience: 'engaged' })
+    fireEvent.click(use)
+    expect(await screen.findByDisplayValue('Final subject')).toBeInTheDocument()
+    expect(screen.getByLabelText('Audience')).toHaveValue('engaged')
+    expect(screen.queryByRole('button', { name: 'Use this draft' })).toBeNull()
+    expect(operations.find((o) => o.op === 'accept')?.input).toEqual({
+      id,
+      revision: 4
+    })
+  })
 })

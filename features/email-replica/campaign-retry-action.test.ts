@@ -30,7 +30,7 @@ vi.mock('./campaign-store', () => ({
   campaignRpc: () => m.rpc,
   campaignTable: vi.fn()
 }))
-import { retryReferenceCampaign } from './campaign-actions'
+import { acceptClientDesign, retryReferenceCampaign } from './campaign-actions'
 const id = '00000000-0000-4000-8000-000000000001'
 const row = {
   id,
@@ -85,6 +85,53 @@ describe('explicit owner model retry admission', () => {
     expect(
       await retryReferenceCampaign({ id, revision: 1, confirmNewAttempt: true })
     ).toHaveProperty('error')
+    expect(m.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('owner accepts a saved Claude draft', () => {
+  const held = {
+    ...row,
+    state: 'failed',
+    error: 'Check the price.',
+    draft: { subject: 'Hi', preview: 'There', html: '<p>Hi</p>', links: [] },
+    checkpoint: { referenceEngine: 'client_claude' }
+  }
+  it('accepts a held or unfinished draft at the version on screen', async () => {
+    for (const state of ['failed', 'generating']) {
+      m.rpc.mockClear()
+      m.own.mockResolvedValue({ ...held, state })
+      await acceptClientDesign({ id, revision: 1 })
+      expect(m.rpc).toHaveBeenCalledExactlyOnceWith('accept_client_design', {
+        t: id,
+        campaign: id,
+        expected: 1
+      })
+    }
+    expect(m.after).not.toHaveBeenCalled()
+  })
+  it('refuses a stale version, an empty job, another engine and staff', async () => {
+    for (const changed of [
+      { ...held, revision: 2 },
+      { ...held, draft: null },
+      { ...held, state: 'scheduled' },
+      { ...held, checkpoint: { referenceEngine: 'v9_html' } }
+    ]) {
+      m.own.mockResolvedValue(changed)
+      expect(await acceptClientDesign({ id, revision: 1 })).toHaveProperty(
+        'error'
+      )
+    }
+    m.auth.mockResolvedValue({
+      kind: 'client',
+      tenantRole: 'staff',
+      tenantId: id,
+      userId: id
+    })
+    m.own.mockResolvedValue(held)
+    expect(await acceptClientDesign({ id, revision: 1 })).toHaveProperty(
+      'error'
+    )
     expect(m.rpc).not.toHaveBeenCalled()
   })
 })
