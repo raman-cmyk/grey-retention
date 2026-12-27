@@ -115,6 +115,37 @@ export async function readCatalogNiche(db: CatalogDb, industry: Industry) {
   }
 }
 
+/**
+ * FLOW-102: the library designs of these email types that this live
+ * workspace may build from, in its own industry only (the same rule as
+ * `readCatalogReferenceEntry`).
+ */
+export async function readCatalogLooks(
+  db: CatalogDb,
+  tenant: string,
+  emailTypes: readonly string[]
+) {
+  const workspace = await readWorkspaceNiche(db, tenant)
+  if (!workspace?.live || workspace.industry === 'other') return []
+  const rows = await readCatalogIndustry(db, workspace.industry, emailTypes)
+  return rows.flatMap((row) => {
+    const labels = row.labels
+    if (!labels || labels.isCopyBrief) return []
+    const usable =
+      !!wholeImage(row) || (labels.format !== 'plain_text' && !!htmlUpload(row))
+    return usable
+      ? [
+          {
+            id: row.id,
+            emailType: labels.emailType as string,
+            role: labels.sequenceRole as string,
+            quality: labels.designQuality
+          }
+        ]
+      : []
+  })
+}
+
 export async function parseCatalogUpload(db: CatalogDb, row: CatalogRow) {
   const kind = uploadKind(row)
   if (!kind || kind === 'image' || kind === 'pdf' || !row.source_path)

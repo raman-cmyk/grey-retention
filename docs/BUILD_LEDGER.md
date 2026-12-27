@@ -303,9 +303,10 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 
 ## Customer journey flows
 
-| Task     | Owner       | Status | Scope                                                                                                                                                                                                     |
-| -------- | ----------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FLOW-101 | Claude Code | review | Flows page, read only: the customer journey with the store's own Klaviyo flows recognised by what starts them, each flow as sequence and message with every split, and which store signals reach Klaviyo. |
+| Task     | Owner       | Status | Scope                                                                                                                                                                                                                               |
+| -------- | ----------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FLOW-101 | Claude Code | review | Flows page, read only: the customer journey with the store's own Klaviyo flows recognised by what starts them, each flow as sequence and message with every split, and which store signals reach Klaviyo.                           |
+| FLOW-102 | Claude Code | review | Build for Left a cart (plan step 2): a flow kept in GROS with one client-Claude design task per email, the reader's product marked for swapping, Continue for the unfinished email only, and Delete. Nothing is written to Klaviyo. |
 
 ## Popup studio
 
@@ -980,6 +981,7 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 ## Global decisions
 
 - FLOW-101: main navigation gains `flows` (Flows, `/journey`; `/flows/:id` already redirects to Results). `lib/providers/klaviyo/flow-definitions.ts` adds read-only `readFlowDefinition`, `readMetricNames` and `readLastEvent` (`flows:read`, `metrics:read`, `events:read`). No write, schema, AI or prompt change.
+- FLOW-102: `journey_flows` and `journey_flow_messages` hold a flow GROS builds; each email is a parked client design (`reference_campaigns` row with `checkpoint.journeyFlow`, plus a `client_design_jobs` row of type `sequence_step`). Such a row never enters `pushing`, `scheduling`, `scheduled` or `pulling_back`, keeps its `journeyFlow` marker, and is left out of the Campaigns list and of Claude's previous designs. `client_design_jobs.status` gains `cancelled` (a deleted flow). `CampaignDirection.source` gains `journey_flow`; `get_design_playbook` accepts `sequence_step`; `get_job` returns `flow_step`; `push_to_klaviyo` sends a flow email's review to `/journey`. A flow email marks the reader's product with `data-gros-cart` (`image`, `name`, `price`, `link`). `accept_client_design`, `queue_reference_campaign` and `remove_campaign_list_item` refuse a flow email with `PT409`, and `ownReferenceCampaign` does not return one. A flow email may state the store's verified shipping terms although its offer is `none`. `JOURNEY_BUILD=on` shows Build; off by default. Any active member of the store can read a flow's emails through `journey_flows_built`; only the owner builds or deletes.
 
 - ADM-EMAIL-CATALOG-010: generated column `admin_email_catalog.origin` reads `source_data.origin` (picked at upload), else the collector's file name, else null. `search_admin_email_catalog` takes an optional `from_origin`; the service-only `count_admin_email_catalog` returns totals per niche, type and source under the same filters. Migration `20261226170000`.
 
@@ -7337,3 +7339,18 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: format, lint, typecheck, unit tests and build; the migration on a local Postgres 16 stub schema; the pop-up in a browser with sample data. pgTAP and browser journeys need hosted CI.
 - Known issues: no Claude draft has been pushed to a real Klaviyo account yet. 13 Figma test files fail in this cloud container because optional packages are missing; the same 13 fail on a clean `main` here.
 - Next consumer: none.
+
+### 2026-12-28 — FLOW-102 — Build for Left a cart (design job)
+
+- Status: review
+- Branch/worktree: `claude/flow-102-build-179840815527943`
+- Owner request: "keep building". This is step 2 of `docs/FLOW_LEFT_A_CART_PLAN.md`.
+- What the owner sees, with `JOURNEY_BUILD=on`: a Build button on Left a cart when the store sends Added to Cart and has no cart flow. Build makes the flow in GROS and opens it: email 1 after 1 hour (their product and a link back), email 2 one day later (common doubts), no discount. Each email is designed in the owner's own Claude. Continue in Claude opens only the email that is not finished. A finished email can be seen with a sample product and as a reader without product details gets it. Delete removes the flow and closes its design tasks.
+- Nothing is written to Klaviyo and GROS runs no paid model here. The flow cannot be saved to Klaviyo or turned on yet (steps 3 and 4).
+- The layout of each email comes from the email library: a cart email of the store's own industry, a different one per email when there are enough. A store whose industry has none is told so.
+- Prompt library: `client-claude-flow-email` (`features/journey/step.ts`), added after the reference design playbook on the claim of a flow email.
+- Changed contracts: see Global decisions FLOW-102. Migrations: `20261228120000_journey_flows.sql` (take the next number after the newest on `main` at merge time).
+- Verification run: format, lint, typecheck and build pass. Unit tests: 8,379 pass; 13 Figma test files fail in this cloud container because optional packages are missing (as on `main`). `supabase:reset` then `test:db`: 153 files, 6,423 tests pass, with `journey_flows.test.sql`. Browser journeys `journey`, `campaigns`, `smoke` and `workspace-ui`: 30 pass on desktop and phone. Reviewed by `code-reviewer` and `rls-migration-reviewer`; their findings are fixed and tested.
+- Checks only a flow email gets (`checkFlowStep`): the stand-in product is shown once, in marked parts only (no second picture, unmarked link or unmarked price of it), is never named outside them, and the email carries no date or deadline. The owner cannot accept a flow email that failed them, and the campaign editor does not open one.
+- Known issues: no real Added to Cart event has been read, so writing Klaviyo's own product fields into the marked parts is left to FLOW-103; today GROS only makes the version without product details. Build asks for a live Klaviyo account, a synced catalog and library designs for the store's industry, so it is proved with pgTAP, unit tests and a browser journey on a seeded flow, not with a real Claude run. A flow email that needs the owner's look can only be continued in Claude. `JOURNEY_BUILD` is checked in the server action; `begin_journey_flow` itself answers any owner's own session, for their own store only.
+- Next consumer: FLOW-103 (save the flow in Klaviyo as a draft; needs the owner to release the Klaviyo write lock).

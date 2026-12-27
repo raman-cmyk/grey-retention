@@ -124,6 +124,15 @@ import {
   reuseProductArtwork
 } from './reusable-product-artwork'
 import { grosImageGeneration, grosImageToolPolicy } from './image-tool-policy'
+import { flowStepOf } from '@/features/journey/recipes'
+import {
+  checkFlowStep,
+  flowStepBrief,
+  flowStepDirection,
+  flowStepInstructions,
+  flowStepPromptKey,
+  flowStepPromptVersion
+} from '@/features/journey/step'
 import {
   checkLease,
   designDb,
@@ -145,16 +154,29 @@ const claimOutput = (job: DesignJob) => ({
   lease_token: job.lease,
   lease_until: job.lease_until
 })
-const preparePlaybook = async (db: ClientDesignDb) => {
+/** FLOW-102: an email of a flow gets the flow rules after the playbook. */
+const preparePlaybook = async (db: ClientDesignDb, flowEmail = false) => {
   const edit = new SupabaseMemoryStore(db)
-  const prompt = await resolvePrompt(
-    { key: clientDesignPlaybookKey, version: clientDesignPlaybookVersion },
-    clientDesignInstructions,
-    edit.promptEdit.bind(edit)
-  )
+  const [prompt, flow] = await Promise.all([
+    resolvePrompt(
+      { key: clientDesignPlaybookKey, version: clientDesignPlaybookVersion },
+      clientDesignInstructions,
+      edit.promptEdit.bind(edit)
+    ),
+    flowEmail
+      ? resolvePrompt(
+          { key: flowStepPromptKey, version: flowStepPromptVersion },
+          flowStepInstructions,
+          edit.promptEdit.bind(edit)
+        )
+      : null
+  ])
   return {
-    text: prompt.instructions,
-    version: prompt.version,
+    text: flow
+      ? `${prompt.instructions}\n${flow.instructions}`
+      : prompt.instructions,
+    version: flow ? `${prompt.version}+flow.${flow.version}` : prompt.version,
+    ...(flow ? { flow_step: 1 as const } : {}),
     skill_pack: stealEmailDesignSkill.prompt_pack_sha256,
     copy_stage: 1,
     editorial_stage: 1,
@@ -308,9 +330,17 @@ async function campaignInputs(
     selected?.flatMap(
       (id) => featured.find((product) => product.id === id) ?? []
     ) ?? []
-  const products = availableSelection.length
+  const chosen = availableSelection.length
     ? availableSelection
     : pickReferenceProduct(featured, referenceSubject)
+  // FLOW-102: a flow email shows one stand-in product, the same one for the
+  // whole job, because the reader's own product is filled in when it sends.
+  const step = flowStepOf(campaign.checkpoint)
+  const pinned = featured.find(
+    (product) =>
+      product.id === job.playbook?.campaign_direction?.lead_product_id
+  )
+  const products = step ? [pinned ?? chosen[0]].flatMap((p) => p ?? []) : chosen
   if (!products.length)
     throw new Error('No current catalog product is available for the draft.')
 
@@ -334,6 +364,7 @@ async function campaignInputs(
   return {
     campaign,
     setup,
+    step,
     store,
     products,
     offer,
@@ -404,6 +435,7 @@ async function prepareCampaignDirection(
 ) {
   const input = await campaignInputs(db, actor, job)
   const { setup, campaign, store, products, offer, eligibleOffers } = input
+  if (input.step) return flowStepDirection(input.step, products[0]!)
   const [reference, saved] = await Promise.all([
     readReferenceOriginal(db, actor.tenant_id, campaign.reference_id),
     setup
@@ -496,6 +528,7 @@ export function clientDesignTools(
     const {
       campaign,
       setup,
+      step,
       store,
       products,
       offer,
@@ -567,6 +600,21 @@ export function clientDesignTools(
         .map((asset) => asset.id)
     })
     issues.push(...uploadIssues)
+    if (step) {
+      const lead = products[0]!
+      issues.push(
+        ...checkFlowStep(input, {
+          step,
+          lead,
+          brand: store.brand.name,
+          leadImages: registered
+            .filter(
+              (asset) => asset.verified_product && asset.product_id === lead.id
+            )
+            .map((asset) => asset.url)
+        })
+      )
+    }
     if (direction?.offer.kind === 'needs_review')
       issues.push({ check: 'brief', message: direction.offer.reason })
     if (job.playbook?.copy_stage) {
@@ -836,7 +884,7 @@ export function clientDesignTools(
           retry && job.playbook
             ? [job.playbook, job.playbook.campaign_direction]
             : await Promise.all([
-                preparePlaybook(db),
+                preparePlaybook(db, job.type === 'sequence_step'),
                 prepareCampaignDirection(db, actor, job)
               ])
         const claimed = (await designRpc(db, 'client_design_claim', {
@@ -884,6 +932,7 @@ export function clientDesignTools(
         const {
           campaign,
           setup,
+          step,
           store,
           products,
           offer,
@@ -1018,6 +1067,7 @@ export function clientDesignTools(
             goal: direction?.goal ?? originalCampaignBrief(setup?.goal),
             brief: originalCampaignBrief(setup?.brief),
             campaign_direction: direction,
+            ...(step ? { flow_step: flowStepBrief(step, products[0]!) } : {}),
             product_count: products.length,
             campaign_context: campaignContext,
             editorial_context: editorialContext,
@@ -1179,13 +1229,16 @@ export function clientDesignTools(
     ),
     get_design_playbook: tool(
       z.strictObject({
-        job_type: z.literal('steal'),
+        job_type: z.enum(['steal', 'sequence_step']),
         job_id: z.uuid().optional()
       }),
-      'Load the editable playbook for a Steal job. Pass the job ID for its pinned version.',
-      async ({ job_id }) => {
+      'Load the editable playbook for a Steal job or a flow email (sequence_step). Pass the job ID for its pinned version.',
+      async ({ job_id, job_type }) => {
         if (!job_id) {
-          const { text, version } = await preparePlaybook(db)
+          const { text, version } = await preparePlaybook(
+            db,
+            job_type === 'sequence_step'
+          )
           return { text, version, image_tool_policy: grosImageToolPolicy }
         }
         const job = await ownDesignJob(db, actor, job_id)
@@ -1653,7 +1706,11 @@ export function clientDesignTools(
           throw new Error('Submit a design that passes QA first.')
         return {
           status: job.status,
-          review_url: `${origin}/campaign-design/${job.campaign_id}`
+          // FLOW-102: a flow email is reviewed with its flow, under Flows.
+          review_url:
+            job.type === 'sequence_step'
+              ? `${origin}/journey`
+              : `${origin}/campaign-design/${job.campaign_id}`
         }
       }
     ),

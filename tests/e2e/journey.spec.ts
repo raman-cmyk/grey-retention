@@ -1,4 +1,5 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 import { newOwner } from './new-owner'
 
@@ -66,4 +67,145 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
     page.getByRole('heading', { name: 'Signals from your store' })
   ).toBeVisible()
   await expect(page.getByText('Connect your shipping app')).toBeVisible()
+})
+
+test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', async ({
+  page
+}) => {
+  const owner = await newOwner(page, {
+    prefix: 'flow-build',
+    name: 'Flow studio'
+  })
+  const tenant = (await owner.from('tenants').select('id').single()).data!
+  await page.goto('/settings#klaviyo')
+  const card = page.getByRole('region', { name: 'Klaviyo', exact: true })
+  await card.getByLabel('Private API key', { exact: true }).fill(sampleKey())
+  await card.getByRole('button', { name: 'Connect Klaviyo' }).click()
+  await expect(
+    card.getByText(/Klaviyo connected with sample data/)
+  ).toBeVisible()
+
+  // A sample store is told why it cannot build; nothing is made.
+  await page.goto('/journey')
+  const build = page.getByRole('button', { name: 'Build: Left a cart' })
+  await build.click()
+  await expect(
+    page.getByText(
+      'This is a sample store. Connect your Klaviyo account to build a flow.'
+    )
+  ).toBeVisible()
+
+  // The flow as the Build click makes it for a live store, with the first
+  // email designed and the second still waiting.
+  const made = await owner.rpc(
+    'begin_journey_flow' as never,
+    {
+      t: tenant.id,
+      request: randomUUID(),
+      flow_kind: 'cart',
+      steps: [
+        { reference: randomUUID(), waitHours: 1 },
+        { reference: randomUUID(), waitHours: 24 }
+      ]
+    } as never
+  )
+  expect(made.error).toBeNull()
+  const flow = made.data as unknown as string
+  const service = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  )
+  const emails = await owner
+    .from('journey_flow_messages' as never)
+    .select('position,campaign_id')
+    .eq('flow_id', flow)
+    .order('position')
+  const [first, second] = emails.data as unknown as {
+    campaign_id: string
+  }[]
+  const subject = 'Still thinking it over?'
+  // The owner's Claude claims the first email and saves it, as the
+  // connector does.
+  const actor = (await owner.auth.getUser()).data.user!.id
+  const lease = randomUUID()
+  const job = { t: tenant.id, actor, job: first!.campaign_id }
+  const claimed = await service.rpc(
+    'client_design_claim' as never,
+    {
+      ...job,
+      p_lease: lease,
+      p_playbook: { version: 'test', text: 'Fixture' }
+    } as never
+  )
+  expect(claimed.error).toBeNull()
+  const saved = await service.rpc(
+    'client_design_submit' as never,
+    {
+      ...job,
+      p_lease: lease,
+      p_version: 1,
+      p_digest: 'a'.repeat(64),
+      p_design: {},
+      p_qa: { passed: true, issues: [] },
+      p_draft: {
+        subject,
+        preview: 'Your cart is saved',
+        html: '<main style="font:20px Georgia;padding:40px"><h1>Your cart is saved</h1><p>You left <span data-gros-cart="name">Bench mat</span> behind.</p><p data-gros-cart="price">$48.00</p><a data-gros-cart="link" href="https://store.example/products/bench-mat">Back to your cart</a></main>',
+        links: []
+      },
+      p_phone: `${tenant.id}/${first!.campaign_id}/phone.jpg`
+    } as never
+  )
+  expect(saved.error).toBeNull()
+
+  await page.goto('/journey')
+  await expect(
+    page.getByText('GROS is building this: 1 of 2 emails ready')
+  ).toBeVisible()
+  await expect(build).toHaveCount(0)
+  await page.getByRole('link', { name: 'Open', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Left a cart', level: 1 })
+  ).toBeVisible()
+
+  // Continue reopens only the unfinished email.
+  const go = page.getByRole('link', { name: 'Continue in Claude' })
+  const href = decodeURIComponent((await go.getAttribute('href'))!)
+  expect(href).toContain(second!.campaign_id)
+  expect(href).not.toContain(first!.campaign_id)
+  const steps = page.getByRole('list', { name: 'Sequence' })
+  await expect(steps.getByRole('link')).toHaveCount(2)
+  await expect(
+    steps.getByRole('link', { name: /Day 1: Common doubts, Waiting/ })
+  ).toHaveAttribute('aria-current', 'true')
+
+  await steps
+    .getByRole('link', { name: new RegExp(subject.slice(0, 12)) })
+    .click()
+  await expect(page.frameLocator('iframe').getByText('Bench mat')).toBeVisible()
+  await page.getByRole('link', { name: 'Without product details' }).click()
+  const plain = page.frameLocator('iframe')
+  await expect(plain.getByText('You left your item behind.')).toBeVisible()
+  await expect(plain.getByText('$48.00')).toHaveCount(0)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+  ).toBe(false)
+
+  // A flow email is never a campaign.
+  await page.goto('/plan?view=list')
+  await expect(
+    page.getByRole('heading', { name: 'Campaigns', level: 1 })
+  ).toBeVisible()
+  await expect(page.getByText(subject)).toHaveCount(0)
+
+  await page.goto(`/journey/built/${flow}`)
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page).toHaveURL(/\/journey$/)
+  await expect(build).toBeVisible()
+  await page.goto(`/journey/built/${flow}`)
+  await expect(
+    page.getByText(/could not be found|not found/i).first()
+  ).toBeVisible()
 })

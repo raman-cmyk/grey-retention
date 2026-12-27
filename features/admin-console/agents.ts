@@ -3,6 +3,11 @@ import {
   clientDesignPlaybookKey,
   clientDesignPlaybookVersion
 } from '@/features/client-design/playbook'
+import {
+  flowStepInstructions,
+  flowStepPromptKey,
+  flowStepPromptVersion
+} from '@/features/journey/step'
 import 'server-only'
 import {
   v9MapAgent,
@@ -210,6 +215,17 @@ const entries: AgentEntry[] = [
     codeVersion: clientDesignPlaybookVersion,
     purpose: 'copy',
     instructions: clientDesignInstructions,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: flowStepPromptKey,
+    label: 'Client Claude flow email',
+    does: 'Adds the rules for an email that belongs to an automated flow.',
+    stage: 'Building an email',
+    codeVersion: flowStepPromptVersion,
+    purpose: 'copy',
+    instructions: flowStepInstructions,
     locked: null,
     tierFixed: true
   },
