@@ -68,6 +68,8 @@ export type ProgressStep = {
   seconds: number | null
   /** Why a failed read failed (`job_runs.failure_class`), when known. */
   failure?: string
+  /** Why a skipped read read nothing, as the read stored it, when known. */
+  skipReason?: string
 }
 
 export type OnboardingProgress = {
@@ -130,13 +132,38 @@ const seconds = (from: string, to: number) =>
 const newestFirst = <T extends { created_at: string }>(rows: readonly T[]) =>
   [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 
-/** A succeeded read that read nothing: no ads to read, no reviews or comments. */
-function skipped(job: JobRow) {
+/**
+ * One source's result in a reviews read's checkpoint: `{state, reason}` as
+ * `record_reviews_reading` stores it, or the state alone.
+ */
+function source(value: unknown) {
+  const s = (
+    value && typeof value === 'object' ? value : { state: value }
+  ) as Record<string, unknown>
+  return {
+    skipped: s.state === 'skipped',
+    reason: typeof s.reason === 'string' ? s.reason : undefined
+  }
+}
+
+/**
+ * Set when a succeeded read read nothing (no ads library set up, no reviews
+ * or comments), with its reason when the read kept one.
+ */
+function skipped(job: JobRow): { reason?: string } | null {
   const c = (job.checkpoint ?? {}) as Record<string, unknown>
-  if (job.kind === readerKinds.ads) return c.state === 'skipped'
-  if (job.kind === readerKinds.reviews)
-    return c.reviews === 'skipped' && c.social === 'skipped'
-  return false
+  if (job.kind === readerKinds.ads) {
+    const ads = source(c)
+    return ads.skipped ? { reason: ads.reason } : null
+  }
+  if (job.kind === readerKinds.reviews) {
+    const reviews = source(c.reviews)
+    const social = source(c.social)
+    return reviews.skipped && social.skipped
+      ? { reason: reviews.reason ?? social.reason }
+      : null
+  }
+  return null
 }
 
 function step(
@@ -197,7 +224,8 @@ export function progressFrom(input: {
     const job = reads.find((j) => j.status === 'succeeded') ?? reads[0]
     if (!job) return step(key, 'not_started', null, null, now)
     const known = jobState.get(job.status) ?? 'working'
-    const state = known === 'done' && skipped(job) ? 'skipped' : known
+    const skip = known === 'done' ? skipped(job) : null
+    const state = skip ? 'skipped' : known
     const finished =
       state === 'done' || state === 'skipped' || state === 'failed'
     const read = step(
@@ -207,9 +235,9 @@ export function progressFrom(input: {
       finished ? job.updated_at : null,
       now
     )
-    return state === 'failed' && job.failure_class
-      ? { ...read, failure: job.failure_class }
-      : read
+    if (state === 'failed' && job.failure_class)
+      return { ...read, failure: job.failure_class }
+    return skip?.reason ? { ...read, skipReason: skip.reason } : read
   })
   const planned = input.firstPlanned
   const latest = input.newestPlan
