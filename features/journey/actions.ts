@@ -9,7 +9,16 @@ import { readCatalogLooks } from '@/features/admin-email-catalog/references'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { builtFlows, journeyBuildOn, journeyRpc } from './built'
+import { liveKlaviyoClient } from '@/features/popups/lists'
+import {
+  builtFlow,
+  builtFlows,
+  builtStore,
+  journeyBuildOn,
+  journeyRpc,
+  journeySaveOn
+} from './built'
+import { saveFlowToKlaviyo, savePorts } from './save'
 import { journeyView } from './read'
 import { flowKinds, pickLooks, recipes } from './recipes'
 
@@ -125,8 +134,75 @@ export async function deleteBuiltFlow(
       error:
         gone.error.code === '42501'
           ? ownerOnly
-          : 'The flow could not be deleted. Try again.'
+          : gone.error.code === 'PT409'
+            ? 'This flow is saved or being saved in Klaviyo, so it is not deleted from GROS alone.'
+            : 'The flow could not be deleted. Try again.'
     }
   revalidatePath('/journey')
   redirect('/journey' as Route)
+}
+
+const saveForm = z.object({ flow: z.uuid() })
+
+/**
+ * FLOW-103: the owner's "Save in Klaviyo". One draft flow in the store's
+ * own Klaviyo, made once however many clicks; nothing is turned on. While
+ * the Klaviyo write lock is on, nothing is written and the owner is told.
+ */
+export async function saveBuiltFlow(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const context = await requireRequestContext('client')
+  if (!journeySaveOn())
+    return { error: 'Saving flows in Klaviyo is not turned on yet.' }
+  if (context.tenantRole !== 'owner') return { error: ownerOnly }
+  const parsed = saveForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success) return { error: 'Reload the page and try again.' }
+  const db = await createClient()
+  const service = createServiceClient()
+  if (!db || !service || process.env.AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  const [flow, store] = await Promise.all([
+    builtFlow(db, context.tenantId, parsed.data.flow),
+    builtStore(db, context.tenantId)
+  ])
+  if (!flow) return { error: 'Reload the page and try again.' }
+  if (flow.save?.state === 'saved')
+    return { message: 'This flow is already saved in Klaviyo as a draft.' }
+  const live = await liveKlaviyoClient(
+    db,
+    context.tenantId,
+    process.env,
+    15_000
+  )
+  if ('error' in live)
+    return {
+      error:
+        live.error === 'Klaviyo is not connected live.'
+          ? 'Connect your own Klaviyo account to save a flow there.'
+          : live.error
+    }
+  const result = await saveFlowToKlaviyo({
+    flow,
+    store,
+    client: live.client,
+    ports: savePorts(db, service, context.tenantId, flow.id)
+  })
+  revalidatePath('/journey')
+  revalidatePath(`/journey/built/${flow.id}`)
+  if (result.state === 'saved')
+    return {
+      message:
+        'Saved in Klaviyo as a draft. Nothing is sent until you turn it on.'
+    }
+  if (result.state === 'busy')
+    return { message: 'GROS is already saving this flow. Reload in a moment.' }
+  // What happened is recorded with the flow and shown beside its name.
+  return {
+    error:
+      result.state === 'refused'
+        ? result.note
+        : 'Not saved in Klaviyo yet. The reason is beside the flow’s name.'
+  }
 }

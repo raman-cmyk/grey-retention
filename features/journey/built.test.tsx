@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   service: vi.fn(),
   journey: vi.fn(),
   looks: vi.fn(),
+  live: vi.fn(),
+  save: vi.fn(),
   redirect: vi.fn((to: string): never => {
     throw new Error(`redirect:${to}`)
   })
@@ -24,6 +26,11 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/features/admin-email-catalog/references', () => ({
   readCatalogLooks: mocks.looks
 }))
+vi.mock('@/features/popups/lists', () => ({ liveKlaviyoClient: mocks.live }))
+vi.mock('./save', async (original) => ({
+  ...(await original<typeof import('./save')>()),
+  saveFlowToKlaviyo: mocks.save
+}))
 vi.mock('./read', async (original) => ({
   ...(await original<typeof import('./read')>()),
   journeyView: mocks.journey
@@ -31,9 +38,9 @@ vi.mock('./read', async (original) => ({
 
 import { klaviyoClient } from '@/lib/providers/klaviyo/client'
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
-import { buildFlow, deleteBuiltFlow } from './actions'
+import { buildFlow, deleteBuiltFlow, saveBuiltFlow } from './actions'
 import { builtFlow, builtFlows, builtPreview, builtStore } from './built'
-import { BuiltFlowScreen, nextEmail } from './built-screen'
+import { BuiltFlowScreen, builtLine, nextEmail } from './built-screen'
 import { JourneyScreen } from './journey-screen'
 import { readJourney } from './read'
 import { pickLooks } from './recipes'
@@ -433,6 +440,250 @@ describe('the Build click', () => {
     expect(store.rpc).toHaveBeenCalledWith('cancel_journey_flow', {
       t: tenant,
       flow: flowId
+    })
+  })
+})
+
+describe('saving a built flow in Klaviyo (FLOW-103)', () => {
+  const both = [done, { ...done, subject: 'Questions before you order?' }]
+  const saved = (save: object | null, messages: object[] = both) => ({
+    ...row(...(messages as [object?, object?])),
+    save
+  })
+  const show = async (flowRow: object, props: object = {}) => {
+    const flow = (await builtFlow(db([flowRow]) as never, tenant, flowId))!
+    render(
+      <BuiltFlowScreen
+        flow={flow}
+        asked={undefined}
+        version={undefined}
+        owner
+        canSave
+        store={{ name: 'Store', site: 'https://store.example' }}
+        {...props}
+      />
+    )
+    return flow
+  }
+  const save = () => screen.queryByRole('button', { name: /sav/i })
+
+  it('is offered to the owner once every email is ready', async () => {
+    await show(saved(null))
+    expect(save()).toHaveAccessibleName('Save in Klaviyo as a draft')
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeVisible()
+  })
+  it.each([
+    ['an email is still open', saved(null, [done]), {}],
+    ['the owner’s switch is off', saved(null), { canSave: false }],
+    ['a member of staff looks', saved(null), { owner: false }]
+  ])('is not offered while %s', async (_why, flowRow, props) => {
+    await show(flowRow, props)
+    expect(save()).toBeNull()
+  })
+  it('shows a saved flow as a draft in Klaviyo, with nothing left to save or delete', async () => {
+    await show(saved({ state: 'saved', flow: 'FlwNew1', note: '' }))
+    expect(
+      screen.getByText(
+        'Saved in Klaviyo. GROS made it as a draft and does not turn it on.'
+      )
+    ).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: 'Open in Klaviyo' })
+    ).toHaveAttribute('href', 'https://www.klaviyo.com/flow/FlwNew1/edit')
+    expect(save()).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+  })
+  it('says why a save did not finish and lets the owner go on', async () => {
+    // Klaviyo was asked for the flow and did not answer: it may be there.
+    await show(
+      saved({
+        state: 'paused',
+        flow: null,
+        note: 'Klaviyo is busy.',
+        held: true
+      })
+    )
+    expect(screen.getByText('Klaviyo is busy.')).toBeVisible()
+    expect(save()).toHaveAccessibleName('Finish saving in Klaviyo')
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+    cleanup()
+    // Paused before anything was asked for: nothing is in Klaviyo.
+    await show(
+      saved({
+        state: 'paused',
+        flow: null,
+        note: 'GROS could not read all of your store’s events.',
+        held: false
+      })
+    )
+    expect(save()).toHaveAccessibleName('Finish saving in Klaviyo')
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeVisible()
+    cleanup()
+    await show(
+      saved({
+        state: 'failed',
+        flow: null,
+        note: 'Klaviyo refused this flow.',
+        held: false
+      })
+    )
+    expect(screen.getByText('Klaviyo refused this flow.')).toBeVisible()
+    expect(save()).toHaveAccessibleName('Try saving again')
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeVisible()
+    cleanup()
+    await show(saved({ state: 'saving', flow: null, note: '', held: true }))
+    expect(
+      screen.getByText(/GROS is saving this flow in Klaviyo/)
+    ).toBeVisible()
+    expect(save()).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+  })
+  it('shows the saved flow once on the journey, as the one GROS built', async () => {
+    const journey = await readJourney(client, now)
+    const [flow] = await builtFlows(
+      db([saved({ state: 'saved', flow: 'FlwNew1', note: '' })]) as never,
+      tenant
+    )
+    const slot = journey.stages
+      .flatMap((s) => s.slots)
+      .find((s) => s.key === 'cart')!
+    slot.flows.push({
+      id: 'FlwNew1',
+      name: 'GROS · Left a cart (00000000)',
+      status: 'draft',
+      channels: ['email', 'email']
+    })
+    render(
+      <JourneyScreen
+        journey={journey}
+        stage="left"
+        building={{ flows: [flow!], request }}
+      />
+    )
+    expect(
+      screen.getByText(
+        'GROS built this: 2 emails, saved in Klaviyo as a draft. Not turned on'
+      )
+    ).toBeVisible()
+    expect(
+      screen.queryByText(/Yours in Klaviyo: “GROS · Left a cart/)
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Build/ })).toBeNull()
+  })
+  it('says what Klaviyo says about a saved flow: live, manual or gone', () => {
+    const flow = {
+      emails: [{}, {}],
+      ready: 2,
+      save: { state: 'saved', klaviyoFlow: 'FlwNew1', note: '', held: true }
+    } as never
+    expect(builtLine(flow, { status: 'live' })).toBe(
+      'GROS built this: 2 emails. Live in Klaviyo'
+    )
+    expect(builtLine(flow, { status: 'manual' })).toContain('manual')
+    expect(builtLine(flow, null)).toContain('does not see it there right now')
+    expect(builtLine(flow)).toContain('as a draft')
+  })
+
+  describe('the Save click', () => {
+    beforeEach(() => {
+      vi.stubEnv('JOURNEY_SAVE', 'on')
+      mocks.live.mockResolvedValue({ client: {} })
+      mocks.save.mockResolvedValue({
+        state: 'saved',
+        flowId: 'FlwNew1',
+        note: ''
+      })
+    })
+    const click = () => saveBuiltFlow({}, form({ flow: flowId }))
+    const brandRow: Record<string, unknown> = {
+      select: () => brandRow,
+      eq: () => brandRow,
+      maybeSingle: async () => ({
+        data: { domain: 'store.example', brand_name: 'Store' }
+      })
+    }
+    const store = (flowRow: object = saved(null)) => {
+      const made = db([flowRow])
+      mocks.db.mockResolvedValue({ ...made, from: () => brandRow })
+      return made
+    }
+
+    it('saves the whole flow for the owner and says it is a draft', async () => {
+      store()
+      expect(await click()).toEqual({
+        message:
+          'Saved in Klaviyo as a draft. Nothing is sent until you turn it on.'
+      })
+      const input = mocks.save.mock.calls[0]![0]
+      expect(input.flow).toMatchObject({ id: flowId, ready: 2 })
+      expect(input.flow.emails[0].html).toBe(email)
+      expect(input.store.site).toBe('https://store.example')
+    })
+    it.each([
+      [
+        'the switch is off',
+        () => vi.stubEnv('JOURNEY_SAVE', ''),
+        'Saving flows in Klaviyo is not turned on yet.'
+      ],
+      [
+        'staff click',
+        () =>
+          mocks.context.mockResolvedValueOnce({
+            ...owner,
+            tenantRole: 'staff'
+          }),
+        'Only the workspace owner can do this.'
+      ],
+      [
+        'the demo is open',
+        () => vi.stubEnv('AUTH_MODE', 'demo'),
+        'Please sign in again.'
+      ],
+      [
+        'the store is a sample',
+        () =>
+          mocks.live.mockResolvedValue({
+            error: 'Klaviyo is not connected live.'
+          }),
+        'Connect your own Klaviyo account to save a flow there.'
+      ],
+      [
+        'nothing could be started',
+        () =>
+          mocks.save.mockResolvedValue({
+            state: 'refused',
+            note: 'Not every email is ready yet.'
+          }),
+        'Not every email is ready yet.'
+      ],
+      [
+        'Klaviyo refused',
+        () =>
+          mocks.save.mockResolvedValue({
+            state: 'failed',
+            note: 'Klaviyo refused this flow.'
+          }),
+        'Not saved in Klaviyo yet. The reason is beside the flow’s name.'
+      ]
+    ])('answers in plain words when %s', async (_why, arrange, words) => {
+      store()
+      arrange()
+      expect((await click()).error).toBe(words)
+    })
+    it('asks Klaviyo nothing for a flow that is saved or not there', async () => {
+      store(saved({ state: 'saved', flow: 'FlwNew1', note: '' }))
+      expect((await click()).message).toContain('already saved')
+      mocks.db.mockResolvedValue({ ...db([]), from: () => brandRow })
+      expect((await saveBuiltFlow({}, form({ flow: flowId }))).error).toBe(
+        'Reload the page and try again.'
+      )
+      expect(mocks.live).not.toHaveBeenCalled()
+      expect(mocks.save).not.toHaveBeenCalled()
+    })
+    it('says so when another click is already saving', async () => {
+      store()
+      mocks.save.mockResolvedValue({ state: 'busy' })
+      expect((await click()).message).toContain('already saving')
     })
   })
 })

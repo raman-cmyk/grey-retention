@@ -1,0 +1,1047 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('server-only', () => ({}))
+
+import {
+  klaviyoClient,
+  type KlaviyoResponse,
+  type KlaviyoTransport
+} from '@/lib/providers/klaviyo/client'
+import type { BuiltFlow } from './built'
+import { strangeTags, tagCartBlock } from './cart-block'
+import { cartEventFields } from './cart-fields'
+import {
+  saveFlowToKlaviyo,
+  savePorts,
+  saveProblem,
+  type SavePorts,
+  type SaveResult
+} from './save'
+
+const flowId = '1a2b3c4d-0000-4000-8000-000000000901'
+const name = 'GROS · Left a cart (1a2b3c4d)'
+const picture = 'https://app.example/api/client-design/assets/a1'
+const logo = 'https://app.example/api/client-design/assets/logo.png'
+const footer = `<p>{{ organization.name }}<br>{{ organization.full_address }}<br>{% unsubscribe "Unsubscribe" %} {% manage_preferences "Preferences" %} {% web_view "View in browser" %}</p>`
+const email = `<table><tr><td>
+<img src="${logo}" alt="Sample Store" width="120">
+<a data-gros-cart="link" href="https://store.example/products/bench-mat?utm_source=klaviyo"><img data-gros-cart="image" src="${picture}" alt="Bench mat on a bench" width="300"></a>
+<p>You left <span data-gros-cart="name">Bench mat</span> behind.</p>
+<p data-gros-cart="price">$48.00</p>
+<a data-gros-cart="link" href="https://store.example/products/bench-mat?utm_source=klaviyo">Back to your cart</a>
+${footer}
+</td></tr></table>`
+const site = 'https://store.example'
+const fields = {
+  name: 'AddedItemProductName',
+  image: 'AddedItemImageURL',
+  price: 'AddedItemPrice',
+  link: 'AddedItemURL'
+}
+const cartEvent = {
+  AddedItemProductName: 'Trail bottle',
+  AddedItemImageURL: 'https://cdn.store.example/bottle.jpg',
+  AddedItemPrice: 24,
+  AddedItemURL: 'https://store.example/products/trail-bottle',
+  $value: 24
+}
+
+const built = (over: Partial<BuiltFlow> = {}): BuiltFlow => ({
+  id: flowId,
+  kind: 'cart',
+  name: 'Left a cart',
+  ready: 2,
+  save: null,
+  emails: [1, 24].map((waitHours, i) => ({
+    position: i + 1,
+    waitHours,
+    job: `00000000-0000-4000-8000-00000000091${i}`,
+    state: 'ready' as const,
+    title: `Email ${i + 1}`,
+    subject: i ? 'Questions before you order' : 'Still thinking it over?',
+    preview: 'Your cart is saved',
+    problem: null,
+    html: email
+  })),
+  ...over
+})
+
+/** The save row, with the database's own rules. */
+function row() {
+  const state = {
+    state: null as null | 'saving' | 'paused' | 'failed' | 'saved',
+    token: '',
+    flow: null as string | null,
+    note: '',
+    progress: {} as Record<string, unknown>,
+    claims: 0
+  }
+  const ports: SavePorts = {
+    async claim() {
+      if (state.state === 'saving' || state.state === 'saved') return null
+      state.state = 'saving'
+      state.token = `tok-${++state.claims}`
+      return { token: state.token, progress: structuredClone(state.progress) }
+    },
+    async note(token, step) {
+      if (state.state !== 'saving' || state.token !== token) return false
+      // As note_journey_flow_save: every value is an object, merged into
+      // the one already there.
+      for (const [key, value] of Object.entries(step))
+        if (value)
+          state.progress[key] = {
+            ...(state.progress[key] as object),
+            ...value
+          }
+      return true
+    },
+    async finish(token, outcome, flow, note) {
+      if (state.state !== 'saving' || state.token !== token) return false
+      state.state = outcome
+      state.flow ??= flow
+      state.note = note
+      return true
+    }
+  }
+  return { state, ports }
+}
+
+type Sent = { method: string; path: string; body: unknown }
+/** A made-up Klaviyo account that keeps what is made in it. */
+function account(
+  over: {
+    flows?: { id: string; name: string; metric: string; archived?: boolean }[]
+    events?: Record<string, unknown>[]
+    /** Answers before the account's own, by "METHOD /path". */
+    first?: (sent: Sent) => KlaviyoResponse | 'lost' | 'odd' | null
+  } = {}
+) {
+  const made = {
+    flows: [...(over.flows ?? [])],
+    templates: [] as { id: string; name: string; html: string }[],
+    images: [] as string[]
+  }
+  const sent: Sent[] = []
+  const json = (status: number, body: unknown): KlaviyoResponse => ({
+    status,
+    headers: {},
+    body: JSON.stringify(body)
+  })
+  const transport: KlaviyoTransport = async (request) => {
+    const url = new URL(request.url)
+    const path = decodeURIComponent(url.pathname + url.search)
+    const body = request.body ? JSON.parse(request.body) : null
+    const call = { method: request.method, path, body }
+    sent.push(call)
+    const early = over.first?.(call) ?? null
+    const lost = early === 'lost'
+    const odd = early === 'odd'
+    if (early && !lost && !odd) return early
+    const answer = (): KlaviyoResponse => {
+      const at = `${request.method} ${url.pathname}`
+      if (at === 'GET /api/metrics')
+        return json(200, {
+          data: [
+            ['MtrCart', 'Added to Cart', 'API'],
+            ['MtrChk', 'Checkout Started', 'Shopify'],
+            ['MtrOrd', 'Placed Order', 'Shopify'],
+            ['MtrRcv', 'Received Email', 'Klaviyo']
+          ].map(([id, metric, from]) => ({
+            type: 'metric',
+            id,
+            attributes: { name: metric, integration: { name: from } }
+          })),
+          links: { next: null }
+        })
+      const started = /^\/api\/metrics\/(\w+)\/flow-triggers$/.exec(
+        url.pathname
+      )
+      if (request.method === 'GET' && started)
+        return json(200, {
+          data: made.flows
+            .filter((f) => f.metric === started[1])
+            .map((f) => ({
+              type: 'flow',
+              id: f.id,
+              attributes: {
+                name: f.name,
+                status: 'draft',
+                archived: !!f.archived
+              }
+            }))
+        })
+      if (at === 'GET /api/flows') {
+        const wanted = /equals\(name,"([^"]*)"\)/.exec(
+          url.searchParams.get('filter') ?? ''
+        )?.[1]
+        return json(200, {
+          data: made.flows
+            .filter((f) => f.name === wanted)
+            .map((f) => ({
+              type: 'flow',
+              id: f.id,
+              attributes: {
+                name: f.name,
+                status: 'draft',
+                archived: !!f.archived
+              }
+            }))
+        })
+      }
+      if (at === 'GET /api/events')
+        return json(200, {
+          data: (over.events ?? [cartEvent, cartEvent]).map((props, i) => ({
+            type: 'event',
+            id: `Ev${i}`,
+            attributes: {
+              datetime: '2026-12-27T10:00:00+00:00',
+              event_properties: props
+            }
+          })),
+          links: { next: null }
+        })
+      if (at === 'POST /api/images') {
+        made.images.push(body.data.attributes.import_from_url)
+        return json(201, {
+          data: {
+            type: 'image',
+            id: `Img${made.images.length}`,
+            attributes: {
+              image_url: `https://d3k81ch9hvuctc.cloudfront.net/img${made.images.length}.png`
+            }
+          }
+        })
+      }
+      if (at === 'GET /api/templates')
+        return json(200, {
+          data: made.templates.map((t) => ({
+            type: 'template',
+            id: t.id,
+            attributes: { name: t.name }
+          }))
+        })
+      if (at === 'POST /api/templates') {
+        const id = `Tpl${made.templates.length + 1}`
+        made.templates.push({ id, ...body.data.attributes })
+        return json(201, { data: { type: 'template', id } })
+      }
+      if (at === 'GET /api/accounts')
+        return json(200, {
+          data: [
+            {
+              attributes: {
+                contact_information: {
+                  default_sender_email: 'hello@shop.example.com',
+                  default_sender_name: 'Sample Store'
+                }
+              }
+            }
+          ]
+        })
+      if (at === 'POST /api/flows') {
+        const id = `Flw${made.flows.length + 1}`
+        made.flows.push({
+          id,
+          name: body.data.attributes.name,
+          metric: body.data.attributes.definition.triggers[0].id
+        })
+        return json(201, { data: { type: 'flow', id } })
+      }
+      return json(404, { errors: [{ code: 'not_found' }] })
+    }
+    const real = answer()
+    // The request arrived and was done, but its answer never came back.
+    if (lost) return json(503, { errors: [{ code: 'unavailable' }] })
+    // Done, and answered with something that is not a flow.
+    return odd ? json(201, { data: { type: 'thing' } }) : real
+  }
+  const client = klaviyoClient(`pk_${'0'.repeat(34)}`, {
+    transport,
+    maxWaits: 0
+  })
+  const writes = () =>
+    sent.filter((s) => s.method !== 'GET').map((s) => `${s.method} ${s.path}`)
+  return { client, made, sent, writes }
+}
+
+const save = (
+  a: ReturnType<typeof account>,
+  r: ReturnType<typeof row>,
+  over: Partial<Parameters<typeof saveFlowToKlaviyo>[0]> = {}
+) =>
+  saveFlowToKlaviyo({
+    flow: built(),
+    store: { site },
+    client: a.client,
+    ports: r.ports,
+    ...over
+  })
+
+beforeEach(() => vi.stubEnv('KLAVIYO_WRITE_LOCK', 'unlocked'))
+afterEach(() => vi.unstubAllEnvs())
+
+describe('the product fields of a store’s own cart event', () => {
+  it('uses a field only when every recent event carries a usable value', () => {
+    expect(
+      cartEventFields([{ props: cartEvent }, { props: cartEvent }])
+    ).toEqual(fields)
+    expect(
+      cartEventFields([
+        { props: cartEvent },
+        {
+          props: { ...cartEvent, AddedItemImageURL: 'http://plain.example/a' }
+        },
+        { props: { ...cartEvent, AddedItemPrice: 'free' } }
+      ])
+    ).toEqual({ name: fields.name, link: fields.link })
+    expect(cartEventFields([])).toEqual({})
+    expect(cartEventFields([{ props: { something: 'else' } }])).toEqual({})
+  })
+
+  it('knows the other names stores use', () => {
+    expect(
+      cartEventFields([
+        {
+          props: {
+            'Product Name': 'Trail bottle',
+            ImageURL: 'https://cdn.store.example/b.jpg',
+            URL: 'https://store.example/p/b',
+            Price: '24.00'
+          }
+        }
+      ])
+    ).toEqual({
+      name: 'Product Name',
+      image: 'ImageURL',
+      link: 'URL',
+      price: 'Price'
+    })
+  })
+})
+
+describe('the email as it is saved in Klaviyo', () => {
+  it('writes the reader’s own product at the marked places only', () => {
+    const html = tagCartBlock(email, { fields, name: 'your item', link: site })!
+    expect(html).toContain(
+      `{% if event|lookup:'AddedItemImageURL' %}<a data-gros-cart="link" href="{{ event|lookup:'AddedItemURL'|default:'https://store.example' }}"><img data-gros-cart="image" src="{{ event|lookup:'AddedItemImageURL' }}" alt="{{ event|lookup:'AddedItemProductName'|default:'your item' }}" width="300"></a>{% endif %}`
+    )
+    expect(html).toContain(
+      `<span data-gros-cart="name">{{ event|lookup:'AddedItemProductName'|default:'your item' }}</span>`
+    )
+    expect(html).toContain(
+      `{% if event|lookup:'AddedItemPrice' %}<p data-gros-cart="price">\${{ event|lookup:'AddedItemPrice'|floatformat:2 }}</p>{% endif %}`
+    )
+    // Nothing of the stand-in is left, and the rest is untouched.
+    expect(html).not.toMatch(/Bench mat|bench-mat|48\.00|assets\/a1/)
+    expect(html).toContain(`<img src="${logo}" alt="Sample Store" width="120">`)
+    expect(html).toContain(footer)
+    expect(strangeTags(html, fields)).toEqual([])
+  })
+
+  it('uses the plain version of a part whose field the store does not send', () => {
+    const html = tagCartBlock(email, {
+      fields: { name: fields.name },
+      name: 'your item',
+      link: site
+    })!
+    expect(html).not.toContain('<img data-gros-cart')
+    expect(html).not.toContain('data-gros-cart="price"')
+    expect(html).toContain(
+      '<a data-gros-cart="link" href="https://store.example">Back to your cart</a>'
+    )
+    expect(strangeTags(html, { name: fields.name })).toEqual([])
+    const none = tagCartBlock(email, {
+      fields: {},
+      name: 'your item',
+      link: site
+    })!
+    expect(none).toContain('<span data-gros-cart="name">your item</span>')
+    expect(none).not.toContain('event|')
+  })
+
+  it('keeps a condition whole when two swapped parts touch', () => {
+    const html = tagCartBlock(
+      `<img data-gros-cart="image" src="${picture}" alt="x"><p data-gros-cart="price">48,00 €</p><span data-gros-cart="name">Bench mat</span>`,
+      { fields, name: 'your item', link: site }
+    )!
+    expect(html).toBe(
+      `{% if event|lookup:'AddedItemImageURL' %}<img data-gros-cart="image" src="{{ event|lookup:'AddedItemImageURL' }}" alt="{{ event|lookup:'AddedItemProductName'|default:'your item' }}">{% endif %}{% if event|lookup:'AddedItemPrice' %}<p data-gros-cart="price">{{ event|lookup:'AddedItemPrice'|floatformat:2 }} €</p>{% endif %}<span data-gros-cart="name">{{ event|lookup:'AddedItemProductName'|default:'your item' }}</span>`
+    )
+  })
+
+  it('writes no tag from a field name, a name or a link that could end one', () => {
+    for (const bad of [
+      {
+        fields: { name: "x'}}{% include 'y' %}" },
+        name: 'your item',
+        link: site
+      },
+      { fields, name: "it'}}", link: site },
+      { fields, name: 'your item', link: "https://a.example/'}}" },
+      { fields, name: 'your item', link: 'http://a.example' }
+    ])
+      expect(tagCartBlock(email, bad)).toBeNull()
+  })
+
+  it('does not save an email with a marked part it cannot rewrite', () => {
+    // The stand-in would be shown to every reader.
+    for (const part of [
+      '<span data-gros-cart="name">Bench <b>mat</b></span>',
+      '<a data-gros-cart="link">Back</a>',
+      '<td data-gros-cart="image">x</td>'
+    ])
+      expect(
+        tagCartBlock(`<table><tr><td>${part}</td></tr></table>`, {
+          fields,
+          name: 'your item',
+          link: site
+        })
+      ).toBeNull()
+  })
+
+  it('names a comment tag and a tag that never closes', () => {
+    expect(strangeTags('a {# hidden #} b', fields)).toHaveLength(1)
+    expect(strangeTags(`${footer}<p>{{ person.email</p>`, fields)).toHaveLength(
+      1
+    )
+    expect(strangeTags('{% if x', fields)).toHaveLength(1)
+  })
+
+  it('names every tag that is neither the footer’s nor its own', () => {
+    expect(
+      strangeTags(`${footer}{{ person.email }}{% include 'x' %}`, fields)
+    ).toEqual(['{{ person.email }}', "{% include 'x' %}"])
+    // A field the store was not found to send is not GROS's tag either.
+    expect(
+      strangeTags(`{{ event|lookup:'AddedItemURL' }}`, { name: fields.name })
+    ).toHaveLength(1)
+  })
+})
+
+describe('what stops a save before anything is asked of Klaviyo', () => {
+  it.each([
+    ['an email is not ready', built({ ready: 1 }), site, 'Not every email'],
+    ['the store has no site', built(), null, 'website'],
+    [
+      'a subject holds a tag',
+      built({
+        emails: built().emails.map((e) => ({ ...e, subject: 'Hi {{ x }}' }))
+      }),
+      site,
+      'reads as code'
+    ],
+    [
+      'an email holds another tag',
+      built({
+        emails: built().emails.map((e) => ({
+          ...e,
+          html: `${email}{{ person.email }}`
+        }))
+      }),
+      site,
+      'code GROS does not allow'
+    ],
+    [
+      'the footer is missing',
+      built({
+        emails: built().emails.map((e) => ({
+          ...e,
+          html: email.replace(footer, '')
+        }))
+      }),
+      site,
+      'Email 1 cannot be saved'
+    ]
+  ])('%s', (_what, flow, store, words) => {
+    expect(saveProblem(flow, { site: store })).toContain(words)
+  })
+
+  it('claims nothing then', async () => {
+    const a = account()
+    const r = row()
+    const result = await save(a, r, { store: { site: null } })
+    expect(result.state).toBe('refused')
+    expect(r.state.claims).toBe(0)
+    expect(a.sent).toEqual([])
+  })
+})
+
+describe('saving a built flow in Klaviyo as a draft (FLOW-103)', () => {
+  it('moves the pictures, makes one template per email, then one draft flow, and records it', async () => {
+    const a = account()
+    const r = row()
+    const result = await save(a, r)
+    expect(result).toEqual({ state: 'saved', flowId: 'Flw1', note: '' })
+    expect(r.state).toMatchObject({ state: 'saved', flow: 'Flw1' })
+    expect(a.writes()).toEqual([
+      'POST /api/images',
+      'POST /api/templates',
+      'POST /api/templates',
+      'POST /api/flows'
+    ])
+    // The reader's own picture is never moved: Klaviyo fills it per reader.
+    expect(a.made.images).toEqual([logo])
+    // Each template is named for exactly the HTML it holds.
+    expect(a.made.templates.map((t) => t.name.slice(0, -13))).toEqual([
+      'GROS Left a cart 1a2b3c4d email 1',
+      'GROS Left a cart 1a2b3c4d email 2'
+    ])
+    for (const t of a.made.templates)
+      expect(t.name).toMatch(/^[A-Za-z0-9 ]+ [0-9a-f]{12}$/)
+    // Only the newest few events are asked for.
+    expect(
+      a.sent.find((x) => x.path.startsWith('/api/events'))!.path
+    ).toContain('page[size]=10')
+    const html = a.made.templates[0]!.html
+    expect(html).toContain('https://d3k81ch9hvuctc.cloudfront.net/img1.png')
+    expect(html).toContain(
+      "{{ event|lookup:'AddedItemProductName'|default:'your item' }}"
+    )
+    expect(html).not.toMatch(/Bench mat|app\.example/)
+    const flow = a.sent.find((s) => s.path === '/api/flows')!.body as {
+      data: {
+        attributes: {
+          name: string
+          definition: {
+            triggers: unknown
+            profile_filter: { condition_groups: unknown[] }
+            reentry_criteria: unknown
+            actions: { type: string; data: { status?: string } }[]
+          }
+        }
+      }
+    }
+    const { definition } = flow.data.attributes
+    expect(flow.data.attributes.name).toBe(name)
+    expect(definition.triggers).toEqual([{ type: 'metric', id: 'MtrCart' }])
+    expect(definition.profile_filter.condition_groups).toHaveLength(2)
+    expect(definition.reentry_criteria).toEqual({ duration: 30, unit: 'day' })
+    expect(
+      definition.actions.filter((x) => x.type === 'send-email')
+    ).toHaveLength(2)
+    expect(JSON.stringify(flow)).not.toContain('"live"')
+  })
+
+  it('two quick clicks leave exactly one draft flow', async () => {
+    const a = account()
+    const r = row()
+    const results = await Promise.all([save(a, r), save(a, r)])
+    expect(results.map((x) => x.state).sort()).toEqual(['busy', 'saved'])
+    expect(a.made.flows).toHaveLength(1)
+    expect(a.made.templates).toHaveLength(2)
+    // And a third click, later, makes nothing either.
+    expect((await save(a, r)).state).toBe('busy')
+    expect(a.made.flows).toHaveLength(1)
+  })
+
+  it('a lost answer leaves exactly one draft flow: it is looked up by its exact name', async () => {
+    const a = account({
+      first: (s) =>
+        s.method === 'POST' && s.path === '/api/flows' ? 'lost' : null
+    })
+    const r = row()
+    expect(await save(a, r)).toEqual({
+      state: 'saved',
+      flowId: 'Flw1',
+      note: ''
+    })
+    expect(a.made.flows).toHaveLength(1)
+    expect(a.writes().filter((w) => w.endsWith('/api/flows'))).toHaveLength(1)
+  })
+
+  it('a lost answer that cannot be looked up yet waits, then adopts the flow on the next click', async () => {
+    let lose = true
+    let hide = true
+    const a = account({
+      first: (s) => {
+        if (s.method === 'POST' && s.path === '/api/flows' && lose) {
+          lose = false
+          return 'lost'
+        }
+        // Klaviyo does not list the new flow at once, under its event or
+        // by its name.
+        if (hide && s.method === 'GET' && !lose && /flow/.test(s.path))
+          return { status: 200, headers: {}, body: '{"data":[]}' }
+        return null
+      }
+    })
+    const r = row()
+    const first = await save(a, r)
+    expect(first.state).toBe('paused')
+    expect(r.state.state).toBe('paused')
+    hide = false
+    const second = await save(a, r)
+    expect(second).toMatchObject({ state: 'saved', flowId: 'Flw1' })
+    expect(a.made.flows).toHaveLength(1)
+    expect(a.made.templates).toHaveLength(2)
+    expect(a.made.images).toHaveLength(1)
+  })
+
+  it('asks again only after Klaviyo had time, when the flow is nowhere', async () => {
+    let now = Date.parse('2026-12-27T12:00:00Z')
+    let fail = true
+    const a = account({
+      first: (s) => {
+        if (s.method === 'POST' && s.path === '/api/flows' && fail) {
+          fail = false
+          return { status: 503, headers: {}, body: '{}' }
+        }
+        return null
+      }
+    })
+    const r = row()
+    expect((await save(a, r, { now: () => now })).state).toBe('paused')
+    now += 30_000
+    const soon = await save(a, r, { now: () => now })
+    expect(soon).toMatchObject({ state: 'paused' })
+    expect(a.made.flows).toHaveLength(0)
+    now += 3 * 60_000
+    expect((await save(a, r, { now: () => now })).state).toBe('saved')
+    expect(a.made.flows).toHaveLength(1)
+    expect(a.made.templates).toHaveLength(2)
+  })
+
+  it('finds a template whose answer was lost instead of making it twice', async () => {
+    let lose = true
+    const a = account({
+      first: (s) => {
+        if (s.method === 'POST' && s.path === '/api/templates' && lose) {
+          lose = false
+          return 'lost'
+        }
+        return null
+      }
+    })
+    const r = row()
+    expect((await save(a, r)).state).toBe('paused')
+    expect((await save(a, r)).state).toBe('saved')
+    expect(a.made.templates).toHaveLength(2)
+    expect(a.made.images).toHaveLength(1)
+  })
+
+  it('stops when the cart event already starts another flow, whatever its name', async () => {
+    const a = account({
+      flows: [{ id: 'FlwOld', name: 'cart reminders v2', metric: 'MtrCart' }]
+    })
+    const r = row()
+    const result = await save(a, r)
+    expect(result).toMatchObject({ state: 'failed' })
+    expect((result as { note: string }).note).toContain('“cart reminders v2”')
+    expect(a.writes()).toEqual([])
+    // An archived one, or a flow another event starts, does not stop it.
+    const b = account({
+      flows: [
+        { id: 'FlwGone', name: 'old', metric: 'MtrCart', archived: true },
+        { id: 'FlwChk', name: 'Checkout reminder', metric: 'MtrChk' }
+      ]
+    })
+    expect((await save(b, row())).state).toBe('saved')
+  })
+
+  it('saves the plain version and says so when the event carries no product details', async () => {
+    const a = account({ events: [{ $value: 12 }] })
+    const result = await save(a, row())
+    expect(result).toMatchObject({ state: 'saved' })
+    expect((result as { note: string }).note).toContain('without them')
+    expect(a.made.templates[0]!.html).toContain(
+      '<span data-gros-cart="name">your item</span>'
+    )
+    expect(a.made.templates[0]!.html).not.toContain('event|')
+  })
+
+  it('goes on where it stopped when time runs out', async () => {
+    let now = 0
+    const a = account({
+      first: () => {
+        now += 7_000
+        return null
+      }
+    })
+    const r = row()
+    const first = await save(a, r, { now: () => now, budgetMs: 40_000 })
+    expect(first.state).toBe('paused')
+    expect(a.made.flows).toHaveLength(0)
+    let results: SaveResult[] = []
+    for (let i = 0; i < 6 && r.state.state !== 'saved'; i++) {
+      now += 5 * 60_000
+      results = [
+        ...results,
+        await save(a, r, { now: () => now, budgetMs: 40_000 })
+      ]
+    }
+    expect(results.at(-1)!.state).toBe('saved')
+    expect(a.made.flows).toHaveLength(1)
+    expect(a.made.templates).toHaveLength(2)
+    expect(a.made.images).toHaveLength(1)
+  })
+
+  it.each([
+    ['the key may not make flows', 403, 'failed', 'write permission'],
+    ['Klaviyo is busy', 429, 'paused', 'busy'],
+    ['Klaviyo refuses', 400, 'failed', 'refused'],
+    ['the key stopped working', 401, 'failed', 'Connect Klaviyo again']
+  ])('says so in plain words when %s', async (_what, how, state, words) => {
+    const a = account({
+      first: (s) =>
+        s.method === 'POST'
+          ? {
+              status: how,
+              headers: { 'retry-after': '120' },
+              body: '{"errors":[{"code":"nope"}]}'
+            }
+          : null
+    })
+    const r = row()
+    const result = await save(a, r)
+    expect(result.state).toBe(state)
+    expect((result as { note: string }).note).toContain(words)
+    expect(r.state.note).toContain(words)
+    expect(a.made.flows).toHaveLength(0)
+    expect(a.made.templates).toHaveLength(0)
+  })
+
+  it('claims nothing and reads nothing of the store while the write lock is on', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', '')
+    const a = account()
+    const r = row()
+    const result = await save(a, r)
+    expect(result.state).toBe('refused')
+    expect((result as { note: string }).note).toContain('switched off')
+    expect(r.state.claims).toBe(0)
+    expect(a.sent).toEqual([])
+  })
+
+  it('never takes an answer it cannot read as "no flow yet"', async () => {
+    // GROS's own flow is there, but Klaviyo's list of it has another shape.
+    const a = account({
+      flows: [{ id: 'FlwMine', name, metric: 'MtrCart' }],
+      first: (s) =>
+        s.path.includes('/flow-triggers')
+          ? { status: 200, headers: {}, body: '{"data":{"flows":[]}}' }
+          : null
+    })
+    const r = row()
+    const result = await save(a, r)
+    expect(result.state).not.toBe('saved')
+    expect(a.writes()).toEqual([])
+    expect(a.made.flows).toHaveLength(1)
+    // A record that is not a flow is not skipped quietly either.
+    const b = account({
+      first: (s) =>
+        s.path.includes('/flow-triggers')
+          ? {
+              status: 200,
+              headers: {},
+              body: '{"data":[{"type":"flow","id":"bad id"}]}'
+            }
+          : null
+    })
+    expect(await save(b, row())).toMatchObject({ state: 'paused' })
+    expect(b.writes()).toEqual([])
+  })
+
+  it('reads every page of the flows the cart event starts', async () => {
+    const a = account({
+      first: (s) => {
+        if (!s.path.includes('/flow-triggers')) return null
+        const second = s.path.includes('page[cursor]')
+        return {
+          status: 200,
+          headers: {},
+          body: JSON.stringify({
+            data: [
+              {
+                type: 'flow',
+                id: second ? 'FlwB' : 'FlwA',
+                attributes: {
+                  name: second ? 'Cart saver' : 'old one',
+                  status: 'live',
+                  archived: !second
+                }
+              }
+            ],
+            links: {
+              next: second
+                ? null
+                : 'https://a.klaviyo.com/api/metrics/MtrCart/flow-triggers?page[cursor]=p2'
+            }
+          })
+        }
+      }
+    })
+    const result = await save(a, row())
+    expect(result.state).toBe('failed')
+    expect((result as { note: string }).note).toContain('“Cart saver”')
+    expect(a.writes()).toEqual([])
+  })
+
+  it('a flow Klaviyo made but answered unreadably is adopted, never called refused', async () => {
+    const a = account({
+      first: (s) =>
+        s.method === 'POST' && s.path === '/api/flows' ? 'odd' : null
+    })
+    const r = row()
+    expect(await save(a, r)).toMatchObject({ state: 'saved', flowId: 'Flw1' })
+    expect(a.made.flows).toHaveLength(1)
+    // And when Klaviyo cannot be asked about it right away, the save waits:
+    // it is not "failed", so the flow is not deleted from GROS alone.
+    let hidden = true
+    const b = account({
+      first: (s) => {
+        if (s.method === 'POST' && s.path === '/api/flows') return 'odd'
+        if (hidden && b.made.flows.length && s.method === 'GET')
+          return { status: 503, headers: {}, body: '{}' }
+        return null
+      }
+    })
+    const rb = row()
+    const first = await save(b, rb)
+    expect(first.state).toBe('paused')
+    expect(rb.state.state).toBe('paused')
+    expect((rb.state.progress.asked as { flow: string }).flow).not.toBe('')
+    hidden = false
+    expect(await save(b, rb)).toMatchObject({ state: 'saved', flowId: 'Flw1' })
+    expect(b.made.flows).toHaveLength(1)
+  })
+
+  it('a clear no from Klaviyo ends the doubt, so the next click tries at once', async () => {
+    let refuse = true
+    const a = account({
+      first: (s) =>
+        refuse && s.method === 'POST' && s.path === '/api/flows'
+          ? {
+              status: 400,
+              headers: {},
+              body: '{"errors":[{"code":"invalid"}]}'
+            }
+          : null
+    })
+    const r = row()
+    expect((await save(a, r)).state).toBe('failed')
+    expect((r.state.progress.asked as { flow: string }).flow).toBe('')
+    refuse = false
+    expect((await save(a, r)).state).toBe('saved')
+    expect(a.made.flows).toHaveLength(1)
+    expect(a.made.templates).toHaveLength(2)
+  })
+
+  it('does not record "failed" over a flow it could not record as saved', async () => {
+    const a = account()
+    const r = row()
+    const ends: string[] = []
+    const ports: SavePorts = {
+      ...r.ports,
+      finish: async (_token, outcome) => {
+        ends.push(outcome)
+        throw new Error('database away')
+      }
+    }
+    expect((await save(a, r, { ports })).state).toBe('busy')
+    expect(ends).toEqual(['saved'])
+    // The next click, once the claim is free again, finds it by its name.
+    r.state.state = 'paused'
+    expect(await save(a, r)).toMatchObject({ state: 'saved', flowId: 'Flw1' })
+    expect(a.made.flows).toHaveLength(1)
+  })
+
+  it('makes a new template when an email changed after a paused save', async () => {
+    let busy = true
+    const a = account({
+      first: (s) =>
+        busy && s.method === 'POST' && s.path === '/api/flows'
+          ? { status: 429, headers: { 'retry-after': '60' }, body: '{}' }
+          : null
+    })
+    const r = row()
+    expect((await save(a, r)).state).toBe('paused')
+    expect(a.made.templates).toHaveLength(2)
+    busy = false
+    const changed = built({
+      emails: built().emails.map((e) =>
+        e.position === 1
+          ? { ...e, html: email.replace('behind.', 'in your cart.') }
+          : e
+      )
+    })
+    expect((await save(a, r, { flow: changed })).state).toBe('saved')
+    expect(a.made.templates).toHaveLength(3)
+    const sent = a.sent.find(
+      (s) =>
+        s.method === 'POST' && s.path === '/api/flows' && a.made.flows.length
+    )
+    const used = JSON.stringify(
+      a.sent
+        .filter((s) => s.method === 'POST' && s.path === '/api/flows')
+        .at(-1)!.body
+    )
+    expect(sent).toBeTruthy()
+    expect(used).toContain('"Tpl3"')
+    expect(used).not.toContain('"Tpl1"')
+    expect(a.made.templates[2]!.html).toContain('in your cart.')
+  })
+
+  it('moves a background picture too, and refuses a picture it cannot see', async () => {
+    const background = 'https://app.example/api/client-design/assets/bg.png'
+    const withBackground = email.replace(
+      '<table>',
+      `<table style="background-image:url(${background})">`
+    )
+    const a = account()
+    const result = await save(a, row(), {
+      flow: built({
+        emails: built().emails.map((e) => ({ ...e, html: withBackground }))
+      })
+    })
+    expect(result.state).toBe('saved')
+    expect(a.made.images).toEqual(expect.arrayContaining([logo, background]))
+    for (const t of a.made.templates) {
+      expect(t.html).not.toContain('app.example')
+      expect(t.html).toMatch(
+        /background-image:url\(https:\/\/d3k81ch9hvuctc\.cloudfront\.net\/img\d\.png\)/
+      )
+    }
+    expect(
+      saveProblem(
+        built({
+          emails: built().emails.map((e) => ({
+            ...e,
+            html: email.replace(`src="${logo}"`, `src=${logo}`)
+          }))
+        }),
+        { site }
+      )
+    ).toContain('cannot take one of its pictures')
+  })
+
+  it('does not make the flow without its sender when Klaviyo is busy', async () => {
+    let busy = true
+    const a = account({
+      first: (s) =>
+        busy && s.path.startsWith('/api/accounts')
+          ? { status: 429, headers: { 'retry-after': '60' }, body: '{}' }
+          : null
+    })
+    const r = row()
+    expect((await save(a, r)).state).toBe('paused')
+    expect(a.made.flows).toHaveLength(0)
+    busy = false
+    expect((await save(a, r)).state).toBe('saved')
+    expect(JSON.stringify(a.sent.at(-1)!.body)).toContain(
+      'hello@shop.example.com'
+    )
+  })
+
+  it('saves the plain version when the key may not read events', async () => {
+    const a = account({
+      first: (s) =>
+        s.path.startsWith('/api/events')
+          ? {
+              status: 403,
+              headers: {},
+              body: '{"errors":[{"code":"permission_denied"}]}'
+            }
+          : null
+    })
+    const result = await save(a, row())
+    expect(result).toMatchObject({ state: 'saved' })
+    expect(a.made.templates[0]!.html).not.toContain('event|')
+  })
+
+  it('makes nothing when what it made so far cannot be read', async () => {
+    const a = account()
+    const r = row()
+    r.state.progress = { images: 'oops' }
+    expect(await save(a, r)).toMatchObject({ state: 'paused' })
+    expect(a.sent).toEqual([])
+  })
+
+  it('makes nothing more once its claim is lost', async () => {
+    const a = account()
+    const r = row()
+    const lost: SavePorts = { ...r.ports, note: async () => false }
+    expect((await save(a, r, { ports: lost })).state).toBe('busy')
+    expect(a.writes()).toEqual([])
+  })
+})
+
+describe('the save row in the database', () => {
+  const tenant = '00000000-0000-4000-8000-000000000101'
+  const token = '00000000-0000-4000-8000-0000000000aa'
+  const db = (answers: { data?: unknown; error?: object | null }[]) => {
+    const rpc = vi.fn(async () => ({
+      data: null,
+      error: null,
+      ...answers.shift()
+    }))
+    return { rpc }
+  }
+  const ports = (mine: object, service: object) =>
+    savePorts(mine as never, service as never, tenant, flowId)
+
+  it('claims as the owner and records as the server, with the functions’ own argument names', async () => {
+    const mine = db([{ data: { token, progress: { images: {} } } }])
+    const service = db([{ data: true }, { data: true }])
+    const p = ports(mine, service)
+    expect(await p.claim()).toEqual({ token, progress: { images: {} } })
+    expect(mine.rpc).toHaveBeenCalledWith('claim_journey_flow_save', {
+      t: tenant,
+      flow: flowId
+    })
+    expect(await p.note(token, { templates: { '1:abc': 'Tpl1' } })).toBe(true)
+    expect(service.rpc).toHaveBeenCalledWith('note_journey_flow_save', {
+      t: tenant,
+      flow: flowId,
+      token,
+      made: { templates: { '1:abc': 'Tpl1' } }
+    })
+    expect(await p.finish(token, 'saved', 'Flw1', '')).toBe(true)
+    expect(service.rpc).toHaveBeenLastCalledWith('finish_journey_flow_save', {
+      t: tenant,
+      flow: flowId,
+      token,
+      outcome: 'saved',
+      klaviyo_flow: 'Flw1',
+      note: ''
+    })
+    // The owner's own session never records.
+    expect(mine.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [{ code: '42501' }, 'Only the workspace owner can do this.'],
+    [
+      { code: 'PT409', message: 'Not every email is ready' },
+      'Not every email is ready yet.'
+    ],
+    [
+      { code: 'PT409', message: 'This flow was deleted' },
+      'This flow changed. Reload the page.'
+    ],
+    [{ code: 'XX000' }, 'The flow could not be saved. Try again.']
+  ])('says why a claim was refused (%o)', async (error, words) => {
+    expect(await ports(db([{ error }]), db([])).claim()).toEqual({
+      error: words
+    })
+  })
+
+  it('takes no token as "someone else is saving it"', async () => {
+    expect(await ports(db([{ data: null }]), db([])).claim()).toBeNull()
+  })
+
+  it('tries a failed record once more before it counts the claim as lost', async () => {
+    const service = db([{ error: { code: '08006' } }, { data: true }])
+    expect(await ports(db([]), service).note(token, { images: {} })).toBe(true)
+    expect(service.rpc).toHaveBeenCalledTimes(2)
+    const down = db([
+      { error: { code: '08006' } },
+      { error: { code: '08006' } }
+    ])
+    expect(await ports(db([]), down).finish(token, 'paused', null, 'x')).toBe(
+      false
+    )
+    // A lost claim is an answer, not an error: it is not asked twice.
+    const lost = db([{ data: false }])
+    expect(await ports(db([]), lost).note(token, { images: {} })).toBe(false)
+    expect(lost.rpc).toHaveBeenCalledTimes(1)
+  })
+})
