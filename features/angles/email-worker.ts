@@ -1,0 +1,373 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/supabase/database.types'
+import type { Ask } from '@/features/intelligence/passes'
+import type { ResultsSource } from '@/features/results/worker'
+import {
+  KlaviyoError,
+  type KlaviyoClient
+} from '@/lib/providers/klaviyo/client'
+import {
+  readMessageBodies,
+  readMessageContent
+} from '@/lib/providers/klaviyo/history'
+import { logger } from '@/lib/logger'
+import {
+  emailsPerRead,
+  readEmailAngles,
+  type EmailToRead
+} from './email-reader'
+import { emailWords } from './email-words'
+import { angleDb, type SentRow } from './store'
+
+type Db = SupabaseClient<Database>
+
+export const angleTiming = {
+  /** One workspace's read holds its own lease this long at most. */
+  leaseMs: 120_000,
+  /** After a read that failed, the next try waits this long. */
+  retryMs: 55 * 60_000,
+  /**
+   * No new batch starts with less than this left: Klaviyo's time, one
+   * request still open then, the AI's answer and saving it.
+   */
+  batchMs: 40_000,
+  /** No new Klaviyo request starts later than this into a batch. */
+  klaviyoMs: 12_000
+}
+
+export type AngleReadDeps = {
+  sourceFor: (tenantId: string) => Promise<ResultsSource>
+  /** Null while no real AI is set up: nothing is read or marked. */
+  askFor: (tenantId: string) => Ask | null
+  now?: () => number
+  deadline: number
+}
+export type AngleRead =
+  | { state: 'read'; emails: number; left: boolean }
+  | { state: 'nothing' | 'busy' | 'waiting' }
+  | { state: 'off'; reason: string }
+  | { state: 'failed'; reason: string }
+
+const iso = (ms: number) => new Date(ms).toISOString()
+
+/** Failures of the answer itself: asking the same again may never work. */
+const badAnswer = new Set(['invalid_output', 'model_unusable'])
+/** An email that failed before goes in a smaller batch, then alone. */
+const batchFor = (tries: number) =>
+  tries >= 2 ? 1 : tries === 1 ? 5 : emailsPerRead
+
+/** Sent emails without a tag yet: the never failed first, then the newest. */
+async function unread(db: Db, tenantId: string, limit: number) {
+  const { data, error } = await angleDb(db)
+    .from('klaviyo_campaigns')
+    .select('message_id,campaign_name,name,subject,preview,channel,angle_tries')
+    .eq('tenant_id', tenantId)
+    .eq('status', 'sent')
+    .is('angle_read_at', null)
+    .or('channel.is.null,channel.eq.email')
+    .order('angle_tries')
+    .order('send_at', { ascending: false, nullsFirst: false })
+    .order('message_id')
+    .limit(limit)
+  if (error) throw error
+  return data as Pick<
+    SentRow,
+    | 'message_id'
+    | 'campaign_name'
+    | 'name'
+    | 'subject'
+    | 'preview'
+    | 'channel'
+    | 'angle_tries'
+  >[]
+}
+
+/**
+ * The words of each email from Klaviyo (GET only); its lines when it has
+ * none. `broken`: emails Klaviyo failed on while it answered for others.
+ */
+async function withWords(
+  client: KlaviyoClient,
+  rows: Awaited<ReturnType<typeof unread>>,
+  now: () => number,
+  ms: number
+): Promise<{ emails: EmailToRead[]; broken: string[] }> {
+  const start = now()
+  const messages: {
+    id: string
+    templateId: string | null
+    channel: string | null
+  }[] = []
+  const broken: string[] = []
+  let down: unknown = null
+  for (let i = 0; i < rows.length && now() < start + ms / 2; i += 4)
+    await Promise.all(
+      rows.slice(i, i + 4).map(async (r) => {
+        try {
+          const content = await readMessageContent(client, r.message_id)
+          messages.push({
+            id: r.message_id,
+            templateId: content.templateId ?? null,
+            channel: content.channel ?? r.channel
+          })
+        } catch (error) {
+          const kind = error instanceof KlaviyoError ? error.kind : null
+          // Gone from Klaviyo, or an answer we do not know: its lines.
+          if (kind === 'rejected' || kind === 'invalid_response')
+            messages.push({
+              id: r.message_id,
+              templateId: null,
+              channel: r.channel
+            })
+          else if (kind === 'unavailable') {
+            broken.push(r.message_id)
+            down = error
+          } else throw error
+        }
+      })
+    )
+  // It answered for none: Klaviyo is down, and no email is to blame. Only an
+  // email it already failed on, asked again alone, still counts.
+  if (!messages.length && down && !rows[0]!.angle_tries) throw down
+  const bodies = await readMessageBodies(
+    client,
+    messages,
+    () => now() < start + ms
+  )
+  const byTemplate = new Map(bodies.records.map((b) => [b.templateId, b]))
+  // Out of time or Klaviyo down: only emails whose body was asked are read
+  // now, the others next time. A key that cannot read templates never will.
+  const asked = bodies.complete || bodies.scopeMissing
+  const byId = new Map(messages.map((m) => [m.id, m]))
+  const emails = rows.flatMap((r): EmailToRead[] => {
+    const m = byId.get(r.message_id)
+    if (!m) return []
+    const body = m.templateId ? byTemplate.get(m.templateId) : undefined
+    if (!asked && m.templateId && !body) return []
+    return [
+      {
+        id: r.message_id,
+        campaign: r.campaign_name ?? r.name,
+        subject: r.subject,
+        preview: r.preview,
+        words: body ? emailWords(body.html, body.text) : ''
+      }
+    ]
+  })
+  return { emails, broken }
+}
+
+/**
+ * ANGLE-001: gives a workspace's sent emails their angle, offer and holiday,
+ * in batches until none is left or the time is up. Reads Klaviyo only and
+ * writes only GROS's own tags; a failure is kept on the workspace's sync row
+ * and tried again about an hour later. An email the reader gives no usable
+ * answer for is tried three times in ever smaller batches, then read without
+ * an angle, so it never holds up the others. Nothing else waits for it.
+ */
+export async function readTenantAngles(
+  db: Db,
+  tenantId: string,
+  deps: AngleReadDeps
+): Promise<AngleRead> {
+  const now = deps.now ?? Date.now
+  const m = angleDb(db)
+  if (!(await unread(db, tenantId, 1)).length) return { state: 'nothing' }
+  const ask = deps.askFor(tenantId)
+  if (!ask) return { state: 'off', reason: 'ai_off' }
+  const source = await deps.sourceFor(tenantId)
+  if (source.kind !== 'live') return { state: 'off', reason: source.reason }
+
+  const sync = await m
+    .from('klaviyo_campaign_syncs')
+    .select('angles_tried_at,angles_reason')
+    .eq('tenant_id', tenantId)
+    .maybeSingle()
+  if (sync.error) throw sync.error
+  if (
+    sync.data?.angles_reason &&
+    sync.data.angles_tried_at &&
+    now() - Date.parse(sync.data.angles_tried_at) < angleTiming.retryMs
+  )
+    return { state: 'waiting' }
+  const made = await m
+    .from('klaviyo_campaign_syncs')
+    .upsert({ tenant_id: tenantId }, { ignoreDuplicates: true })
+  if (made.error) throw made.error
+  const lease = iso(now() + angleTiming.leaseMs)
+  const claimed = await m
+    .from('klaviyo_campaign_syncs')
+    .update({ angles_lease_until: lease, angles_tried_at: iso(now()) })
+    .eq('tenant_id', tenantId)
+    .or(`angles_lease_until.is.null,angles_lease_until.lt.${iso(now())}`)
+    .select('tenant_id')
+  if (claimed.error) throw claimed.error
+  if (!claimed.data?.length) return { state: 'busy' }
+
+  // One more failed read of these emails; the third one ends it.
+  const missedNow = new Set<string>()
+  const missed = async (ids: string[]) => {
+    if (!ids.length) return
+    ids.forEach((id) => missedNow.add(id))
+    const counted = await m.rpc('miss_email_angles', {
+      t: tenantId,
+      message_ids: ids
+    })
+    if (counted.error) throw counted.error
+  }
+  let emails = 0
+  let left = true
+  let reason: string | null = null
+  try {
+    const brand = await db
+      .from('brand_profiles')
+      .select('brand_name')
+      .eq('tenant_id', tenantId)
+      .maybeSingle()
+    if (brand.error) throw brand.error
+    while (now() + angleTiming.batchMs <= deps.deadline) {
+      const next = await unread(db, tenantId, emailsPerRead)
+      if (!next.length) {
+        left = false
+        break
+      }
+      // One that failed in this run waits for the next: a short hiccup must
+      // not use up its three times.
+      const open = next.filter((r) => !missedNow.has(r.message_id))
+      if (!open.length) break
+      // Only emails that failed as often: a good one never pays for a bad one.
+      const tries = open[0]!.angle_tries
+      const rows = open
+        .filter((r) => r.angle_tries === tries)
+        .slice(0, batchFor(tries))
+      const known = await m
+        .from('brand_angles')
+        .select('id,words')
+        .eq('tenant_id', tenantId)
+        .order('created_at')
+        .order('id')
+        .limit(100)
+      if (known.error) throw known.error
+      const { emails: batch, broken } = await withWords(
+        source.client,
+        rows,
+        now,
+        angleTiming.klaviyoMs
+      )
+      await missed(broken)
+      if (!batch.length) {
+        reason = 'klaviyo_unavailable'
+        break
+      }
+      const read = await readEmailAngles(
+        brand.data?.brand_name ?? '',
+        known.data,
+        batch,
+        ask,
+        `email-angles:${tenantId}`
+      )
+      if (!read.answered) {
+        // Only a bad answer counts: an outage or a spent budget never does.
+        if (badAnswer.has(read.reason)) await missed(batch.map((e) => e.id))
+        reason = read.reason
+        break
+      }
+      const saved = await m.rpc('record_email_angles', {
+        t: tenantId,
+        emails: read.tags
+      })
+      if (saved.error) throw saved.error
+      const answered = new Set(read.tags.map((tag) => tag.id))
+      await missed(batch.flatMap((e) => (answered.has(e.id) ? [] : [e.id])))
+      // Nothing saved means the same batch would come back: stop here.
+      if (!saved.data) {
+        reason = 'nothing_saved'
+        break
+      }
+      emails += saved.data
+      if (next.length < emailsPerRead && saved.data >= next.length) {
+        left = false
+        break
+      }
+    }
+  } catch (error) {
+    reason =
+      error instanceof KlaviyoError
+        ? error.kind
+        : `write_error:${String((error as { code?: unknown })?.code ?? '')}`
+    logger.warn('Email angles not read', { code: reason.slice(0, 60) })
+  }
+  // Only the lease this read took: one taken over since is left alone.
+  await m
+    .from('klaviyo_campaign_syncs')
+    .update({
+      angles_lease_until: null,
+      angles_reason: reason?.slice(0, 80) ?? null
+    })
+    .eq('tenant_id', tenantId)
+    .eq('angles_lease_until', lease)
+  return reason && !emails
+    ? { state: 'failed', reason }
+    : { state: 'read', emails, left }
+}
+
+export type AngleRun = {
+  state: 'done'
+  connected: number
+  read: number
+  emails: number
+  failed: number
+}
+
+/** The hourly run: every workspace connected live, until the time is up. */
+export async function runAngleReads(
+  db: Db,
+  deps: AngleReadDeps
+): Promise<AngleRun> {
+  const now = deps.now ?? Date.now
+  const run: AngleRun = {
+    state: 'done',
+    connected: 0,
+    read: 0,
+    emails: 0,
+    failed: 0
+  }
+  const connections = await db
+    .from('workspace_connections')
+    .select('tenant_id')
+    .eq('provider', 'klaviyo')
+    .eq('status', 'connected')
+    .eq('mode', 'live')
+    .limit(500)
+  if (connections.error) throw connections.error
+  const tenants = [...new Set((connections.data ?? []).map((c) => c.tenant_id))]
+  run.connected = tenants.length
+  if (!tenants.length) return run
+  // The workspace read longest ago goes first, so none is left behind.
+  const tried = await angleDb(db)
+    .from('klaviyo_campaign_syncs')
+    .select('tenant_id,angles_tried_at')
+    .in('tenant_id', tenants)
+  if (tried.error) throw tried.error
+  const last = new Map(
+    (tried.data ?? []).map((s) => [s.tenant_id, s.angles_tried_at ?? ''])
+  )
+  tenants.sort((a, b) => (last.get(a) ?? '').localeCompare(last.get(b) ?? ''))
+  for (const tenantId of tenants) {
+    if (now() + angleTiming.batchMs > deps.deadline) break
+    const read = await readTenantAngles(db, tenantId, deps).catch(
+      (error: unknown): AngleRead => {
+        logger.warn('Email angles run failed for a workspace', {
+          code: String((error as { code?: unknown })?.code ?? 'angles_error')
+        })
+        return { state: 'failed', reason: 'angles_error' }
+      }
+    )
+    if (read.state === 'read') {
+      run.read++
+      run.emails += read.emails
+    } else if (read.state === 'failed') run.failed++
+  }
+  return run
+}

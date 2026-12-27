@@ -1,0 +1,95 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/supabase/database.types'
+import type { MirrorRow, SyncRow } from '@/features/klaviyo-mirror/store'
+import type { AngleRow } from './view'
+
+/**
+ * ANGLE-001 tables and commands (migration 20261228120000), typed here like
+ * the campaign mirror until the generated types are refreshed.
+ */
+export type SentRow = MirrorRow & {
+  angle_id: string | null
+  angle_offer: string | null
+  angle_holiday: string | null
+  angle_read_at: string | null
+  angle_tries: number
+}
+export type AngleSyncRow = SyncRow & {
+  angles_lease_until: string | null
+  angles_tried_at: string | null
+  angles_reason: string | null
+}
+type AngleDatabase = {
+  public: {
+    Tables: {
+      brand_angles: {
+        Row: AngleRow & {
+          tenant_id: string
+          found_in: 'emails' | 'ads'
+          created_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      klaviyo_campaigns: {
+        Row: SentRow
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      klaviyo_campaign_syncs: {
+        Row: AngleSyncRow
+        Insert: { tenant_id: string }
+        Update: Partial<
+          Pick<
+            AngleSyncRow,
+            'angles_lease_until' | 'angles_tried_at' | 'angles_reason'
+          >
+        >
+        Relationships: []
+      }
+    }
+    Views: Record<string, never>
+    Functions: {
+      record_email_angles: {
+        Args: { t: string; emails: unknown }
+        Returns: number
+      }
+      miss_email_angles: {
+        Args: { t: string; message_ids: string[] }
+        Returns: number
+      }
+      record_ad_angles: {
+        Args: {
+          t: string
+          source: string
+          currency: string | null
+          read_from: string | null
+          read_to: string | null
+          angles: unknown
+        }
+        Returns: number
+      }
+      decide_brand_angle: {
+        Args: {
+          angle: string
+          expected_revision: number
+          decision: 'approve' | 'reject' | 'edit'
+          new_words?: string
+          new_niche?: string
+          new_kind?: string
+        }
+        Returns: number
+      }
+    }
+    Enums: Record<string, never>
+    CompositeTypes: Record<string, never>
+  }
+}
+export type AngleDb = SupabaseClient<AngleDatabase>
+export const angleDb = (db: SupabaseClient<Database>) =>
+  db as unknown as AngleDb
+
+export const angleColumns =
+  'id,words,kind,niche,state,revision,ad_source,ad_count,ad_spend,ad_purchases,ad_purchase_value,ad_roas,ad_currency' as const

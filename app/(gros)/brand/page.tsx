@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { anglesSummary } from '@/features/angles/page-model'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { brandPage } from '@/features/brand-profile/page-model'
 import { BrandScreen } from '@/features/brand-profile/screen'
@@ -22,12 +23,14 @@ export default async function BrandPage({
 }) {
   const params = await searchParams
   const tab = brandTab(params.tab)
-  const [view, offers] = await Promise.all([
+  const [view, offers, angles] = await Promise.all([
     brandPage(),
     // Only the Offers part reads them (POP-OFFER-202).
     tab === 'offers'
       ? requireRequestContext('client').then(offersView)
-      : Promise.resolve(null)
+      : Promise.resolve(null),
+    // Only Overview links to Angles; without it the page is as it was.
+    tab === 'overview' ? anglesSummary().catch(() => null) : null
   ])
   return (
     <BrandScreen
@@ -35,6 +38,7 @@ export default async function BrandPage({
       tab={tab}
       offers={offers}
       editing={params.edit === '1'}
+      angles={angles}
     />
   )
 }
