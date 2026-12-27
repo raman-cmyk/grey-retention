@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { createImageFetcher } from '@/features/inbox/image-fetch'
 import type { FetchedImage } from '@/lib/providers/image-fetch'
 import { sniffImage } from '@/features/inbox/images'
+import { createServiceClient } from '@/lib/supabase/service'
+import { connectorOrigin } from './config'
 import type { Store } from '@/features/email-build/ports'
 import {
   designDb,
@@ -102,6 +104,45 @@ export async function normalizeClientImage(bytes: Uint8Array) {
   if (data.length > 3_000_000)
     throw new Error('The resized image still exceeds the hosted asset limit.')
   return { data, contentType }
+}
+
+/** Klaviyo and older inboxes do not take WebP, so it is served as JPEG, or
+ * as PNG when it is transparent. */
+export async function emailSafeImage(image: Blob) {
+  if (image.type !== 'image/webp') return { body: image, type: image.type }
+  const source = sharp(Buffer.from(await image.arrayBuffer()))
+  const type = (await source.metadata()).hasAlpha ? 'image/png' : 'image/jpeg'
+  const data = await (
+    type === 'image/png' ? source.png() : source.jpeg({ quality: 86 })
+  ).toBuffer()
+  return { body: new Blob([new Uint8Array(data)], { type }), type }
+}
+
+/** The hosted addresses of the images registered to one design job. The
+ * caller has already read that job's campaign under the owner's own access. */
+export async function registeredAssetUrls(tenantId: string, jobId: string) {
+  const db = createServiceClient()
+  const origin = connectorOrigin()
+  const result =
+    db &&
+    origin &&
+    (await designDb(db)
+      .from('client_design_assets')
+      .select('id,path,role,source_url,uploaded_at')
+      .eq('job_id', jobId))
+  if (!result || result.error)
+    throw new Error('The images in this email could not be checked. Try again.')
+  return new Set(
+    (result.data ?? [])
+      .filter(
+        (asset) =>
+          asset.path.startsWith(`${tenantId}/${jobId}/`) &&
+          (asset.role !== 'design' ||
+            !asset.source_url.startsWith('upload:') ||
+            !!asset.uploaded_at)
+      )
+      .map((asset) => clientAssetUrl(origin, asset.id))
+  )
 }
 
 export const clientAssetUrl = (origin: string, id: string) =>
