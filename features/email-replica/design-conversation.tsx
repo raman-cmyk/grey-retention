@@ -8,7 +8,7 @@ import type { DraftRevision } from './draft-revision'
 
 export type DesignMessage = { role: 'assistant' | 'user'; text: string }
 export type DesignRevisionReply =
-  { draftRevision: DraftRevision } | { error: string }
+  { draftRevision: DraftRevision; revision?: number } | { error: string }
 
 function readHistory(id: string): DesignMessage[] {
   try {
@@ -112,7 +112,7 @@ export function DesignConversation({
         { role: 'assistant', text: result.draftRevision.reply }
       ])
       setPending(result.draftRevision)
-      setSuggestedAt(revision)
+      setSuggestedAt(result.revision ?? revision)
     } catch (e) {
       setInstruction(question)
       setError(e instanceof Error ? e.message : 'GROS could not load a reply.')
@@ -140,7 +140,7 @@ export function DesignConversation({
             ? 'Claude is building the email. You can write your changes here while it works.'
             : editable
               ? 'Your email is ready. Tell me what you’d like to change.'
-              : 'Your draft needs review before I can edit it.'}
+              : 'This email can’t be edited right now.'}
         </p>
         {messages.map(({ role, text }, index) => (
           <p

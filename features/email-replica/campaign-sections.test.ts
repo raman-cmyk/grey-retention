@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
+import { withGrosFooter } from '@/features/client-design/brand-footer'
 import { campaignEditSchema, type CampaignEdits } from './campaign-contract'
 import { editedCampaign } from './campaign-content'
 import {
@@ -55,6 +56,57 @@ describe('reference email copy edits', () => {
     expect(updated.html).toMatch(
       /A gentle routine[\s\S]*data-gros-added-section[\s\S]*Explore the routine[\s\S]*\{% unsubscribe %\}/
     )
+  })
+  it('offers places in a design that has no markers, never after its footer', () => {
+    const block = (text: string) =>
+      `<tr><td><p>${text}</p><a href="https://brand.example/shop">Shop now</a></td></tr>`
+    const plain = {
+      ...draft,
+      html: `<html><body><div style="display:none">Preheader</div><table><tr><td><table>${block('Hero')}<tr><td>Left</td><td>Right</td></tr>${block('Offer')}<tr><td><a href="{% unsubscribe %}">Unsubscribe</a></td></tr></table></td></tr></table></body></html>`
+    }
+    const places = campaignSectionLocations(plain.html)
+    expect(places.map(({ label }) => label)).toEqual([
+      'Hero Shop now',
+      'Left Right',
+      'Offer Shop now'
+    ])
+    const updated = editedCampaign(
+      plain,
+      { ...edits, sections: [{ ...edits.sections![0]!, after: 2 }] },
+      'https://brand.example'
+    )
+    expect(updated.html).toMatch(
+      /Offer[\s\S]*<tr data-gros-added-section[\s\S]*A note from a customer[\s\S]*Unsubscribe/
+    )
+    const grosDesign = `<html><body><table><tr><td><table>${block('Hero')}${block('Offer')}</table></td></tr></table></body></html>`
+    const labels = (html: string) =>
+      campaignSectionLocations(html).map(({ label }) => label)
+    // What follows the footer is not a place, and the address is the footer.
+    expect(
+      labels(
+        `<table>${block('Hero')}<tr><td>{{ organization.full_address }}</td></tr><tr><td>Last picture</td></tr></table>`
+      )
+    ).toEqual(['Hero Shop now'])
+    // GROS-FOOTER-001: with GROS's footer after it, the design still splits.
+    expect(labels(withGrosFooter(grosDesign))).toEqual(labels(grosDesign))
+    expect(labels(grosDesign)).toHaveLength(2)
+    // A table with row groups offers its rows.
+    const grouped = `<table><thead>${block('Top')}</thead><tbody>${block('Hero')}${block('Offer')}</tbody></table>`
+    expect(labels(grouped)).toHaveLength(3)
+    expect(
+      editedCampaign(
+        { ...plain, html: grouped },
+        { ...edits, sections: [{ ...edits.sections![0]!, after: 0 }] },
+        'https://brand.example'
+      ).html
+    ).toMatch(/<tr data-gros-added-section[\s\S]*<\/thead>/)
+    // One row of side-by-side cells is one place.
+    expect(
+      campaignSectionLocations(
+        '<table><tr><td>Left</td><td>Right</td></tr></table>'
+      )
+    ).toHaveLength(1)
+    expect(campaignSectionLocations('<body></body>')).toEqual([])
   })
   it('revises only the selected plain-text line and keeps the link and delivery footer', () => {
     expect(campaignCopyFields(draft.html)).toEqual([

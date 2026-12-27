@@ -1,3 +1,4 @@
+import { emailSafeImage } from '@/features/client-design/assets'
 import { createServiceClient } from '@/lib/supabase/service'
 import { hostedClientAsset } from '@/features/client-design/engine'
 export async function GET(
@@ -8,9 +9,10 @@ export async function GET(
   const db = createServiceClient()
   const image = db && (await hostedClientAsset(db, id))
   if (!image) return new Response(null, { status: 404 })
-  return new Response(image, {
+  const { body, type } = await emailSafeImage(image)
+  return new Response(body, {
     headers: {
-      'Content-Type': image.type,
+      'Content-Type': type,
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'public, max-age=86400'
     }

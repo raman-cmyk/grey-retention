@@ -13,7 +13,8 @@ const m = vi.hoisted(() => ({
   preflight: vi.fn(),
   ai: vi.fn(),
   cloneRuntime: vi.fn(),
-  v9: vi.fn()
+  v9: vi.fn(),
+  createDraft: vi.fn()
 }))
 vi.mock('@/features/ai/run', () => ({ runAi: m.ai }))
 vi.mock('@/features/figma-design/clone-stage-store', () => ({
@@ -39,7 +40,9 @@ vi.mock('@/features/ai/budget-ledger', () => ({
 vi.mock('@/features/klaviyo-push/live', () => ({
   liveSource: () => ({ client: m.client })
 }))
-vi.mock('@/features/klaviyo-push/pusher', () => ({ liveDraftPusher: vi.fn() }))
+vi.mock('@/features/klaviyo-push/pusher', () => ({
+  liveDraftPusher: () => ({ createDraft: m.createDraft })
+}))
 vi.mock('@/lib/providers/klaviyo/drafts', () => ({ readDraft: m.remote }))
 vi.mock('@/features/gros/work-worker', () => ({
   draftCreationEnabled: () => true
@@ -515,6 +518,40 @@ describe('durable campaign design and schedule worker', () => {
     await runReferenceCampaign(s.db, id, { capture: m.capture, inspect })
     expect(inspect).not.toHaveBeenCalled()
     expect(s.saves().at(-1)).toMatchObject({ state: 'ready' })
+  })
+  it('hands a Claude draft back for approval when a send check stops it', async () => {
+    m.preflight.mockRejectedValue(
+      new Error('Another campaign already sends on that date.')
+    )
+    const claude = setup('pushing', {
+      referenceEngine: 'client_claude',
+      delivery: { audienceId: 'Old', campaignId: null }
+    })
+    await runReferenceCampaign(claude.db, id, { preflight: m.preflight })
+    expect(claude.saves().at(-1)).toMatchObject({
+      state: 'ready',
+      error: 'Another campaign already sends on that date.',
+      checkpoint: { delivery: { audienceId: 'Old' } }
+    })
+    const other = setup('pushing')
+    await runReferenceCampaign(other.db, id, { preflight: m.preflight })
+    expect(other.saves().at(-1)).toMatchObject({ state: 'failed' })
+  })
+  it('lets the owner pick another audience after Klaviyo refuses a Claude draft', async () => {
+    m.preflight.mockResolvedValue({
+      store: { sample: false },
+      content: { subject: 'S', preview: 'P', html: '<p>x</p>' }
+    })
+    m.createDraft.mockResolvedValueOnce({ ok: false, code: 'rejected' })
+    const s = setup('pushing', {
+      referenceEngine: 'client_claude',
+      delivery: { audienceId: 'Old', campaignId: null }
+    })
+    await runReferenceCampaign(s.db, id, { preflight: m.preflight })
+    expect(s.saves().at(-1)).toMatchObject({
+      state: 'ready',
+      checkpoint: { delivery: { audienceId: null } }
+    })
   })
   it('never declares success from the scheduling POST alone', async () => {
     const s = setup('scheduling', {

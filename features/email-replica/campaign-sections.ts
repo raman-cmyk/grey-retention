@@ -125,7 +125,53 @@ function sectionAnchors(root: T.ParentNode) {
       node = node.parentNode
     }
   }
+  if (!locations.size)
+    for (const block of layoutBlocks(root)) locations.add(block)
   return [...locations].slice(0, 30)
+}
+
+const layoutTags = new Set(
+  'body div center main section article table tbody tr td'.split(' ')
+)
+const footerTags =
+  /\{%\s*(?:unsubscribe|manage_preferences)|\{\{\s*organization\.full_address/
+const holdsFooter = (node: T.Node): boolean =>
+  footerTags.test(firstWords(node)) ||
+  ('attrs' in node && node.attrs.some(({ value }) => footerTags.test(value))) ||
+  ('childNodes' in node && node.childNodes.some(holdsFooter))
+const rowGroups = new Set(['thead', 'tbody', 'tfoot'])
+
+/** A design without any markers: the first level where its layout splits into
+ * several blocks, up to the footer. */
+function layoutBlocks(root: T.ParentNode): T.Element[] {
+  let parent = root
+  for (let depth = 0; depth < 40; depth++) {
+    const visible = (node: T.ParentNode) =>
+      node.childNodes.filter(
+        (child): child is T.Element =>
+          'tagName' in child && !protectedCopy(child) && child.tagName !== 'br'
+      )
+    // Rows are the places in a table, also when it groups them.
+    let blocks = visible(parent).flatMap((node) =>
+      rowGroups.has(node.tagName) ? visible(node) : [node]
+    )
+    const inRow = 'tagName' in parent && parent.tagName === 'tr'
+    // Up to the footer. GROS adds its own as the last block, so what is left
+    // may be one block that splits further inside.
+    const footer = inRow ? -1 : blocks.findIndex(holdsFooter)
+    if (footer > 0) blocks = blocks.slice(0, footer)
+    if (!blocks.length) return []
+    const only = blocks.length === 1 ? blocks[0]! : null
+    // One row above the footer is one section already.
+    if (footer > 0 && only?.tagName === 'tr') return [only]
+    if (only && (only.tagName === 'html' || layoutTags.has(only.tagName))) {
+      parent = only
+      continue
+    }
+    // Side-by-side cells are one block: their row.
+    return inRow ? [parent as T.Element] : blocks
+  }
+  return []
 }
 
 function copyNodes(doc: T.Document) {

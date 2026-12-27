@@ -1,15 +1,24 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-vi.mock('@/features/inbox/image-fetch', async (original) => ({
-  ...(await original<typeof import('@/features/inbox/image-fetch')>()),
-  createImageFetcher: () => ({ fetch: state.fetch })
-}))
 const state = vi.hoisted(() => ({
-  fetch: vi.fn(),
   store: vi.fn(),
   tags: vi.fn(async () => [] as unknown[]),
   cutouts: vi.fn(async () => [] as unknown[])
+}))
+const fetched = vi.hoisted(() => vi.fn())
+const registered = vi.hoisted(() => vi.fn())
+const facts = vi.hoisted(() => vi.fn())
+vi.mock('@/features/client-design/assets', () => ({
+  registeredAssetUrls: registered
+}))
+vi.mock('@/features/client-design/brand-kit', async (original) => ({
+  ...(await original<typeof import('@/features/client-design/brand-kit')>()),
+  readDesignFacts: facts,
+  readBrandSocials: async () => [{ url: 'https://instagram.com/sample' }]
+}))
+vi.mock('@/features/inbox/image-fetch', () => ({
+  createImageFetcher: () => ({ fetch: fetched })
 }))
 vi.mock('@/features/photo-tags/store', () => ({ readPhotoTags: state.tags }))
 vi.mock('@/features/cutouts/store', () => ({
@@ -24,6 +33,7 @@ vi.mock('@/features/email-build/ports', async (original) => ({
 }))
 import { unknownFacts } from '@/features/assembly/inputs'
 import { brandFooterHtml } from '@/features/brand-footer/render'
+import { withGrosFooter } from '@/features/client-design/brand-footer'
 import { footerHtml } from '@/features/blocks/klaviyo-tags'
 import { checkCampaignContent, checkCampaignLinks } from './campaign-checks'
 import type { CampaignDb } from './campaign-store'
@@ -81,6 +91,8 @@ beforeEach(() => {
   state.store.mockResolvedValue(store)
   state.tags.mockResolvedValue([])
   state.cutouts.mockResolvedValue([])
+  registered.mockResolvedValue(new Set())
+  facts.mockResolvedValue([])
 })
 
 describe('saved campaign link revalidation', () => {
@@ -117,7 +129,7 @@ describe('saved campaign link revalidation', () => {
     ]
     await expect(checkCampaignContent(db, campaign)).rejects.toThrow()
   })
-  it('lets the owner edit an accepted draft with known problems, but never sends it', async () => {
+  it('lets the owner edit an accepted draft with known problems, but does not send them', async () => {
     const campaign = row()
     campaign.checkpoint.referenceEngine = 'client_claude'
     campaign.checkpoint.ownerAccepted = true
@@ -155,7 +167,7 @@ describe('saved campaign link revalidation', () => {
     await expect(checkCampaignContent(db, campaign)).rejects.toThrow('social')
   })
   it('GROS-FOOTER-001: a profile link in the footer never blocks scheduling', async () => {
-    state.fetch.mockImplementation(async (url: string) => ({
+    fetched.mockImplementation(async (url: string) => ({
       ok: url.startsWith(store.brand.site),
       url
     }))
@@ -178,6 +190,140 @@ describe('saved campaign link revalidation', () => {
     await expect(
       checkCampaignLinks(shop + social + footer, store.brand.site)
     ).rejects.toThrow('A campaign link is unavailable')
+  })
+  it('GROS-FOOTER-001: sends an accepted Claude draft with the chosen footer', async () => {
+    const campaign = row()
+    campaign.checkpoint = {
+      referenceEngine: 'client_claude',
+      ownerAccepted: true
+    }
+    campaign.draft!.html = withGrosFooter(
+      campaign.draft!.html.replace(footerHtml('klaviyo', 'Sample Studio'), ''),
+      {
+        brand: { ...store.brand, logo: 'https://cdn.example/logo.png' },
+        footer: {
+          style: 'logo_social',
+          socials: [
+            { platform: 'tiktok', url: 'https://www.tiktok.com/@sample' }
+          ]
+        }
+      }
+    )
+    const { content } = await checkCampaignContent(db, campaign)
+    expect(content.html).toContain('tiktok.com/@sample')
+    expect(content.html).toContain('https://cdn.example/logo.png')
+  })
+  it('sends an accepted draft only with its registered images and own links', async () => {
+    const artwork = 'https://gros.example/api/client-design/assets/fixture'
+    const tracked = `${product.url}?utm_source=email`
+    const accepted = (extra = '') => {
+      const campaign = row()
+      campaign.checkpoint = {
+        referenceEngine: 'client_claude',
+        ownerAccepted: true
+      }
+      const draft = campaign.draft!
+      draft.html = draft.html
+        .replaceAll(product.url, tracked)
+        .replace(product.image, artwork)
+        .replace(
+          '</h1>',
+          `</h1><a href="https://instagram.com/sample">Instagram</a>${extra}`
+        )
+      draft.links = [tracked]
+      campaign.edits!.links = [{ from: tracked, to: tracked }]
+      return campaign
+    }
+    await expect(checkCampaignContent(db, accepted())).rejects.toThrow(
+      'no longer available'
+    )
+    registered.mockResolvedValue(new Set([artwork]))
+    const { content } = await checkCampaignContent(db, accepted())
+    expect(content.html).toContain(artwork)
+    await expect(
+      checkCampaignContent(
+        db,
+        accepted('<a href="https://elsewhere.example/x">More</a>')
+      )
+    ).rejects.toThrow('leaves your store')
+    await expect(
+      checkCampaignContent(
+        db,
+        accepted(
+          '<p style="background-image:url(https://elsewhere.example/a.png)">x</p>'
+        )
+      )
+    ).rejects.toThrow('no longer available')
+    await expect(
+      checkCampaignContent(
+        db,
+        accepted('<img alt="A > B" src="https://elsewhere.example/a.png">')
+      )
+    ).rejects.toThrow('no longer available')
+    // Places a picture or link can hide from the two checks above.
+    for (const hidden of [
+      '<table><tr><td background="https://elsewhere.example/a.png">x</td></tr></table>',
+      `<img src="${artwork}" srcset="https://elsewhere.example/a.png 2x" alt="Shirt">`,
+      '<p style="background-image:image-set(\'https://elsewhere.example/a.png\' 1x)">x</p>',
+      '<map name="m"><area href="https://elsewhere.example/x" alt="Shop"></map>'
+    ])
+      await expect(checkCampaignContent(db, accepted(hidden))).rejects.toThrow(
+        'Open it in Claude'
+      )
+    // Looks are the owner's call; the footer is not.
+    const plain = accepted(
+      `<img src="${artwork}" alt="" width="900"><p style="color:#eeeeee;background-color:#ffffff">Soft words</p>`
+    )
+    await expect(checkCampaignContent(db, plain)).resolves.toBeTruthy()
+    plain.checkpoint.ownerAccepted = false
+    await expect(checkCampaignContent(db, plain)).rejects.toThrow()
+    const noFooter = accepted()
+    noFooter.draft!.html = noFooter.draft!.html.replace(
+      footerHtml('klaviyo', store.brand.name),
+      ''
+    )
+    await expect(checkCampaignContent(db, noFooter)).rejects.toThrow()
+  })
+  it('sends a Claude design that quotes an approved brand fact', async () => {
+    const campaign = row()
+    campaign.checkpoint.referenceEngine = 'client_claude'
+    campaign.draft!.html = campaign.draft!.html.replace(
+      'Meet the Everyday Shirt.',
+      '98% organic cotton.'
+    )
+    await expect(checkCampaignContent(db, campaign)).rejects.toThrow()
+    facts.mockResolvedValue([{ fact: '98% organic cotton' }])
+    await expect(checkCampaignContent(db, campaign)).resolves.toBeTruthy()
+  })
+  it('keeps an untouched link as the design wrote it', async () => {
+    const campaign = row()
+    campaign.checkpoint.referenceEngine = 'client_claude'
+    const draft = campaign.draft!
+    const home = 'https://sample.example?utm_source=x'
+    draft.html = draft.html.replace(
+      '</h1>',
+      `</h1><a href="${home}">Visit us</a>`
+    )
+    const saved = new URL(home).href
+    draft.links = [product.url, saved]
+    campaign.edits!.links = draft.links.map((url) => ({ from: url, to: url }))
+    const { content } = await checkCampaignContent(db, campaign)
+    expect(content.html).toContain(`href="${home}"`)
+  })
+  it('applies a link edit when the design wrote the link another way', async () => {
+    const campaign = row()
+    campaign.checkpoint.referenceEngine = 'client_claude'
+    const draft = campaign.draft!
+    draft.html = draft.html.replaceAll(
+      product.url,
+      'https://Sample.example/products/shirt?utm_source=old'
+    )
+    const saved = `${product.url}?utm_source=old`
+    draft.links = [saved]
+    campaign.edits!.links = [{ from: saved, to: product.url }]
+    const { content } = await checkCampaignContent(db, campaign)
+    expect(content.html).toContain(`href="${product.url}"`)
+    expect(content.html).not.toContain('utm_source=old')
   })
   it('blocks a homepage replacement despite the same allowed domain', async () => {
     await expect(
@@ -241,6 +387,24 @@ describe('saved campaign link revalidation', () => {
     state.cutouts.mockResolvedValue([])
     await expect(checkCampaignContent(db, r)).rejects.toThrow(
       /no longer available/
+    )
+  })
+})
+
+describe('campaign link check before a send', () => {
+  const social = 'https://instagram.com/sample'
+  const html = `<a href="${product.url}">Shop</a><a href="${social}">Instagram</a>`
+  it('skips only the saved social profiles and still opens every store link', async () => {
+    fetched.mockImplementation(async (url: string) => ({
+      ok: url === product.url,
+      url
+    }))
+    await expect(
+      checkCampaignLinks(html, store.brand.site, [social])
+    ).resolves.toBeUndefined()
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual([product.url])
+    await expect(checkCampaignLinks(html, store.brand.site)).rejects.toThrow(
+      'link is unavailable'
     )
   })
 })

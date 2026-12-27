@@ -510,3 +510,7 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 26 Dec 2026 (ADM-EMAIL-CATALOG-006, review). Show email designs on library cards without opening every email. Implemented responsive, isolated HTML thumbnails with viewport-based loading and existing fallback images. Release and live card verification follow the approved preview release workflow.
 
 - 26 Dec 2026 (ADM-EMAIL-CATALOG-007, review). Add a small delete button to every library email and the full viewer, with confirmation and Undo. Implemented recoverable server-authorized deletion; release checks and live verification follow.
+
+- 27 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: once a stolen email's design is shown, do not show the red area and do not block Approve and schedule. Implemented; the first real Klaviyo schedule of a Claude-built email is still to be verified.
+
+- 27 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: in the stolen email pop-up, bring back Add a section beside the download button at the bottom right of the design, shown on hover; same height for the competitor's email and ours; subject line at the bottom; the design scrolls while hovering. Implemented.
