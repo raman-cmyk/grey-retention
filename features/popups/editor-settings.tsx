@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  offerCode,
   popupPresentationCopy,
   showsSuccessCode,
   type PopupContent
@@ -11,6 +12,7 @@ import { TextArea, Select } from './controls'
 import { SourcedField, type EditorSectionProps } from './ui-field'
 import { Questions } from './editor-fields'
 import { OfferChooser } from './offer-chooser'
+import { changeOffer } from './offer-pick'
 import { AdvancedSection } from './editor-advanced'
 import type { PopupEditorView } from './page-model'
 import type { ActionAnswer } from './actions'
@@ -22,7 +24,7 @@ export function CodeDelivery({
   change,
   readOnly
 }: EditorSectionProps) {
-  if (content.offer.mode !== 'code') return null
+  if (!offerCode(content.offer)) return null
   return (
     <Select
       label="How visitors get the code"
@@ -177,11 +179,13 @@ export function StepSettings(
       />
       <OfferChooser
         codes={props.view.codes}
-        maxDiscountPercent={props.view.maxDiscountPercent}
+        offers={props.view.offers}
+        newVisitor={props.view.newVisitor}
         value={props.content.offer}
-        onChange={(offer) => props.change({ ...props.content, offer })}
+        onChange={(offer) =>
+          props.change(changeOffer(props.content, offer, props.view))
+        }
         disabled={props.readOnly}
-        settingsHref="/settings"
       />
       {props.step === 'game' ? (
         <>

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { HistorySnapshot } from '@/features/onboarding/history/facts'
 import { klaviyoOnlyCards } from './cards'
 import { mergeMirror, type MirrorCampaign } from './merge'
+import { knowsScheduled, readHistoryMirror } from './read'
 
 const now = Date.parse('2026-12-20T12:00:00Z')
 
@@ -169,6 +170,69 @@ describe('the history with the mirror merged in', () => {
       now
     )
     expect(merged.scheduled.map((e) => e.id)).toEqual(['SCH1'])
+  })
+
+  it('drops a scheduled email deleted in Klaviyo once every scheduled one was read', () => {
+    const rows = [row('SCH2', 'scheduled', '2026-12-26T15:00:00.000Z')]
+    const ids = (all: boolean, list = rows) =>
+      mergeMirror(history, list, now, all).scheduled.map((e) => e.id)
+    expect(ids(true)).toEqual(['SCH2'])
+    // The last scheduled email deleted: the mirror has no rows at all.
+    expect(ids(true, [])).toEqual([])
+    // Not known to be complete: nothing disappears.
+    expect(ids(false)).toEqual(['SCH1', 'SCH2'])
+  })
+
+  it('trusts a missing email only after a full, working, newer pull', () => {
+    const readAt = '2026-12-20T10:00:00.000Z'
+    const ok = {
+      pulled_at: '2026-12-20T11:00:00.000Z',
+      state: 'ready' as const,
+      reason: null
+    }
+    expect(knowsScheduled(ok, readAt)).toBe(true)
+    expect(knowsScheduled({ ...ok, reason: 'draft:rejected' }, readAt)).toBe(
+      true
+    )
+    expect(knowsScheduled(null, readAt)).toBe(false)
+    expect(knowsScheduled({ ...ok, state: 'failed' }, readAt)).toBe(false)
+    expect(
+      knowsScheduled(
+        { ...ok, reason: 'scheduled:partial,scheduled:rejected' },
+        readAt
+      )
+    ).toBe(false)
+    // The pull may have begun before the history was read.
+    expect(
+      knowsScheduled({ ...ok, pulled_at: '2026-12-20T10:01:00.000Z' }, readAt)
+    ).toBe(false)
+  })
+
+  it('keeps every scheduled email when the mirror itself cannot be read', async () => {
+    const answer = (table: string) =>
+      table === 'klaviyo_campaign_syncs'
+        ? {
+            data: {
+              pulled_at: '2026-12-20T11:00:00.000Z',
+              results_at: null,
+              state: 'ready',
+              reason: null
+            },
+            error: null
+          }
+        : { data: null, error: { code: '57014' } }
+    const db = {
+      from: (table: string) => {
+        const q: Record<string, unknown> = {}
+        for (const k of ['select', 'eq', 'in', 'order']) q[k] = () => q
+        q.limit = async () => answer(table)
+        q.maybeSingle = async () => answer(table)
+        return q
+      }
+    }
+    expect(
+      await readHistoryMirror(db as never, 't', '2026-12-20T10:00:00.000Z')
+    ).toEqual({ rows: [], allScheduled: false })
   })
 
   it('leaves the history as it is with no mirror rows', () => {

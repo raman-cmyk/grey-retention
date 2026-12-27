@@ -3,15 +3,24 @@
 import { useId, useRef, type KeyboardEvent } from 'react'
 import { ButtonLink } from '@/components/gros/button'
 import { cn } from '@/lib/utils'
-import type { PopupOffer } from './content'
+import type { ShopperOffer } from '@/features/offers/plan'
+import { offersHref } from './autosetup'
+import { offerCode, offerLabel, type PopupOffer } from './content'
+import {
+  codeOffer,
+  offerIdOf,
+  shopperOffer,
+  type NewVisitor
+} from './offer-pick'
 
 /**
  * POP-001: the owner picks the popup's offer from small cards, one per
- * approved code (active, unexpired, within the max discount) and one for
- * no discount. The cards are one radio group: Tab reaches the chosen card,
- * the arrow keys move and choose, Space or Enter chooses. The code and
- * percent shown here are the saved code's; the server reads them again
- * from the code on save, never from the browser.
+ * offer the store may give now (codes within the biggest discount, other
+ * offers within the cost limit) and one for none. The one new visitors get
+ * is marked (POP-OFFER-202): choosing it lets the popup follow it, choosing
+ * another keeps that one for this popup. The cards are one radio group: Tab
+ * reaches the chosen card, the arrow keys move and choose, Space or Enter
+ * chooses. The server reads the saved offer again, never the browser's.
  */
 
 export type OfferChoice = {
@@ -22,7 +31,7 @@ export type OfferChoice = {
   expiresAt: string | null
 }
 
-const noDiscount = 'none'
+const noOffer = 'none'
 
 /** "Ends 31 Jan", with the year only when it is not this year. */
 export function endsWords(iso: string, now: Date = new Date()): string {
@@ -38,35 +47,37 @@ export function endsWords(iso: string, now: Date = new Date()): string {
 
 export function OfferChooser({
   codes,
-  maxDiscountPercent,
+  offers = [],
+  newVisitor = { state: 'unset' },
   value,
   onChange,
-  disabled = false,
-  settingsHref
+  disabled = false
 }: {
   codes: OfferChoice[]
-  maxDiscountPercent: number | null
+  offers?: ShopperOffer[]
+  newVisitor?: NewVisitor
   value: PopupOffer
   onChange: (offer: PopupOffer) => void
   disabled?: boolean
-  /** Where the owner adds a discount code (the Settings page). */
-  settingsHref: '/settings'
 }) {
   const groupId = useId()
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
-  const options: { key: string; offer: PopupOffer }[] = [
+  const options: { key: string; offer: PopupOffer; ends?: string }[] = [
     ...codes.map((c) => ({
       key: c.id,
-      offer: {
-        mode: 'code' as const,
-        codeId: c.id,
-        code: c.code,
-        percent: c.percent
-      }
+      offer: codeOffer(c),
+      ends: c.expiresAt ? endsWords(c.expiresAt) : ''
     })),
-    { key: noDiscount, offer: { mode: 'none' as const } }
+    ...offers.map((o) => ({ key: o.id, offer: shopperOffer(o) })),
+    { key: noOffer, offer: { mode: 'none' as const } }
   ]
-  const chosenKey = value.mode === 'code' ? value.codeId : noDiscount
+  const chosenKey = offerIdOf(value) ?? noOffer
+  const pickKey =
+    newVisitor.state === 'offer'
+      ? offerIdOf(newVisitor.offer)
+      : newVisitor.state === 'none'
+        ? noOffer
+        : null
   // A saved code that is no longer approved matches no card: the first
   // card is then the one Tab reaches.
   const chosenIndex = Math.max(
@@ -77,7 +88,9 @@ export function OfferChooser({
   const choose = (index: number) => {
     const option = options[index]
     if (!option || disabled) return
-    onChange(option.offer)
+    onChange(
+      option.key === pickKey ? option.offer : { ...option.offer, picked: true }
+    )
     buttons.current[index]?.focus()
   }
   const onKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -108,21 +121,6 @@ export function OfferChooser({
       <p id={`${groupId}-label`} className="gros-field-label text-[var(--ink)]">
         Offer
       </p>
-      {codes.length === 0 ? (
-        <div className="flex flex-wrap items-center gap-[var(--space-3)]">
-          <p className="type-caption text-[var(--stone)]">
-            {maxDiscountPercent == null
-              ? 'No max discount set, so no discount yet.'
-              : 'No active code within your max discount.'}
-          </p>
-          <ButtonLink
-            href={settingsHref}
-            label="Add a code"
-            kind="quiet"
-            size="row"
-          />
-        </div>
-      ) : null}
       <div
         role="radiogroup"
         aria-labelledby={`${groupId}-label`}
@@ -130,12 +128,21 @@ export function OfferChooser({
       >
         {options.map((option, index) => {
           const chosen = index === chosenIndex && option.key === chosenKey
-          const code = codes[index]
-          const ends = code?.expiresAt ? endsWords(code.expiresAt) : ''
-          const spoken =
+          const label = offerLabel(option.offer) ?? 'No offer'
+          const code = offerCode(option.offer)
+          const under =
+            option.key === noOffer ? 'Sign-up only' : (code ?? 'No code needed')
+          const spoken = [
             option.offer.mode === 'code'
-              ? `${option.offer.percent} percent off with code ${option.offer.code}${ends ? `, ${ends.toLowerCase()}` : ''}`
-              : 'No discount'
+              ? `${option.offer.percent} percent off with code ${code}`
+              : code
+                ? `${label} with code ${code}`
+                : `${label}, ${under.toLowerCase()}`,
+            option.ends ? option.ends.toLowerCase() : null,
+            option.key === pickKey ? 'what new visitors get' : null
+          ]
+            .filter(Boolean)
+            .join(', ')
           return (
             <button
               key={option.key}
@@ -157,35 +164,42 @@ export function OfferChooser({
                   : 'border-transparent'
               )}
             >
-              {option.offer.mode === 'code' ? (
-                <>
-                  <span className="type-body-strong" aria-hidden>
-                    {option.offer.percent}% off
-                  </span>
-                  <span
-                    className="type-caption font-mono text-[var(--stone)]"
-                    aria-hidden
-                  >
-                    {option.offer.code}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="type-body-strong" aria-hidden>
-                    No discount
-                  </span>
-                  <span
-                    className="type-caption text-[var(--stone)]"
-                    aria-hidden
-                  >
-                    Sign-up only
-                  </span>
-                </>
-              )}
+              <span className="type-body-strong" aria-hidden>
+                {label}
+              </span>
+              <span
+                className={cn(
+                  'type-caption text-[var(--stone)]',
+                  code && 'font-mono'
+                )}
+                aria-hidden
+              >
+                {under}
+              </span>
+              {option.key === pickKey ? (
+                <span
+                  className="type-caption mt-[var(--space-1)] rounded-full bg-[var(--lime)] px-[var(--space-2)] text-[var(--forest)]"
+                  aria-hidden
+                >
+                  New visitors
+                </span>
+              ) : null}
             </button>
           )
         })}
       </div>
+      {pickKey ? (
+        <p className="type-caption text-[var(--stone)]">
+          Any other offer goes to everyone who sees this popup.
+        </p>
+      ) : null}
+      <ButtonLink
+        href={offersHref}
+        label={options.length > 1 ? 'Change your offers' : 'Add an offer'}
+        kind="quiet"
+        size="row"
+        className="self-start"
+      />
     </div>
   )
 }

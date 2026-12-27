@@ -15,7 +15,14 @@ import { cleanPhotos, photoFocus } from './photo-check'
 import { readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
 import { buildPopup, publishBlockers } from './build'
-import { offerLabel, type PopupContent } from './content'
+import { offerCode, offerLabel, type PopupContent } from './content'
+import {
+  approvedOfferIds,
+  liveAsSaved,
+  withOffers,
+  type OfferInputs
+} from './offer-pick'
+import { needsDiscount } from './ready'
 import {
   approvedCodes,
   listBrandPopups,
@@ -120,9 +127,13 @@ export async function popupsPage(context: ClientRequestContext) {
         current?.version === popup.templateVersion
           ? current
           : await readVersion(client, popup.templateId, popup.templateVersion)
+      const content =
+        version && brand && popup.status !== 'archived'
+          ? withNewVisitorOffer(popup, brand, version.compiled)
+          : popup.content
       const own =
         version && version.version === popup.templateVersion
-          ? buildPopup(version.compiled, popup.content, {
+          ? buildPopup(version.compiled, content, {
               brandName,
               mode: 'preview'
             }).document
@@ -132,14 +143,14 @@ export async function popupsPage(context: ClientRequestContext) {
         name: popup.name,
         state: stateWords(popup),
         style: `${titles.get(popup.templateId) ?? 'Style'} v${popup.templateVersion}`,
-        detail: `${offerLabel(popup.content.offer) ?? 'No discount'} · ${lowerFirst(whereWords(popup.content))}`,
-        sees: seesOf(popup.content, version?.compiled ?? null),
+        detail: `${offerLabel(content.offer) ?? 'No offer'} · ${lowerFirst(whereWords(content))}`,
+        sees: seesOf(content, version?.compiled ?? null),
         ready:
           !!version &&
           publishBlockers(
             version.compiled,
-            popup.content,
-            new Set((brand?.codes ?? []).map((c) => c.id))
+            content,
+            approvedOfferIds(brand ?? { codes: [] })
           ).length === 0,
         counts: countWords(fromKlaviyo.get(popup.id) ?? stats),
         ...optimizingWords(popup.status, tests.get(popup.id)),
@@ -158,7 +169,10 @@ export async function popupsPage(context: ClientRequestContext) {
   )
   const recommended = recommendedStyle(
     [...kinds].map(([id, kind]) => ({ id, kind })),
-    (brand?.codes.length ?? 0) > 0
+    // The game gives an offer away: only where new visitors get one.
+    brand?.newVisitor && brand.newVisitor.state !== 'unset'
+      ? brand.newVisitor.state === 'offer'
+      : (brand?.codes.length ?? 0) > 0
   )
   const items: GalleryItem[] = gallery.map(({ template, version }) => ({
     id: template.id,
@@ -180,6 +194,12 @@ export async function popupsPage(context: ClientRequestContext) {
     rows,
     gallery: items,
     canEdit: context.tenantRole === 'owner' || context.tenantRole === 'admin',
+    /** What new visitors get was never chosen, or it ended (POP-OFFER-202). */
+    askOffer: !brand?.newVisitor
+      ? null
+      : brand.newVisitor.state === 'unset' || brand.newVisitor.state === 'gone'
+        ? brand.newVisitor.state
+        : null,
     /** Klaviyo: open the builder, connect it first, or it stopped working. */
     klaviyo:
       klaviyo === 'open'
@@ -195,6 +215,18 @@ export async function popupsPage(context: ClientRequestContext) {
   }
 }
 
+/** The popup's content with the offer it gives now (`withOffers`). */
+function withNewVisitorOffer(
+  popup: BrandPopup,
+  offers: OfferInputs,
+  template: Parameters<typeof needsDiscount>[0]
+): PopupContent {
+  return withOffers(popup.content, offers, {
+    needs: needsDiscount(template),
+    live: liveAsSaved(popup)
+  })
+}
+
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
 /** What a shopper goes through with this popup, in order. */
@@ -207,7 +239,7 @@ function seesOf(
     ...(compiled?.interaction?.kind === 'reveal' ? (['game'] as const) : []),
     ...(content.questions.length ? (['ask'] as const) : []),
     'email',
-    ...(content.offer.mode === 'code' ? (['reward'] as const) : [])
+    ...(offerCode(content.offer) ? (['reward'] as const) : [])
   ]
 }
 
@@ -345,11 +377,15 @@ export async function popupEditorPage(
   // Untouched blanks the brand can now fill (the privacy link; a clean photo
   // for a popup made while its photos were still being checked). They join
   // the next save; the editor still opens as "Saved".
+  // The new visitor's offer joins the same way (POP-OFFER-202).
   const nextContent =
     found.popup.status !== 'archived' &&
     ['owner', 'admin'].includes(context.tenantRole)
       ? prefillPhoto(
-          prefillPrivacy(found.popup.content, inputs.privacyUrl),
+          prefillPrivacy(
+            withNewVisitorOffer(found.popup, codes, found.version.compiled),
+            inputs.privacyUrl
+          ),
           inputs.photos,
           imageSlotOf(found.version.compiled)
         )
@@ -361,7 +397,7 @@ export async function popupEditorPage(
   const blockers = publishBlockers(
     found.version.compiled,
     popup.content,
-    new Set(codes.codes.map((c) => c.id))
+    approvedOfferIds(codes)
   )
   return {
     popup,
@@ -380,6 +416,9 @@ export async function popupEditorPage(
     brandName: inputs.brandName,
     brandLogo: inputs.logo,
     codes: codes.codes,
+    offers: codes.offers,
+    newVisitor: codes.newVisitor,
+    groups: codes.groups,
     maxDiscountPercent: codes.maxDiscountPercent,
     lists: inputs.lists,
     listsAreSample: inputs.listsAreSample,

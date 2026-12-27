@@ -292,6 +292,33 @@ describe('one workspace’s campaign pull', () => {
     })
   })
 
+  it('notes when the scheduled campaigns could not all be read', async () => {
+    const { db, tables } = fakeDb({})
+    const client = klaviyo({})
+    const get = client.get as ReturnType<typeof vi.fn>
+    const answer = get.getMockImplementation() as (
+      ...args: unknown[]
+    ) => unknown
+    get.mockImplementation((...args: unknown[]) => {
+      if (/scheduled/i.test(JSON.stringify(args)))
+        throw new KlaviyoError('rejected', {
+          endpoint: '/api/campaign-messages'
+        })
+      return answer(...args)
+    })
+    const out = await syncTenant(
+      db,
+      T,
+      { mode: 'light', withResults: false },
+      { sourceFor: live(client), now: () => now }
+    )
+    expect(out.state).toBe('pulled')
+    expect(tables.klaviyo_campaign_syncs![0]).toMatchObject({
+      state: 'ready',
+      reason: expect.stringMatching(/^scheduled:partial,scheduled:rejected/)
+    })
+  })
+
   it('pulls nothing for a workspace not connected live', async () => {
     const { db } = fakeDb({})
     const out = await syncTenant(

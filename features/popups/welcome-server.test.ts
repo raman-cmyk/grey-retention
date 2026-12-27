@@ -27,7 +27,7 @@ const tenantId = '00000000-0000-4000-8000-000000000101'
 const email = {
   brandName: 'Sample Store',
   code: 'WELCOME20',
-  percent: 20,
+  offer: '20% off',
   primary: '#2f5d46',
   onPrimary: '#ffffff',
   shopUrl: 'https://shop.example.com'
@@ -125,7 +125,7 @@ describe('the welcome flow in Klaviyo (POP-AUTO-102)', () => {
       listId: 'LstNews',
       templateId: 'Tpl1',
       code: 'WELCOME20',
-      percent: 20,
+      offer: '20% off',
       fromEmail: 'hello@shop.example.com',
       fromLabel: 'Sample Store'
     })

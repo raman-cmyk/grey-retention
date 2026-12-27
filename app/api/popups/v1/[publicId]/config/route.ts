@@ -1,4 +1,4 @@
-import { popupConfig } from '@/features/popups/public'
+import { groupParam, popupConfig } from '@/features/popups/public'
 import {
   preflight,
   respond,
@@ -14,7 +14,14 @@ export async function GET(
   const db = storefrontDb()
   if (!db) return unavailable()
   const { publicId } = await params
-  return respond(await popupConfig(db, publicId, request.headers.get('origin')))
+  // `?group=`: what one group of shoppers sees instead (POP-OFFER-202).
+  const query = new URL(request.url).searchParams
+  return respond(
+    await popupConfig(db, publicId, request.headers.get('origin'), {
+      group: groupParam(query.get('group')),
+      arm: query.get('arm') === 'b' ? 'b' : 'a'
+    })
+  )
 }
 
 export const OPTIONS = preflight
